@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 /**
  * The text a player reads on a clock's combinators. An enabling combinator names what it switches on, then how
  * much and when over the clock's window cycle. Large groups lead with their routes and wiring instructions and
@@ -326,7 +327,7 @@ function enablingDescription(
 }
 
 /** The item icons of a combinator's line, one after the other: "[item=iron-gear-wheel] [item=copper-plate]" */
-export function itemIcons(item_names: Iterable<string>): string {
+export function itemIcons(item_names: Iterable<ItemRef>): string {
     return Array.from(item_names).map(item_name => SignalId.toDescriptionString(SignalId.item(item_name))).join(" ");
 }
 
@@ -366,7 +367,7 @@ export function deciderWindows(ranges: OpenRange[], condition_values: (ranges: O
 export function plannedDescriptionLines(
     entity_ids: EntityId[],
     registry: ReadableEntityRegistry,
-    item_names: Iterable<string>,
+    item_names: Iterable<ItemRef>,
     /** The swings each of the entities makes in a window cycle */
     swings_a_window_cycle: readonly { entity_id: EntityId; swings: Fraction }[],
     windows: DeciderWindows,
@@ -454,7 +455,7 @@ function sinkOfDrills(drill_ids: EntityId[], registry: ReadableEntityRegistry): 
 export function chestDrillDescriptionLines(
     drill_ids: EntityId[],
     registry: ReadableEntityRegistry,
-    item_names: Iterable<string>,
+    item_names: Iterable<ItemRef>,
     windows: DeciderWindows,
     window_cycle_text: string,
     turn_line?: string,
@@ -476,7 +477,7 @@ export function chestDrillDescriptionLines(
 export function unplannedDescriptionLines(
     inserter_ids: EntityId[],
     registry: ReadableEntityRegistry,
-    item_names: Iterable<string>,
+    item_names: Iterable<ItemRef>,
     inserter_clock: InserterClock,
     /** The window as the condition reads it (the 0-based window plus the clock's first value) */
     window: OpenRange,
@@ -525,7 +526,7 @@ function idsText(inserters: number[], drills: number[]): string {
  * Factorio's 500 bytes cut: the line before it is left out when the two do not fit.
  */
 export function clockDescriptionLines(args: {
-    item_name: string;
+    item_name: ItemRef;
     fluid?: boolean;
     items_per_second: SetpointRate;
     copies: number;
@@ -534,7 +535,7 @@ export function clockDescriptionLines(args: {
     /** The config's inserters and drills that no combinator switches on */
     not_clocked: { inserters: number[]; drills: number[] };
 }): string[] {
-    const item = args.fluid ? `[fluid=${args.item_name}]` : itemIcons([args.item_name]);
+    const item = args.fluid ? `[fluid=${args.item_name.name}]` : itemIcons([args.item_name]);
     const { items_per_second, copies } = args;
     const total = typeof items_per_second === "number" ? formatRate(items_per_second) : rateText(items_per_second);
     const unit = args.fluid ? " fluid/s" : "/s";

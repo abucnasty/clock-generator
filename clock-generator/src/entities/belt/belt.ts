@@ -12,7 +12,7 @@ import { BeltSpeed, beltSpeedOfPrototype } from "./belt-speed";
 export { BeltSpeed } from "./belt-speed";
 
 export interface Lane {
-    ingredient_name: ItemName;
+    ingredient_name: ItemName | null;
     stack_size: BeltStackSize;
     /** Export belts only: items per second taken off this lane by consumers outside the config */
     consumption_per_second?: number;

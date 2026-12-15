@@ -1,3 +1,5 @@
+import { ItemSet, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import type { InserterCoverageIssue } from "../../config/errors";
 import type { PlannerFacts } from "../../data-types/planner-facts";
 import type { PlannerGraph } from "../../data-types/planner-graph";
@@ -7,7 +9,7 @@ import { arcsOf, SINK } from "./build-graph";
 export interface UncoveredPort {
     readonly side: "input" | "output";
     readonly at: string;
-    readonly item: string;
+    readonly item: ItemRef;
 }
 
 /**
@@ -20,12 +22,12 @@ export function uncoveredPortsOf(facts: PlannerFacts, graph: PlannerGraph): Unco
     const uncovered: UncoveredPort[] = [];
     for (const node of facts.nodes) {
         if (node.kind !== "machine") continue;
-        const inputs = [...new Set([...node.production.inputs.map(input => input.item), ...node.energy.fuel === null ? [] : [node.energy.fuel.item]])];
+        const inputs = [...new ItemSet([...node.production.inputs.map(input => input.item), ...node.energy.fuel === null ? [] : [node.energy.fuel.item]])];
         for (const item of inputs) {
-            if (!carrying.some(edge => edge.to === node.key && edge.item === item)) uncovered.push({ side: "input", at: node.key, item });
+            if (!carrying.some(edge => edge.to === node.key && sameItem(edge.item, item))) uncovered.push({ side: "input", at: node.key, item });
         }
         for (const result of node.yield.results) {
-            if (result.expected_per_craft > 0 && !carrying.some(edge => edge.from_ports.includes(node.key) && edge.item === result.item)) {
+            if (result.expected_per_craft > 0 && !carrying.some(edge => edge.from_ports.includes(node.key) && sameItem(edge.item, result.item))) {
                 uncovered.push({ side: "output", at: node.key, item: result.item });
             }
         }

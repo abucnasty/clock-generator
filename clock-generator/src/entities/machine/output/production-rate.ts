@@ -1,10 +1,11 @@
+import { type ItemRef } from "../../../data/item-ref";
 import Fraction, { fraction } from "../../../data-types/fraction";
 import { TICKS_PER_SECOND, Percentage } from "../../../data-types";
 import { CraftingRate } from "../traits";
 import { ItemName } from "../../../data";
 
 export interface ProductionRate {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly amount_per_second: Fraction;
     readonly amount_per_tick: Fraction;
 }

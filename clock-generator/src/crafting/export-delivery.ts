@@ -1,3 +1,4 @@
+import { ItemMap } from "../data/item-ref";
 import { ItemName } from "../data";
 import { Entity, ReadableEntityRegistry } from "../entities";
 import { textWords } from "./entity-name";
@@ -48,7 +49,7 @@ export function exportedItemsOf(registry: ReadableEntityRegistry, output_inserte
     const inserters = registry.getAll().filter(Entity.isInserter);
     const result: ExportedItem[] = [];
     for (const belt of registry.getAll().filter(Entity.isBelt)) {
-        const rates = new Map<ItemName, number>();
+        const rates = new ItemMap<number>();
         for (const lane of belt.lanes) {
             if (lane.consumption_per_second) {
                 rates.set(lane.ingredient_name, (rates.get(lane.ingredient_name) ?? 0) + lane.consumption_per_second);

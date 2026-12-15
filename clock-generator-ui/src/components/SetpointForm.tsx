@@ -4,14 +4,13 @@ import type { SetpointRate } from 'clock-generator/light';
 import { Box, ButtonBase, Paper, Typography } from '@mui/material';
 import { ExpandLess, ExpandMore, InfoOutlined, WarningAmber } from '@mui/icons-material';
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import type { SetpointReason } from 'clock-generator/light';
+import type { ItemRef, SetpointReason } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { setpointRefusalWords } from '../utils/setpointRefusalText';
-import { nameQualifiedItemsInText } from '../utils/gameNames';
+import { nameIdsInText } from '../utils/gameNames';
 import { COPY_OFFSET_MIN_TILES, copyOffsetOf, copyOffsetShown, SIDES, type CopyOffset } from '../utils/copyOffset';
 import { HelpButton } from './HelpButton';
 import { ItemPickerField } from './ItemPickerField';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { NumberField } from './NumberField';
 import { SelectField } from './SelectField';
 import { TARGET_ITEM_NAME } from '../utils/a11yLabels';
@@ -24,7 +23,7 @@ import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION } from '../utils
 
 interface SetpointFormProps {
     /** The item or fluid the setpoint counts, as the form keys it; "" for none */
-    item: string;
+    item: ItemRef | null;
     itemsPerSecond: SetpointRate;
     /** Number of duplicate setups being modeled; may be fractional, such as 5.5, for a partial block */
     copies: number;
@@ -35,15 +34,15 @@ interface SetpointFormProps {
     /** Every item the picker offers; a setpoint that counts an item made offers the fluids too */
     itemNames: string[];
     /** What the build's machines make, each at its quality: the first tab of the picker for an item made */
-    madeItems?: readonly string[];
+    madeItems?: readonly ItemRef[];
     /** What the build's machines take in, each at its quality: the first tab for an item destroyed */
-    usedItems?: readonly string[];
+    usedItems?: readonly ItemRef[];
     /** The setpoint counts a fluid */
     fluid?: boolean;
     modeledFluid?: boolean;
     /** What the engine says of the item chosen, where it refuses it */
     reason?: SetpointReason | null;
-    onItemChange: (item: string) => void;
+    onItemChange: (item: ItemRef | null) => void;
     onItemsPerSecondChange: (value: SetpointRate) => void;
     onCountsChange: (counts: TargetCounts) => void;
     onCopiesChange: (value: number) => void;
@@ -86,7 +85,7 @@ export function SetpointForm({
     const { names } = useGameNames();
     const made = counts === 'made';
     const priority = useMemo(() => {
-        const items = (made ? madeItems : usedItems).flatMap(key => refOfKey(key) ?? []);
+        const items = (made ? madeItems : usedItems).filter(item => item !== null);
         return items.length > 0 ? { label: made ? 'Made by this build' : 'Used by this build', items } : undefined;
     }, [made, madeItems, usedItems]);
     // The worker supplies the spacing assessment as prose. Only the crowded case rules out every spacing.
@@ -112,9 +111,9 @@ export function SetpointForm({
                     options={itemNames}
                     allowFluids={made}
                     priority={priority}
-                    value={refOfKey(item)}
-                    onChange={value => onItemChange(keyOfRef(value))}
-                    errorText={reason ? nameQualifiedItemsInText(names, setpointRefusalWords(reason)) : undefined}
+                    value={item}
+                    onChange={value => onItemChange(value)}
+                    errorText={reason ? nameIdsInText(names, setpointRefusalWords(reason)) : undefined}
                     label="Item"
                     required
                     // the label says "Item" in every row: say whose it is

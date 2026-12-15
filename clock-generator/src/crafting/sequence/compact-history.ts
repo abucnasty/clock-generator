@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 // Reading a recorded history needs no simulation, so the browser can take it from the light entry (see light.ts)
 
 import { reasonText } from "../../state/reason-table";
@@ -38,7 +39,7 @@ interface HistoryEntity {
     /** The sink/target entity info (for inserters, drills) */
     sink?: HistoryEntityEnd;
     /** Item names associated with this entity (recipe output for machines, resource for drills, filtered items for inserters) */
-    items: string[];
+    items: ItemRef[];
     /** Initial status at start of simulation */
     initial_status: string;
     /** The state the entity would show in Factorio at the start of the run */

@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { Config } from "../../config";
 import { FactorioDataService } from "../../data";
 import { handOfItem, traitsOf, traitsOfMachine } from "../../entities/traits/traits-of";
@@ -46,7 +48,7 @@ export interface SinkStock {
 /** Both hops for one inserter of a loop: the machine it takes from (`source`) and the one it puts into (`sink`) */
 export interface LoopInserterBound {
     readonly inserter: string;
-    readonly item: string;
+    readonly item: ItemRef;
     readonly source: string;
     readonly sink: string;
     /** Its windows, in their order in the window cycle; one, the window cycle, for an inserter that is always on */
@@ -128,23 +130,23 @@ export function loopStockBound(config: Config, windows: SerializableClockWindows
     const span = Number.isInteger(window_cycle_ticks) ? window_cycle_ticks : Math.ceil(window_cycle_ticks);
     const traits = traitsOf(config);
     const rates = new Map(computeMachineTargetRates(config).map(rate => [`machine:${rate.machine_id}`, rate]));
-    const madePerTick = (machine: string, item: string) =>
-        (rates.get(machine)?.outputs.find(output => output.item_name === item)?.rate_per_second ?? 0) / 60;
-    const perCraftOf = (machine: string, item: string) =>
-        traitsOfMachine(traits, machine).production.inputs.find(input => input.item === item)?.per_craft ?? 0;
-    const drawPerTick = (machine: string, item: string) =>
-        (rates.get(machine)?.crafting_share ?? 0) * (traitsOfMachine(traits, machine).production.inputs.find(input => input.item === item)?.per_tick ?? 0);
+    const madePerTick = (machine: string, item: ItemRef) =>
+        (rates.get(machine)?.outputs.find(output => sameItem(output.item_name, item))?.rate_per_second ?? 0) / 60;
+    const perCraftOf = (machine: string, item: ItemRef) =>
+        traitsOfMachine(traits, machine).production.inputs.find(input => sameItem(input.item, item))?.per_craft ?? 0;
+    const drawPerTick = (machine: string, item: ItemRef) =>
+        (rates.get(machine)?.crafting_share ?? 0) * (traitsOfMachine(traits, machine).production.inputs.find(input => sameItem(input.item, item))?.per_tick ?? 0);
 
     const bounds: LoopInserterBound[] = [];
     for (const loop of loops) {
-        const feedersOf = (edge: LoopEdge) => loop.own.filter(it => it.to === edge.to && it.item === edge.item);
+        const feedersOf = (edge: LoopEdge) => loop.own.filter(it => it.to === edge.to && sameItem(it.item, edge.item));
         // what the loop draws of an item from a machine: its share of each sink's draw that a loop feeder from it brings
-        const loopDrawFrom = (machine: string, item: string) => loop.own.filter(it => it.from === machine && it.item === item)
+        const loopDrawFrom = (machine: string, item: ItemRef) => loop.own.filter(it => it.from === machine && sameItem(it.item, item))
             .reduce((sum, it) => sum + drawPerTick(it.to, item) / feedersOf(it).length, 0);
         for (const edge of loop.own) {
             const own = cycleWindowsOf(windows, edge.inserter, span);
             const hand = handOfItem(traits, edge.inserter, edge.item);
-            const takers = loop.out.filter(it => it.from === edge.from && it.item === edge.item);
+            const takers = loop.out.filter(it => it.from === edge.from && sameItem(it.item, edge.item));
             const taker_rate = takers.length === 0 ? 0
                 : Math.max(0, madePerTick(edge.from, edge.item) - loopDrawFrom(edge.from, edge.item)) / takers.length;
             const source_leftover = (own ?? [{ start: 0, end: span - 1 }]).map((window, at, all): SourceLeftover => {
@@ -163,7 +165,7 @@ export function loopStockBound(config: Config, windows: SerializableClockWindows
                 const made = madePerTick(edge.from, edge.item) * ticks;
                 return { start: window.start, end: window.end, ticks: round(ticks), made: round(made), taken: round(taken), hand, margin: round(made - taken - hand) };
             });
-            const limit = traitsOfMachine(traits, edge.to).input_limits.limits.find(it => it.item === edge.item)?.limit ?? 0;
+            const limit = traitsOfMachine(traits, edge.to).input_limits.limits.find(it => sameItem(it.item, edge.item))?.limit ?? 0;
             const per_craft = perCraftOf(edge.to, edge.item);
             const draw_per_tick = drawPerTick(edge.to, edge.item);
             const spoil_ticks = FactorioDataService.itemSpoilTicks(edge.item);

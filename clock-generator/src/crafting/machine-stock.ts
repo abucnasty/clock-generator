@@ -1,11 +1,22 @@
+import { sameItem, type ItemRef } from "../data/item-ref";
+
+export interface ItemStockSeries {
+    item: ItemRef;
+    series: number[];
+}
+
+export function stockSeriesOf(stock: readonly ItemStockSeries[] | undefined, item: ItemRef): number[] | undefined {
+    return stock?.find(entry => sameItem(entry.item, item))?.series;
+}
+
 /** What one machine held after each tick of a run */
 export interface MachineStockSeries {
     machine_id: string;
     recipe: string;
     /** Ingredients inside, by item, per tick */
-    inputs: Record<string, number[]>;
+    inputs: ItemStockSeries[];
     /** Products in the output, by item, per tick */
-    outputs: Record<string, number[]>;
+    outputs: ItemStockSeries[];
     /** Items in the fuel slot per tick; absent for a machine that burns no fuel */
     fuel?: number[];
     status: string[];
@@ -35,8 +46,8 @@ export interface MachineStockSeries {
 export interface InserterHandSeries {
     inserter_id: string;
     held: number[];
-    /** The item in the hand per tick, "" while it is empty */
-    held_item: string[];
+    /** The item in the hand per tick, null while it is empty */
+    held_item: (ItemRef | null)[];
     status: string[];
     /** The state the game would show for it, per tick, as the recorder writes it */
     factorio_state: string[];

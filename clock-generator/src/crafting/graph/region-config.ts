@@ -1,3 +1,4 @@
+import { ItemSet, sameItem } from "../../data/item-ref";
 /**
  * The config of one repeated group of machines of a build, cut out of it so that it can be planned alone, as if it were the
  * build: the group's machines, drills and arms; the anchor machine at its own speed and every part that matches no other; every
@@ -77,7 +78,7 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
     const kept_entities = new Set([...mine, anchor_machine, ...unmatched.map(entityOf)]);
     const target = config.setpoint.item;
     const outside = config.machines.filter(machine => !any_region.has(`machine:${machine.id}`)
-        && recipeForItemTransfers(machine).results.some(result => result.name === target));
+        && recipeForItemTransfers(machine).results.some(result => sameItem(result.name, target)));
     if (outside.length > 0) return refuse("target_outside_regions", outside.map(machine => `machine:${machine.id}`).join(" "));
 
     const kept = new Set(orbit.regions[k].arms.filter(arm => arm.startsWith("inserter:")));
@@ -123,8 +124,8 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
         if (built === null) return refuse("shared_export", "the build's graph cannot be made");
         const region_of = new Map(orbit.regions.flatMap((region, r) => region.arms.map(arm => [arm, r] as const)));
         for (const belt of exporting) {
-            for (const item of new Set(belt.lanes.filter(lane => exportOf(lane) > 0).map(lane => lane.ingredient))) {
-                const arms = [...new Set(built.graph.edges.filter(edge => edge.via === "inserter" && edge.item === item
+            for (const item of new ItemSet(belt.lanes.filter(lane => exportOf(lane) > 0).map(lane => lane.ingredient))) {
+                const arms = [...new Set(built.graph.edges.filter(edge => edge.via === "inserter" && sameItem(edge.item, item)
                     && entityOf(edge.to) === `belt:${belt.id}`).map(edge => edge.entity))].sort((a, b) => numberOf(a) - numberOf(b));
                 const per_region = orbit.regions.map((_, r) => arms.filter(arm => region_of.get(arm) === r).length);
                 // no region drops the item onto the belt: its export is not theirs, and stays whole

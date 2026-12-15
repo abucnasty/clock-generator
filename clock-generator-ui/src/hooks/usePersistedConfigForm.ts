@@ -1,3 +1,4 @@
+import { isItemRef } from 'clock-generator/light';
 import { canonicalRate, configFormatProblem, isRatePair, withConfigFormat, type ConfigFormatProblem } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChestType } from 'clock-generator/light';
@@ -18,7 +19,7 @@ import {
     readIndex,
     removeBuild,
     renameBuild as renameIndexBuild,
-    setBuildRecipe,
+    setBuildItem,
     STORAGE_FULL_MESSAGE,
     TAB_BUILD_KEY,
     touchBuild,
@@ -57,7 +58,7 @@ function inserterRows(inserters: unknown[]): InserterFormData[] {
 /** Each chest row with its `_uuid`, a buffer chest with its settings */
 function chestRows(chests: unknown[]): ChestFormData[] {
     return chests.map((chest: unknown) => {
-        const c = chest as { type?: string; id: number; _uuid?: string; storage_size?: number; item_filter?: string | InfinityFilterFormData[];
+        const c = chest as { type?: string; id: number; _uuid?: string; storage_size?: number; item_filter?: ItemRef | InfinityFilterFormData[];
             prototype?: string; position?: { x: number; y: number } };
         const uuid = c._uuid ?? crypto.randomUUID();
         // If already has a valid type, return as-is (with uuid)
@@ -77,7 +78,7 @@ function chestRows(chests: unknown[]): ChestFormData[] {
             id: c.id,
             _uuid: uuid,
             storage_size: c.storage_size ?? 1,
-            item_filter: (typeof c.item_filter === 'string' ? c.item_filter : '') as string,
+            item_filter: isItemRef(c.item_filter) ? c.item_filter : null,
             ...(c.prototype !== undefined && { prototype: c.prototype }),
             ...(c.position !== undefined && { position: c.position }),
         };
@@ -555,7 +556,7 @@ export function usePersistedConfigForm() {
             commitIndex((saved) => upsertBuild(saved, { ...own, recipe }), { force: true });
         } else if (own && own.recipe !== recipe) {
             // the menu names a build after its target recipe without reading it: the index keeps a copy
-            commitIndex((saved) => setBuildRecipe(saved, current.id, recipe));
+            commitIndex((saved) => setBuildItem(saved, current.id, recipe));
         }
     }, [current, isLoaded, notify, setConflict, commitIndex]);
 

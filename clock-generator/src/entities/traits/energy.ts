@@ -1,3 +1,4 @@
+import { itemRef, type ItemRef } from "../../data/item-ref";
 import { FactorioDataService } from "../../data";
 import { CraftingMachinePrototype } from "../../data/factorio-data-types";
 import * as Game from "../../data/generated/prototype-types";
@@ -23,12 +24,12 @@ export interface BurnerTrait {
     readonly effectivity: number;
     readonly fuel_inventory_size: number;
     /** The items of the data that burn in it (of one of its fuel categories), in the data's order, the default first */
-    readonly fuels: readonly { readonly item: string; readonly fuel_value_mj: number }[];
+    readonly fuels: readonly { readonly item: ItemRef; readonly fuel_value_mj: number }[];
 }
 
 /** What a machine burns of its fuel while crafting, as fuel-consumption.ts and fuel-slot.ts work it out */
 export interface BurnedFuel {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly fuel_value_mj: number;
     readonly per_craft: number;
     readonly per_second: number;
@@ -66,7 +67,7 @@ function burnerOf(source: Game.BurnerEnergySource): BurnerTrait {
         const fuel_categories = source.fuel_categories ?? ["chemical"];
         const fuels = Object.entries(FactorioDataService.getAllItemPrototypeFields())
             .filter(([, fields]) => fields.fuel_value !== undefined && (fields.fuel_categories ?? []).some(category => fuel_categories.includes(category)))
-            .map(([item, fields]) => ({ item, fuel_value_mj: energyValue(fields.fuel_value!, "J") / 1e6 }));
+            .map(([item, fields]) => ({ item: itemRef(item), fuel_value_mj: energyValue(fields.fuel_value!, "J") / 1e6 }));
         burner = { fuel_categories, effectivity: source.effectivity ?? 1, fuel_inventory_size: source.fuel_inventory_size, fuels };
         burners.set(source, burner);
     }
@@ -108,7 +109,7 @@ function energyOf(prototype: { energy_source: Game.EnergySource; energy_usage: s
 /** What a burner machine burns of its fuel (the one named, else the source's first) over a craft and a second, and its fuel slot */
 export function burnerFuelOf(
     source: BurnerEnergySource,
-    fuel_name: string | undefined,
+    fuel_name: ItemRef | undefined,
     crafting_speed: number,
     energy_required: number,
     energy_consumption_bonus: number | undefined,
@@ -142,7 +143,7 @@ export function modelledBurnerOf(prototype: CraftingMachinePrototype | null): Bu
  */
 export function machineEnergy(
     prototype: CraftingMachinePrototype | null,
-    config: { fuel?: string; energy_consumption_bonus?: number; crafting_speed: number },
+    config: { fuel?: ItemRef; energy_consumption_bonus?: number; crafting_speed: number },
     energy_required: number,
 ): EnergyTrait {
     const energy = energyOf(prototype, config.energy_consumption_bonus ?? 0);

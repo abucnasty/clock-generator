@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactCycleLcm } from "../../config/setpoint-rate";
 import type { Config } from "../../config";
 import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
@@ -142,13 +144,13 @@ function sharedWindows(windows: Map<string, OpenRange[]>, takers: Taker[], windo
 function chainTurns(entity_registry: ReadableEntityRegistry, windows: Map<string, OpenRange[]>, takers: readonly Taker[], window_cycle_ticks: number,
     hands_out: readonly Inserter[] = [], log?: (line: string) => void): TurnedTakers[] {
     const turned: TurnedTakers[] = [];
-    const contested = new Map<string, { machine: Machine; item: string; recipe: string; takers: Taker[] }>();
+    const contested = new Map<string, { machine: Machine; item: ItemRef; recipe: string; takers: Taker[] }>();
     for (const taker of takers) {
         if (taker.drain === true || !EntityId.isMachine(taker.source) || !EntityId.isMachine(taker.sink) || !windows.has(taker.inserter.entity_id.id)) continue;
         const machine = entity_registry.getEntityByIdOrThrow(taker.source) as Machine;
         const recipe = (entity_registry.getEntityByIdOrThrow(taker.sink) as Machine).metadata.recipe.name;
         for (const item of taker.inserter.filtered_items) {
-            if (!machine.outputs.some(output => output.item_name === item)) continue;
+            if (!machine.outputs.some(output => sameItem(output.item_name, item))) continue;
             const key = `${taker.source.id}|${item}|${recipe}`;
             const known = contested.get(key) ?? { machine, item, recipe, takers: [] };
             known.takers.push(taker);
@@ -201,7 +203,7 @@ function chainTurns(entity_registry: ReadableEntityRegistry, windows: Map<string
 
 /** The takers of one item of a machine that take turns, in the order of their turns */
 interface TurnedTakers {
-    item: string;
+    item: ItemRef;
     takers: Taker[];
 }
 

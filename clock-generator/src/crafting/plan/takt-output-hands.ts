@@ -1,3 +1,5 @@
+import { isItemRef, ItemMap, itemLabel, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { isFluidSetpoint } from "../../config/setpoint-check";
 import type { OpenRange } from "../../data-types";
 import { amountVariance } from "../../entities";
@@ -13,11 +15,11 @@ import type { BuildRun, GenerateClockOptions, PlannedClock, TrialRun, UnclockedR
 
 type Stage = "planning" | "replay";
 type Recording = Pick<TrialRun, "machine_stock" | "timeline_recording">;
-type OutputArm = { inserter: string; item: string };
+type OutputArm = { inserter: string; item: ItemRef };
 type Allowance = { hands: number; items: number };
 type ArmDrops = OutputArm & { started: number; picked: number; dropped: number };
 type DropRefusal = { arm: ArmDrops; allowance?: Allowance; first_excess_tick: number };
-type OutputByItem = Readonly<Record<string, number>>;
+type OutputByItem = readonly { item: ItemRef; count: number }[];
 type RecordedAllowance = {
     stage: Stage;
     period: number;
@@ -41,7 +43,7 @@ export class TaktOutputHandsError extends CodedError {
             details === undefined
                 ? reasonOf("takt_output_trace", { stage, cycle, terminal_swing_count: count, window_cycle_ticks: ticks, cause: message })
                 : reasonOf("takt_output_hands", { stage, cycle, terminal_swing_count: count, window_cycle_ticks: ticks,
-                    inserter: details.arm.inserter, item: details.arm.item, allowed_hands: details.allowance?.hands,
+                    inserter: details.arm.inserter, item: itemLabel(details.arm.item), allowed_hands: details.allowance?.hands,
                     allowed_items: details.allowance?.items, started: details.arm.started, picked: details.arm.picked, dropped: details.arm.dropped,
                     first_excess_tick: details.first_excess_tick }));
         this.terminal_swing_count = count ?? 0;
@@ -55,7 +57,7 @@ export function taktOutputHandsApply(plan: UnclockedRun): boolean {
         || run.duration.exact_ticks !== undefined || plannedWithFractionalSwings(run.output_cycle_plan)) return false;
     const item = targetItemOf(config.setpoint).item;
     return !run.output_machine_state_machines.some(machine => machine.outputs.some(output =>
-        output.item_name === item && amountVariance(output.ingredient) > 0));
+        sameItem(output.item_name, item) && amountVariance(output.ingredient) > 0));
 }
 
 function allowancesOf(plan: UnclockedRun): (OutputArm & Allowance)[] {
@@ -64,7 +66,7 @@ function allowancesOf(plan: UnclockedRun): (OutputArm & Allowance)[] {
     const transfers = new Map(Array.from(run.swing_counts, ([id, transfer]) => [id.id, transfer]));
     return Array.from(run.output_inserter_ids, inserter => {
         const transfer = transfers.get(inserter);
-        const count = transfer?.item_transfers.find(it => it.item_name === item)?.transfer_count;
+        const count = transfer?.item_transfers.find(it => sameItem(it.item_name, item))?.transfer_count;
         if (transfer === undefined || count === undefined) return { inserter, item, hands: 0, items: 0 };
         const hands = count.multiply(run.recipe_lcm);
         return { inserter, item, hands: hands.toDecimal(), items: hands.multiply(transfer.stack_size).toDecimal() };
@@ -85,7 +87,7 @@ function plannedSpanOf(plan: UnclockedRun, stage: Stage, firstCycle: number) {
     return {
         stage, firstCycle, period, cycles: 1, ledger,
         terminalSwingCount: config.overrides?.terminal_swing_count ?? plannedTerminalSwingCount(run.output_cycle_plan) ?? run.used_terminal_swing_count,
-        target: { [targetItemOf(config.setpoint).item]: expected },
+        target: [{ item: targetItemOf(config.setpoint).item, count: expected }],
         roster: ledger.map(({ inserter, item }) => ({ inserter, item })),
         plannerLedger: Object.fromEntries(ledger.map(({ inserter, hands, items }) => [inserter, { hands, items }])),
     };
@@ -101,14 +103,14 @@ function recordedTaktAllowance(span: RecordedAllowance) {
     const begin = firstCycle * period, end = begin + period * cycles;
     const traceError = (message: string) => new TaktOutputHandsError(span, message);
     if (stock === undefined || stock.ticks < end) throw traceError("the stock recording did not reach the end of the span");
-    const byItem = new Map(Object.entries(target).map(([item, limit]) =>
+    const byItem = new ItemMap(target.map(({ item, count: limit }) =>
         [item, { item, limit, opening: 0, closing: 0, picked: 0, dropped: 0 }]));
 
     const arms = roster.map(({ inserter, item }) => {
         const { quantities, items, amount, openingItem } = recordedHand(span.recording, { inserter, item }, begin, end, traceError);
         const total = byItem.get(item);
-        if (total === undefined) throw traceError(`no item target for ${inserter} (${item})`);
-        const held = openingItem === item ? amount : 0;
+        if (total === undefined) throw traceError(`no item target for ${inserter} (${itemLabel(item)})`);
+        const held = sameItem(openingItem, item) ? amount : 0;
         total.opening += held;
         return { inserter, item, quantities, items, held, total, started: 0, picked: 0, dropped: 0 };
     });
@@ -116,7 +118,7 @@ function recordedTaktAllowance(span: RecordedAllowance) {
     let firstRefusal: DropRefusal | undefined;
     for (let index = begin; index < end; index++) {
         for (const arm of arms) {
-            const next = arm.items[index] === arm.item ? arm.quantities[index] : 0;
+            const next = sameItem(arm.items[index], arm.item) ? arm.quantities[index] : 0;
             const move = next - arm.held;
             if (move > 0) {
                 if (arm.held === 0) arm.started++;
@@ -140,14 +142,14 @@ function recordedTaktAllowance(span: RecordedAllowance) {
     if (dropped !== span.actualOutput) throw traceError(`recorded drops ${dropped} differ from simulator output ${span.actualOutput}`);
     for (const total of totals) {
         if (total.opening + total.picked !== total.dropped + total.closing) {
-            throw traceError(`the carry of ${total.item} does not reconcile with pickups and drops`);
+            throw traceError(`the carry of ${itemLabel(total.item)} does not reconcile with pickups and drops`);
         }
     }
     if (firstRefusal !== undefined) {
         const { arm, first_excess_tick } = firstRefusal;
         const total = byItem.get(arm.item)!;
         throw new TaktOutputHandsError(span,
-            `${total.item} output dropped ${total.dropped} against ${total.limit} items, picked ${total.picked}, `
+            `${itemLabel(total.item)} output dropped ${total.dropped} against ${total.limit} items, picked ${total.picked}, `
             + `and carried ${total.opening} in and ${total.closing} out. First excess drop at tick ${first_excess_tick} on ${arm.inserter}.`,
             firstRefusal);
     }
@@ -159,13 +161,14 @@ function recordedHand(recording: Recording, { inserter, item }: OutputArm, begin
     const series = recording.machine_stock?.inserters.find(arm => arm.inserter_id === inserter);
     const quantities = series?.held, items = series?.held_item;
     if (quantities === undefined || items === undefined || quantities.length < end || items.length < end) {
-        throw traceError(`no complete recording for ${inserter} (${item})`);
+        throw traceError(`no complete recording for ${inserter} (${itemLabel(item)})`);
     }
     const initial = begin === 0 ? recording.timeline_recording?.entities.find(entity => entity.id === inserter)?.signals : undefined;
     const amount = begin === 0 ? initial?.find(signal => signal.id === "hand")?.values[0] : quantities[begin - 1];
-    const openingItem = begin === 0 ? initial?.find(signal => signal.id === "hand-item")?.values[0] : items[begin - 1];
-    if (typeof amount !== "number" || (amount > 0 && typeof openingItem !== "string")) {
-        throw traceError(`no opening hand recorded for ${inserter} (${item})`);
+    const openingValue = begin === 0 ? initial?.find(signal => signal.id === "hand-item")?.values[0] : items[begin - 1];
+    const openingItem = isItemRef(openingValue) ? openingValue : null;
+    if (typeof amount !== "number" || (amount > 0 && openingItem === null)) {
+        throw traceError(`no opening hand recorded for ${inserter} (${itemLabel(item)})`);
     }
     return { quantities, items, amount, openingItem };
 }
@@ -189,7 +192,7 @@ export function checkTaktWitnessLedger(span: WitnessLedgerSpan): void {
     const begin = period * firstCycle, end = begin + period * cycles;
     for (const arm of ledger) {
         const { inserter, item, hands, items: allowedItems } = arm;
-        const traceError = (message: string) => new TaktOutputHandsError(span, `${inserter} (${item}): ${message}`);
+        const traceError = (message: string) => new TaktOutputHandsError(span, `${inserter} (${itemLabel(item)}): ${message}`);
         const phases = openings.get(inserter);
         if (phases === undefined || phases.length !== hands || hands === 0 || allowedItems % hands !== 0
             || phases.some((phase, index) => !Number.isInteger(phase) || phase < 0 || phase >= period || phase <= (phases[index - 1] ?? -1))) {
@@ -202,13 +205,13 @@ export function checkTaktWitnessLedger(span: WitnessLedgerSpan): void {
         const following = end + firstOpening;
         const { quantities, items, amount, openingItem } = recordedHand(recording, arm, Math.max(0, preceding), following, traceError);
         const fullHand = allowedItems / hands;
-        if (fullHand <= 0 || !Number.isSafeInteger(amount) || amount < 0 || amount > fullHand || (amount > 0 && openingItem !== item)) {
+        if (fullHand <= 0 || !Number.isSafeInteger(amount) || amount < 0 || amount > fullHand || (amount > 0 && !sameItem(openingItem, item))) {
             throw traceError("the opening hand has unexpected contents");
         }
 
         const heldAt = (index: number) => {
             const held = quantities[index];
-            if (!Number.isInteger(held) || held < 0 || held > fullHand || (held > 0 && items[index] !== item)) {
+            if (!Number.isInteger(held) || held < 0 || held > fullHand || (held > 0 && !sameItem(items[index], item))) {
                 throw traceError(`unexpected hand at tick ${index + 1}`);
             }
             return held;
@@ -281,10 +284,11 @@ export function checkTaktPlanningHands(plan: UnclockedRun, cycle = 0, discovery?
     let planned = 0;
     for (const allowance of span.ledger) {
         planned += allowance.items;
-        const expected = span.target[allowance.item];
+        const expected = span.target.find(entry => sameItem(entry.item, allowance.item))?.count;
+        if (expected === undefined) throw new TaktOutputHandsError(span, "the ledger item has no target");
         if (Math.round(planned) > expected) {
             throw new TaktOutputHandsError(span,
-                `the ledger through ${allowance.inserter} (${allowance.item}, ${allowance.hands} hands / ${allowance.items} items) `
+                `the ledger through ${allowance.inserter} (${itemLabel(allowance.item)}, ${allowance.hands} hands / ${allowance.items} items) `
                 + `requests ${planned} items against a setpoint of ${expected}.`);
         }
     }
@@ -346,7 +350,7 @@ function checkTaktDraftReplay(plan: UnclockedRun, windows: Map<string, OpenRange
         ...handRecordingOptions(ticks), simulate_window_cycles: 2,
     }, clocks));
     const second = continued.stability_check.actual_output_items - first;
-    const target = Object.values(span.target).reduce((sum, count) => sum + count, 0);
+    const target = span.target.reduce((sum, { count }) => sum + count, 0);
     if (first !== target || second !== target) {
         throw new TaktOutputHandsError(span, `the draft dropped ${first} then ${second} against ${target} items per complete bin`);
     }
@@ -363,7 +367,7 @@ function checkTaktDraftReplay(plan: UnclockedRun, windows: Map<string, OpenRange
         const opening = initial?.find(signal => signal.id === "hand")?.values[0];
         const item = initial?.find(signal => signal.id === "hand-item")?.values[0];
         const arm = continued.machine_stock!.inserters.find(arm => arm.inserter_id === inserter)!;
-        if ([ticks - 1, 2 * ticks - 1].some(at => arm.held[at] !== opening || (opening !== 0 && arm.held_item![at] !== item))) {
+        if ([ticks - 1, 2 * ticks - 1].some(at => arm.held[at] !== opening || (opening !== 0 && (!isItemRef(item) || !sameItem(arm.held_item[at], item))))) {
             throw new TaktOutputHandsError(span, `the draft's carry on ${inserter} differs at the bin boundaries`);
         }
     }

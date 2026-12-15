@@ -7,7 +7,6 @@ import { BELT_STRATEGIES, type BeltFormData, type BeltLaneFormData } from '../ho
 import { useEntityRows } from '../hooks/useEntityRows';
 import { PanelSection } from './Panel';
 import { ItemPickerField } from './ItemPickerField';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { BeltLaneFields, BeltStrategyField, EntityTypeField } from './EntityFields';
 import { SortableList } from './SortableList';
 import { AddButton } from './AddRow';
@@ -132,8 +131,8 @@ function BeltsFormComponent({
                                     readOnly={readOnly} nameOf={value => entityTypeLabel(value, itemLabel)}
                                     inputAriaLabel={`${SELECT_NAMES.beltType}, ${label}`}
                                     onChange={type => onUpdate(beltIndex, { type: type as BeltFormData['type'] })} sx={{ minWidth: 0, width: '100%' }} />
-                                {belt.lanes.map((lane, laneIndex) => <ItemPickerField key={laneIndex} value={refOfKey(lane.ingredient)} options={itemNames}
-                                    onChange={value => handleLaneUpdate(beltIndex, laneIndex, 'ingredient', keyOfRef(value))}
+                                {belt.lanes.map((lane, laneIndex) => <ItemPickerField key={laneIndex} value={lane.ingredient} options={itemNames}
+                                    onChange={value => handleLaneUpdate(beltIndex, laneIndex, 'ingredient', value)}
                                     label={`Lane ${laneIndex + 1}`} inputAriaLabel={`Ingredient, ${label}, lane ${laneIndex + 1}`}
                                     readOnly={readOnly} placeholder={readOnly ? 'No item' : undefined} />)}
                             </Box>

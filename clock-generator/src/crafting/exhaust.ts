@@ -1,3 +1,4 @@
+import { ItemSet, compareItems, sameItem } from "../data/item-ref";
 import assert from "../common/assert";
 import { sharedHandText } from "../config/errors";
 import { Chest, Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from "../entities";
@@ -186,7 +187,7 @@ function containerMeasureOf(chest: Chest): ContainerMeasure | null {
     if (Chest.isSlotContainer(chest)) {
         // a blocked slot holds nothing: it is neither free nor an item's own
         const free = chest.slot_filters.filter(filter => filter === null).length;
-        const own = (item: ItemName) => chest.slot_filters.filter(filter => filter === item).length;
+        const own = (item: ItemName) => chest.slot_filters.filter(filter => sameItem(filter, item)).length;
         return {
             measure: "slots", capacity: free, cell: 1,
             unitsOf: (item, count) => Math.max(0, Math.ceil(count / FactorioDataService.findItemOrThrow(item).stack_size) - own(item)),
@@ -309,7 +310,7 @@ export function takerGroupsOf(machine: Machine, registry: Pick<ReadableEntityReg
                     `${name}: the inserters that take ${items.join(", ")} out of ${target} have different hands or swing times; they have to be the same`);
             }
             groups.set(key, {
-                items, results: items.map(item => machine.outputs.find(it => it.item_name === item)!.ingredient),
+                items, results: items.map(item => machine.outputs.find(it => sameItem(it.item_name, item))!.ingredient),
                 inserters: takers, takers: takers.length, hand, swing_ticks,
             });
         }
@@ -392,7 +393,7 @@ function planKeyOf(input: ExhaustInput): string | null {
         return null;
     }
     const takers = registry.getAll().filter(Entity.isInserter).filter(inserter => inserter.source.entity_id.id === chest.entity_id.id)
-        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort(), inserter.metadata.stack_size, inserter.animation.total.ticks]);
+        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems), inserter.metadata.stack_size, inserter.animation.total.ticks]);
     const container = Chest.isRocketSilo(chest) ? ["silo", chest.prototype.lift_weight, chest.recipe_quality]
         : Chest.isSlotContainer(chest) ? ["slots", chest.slot_filters] : [chest.chest_type];
     return JSON.stringify([machine.entity_id.id, machine.metadata.recipe.name, machine.metadata.productivity,
@@ -450,7 +451,7 @@ function planExhaust(input: ExhaustInput): ExhaustPlan {
     const openings = openingsOf(input.kind, groups.length, window_cycle_ticks);
     const windows = groups.map((group, index): ExhaustWindow => {
         const items_at_level = countAtLevel(countDistribution(group.results[0], rolls), level);
-        const expected = group.items.reduce((sum, item) => sum + machine.outputs.find(it => it.item_name === item)!.amount_per_craft.toDecimal() * crafts, 0);
+        const expected = group.items.reduce((sum, item) => sum + machine.outputs.find(it => sameItem(it.item_name, item))!.amount_per_craft.toDecimal() * crafts, 0);
         // a lost output leaves the container full of them: drained at the window's room over their expected count
         const backlog_items = Math.max(...group.items.map(item => measure.mostOf(item)))
             + group.items.reduce((sum, item) => sum + FactorioDataService.findItemOrThrow(item).stack_size, 0);
@@ -539,7 +540,7 @@ export function takesResultOf(plans: readonly ExhaustPlan[], inserter_id: Entity
 
 /** The items whose hands the windows carry across window cycles: no window cycle makes them whole */
 export function carriedItemsOf(plans: readonly ExhaustPlan[]): ItemName[] {
-    return Array.from(new Set(plans.flatMap(plan => plan.windows.flatMap(window => window.items))));
+    return Array.from(new ItemSet(plans.flatMap(plan => plan.windows.flatMap(window => window.items))));
 }
 
 /** How a loss trial of a result's output is run for these windows, and what its backlog has to fall back to (see disturbanceTrialOf) */
@@ -566,7 +567,7 @@ export interface ResultLossTrial {
  */
 export function resultLossTrialOf(plans: readonly ExhaustPlan[], item: ItemName, hold_window_cycles: number): ResultLossTrial | null {
     for (const plan of plans) {
-        const window = plan.windows.find(it => it.items.includes(item));
+        const window = plan.windows.find(it => it.items.some(entry => sameItem(entry, item)));
         if (window === undefined) {
             continue;
         }

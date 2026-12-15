@@ -1,3 +1,6 @@
+import { compareItems, ItemMap, type ItemRef } from "../../data/item-ref";
+import type { ItemStockSeries } from "../machine-stock";
+import type { ItemQuantity } from "./unclocked-run";
 import { OpenRange } from "../../data-types";
 import type { SerializableMachineFacts } from "../../data-types/machine-facts";
 
@@ -36,7 +39,7 @@ export interface WalkHand {
      * of them in this order that the machine takes now (`pick` "in-order": a chest gives the item the game sorts last), or
      * the one the machine holds least of against what a craft takes ("least-cover")
      */
-    items: readonly string[];
+    items: readonly ItemRef[];
     pick?: "in-order" | "least-cover";
     /** Items in a hand */
     hand: number;
@@ -57,7 +60,7 @@ export interface WalkHand {
 /** What a machine holds, at the start of a window cycle */
 export interface WalkStock {
     /** Each ingredient's stock */
-    inputs: Record<string, number>;
+    inputs: ItemQuantity[];
     /** The main product in its output */
     output: number;
     /** Ticks into the craft under way, or null when it is not crafting */
@@ -89,7 +92,7 @@ export const WINDOW_LATENCY_TICKS = 1;
 /** One hand of an inserter in the fixed point's window cycle */
 export interface WalkedHand {
     id: string;
-    item: string;
+    item: ItemRef;
     amount: number;
     /** Ticks of the window cycle: where it started to fill, where it went into the machine (fillers) or left it (takers) */
     pickup_tick: number;
@@ -119,7 +122,7 @@ export interface StockWalk {
     craft_starts: number[];
     /** What the machine held after each tick of the fixed point's first window cycle: the main product, and each ingredient */
     output_stock: number[];
-    input_stock: Record<string, number[]>;
+    input_stock: ItemStockSeries[];
     /** Ticks each taker waited enabled at an empty machine, and each filler with a hand it could not drop, in that window cycle */
     waits: Record<string, number>;
 }
@@ -130,7 +133,7 @@ interface Arm {
     spec: WalkHand;
     phase: Phase;
     timer: number;
-    item: string | null;
+    item: ItemRef | null;
     amount: number;
     started_in_part: number[];
     item_turn: number;
@@ -174,12 +177,13 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
     const ticks_per_craft = machine.ticks_per_craft;
     const per_craft = machine.output_per_craft;
     const block = machine.output_block_size;
-    const limits = new Map(machine.inputs.map(it => [it.item_name, it.automated_insertion_limit] as const));
-    const needs = new Map(machine.inputs.map(it => [it.item_name, it.amount_per_craft] as const));
+    const limits = new ItemMap<number>(machine.inputs.map(it => [it.item_name, it.automated_insertion_limit] as const));
+    const needs = new ItemMap<number>(machine.inputs.map(it => [it.item_name, it.amount_per_craft] as const));
 
-    const stock: WalkStock = input.start !== undefined
-        ? { inputs: { ...input.start.inputs }, output: input.start.output, craft: input.start.craft, made: input.start.made }
-        : { inputs: Object.fromEntries(machine.inputs.map(it => [it.item_name, 0])), output: 0, craft: null, made: 0 };
+    const { inputs, ...stock } = input.start ?? { inputs: [], output: 0, craft: null, made: 0 };
+    const ingredientItems = machine.inputs.map(it => it.item_name).sort(compareItems);
+    const quantities = new ItemMap<number>(ingredientItems.map(item => [item, 0]));
+    for (const { item, quantity } of inputs) quantities.set(item, quantity);
     const arms = (specs: readonly WalkHand[]): Arm[] => specs.map(spec => ({
         spec, phase: "idle", timer: 0, item: null, amount: 0, started_in_part: (spec.quota ?? [0]).map(() => 0),
         item_turn: 0, pickup_tick: 0, pickup_at: 0, waited: 0, stock_before: 0,
@@ -204,29 +208,29 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
         const part = partOf(arm.spec.quota_starts, position);
         return position < not_before[part];
     };
-    const takes = (item: string) => {
+    const takes = (item: ItemRef) => {
         const limit = limits.get(item);
-        return limit !== undefined && (block === null || stock.output < block) && (stock.inputs[item] ?? 0) < limit;
+        return limit !== undefined && (block === null || stock.output < block) && (quantities.get(item) ?? 0) < limit;
     };
     // the parts of a tick a craft is into, and of a result made, are rounded for the key: a crafting time that is no whole
     // number of ticks never gives the same parts again, where everything the machine and its inserters do repeats
-    const keyOf = (): string => JSON.stringify([stock.inputs, stock.output, stock.craft === null ? null : Math.round(stock.craft),
+    const keyOf = (): string => JSON.stringify([ingredientItems.map(item => quantities.get(item)), stock.output, stock.craft === null ? null : Math.round(stock.craft),
         Math.round(stock.made * 4), [...taker_arms, ...filler_arms].map(arm => [arm.phase, arm.timer, arm.item, arm.amount, arm.item_turn % Math.max(1, arm.spec.items.length),
             arm.spec.quota === undefined ? 0 : arm.started_in_part.reduce((sum, it) => sum + it, 0) - arm.spec.quota.reduce((sum, it) => sum + it, 0)])]);
 
     // what one window cycle's walk records, kept for the window cycle that turns out to be the fixed point's first
-    interface WindowCycleRecord { start: WalkStock; hands: WalkedHand[]; craft_starts: number[]; output_stock: number[]; input_stock: Record<string, number[]>; waits: Record<string, number> }
+    interface WindowCycleRecord { start: WalkStock; hands: WalkedHand[]; craft_starts: number[]; output_stock: number[]; input_stock: ItemStockSeries[]; waits: Record<string, number> }
     let record: WindowCycleRecord;
     const startRecord = (): WindowCycleRecord => ({
-        start: { inputs: { ...stock.inputs }, output: stock.output, craft: stock.craft, made: stock.made },
-        hands: [], craft_starts: [], output_stock: [], input_stock: Object.fromEntries(machine.inputs.map(it => [it.item_name, [] as number[]])),
+        start: { ...stock, inputs: [...quantities].map(([item, quantity]) => ({ item, quantity })) },
+        hands: [], craft_starts: [], output_stock: [], input_stock: ingredientItems.map(item => ({ item, series: [] })),
         waits: Object.fromEntries([...takers, ...fillers].map(it => [it.id, 0])),
     });
 
     const canStartCraft = () => (block === null || stock.output + per_craft <= output_stack + EPSILON)
-        && machine.inputs.every(it => (stock.inputs[it.item_name] ?? 0) >= it.amount_per_craft - EPSILON);
+        && machine.inputs.every(it => (quantities.get(it.item_name) ?? 0) >= it.amount_per_craft - EPSILON);
     const startCraft = (position: number) => {
-        for (const [item, amount] of needs) stock.inputs[item] = (stock.inputs[item] ?? 0) - amount;
+        for (const [item, amount] of needs) quantities.set(item, (quantities.get(item) ?? 0) - amount);
         record.craft_starts.push(position);
     };
 
@@ -274,17 +278,17 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
         }
     };
 
-    const nextItem = (arm: Arm): string | null => {
+    const nextItem = (arm: Arm): ItemRef | null => {
         // a filler picks up only an item the machine takes (under its limit, the output under its block); of several, the
         // first in its order, or the one the machine holds least of against what a craft takes
-        let best: string | null = null;
+        let best: ItemRef | null = null;
         let best_cover = Number.POSITIVE_INFINITY;
         const items = arm.spec.items;
         if ((arm.spec.pick ?? "in-order") === "in-order") return items.find(item => takes(item)) ?? null;
         for (let turn = 0; turn < items.length; turn++) {
             const item = items[(arm.item_turn + turn) % items.length];
             if (!takes(item)) continue;
-            const cover = (stock.inputs[item] ?? 0) / (needs.get(item) ?? 1);
+            const cover = (quantities.get(item) ?? 0) / (needs.get(item) ?? 1);
             if (cover < best_cover - EPSILON) { best = item; best_cover = cover; }
         }
         return best;
@@ -319,8 +323,8 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
                     record.waits[arm.spec.id]++;
                     return;
                 }
-                const before = stock.inputs[arm.item!] ?? 0;
-                stock.inputs[arm.item!] = before + arm.amount;
+                const before = quantities.get(arm.item!) ?? 0;
+                quantities.set(arm.item!, before + arm.amount);
                 record.hands.push({ id: arm.spec.id, item: arm.item!, amount: arm.amount, pickup_tick: arm.pickup_tick, machine_tick: position,
                     ticks: now - arm.pickup_at, waited: arm.waited, stock_before: before, stock_after: before + arm.amount });
                 arm.waited = 0;
@@ -375,7 +379,7 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
             for (const arm of filler_arms) stepFiller(arm, position);
             stepMachine(position);
             record.output_stock.push(stock.output);
-            for (const it of machine.inputs) record.input_stock[it.item_name].push(stock.inputs[it.item_name] ?? 0);
+            for (const it of machine.inputs) record.input_stock[it.item_name].push(quantities.get(it.item_name) ?? 0);
             now++;
         }
         // a new window cycle starts the parts of the quota again

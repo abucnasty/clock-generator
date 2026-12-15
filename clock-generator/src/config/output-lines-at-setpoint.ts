@@ -4,6 +4,7 @@
  */
 import type { OutputLineFallbackCause } from "./output-line-advisories";
 import type { OutputLines, OutputLinesFallback } from "./output-lines";
+import { itemLabel, sameItem, type ItemRef } from "../data/item-ref";
 
 /**
  * A graph section's drops written as fallbacks (`graph-refused`) whose words are the refusal, beside its own fallbacks, as
@@ -23,11 +24,10 @@ export function refusedOutputLines(section: OutputLines, reason: string, cause: 
  * setpoint's copies (copies other than the import's are refused: repeating the lines by copies is a later piece); else its
  * drops are fallbacks with the words of the refusal. `{ fallbacks }` is taken as it is.
  */
-export function outputLinesAtSetpoint(section: OutputLines, walkedItem: string | null, setpoint: { item: string; copies: number }): OutputLines | null {
+export function outputLinesAtSetpoint(section: OutputLines, walkedItem: ItemRef | null, setpoint: { item: ItemRef | null; copies: number }): OutputLines | null {
     if (!("lines" in section)) return section;
-    const item = walkedItem ?? "";
-    const refusal = item !== setpoint.item
-        ? `the output lines carry ${item === "" ? "no item" : item}, and the setpoint item is ${setpoint.item === "" ? "not set" : setpoint.item}`
+    const refusal = !sameItem(walkedItem, setpoint.item)
+        ? `the output lines carry ${walkedItem === null ? "no item" : itemLabel(walkedItem)}, and the setpoint item is ${setpoint.item === null ? "not set" : itemLabel(setpoint.item)}`
         : section.copies !== setpoint.copies
             ? `the output lines hold ${section.copies} ${section.copies === 1 ? "copy" : "copies"} as the blueprint does, and the setpoint asks for ${setpoint.copies}; the lines are not repeated by copies`
             : null;

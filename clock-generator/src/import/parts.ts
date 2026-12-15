@@ -1,10 +1,10 @@
+import { compareItems, ItemMap, ItemSet, itemRef, sameItem, type ItemRef } from "../data/item-ref";
 /** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
-import type { FactorioData } from "../data/factorio-data-types";
+import type { FactorioData, Ingredient } from "../data/factorio-data-types";
 import type { MachineConfiguration } from "../config/schema";
 import { refusalOfSetpoint } from "../config/setpoint-check";
-import { readRecipeSetpointAsItem } from "../config/setpoint-item";
 import { pastedMachineFacts } from "../config/suggested-target";
-import { recipeItemQuality } from "../data/item-key";
+import { recipeItemQuality } from "../data/item-ref";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import { setpointOutputOfRecipe } from "../data/setpoint-output";
 import type { BlueprintEntityRead } from "./blueprint-entities";
@@ -26,7 +26,7 @@ interface ProductMachine {
 type ModeledProducer = ProductMachine & { facts: NonNullable<ReturnType<typeof pastedMachineFacts>> };
 
 export interface TerminalProduct {
-    item: string;
+    item: ItemRef;
     producers: { number: number; id: number; rate: number }[];
     routeMembers: Set<number>;
     edges: Set<string>;
@@ -40,17 +40,17 @@ export function productSections(products: readonly TerminalProduct[], units: rea
 }
 
 /** An item returned at a loss by a machine whose results are placed directly. */
-function recyclerItem({ machine, facts }: ModeledProducer): string | undefined {
+function recyclerItem({ machine, facts }: ModeledProducer): ItemRef | undefined {
     if (machine.result_target?.type !== "machine") return undefined;
     if (facts.inputs.length !== 1 || facts.outputs?.length !== 1) return undefined;
     const [input] = facts.inputs;
     const [output] = facts.outputs;
-    if (input.item_name === output.item_name && output.amount_per_craft < input.amount_per_craft) return input.item_name;
+    if (sameItem(input.item_name, output.item_name) && output.amount_per_craft < input.amount_per_craft) return input.item_name;
     return undefined;
 }
 
 /** A direct result route ends in a loop of same-item recyclers, with no exit into a productive machine. */
-function closedRecyclers(rows: readonly ModeledProducer[]): Map<number, { item: string; route: number[] }> {
+function closedRecyclers(rows: readonly ModeledProducer[]): Map<number, { item: ItemRef; route: number[] }> {
     const numberOf = new Map(rows.map(({ entity_number, machine }) => [machine.id, entity_number]));
     const links = new Map(rows.flatMap(row => {
         const { entity_number, machine } = row;
@@ -58,11 +58,11 @@ function closedRecyclers(rows: readonly ModeledProducer[]): Map<number, { item: 
         const next = machine.result_target?.type === "machine" ? numberOf.get(machine.result_target.id) : undefined;
         return item === undefined || next === undefined ? [] : [[entity_number, { item, next }] as const];
     }));
-    const closed = new Map<number, { item: string; route: number[] }>();
+    const closed = new Map<number, { item: ItemRef; route: number[] }>();
     for (const [start, { item }] of links) {
         const seen = new Set<number>();
         let next = start;
-        while (!seen.has(next) && links.get(next)?.item === item) {
+        while (!seen.has(next) && sameItem(links.get(next)?.item, item)) {
             seen.add(next);
             next = links.get(next)!.next;
         }
@@ -85,10 +85,10 @@ function productRoutes(
         const source = edge.source.entity_number;
         outgoing.set(source, [...(outgoing.get(source) ?? []), edge]);
     }
-    const lets = (arm: number, item: string) => filterLetsThrough(filters.get(arm), item);
-    const one = (arm: number, item: string) => {
+    const lets = (arm: number, item: ItemRef) => filterLetsThrough(filters.get(arm), item);
+    const one = (arm: number, item: ItemRef) => {
         const filter = filters.get(arm);
-        return filter !== undefined && !filter.blacklist && !filter.missingItem && filter.items.length === 1 && filter.items[0] === item;
+        return filter !== undefined && !filter.blacklist && !filter.missingItem && filter.items.length === 1 && sameItem(filter.items[0], item);
     };
     const chests = new Map(flows.chests.map(chest => [chest.entity_number, chest.items]));
     const beltLine = new Map(geometry.lines.flatMap(line => line.pieces.map(piece => [piece, line.first] as const)));
@@ -96,17 +96,17 @@ function productRoutes(
     const hands = new Map(flows.drop_hands.map(hand => [hand.inserter, hand.items]));
     const pickups = new Set(geometry.pickups.filter(pickup => pickup.near_lane.value !== null && pickup.near_lane.basis === "game"
         && pickup.problem.value === null).map(pickup => pickup.inserter));
-    const beltDrop = (arm: number, item: string) => {
+    const beltDrop = (arm: number, item: ItemRef) => {
         const drop = drops.get(arm);
-        if (drop === undefined || drop.line.basis !== "game" || hands.get(arm)?.length !== 1 || hands.get(arm)?.[0] !== item) return undefined;
+        if (drop === undefined || drop.line.basis !== "game" || hands.get(arm)?.length !== 1 || !sameItem(hands.get(arm)?.[0], item)) return undefined;
         const lane = flows.lanes.find(lane => lane.line === beltLine.get(drop.piece) && lane.lane === drop.line.value);
-        if (lane?.source === "drops" && !lane.waiting && !lane.unread_drop && lane.items.length === 1 && lane.items[0] === item) {
+        if (lane?.source === "drops" && !lane.waiting && !lane.unread_drop && lane.items.length === 1 && sameItem(lane.items[0], item)) {
             const piece = world.piece(drop.piece);
             if (piece !== undefined) return { piece, lane: lane.lane };
         }
         return undefined;
     };
-    return (machine: number, item: string, coproduct: boolean) => {
+    return (machine: number, item: ItemRef, coproduct: boolean) => {
         const targets: { number: number; feed: RouteArm[] }[] = [];
         let terminal = false;
         const seen = new Set<number>([machine]);
@@ -141,9 +141,9 @@ function productRoutes(
                 if (sink.target !== "chest") continue;
                 const items = chests.get(sink.entity_number);
                 const next = outgoing.get(sink.entity_number) ?? [];
-                const oneItem = items?.length === 1 && items[0] === item;
+                const oneItem = items?.length === 1 && sameItem(items[0], item);
                 const infinity = reads.get(sink.entity_number)?.infinity;
-                const voidsItem = infinity?.remove_unfiltered_items === true && !infinity.filters.some(filter => filter.item === item);
+                const voidsItem = infinity?.remove_unfiltered_items === true && !infinity.filters.some(filter => filter.item === item.name && filter.quality === item.quality);
                 if ((oneItem || voidsItem) && !next.some(edge => lets(edge.inserter, item))
                     && (from !== machine || !coproduct || one(edge.inserter, item))) terminal = true;
                 if (!oneItem) continue;
@@ -160,7 +160,7 @@ function productRoutes(
 
 /** Eligible main items and proved co-products, before any setpoint rate is ranked. */
 export function terminalProductsOf(
-    rows: readonly ProductMachine[], world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows & { internal_items: ReadonlySet<string> },
+    rows: readonly ProductMachine[], world: BuildWorld, geometry: BuildGeometry, flows: BuildFlows & { internal_items: ItemSet },
     entities: readonly BlueprintEntityRead[], arms: ReadonlySet<number>, data: FactorioData,
     filters: ReturnType<typeof resolveInserterFilters>,
 ): TerminalProduct[] {
@@ -170,7 +170,7 @@ export function terminalProductsOf(
         return facts === null ? [] : [{ ...row, facts }];
     });
     const closed = closedRecyclers(producers);
-    const products = new Map<string, TerminalProduct>();
+    const products = new ItemMap<TerminalProduct>();
     for (const { entity_number: number, machine, facts } of producers) {
         const recipe = data.recipe[machine.recipe];
         if (recipe === undefined) continue;
@@ -179,16 +179,16 @@ export function terminalProductsOf(
         if (supported.kind === "output" && supported.product_kind === "fluid") continue;
         for (const output of facts.outputs ?? []) {
             const { item_name: item, rate_per_second: rate } = output;
-            if (!Number.isFinite(rate) || rate <= 0 || closed.get(number)?.item === item) continue;
-            const coproduct = item !== facts.output_item;
-            if (coproduct && (supported.kind !== "output" || !supported.choices.includes(item))) continue;
+            if (!Number.isFinite(rate) || rate <= 0 || sameItem(closed.get(number)?.item, item)) continue;
+            const coproduct = !sameItem(item, facts.output_item);
+            if (coproduct && (supported.kind !== "output" || !supported.choices.some(entry => sameItem(entry, item)))) continue;
             const consumers = producers.filter(other => other.machine.recipe !== machine.recipe
-                && other.facts.inputs.some(input => input.item_name === item));
-            if (consumers.some(consumer => closed.get(consumer.entity_number)?.item !== item)) continue;
+                && other.facts.inputs.some(input => sameItem(input.item_name, item)));
+            if (consumers.some(consumer => !sameItem(closed.get(consumer.entity_number)?.item, item))) continue;
             const { targets, terminal } = routes(number, item, coproduct);
             const feeds = targets.flatMap(target => {
                 const recycler = closed.get(target.number);
-                return recycler?.item === item ? [{ route: recycler.route, feed: target.feed }] : [];
+                return recycler !== undefined && sameItem(recycler.item, item) ? [{ route: recycler.route, feed: target.feed }] : [];
             });
             if (feeds.length === 0 && (consumers.length > 0 || flows.internal_items.has(item) || (coproduct && !terminal))) continue;
             const product = products.get(item) ?? { item, producers: [], routeMembers: new Set(), edges: new Set() };
@@ -209,13 +209,11 @@ export function terminalProductsOf(
     const machines = rows.map(row => row.machine);
     const recipes = machines.map(machine => machine.recipe);
     // Generation counts the primary output of a machine. A routed co-product can add rate where the build also counts that item.
-    const counted = new Set(producers.map(({ facts }) => facts.output_item));
+    const counted = new ItemSet(producers.map(({ facts }) => facts.output_item));
     return [...products.values()].filter(({ item }) => {
-        const config = { setpoint: { item }, machines };
-        return readRecipeSetpointAsItem(config) === config
-            && refusalOfSetpoint(item, recipes) === null
+        return refusalOfSetpoint(item, recipes) === null
             && counted.has(item);
-    }).sort((a, b) => a.item < b.item ? -1 : a.item > b.item ? 1 : 0);
+    }).sort((a, b) => compareItems(a.item, b.item));
 }
 
 /** All physical units for cutting, and the parts that have at least one machine row. */
@@ -336,7 +334,7 @@ export function removedEntities(units: readonly ImportUnit[], kept: readonly Imp
     return new Set(units.filter(u => !keys.has(u.key)).flatMap(members));
 }
 
-export type CutLaneRole = { line: number; lane: 1 | 2; role: "takes" | "drops"; item: string };
+export type CutLaneRole = { line: number; lane: 1 | 2; role: "takes" | "drops"; item: ItemRef | null };
 
 /**
  * Per physical transport lane, a kept dropper and taker close the lane; no outside actors are invented. A pickup takes
@@ -385,7 +383,7 @@ function cutLanesOf(
         const source = recipe ? data.recipe[recipe] : undefined;
         const quality = found?.quality ?? read?.recipe_quality;
         // The data's empty recipe holds an empty object for its list.
-        let listed = source?.ingredients;
+        let listed: Ingredient<string | ItemRef>[] | undefined = source?.ingredients;
         if (source !== undefined && quality !== undefined && quality !== "normal") {
             try {
                 listed = recipeWithItemQuality(source, recipeItemQuality({ use_recipe_quality: true, recipe_quality: quality })).ingredients;
@@ -394,7 +392,7 @@ function cutLanesOf(
             }
         }
         const entries = Array.isArray(listed) ? listed : [];
-        const ingredients = new Set(entries.map(i => i.name));
+        const ingredients = new ItemSet(entries.map(i => typeof i.name === "string" ? itemRef(i.name) : i.name));
         const filter = filters.get(pickup.inserter);
         // Fuels and recipe ingredients use the same effective filter as the lane questions.
         const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;
@@ -405,20 +403,20 @@ function cutLanesOf(
         if (held?.length === 1 && filterLetsThrough(filter, held[0])) ingredients.add(held[0]);
         let lanes = ([1, 2] as const).filter(lane => {
             const item = itemOf(line, lane);
-            return ingredients.has(item) && filterLetsThrough(filter, item);
+            return item !== null && ingredients.has(item) && filterLetsThrough(filter, item);
         });
-        if (lanes.length === 2 && itemOf(line, 1) === itemOf(line, 2)) lanes = [pickup.near_lane.value ?? 1];
+        if (lanes.length === 2 && sameItem(itemOf(line, 1), itemOf(line, 2))) lanes = [pickup.near_lane.value ?? 1];
         if (lanes.length === 0) {
             const near = pickup.near_lane.value ?? 1;
             const item = itemOf(line, near);
             // With a burner, a known lane its taker cannot use does not supply the cut.
-            if (fuels.length > 0 && item !== "" && (!ingredients.has(item) || !filterLetsThrough(filter, item))) continue;
+            if (fuels.length > 0 && item !== null && (!ingredients.has(item) || !filterLetsThrough(filter, item))) continue;
             lanes = [near];
         }
         for (const lane of lanes) {
             mark(line, lane, "takes");
             const item = itemOf(line, lane);
-            if (item !== "" && filterLetsThrough(filter, item)) supplied.add(`${line}:${lane}`);
+            if (item !== null && filterLetsThrough(filter, item)) supplied.add(`${line}:${lane}`);
         }
     }
     const listed = [...roles.values()].filter(r => r.takes !== r.drops).map(r => ({ line: r.line, lane: r.lane, role: r.takes ? "takes" as const : "drops" as const, item: itemOf(r.line, r.lane) }))

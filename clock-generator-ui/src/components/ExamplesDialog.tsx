@@ -62,7 +62,7 @@ export function ExamplesDialog({ onPick, onClose }: ExamplesDialogProps) {
                         // the focus starts on the first build once the list is there
                         <ListItemButton key={example.id} autoFocus={index === 0} onClick={() => onPick(example)}>
                             <ListItemIcon sx={{ minWidth: 40 }}>
-                                <FactorioIcon name={example.recipe} recipe size={28} alt="" />
+                                <FactorioIcon name={example.item.name} size={28} alt="" />
                             </ListItemIcon>
                             {/* the space keeps the title and the summary two words apart in the row's text, as in its name */}
                             <ListItemText primary={`${itemTitle(example.recipe, recipeLabel)} `} secondary={exampleSummary(example)} />

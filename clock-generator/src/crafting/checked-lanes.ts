@@ -1,3 +1,5 @@
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { endsOfDrops } from "../config/output-lines-plan";
 import { outputLineDropKey, outputLineOf } from "../entities/belt/join/output-line";
 import type { OutputLinesEvidence } from "./plan/core-result";
@@ -33,7 +35,7 @@ export interface BuildLane {
     belt_id: number;
     lane: 1 | 2;
     /** The lane's item; "" for a lane with no item */
-    item: string;
+    item: ItemRef;
     role: LaneRole | null;
     end: LaneEnd["kind"];
     /** Whether the config states the end (on the lane, as an export lane) or the lane's role gives it */
@@ -127,7 +129,7 @@ export interface CheckedLine {
     /** Output belts that are plain belts of the config, checked by the sum of the drops */
     plain_output_belts: number;
     /** The chests of each copy the output goes into, by kind and item */
-    output_chests: { chest_id: number; kind: string; items: string[] }[];
+    output_chests: { chest_id: number; kind: string; items: ItemRef[] }[];
     /** The sentence's part that names the chests the output goes into; absent where there are none */
     output_chests_text?: string;
     /** The sentence's part on the copy that is not back after a disturbance trial on the copies; absent where every copy is back */
@@ -172,7 +174,7 @@ export type SharedLaneReasonCode = SharedLaneReason["code"];
  *   config's `output_belt.side_belt`) or straight onto the output belt.
  */
 export type MissedSwings =
-    | { kind: "lane"; rows: { copy: number; inserter_id: number; items: string[]; lanes: { belt_id: number; lane: number }[]; window_cycles: number;
+    | { kind: "lane"; rows: { copy: number; inserter_id: number; items: ItemRef[]; lanes: { belt_id: number; lane: number }[]; window_cycles: number;
         swings_per_window_cycle: number | number[]; missed: MissedInWindowCycle[] }[] }
     | { kind: "join"; side_belt: boolean; copies: { copy: number; window_cycles: number; made: number[]; gives: number }[] };
 
@@ -194,7 +196,7 @@ export interface SharedLaneCause {
     reason?: SharedLaneReason;
     /** The reason from the spacing: only where the run shows the gap that the copy before leaves */
     spacing: CausePart<{ step_tiles: number; travel_ticks: number; window_cycle_ticks: number; take_all: boolean }> | null;
-    where: CausePart<{ takers: { copy: number; inserter_id: number; missed: number; swings: number; items: { item: string; missed: number; swings: number }[] }[] }>;
+    where: CausePart<{ takers: { copy: number; inserter_id: number; missed: number; swings: number; items: { item: ItemRef; missed: number; swings: number }[] }[] }>;
     alone: CausePart<{ makes_all: boolean; missed: number; swings: number }>;
     /** What changes it: another clock of the result that holds with all copies (other-clocks.ts) */
     changes: CausePart<{
@@ -240,13 +242,13 @@ const ratio = (value: Ratio) => rounded(fractionOf(value).toDecimal());
 
 /** Where the end of lane `index` of `belt` comes from */
 function endGivenBy(config: Config, belt: Config["belts"][number], index: number): LaneEndGivenBy {
-    const listed: readonly { ingredient: string; lane_end?: unknown; consumption_per_second?: unknown }[] = belt.lanes;
+    const listed: readonly { ingredient: ItemRef | null; lane_end?: unknown; consumption_per_second?: unknown }[] = belt.lanes;
     const stated = listed[index];
     if (stated.lane_end !== undefined) return "lane";
     if (stated.consumption_per_second !== undefined) return "export";
     // a lane with no item has the end of the other lane of its belt
     const other = listed[1 - index];
-    if (stated.ingredient === "" && other !== undefined && other.ingredient !== "") return other.lane_end !== undefined ? "lane" : other.consumption_per_second !== undefined ? "export" : "role";
+    if (stated.ingredient === null && other !== undefined && other.ingredient !== null) return other.lane_end !== undefined ? "lane" : other.consumption_per_second !== undefined ? "export" : "role";
     return "role";
 }
 
@@ -273,7 +275,7 @@ export function sharedLanesOf(config: Config, lanes: readonly BuildLane[] = buil
         inserter.sink.type === "belt" && inserter.sink.id === lane.belt_id && carried!(index).has(lane.item)).length;
     const together = (lane: BuildLane) => lane.role === "output"
         ? droppers(lane) * Math.ceil(config.setpoint.copies) >= 2 : takenTogether(config, lane.belt_id, lane.lane);
-    return lanes.filter(lane => lane.sharing === "shared" && lane.item !== "" && lane.role !== null && together(lane));
+    return lanes.filter(lane => lane.sharing === "shared" && lane.item !== null && lane.role !== null && together(lane));
 }
 
 /** The belts the config's output inserters drop the target's item onto, and the chests they or the machines put it into */
@@ -281,10 +283,10 @@ function outputEndsOf(config: Config): { belts: Set<number>; chests: Set<number>
     const item = config.setpoint.item;
     const belts = new Set<number>(), chests = new Set<number>();
     const makers = new Set(config.machines.filter(machine =>
-        recipeForItemTransfers(machine).results.some(result => result.name === item)).map(machine => machine.id));
+        recipeForItemTransfers(machine).results.some(result => sameItem(result.name, item))).map(machine => machine.id));
     for (const inserter of config.inserters) {
         if (inserter.source.type !== "machine" || !makers.has(inserter.source.id)) continue;
-        if (inserter.sink.type === "belt" && config.belts.find(belt => belt.id === inserter.sink.id)?.lanes.some(lane => lane.ingredient === item)) belts.add(inserter.sink.id);
+        if (inserter.sink.type === "belt" && config.belts.find(belt => belt.id === inserter.sink.id)?.lanes.some(lane => sameItem(lane.ingredient, item))) belts.add(inserter.sink.id);
         if (inserter.sink.type === "chest") chests.add(inserter.sink.id);
     }
     for (const machine of config.machines) {
@@ -297,7 +299,7 @@ function outputEndsOf(config: Config): { belts: Set<number>; chests: Set<number>
 function outputInserterOf(config: Config): number | undefined {
     const item = config.setpoint.item;
     const found = config.inserters.flatMap((inserter, index) => inserter.sink.type === "belt"
-        && config.belts.find(belt => belt.id === inserter.sink.id)?.lanes.some(lane => lane.ingredient === item) ? [inserter.id ?? index + 1] : []);
+        && config.belts.find(belt => belt.id === inserter.sink.id)?.lanes.some(lane => sameItem(lane.ingredient, item)) ? [inserter.id ?? index + 1] : []);
     return found.length === 1 ? found[0] : undefined;
 }
 
@@ -308,7 +310,7 @@ function outputInserterOf(config: Config): number | undefined {
 function lanesNamed(lanes: readonly { belt_id: number; lane: number }[], config: Config, build: BuildToName): string {
     const items = lanes.map(it => config.belts.find(belt => belt.id === it.belt_id)?.lanes[it.lane - 1]?.ingredient ?? "");
     const all = config.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient));
-    const unique = items.every(item => item !== "" && all.filter(it => it === item).length === 1);
+    const unique = items.every(item => item !== null && all.filter(it => sameItem(it, item)).length === 1);
     if (!unique || lanes.length === 0) return lanesInSentence(lanes, build);
     return `the ${listedInText(items.map(textWords().item))} ${lanes.length === 1 ? "lane" : "lanes"}`;
 }
@@ -750,7 +752,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
     }
     // a lane loss: each copy short, each of its takers with its items, and what stopped its missed swings
     const short = copiesShortOn(lane_losses);
-    const takers = new Map<string, { copy: number; inserter_id: number; items: { item: string; missed: number; swings: number; short_swings: number; hand: number;
+    const takers = new Map<string, { copy: number; inserter_id: number; items: { item: ItemRef; missed: number; swings: number; short_swings: number; hand: number;
         lanes: { belt_id: number; lane: number }[] }[]; stops?: MissedSwingStops; swings?: TakerSwings; window_cycles: number }>();
     for (const loss of lane_losses) {
         const key = `${loss.copy}|${loss.inserter_id}`;
@@ -786,7 +788,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
             both: sum("both"), neither: sum("neither"), lane_items: [...new Set(stops.flatMap(it => it!.lane_items))], gap_items: [...new Set(stops.flatMap(it => it!.gap_items))] };
         cause_parts.push({ copy: copy.copy, ...found });
         const of_total = (count: number) => count === total ? "" : `In ${figure(count)} of the ${figure(total)} missed swings, `;
-        const lanesOfItems = (items: readonly string[]) => lanesNamed(ran.filter(it => items.includes(config.belts.find(belt => belt.id === it.belt_id)?.lanes[it.lane - 1]?.ingredient ?? "")), config, build);
+        const lanesOfItems = (items: readonly ItemRef[]) => lanesNamed(ran.filter(it => items.some(entry => sameItem(entry, config.belts.find(belt => belt.id === it.belt_id)?.lanes[it.lane - 1]?.ingredient ?? ""))), config, build);
         const sentences: string[] = [];
         if (found.gap_from_copy_before > 0) {
             const prefix = of_total(found.gap_from_copy_before);
@@ -844,7 +846,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
             const alone = taker.swings!.alone;
             const lanes = [...new Map(taker.items.flatMap(it => it.lanes).map(it => [`${it.belt_id}/${it.lane}`, it])).values()];
             // its items in the order of their lanes, belt by belt and lane 1 first
-            const at = (item: string) => Math.min(...taker.items.filter(it => it.item === item).flatMap(it => it.lanes.map(lane => lane.belt_id * 3 + lane.lane)));
+            const at = (item: ItemRef) => Math.min(...taker.items.filter(it => sameItem(it.item, item)).flatMap(it => it.lanes.map(lane => lane.belt_id * 3 + lane.lane)));
             const items = [...taker.swings!.items].sort((a, b) => (at(a) - at(b)) || 0);
             return { copy: taker.copy, inserter_id: taker.inserter_id, items, lanes: lanes.sort((a, b) => a.belt_id - b.belt_id || a.lane - b.lane), window_cycles: alone.length,
                 swings_per_window_cycle: alone.every(it => it === alone[0]) && alone.length > 0 ? alone[0] : [...alone], missed: taker.swings!.missed.map(it => ({ ...it })) };

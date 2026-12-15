@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 import { InventoryTransferHistory } from "./inventory-transfer-history";
 import { ReadableEntityRegistry, Entity } from "../../entities";
 
@@ -5,7 +6,7 @@ import { ReadableEntityRegistry, Entity } from "../../entities";
  * A single transfer entry that is JSON-serializable
  */
 export interface SerializableTransferEntry {
-    item_name: string;
+    item_name: ItemRef;
     start_tick: number;
     end_tick: number;
     amount: number;

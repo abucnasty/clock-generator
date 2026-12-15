@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { exactRateUnits } from "../../config/setpoint-rate";
 import { Config, InserterConfig } from "../../config/schema";
 import { fraction } from "../../data-types/fraction";
@@ -87,17 +89,17 @@ function endKey(end: { type: string; id: number }): string {
 }
 
 /** Where an item an inserter drops lands in its sink, by the sink's traits: the first input limit that names it */
-function landsIn(sink: InserterConfig["sink"], item: string, traits: ConfigTraits): InserterLandsIn | null {
+function landsIn(sink: InserterConfig["sink"], item: ItemRef, traits: ConfigTraits): InserterLandsIn | null {
     if (sink.type === EntityType.BELT) return "lane";
     const node = traits[endKey(sink)];
     if (node?.kind === "machine") {
-        const limit = node.input_limits.limits.find(it => it.item === item);
+        const limit = node.input_limits.limits.find(it => sameItem(it.item, item));
         return limit === undefined ? null : limit.kind === "fuel" ? "fuel" : "ingredients";
     }
     if (node?.kind === "chest") {
         const storage = node.storage;
-        if (storage.input_slots?.limits.some(it => it.item === item) === true) return "input-slots";
-        return storage.accepts === "any" || storage.accepts.includes(item) ? "storage" : null;
+        if (storage.input_slots?.limits.some(it => sameItem(it.item, item)) === true) return "input-slots";
+        return storage.accepts === "any" || storage.accepts.some(entry => sameItem(entry, item)) ? "storage" : null;
     }
     return null;
 }
@@ -140,7 +142,7 @@ function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, tr
         };
         const { prototype, quality, nominal, research, items, full_hand, wait_for_full_hand, grab_less_to_match_belt_stack, max_belt_stack_size } = t.hand;
         return {
-            key: `${t.entity}/${item}`,
+            key: `${t.entity}/${index + 1}`,
             via: "inserter",
             entity: t.entity,
             group: t.throughput.capacity_group,
@@ -170,8 +172,8 @@ function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, tr
 function placementEdges(entity: string, placement: PlacementTrait | null): PlacementEdge[] {
     if (placement === null || placement.target === null) return [];
     const target = placement.target;
-    return placement.per_result.map(result => ({
-        key: `placement:${entity}/${result.item}`,
+    return placement.per_result.map((result, index) => ({
+        key: `placement:${entity}/${index + 1}`,
         via: "placement",
         entity,
         item: result.item,

@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactCycleLcm, periodAtLimit } from "../../config/setpoint-rate";
 /**
  * The composition of a build's group window cycles into its one main window cycle, as today makes it: the cycle's ticks times the
@@ -25,7 +26,7 @@ export function ignoredLcmItemsOf(config: Config, cycle: OutputCyclePlan): strin
 }
 
 /** The key of an edge by its entity and item, as the cycle plan's transfers name them */
-export const transferKeyOf = (entity: string, item: string): string => `${entity}\n${item}`;
+export const transferKeyOf = (entity: string, item: ItemRef): string => `${entity}\n${item}`;
 
 /** What a cycle plan measures: its ticks, each group's cycles, the lcm and the main window cycle */
 export interface CycleMeasure {

@@ -275,7 +275,7 @@ export function addBelt(prev: ConfigFormData): ConfigFormData {
                 id: nextId(prev, 'belts'),
                 _uuid: crypto.randomUUID(),
                 type: BELT_FORM_DEFAULT_TYPE,
-                lanes: [{ ingredient: '', stack_size: BELT_FORM_DEFAULT_STACK_SIZE }, { ingredient: '', stack_size: BELT_FORM_DEFAULT_STACK_SIZE }],
+                lanes: [{ ingredient: null, stack_size: BELT_FORM_DEFAULT_STACK_SIZE }, { ingredient: null, stack_size: BELT_FORM_DEFAULT_STACK_SIZE }],
             },
         ],
     };
@@ -307,14 +307,14 @@ export function addChest(prev: ConfigFormData, chestType: ChestType = ChestType.
             id,
             _uuid: crypto.randomUUID(),
             storage_size: 1,
-            item_filter: '',
+            item_filter: null,
         }
         : chestType === ChestType.INFINITY_CHEST
             ? {
                 type: ChestType.INFINITY_CHEST,
                 id,
                 _uuid: crypto.randomUUID(),
-                item_filter: [{ item_name: '', request_count: 1 }],
+                item_filter: [{ item_name: null, request_count: 1 }],
             }
             // a car, a tank, a cargo wagon or a rocket silo starts empty, without filtered slots, at the game's defaults
             : { type: chestType, id, _uuid: crypto.randomUUID() } as ContainerChestFormData;
@@ -418,7 +418,7 @@ export function addDrill(prev: ConfigFormData): ConfigFormData {
                     id: nextId(prev, 'drills'),
                     _uuid: crypto.randomUUID(),
                     type: 'electric-mining-drill' as const,
-                    mined_item_name: '',
+                    mined_item_name: null,
                     speed_bonus: 0,
                     productivity: 0,
                     target: { type: 'machine' as const, id: 1 },

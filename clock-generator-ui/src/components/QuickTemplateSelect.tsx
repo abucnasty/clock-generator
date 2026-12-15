@@ -16,7 +16,6 @@ import {
     type RuleTemplate,
 } from '../utils/ruleTemplates';
 import { ItemPickerField } from './ItemPickerField';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 
 type EndType = typeof TargetType[keyof typeof TargetType];
 
@@ -149,9 +148,9 @@ export function QuickTemplateSelect({
                     <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                         {chosen.needsItem && (
                             <ItemPickerField
-                                value={refOfKey(item)}
+                                value={item}
                                 options={availableItems}
-                                onChange={(value) => setItem(keyOfRef(value))}
+                                onChange={(value) => setItem(value)}
                                 label={STEP_COPY.item}
                                 inputAriaLabel={STEP_COPY.item}
                                 inputId={itemId}

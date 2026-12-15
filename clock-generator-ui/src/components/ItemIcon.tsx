@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
-import { keyOfRef, type ItemRef } from '../utils/itemBridge';
+import { type ItemRef } from 'clock-generator/light';
 import { FactorioIcon } from './FactorioIcon';
 import { WithQuality } from './QualityBadge';
 
@@ -11,6 +11,6 @@ import { WithQuality } from './QualityBadge';
 export function ItemIcon({ item, size, alt, fallback }: { item: ItemRef; size: number; alt?: string; fallback?: ReactNode }) {
     const { itemLabel } = useGameNames();
     return <WithQuality quality={item.quality === 'normal' ? undefined : item.quality} size={size}>
-        <FactorioIcon name={item.name} size={size} alt={alt ?? itemLabel(keyOfRef(item))} fallback={fallback} />
+        <FactorioIcon name={item.name} size={size} alt={alt ?? itemLabel(item)} fallback={fallback} />
     </WithQuality>;
 }

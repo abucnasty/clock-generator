@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 import { OutputBlock } from "../machine/output/output-block";
 import { RecipeMetadata } from "../machine/recipe";
 import { OverloadMultiplier } from "../machine/traits/overload-multiplier";
@@ -5,7 +6,7 @@ import { RecipeSelectionTrait } from "./recipe-selection";
 
 /** When a machine stops taking ingredients for a result, and how much of it it gathers */
 export interface OutputBlockResult {
-    readonly item: string;
+    readonly item: ItemRef;
     /** "overload" for the main product of a machine set to its recipe, "stack" for a furnace's and for a by-product */
     readonly rule: "overload" | "stack";
     /** The amount of the result from which the machine takes no more ingredients; may be more than a stack */

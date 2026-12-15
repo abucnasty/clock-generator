@@ -83,7 +83,7 @@ function supported(source: unknown, parsed: unknown): boolean {
     return Object.keys(source).every(key => own(parsed, key)
         && supported((source as Record<string, unknown>)[key], (parsed as Record<string, unknown>)[key]));
 }
-function arrays(config: Config): Record<ConversionEntityKind, Row[]> {
+function arrays(config: RepeatedUnitSource): Record<ConversionEntityKind, Row[]> {
     return { machines: config.machines, inserters: config.inserters, belts: config.belts,
         chests: config.chests ?? [], drills: config.drills?.configs ?? [] };
 }
@@ -97,7 +97,7 @@ interface Analysis {
 }
 
 /** Validate every reference and assign every row, including machine-free subsystems. */
-function analyze(config: Config): Analysis {
+function analyze(config: RepeatedUnitSource): Analysis {
     const parsed = ConfigSchema.safeParse(config);
     if (!parsed.success || !supported(config, parsed.data)) {
         refuse('invalid-config', 'The selection contains invalid or unsupported configuration fields.');
@@ -245,7 +245,7 @@ function withoutPathPosition(source: Config['inserters'][number]['source']): typ
  * The witness explicitly labels every local member and every private resource alias. Where the members stand is no part of
  * it (copies stand apart); it comes back beside it, with each member's kind, for the gap between copies.
  */
-function witness(config: Config, analysis: Analysis, component: Component): { proof: unknown; places: Place[] } {
+function witness(config: RepeatedUnitSource, analysis: Analysis, component: Component): { proof: unknown; places: Place[] } {
     const local = new Map<string, string>();
     const members = (kind: NodeKind, rows: { id: number }[]): { id: number }[] => rows.filter(row => component.nodes.has(keyOf(kind, row.id)));
     const machines = members('machine', config.machines);
@@ -390,7 +390,7 @@ function byCapacity(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>
 }
 
 /** The units of a build grouped by their witnesses; units that are not exact copies of the first of their group are refused */
-function groupedUnits(config: Config, analysis: Analysis): Map<string, WitnessedUnit[]> {
+function groupedUnits(config: RepeatedUnitSource, analysis: Analysis): Map<string, WitnessedUnit[]> {
     const groups = new Map<string, WitnessedUnit[]>();
     for (const component of analysis.components) {
         const { proof, places } = witness(config, analysis, component), signature = canonical(proof);
@@ -422,11 +422,9 @@ function unitMembers(config: RepeatedUnitSource, component: Component): Conversi
 /** Exact ordered repeats of the pasted rows. Each divisor is a proposal for a later candidate Check. */
 export function repeatedUnitStructure(source: RepeatedUnitSource): RepeatedUnitStructure | null {
     if (source.machines.length === 0) return null;
-    // The shared schema validates an editable draft with no output item. The witness reads only its build rows.
-    const config: Config = { ...source, setpoint: { item: '', items_per_second: 1, copies: 1 } };
     try {
-        const analysis = analyze(config);
-        const multiplicity = multiplicityOf(groupedUnits(config, analysis));
+        const analysis = analyze(source);
+        const multiplicity = multiplicityOf(groupedUnits(source, analysis));
         if (multiplicity <= 1) return null;
         return {
             units: orderedComponents(analysis).map(component => unitMembers(config, component)),

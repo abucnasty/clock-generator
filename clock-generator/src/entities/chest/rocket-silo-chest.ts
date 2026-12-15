@@ -1,6 +1,6 @@
+import { ItemMap, ItemSet, itemRef } from "../../data/item-ref";
 import { ChestType } from "../../common/entity-types";
 import { RocketSiloConfig } from "../../config/schema";
-import { itemKey } from "../../data/item-key";
 import { EnrichedRecipe, FactorioDataService, ItemName, RocketSiloPrototype } from "../../data";
 import { EntityId } from "../entity-id";
 import { AutomatedInsertionLimit } from "../machine/input/automated-insertion-limit";
@@ -27,7 +27,7 @@ export class RocketSiloChest implements Chest {
         /** Its fixed recipe's at its crafting speed, which its input slots' limits are worked out with */
         public readonly overload_multiplier: OverloadMultiplier,
         /** The automated insertion limit of each ingredient at the recipe's quality */
-        public readonly input_limits: ReadonlyMap<ItemName, AutomatedInsertionLimit>,
+        public readonly input_limits: ItemMap<AutomatedInsertionLimit>,
         public readonly contents: readonly { item: ItemName; count: number }[],
         public readonly items_put_in: readonly ItemName[],
     ) { }
@@ -50,12 +50,12 @@ export class RocketSiloChest implements Chest {
 
     /** The items it can give: those of its contents and of the build's inserters that go into the rocket inventory */
     public getItemFilters(): ItemName[] {
-        return Array.from(new Set([...this.contents.map(content => content.item), ...this.items_put_in]))
+        return Array.from(new ItemSet([...this.contents.map(content => content.item), ...this.items_put_in]))
             .filter(item => !this.toInput(item));
     }
 
     public acceptsItem(item: ItemName): boolean {
-        return FactorioDataService.hasItem(item);
+        return FactorioDataService.isItem(item.name);
     }
 
     public toString(): string {
@@ -69,8 +69,8 @@ function fromConfig(config: RocketSiloConfig, items_put_in: readonly ItemName[] 
     const recipe_quality = config.recipe_quality ?? "normal";
     const crafting_speed = config.crafting_speed ?? prototype.crafting_speed;
     const overload = OverloadMultiplier.fromCraftingSpeed(crafting_speed, recipe.energy_required);
-    const input_limits = new Map<ItemName, AutomatedInsertionLimit>(recipe.ingredients.map(ingredient => {
-        const name = itemKey(ingredient.name, recipe_quality);
+    const input_limits = new ItemMap<AutomatedInsertionLimit>(recipe.ingredients.map(ingredient => {
+        const name = itemRef(ingredient.name, recipe_quality);
         return [name, AutomatedInsertionLimit.fromIngredient({ ...ingredient, name }, overload)];
     }));
     for (const content of config.contents ?? []) {

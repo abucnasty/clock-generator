@@ -1,3 +1,4 @@
+import type { ItemRef } from 'clock-generator/light';
 import type { SetpointRate } from 'clock-generator/light';
 import type {
     Config,
@@ -8,7 +9,7 @@ import type {
     RuleSet,
     ValueReference,
 } from 'clock-generator/browser';
-import { ChestType, infinityBeltVerdict, type BLOCKED_SLOT_MARKERS } from 'clock-generator/light';
+import { ChestType, infinityBeltVerdict, ItemSet, type BLOCKED_SLOT_MARKERS } from 'clock-generator/light';
 
 export interface MachineFormData {
     id: number;
@@ -105,7 +106,7 @@ export interface InserterFormData {
 type LaneFactsFormData = Pick<Config['belts'][number]['lanes'][number], 'supply_rate' | 'lane_end' | 'sharing' | 'supply_tiles' | 'underground_entrances'>;
 
 export interface BeltLaneFormData extends LaneFactsFormData {
-    ingredient: string;
+    ingredient: ItemRef | null;
     stack_size: number;
     /** Export belts only: items per second taken off this lane by consumers outside the config */
     consumption_per_second?: number;
@@ -167,7 +168,7 @@ export interface DrillFormData {
     /** Internal UUID — see MachineFormData._uuid. */
     _uuid: string;
     type: 'electric-mining-drill' | 'burner-mining-drill' | 'big-mining-drill';
-    mined_item_name: string;
+    mined_item_name: ItemRef | null;
     speed_bonus: number;
     /** The drill's mining productivity in percent: the research and its productivity modules together */
     productivity: number;
@@ -181,7 +182,7 @@ export interface DrillFormData {
 
 // Infinity chest filter for item_name + request_count pairs
 export interface InfinityFilterFormData {
-    item_name: string;
+    item_name: ItemRef | null;
     request_count: number;
 }
 
@@ -198,7 +199,7 @@ export interface ContainerSettingsMemory {
 
 /** Form-only settings retained while switching chest types; never sent to the backend. */
 interface ChestSettingsMemory {
-    _chest_settings?: { infinity_filters?: InfinityFilterFormData[]; remove_unfiltered_items?: boolean; buffer_filter?: string; storage_size?: number;
+    _chest_settings?: { infinity_filters?: InfinityFilterFormData[]; remove_unfiltered_items?: boolean; buffer_filter?: ItemRef | null; storage_size?: number;
         container?: ContainerSettingsMemory };
 }
 
@@ -209,7 +210,7 @@ export interface BufferChestFormData extends ChestSettingsMemory {
     /** Internal UUID — see MachineFormData._uuid. */
     _uuid: string;
     storage_size: number;
-    item_filter: string;
+    item_filter: ItemRef | null;
     /** The chest's prototype name ("steel-chest"); Sidecar exports it */
     prototype?: string;
     /** Where it stands in the game; Sidecar exports it, nothing reads it */
@@ -238,8 +239,9 @@ type ConfigSlotFilter = NonNullable<Extract<ContainerChestConfig, { slot_filters
 export type BlockedSlotMarker = typeof BLOCKED_SLOT_MARKERS[number];
 /** A slot filter as the form keeps it: a blocked slot remembers the marker painted on it, which the config leaves out */
 export type SlotFilterFormData = Exclude<ConfigSlotFilter, { blocked: true }> | (Extract<ConfigSlotFilter, { blocked: true }> & { _marker?: BlockedSlotMarker });
+type WithFormContents<T> = T extends { contents?: (infer Row)[] } ? Omit<T, 'contents'> & { contents?: (Omit<Row, 'item'> & { item: ItemRef | null })[] } : T;
 type WithFormSlotFilters<T> = T extends { slot_filters?: unknown } ? Omit<T, 'slot_filters'> & { slot_filters?: SlotFilterFormData[] } : T;
-export type ContainerChestFormData = WithFormSlotFilters<ContainerChestConfig> & ChestSettingsMemory & { _uuid: string };
+export type ContainerChestFormData = WithFormContents<WithFormSlotFilters<ContainerChestConfig>> & ChestSettingsMemory & { _uuid: string };
 export type SlotContainerFormData = Exclude<ContainerChestFormData, { type: typeof ChestType.ROCKET_SILO }>;
 export type RocketSiloFormData = Extract<ContainerChestFormData, { type: typeof ChestType.ROCKET_SILO }>;
 export type SlotContentFormData = NonNullable<SlotContainerFormData['contents']>[number];
@@ -285,9 +287,9 @@ export function isRocketSilo(chest: ChestFormData): chest is RocketSiloFormData 
 }
 
 /** The items a car, a tank, a cargo wagon or a rocket silo names: what it starts with and what its slots are filtered to */
-export function containerItems(chest: ContainerChestFormData | Exclude<ChestConfig, { type: typeof ChestType.BUFFER_CHEST } | { type: typeof ChestType.INFINITY_CHEST }>): string[] {
+export function containerItems(chest: ContainerChestFormData | Exclude<ChestConfig, { type: typeof ChestType.BUFFER_CHEST } | { type: typeof ChestType.INFINITY_CHEST }>): ItemRef[] {
     const filtered = 'slot_filters' in chest ? (chest.slot_filters ?? []).flatMap(filter => filter.blocked ? [] : [filter.item]) : [];
-    return Array.from(new Set([...(chest.contents ?? []).map(content => content.item), ...filtered]));
+    return Array.from(new ItemSet([...(chest.contents ?? []).flatMap(content => content.item === null ? [] : [content.item]), ...filtered]));
 }
 
 /** The inserters and belts of a build or a config, which say what an empty infinity chest a belt pickup fills holds */
@@ -297,7 +299,7 @@ export type BeltBufferBuild = Parameters<typeof infinityBeltVerdict>[0];
  * The one item an empty infinity chest that removes nothing holds when a belt pickup fills it, as the engine models it
  * (its belt-buffer.ts); null for any other chest, and for one that two items reach
  */
-export function beltBufferItemOf(chest: ChestFormData | ChestConfig, build: BeltBufferBuild): string | null {
+export function beltBufferItemOf(chest: ChestFormData | ChestConfig, build: BeltBufferBuild): ItemRef | null {
     if (chest.type !== ChestType.INFINITY_CHEST) return null;
     const verdict = infinityBeltVerdict(build, chest);
     return verdict?.kind === 'buffer' ? verdict.item : null;
@@ -307,7 +309,7 @@ export function beltBufferItemOf(chest: ChestFormData | ChestConfig, build: Belt
  * The items a chest of a config names: a buffer chest's filter, an infinity chest's supplies or the one item a belt
  * pickup gives it (with `config`), a container's items
  */
-export function chestConfigItems(chest: ChestConfig, config?: BeltBufferBuild): string[] {
+export function chestConfigItems(chest: ChestConfig, config?: BeltBufferBuild): ItemRef[] {
     if (chest.type === ChestType.BUFFER_CHEST) return [chest.item_filter];
     if (chest.type === ChestType.INFINITY_CHEST) {
         const item = config ? beltBufferItemOf(chest, config) : null;
@@ -326,7 +328,7 @@ export type GroundInserterNote = Omit<GroundInserter, keyof GroundGeometry> & Pa
 
 export interface ConfigFormData {
     setpoint: {
-        item: string;
+        item: ItemRef | null;
         items_per_second: SetpointRate;
         /** Number of duplicate setups being modeled (multiplier for ratio calculations) */
         copies: number;
@@ -356,7 +358,7 @@ export interface ConfigFormData {
 
 export const createDefaultConfig = (): ConfigFormData => ({
     setpoint: {
-        item: '',
+        item: null,
         items_per_second: 1,
         copies: 1,
     },

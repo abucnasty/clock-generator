@@ -118,8 +118,8 @@ export function laneFactsOf(config: LaneFactsConfig, roles: LaneRolesOfBuild): L
         // consumption keeps its infinite end
         const ends = listed.map((stated, index): LaneEnd => {
             const other = listed[1 - index];
-            return stated.ingredient === "" && stated.lane_end === undefined && !consumes(stated) && other !== undefined
-                && other.ingredient !== "" ? own_ends[1 - index] : own_ends[index];
+            return stated.ingredient === null && stated.lane_end === undefined && !consumes(stated) && other !== undefined
+                && other.ingredient !== null ? own_ends[1 - index] : own_ends[index];
         });
         by_belt.set(belt.id, listed.map((stated, index) => {
             const capacity = laneCapacityOf(belt, index + 1);

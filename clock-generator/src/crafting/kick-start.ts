@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 import { FactorioDataService } from "../data";
 import { directMachineStop } from "../entities/drill/mining-drill-ext";
 
@@ -15,6 +16,6 @@ export const DEFAULT_KICK_START_ITEMS = 200;
  * Factorio 2.1.24, staged starts asking for 200: 84 pentapod eggs, stack 20 and limit 7, and 114 iron bacteria, stack
  * 50 and limit 28).
  */
-export function kickStartTaken(item_name: string, automated_insertion_limit: number, asked: number): number {
+export function kickStartTaken(item_name: ItemRef, automated_insertion_limit: number, asked: number): number {
     return Math.min(asked, directMachineStop(FactorioDataService.findItemOrThrow(item_name).stack_size, automated_insertion_limit));
 }

@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 import type { InserterTimetableRecord } from "./timetable";
 import { phaseCrossings } from "./plan/phase-crossings";
 import { windowCycleTicks, type SubtickWindowCycle, type WindowCycle } from "../common/subtick-window-cycle";
@@ -453,7 +454,7 @@ export function otherTakerOrdersOf(config: Config, windows: Map<string, OpenRang
 /** The takers of one product of one machine */
 interface CompetingTakerGroup {
     machine: Machine;
-    item: string;
+    item: ItemRef;
     inserters: Inserter[];
 }
 

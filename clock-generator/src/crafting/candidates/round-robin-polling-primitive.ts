@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { compareRateToCapacity, composedPeriod, periodAtLimit, rateText } from "../../config/setpoint-rate";
 import { ratioOf } from "../../entities/traits/ratio";
 import assert from "../../common/assert";
@@ -33,7 +35,7 @@ export interface PrimitiveRoundRobinPollingConstruction {
     window_cycle_ticks: number;
     transfer_plan: SerializableTransferPlan;
     final_output_inserter_ids: string[];
-    inserters: { id: string; source: string; sink: string; items: string[];
+    inserters: { id: string; source: string; sink: string; items: ItemRef[];
         role: "terminal-output" | "internal-buffer-drain" | "machine-input" | "planned-transfer" | "by-product" }[];
     direct_dependencies: { source: string; target: string }[];
     retained_clocks: Record<string, { kind: "by-product"; modulus: number; own_clock: false; window: { start: number; end: number } }>;
@@ -83,7 +85,7 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
     assertAcyclicGroupedDependencies(registry);
     if (alwaysEnabledInserters(registry).length > 0) throw new RoundRobinPollingNotApplicable("the build has inserters outside the plan");
     const target = TargetProductionRate.fromConfig(config.setpoint);
-    const output_machines = registry.getAll().filter(Entity.isMachine).filter(it => it.output.item_name === target.machine_production_rate.item);
+    const output_machines = registry.getAll().filter(Entity.isMachine).filter(it => sameItem(it.output.item_name, target.machine_production_rate.item));
     // what each makes of the item a second, as its Yield trait gives it
     const traits = traitsOf(config);
     const capacities = output_machines.map(machine => mainProductRateOf(traits, machine.entity_id.id));

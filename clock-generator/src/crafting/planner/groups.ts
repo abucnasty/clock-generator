@@ -1,3 +1,4 @@
+import { sameItem } from "../../data/item-ref";
 /**
  * The groups of a build: the connected parts of its condensed planner graph once the SINK and the sources of no known
  * bound are taken out. Such a source brings what the build takes from outside: a container or a lane port nothing drops
@@ -42,7 +43,7 @@ function unboundedSourcesOf(facts: PlannerFacts, graph: PlannerGraph, arcs: read
         : graph_node.ports.filter(port => taken.has(port)).flatMap((port): UnboundedSource[] => {
             const facts_node = node.get(nodeOf(port));
             const item = port.slice(port.indexOf("#") + 1);
-            if (facts_node?.kind === "container" && facts_node.storage.constant_supply && facts_node.storage.gives.includes(item)
+            if (facts_node?.kind === "container" && facts_node.storage.constant_supply && facts_node.storage.gives.some(entry => sameItem(entry, item))
                 && !in_loop.has(port)) {
                 return [{ vertex: port, kind: "infinity-supply" }];
             }

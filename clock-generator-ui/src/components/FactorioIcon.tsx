@@ -1,13 +1,13 @@
+import type { ItemRef } from 'clock-generator/light';
 import { Box } from '@mui/material';
 import { Block } from '@mui/icons-material';
 import { useState } from 'react';
-import { parseItemKey } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
 import { factorioIconPath } from '../utils/factorioIcon';
 import { nameWithId } from '../utils/gameNames';
 
 interface FactorioIconProps {
-    name: string;
+    name: string | ItemRef;
     size?: number;
     /** What the picture says; the in-game name by default. Pass "" when the item's name is written next to it, so it is not read out twice. */
     alt?: string;
@@ -24,19 +24,19 @@ interface FactorioIconProps {
  * Shows `fallback` (nothing by default) if the icon doesn't exist.
  */
 export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = false, fallback = null }: FactorioIconProps) {
-    const { iconLabel } = useGameNames();
-    const label = iconLabel(name);
+    const { iconLabel, itemLabel } = useGameNames();
+    const label = typeof name === 'string' ? iconLabel(name) : itemLabel(name);
     // the path of the picture that failed to load
     const [failedPath, setFailedPath] = useState<string | null>(null);
     // Normalize the name to match icon file naming convention
-    const prototype = parseItemKey(name)?.name ?? name;
+    const prototype = typeof name === 'string' ? name : name.name;
     const iconName = prototype.toLowerCase().replace(/_/g, '-');
     // No item is a blocking marker. Render it inline so every picker can show it without a game sprite.
     if (iconName === 'no-item') {
-        return <Block titleAccess={alt === '' ? undefined : titled ? nameWithId(label, name) : alt ?? label}
+        return <Block titleAccess={alt === '' ? undefined : titled ? nameWithId(label, prototype) : alt ?? label}
             aria-hidden={alt === '' ? true : undefined} sx={{ width: size, height: size, flexShrink: 0 }} />;
     }
-    const iconPath = factorioIconPath(name, recipe);
+    const iconPath = factorioIconPath(prototype, recipe);
     if (iconPath === null || failedPath === iconPath) return <>{fallback}</>;
 
     return (
@@ -46,7 +46,7 @@ export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = fa
             key={iconPath}
             src={iconPath}
             alt={alt ?? label}
-            title={titled ? nameWithId(label, name) : undefined}
+            title={titled ? nameWithId(label, prototype) : undefined}
             sx={{
                 width: size,
                 height: size,

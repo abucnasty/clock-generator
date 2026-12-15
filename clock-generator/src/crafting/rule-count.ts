@@ -1,3 +1,5 @@
+import { compareItems } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 /**
  * The count of the inserter cost series' rule (factorio-benchmarks, benchmarks/2026-10-12-inserter-cost-2.1.21,
  * closing/CLOSING-2.md and CLOSING-2-RESULT.md), and the clock-or-unwired call it gives a group of inserters.
@@ -34,7 +36,7 @@ export interface RuleCountInserter {
     /** The recipe of the sink machine, for the group's key; read from the machine given when absent */
     sink_recipe?: string;
     /** The items it moves, sorted: its filters, or the items seen in its hand */
-    items: readonly string[];
+    items: readonly ItemRef[];
     /** Wired: a circuit wire and the enable/disable condition (dump), or windows from the clock (simulation) */
     wired: boolean;
     /** The state the game shows, per index, as `FactorioInserterState` values */
@@ -98,7 +100,7 @@ export interface RuleCountGroupKey {
     /** "machine to belt" and so on */
     role: string;
     /** The items sorted and joined by "+", or "-" when there are none */
-    items: string;
+    items: ItemRef;
     /** "source recipe > sink recipe", with "" for an end that is not a machine */
     recipes: string;
 }
@@ -328,7 +330,7 @@ export function ruleCount(
             true_wake_ups_per_minute: per_minute(true_wake_ups),
         });
 
-        const items = [...inserter.items].sort().join("+") || "-";
+        const items = [...inserter.items].sort(compareItems).join("+") || "-";
         const key: RuleCountGroupKey = {
             role: `${inserter.source_kind} to ${inserter.sink_kind}`,
             items,

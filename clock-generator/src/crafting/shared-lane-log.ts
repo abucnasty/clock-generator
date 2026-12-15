@@ -1,3 +1,5 @@
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { Config } from "../config";
 import { laneLoads, sharedLaneSupplyOf } from "../config/lane-capacity-validator";
 import Fraction, { fraction } from "../data-types/fraction";
@@ -52,7 +54,7 @@ function exactOf(value: number): Fraction | null {
 export interface JobLaneLoad {
     belt_id: number;
     lanes: number[];
-    items: string[];
+    items: ItemRef[];
     /** Whether each lane of it is per copy: each copy has a lane of its own, and the load is one copy's */
     per_copy: boolean;
     copies: number;
@@ -82,7 +84,7 @@ export function jobLaneLoadsOf(config: Config): JobLaneLoad[] {
 /** The lane load of a clock on one item of one belt: from the run of one copy alone */
 export interface ClockLaneLoad {
     belt_id: number;
-    item: string;
+    item: ItemRef;
     lanes: number[];
     copies: number;
     /** Items one copy's takers took of the item in a window cycle of the run of one copy, over its judged window cycles */
@@ -99,13 +101,13 @@ export interface ClockLaneLoad {
  * on average over the window cycles from `first_cycle` up to, not including, `end_cycle`, over the items the supply
  * brings in a window cycle
  */
-export function clockLaneLoadOf(input: { belt_id: number; item: string; lanes: number[]; copies: number; supply_per_second: Fraction;
+export function clockLaneLoadOf(input: { belt_id: number; item: ItemRef; lanes: number[]; copies: number; supply_per_second: Fraction;
     taker_pickups: readonly (readonly HandDropped[])[]; window_cycle_ticks: number; first_cycle: number; end_cycle: number }): ClockLaneLoad | null {
     const { window_cycle_ticks: T, first_cycle, end_cycle } = input;
     const cycles = end_cycle - first_cycle;
     if (!(cycles > 0) || input.supply_per_second.getNumerator === 0) return null;
     const from = cycleStartOf(first_cycle, T), to = cycleStartOf(end_cycle, T);
-    const items = input.taker_pickups.reduce((sum, pickups) => sum + pickups.reduce((of, it) => it.item === input.item && it.tick >= from && it.tick < to ? of + it.items : of, 0), 0);
+    const items = input.taker_pickups.reduce((sum, pickups) => sum + pickups.reduce((of, it) => sameItem(it.item, input.item) && it.tick >= from && it.tick < to ? of + it.items : of, 0), 0);
     const supply_per_cycle = input.supply_per_second.toDecimal() * T / 60;
     const exact_T = exactOf(T), exact_copies = exactOf(input.copies);
     const value = exact_T === null || exact_copies === null ? null
@@ -119,7 +121,7 @@ export function clockLaneLoadOf(input: { belt_id: number; item: string; lanes: n
 /** The fill of the lanes of one item of one belt after the openings of its takers' windows (`fillAfterOpenings`), by window */
 export interface LaneFill {
     belt_id: number;
-    item: string;
+    item: ItemRef;
     lanes: number[];
     /** Whether every opening is filled again before the next: the check's `fast_check_passes` for these lanes */
     fills_in_time: boolean;
@@ -147,7 +149,7 @@ export interface FillOfOpening {
 }
 
 /** The fill of each window of a lane from the fill of each of its openings */
-export function laneFillOf(belt_id: number, item: string, lanes: number[], openings: readonly FillOfOpening[], fills_in_time: boolean): LaneFill {
+export function laneFillOf(belt_id: number, item: ItemRef, lanes: number[], openings: readonly FillOfOpening[], fills_in_time: boolean): LaneFill {
     const by_window = new Map<number, LaneFill["windows"][number]>();
     for (const it of openings) {
         const known = by_window.get(it.window) ?? { opens: it.opens, gap_ticks: it.gap_ticks, openings: 0, longest_fill_ticks: 0, openings_not_filled: 0 };
@@ -168,7 +170,7 @@ export type CopySpacing = "copy_offset" | "copy_length" | "copy_width";
 export interface ClaimedStacks {
     belt_id: number;
     lane: number;
-    item: string;
+    item: ItemRef;
     spacing: CopySpacing;
     /** The ticks a stack of a full lane takes to pass a point: within that, two pickups claim the same stack */
     stack_ticks: number;
@@ -198,7 +200,7 @@ const onCycle = (ticks: number, window_cycle_ticks: number) => {
  * belt's speed. A copy's pickup collides with an earlier copy's where the tick it is at, less the earlier pickup's tick
  * and the travel between their reaches, is within `stack_ticks` of 0 on the window cycle.
  */
-export function claimedStacksOf(input: { row: LaneRow; item: string; spacing: CopySpacing; tiles_per_tick: number; window_cycle_ticks: number;
+export function claimedStacksOf(input: { row: LaneRow; item: ItemRef; spacing: CopySpacing; tiles_per_tick: number; window_cycle_ticks: number;
     phases: ReadonlyMap<string, readonly number[]>; takers_without_windows: string[] }): ClaimedStacks {
     const { row, tiles_per_tick, window_cycle_ticks: T } = input;
     const stack_ticks = 0.25 / tiles_per_tick;
@@ -226,10 +228,10 @@ export function claimedStacksOf(input: { row: LaneRow; item: string; spacing: Co
 }
 
 /** The ticks of the window cycle on which pickups of an item fall, from tick `from` up to, not including, `to`, once each */
-export function pickupPhasesOf(pickups: readonly HandDropped[], item: string, from: number, to: number, window_cycle_ticks: number): number[] {
+export function pickupPhasesOf(pickups: readonly HandDropped[], item: ItemRef, from: number, to: number, window_cycle_ticks: number): number[] {
     const phases = new Set<number>();
     for (const it of pickups) {
-        if (it.item !== item || it.tick < from || it.tick >= to) continue;
+        if (!sameItem(it.item, item) || it.tick < from || it.tick >= to) continue;
         phases.add(it.tick - cycleStartOf(cycleOfTick(it.tick, window_cycle_ticks), window_cycle_ticks));
     }
     return [...phases].sort((a, b) => a - b);

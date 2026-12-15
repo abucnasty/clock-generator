@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 import { RuleCountGroup, RuleCountRun } from "./rule-count";
 import { TrueStartStanding, worseStanding } from "./true-start-standing";
 
@@ -87,7 +88,7 @@ export function ruleCallOf(w: number, count: RuleCount = "true starts"): RuleCal
 export interface RuleRemovalGroup {
     key: string;
     role: string;
-    items: string;
+    items: ItemRef;
     recipes: string;
     inserters_unwired: number;
     inserters_clocked: number;

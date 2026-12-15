@@ -2,7 +2,6 @@ import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "./config-paths";
-import { readRecipeSetpointAsItem } from "./setpoint-item";
 import { normalizePickupCaptureConfig } from "./pickup-capture";
 
 type Raw = Record<string, unknown>;
@@ -12,16 +11,15 @@ const object = (value: unknown): value is Raw => typeof value === "object" && va
 
 /**
  * The readers the schema runs before its checks, without the checks or defaults: each reads a current key (a recipe's
- * name in `setpoint.item`; a pickup's `pickup_layout` without its `pickup_length`). A config in the current shape that
+ * pickup's `pickup_layout` without its `pickup_length`). A config in the current shape that
  * states each value as the engine reads it is left as it is.
  */
 const READERS: Record<string, (config: Raw) => Raw> = {
     "pickup-length": config => normalizePickupCaptureConfig(config) as Raw,
-    "setpoint-item": config => readRecipeSetpointAsItem(config) as Raw,
 };
 
 /** The schema's preprocess steps that READERS holds (`z.preprocess(<step>, ...)` in schema.ts) */
-const SCHEMA_STEPS = ["normalizePickupCaptureConfig", "readRecipeSetpointAsItem"];
+const SCHEMA_STEPS = ["normalizePickupCaptureConfig"];
 
 const readBy = (config: Raw) => Object.values(READERS).reduce((value, step) => step(value), config);
 const read = (file: string) => JSON.parse(fs.readFileSync(file, "utf8")) as Raw;

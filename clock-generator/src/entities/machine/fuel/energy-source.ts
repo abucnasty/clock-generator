@@ -1,3 +1,4 @@
+import { sameItem } from "../../../data/item-ref";
 import { ItemName } from "../../../data";
 
 export interface Fuel {
@@ -27,7 +28,7 @@ function selectFuel(source: BurnerEnergySource, item_name?: ItemName): Fuel {
     if (item_name === undefined) {
         return source.fuels[0];
     }
-    const fuel = source.fuels.find(f => f.item_name === item_name);
+    const fuel = source.fuels.find(f => sameItem(f.item_name, item_name));
     if (!fuel) {
         const accepted = source.fuels.map(f => f.item_name).join(", ");
         throw new Error(`Unsupported fuel ${item_name}; accepted fuels: ${accepted}`);

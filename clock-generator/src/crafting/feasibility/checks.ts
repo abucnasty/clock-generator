@@ -1,3 +1,6 @@
+import { itemLabel } from "../../data/item-ref";
+import { ItemSet, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 /**
  * The cuts of the feasibility pass (P3 design 3.2, C1-C7), each necessary on its own: what a cut must carry at the target
  * (demand.ts) against the most it can carry, from true maxima only (the facts' crafts a second, an edge's ceiling of its
@@ -52,7 +55,6 @@ const FLOAT_MARGIN = fraction(1, 1_000_000_000);
 /** Whether a cut refuses: its need is strictly above a known capacity, by more than the floats' noise */
 export const refuses = (cut: Cut): boolean => cut.capacity !== null && above(cut.need, cut.capacity.add(cut.capacity.multiply(FLOAT_MARGIN)));
 
-const label = (item: string): string => textWords().item(item);
 
 function recipeLabel(recipe: string): string {
     return textWords().recipe(recipe);
@@ -113,7 +115,7 @@ const laneCeiling = (view: BuildView, vertex: string): Fraction => exact((view.n
 /** What limits one machine: its crafts a second, or the edges of one input or result */
 interface MachineLimit {
     readonly kind: "crafts" | "input" | "output";
-    readonly item: string | null;
+    readonly item: ItemRef | null;
     readonly edges: readonly GraphEdge[];
     readonly per_craft: Fraction | null;
 }
@@ -137,13 +139,13 @@ function machineCapacityOf(view: BuildView, member: ProducerNode): MachineCapaci
     for (const [item, per_craft] of takesPerCraft(view, member)) {
         // what the machine holds may spoil into the input: it then comes without an edge
         if (spoilsInto(member, item)) continue;
-        const edges = (view.into.get(member.key) ?? []).filter(edge => edge.item === item);
+        const edges = (view.into.get(member.key) ?? []).filter(edge => sameItem(edge.item, item));
         consider(ceilingOf(edges)?.divide(per_craft) ?? null, { kind: "input", item, edges, per_craft });
     }
-    const spoils = member.kind === "machine" ? new Set(member.spoilage.items.map(it => it.item)) : new Set<string>();
+    const spoils = member.kind === "machine" ? new ItemSet(member.spoilage.items.map(it => it.item)) : new ItemSet();
     for (const [item, made] of view.group_of.get(member.key)!.yields) {
-        if (spoils.has(item) || member.yield.results.some(result => result.item === item && result.product_kind === "fluid")) continue;
-        const edges = (view.out_of.get(member.key) ?? []).filter(edge => edge.item === item && leaks(view, edge, new Set()));
+        if (spoils.has(item) || member.yield.results.some(result => sameItem(result.item, item) && result.product_kind === "fluid")) continue;
+        const edges = (view.out_of.get(member.key) ?? []).filter(edge => sameItem(edge.item, item) && leaks(view, edge, new Set()));
         consider(ceilingOf(edges)?.divide(made) ?? null, { kind: "output", item, edges, per_craft: made });
     }
     return best;
@@ -162,7 +164,7 @@ function limitsOf(capacities: readonly MachineCapacity[]): FeasibilityLimit[] {
         const crafts_per_second = group.reduce((sum, capacity) => sum.add(capacity.crafts), ZERO).toDecimal();
         if (limit.kind === "crafts") return { kind: "crafts", machines, crafts_per_second };
         return {
-            kind: limit.kind, machines, item: label(limit.item!), per_craft: limit.per_craft!.toDecimal(), crafts_per_second,
+            kind: limit.kind, machines, item: limit.item!, per_craft: limit.per_craft!.toDecimal(), crafts_per_second,
             carriers: carriersOf(group.flatMap(capacity => capacity.limit.edges)),
         };
     });
@@ -181,7 +183,7 @@ function takerOf(demand: DemandResult, of: Demand): FeasibilityTaker {
 const idsOf = (group: ProducerGroup): number[] => group.members.map(member => numberOf(member.key));
 
 /** C2: what the lanes from outside and the machines that make an item can supply, against what `set` must take of it */
-function supplyCut(demand: DemandResult, item: string, set: readonly Demand[], groupCapacity: (group: ProducerGroup) => Fraction, what: string): Cut {
+function supplyCut(demand: DemandResult, item: ItemRef, set: readonly Demand[], groupCapacity: (group: ProducerGroup) => Fraction, what: string): Cut {
     const lanes = new Map(set.flatMap(it => [...it.roots.lanes]));
     const producers = demand.view.groups.filter(group => set.some(it => it.roots.producers.has(group.key)));
     const supply: [FeasibilitySource, Fraction][] = [
@@ -194,7 +196,7 @@ function supplyCut(demand: DemandResult, item: string, set: readonly Demand[], g
     const capacity = supply.reduce((sum, [, amount]) => sum.add(amount), ZERO);
     const need = set.reduce((sum, it) => sum.add(it.amount), ZERO);
     return {
-        rule: "C2", name: `C2 ${item} ${what}`, group: null, need, capacity,
+        rule: "C2", name: `C2 ${itemLabel(item)} ${what}`, group: null, need, capacity,
         issues: () => [{
             rule: "C2",
             nodes: [...lanes.keys(), ...producers.flatMap(group => group.members.map(member => member.key))],
@@ -202,7 +204,7 @@ function supplyCut(demand: DemandResult, item: string, set: readonly Demand[], g
             need: need.toDecimal(),
             capacity: capacity.toDecimal(),
             terms: {
-                rule: "C2", item: label(item), sources: supply.map(([source]) => source), takers: set.map(it => takerOf(demand, it)),
+                rule: "C2", item: item, sources: supply.map(([source]) => source), takers: set.map(it => takerOf(demand, it)),
                 supply_per_second: capacity.toDecimal(), need_per_second: need.toDecimal(),
             },
         }],
@@ -285,7 +287,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
                     terms: {
                         rule: "C1", producer: group.kind, ids: idsOf(group), recipe: recipeLabel(group.recipe),
                         crafts_per_second: capacity.toDecimal(), limits: limitsOf(limits), need_crafts_per_second: need.toDecimal(),
-                        need: { item: label(why.item), per_second: why.per_second.toDecimal(), per_craft: why.per_craft.toDecimal(), how: why.how },
+                        need: { item: why.item, per_second: why.per_second.toDecimal(), per_craft: why.per_craft.toDecimal(), how: why.how },
                     },
                 }];
             },
@@ -293,8 +295,8 @@ export function cutsOf(demand: DemandResult): Cut[] {
     }
 
     // C2: the supply of an item, where it comes only from lanes from outside, or from more than one place
-    for (const item of unique(demands.map(it => it.item))) {
-        const known = demands.filter(it => it.item === item && it.kind !== "destroyed" && it.edges.length > 0 && it.amount.getNumerator > 0 && !it.roots.unbounded);
+    for (const item of new ItemSet(demands.map(it => it.item)).values()) {
+        const known = demands.filter(it => sameItem(it.item, item) && it.kind !== "destroyed" && it.edges.length > 0 && it.amount.getNumerator > 0 && !it.roots.unbounded);
         const from_outside = known.filter(it => it.roots.producers.size === 0);
         const producers = unique(known.flatMap(it => [...it.roots.producers]));
         const mixed = producers.length > 1 || (producers.length === 1 && known.some(it => it.roots.lanes.size > 0));
@@ -326,12 +328,12 @@ export function cutsOf(demand: DemandResult): Cut[] {
     for (const of of demands.filter(it => it.kind === "target")) {
         const { capacity, capped, timed, lanes, elsewhere } = throughEnds(of.edges);
         cuts.push({
-            rule: "C3", name: `C3 ${of.item}`, group: null, need: of.amount, capacity,
+            rule: "C3", name: `C3 ${itemLabel(of.item)}`, group: null, need: of.amount, capacity,
             issues: () => [{
                 rule: "C3", nodes: unique(of.edges.map(edge => edge.to)), edges: of.edges.map(edge => edge.key),
                 need: of.amount.toDecimal(), capacity: capacity!.toDecimal(),
                 terms: {
-                    rule: "C3", item: label(of.item), carriers: carriersOf(of.edges), capped, per_second: capacity!.toDecimal(),
+                    rule: "C3", item: of.item, carriers: carriersOf(of.edges), capped, per_second: capacity!.toDecimal(),
                     target_per_second: of.amount.toDecimal(), copies: target.copies,
                     ...(timed && { timed }), ...(lanes.length > 0 && { output_lanes: lanes, output_elsewhere: elsewhere.toDecimal() }),
                 },
@@ -366,10 +368,10 @@ export function cutsOf(demand: DemandResult): Cut[] {
             issues: () => [{
                 rule: "C4", nodes: [], edges: edges.map(edge => edge.key), need: need.toDecimal(), capacity: 1,
                 terms: {
-                    rule: "C4", inserter: numberOf(group.group), share: need.toDecimal(), carries: unique(edges.map(edge => label(edge.item))),
+                    rule: "C4", inserter: numberOf(group.group), share: need.toDecimal(), carries: [...new ItemSet(edges.map(edge => edge.item))],
                     // an item with no share (none it must carry, or a floor nobody knows) is named only among what it carries
                     items: shares.filter(it => it.share.getNumerator > 0).map(it => ({
-                        item: label(it.edge.item), at_least_per_second: it.rate.toDecimal(), hand: it.hand!, ticks: it.edge.floor_cycle!,
+                        item: it.edge.item, at_least_per_second: it.rate.toDecimal(), hand: it.hand!, ticks: it.edge.floor_cycle!,
                         share: it.share.toDecimal(),
                     })),
                 },
@@ -382,21 +384,24 @@ export function cutsOf(demand: DemandResult): Cut[] {
     // most the belt's ceiling, and at most what is dropped onto it where no side brings the item from outside or spoils
     // into it; where nothing is dropped and nothing spoils into it, each side is a cut of its own, at most its ceiling
     const lane_ports = view.graph.nodes.filter(node => node.kind === "lane").flatMap(node => node.ports);
-    const itemOf = (port: string) => port.slice(port.indexOf("#") + 1);
+    const portIndex = (port: string) => port.slice(port.indexOf("#") + 1);
+    const itemOf = (port: string) => (view.out_of.get(port)?.[0] ?? view.into.get(port)?.[0])?.item
+        ?? (view.node.get(nodeKeyOf(port)) as LaneNode).lane.item;
     const units = new Map<string, { ports: string[]; belt: string; lane: string | null; capacity: Fraction; put: Fraction | null; fed: GraphEdge[] }>();
     const unit_of = new Map<string, string>();
     for (const port of lane_ports) {
         const node = view.node.get(nodeKeyOf(port)) as LaneNode;
         const item = itemOf(port);
-        const ports = lane_ports.filter(other => itemOf(other) === item && (view.node.get(nodeKeyOf(other)) as LaneNode).entity === node.entity);
-        const fed = ports.flatMap(other => (view.into.get(other) ?? []).filter(edge => edge.item === item));
+        if (item === null) continue;
+        const ports = lane_ports.filter(other => sameItem(itemOf(other), item) && (view.node.get(nodeKeyOf(other)) as LaneNode).entity === node.entity);
+        const fed = ports.flatMap(other => (view.into.get(other) ?? []).filter(edge => sameItem(edge.item, item)));
         const spoiled = view.facts.nodes.some(other => other.kind === "lane" && other.entity === node.entity && spoilsInto(other, item));
         if (fed.length === 0 && !spoiled) {
             units.set(port, { ports: [port], belt: node.entity, lane: node.key, capacity: laneCeiling(view, port), put: null, fed });
             unit_of.set(port, port);
             continue;
         }
-        const key = `${node.entity}#${item}`;
+        const key = `${node.entity}#${portIndex(port)}`;
         const brings = spoiled || ports.some(other => laneBrings(view.node.get(nodeKeyOf(other))!, item));
         const put = brings ? null : ceilingOf(fed);
         units.set(key, { ports, belt: node.entity, lane: null, capacity: lowest(beltCeilings.get(node.entity)!, put)!, put, fed });
@@ -404,9 +409,10 @@ export function cutsOf(demand: DemandResult): Cut[] {
     }
     for (const [key, unit] of units) {
         const item = itemOf(unit.ports[0]);
+        if (item === null) continue;
         let need = ZERO;
         const takers: GraphEdge[] = [];
-        for (const of of demands.filter(it => it.item === item)) {
+        for (const of of demands.filter(it => sameItem(it.item, item))) {
             const from = unique(of.edges.flatMap(edge => edge.from_ports));
             if (!from.some(port => unit.ports.includes(port))) continue;
             takers.push(...of.edges.filter(edge => edge.from_ports.some(port => unit.ports.includes(port))));
@@ -421,7 +427,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
                 rule: "C5", nodes: unit.ports, edges: unique([...unit.fed, ...takers]).map(edge => edge.key), need: need.toDecimal(),
                 capacity: unit.capacity.toDecimal(),
                 terms: {
-                    rule: "C5", belt: numberOf(unit.belt), lane: unit.lane === null ? null : laneOf(unit.lane).lane, item: label(item),
+                    rule: "C5", belt: numberOf(unit.belt), lane: unit.lane === null ? null : laneOf(unit.lane).lane, item: item,
                     fillers: unit.put !== null && above(beltCeilings.get(unit.belt)!, unit.put) ? carriersOf(unit.fed) : null,
                     per_second: unit.capacity.toDecimal(), takers: unique(takers.map(edge => numberOf(edge.entity))), need_per_second: need.toDecimal(),
                 },
@@ -433,12 +439,12 @@ export function cutsOf(demand: DemandResult): Cut[] {
     for (const of of demands.filter(it => it.kind === "export")) {
         const { capacity, capped, timed, lanes, elsewhere } = throughEnds(of.edges);
         cuts.push({
-            rule: "C6", name: `C6 ${of.belt}#${of.item}`, group: null, need: of.amount, capacity,
+            rule: "C6", name: `C6 ${of.belt}#${itemLabel(of.item)}`, group: null, need: of.amount, capacity,
             issues: () => [{
                 rule: "C6", nodes: unique(of.edges.map(edge => edge.to)), edges: of.edges.map(edge => edge.key),
                 need: of.amount.toDecimal(), capacity: capacity!.toDecimal(),
                 terms: {
-                    rule: "C6", belt: numberOf(of.belt!), item: label(of.item), carriers: carriersOf(of.edges), capped,
+                    rule: "C6", belt: numberOf(of.belt!), item: of.item, carriers: carriersOf(of.edges), capped,
                     per_second: capacity!.toDecimal(), consumed_per_second: of.amount.toDecimal(),
                     ...(timed && { timed }), ...(lanes.length > 0 && { output_lanes: lanes, output_elsewhere: elsewhere.toDecimal() }),
                 },
@@ -460,7 +466,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
             issues: () => [{
                 rule: "C7", nodes: demand.destroyers.map(it => it.member.key), edges: [], need: need.toDecimal(), capacity: machines.toDecimal(),
                 terms: {
-                    rule: "C7", item: label(target.item), target_per_second: need.toDecimal(), copies: target.copies, per_second: machines.toDecimal(),
+                    rule: "C7", item: target.item, target_per_second: need.toDecimal(), copies: target.copies, per_second: machines.toDecimal(),
                     by: {
                         kind: "machines", ids: demand.destroyers.map(it => numberOf(it.member.key)), recipe: recipeLabel(first.member.production.recipe_or_resource),
                         crafts_per_second: demand.destroyers.reduce((sum, it) => sum.add(exact(it.member.production.crafts_per_second)), ZERO).toDecimal(),
@@ -476,7 +482,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
             issues: () => [{
                 rule: "C7", nodes: [], edges: edges.map(edge => edge.key), need: need.toDecimal(), capacity: brought!.toDecimal(),
                 terms: {
-                    rule: "C7", item: label(target.item), target_per_second: need.toDecimal(), copies: target.copies, per_second: brought!.toDecimal(),
+                    rule: "C7", item: target.item, target_per_second: need.toDecimal(), copies: target.copies, per_second: brought!.toDecimal(),
                     by: { kind: "inserters", carriers: carriersOf(edges) },
                 },
             }],

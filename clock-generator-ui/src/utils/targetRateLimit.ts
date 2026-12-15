@@ -1,3 +1,4 @@
+import { sameItem, type ItemRef } from 'clock-generator/light';
 import { compareRateToCapacity, isPositiveRate, rateDecimal, rateText } from 'clock-generator/light';
 import type { Ratio, SetpointRate } from 'clock-generator/light';
 import { fraction } from 'clock-generator/light';
@@ -87,11 +88,11 @@ interface MachineWithFacts {
  * `targetCapacityPerSecond`). A craft gives back its output per craft, so the crafts times it are the output rate: exact
  * where the facts have the exact output rate. Null when the facts do not say what the machine uses.
  */
-function destroyedCapacity(item: string, facts: NonNullable<OutputFacts>, comesBack: boolean): { value: number; exact: ReturnType<typeof fraction> | null } | null {
-    const used = facts.inputs?.find((input) => input.item_name === item)?.amount_per_craft;
+function destroyedCapacity(item: ItemRef, facts: NonNullable<OutputFacts>, comesBack: boolean): { value: number; exact: ReturnType<typeof fraction> | null } | null {
+    const used = facts.inputs?.find((input) => sameItem(input.item_name, item))?.amount_per_craft;
     const per_craft = facts.output_per_craft;
     if (used === undefined || per_craft === undefined || !(per_craft > 0) || !Number.isFinite(facts.output_rate_per_second)) return null;
-    const gives_back = comesBack && facts.output_item === item;
+    const gives_back = comesBack && sameItem(facts.output_item, item);
     const value = facts.output_rate_per_second / per_craft * used - (gives_back ? facts.output_rate_per_second : 0);
     try {
         const rate = facts.output_rate_ratio ? fraction(facts.output_rate_ratio.numerator, facts.output_rate_ratio.denominator) : null;
@@ -106,11 +107,11 @@ function destroyedCapacity(item: string, facts: NonNullable<OutputFacts>, comesB
  * Whether what a machine puts into its result target is taken back into it by an inserter that carries the item (an
  * inserter without filters carries what its source holds): the engine counts that as given back, not destroyed
  */
-export function resultComesBack(machine: Pick<MachineFormData, 'id' | 'result_target'>, inserters: readonly InserterFormData[], item: string): boolean {
+export function resultComesBack(machine: Pick<MachineFormData, 'id' | 'result_target'>, inserters: readonly InserterFormData[], item: ItemRef | null): boolean {
     const target = machine.result_target;
-    return target !== undefined && inserters.some(inserter => inserter.source.type === 'chest' && inserter.source.id === target.id
+    return item !== null && target !== undefined && inserters.some(inserter => inserter.source.type === 'chest' && inserter.source.id === target.id
         && inserter.sink.type === 'machine' && inserter.sink.id === machine.id
-        && (!inserter.filters?.length || inserter.filters.includes(item)));
+        && (!inserter.filters?.length || inserter.filters.some(filter => sameItem(filter, item))));
 }
 
 /**
@@ -123,13 +124,13 @@ export function resultComesBack(machine: Pick<MachineFormData, 'id' | 'result_ta
  * and the most each destroys is its crafts a second times what a craft uses of the item, less what it gives back of the
  * item into itself (`comesBack`).
  */
-export function machinesMaxOf(targetRecipe: string, machines: MachineWithFacts[], counts: TargetCounts = 'made'): MachinesMax | null {
-    if (!targetRecipe || machines.some((machine) => machine.facts === undefined)) {
+export function machinesMaxOf(targetItem: ItemRef | null, machines: MachineWithFacts[], counts: TargetCounts = 'made'): MachinesMax | null {
+    if (!targetItem || machines.some((machine) => machine.facts === undefined)) {
         return null;
     }
     if (counts === 'destroyed') {
-        const destroying = machines.filter((machine) => machine.facts?.inputs?.some((input) => input.item_name === targetRecipe));
-        const capacities = destroying.map((machine) => destroyedCapacity(targetRecipe, machine.facts!, machine.comesBack === true));
+        const destroying = machines.filter((machine) => machine.facts?.inputs?.some((input) => sameItem(input.item_name, targetItem)));
+        const capacities = destroying.map((machine) => destroyedCapacity(targetItem, machine.facts!, machine.comesBack === true));
         if (destroying.length === 0 || capacities.some((capacity) => capacity === null)) return null;
         const perCopy = capacities.reduce((sum, capacity) => sum + capacity!.value, 0);
         if (!Number.isFinite(perCopy)) return null;
@@ -142,7 +143,7 @@ export function machinesMaxOf(targetRecipe: string, machines: MachineWithFacts[]
             perCopy,
         };
     }
-    const making = machines.filter((machine) => machine.facts?.output_item === targetRecipe);
+    const making = machines.filter((machine) => sameItem(machine.facts?.output_item, targetItem));
     if (making.length === 0 || making.some((machine) => !Number.isFinite(machine.facts?.output_rate_per_second))) {
         return null;
     }

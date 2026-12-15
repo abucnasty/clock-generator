@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { type ExportShortfall, type ExportedItem, exportedItemsOf, exportShortfallsOfWindowCycle } from "../export-delivery";
 import type { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
@@ -28,7 +30,7 @@ export function exportsUnmeasuredOf(plan: UnclockedRun, exported: readonly Expor
     return exported.length > 0 && hasAlwaysEnabled(plan) ? "the build exports and has an inserter always enabled, whose windows the core takes from the plan" : undefined;
 }
 
-export interface FillerItem { filler: string; item: string }
+export interface FillerItem { filler: string; item: ItemRef }
 
 /** What a run of n window cycles gives the amounts of: its raw records and its final history */
 export interface RecordedSpan {
@@ -38,18 +40,18 @@ export interface RecordedSpan {
 }
 
 export type CycleAmounts = { amounts: Map<string, number>; lost?: undefined }
-    | { amounts?: undefined; lost: { filler: string; item: string; window_cycles: number; amount: number; why: "not_a_prefix" | "trimmed" } };
+    | { amounts?: undefined; lost: { filler: string; item: ItemRef; window_cycles: number; amount: number; why: "not_a_prefix" | "trimmed" } };
 
-const keyOf = (filler: string, item: string) => `${filler}|${item}`;
-const finalAmountOf = (span: RecordedSpan, filler: string, item: string) => {
+const keyOf = (filler: string, item: ItemRef) => `${filler}|${item}`;
+const finalAmountOf = (span: RecordedSpan, filler: string, item: ItemRef) => {
     let sum = 0;
     for (const [id, transfers] of span.final.entries()) {
         if (id.id !== filler) continue;
-        for (const t of transfers) if (t.item_name === item) sum += t.amount;
+        for (const t of transfers) if (sameItem(t.item_name, item)) sum += t.amount;
     }
     return sum;
 };
-const recordsOf = (span: RecordedSpan, filler: string, item: string) => (span.raw.get(filler) ?? []).filter(r => r.item === item);
+const recordsOf = (span: RecordedSpan, filler: string, item: ItemRef) => (span.raw.get(filler) ?? []).filter(r => sameItem(r.item, item));
 
 /**
  * The amounts of window cycle k per filler and item, where the difference of two runs is additive: the shorter run's raw records
@@ -63,7 +65,7 @@ export function cycleAmountsOf(shorter: RecordedSpan, longer: RecordedSpan, wind
     for (const { filler, item } of pairs) {
         const short = recordsOf(shorter, filler, item), long = recordsOf(longer, filler, item);
         const prefix = long.filter(r => r.end <= k * window_cycle);
-        const same = (a: RawTransferRecord, b: RawTransferRecord) => a.item === b.item && a.start === b.start && a.end === b.end && a.amount === b.amount;
+        const same = (a: RawTransferRecord, b: RawTransferRecord) => sameItem(a.item, b.item) && a.start === b.start && a.end === b.end && a.amount === b.amount;
         if (prefix.length !== short.length || !prefix.every((r, i) => same(r, short[i]))) {
             return { lost: { filler, item, window_cycles: k, amount: Math.abs(prefix.reduce((s, r) => s + r.amount, 0) - short.reduce((s, r) => s + r.amount, 0)), why: "not_a_prefix" } };
         }

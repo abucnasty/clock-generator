@@ -1,13 +1,13 @@
 import { Box, Typography } from '@mui/material';
+import type { ItemRef } from 'clock-generator/light';
 import { useGameNames } from '../hooks/useGameNames';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { FilterItemPicker } from './FilterItemPicker';
 import { FilterSlotTrigger } from './FilterSlotTrigger';
 import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
 import { ItemIcon } from './ItemIcon';
 
 interface ChestFilterSlot {
-    item_name: string;
+    item_name: ItemRef;
     quantity: number;
 }
 
@@ -42,7 +42,7 @@ export function ChestFilterSlotSelector({ filters, itemNames, onFilterChange, on
                     onOpen={anchor => open(index, anchor)} onClear={filter?.item_name ? () => remove(index) : undefined}
                     sx={{ width: 36, height: 36 }}>
                     {filter?.item_name && <>
-                        <ItemIcon item={refOfKey(filter.item_name)!} size={26} alt="" />
+                        <ItemIcon item={filter.item_name} size={26} alt="" />
                         {showQuantity && <Box component="span" aria-hidden sx={{ position: 'absolute', bottom: 0, right: 2, fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: '#fff', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>{filter.quantity}</Box>}
                     </>}
                 </FilterSlotTrigger>;
@@ -50,10 +50,10 @@ export function ChestFilterSlotSelector({ filters, itemNames, onFilterChange, on
         </Box>
         {filters.length > maxSlots && <Typography variant="caption" color="text.secondary">+{filters.length - maxSlots} more</Typography>}
         {picker && <FilterItemPicker anchor={picker.anchor} label="Choose a chest filter"
-            initialItem={refOfKey(filters[picker.slot]?.item_name ?? '')} initialQuantity={filters[picker.slot]?.quantity ?? 1}
+            initialItem={filters[picker.slot]?.item_name ?? null} initialQuantity={filters[picker.slot]?.quantity ?? 1}
             quantityLabel={showQuantity ? quantityLabel : undefined} minQuantity={0} itemNames={itemNames} onClose={close}
             onClear={filters[picker.slot]?.item_name ? () => remove(picker.slot) : undefined}
-            onApply={(item, quantity) => { onFilterChange(picker.slot, { item_name: keyOfRef(item), quantity }); close(); }} />}
+            onApply={(item, quantity) => { onFilterChange(picker.slot, { item_name: item, quantity }); close(); }} />}
 
     </>;
 }

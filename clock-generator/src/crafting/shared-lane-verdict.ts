@@ -1,3 +1,5 @@
+import { ItemSet, sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { outputLinesEvidenceOf, queuedHandsOf, type OutputLinesEvidence, type OutputLinesRouting } from "./plan/core-result";
 import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
 import { Config } from "../config";
@@ -106,7 +108,7 @@ import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 export interface CopyLaneTake {
     belt_id: number;
     lane: 1 | 2;
-    item: string;
+    item: ItemRef;
     /** The copy, counted from the lane's entry: 0 is the config's own */
     copy: number;
     /** The config's inserter that the copy's taker is a copy of */
@@ -128,7 +130,7 @@ export interface CopyMade {
 
 /** The output inserters of a config, by number, and the item of its target: where a copy's output is counted */
 interface OutputEnds {
-    item: string;
+    item: ItemRef;
     inserter_ids: ReadonlySet<number>;
 }
 
@@ -136,7 +138,7 @@ interface OutputEnds {
 export interface StoppedTick {
     tick: number;
     /** The item the hand held */
-    item: string;
+    item: ItemRef;
     /** "lane_empty": the reach of the item's lane held no stack; "machine_full": the machine's output was full; "other" */
     stop: "lane_empty" | "machine_full" | "other";
 }
@@ -147,7 +149,7 @@ export interface TakerStops {
     inserter_id: string;
     stopped: StoppedTick[];
     /** The ticks its hand took items, by item: where the gap a take leaves starts */
-    pickups: Map<string, number[]>;
+    pickups: ItemMap<number[]>;
 }
 
 
@@ -160,11 +162,11 @@ export interface TakerStops {
  */
 export function copyLaneTakes(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger, ends: OutputEnds | null = null): CopyLaneTakes {
-    return runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, ends) as unknown as CopyLaneTakes;
+    return runOnSharedLanes(config, windows, window_cycle, layout, window_cycles, logger, ends);
 }
 
 /** What `copyLaneTakes` gives of a run of the copies */
-interface CopyLaneTakes {
+export interface CopyLaneTakes {
     takes: CopyLaneTake[];
     made: CopyMade[];
     last_tick: number;
@@ -190,7 +192,7 @@ export interface SharedLaneLoss {
      * the item. Absent where the taker takes the item from one lane.
      */
     other_lanes?: { lane: number; lane_end: LaneEnd["kind"]; run_as: "dead_end" | "infinite" }[];
-    item: string;
+    item: ItemRef;
     /** Copies that take from the lane, as the config counts them (5.5); one on a lane only one copy takes from */
     copies: number;
     /** The copy, counted from the lane's entry: 1 is the config's own */
@@ -349,7 +351,7 @@ export interface MissedInWindowCycle {
  * copies makes fewer, with what its stops show. A missed swing is a missed hand of the taker: it has no item of its own.
  */
 export interface TakerSwings {
-    items: string[];
+    items: ItemRef[];
     /** Its swings in each window cycle of the span in the run alone */
     alone: number[];
     missed: MissedInWindowCycle[];
@@ -548,7 +550,7 @@ function windowAt(windows: readonly LaneWindow[], position: number): number {
  * after every opening of the judged half; a refill exactly as long as the gap passes.
  */
 function refillsInTime(rows: readonly LaneRow[], supply_per_second: Fraction, pickups: ReadonlyMap<string, readonly HandDropped[]>,
-    item: string, clock_windows: SerializableClockWindows, window_cycle_ticks: number, from: number, last_tick: number): boolean {
+    item: ItemRef, clock_windows: SerializableClockWindows, window_cycle_ticks: number, from: number, last_tick: number): boolean {
     const takers = rows.flatMap(row => row.takers);
     const ids = [...new Set(takers.map(taker => taker.inserter_id))];
     const windows = laneWindowsOf(ids.flatMap(id => clock_windows[id] ?? [{ start: 0, end: Math.ceil(window_cycle_ticks) - 1 }]), window_cycle_ticks);
@@ -561,12 +563,12 @@ function refillsInTime(rows: readonly LaneRow[], supply_per_second: Fraction, pi
  * every taker of every copy takes in it, as ticks of the supply, against the ticks to the next window opening
  */
 function fillAfterOpenings(takers: readonly LaneRow["takers"][number][], windows: readonly LaneWindow[], supply_per_second: Fraction,
-    pickups: ReadonlyMap<string, readonly HandDropped[]>, item: string, window_cycle_ticks: number, from: number, last_tick: number): FillOfOpening[] {
+    pickups: ReadonlyMap<string, readonly HandDropped[]>, item: ItemRef, window_cycle_ticks: number, from: number, last_tick: number): FillOfOpening[] {
     // what one inserter took in each opening, then summed over every taker of every copy
     const per_opening = new Map<string, number>();
     for (const taker of takers) {
         for (const pickup of pickups.get(taker.inserter_id) ?? []) {
-            if (pickup.item !== item) continue;
+            if (!sameItem(pickup.item, item)) continue;
             const k = windowAt(windows, pickup.tick % window_cycle_ticks);
             const opening = Math.floor((pickup.tick - windows[k].start) / window_cycle_ticks);
             const opens_at = opening * window_cycle_ticks + windows[k].start;
@@ -585,7 +587,7 @@ function fillAfterOpenings(takers: readonly LaneRow["takers"][number][], windows
 
 /** The fill of the lanes of one item of one belt, for the log: `fillAfterOpenings` by window, and whether all of it is in time */
 function laneFillForLog(belt_id: number, rows: readonly LaneRow[], supply_per_second: Fraction, pickups: ReadonlyMap<string, readonly HandDropped[]>,
-    item: string, clock_windows: SerializableClockWindows, window_cycle_ticks: number, from: number, last_tick: number) {
+    item: ItemRef, clock_windows: SerializableClockWindows, window_cycle_ticks: number, from: number, last_tick: number) {
     const takers = rows.flatMap(row => row.takers);
     const ids = [...new Set(takers.map(taker => taker.inserter_id))];
     const windows = laneWindowsOf(ids.flatMap(id => clock_windows[id] ?? [{ start: 0, end: Math.ceil(window_cycle_ticks) - 1 }]), window_cycle_ticks);
@@ -621,7 +623,7 @@ function endsSentence(loss: Omit<SharedLaneLoss, "text">, build: BuildToName): s
 }
 
 /** "misses 3 of its 65 swings with iron gear wheel in 65 window cycles", with the swings that carry fewer items where there are */
-function missedSwings(loss: Omit<SharedLaneLoss, "text">, item: string): string {
+function missedSwings(loss: Omit<SharedLaneLoss, "text">, item: ItemRef): string {
     const fewer = loss.short_swings > 0 ? `, and ${counted(loss.short_swings)} of the swings it makes ${loss.short_swings === 1 ? "carries" : "carry"} fewer items,` : "";
     return `misses ${counted(Math.max(0, loss.alone_swings - loss.swings))} of its ${counted(loss.alone_swings)} swings with ${item}${fewer} in ${loss.window_cycles} window cycles.`;
 }
@@ -696,7 +698,7 @@ interface Shortfall {
 export interface AloneRun {
     recorders: Map<string, { hands: HandDropped[]; pickups: HandDropped[]; hand_ends: number[] }>;
     last_tick: number;
-    handOf: (inserter_id: string, item: string) => number;
+    handOf: (inserter_id: string, item: ItemRef) => number;
 }
 
 /**
@@ -712,7 +714,7 @@ export function runAlone(under: Config, taker_ids: readonly string[], windows: M
     const [seam_config, options] = clockSeamInputs(config, windows, window_cycle, logger, {
         simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false, align_fill: true,
     });
-    return aloneLaneRun({ config: seam_config, options, ids, taker_ids }) as unknown as AloneRun;
+    return aloneLaneRun({ config: seam_config, options, ids, taker_ids });
 }
 
 /** One run of the copies, read over its judged window cycles: the takers short of the run of one copy, and what each copy made */
@@ -816,7 +818,7 @@ function shortfallsViewOf(under: Config, lanes: readonly ModelLane[], layout: Sh
         by_taker.set(key, [...by_taker.get(key) ?? [], take]);
     }
     const shortfalls = [...by_taker.values()].flatMap(([take, ...others]) => {
-        const alone_hands = handsIn((alone.recorders.get(take.inserter_id)?.hands ?? []).filter(hand => hand.item === take.item), from, to);
+        const alone_hands = handsIn((alone.recorders.get(take.inserter_id)?.hands ?? []).filter(hand => sameItem(hand.item, take.item)), from, to);
         const hands = handsIn(take.hands, from, to);
         const alone_items = itemsOf(alone_hands), items = itemsOf(hands);
         if (items >= alone_items) return [];
@@ -903,7 +905,7 @@ function missedSwingStops(taker: TakerStops, before: readonly TakerStops[], alon
     }
     const fromBefore = (it: StoppedTick) => before.some(other => (other.pickups.get(it.item) ?? []).some(pickup => Math.abs(it.tick - pickup - travel_ticks) <= reach_ticks));
     const found: MissedSwingStops = { missed: 0, lane_empty: 0, gap_from_copy_before: 0, machine_full: 0, both: 0, neither: 0, lane_items: [], gap_items: [] };
-    const items = new Set<string>(), gap_items = new Set<string>();
+    const items = new ItemSet(), gap_items = new ItemSet();
     for (let k = first_cycle; k < end_cycle; k++) {
         const fewer = (alone.get(k) ?? 0) - (copies.get(k) ?? 0);
         if (fewer <= 0) continue;
@@ -925,7 +927,7 @@ function missedSwingStops(taker: TakerStops, before: readonly TakerStops[], alon
     found.lane_items = [...items];
     found.gap_items = [...gap_items];
     const alone_by_cycle = Array.from({ length: Math.max(0, end_cycle - first_cycle) }, (_, i) => alone.get(first_cycle + i) ?? 0);
-    return { stops: found, swings: { items: [...new Set(alone_hands.map(it => it.item))], alone: alone_by_cycle, missed: missed_cycles } };
+    return { stops: found, swings: { items: [...new ItemSet(alone_hands.flatMap(it => it.item === null ? [] : [it.item]))], alone: alone_by_cycle, missed: missed_cycles } };
 }
 
 /**
@@ -1044,7 +1046,7 @@ export function ladderRunOf(under: Config, lanes: readonly ModelLane[], layout: 
         spanOf: (made, last_tick, output_belt, output_lines) => ({ run: copiesViewOf(under, layout, made, last_tick, window_cycle_ticks, output_belt, output_lines), last_tick }),
         fourOf: taken => {
             const alone = aloneOf();
-            return { ...shortfallsViewOf(under, lanes, layout, alone, windows, window_cycle_ticks, 4 * window_cycles, taken as unknown as CopyLaneTakes, for_log), alone };
+            return { ...shortfallsViewOf(under, lanes, layout, alone, windows, window_cycle_ticks, 4 * window_cycles, taken, for_log), alone };
         },
     }, judge);
 }
@@ -1099,12 +1101,12 @@ function judgedOnOutputBelt(config: Config, clock_windows: SerializableClockWind
  * The loss of copy `behind.copy` on the output belt or its output lines, named by its output inserter furthest behind
  * (`behind`), against the run with each output inserter on a tile of its own (`reference`)
  */
-function outputBeltLossOf(config: Config, run: RunOfCopies, reference: RunOfCopies, rates: TargetRates, item: string, behind: BehindTarget,
+function outputBeltLossOf(config: Config, run: RunOfCopies, reference: RunOfCopies, rates: TargetRates, item: ItemRef, behind: BehindTarget,
     window_cycle_ticks: number, miss?: NonNullable<OutputLinesEvidence["misses"]>[number]): { loss: Omit<SharedLaneLoss, "text">; facts: SharedLaneLossFacts } {
     const index = config.inserters.findIndex((inserter, at) => (inserter.id ?? at + 1) === behind.id);
     const sink = config.inserters[index].sink;
-    const belt = config.belts.find(it => sink.type === "belt" && it.id === sink.id) ?? config.belts.find(it => it.lanes.some(lane => lane.ingredient === item))!;
-    const lane = (miss?.lane ?? (belt.lanes.findIndex(it => it.ingredient === item) + 1 || 1)) as 1 | 2;
+    const belt = config.belts.find(it => sink.type === "belt" && it.id === sink.id) ?? config.belts.find(it => it.lanes.some(lane => sameItem(lane.ingredient, item)))!;
+    const lane = (miss?.lane ?? (belt.lanes.findIndex(it => sameItem(it.ingredient, item)) + 1 || 1)) as 1 | 2;
     const hand = rates.output_inserters.get(behind.id)!.hand;
     // the two runs can end at other ticks, so their judged spans differ: the run on tiles of their own over the span of
     // the run on the output belt, at its rate
@@ -1237,7 +1239,7 @@ export function targetRatesOf(config: Config, ends: OutputEnds): TargetRates | n
                 takers.set(machine, [...takers.get(machine) ?? [], { inserter_id: transfer.entity.entity_id.id, transfers: transfer.total_transfer_count.toDecimal() }]);
             }
             if (!ends.inserter_ids.has(number)) continue;
-            const of_target = transfer.item_transfers.find(it => it.item_name === ends.item);
+            const of_target = transfer.item_transfers.find(it => sameItem(it.item_name, ends.item));
             if (of_target === undefined) continue;
             const hand = handOfItem(traits, transfer.entity.entity_id.id, ends.item);
             output_inserters.set(number, { items_per_second: of_target.transfer_count.multiply(hand).divide(seconds).toDecimal(), hand });
@@ -1414,7 +1416,7 @@ export interface JudgedLoss { loss: Omit<SharedLaneLoss, "text">; facts: SharedL
 
 /** Add each graph miss to the input-lane losses of this run, even when the rate judge finds no growing loss. */
 export function judgedWithLines(config: Config, run: RunOfCopies, found: JudgedLoss[], reference: (() => RunOfCopies) | undefined, rates: TargetRates | null,
-    item: string | null, window_cycle_ticks: number): { losses: JudgedLoss[]; lines?: OutputLinesEvidence } {
+    item: ItemRef | null, window_cycle_ticks: number): { losses: JudgedLoss[]; lines?: OutputLinesEvidence } {
     const lines = linesJudgedIn(config, run, reference, rates);
     let losses = found;
     if (lines?.misses?.length && reference !== undefined && rates !== null && item !== null) {
@@ -1448,7 +1450,7 @@ function forLog<T>(make: () => T, errors: string[]): T | undefined {
  * of the clock and the fill after each opening of its takers' windows, over the judged half of the run as the fast check
  * reads it
  */
-function readingForLog(under: Config, reading: number, groups: readonly { rows: LaneRow[]; supply: Fraction; item: string }[], alone: AloneRun,
+function readingForLog(under: Config, reading: number, groups: readonly { rows: LaneRow[]; supply: Fraction; item: ItemRef }[], alone: AloneRun,
     pickups: ReadonlyMap<string, readonly HandDropped[]>, clock_windows: SerializableClockWindows, window_cycle_ticks: number, from_tick: number): SharedLanesForLog["readings"][number] {
     const first_cycle = Math.ceil(alone.last_tick / 2 / window_cycle_ticks), end_cycle = Math.floor((alone.last_tick + 1) / window_cycle_ticks + 1e-9);
     const lane_load = groups.flatMap(group => {
@@ -1675,7 +1677,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
         // the fast check, for each item of each belt: the lanes that carry it, their supply summed
         const pickups = new Map([...alone.recorders].filter(([id]) => taker_ids.includes(id)).map(([id, recorder]) => [id, recorder.pickups]));
         const from_tick = cycleStart(Math.ceil(alone.last_tick / 2 / window_cycle_ticks), window_cycle_ticks);
-        const groups = new Map<string, { rows: LaneRow[]; supply: Fraction; item: string }>();
+        const groups = new Map<string, { rows: LaneRow[]; supply: Fraction; item: ItemRef }>();
         for (const row of layouts[0].rows) {
             const item = under.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient;
             const key = `${row.belt_id}/${item}`;

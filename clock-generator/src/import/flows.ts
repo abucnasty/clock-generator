@@ -10,7 +10,7 @@
  * Tiles, directions and lanes are as in `world.ts`.
  */
 import type { BlueprintEntityRead } from "./blueprint-entities";
-import { ITEM_QUALITIES, itemKey, parseItemKey } from "../data/item-key";
+import { ITEM_QUALITIES, ItemMap, ItemSet, compareItems, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from "../data/item-ref";
 import { soleFuelOf } from "./burner-fuels";
 import type { BuildGeometry, InserterEnds } from "./geometry";
 import type { LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from "./outcome";
@@ -20,7 +20,7 @@ import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, prot
 export type FlowsVector = PrototypeVector;
 
 /** One ingredient or result of a recipe, or one result of a resource; an entry with no `type` is an item */
-export type FlowsEntry = { type?: string; name: string };
+export type FlowsEntry<Name = string> = { type?: string; name: Name };
 
 /** What the flows read of the game data, with the game's own names */
 export type FlowsData = {
@@ -31,22 +31,22 @@ export type FlowsData = {
     /** A resource's category (`basic-solid` where the data leaves it out) and what it gives when mined */
     resources: Readonly<Record<string, { category?: string; minable: { result?: string; results?: readonly FlowsEntry[] } }>>;
     recipes: Readonly<Record<string, { categories: readonly string[]; ingredients: readonly FlowsEntry[]; results: readonly FlowsEntry[] }>>;
-    recipeForQuality?: (recipe: string, quality: ItemQuality) => FlowsData["recipes"][string] | undefined;
+    recipeForQuality?: (recipe: string, quality: ItemQuality) => { categories: readonly string[]; ingredients: readonly FlowsEntry<ItemRef>[]; results: readonly FlowsEntry<ItemRef>[] } | undefined;
     /**
      * A crafting machine's type and crafting categories; a recycler also holds where it places its results, and a machine
      * with a burner the items it burns (`burner-fuels.ts`)
      */
-    crafting_machines: Readonly<Record<string, { type: string; crafting_categories: readonly string[]; vector_to_place_result?: FlowsVector; burner_fuels?: readonly string[] }>>;
+    crafting_machines: Readonly<Record<string, { type: string; crafting_categories: readonly string[]; vector_to_place_result?: FlowsVector; burner_fuels?: readonly ItemRef[] }>>;
     /** The item catalog, also used to check outside-fed lane answers */
     items: readonly string[];
 };
 
 /** What the user gave: an answer by question key, and the setpoint's item, taken as it is written */
 export type FlowsInputs = {
-    answers: Readonly<Record<string, string>>;
-    setpoint?: { item?: string };
+    answers: Readonly<Record<string, ItemRef | string | null>>;
+    setpoint?: { item?: ItemRef | null };
     /** Known items on lanes fed from outside the section. */
-    supplyItems?: ReadonlyMap<string, string>;
+    supplyItems?: ReadonlyMap<string, ItemRef>;
     /** Refusals established from the whole paste, before cutting its incoming routes. */
     requesterBlockers?: ReadonlyMap<number, RequesterBlocker>;
     /** Outside-fed lane choices carried into a section from its whole paste. */
@@ -64,7 +64,7 @@ export type LaneFlow = {
     line: number;
     lane: 1 | 2;
     /** Sorted */
-    items: string[];
+    items: ItemRef[];
     source: LaneSource;
     /** True where the lane waits on a drill's question: its items are the takers' candidates and no question is asked for it */
     waiting: boolean;
@@ -79,7 +79,7 @@ export type LaneFlow = {
 };
 
 /** The items that the fixed point puts on one lane of one belt piece */
-export type PieceLane = { piece: number; lane: 1 | 2; items: string[] };
+export type PieceLane = { piece: number; lane: 1 | 2; items: ItemRef[] };
 
 /**
  * How a furnace's or recycler's recipe was found. `output`: a furnace (not a recycler) with no recipe from what reaches it,
@@ -93,9 +93,9 @@ export type RecipeHow = "blueprint" | "ore" | "input" | "output";
  * A furnace's or recycler's recipe, and how it was found (`via` is the ore or the item it took the recipe from; for
  * `output`, the item it makes that its output inserters take)
  */
-export type MachineRecipe = { entity_number: number; recipe: string | null; how: RecipeHow | null; via?: string; quality?: ItemQuality };
+export type MachineRecipe = { entity_number: number; recipe: string | null; how: RecipeHow | null; via?: ItemRef; quality?: ItemQuality };
 
-export type ChestFlow = { entity_number: number; items: string[]; requester?: true };
+export type ChestFlow = { entity_number: number; items: ItemRef[]; requester?: true };
 
 export type TargetRef = { kind: "machine" | "chest"; entity_number: number };
 
@@ -106,9 +106,9 @@ export type DrillFlow = {
     name: string;
     target: TargetRef;
     /** The rule's step 1 candidates, sorted */
-    candidates: string[];
+    candidates: ItemRef[];
     /** The ore, and the steps that gave it; null where the drill asks */
-    ore: { item: string; steps: OreStep[] } | null;
+    ore: { item: ItemRef; steps: OreStep[] } | null;
 };
 
 export type LeftOutReason = "no-target" | "two-targets" | "onto-belt" | "no-ore-item" | "no-data";
@@ -134,9 +134,9 @@ export type FlowQuestion = {
     key: string;
     subject: { entity_number: number; lane?: 1 | 2 };
     /** Sorted; empty where the blueprint has none to offer */
-    candidates: string[];
+    candidates: ItemRef[];
     reason?: LaneItemQuestionReason;
-    suggested_fuel?: string;
+    suggested_fuel?: ItemRef;
     feed_conflict?: LaneFeedConflict;
 };
 
@@ -150,7 +150,7 @@ export type BuildFlows = {
     /** Each chest with items, by entity number */
     chests: ChestFlow[];
     /** The known normal items each retained requester pickup can carry. */
-    requester_arms?: ReadonlyMap<number, string[]>;
+    requester_arms?: ReadonlyMap<number, ItemRef[]>;
     /** The drills that have a target, by entity number */
     drills: DrillFlow[];
     left_out_drills: LeftOutDrill[];
@@ -175,21 +175,21 @@ export type BuildFlows = {
 };
 
 /**
- * The one item a lane is known to hold, else "": a lane that waits for a drill or is still asked holds none, also where
+ * The one item a lane is known to hold, else null: a lane that waits for a drill or is still asked holds none, also where
  * its one candidate is the takers' one item (a lane that a wired circuit-recipe drop reaches from another line), and so does
  * a lane read from its takers while the other lane of its line is asked or waits for a drill, as its item depends on that
  * answer, or while a wired circuit-recipe drop reaches it: the takers' one item is then no settled feed
  */
-export function knownLaneItem(flows: BuildFlows, line: number, lane: number): string {
+export function knownLaneItem(flows: BuildFlows, line: number, lane: number): ItemRef | null {
     const flow = flows.lanes.find((l) => l.line === line && l.lane === lane);
-    if (flow === undefined || flow.waiting || flow.items.length !== 1) return "";
-    if (flow.source === "takers" && flow.unread_drop === true) return "";
+    if (flow === undefined || flow.waiting || flow.items.length !== 1) return null;
+    if (flow.source === "takers" && flow.unread_drop === true) return null;
     const asked = (l: number) => flows.questions.some((q) => q.key === `lane-item:${line}:${l}`);
-    if (asked(lane)) return "";
+    if (asked(lane)) return null;
     // a lane read from its takers holds what the takers can still take once the other lane is answered: while that lane is
     // asked or waits for a drill, this one is not known either
     const other = flows.lanes.find((l) => l.line === line && l.lane === 3 - lane);
-    return flow.source === "takers" && (asked(3 - lane) || other?.waiting === true) ? "" : flow.items[0];
+    return flow.source === "takers" && (asked(3 - lane) || other?.waiting === true) ? null : flow.items[0];
 }
 
 /**
@@ -202,7 +202,7 @@ export function laneSettledEmpty(flows: BuildFlows, line: number, lane: number):
     return !flows.questions.some((q) => q.key === `lane-item:${line}:${lane}`);
 }
 /** The items an inserter that drops onto a belt can carry: its whitelist met with what its source gives; empty where nothing is known */
-export type DropHand = { inserter: number; items: string[] };
+export type DropHand = { inserter: number; items: ItemRef[] };
 
 // ---------------------------------------------------------------- small helpers
 
@@ -212,9 +212,9 @@ const DROP_TILE_REACH = 12 / 256;
 /** A list the data should hold: a value that is no list (the data's empty recipe holds an empty object) reads as empty */
 const listOf = <T>(value: readonly T[] | undefined | null): readonly T[] => (Array.isArray(value) ? value : []);
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-const sortedOf = (set: ReadonlySet<string>): string[] => [...set].sort(compareText);
+const sortedOf = (set: ItemSet): ItemRef[] => [...set].sort(compareItems);
 const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined);
-const intersect = (a: ReadonlySet<string>, b: ReadonlySet<string>): Set<string> => new Set([...a].filter((x) => b.has(x)));
+const intersect = (a: ItemSet, b: ItemSet): ItemSet => new ItemSet([...a].filter((x) => b.has(x)));
 
 /** Whether a convex polygon reaches into the tile by `reach` on every side (a box that touches the edge of that area counts) */
 function reaches(polygon: readonly Point[], tile: Tile, reach: number): boolean {
@@ -233,12 +233,11 @@ function reaches(polygon: readonly Point[], tile: Tile, reach: number): boolean 
 }
 
 type Tag = "infinity-loader" | "drop-lane-outside-pin";
-type ItemQuality = (typeof ITEM_QUALITIES)[number];
-type Found = { how: RecipeHow; recipe: string; via?: string; quality?: ItemQuality };
+type Found = { how: RecipeHow; recipe: string; via?: ItemRef; quality?: ItemQuality };
 
-export function decodedItemKey(item: string, quality: string): string | undefined {
+export function decodedItemRef(item: string, quality: string): ItemRef | undefined {
     const known = ITEM_QUALITIES.find(value => value === quality);
-    return known === undefined || item.includes("/") ? undefined : itemKey(item, known);
+    return known === undefined || item === "" || item.includes("/") ? undefined : itemRef(item, known);
 }
 
 const laneKey = (piece: number, lane: number) => `${piece}:${lane}`;
@@ -250,9 +249,9 @@ type DrillRule = {
     target: TargetRef | null;
     leftOut: LeftOutReason | null;
     /** Step 1: the item results of the resources the drill can mine */
-    candidates: Set<string>;
+    candidates: ItemSet;
     /** The candidates that the rule's step 2 or 3 leaves */
-    final: Set<string>;
+    final: ItemSet;
     steps: OreStep[];
 };
 
@@ -262,15 +261,15 @@ type DrillRule = {
  */
 type Solved = {
     flows: BuildFlows;
-    fills: ReadonlyMap<string, string>;
+    fills: ReadonlyMap<string, ItemRef>;
     conflicts: ReadonlyMap<string, LaneFeedConflict>;
-    internalItems: () => ReadonlySet<string>;
+    internalItems: () => ItemSet;
     mixedLanes: MixedLaneCause[];
     siloFilterMismatch?: number;
 };
 
 interface InserterFilter {
-    items: string[];
+    items: ItemRef[];
     blacklist: boolean;
     missingItem: boolean;
     causes: PasteFilterCause[];
@@ -278,7 +277,7 @@ interface InserterFilter {
 
 export function resolveInserterFilters(
     entities: readonly BlueprintEntityRead[],
-    edits?: Readonly<Record<number, readonly string[]>>,
+    edits?: Readonly<Record<number, readonly ItemRef[]>>,
 ): ReadonlyMap<number, InserterFilter> {
     const resolved = new Map<number, InserterFilter>();
     for (const e of entities) {
@@ -289,7 +288,7 @@ export function resolveInserterFilters(
         const causes: PasteFilterCause[] = [];
         const items = edited === undefined ? saved.flatMap(row => {
             if (!row.item) return [];
-            const key = decodedItemKey(row.item, row.quality);
+            const key = decodedItemRef(row.item, row.quality);
             if (key !== undefined && (row.comparator ?? "=") === "=") return [key];
             causes.push({
                 code: key === undefined ? "filter-quality" : "filter-comparator",
@@ -310,19 +309,19 @@ export function resolveInserterFilters(
 }
 
 /** An empty list uses automatic filtering. A nonempty list allows or excludes its items. */
-export function filterLetsThrough(filter: InserterFilter | undefined, item: string): boolean {
-    return !filter?.items.length || filter.items.includes(item) !== filter.blacklist;
+export function filterLetsThrough(filter: InserterFilter | undefined, item: ItemRef): boolean {
+    return !filter?.items.length || filter.items.some(value => sameItem(value, item)) !== filter.blacklist;
 }
 
 /** Prototype-compatible fuels that a taker's effective filter allows. */
-export function allowedBurnerFuels(fuels: readonly string[], filter: InserterFilter | undefined): string[] {
+export function allowedBurnerFuels(fuels: readonly ItemRef[], filter: InserterFilter | undefined): ItemRef[] {
     return fuels.filter(item => filterLetsThrough(filter, item));
 }
 
-function requestsOf(chest: BlueprintEntityRead, itemNames: ReadonlySet<string>): Set<string> | RequesterBlocker {
+function requestsOf(chest: BlueprintEntityRead, itemNames: ReadonlySet<string>): ItemSet | RequesterBlocker {
     const entity_number = chest.entity_number;
     if (chest.wired && chest.control_behavior?.set_requests === true) return { entity_number, reason: "circuit" };
-    const items = new Set<string>();
+    const items = new ItemSet();
     for (const section of chest.request_filters?.sections ?? []) {
         if (section.active === false || (section.multiplier ?? 1) <= 0) continue;
         for (const row of section.filters) {
@@ -332,7 +331,7 @@ function requestsOf(chest: BlueprintEntityRead, itemNames: ReadonlySet<string>):
                 return { entity_number, reason: "inexact" };
             }
             if (row.quality !== "normal") return { entity_number, reason: "quality", item: row.item, quality: row.quality };
-            items.add(row.item);
+            items.add(itemRef(row.item));
         }
     }
     return items;
@@ -520,7 +519,7 @@ export function flowsOf(
     data: FlowsData,
     filters = resolveInserterFilters(entities),
 ): BuildFlows & {
-    internal_items: ReadonlySet<string>;
+    internal_items: ItemSet;
     requester_blockers: RequesterBlocker[];
     outside_feed_keys: ReadonlySet<string>;
     mixed_lanes: MixedLaneCause[];
@@ -529,17 +528,18 @@ export function flowsOf(
     const reads = new Map<number, BlueprintEntityRead>();
     for (const e of entities) if (!reads.has(e.entity_number)) reads.set(e.entity_number, e);
     const answers = inputs.answers;
-    const setpoint = typeof inputs.setpoint?.item === "string" && inputs.setpoint.item !== "" ? inputs.setpoint.item : null;
+    const setpoint = inputs.setpoint?.item ?? null;
 
     const protoOf = (n: number): string | null => {
         const placed = world.entity(n);
         return placed ? (placed.prototype ?? own(data.entity_types, placed.name) ?? null) : null;
     };
-    const isItem = (entry: FlowsEntry) => entry.type === undefined || entry.type === "item";
-    const itemsOf = (recipe: string, field: "ingredients" | "results", quality?: ItemQuality): Set<string> => {
+    const isItem = (entry: FlowsEntry<unknown>) => entry.type === undefined || entry.type === "item";
+    const itemsOf = (recipe: string, field: "ingredients" | "results", quality?: ItemQuality): ItemSet => {
         const row = quality === undefined || quality === "normal" || !data.recipeForQuality
             ? own(data.recipes, recipe) : data.recipeForQuality(recipe, quality);
-        return new Set(listOf(row?.[field]).filter(isItem).map((x) => x.name));
+        const entries: readonly FlowsEntry<string | ItemRef>[] | undefined = row?.[field];
+        return new ItemSet(listOf(entries).filter(isItem).map(({ name }) => isItemRef(name) ? name : itemRef(name)));
     };
 
     // ------------------------------------------------------------ circuits, filters and recipes in the blueprint
@@ -552,21 +552,21 @@ export function flowsOf(
     // a machine whose recipe a wired circuit sets: what it makes is the circuit's, which the blueprint cannot show
     const circuitRecipe = new Set(circuitSet.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
     /** An inserter's explicit whitelist, if it has one */
-    const whitelist = (n: number): Set<string> | null => {
+    const whitelist = (n: number): ItemSet | null => {
         const filter = filters.get(n);
-        return filter?.items.length && !filter.blacklist ? new Set(filter.items) : null;
+        return filter?.items.length && !filter.blacklist ? new ItemSet(filter.items) : null;
     };
-    const lets = (ins: { n: number }, item: string): boolean => filterLetsThrough(filters.get(ins.n), item);
-    const infinityFilters = (n: number): Set<string> => new Set((reads.get(n)?.infinity?.filters ?? []).flatMap(f => {
-        const key = decodedItemKey(f.item, f.quality);
+    const lets = (ins: { n: number }, item: ItemRef): boolean => filterLetsThrough(filters.get(ins.n), item);
+    const infinityFilters = (n: number): ItemSet => new ItemSet((reads.get(n)?.infinity?.filters ?? []).flatMap(f => {
+        const key = decodedItemRef(f.item, f.quality);
         return key === undefined ? [] : [key];
     }));
     /** The slot filters of a chest: a wagon's or a car's `inventory.filters` (no `use_filters`) and an infinity chest's */
-    const slotFilters = (n: number): Set<string> => {
+    const slotFilters = (n: number): ItemSet => {
         const set = infinityFilters(n);
         for (const f of reads.get(n)?.inventory?.filters ?? []) {
             if (f.item === undefined || (f.comparator ?? "=") !== "=") continue;
-            const key = decodedItemKey(f.item, f.quality);
+            const key = decodedItemRef(f.item, f.quality);
             if (key !== undefined) set.add(key);
         }
         return set;
@@ -583,16 +583,14 @@ export function flowsOf(
 
     const categoriesOf = (machine: string): Set<string> => new Set(listOf(own(data.crafting_machines, machine)?.crafting_categories));
     /** The recipes of a machine's crafting categories whose one item ingredient is `item` */
-    const furnaceRecipes = (machine: string, item: string): string[] => {
-        const parsed = parseItemKey(item);
-        if (parsed === null) return [];
+    const furnaceRecipes = (machine: string, item: ItemRef): string[] => {
         const categories = categoriesOf(machine);
         const found: string[] = [];
         for (const [name, recipe] of Object.entries(data.recipes)) {
             if (!listOf(recipe.categories).some((c) => categories.has(c))) continue;
             const ingredients = listOf(recipe.ingredients).filter(isItem).map((x) => x.name);
-            if (ingredients.length === 1 && ingredients[0] === parsed.name
-                && itemsOf(name, "ingredients", parsed.quality).has(item)) found.push(name);
+            if (ingredients.length === 1 && ingredients[0] === item.name
+                && itemsOf(name, "ingredients", item.quality).has(item)) found.push(name);
         }
         return found;
     };
@@ -638,29 +636,29 @@ export function flowsOf(
     const targetKindOf = (n: number): "machine" | "chest" => (world.entity(n)?.kind === "machine" ? "machine" : "chest");
 
     // ------------------------------------------------------------ the drill rule (steps 1 to 4)
-    const step1 = (drill: string): Set<string> => {
+    const step1 = (drill: string): ItemSet => {
         const categories = new Set(listOf(own(data.mining_drills, drill)?.resource_categories));
-        const out = new Set<string>();
+        const out = new ItemSet();
         for (const resource of Object.values(data.resources)) {
             if (!categories.has(resource.category ?? "basic-solid")) continue;
-            if (typeof resource.minable?.result === "string") out.add(resource.minable.result);
-            for (const r of listOf(resource.minable?.results)) if (isItem(r)) out.add(r.name);
+            if (typeof resource.minable?.result === "string") out.add(itemRef(resource.minable.result));
+            for (const r of listOf(resource.minable?.results)) if (isItem(r)) out.add(itemRef(r.name));
         }
         return out;
     };
     /** A furnace or recycler: the candidates that are the one item ingredient of a recipe of its categories with an item of `itemset` among its results */
-    const furnaceForm = (candidates: ReadonlySet<string>, machine: string, itemset: ReadonlySet<string>): Set<string> => {
-        const out = new Set<string>();
+    const furnaceForm = (candidates: ItemSet, machine: string, itemset: ItemSet): ItemSet => {
+        const out = new ItemSet();
         if (itemset.size === 0) return out;
         const categories = categoriesOf(machine);
         for (const recipe of Object.values(data.recipes)) {
             if (!listOf(recipe.categories).some((c) => categories.has(c))) continue;
             const ingredients = listOf(recipe.ingredients).filter(isItem).map((x) => x.name);
-            if (ingredients.length === 1 && candidates.has(ingredients[0]) && listOf(recipe.results).filter(isItem).some((r) => itemset.has(r.name))) out.add(ingredients[0]);
+            if (ingredients.length === 1 && candidates.has(itemRef(ingredients[0])) && listOf(recipe.results).filter(isItem).some((r) => itemset.has(itemRef(r.name)))) out.add(itemRef(ingredients[0]));
         }
         return out;
     };
-    const settle = (name: string, target: number): { candidates: Set<string>; final: Set<string>; steps: OreStep[] } => {
+    const settle = (name: string, target: number): { candidates: ItemSet; final: ItemSet; steps: OreStep[] } => {
         const candidates = step1(name);
         const placed = world.entity(target)!;
         const recipe = blueprintRecipes.get(target);
@@ -668,9 +666,9 @@ export function flowsOf(
             return { candidates, final: intersect(candidates, itemsOf(recipe.recipe, "ingredients", recipe.quality)), steps: ["set-recipe"] };
         }
         const isFurnace = placed.prototype === "furnace";
-        if (placed.kind === "machine" && !isFurnace) return { candidates, final: new Set(), steps: [] };
-        const nextMachine = new Set<string>();
-        const filters = new Set<string>();
+        if (placed.kind === "machine" && !isFurnace) return { candidates, final: new ItemSet(), steps: [] };
+        const nextMachine = new ItemSet();
+        const filters = new ItemSet();
         for (const ins of inserters) {
             if (ins.source?.entity_number !== target) continue;
             const wl = whitelist(ins.n);
@@ -684,14 +682,14 @@ export function flowsOf(
             if (sink && sink.target === "chest") for (const x of slotFilters(sink.entity_number)) filters.add(x);
         }
         if (placed.kind === "chest") for (const x of slotFilters(target)) filters.add(x);
-        const sources: [OreStep, ReadonlySet<string>][] = [
+        const sources: [OreStep, ItemSet][] = [
             ["next-machine", nextMachine],
             ["filters", filters],
-            ["setpoint", setpoint === null ? new Set() : new Set([setpoint])],
+            ["setpoint", setpoint === null ? new ItemSet() : new ItemSet([setpoint])],
         ];
-        const per: [OreStep, Set<string>][] = sources.map(([step, set]) => [step, placed.kind === "machine" ? furnaceForm(candidates, placed.name, set) : intersect(candidates, set)]);
+        const per: [OreStep, ItemSet][] = sources.map(([step, set]) => [step, placed.kind === "machine" ? furnaceForm(candidates, placed.name, set) : intersect(candidates, set)]);
         const given = per.filter(([, set]) => set.size > 0);
-        const final = given.length === 0 ? new Set<string>() : given.map(([, set]) => set).reduce((a, b) => intersect(a, b));
+        const final = given.length === 0 ? new ItemSet() : given.map(([, set]) => set).reduce((a, b) => intersect(a, b));
         return { candidates, final, steps: given.map(([step]) => step) };
     };
 
@@ -699,7 +697,7 @@ export function flowsOf(
     for (const e of world.entities) {
         if (e.prototype !== "mining-drill") continue;
         const row = own(data.mining_drills, e.name);
-        const base = { entity_number: e.entity_number, name: e.name, target: null as TargetRef | null, candidates: new Set<string>(), final: new Set<string>(), steps: [] as OreStep[] };
+        const base = { entity_number: e.entity_number, name: e.name, target: null as TargetRef | null, candidates: new ItemSet(), final: new ItemSet(), steps: [] as OreStep[] };
         if (!row) {
             drillRules.push({ ...base, leftOut: "no-data" });
             continue;
@@ -751,7 +749,7 @@ export function flowsOf(
     const requesterPickups = new Set(geometry.ends.flatMap(end => end.source?.target === "chest" ? [end.source.entity_number] : []));
     const routedRequesters = new Set(inserters.flatMap(ins => ins.source?.target === "chest" && ins.sink !== null ? [ins.source.entity_number] : []));
     const itemNames = new Set(data.items);
-    const requesterStock = new Map<number, Set<string>>();
+    const requesterStock = new Map<number, ItemSet>();
     const requesterBlockers: RequesterBlocker[] = [];
     for (const n of [...requesterPickups].sort((a, b) => a - b)) {
         const chest = reads.get(n);
@@ -759,12 +757,12 @@ export function flowsOf(
         const requested = inputs.requesterBlockers?.get(n) ?? requestsOf(chest, itemNames);
         const hasIncoming = incoming.has(n);
         // A requester with no active requests can still act as an ordinary chest on an incoming route.
-        if (requested instanceof Set && requested.size === 0 && hasIncoming) continue;
-        const blocker: RequesterBlocker | undefined = requested instanceof Set
+        if (requested instanceof ItemSet && requested.size === 0 && hasIncoming) continue;
+        const blocker: RequesterBlocker | undefined = requested instanceof ItemSet
             ? (hasIncoming ? { entity_number: n, reason: "incoming" } : undefined)
             : requested;
         if (blocker && routedRequesters.has(n)) requesterBlockers.push(blocker);
-        requesterStock.set(n, !blocker && requested instanceof Set ? requested : new Set());
+        requesterStock.set(n, !blocker && requested instanceof ItemSet ? requested : new ItemSet());
     }
     const requesterPickup = (ins: Inserter) => ins.source?.target === "chest" && requesterStock.has(ins.source.entity_number);
 
@@ -782,7 +780,7 @@ export function flowsOf(
     }
     const readLines = geometry.lines.filter((l) => touched.has(l.first));
     const lineTakers = new Map<number, Inserter[]>();
-    const fuelTakers = new Map<number, { piece: number; fuels: string[] }[]>();
+    const fuelTakers = new Map<number, { piece: number; fuels: ItemRef[] }[]>();
     for (const ins of inserters) {
         if (ins.source?.target !== "belt") continue;
         const piece = ins.source.entity_number;
@@ -837,31 +835,31 @@ export function flowsOf(
      * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
      * earlier run, or a lane of whose belts is still asked: they give no item.
      */
-    function solve(applied: ReadonlyMap<string, string>, filled: ReadonlyMap<string, string>, rejected: ReadonlyMap<string, LaneFeedConflict>,
+    function solve(applied: ReadonlyMap<string, ItemRef | null>, filled: ReadonlyMap<string, ItemRef>, rejected: ReadonlyMap<string, LaneFeedConflict>,
         barred: ReadonlySet<number> = new Set()): Solved {
         const recipe = new Map<number, Found>();
         // the item of each belt-fed infinity chest, once the fixed point has settled with every feed of it known and one item
-        const latched = new Map<number, string>();
+        const latched = new Map<number, ItemRef>();
         // the belt-fed infinity chests settled with no item: two or more items reach them, or their feeds stay unknown or
         // bring none once nothing else changes. Their takers' whitelists choose, as for any chest whose items are not known
         const itemless = new Set<number>(barred);
         /** An inserter out of a belt-fed infinity chest not yet settled: nothing is read from it until the chest is */
         const waitsOnChest = (ins: Inserter): boolean => ins.source?.target === "chest" && beltChestSet.has(ins.source.entity_number)
             && !latched.has(ins.source.entity_number) && !itemless.has(ins.source.entity_number);
-        const lane = new Map<string, Set<string>>();
+        const lane = new Map<string, ItemSet>();
         // What drops and loaders put on each lane. Local answers and inferred items are separate.
-        const dropped = new Map<string, Set<string>>();
-        const provenFeeds = new Map<string, Set<string>>();
-        const knownFeeds = new Map<string, Map<string, LaneFeedConflict>>();
-        const rememberFeed = (key: string, item: string, source: LaneFeedConflict["source"], entity_number: number) => {
-            const feeds = knownFeeds.get(key) ?? new Map<string, LaneFeedConflict>();
+        const dropped = new Map<string, ItemSet>();
+        const provenFeeds = new Map<string, ItemSet>();
+        const knownFeeds = new Map<string, ItemMap<LaneFeedConflict>>();
+        const rememberFeed = (key: string, item: ItemRef, source: LaneFeedConflict["source"], entity_number: number) => {
+            const feeds = knownFeeds.get(key) ?? new ItemMap<LaneFeedConflict>();
             if (!feeds.has(item)) feeds.set(item, { item, source, entity_number });
             knownFeeds.set(key, feeds);
         };
-        const chest = new Map<number, Set<string>>();
+        const chest = new Map<number, ItemSet>();
         const tags = new Map<string, Set<Tag>>();
         let changes = 0;
-        const grow = (set: Set<string>, items: Iterable<string>) => {
+        const grow = (set: ItemSet, items: Iterable<ItemRef>) => {
             for (const x of items) {
                 if (!set.has(x)) {
                     set.add(x);
@@ -871,12 +869,12 @@ export function flowsOf(
         };
         const chestSet = (n: number) => {
             let set = chest.get(n);
-            if (!set) chest.set(n, (set = new Set()));
+            if (!set) chest.set(n, (set = new ItemSet()));
             return set;
         };
         const laneSet = (key: string) => {
             let set = lane.get(key);
-            if (!set) lane.set(key, (set = new Set()));
+            if (!set) lane.set(key, (set = new ItemSet()));
             return set;
         };
         const tag = (key: string, value: Tag) => {
@@ -891,11 +889,11 @@ export function flowsOf(
         for (const [n, r] of blueprintRecipes) recipe.set(n, r);
 
         // a drill's ore: by the rule or by an answer
-        const oreOf = new Map<number, { item: string; steps: OreStep[] }>();
+        const oreOf = new Map<number, { item: ItemRef; steps: OreStep[] }>();
         for (const d of drillRules) {
             if (d.target === null) continue;
             const answer = applied.get(`drill-ore:${d.entity_number}`);
-            if (answer !== undefined) oreOf.set(d.entity_number, { item: answer, steps: ["answered"] });
+            if (answer !== undefined && answer !== null) oreOf.set(d.entity_number, { item: answer, steps: ["answered"] });
             else if (d.final.size === 1) oreOf.set(d.entity_number, { item: [...d.final][0], steps: d.steps });
         }
         for (const d of drillRules) {
@@ -913,8 +911,9 @@ export function flowsOf(
         // an answered lane, and a filled one, goes onto the pieces its line is read at
         for (const line of geometry.lines) {
             for (const l of [1, 2] as const) {
-                const answer = applied.get(`lane-item:${line.first}:${l}`) ?? filled.get(`lane-item:${line.first}:${l}`);
-                if (answer === undefined) continue;
+                const key = `lane-item:${line.first}:${l}`;
+                const answer = applied.has(key) ? applied.get(key) : filled.get(key);
+                if (answer === undefined || answer === null) continue;
                 const at = line.pickups.length > 0 ? line.pickups.map((p) => p.piece) : line.pieces;
                 for (const p of at) grow(laneSet(laneKey(p, l)), [answer]);
                 if (!applied.has(`lane-item:${line.first}:${l}`) || fuelTakers.size === 0) continue;
@@ -934,32 +933,32 @@ export function flowsOf(
             }
         }
 
-        const products = (n: number): Set<string> | null => {
+        const products = (n: number): ItemSet | null => {
             const r = recipe.get(n);
             return r ? itemsOf(r.recipe, "results", r.quality) : null;
         };
-        const ingredients = (n: number): Set<string> | null => {
+        const ingredients = (n: number): ItemSet | null => {
             const r = recipe.get(n);
             return r ? itemsOf(r.recipe, "ingredients", r.quality) : null;
         };
-        const beltItems = (n: number): Set<string> | null => {
-            const set = new Set<string>();
+        const beltItems = (n: number): ItemSet | null => {
+            const set = new ItemSet();
             for (const l of [1, 2]) for (const x of lane.get(laneKey(n, l)) ?? []) set.add(x);
             return set.size > 0 ? set : null;
         };
-        const sourceItems = (ins: Inserter): Set<string> | null => {
+        const sourceItems = (ins: Inserter): ItemSet | null => {
             const src = ins.source;
             if (!src) return null;
             if (src.target === "machine") return products(src.entity_number);
             if (src.target === "chest") {
                 const requested = requesterStock.get(src.entity_number);
-                if (requested !== undefined) return new Set([...requested].filter(item => lets(ins, item)));
+                if (requested !== undefined) return new ItemSet([...requested].filter(item => lets(ins, item)));
                 if (protoOf(src.entity_number) === "infinity-container") {
                     const f = infinityFilters(src.entity_number);
                     if (f.size > 0) return f;
                     // a belt-fed one gives its item only to an inserter whose filters let it through
                     const item = latched.get(src.entity_number);
-                    return item === undefined ? null : new Set(lets(ins, item) ? [item] : []);
+                    return item === undefined ? null : new ItemSet(lets(ins, item) ? [item] : []);
                 }
                 const slots = slotFilters(src.entity_number);
                 return slots.size > 0 ? slots : chest.get(src.entity_number) ?? null;
@@ -972,11 +971,11 @@ export function flowsOf(
          * a car or a wagon (what such a chest holds is read from its takers' whitelists, which a whitelist alone would then
          * make known)
          */
-        const feedOf = (ins: Inserter): Set<string> | null => {
+        const feedOf = (ins: Inserter): ItemSet | null => {
             const src = ins.source;
             if (src === null || (src.target === "chest" && protoOf(src.entity_number) !== "infinity-container")) return null;
             const holds = sourceItems(ins);
-            return holds === null ? null : new Set([...holds].filter((x) => lets(ins, x)));
+            return holds === null ? null : new ItemSet([...holds].filter((x) => lets(ins, x)));
         };
         /**
          * Whether an inserter moves nothing: its source is no belt and no wired circuit-recipe machine, and its filters
@@ -992,8 +991,8 @@ export function flowsOf(
          * reads the chest (config/belt-buffer.ts), and what anything else puts into it. `unknown` while a feed's items are
          * not known; `none` where the pickups bring no item or two or more, or another feed brings another item.
          */
-        const beltChestItem = (n: number): { kind: "item"; item: string } | { kind: "none" } | { kind: "unknown" } => {
-            const items = new Set<string>();
+        const beltChestItem = (n: number): { kind: "item"; item: ItemRef } | { kind: "none" } | { kind: "unknown" } => {
+            const items = new ItemSet();
             for (const ins of beltArmsInto(n)) {
                 const from = beltItems(ins.source!.entity_number);
                 if (from === null) return { kind: "unknown" };
@@ -1001,7 +1000,7 @@ export function flowsOf(
             }
             // an arm at a wired circuit-recipe machine that drops into the chest brings what the blueprint cannot show
             if (geometry.ends.some((end) => wiredArms.has(end.inserter) && end.sink?.target === "chest" && end.sink.entity_number === n)) return { kind: "unknown" };
-            const others = new Set<string>();
+            const others = new ItemSet();
             for (const ins of inserters) {
                 if (ins.sink?.target !== "chest" || ins.sink.entity_number !== n || ins.source === null || world.piece(ins.source.entity_number) !== undefined) continue;
                 const brings = feedOf(ins);
@@ -1017,7 +1016,7 @@ export function flowsOf(
             if (items.size >= 2 || (items.size === 1 && [...others].some((x) => !items.has(x)))) return { kind: "none" };
             return items.size === 1 ? { kind: "item", item: [...items][0] } : { kind: "unknown" };
         };
-        const sinkAccepts = (ins: Inserter): Set<string> | null => {
+        const sinkAccepts = (ins: Inserter): ItemSet | null => {
             if (ins.sink?.target !== "machine") return null;
             const need = ingredients(ins.sink.entity_number);
             if (need === null || !requesterPickup(ins)) return need;
@@ -1027,22 +1026,22 @@ export function flowsOf(
             return need;
         };
         /** What an inserter's hand can hold: its whitelist, its source's items and its sink's ingredients met, past a blacklist too */
-        const handItems = (ins: Inserter): Set<string> | null => {
+        const handItems = (ins: Inserter): ItemSet | null => {
             if (waitsOnChest(ins)) return null;
-            let candidates: Set<string> | null = null;
+            let candidates: ItemSet | null = null;
             const fromRequester = requesterPickup(ins);
             for (const part of [fromRequester ? null : whitelist(ins.n), sourceItems(ins), sinkAccepts(ins)]) {
                 if (part === null) continue;
-                candidates = candidates === null ? new Set(part) : intersect(candidates, part);
+                candidates = candidates === null ? new ItemSet(part) : intersect(candidates, part);
             }
-            return fromRequester || candidates === null ? candidates : new Set([...candidates].filter((x) => lets(ins, x)));
+            return fromRequester || candidates === null ? candidates : new ItemSet([...candidates].filter((x) => lets(ins, x)));
         };
 
         /** Items made here whose known drops reach a pickup into a machine here. Answers alone are not a drop. */
-        const internalItems = (): ReadonlySet<string> => {
+        const internalItems = (): ItemSet => {
             const byNumber = new Map(inserters.map(ins => [ins.n, ins]));
             // A known pickup can take from either lane of its piece. The near lane gives the pickup order.
-            const acceptsAt = new Map<number, Set<string>>();
+            const acceptsAt = new Map<number, ItemSet>();
             for (const pickup of geometry.pickups) {
                 const { value: lane, basis } = pickup.near_lane;
                 if (lane === null || basis !== "game" || pickup.problem.value !== null) continue;
@@ -1051,11 +1050,11 @@ export function flowsOf(
                 const machine = ins.sink.entity_number;
                 const need = ingredients(machine);
                 const fuels = own(data.crafting_machines, ins.sink.name)?.burner_fuels ?? [];
-                const accepted = acceptsAt.get(pickup.piece) ?? new Set<string>();
+                const accepted = acceptsAt.get(pickup.piece) ?? new ItemSet();
                 for (const item of [...(need ?? []), ...fuels]) if (lets(ins, item)) accepted.add(item);
                 if (accepted.size > 0) acceptsAt.set(pickup.piece, accepted);
             }
-            const internal = new Set<string>();
+            const internal = new ItemSet();
             if (acceptsAt.size === 0) return internal;
             for (const drop of geometry.drops) {
                 const { value: lane, basis } = drop.line;
@@ -1083,12 +1082,12 @@ export function flowsOf(
          * inserter or one drops into what takes any item. What an inserter takes: the ingredients of a machine with a
          * recipe, or the filter items of a chest, met with its whitelist
          */
-        const outputFits = (furnace: PlacedEntity): { recipe: string; via: string; quality?: ItemQuality }[] | null => {
-            const takes: Set<string>[] = [];
+        const outputFits = (furnace: PlacedEntity): { recipe: string; via: ItemRef; quality?: ItemQuality }[] | null => {
+            const takes: ItemSet[] = [];
             for (const ins of inserters) {
                 if (ins.source?.target !== "machine" || ins.source.entity_number !== furnace.entity_number) continue;
                 const sink = ins.sink;
-                let accepts: Set<string> | null = null;
+                let accepts: ItemSet | null = null;
                 if (sink?.target === "machine") accepts = ingredients(sink.entity_number);
                 else if (sink?.target === "chest") {
                     const filters = slotFilters(sink.entity_number);
@@ -1100,8 +1099,8 @@ export function flowsOf(
             }
             if (takes.length === 0) return null;
             const categories = categoriesOf(furnace.name);
-            const fits: { recipe: string; via: string; quality?: ItemQuality }[] = [];
-            const qualities = new Set([...takes[0]].map(item => parseItemKey(item)?.quality ?? "normal"));
+            const fits: { recipe: string; via: ItemRef; quality?: ItemQuality }[] = [];
+            const qualities = new Set([...takes[0]].map(item => item.quality));
             for (const name of Object.keys(data.recipes).sort(compareText)) {
                 const row = data.recipes[name];
                 if (!listOf(row.categories).some((c) => categories.has(c))) continue;
@@ -1115,12 +1114,12 @@ export function flowsOf(
         };
 
         /** Puts items on a lane of a piece and on every lane that lane runs onto. */
-        const push = (piece: BeltPiece, l: number, items: ReadonlySet<string>, mark: Tag | null,
+        const push = (piece: BeltPiece, l: number, items: ItemSet, mark: Tag | null,
             source: LaneFeedConflict["source"], entity: number, proven: boolean) => {
             walkLane(piece, l, new Set(), (key, reached) => {
                 grow(laneSet(key), items);
                 let own = dropped.get(key);
-                if (!own) dropped.set(key, (own = new Set()));
+                if (!own) dropped.set(key, (own = new ItemSet()));
                 grow(own, items);
                 const line = lineOfPiece.get(reached.entity_number);
                 if (line !== undefined && fuelTakers.has(line)) for (const item of items) rememberFeed(key, item, source, entity);
@@ -1129,7 +1128,7 @@ export function flowsOf(
             if (!proven) return;
             walkLane(piece, l, new Set(), (key, reached) => {
                 if (reached.kind === "splitter" && reads.get(reached.entity_number)?.filter !== undefined) return false;
-                const known = provenFeeds.get(key) ?? new Set<string>();
+                const known = provenFeeds.get(key) ?? new ItemSet();
                 grow(known, items);
                 provenFeeds.set(key, known);
             });
@@ -1162,7 +1161,7 @@ export function flowsOf(
                 for (const next of world.lineAfter(piece)) for (const l of PHYSICAL_LANES) push(next, l, f, "infinity-loader", "loader", piece.entity_number, true);
             }
             // Read all offers before assigning a furnace recipe, including offers from separate arms.
-            const furnaceOffers = new Map<number, Set<string>>();
+            const furnaceOffers = new Map<number, ItemSet>();
             for (const ins of inserters) {
                 const { sink, source } = ins;
                 const hand = handItems(ins);
@@ -1172,7 +1171,7 @@ export function flowsOf(
                     const wl = requesterPickup(ins) ? null : whitelist(ins.n);
                     if (wl) give = give === null ? wl : intersect(give, wl);
                     if (give !== null) {
-                        const offered = furnaceOffers.get(sink.entity_number) ?? new Set<string>();
+                        const offered = furnaceOffers.get(sink.entity_number) ?? new ItemSet();
                         for (const item of give) if (lets(ins, item)) offered.add(item);
                         furnaceOffers.set(sink.entity_number, offered);
                     }
@@ -1189,7 +1188,7 @@ export function flowsOf(
                 const [item] = offered;
                 const found = furnaceRecipes(world.entity(number)!.name, item);
                 if (found.length !== 1) continue;
-                const quality = parseItemKey(item)?.quality;
+                const quality = item.quality;
                 recipe.set(number, { how: "input", recipe: found[0], via: item,
                     ...(quality !== undefined && quality !== "normal" && { quality }) });
                 changes += 1;
@@ -1199,7 +1198,7 @@ export function flowsOf(
                 for (const furnace of smelters) {
                     if (recipe.has(furnace.entity_number)) continue;
                     const offered = furnaceOffers.get(furnace.entity_number);
-                    if (offered !== undefined && offered.size > 1 && [...offered].some(item => item.includes("/"))) continue;
+                    if (offered !== undefined && offered.size > 1 && [...offered].some(item => item.quality !== "normal")) continue;
                     // a furnace fed from a belt-fed infinity chest not yet settled waits for the chest's item
                     if (inserters.some((ins) => ins.sink?.entity_number === furnace.entity_number && waitsOnChest(ins))) continue;
                     const fits = outputFits(furnace);
@@ -1233,19 +1232,19 @@ export function flowsOf(
         // a feed that the chest's own item reached later may bring it a second item: run again without that chest's item
         const broken = [...latched].filter(([n, item]) => {
             const found = beltChestItem(n);
-            return found.kind !== "item" || found.item !== item;
+            return found.kind !== "item" || !sameItem(found.item, item);
         }).map(([n]) => n);
         if (broken.length > 0) return solve(applied, filled, rejected, new Set([...barred, ...broken]));
 
         // the furnaces with no recipe: those that several recipes fit offer their ingredients to the lanes they take from;
         // those that none fits, or whose output says nothing, are named
-        const fitIngredients = new Map<number, Set<string>>();
+        const fitIngredients = new Map<number, ItemSet>();
         const noProduct: number[] = [];
         for (const furnace of smelters) {
             if (recipe.has(furnace.entity_number)) continue;
             const fits = outputFits(furnace);
             if (fits !== null && fits.length > 1) {
-                const set = new Set<string>();
+                const set = new ItemSet();
                 for (const fit of fits) for (const x of itemsOf(fit.recipe, "ingredients", fit.quality)) set.add(x);
                 fitIngredients.set(furnace.entity_number, set);
             } else noProduct.push(furnace.entity_number);
@@ -1333,33 +1332,33 @@ export function flowsOf(
          * is a fuel taker of the same fuel that its filters let through, each of their machines gets every item ingredient
          * by an inserter from elsewhere, and no feed the flows cannot read reaches lane `l`.
          */
-        const suggestedFuel = (line: BuildGeometry["lines"][number], l: 1 | 2): string | null => {
+        const suggestedFuel = (line: BuildGeometry["lines"][number], l: 1 | 2): ItemRef | null => {
             const pieces = new Set(line.pieces);
             const fromLine = (ins: Inserter) => ins.source?.target === "belt" && pieces.has(ins.source.entity_number);
-            const fuelOf = (ins: Inserter): string | null => {
+            const fuelOf = (ins: Inserter): ItemRef | null => {
                 if (ins.sink?.target !== "machine") return null;
                 const need = ingredients(ins.sink.entity_number);
                 const name = world.entity(ins.sink.entity_number)?.name;
                 return need === null || name === undefined ? null : soleFuelOf(listOf(own(data.crafting_machines, name)?.burner_fuels), need);
             };
-            let fuel: string | null = null;
+            let fuel: ItemRef | null = null;
             const takers: Inserter[] = [];
             for (const ins of lineTakers.get(line.first) ?? []) {
-                const other = lane.get(laneKey(ins.source!.entity_number, 3 - l)) ?? new Set<string>();
+                const other = lane.get(laneKey(ins.source!.entity_number, 3 - l)) ?? new ItemSet();
                 const wants = whitelist(ins.n) ?? sinkAccepts(ins);
                 const empty = (wants === null ? other : intersect(wants, other)).size === 0;
                 const f = fuelOf(ins);
                 if (!empty && f !== null) return null;
                 if (!empty) continue;
                 if (f === null || reads.get(ins.n)?.control_behavior?.circuit_set_filters === true
-                    || !lets(ins, f) || (fuel !== null && f !== fuel)) return null;
+                    || !lets(ins, f) || (fuel !== null && !sameItem(f, fuel))) return null;
                 fuel = f;
                 takers.push(ins);
             }
             if (fuel === null) return null;
             for (const taker of takers) {
                 const machine = taker.sink!.entity_number;
-                const brought = new Set<string>();
+                const brought = new ItemSet();
                 for (const ins of inserters) {
                     if (ins.sink?.target !== "machine" || ins.sink.entity_number !== machine || ins.source === null || fromLine(ins)) continue;
                     for (const x of handItems(ins) ?? []) brought.add(x);
@@ -1369,7 +1368,7 @@ export function flowsOf(
             return line.pieces.some((p) => unreadFed.has(laneKey(p, l)) || wiredReach.has(laneKey(p, l))) ? null : fuel;
         };
 
-        const fills = new Map<string, string>();
+        const fills = new Map<string, ItemRef>();
         const conflicts = new Map<string, LaneFeedConflict>();
         const lanes: LaneFlow[] = [];
         const unread: UnreadFlow[] = [];
@@ -1379,34 +1378,32 @@ export function flowsOf(
             const pickupPieces = line.pickups.map((p) => p.piece);
             const waiting = waitsForDrill(line);
             const pickupArms = lineTakers.get(line.first) ?? [];
-            const takers = new Set<string>();
+            const takers = new ItemSet();
             for (const ins of pickupArms) {
                 const c = whitelist(ins.n) ?? sinkAccepts(ins) ?? (ins.sink ? fitIngredients.get(ins.sink.entity_number) : undefined);
                 if (c) for (const x of c) if (lets(ins, x)) takers.add(x);
             }
-            const filteredSilo = pickupArms.some(ins => siloTakers.includes(ins) && [...(whitelist(ins.n) ?? [])].some(item => item.includes("/")));
+            const filteredSilo = pickupArms.some(ins => siloTakers.includes(ins) && [...(whitelist(ins.n) ?? [])].some(item => item.quality !== "normal"));
             const fuel = fuelTakers.get(line.first) ?? [];
-            const fuels = new Set(fuel.flatMap(taker => taker.fuels));
+            const fuels = new ItemSet(fuel.flatMap(taker => taker.fuels));
             const fuelPieces = new Set(fuel.map(taker => taker.piece));
             // fed by a drop or a loader: an answer or a fill on a lane feeds nothing
             const fed = line.pieces.some((p) => [1, 2].some((l) => (dropped.get(laneKey(p, l))?.size ?? 0) > 0));
             for (const l of [1, 2] as const) {
                 const key = `lane-item:${line.first}:${l}`;
-                const mixed = new Map<string, { items: Set<string>; pieces: number[] }>();
+                const mixed = new Map<string, { items: ItemSet; pieces: number[] }>();
                 for (const piece of line.pieces) {
                     const known = provenFeeds.get(laneKey(piece, l));
                     if (known === undefined || known.size < 2) continue;
-                    const byItem = new Map<string, string[]>();
+                    const byItem = new Map<string, ItemRef[]>();
                     for (const item of known) {
-                        const parsed = parseItemKey(item);
-                        if (parsed === null) continue;
-                        const group = byItem.get(parsed.name) ?? [];
+                        const group = byItem.get(item.name) ?? [];
                         group.push(item);
-                        byItem.set(parsed.name, group);
+                        byItem.set(item.name, group);
                     }
                     for (const [name, items] of byItem) {
                         if (items.length < 2) continue;
-                        const cause = mixed.get(name) ?? { items: new Set<string>(), pieces: [] };
+                        const cause = mixed.get(name) ?? { items: new ItemSet(), pieces: [] };
                         for (const item of items) cause.items.add(item);
                         cause.pieces.push(piece);
                         mixed.set(name, cause);
@@ -1417,25 +1414,25 @@ export function flowsOf(
                 }
                 const answer = applied.get(key);
                 const union = (pieces: readonly number[]) => {
-                    const set = new Set<string>();
+                    const set = new ItemSet();
                     for (const p of pieces) for (const x of lane.get(laneKey(p, l)) ?? []) set.add(x);
                     return set;
                 };
                 const atPick = union(pickupPieces);
                 const readAt: LaneFlow["read_at"] = atPick.size > 0 ? "pickup-pieces" : "whole-line";
                 const droppedAt = (pieces: readonly number[]) => {
-                    const set = new Set<string>();
+                    const set = new ItemSet();
                     for (const p of pieces) for (const x of dropped.get(laneKey(p, l)) ?? []) set.add(x);
                     return set;
                 };
                 const readPieces = atPick.size > 0 ? pickupPieces : line.pieces;
                 const unreadDrop = line.pieces.some((p) => wiredReach.has(laneKey(p, l)));
-                let items: Set<string>;
+                let items: ItemSet;
                 let source: LaneSource;
                 let wait = false;
                 let outsideFeed = false;
                 let fuelQuestion = false;
-                let suggestion: string | null = null;
+                let suggestion: ItemRef | null = null;
                 const conflict = rejected.get(key);
                 const atPickDropped = droppedAt(pickupPieces);
                 const hasPickupDrop = atPickDropped.size > 0;
@@ -1450,11 +1447,11 @@ export function flowsOf(
                 const askWired = askWiredFeed || (unreadDrop && pickupArms.length > 0);
                 const feeds = (p: number) => knownFeeds.get(laneKey(p, l));
                 if (answer !== undefined && fuels.size > 0) {
-                    const mismatch = pickupPieces.flatMap(p => [...(feeds(p)?.values() ?? [])]).find(feed => feed.item !== answer);
+                    const mismatch = pickupPieces.flatMap(p => [...(feeds(p)?.values() ?? [])]).find(feed => !sameItem(feed.item, answer));
                     if (mismatch !== undefined) conflicts.set(key, mismatch);
                 }
                 if (answer !== undefined) {
-                    items = new Set([answer]);
+                    items = new ItemSet(answer === null ? [] : [answer]);
                     source = "answered";
                 } else {
                     const otherAnswer = applied.get(`lane-item:${line.first}:${3 - l}`);
@@ -1464,15 +1461,15 @@ export function flowsOf(
                         for (const code of [...marks].sort(compareText)) unread.push({ code, entity_number: line.first, lane: l });
                     }
                     if (fuels.size > 0 || conflict !== undefined) {
-                        const reached = new Set(pickupPieces.flatMap(p => [...(feeds(p)?.keys() ?? [])]));
+                        const reached = new ItemSet(pickupPieces.flatMap(p => [...(feeds(p)?.keys() ?? [])]));
                         const item = reached.size === 1 ? [...reached][0] : undefined;
                         const allReached = item !== undefined && [...fuelPieces].every(p => feeds(p)?.has(item) === true
                             && !unreadFed.has(laneKey(p, l)) && !wiredReach.has(laneKey(p, l)) && !drillReach.has(laneKey(p, l)));
                         if (allReached && conflict === undefined) {
-                            items = new Set([item]);
+                            items = new ItemSet([item]);
                             source = "drops";
                         } else {
-                            items = new Set([...takers, ...fuels, ...found, ...reached]);
+                            items = new ItemSet([...takers, ...fuels, ...found, ...reached]);
                             if (conflict !== undefined) items.add(conflict.item);
                             source = "takers";
                             wait = waiting && conflict === undefined;
@@ -1481,11 +1478,11 @@ export function flowsOf(
                         }
                     } else if (askWired) {
                         // Ask even with one candidate, after any drill question for this line.
-                        items = new Set([...found, ...takers]);
+                        items = new ItemSet([...found, ...takers]);
                         source = "takers";
                         wait = waiting;
                     } else if (found.size === 1 && unresolvedFeed) {
-                        items = new Set();
+                        items = new ItemSet();
                         source = "other-lane";
                     } else if (found.size > 0) {
                         items = found;
@@ -1495,12 +1492,12 @@ export function flowsOf(
                         source = "takers";
                         outsideFeed = true;
                     } else if (fed) {
-                        items = new Set();
+                        items = new ItemSet();
                         source = "other-lane";
                     } else if (otherAnswer !== undefined && !waiting) {
                         // nothing drops onto the line and the other lane is answered: this lane holds what the takers can still take
-                        const left = [...takers].filter((x) => x !== otherAnswer);
-                        items = new Set(left);
+                        const left = [...takers].filter((x) => !sameItem(x, otherAnswer));
+                        items = new ItemSet(left);
                         if (left.length === 0) source = "other-lane";
                         else {
                             source = "takers";
@@ -1582,12 +1579,12 @@ export function flowsOf(
         for (const n of beltChests) {
             const item = latched.get(n);
             if (item === undefined) chest.delete(n);
-            else chest.set(n, new Set([item]));
+            else chest.set(n, new ItemSet([item]));
         }
         const drop_hands: DropHand[] = inserters.filter((ins) => ins.sink?.target === "belt")
-            .map((ins) => ({ inserter: ins.n, items: sortedOf(handItems(ins) ?? new Set()) }))
+            .map((ins) => ({ inserter: ins.n, items: sortedOf(handItems(ins) ?? new ItemSet()) }))
             .sort((a, b) => a.inserter - b.inserter);
-        const requesterArms = new Map<number, string[]>();
+        const requesterArms = new Map<number, ItemRef[]>();
         const usedRequesters = new Set<number>();
         for (const ins of inserters) {
             if (!requesterPickup(ins) || ins.sink === null) continue;
@@ -1623,20 +1620,20 @@ export function flowsOf(
             if (!filter?.items.length || filter.blacklist || filter.causes.length > 0) return false;
             const piece = ins.source!.entity_number;
             const feeds = PHYSICAL_LANES.flatMap(lane => [...(provenFeeds.get(laneKey(piece, lane)) ?? [])]);
-            const bases = new Set(filter.items.map(item => parseItemKey(item)?.name));
-            return feeds.some(item => bases.has(parseItemKey(item)?.name)) && !feeds.some(item => lets(ins, item));
+            const bases = new Set(filter.items.map(item => item.name));
+            return feeds.some(item => bases.has(item.name)) && !feeds.some(item => lets(ins, item));
         })?.n;
         return { flows, fills, conflicts, internalItems, mixedLanes, siloFilterMismatch };
     }
 
     // an answer counts only for a key that is asked; one answer can make another key appear, so this repeats until none is added.
     // A fill is read from the last run and put on its lane in the next, as an answer is, until the fills it reads are the fills it was given.
-    const applied = new Map(inputs.supplyItems);
+    const applied = new Map<string, ItemRef | null>(inputs.supplyItems);
     const catalog = new Set(data.items);
     const answeredOutside = new Set<string>();
     const rejected = new Map(inputs.feedConflicts);
     for (const key of rejected.keys()) applied.delete(key);
-    let filled: ReadonlyMap<string, string> = new Map();
+    let filled: ReadonlyMap<string, ItemRef> = new Map();
     const seen = new Set<string>();
     for (;;) {
         const solved = solve(applied, filled, rejected);
@@ -1651,10 +1648,13 @@ export function flowsOf(
         }
         const outside = new Set(solved.flows.questions.filter(q => q.reason === "outside-feed").map(q => q.key));
         const added = solved.flows.questions.map(q => q.key)
-            .filter(key => !applied.has(key) && !rejected.has(key) && typeof own(answers, key) === "string"
-                && (!outside.has(key) || (answers[key].trim() !== "" && catalog.has(parseItemKey(answers[key])?.name ?? ""))))
+            .filter(key => !applied.has(key) && !rejected.has(key) && (() => {
+                    const answer = own(answers, key);
+                    if (isItemRef(answer)) return !outside.has(key) || catalog.has(answer.name);
+                    return answer === null && key.startsWith("lane-item:") && !outside.has(key);
+                })())
             .sort(compareText);
-        const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => filled.get(key) === item);
+        const settled = solved.fills.size === filled.size && [...solved.fills].every(([key, item]) => sameItem(filled.get(key), item));
         const state = JSON.stringify([[...applied], [...solved.fills], added]);
         if ((added.length === 0 && settled) || seen.has(state)) {
             return {
@@ -1668,7 +1668,8 @@ export function flowsOf(
         }
         seen.add(state);
         for (const key of added) {
-            applied.set(key, answers[key]);
+            const answer = answers[key];
+            if (isItemRef(answer) || answer === null) applied.set(key, answer);
             if (outside.has(key)) answeredOutside.add(key);
         }
         filled = solved.fills;

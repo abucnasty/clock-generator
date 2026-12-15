@@ -1,3 +1,6 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
+import type { Config } from "../../config";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { LaneCapacityError, SharedLaneSupplyError } from "../../config/errors";
 import { OpenRange } from "../../data-types";
@@ -146,17 +149,18 @@ export function windowsOfCycle(run: Pick<BuildRun, "final_history" | "entity_reg
 /** Window cycle k is the stock indices [k·T, (k + 1)·T): what a run of k + 1 window cycles simulates beyond a run of k */
 export const cycleOfIndex = (index: number, T: number): number => Math.floor(index / T);
 
-export interface Hand { inserter: string; item: string; items: number; drop: number }
+export interface Hand { inserter: string; item: ItemRef; items: number; drop: number }
 
 /** Every completed hand of the inserters named, from what each held after each tick: it ends at the index its drop empties it */
 export function handsOfStock(stock: Pick<StockRecording, "inserters">, only: ReadonlySet<string>): Hand[] {
     const hands: Hand[] = [];
     for (const series of stock.inserters) {
         if (!only.has(series.inserter_id)) continue;
-        let open: { item: string; items: number } | null = null;
+        let open: { item: ItemRef; items: number } | null = null;
         let previous = 0;
         series.held.forEach((held, index) => {
-            if (held > 0 && open === null) open = { item: series.held_item[index], items: held };
+            const item = series.held_item[index];
+            if (held > 0 && open === null && item !== null) open = { item, items: held };
             if (held > 0 && open !== null) open.items = Math.max(open.items, held);
             if (previous > 0 && held === 0 && open !== null) {
                 hands.push({ inserter: series.inserter_id, item: open.item, items: open.items, drop: index });
@@ -398,7 +402,7 @@ function matchesPlanningPrefix(discovery: BuildRun, run: BuildRun, arms: ArmSets
             const expected = discovery.machine_stock!.inserters.find(arm => arm.inserter_id === id);
             const actual = stock.inserters.find(arm => arm.inserter_id === id);
             return expected !== undefined && actual !== undefined && actual.held.length === end
-                && actual.held.every((held, index) => held === expected.held[index] && actual.held_item[index] === expected.held_item[index]);
+                && actual.held.every((held, index) => held === expected.held[index] && sameItem(actual.held_item[index], expected.held_item[index]));
         });
 }
 
@@ -430,7 +434,7 @@ function clockOfSettledReference(plan: UnclockedRun, options: GenerateClockOptio
     // A hand crossing a boundary is charged to its pickup bin. The reference and its successor must carry the same hands.
     for (const arm of stock.inserters.filter(series => arms.outputs.has(series.inserter_id))) {
         const before = k * T - 1;
-        if (![before + T, before + 2 * T].every(end => arm.held[end] === arm.held[before] && arm.held_item[end] === arm.held_item[before])) return null;
+        if (![before + T, before + 2 * T].every(end => arm.held[end] === arm.held[before] && sameItem(arm.held_item[end], arm.held_item[before]))) return null;
     }
     const verdict = cycleVerdictOf(plan, discovery, arms, k, (run, cycle) => matchesPlanningPrefix(discovery, run, arms, cycle));
     if (!verdict.check.holds || verdict.refused !== undefined) return null;

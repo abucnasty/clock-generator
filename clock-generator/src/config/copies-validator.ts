@@ -1,3 +1,4 @@
+import { compareItems } from "../data/item-ref";
 import { BeltConfig, ChestConfig, Config, InserterConfig, MiningDrillConfig } from './schema';
 import { CopiesUnit } from './errors';
 import { assertInsertersInScope } from './inserter-scope';
@@ -104,7 +105,7 @@ function beltSpec(belt: BeltConfig | undefined, nearLane: number | undefined): s
 }
 
 function inserterLabel(inserter: InserterConfig): string {
-    const filters = [...(inserter.filters ?? [])].sort().join(',');
+    const filters = [...(inserter.filters ?? [])].sort(compareItems).join(',');
     const effectiveFilters = filters && inserter.filter_mode === 'blacklist' ? `blacklist:${filters}` : filters;
     return `inserter|${inserter.prototype ?? ''}|${inserter.quality ?? ''}|${inserter.stack_size ?? ''}|${effectiveFilters}|${JSON.stringify(inserter.overrides ?? null)}`;
 }

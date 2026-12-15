@@ -11,7 +11,7 @@ import { useTimelineRecording } from '../../hooks/useTimelineRecording';
 import { timelineRequestFor } from '../../utils/timelineRequest';
 import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COPY, wakeUpsText } from '../../utils/clockSummary';
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '../../utils/rateWarning';
-import { nameQualifiedItemsInText } from '../../utils/gameNames';
+import { nameIdsInText } from '../../utils/gameNames';
 import { strategyNameOf } from '../../utils/strategyNames';
 import { partitionClockRows } from '../../utils/recommendedClock';
 import { testPipelineOf } from '../../utils/testPipeline';
@@ -355,7 +355,7 @@ export function TimingResults(props: TimingResultsProps) {
         ...tests.flatMap(box => [ `${box.name}: ${box.result}. ${box.detail}`, ...(box.counts ?? [])]),
         ...(recoveryDetail(A) === UNCLOCKED_RECOVERY_UNAVAILABLE ? [UNCLOCKED_RECOVERY_UNAVAILABLE] : []),
         ...A.insights.filter(insight => insight.scope === 'clock').map(insight => `${insight.title}. ${insight.what}${insight.why ? ` ${insight.why}` : ''}`),
-    ].map(text => nameQualifiedItemsInText(names, text)) : [];
+    ].map(text => nameIdsInText(names, text)) : [];
 
     const allRows = [...rowsA, ...(rowsB ? [...rowsB.values()] : [])];
     const shownColors = new Set(allRows.flatMap(row => view === 'activity' ? [] : row.bars).map(bar => bar.styles[0]?.color));

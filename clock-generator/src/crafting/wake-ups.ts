@@ -1,5 +1,6 @@
+import { ItemMap, type ItemRef } from "../data/item-ref";
 import { FactorioInserterState } from "../state/factorio-state-names";
-import type { StockRecording } from "./machine-stock";
+import { stockSeriesOf, type ItemStockSeries, type StockRecording } from "./machine-stock";
 
 /**
  * The wake-up lists of the game, and what they cost a build (GOALS.md, goal 2).
@@ -62,8 +63,8 @@ export interface WatchingInserter {
      * outputs of the machine it takes from (`WatchedMachine.outputs`), what the rule "kept-lists" reads a sleep inside a
      * tick from (`countKeptLists`).
      */
-    held_item?: readonly string[];
-    hand_size_of?: (item_name: string) => number;
+    held_item?: readonly (ItemRef | null)[];
+    hand_size_of?: (item_name: ItemRef) => number;
     /**
      * For an inserter that drops on a belt: per tick, whether the lane had room for a stack at its drop spot when it was
      * updated in the tick. A part hand goes to sleep only with room there, and stays on the update list without (Factorio
@@ -114,7 +115,7 @@ export interface WatchedMachine {
      */
     results_placed?: readonly number[];
     /** Items of each result in its output after each tick: read by the rule "kept-lists" (see `countKeptLists`) */
-    outputs?: Readonly<Record<string, readonly number[]>>;
+    outputs?: readonly ItemStockSeries[];
     /**
      * Per tick, whether its burner took a fuel item from its fuel slot: alarms the inserters that put into it, under the
      * rule "kept-lists" (`countKeptLists`). Absent for a machine that burns no fuel, or where it is not known.
@@ -231,7 +232,7 @@ interface PreparedInserter {
      */
     readonly emptied: Int32Array | null;
     /** The most its hand holds of each item, as `hand_size_of` gave it */
-    readonly hand_sizes: Map<string, number>;
+    readonly hand_sizes: ItemMap<number>;
 }
 
 /** What alarms each machine's two lists in a tick, under the rule "kept-lists" (`keptListsAlarms`) */
@@ -249,7 +250,7 @@ interface KeptListsAlarms {
     /** The inserters that put into each machine: a fall of a hand in a tick fuel was put in is the one that put it */
     readonly feeders: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[] }[]>;
     /** Items in each machine's output after each tick */
-    readonly outputs: ReadonlyMap<string, Readonly<Record<string, readonly number[]>>>;
+    readonly outputs: ReadonlyMap<string, readonly ItemStockSeries[]>;
     /**
      * Per inserter, the tick it last joined the update list, after each tick (a first pass of the rule): the game updates
      * the latest joined first, so a take by an inserter that joined before another is made after that one's update
@@ -303,7 +304,7 @@ function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): Prepar
             emptied[tick] = last;
         }
     }
-    const prepared: PreparedInserter = { off, watched, taken_by, emptied, hand_sizes: new Map() };
+    const prepared: PreparedInserter = { off, watched, taken_by, emptied, hand_sizes: new ItemMap() };
     alarms.prepared.set(inserter, prepared);
     return prepared;
 }
@@ -437,7 +438,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const held = inserter.held ?? [];
     const held_item = inserter.held_item;
     const hand_size = inserter.hand_size_of;
-    const handSizeOf = (item: string): number => {
+    const handSizeOf = (item: ItemRef): number => {
         let size = hand_sizes.get(item);
         if (size === undefined) hand_sizes.set(item, size = hand_size!(item));
         return size;
@@ -454,7 +455,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         return tick - (last < 0 ? -Infinity : last) < return_ticks;
     };
     const source_output = source === null ? undefined : alarms.outputs.get(source);
-    const source_items = source_output === undefined ? [] : Object.values(source_output);
+    const source_items = source_output?.map(entry => entry.series) ?? [];
     // what alarms its two lists in a tick, in the machines' part of the tick and by another inserter
     const sink_alarm = sink === null ? undefined : alarms.input.get(sink);
     const sink_takers = sink === null ? [] : (alarms.taken.get(sink) ?? []).filter(it => it.inserter_id !== inserter.inserter_id);
@@ -488,11 +489,16 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
         }
         return items;
     };
-    const placedAfter = (tick: number) => held_item === undefined || held_item[tick] === "" ? source_items.some(series => series[tick] > 0)
-        : (source_output?.[held_item[tick]]?.[tick] ?? 0) > 0;
+    const placedAfter = (tick: number) => {
+        const item = held_item?.[tick];
+        return item == null ? source_items.some(series => series[tick] > 0) : (stockSeriesOf(source_output, item)?.[tick] ?? 0) > 0;
+    };
     // when it was updated: what the tick before left, less what the takers updated before it took
     const sourceHadItems = (tick: number) => source_items.reduce((sum, series) => sum + series[tick - 1], 0) > takenBefore(tick);
-    const full = (tick: number) => held_item !== undefined && hand_size !== undefined && held_item[tick] !== "" && held[tick] >= handSizeOf(held_item[tick]);
+    const full = (tick: number) => {
+        const item = held_item?.[tick];
+        return item != null && hand_size !== undefined && held[tick] >= handSizeOf(item);
+    };
 
     // the belt lines it takes from, each moving after the belt's part of a tick, and their takers updated before it
     const belt_lines = (inserter.belt_lines ?? []).map(line => {
@@ -731,7 +737,7 @@ export interface InserterEnds {
     /** The ticks its arm is away after a drop that empties its hand (see WatchingInserter, returnTicksOf) */
     return_ticks?: number;
     /** The most its hand holds of an item (see WatchingInserter) */
-    hand_size_of?: (item_name: string) => number;
+    hand_size_of?: (item_name: ItemRef) => number;
     /** The belt lines it takes from (see WatchingInserter) */
     belt_lines?: readonly BeltLineTakers[];
 }
@@ -761,7 +767,7 @@ function watchedOfStock(stock: StockRecording, ends: readonly InserterEnds[]): {
         products_finished: machine.products_finished,
         true_starts: rises(machine.crafts_started),
         ...(machine.results_placed !== undefined && { results_placed: machine.results_placed }),
-        ...(Object.keys(machine.outputs).length > 0 && { outputs: machine.outputs }),
+        ...(machine.outputs.length > 0 && { outputs: machine.outputs }),
         ...(machine.fuel_taken !== undefined && { fuel_taken: rises(machine.fuel_taken) }),
         ...(machine.fuel_put_in !== undefined && { fuel_put_in: rises(machine.fuel_put_in) }),
     }));

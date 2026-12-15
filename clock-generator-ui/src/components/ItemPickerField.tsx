@@ -3,25 +3,23 @@ import { Box, FormControl, FormHelperText, IconButton, InputAdornment, InputLabe
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useContext, useId, useState, type ReactNode } from 'react';
 import { SearchOnlyRecipesContext, useGameNames } from '../hooks/useGameNames';
-import { keyOfRef, refOfKey, type ItemRef } from '../utils/itemBridge';
+import { sameItem, type ItemRef } from 'clock-generator/light';
 import { FactorioIcon } from './FactorioIcon';
 import { FilterItemPicker } from './FilterItemPicker';
 import { ItemIcon } from './ItemIcon';
 
 /** The first eight suggested items, each applied immediately at its offered quality. */
 export function ItemPickerSuggestions({ options, value, onChange, labelFor = label => label }: {
-    options: readonly string[];
-    value: string | null | undefined;
-    onChange: (key: string) => void;
+    options: readonly ItemRef[];
+    value: ItemRef | null | undefined;
+    onChange: (item: ItemRef) => void;
     labelFor?: (itemLabel: string) => string;
 }) {
     const { itemLabel } = useGameNames();
-    return options.slice(0, 8).map(key => {
-        const item = refOfKey(key);
-        if (item === null) return null;
-        const selected = value === key;
-        return <IconButton key={key} size="small" aria-label={labelFor(itemLabel(key))} aria-pressed={selected}
-            onClick={() => onChange(key)} sx={selected ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
+    return options.slice(0, 8).map(item => {
+        const selected = sameItem(value, item);
+        return <IconButton key={`${item.name}:${item.quality}`} size="small" aria-label={labelFor(itemLabel(item))} aria-pressed={selected}
+            onClick={() => onChange(item)} sx={selected ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
             <ItemIcon item={item} size={20} alt="" />
         </IconButton>;
     });
@@ -92,7 +90,7 @@ export function ItemPickerField(props: ItemFieldProps | NameFieldProps) {
     const value: ItemRef | null = named ? named.value ? { name: named.value, quality: 'normal' } : null : itemProps!.value;
     const choose = named ? CHOOSE[named.kind] : itemProps!.allowFluids ? CHOOSE.fluid : CHOOSE.item;
     // the entry's whole name, with its quality ("Uncommon iron ore"): the tooltip and what a screen reader says
-    const shown = value === null ? '' : named?.kind === 'recipe' ? recipeLabel(value.name) : named ? itemLabel(value.name) : itemLabel(keyOfRef(value));
+    const shown = value === null ? '' : named?.kind === 'recipe' ? recipeLabel(value.name) : named ? itemLabel(value.name) : itemLabel(value);
     // the name the field shows after the icon, whose pip gives the quality ("Iron ore")
     const text = value === null ? '' : named ? shown : itemLabel(value.name);
     // the whole name with its quality describes the control, in an icon-only field too, whose text is empty

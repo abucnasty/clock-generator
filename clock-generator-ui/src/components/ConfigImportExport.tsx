@@ -3,7 +3,6 @@ import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, Ic
 import { copiesText, formatRateText } from '../utils/numberText';
 import { canonicalRate, configFormatProblem, modeledFluidProducts, withConfigFormat } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
-import { refOfKey } from '../utils/itemBridge';
 import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource, SuggestedTarget } from 'clock-generator/browser';
@@ -480,11 +479,11 @@ export function ConfigImportExport({
         ...(pasted?.inserters.flatMap(inserter => inserter.filters ?? []) ?? []),
         ...(pasted?.products?.map(product => product.item) ?? []),
         ...(pasted?.suggested_target._tag === 'Some' ? [pasted.suggested_target.value.target.item] : []),
-    ].flatMap(key => refOfKey(key) ?? []);
+    ].filter(item => item !== null);
     const pasteItemNames = [...new Set([...itemNames, ...fileItems.map(item => item.name)])];
     const pasteSetpointItems = [...new Set([...pasteItemNames, ...fluidProducts])];
     // the unit is the product's own: a fluid's, whether or not a pasted machine makes it
-    const fluidSelected = displayedSetpoint !== undefined && FLUIDS.has(displayedSetpoint.item);
+    const fluidSelected = displayedSetpoint !== undefined && displayedSetpoint.item !== null && FLUIDS.has(displayedSetpoint.item.name);
     const modeledFluid = displayedSetpoint !== undefined && modeledFluidProducts(candidate?.fluid_topology
         ?? pendingImport?.blueprint?.pasted.fluid_topology).includes(displayedSetpoint.item);
     const selectedInserters = candidate?.inserters ?? prospectiveInserters;

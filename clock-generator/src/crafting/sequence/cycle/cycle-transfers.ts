@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../../data/item-ref";
 /**
  * The transfers of a crafting cycle (EntityTransferCountMap) from the balance of the build's planner graph
  * (planner/balance.ts): the seed of the target's edges is found on the entity registry made from the config (the output
@@ -103,7 +104,7 @@ export function destroyedTargetBalance(
     machines: readonly Machine[],
     entity_registry: ReadableEntityRegistry,
     config: Config,
-    item: string,
+    item: ItemRef,
     hands_per_machine: Fraction,
     craftsOf: (machine: Machine, brought: Fraction) => Fraction,
 ): Balance {

@@ -1,3 +1,5 @@
+import { ItemSet, sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import type { Config } from "../config/schema";
 import { filterRowsOf, infinityBeltVerdict } from "../config/belt-buffer";
 import { Entity, EntityId } from "../entities";
@@ -8,7 +10,7 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 const endOf = (type: string): EndToName => type === "belt" || type === "machine" || type === "chest" ? type : "other";
 
 /** What a chest holds as a text names it: a buffer chest's item, an infinity chest's rows, or the one item a belt pickup gives an empty one */
-function holdsOf(config: Config, chest: NonNullable<Config["chests"]>[number]): string[] {
+function holdsOf(config: Config, chest: NonNullable<Config["chests"]>[number]): ItemRef[] {
     if (chest.type === "buffer-chest") return [chest.item_filter];
     if (chest.type !== "infinity-chest") return [];
     const verdict = infinityBeltVerdict(config, chest);
@@ -21,7 +23,7 @@ function holdsOf(config: Config, chest: NonNullable<Config["chests"]>[number]): 
  * a belt in the belt's lane order. Where the entities cannot be made from the config, only a whitelist names its carried items.
  */
 export function buildToNameOf(config: Config): BuildToName {
-    let carried = new Map<number, readonly string[]>();
+    let carried = new Map<number, readonly ItemRef[]>();
     try {
         const registry = createEntityRegistryFromConfig(config);
         carried = new Map(registry.getAll().filter(Entity.isInserter).map(inserter => [inserter.entity_id.number, [...inserter.filtered_items]] as const));
@@ -32,9 +34,9 @@ export function buildToNameOf(config: Config): BuildToName {
     const inserters = config.inserters.map((inserter, index) => {
         const id = inserter.id ?? index + 1;
         const whitelist = inserter.filter_mode === "blacklist" ? undefined : inserter.filters;
-        const items = [...new Set(carried.get(EntityId.forInserter(id).number) ?? whitelist ?? [])];
+        const items = [...new ItemSet(carried.get(EntityId.forInserter(id).number) ?? whitelist ?? [])];
         const lanes = inserter.source.type === "belt" ? config.belts.find(belt => belt.id === inserter.source.id)?.lanes.map(lane => lane.ingredient) ?? [] : [];
-        const place = (item: string) => lanes.includes(item) ? lanes.indexOf(item) : lanes.length;
+        const place = (item: ItemRef) => lanes.some(entry => sameItem(entry, item)) ? lanes.findIndex(entry => sameItem(entry, item)) : lanes.length;
         return { id, from: endOf(inserter.source.type), to: endOf(inserter.sink.type), items: [...items].sort((a, b) => place(a) - place(b)) };
     });
     const chests = (config.chests ?? []).map(chest => ({ id: chest.id, kind: chest.type, holds: holdsOf(config, chest) }));

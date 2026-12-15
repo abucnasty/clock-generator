@@ -1,7 +1,10 @@
+import { z } from "zod";
+import { ItemMap, isItemRef, itemRefOf, itemRefOrNullOf, sameItem, type ItemRef } from "../../data/item-ref";
 import { timetableRecordsOf } from "../timetable";
 import { chestName } from "../../common/entity-types";
 import { textWords } from "../entity-name";
 /** Decode native simulator results into generator plans, recordings and typed errors. */
+import type { AloneRun, CopyLaneTakes } from "../shared-lane-verdict";
 import type { Config } from "../../config";
 import { FactorioDataService } from "../../data/factorio-data-service";
 import type { BuildRun, ClockOnlyRun, RawTransferRecord, RunOptions, TrialRun } from "./unclocked-run";
@@ -173,7 +176,7 @@ const decoded = (value: unknown): any => value === undefined ? undefined : decod
 /** One value of a compact stock series, its codec marker read (`{"~": "-0"}` and the like to its number, as `decoded` reads
  * it); a series holds numbers, strings and booleans only, so an object that is no number's marker is refused */
 function stockValueOf(value: unknown): unknown {
-    if (value === null || typeof value !== "object") return value;
+    if (value === null || typeof value !== "object" || isItemRef(value)) return value;
     const made = decodeCorpus(JSON.stringify(value));
     if (made !== null && typeof made === "object") throw new Error(`the core's stock: a series value ${JSON.stringify(value)}`);
     return made;
@@ -198,18 +201,32 @@ function seriesOfRuns(runs: unknown, at: string): unknown[] {
     return out;
 }
 
+function stockRecordOf(value: unknown, at: string): Record<string, unknown> {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`the core's stock: ${at} is not an object`);
+    return Object.fromEntries(Object.entries(value));
+}
+
+function inventorySeriesOf(member: unknown, at: string, readSeries: (series: unknown, at: string) => () => unknown): unknown[] {
+    if (!Array.isArray(member)) throw new Error(`the core's stock: ${at} is not a list`);
+    return member.map((value: unknown, index) => {
+        const where = `${at}[${index}]`;
+        const { item, series } = stockRecordOf(value, where);
+        const row = { item: itemRefOf(item, `${where}.item`) };
+        madeAtFirstRead(row, "series", readSeries(series, `${where}.series`));
+        return row;
+    });
+}
+
 /** An entity of the compact stock (a machine or an inserter), its members in their order: each array a run list, each object's
  * arrays (an item's series in `inputs`, `outputs`) run lists, any other member a value */
-function stockEntityOf(entity: any, at: string): Record<string, unknown> {
-    if (entity === null || typeof entity !== "object" || Array.isArray(entity)) throw new Error(`the core's stock: ${at} is not an object`);
+function stockEntityOf(entity: unknown, at: string): Record<string, unknown> {
     const out: Record<string, unknown> = {};
-    for (const [key, member] of Object.entries(entity)) {
-        if (Array.isArray(member)) {
-            out[key] = seriesOfRuns(member, `${at}.${key}`);
-        } else if (member !== null && typeof member === "object") {
-            const items: Record<string, unknown> = {};
-            for (const [item, series] of Object.entries(member)) items[item] = seriesOfRuns(series, `${at}.${key}.${item}`);
-            out[key] = items;
+    for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
+        if (key === "inputs" || key === "outputs") {
+            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => () => seriesOfRuns(series, where));
+        } else if (Array.isArray(member)) {
+            const values = seriesOfRuns(member, `${at}.${key}`);
+            out[key] = key === "held_item" ? values.map((value, index) => itemRefOrNullOf(value, `${at}.${key}[${index}]`)) : values;
         } else if (member === null) {
             // a member TypeScript holds undefined (the full detail's `fuel` of a machine with no fuel slot)
             out[key] = undefined;
@@ -310,20 +327,18 @@ function madeAtFirstRead(target: Record<string, unknown>, key: string, make: () 
 /** The members whose values are codes of `names` in the periodic form: an inserter's, and the status of both */
 const CODED_MEMBERS: Record<"machines" | "inserters", Set<string>> = {
     machines: new Set(["status"]),
-    inserters: new Set(["held_item", "factorio_state", "status"]),
+    inserters: new Set(["factorio_state", "status"]),
 };
 
 /** An entity of the periodic stock (a machine or an inserter), its members in their order, as `stockEntityOf` reads the runs form */
-function periodicEntityOf(entity: any, at: string, names: readonly unknown[], coded: Set<string>): Record<string, unknown> {
-    if (entity === null || typeof entity !== "object" || Array.isArray(entity)) throw new Error(`the core's stock: ${at} is not an object`);
+function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
-    for (const [key, member] of Object.entries(entity)) {
-        if (Array.isArray(member)) {
-            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, coded.has(key) ? names : null));
-        } else if (member !== null && typeof member === "object") {
-            const items: Record<string, unknown> = {};
-            for (const [item, series] of Object.entries(member)) madeAtFirstRead(items, item, seriesOfPeriods(series, `${at}.${key}.${item}`, null));
-            out[key] = items;
+    for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
+        if (key === "inputs" || key === "outputs") {
+            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => seriesOfPeriods(series, where, null));
+        } else if (Array.isArray(member)) {
+            const table = key === "held_item" ? items : coded.has(key) ? names : null;
+            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, table));
         } else if (member === null) {
             // as `stockEntityOf`: a member TypeScript holds undefined
             out[key] = undefined;
@@ -335,15 +350,19 @@ function periodicEntityOf(entity: any, at: string, names: readonly unknown[], co
 }
 
 /** The periodic form (`stock_periods`) read into the object `stockOf` gives for the runs form: `form` and `names` left out */
-function stockOfPeriods(stock: any): unknown {
-    const names: unknown = stock.names;
-    if (!Array.isArray(names) || names.some(name => typeof name !== "string")) throw new Error("the core's stock: names is not a list of texts");
+function stockOfPeriods(stock: Record<string, unknown>): unknown {
+    const { names, items } = stock;
+    if (!Array.isArray(names) || !names.every((name: unknown): name is string => typeof name === "string")) {
+        throw new Error("the core's stock: names is not a list of texts");
+    }
+    if (!Array.isArray(items)) throw new Error("the core's stock: items is not a list");
+    const itemTable = items.map((item: unknown, index) => itemRefOrNullOf(item, `stock.items[${index}]`));
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stock)) {
-        if (key === "form" || key === "names") continue;
+        if (key === "form" || key === "names" || key === "items") continue;
         if (key === "machines" || key === "inserters") {
             if (!Array.isArray(member)) throw new Error(`the core's stock: ${key} is not a list`);
-            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, CODED_MEMBERS[key]));
+            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, itemTable, CODED_MEMBERS[key]));
         } else {
             out[key] = decoded(member);
         }
@@ -356,9 +375,10 @@ function stockOfPeriods(stock: any): unknown {
  * form (`stock_periods`): the old form's object with
  * `form` (and `names`) left out, each series filled straight from its compact form (never expanded to the old text first)
  */
-export function stockOf(stock: any): unknown {
-    if (stock !== null && typeof stock === "object" && stock.form === "periods") return stockOfPeriods(stock);
-    if (stock === null || typeof stock !== "object" || stock.form !== "runs") throw new Error("the core's stock is not in the runs or the periods form");
+export function stockOf(value: unknown): unknown {
+    const stock = stockRecordOf(value, "stock");
+    if (stock.form === "periods") return stockOfPeriods(stock);
+    if (stock.form !== "runs") throw new Error("the core's stock is not in the runs or the periods form");
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stock)) {
         if (key === "form") continue;
@@ -413,33 +433,28 @@ export function transitionsOf(registry: EntityRegistry, transitions: any): Compa
  * `pickup_tick_before_run` key (the run-free and trimmed windows TypeScript makes without it); `[item, start, end, amount,
  * before_run | null]` one with the key (`null` for undefined). Any other length is refused.
  */
-function finalHistoryOf(registry: EntityRegistry, final_history: any): InventoryTransferHistory {
-    const entries = decoded(final_history) as [string, unknown[][]][];
-    const history = new Map<EntityId, InventoryTransfer[]>();
-    for (const [id, transfers] of entries) {
-        history.set(freshIdOf(registry, id), transfers.map((row): InventoryTransfer => {
-            const [item_name, start, end, amount] = row as [string, number, number, number];
-            if (row.length === 4) return { item_name, tick_range: OpenRange.from(start, end), amount };
-            if (row.length !== 5) throw new Error(`the core's final history: a row of ${row.length} elements`);
-            const before_run = row[4] as number | null;
-            return { item_name, tick_range: OpenRange.from(start, end), amount, pickup_tick_before_run: before_run === null ? undefined : before_run };
-        }));
-    }
-    return new InventoryTransferHistory(history);
+function finalHistoryOf(registry: EntityRegistry, final_history: unknown): InventoryTransferHistory {
+    const entries = z.array(z.tuple([z.string(), z.array(z.union([
+        z.tuple([WireItem, z.number(), z.number(), z.number()]),
+        z.tuple([WireItem, z.number(), z.number(), z.number(), z.number().nullable()]),
+    ]))])).parse(decoded(final_history));
+    return new InventoryTransferHistory(new Map(entries.map(([id, transfers]) => [freshIdOf(registry, id), transfers.map((row): InventoryTransfer => {
+        const [item_name, start, end, amount] = row;
+        return { item_name, tick_range: OpenRange.from(start, end), amount,
+            ...(row.length === 5 && { pickup_tick_before_run: row[4] ?? undefined }) };
+    })])));
 }
 
-/** The core's raw transfer records (`transfers`): `[item, start, end, amount]` rows, a fifth element where picked up before the run */
-function rawTransfersOf(transfers: any): Map<string, RawTransferRecord[]> {
-    if (transfers?.entities === undefined) throw new Error("the core's answer has no transfers");
-    return new Map((transfers.entities as [string, unknown[][]][]).map(([id, rows]) => [id, rows.map(row => {
-        const [item, start, end, amount] = row as [string, number, number, number | string];
-        return { item, start, end, amount: Number(amount) };
-    })]));
+/** The core's raw transfer records, each of which starts with the transferred item. */
+function rawTransfersOf(transfers: unknown): Map<string, RawTransferRecord[]> {
+    const { entities } = z.object({ entities: z.array(z.tuple([z.string(),
+        z.array(z.tuple([WireItem, z.number(), z.number(), z.union([z.number(), z.string()])])
+            .rest(z.unknown())),
+    ])) }).parse(transfers);
+    return new Map(entities.map(([id, rows]) => [id, rows.map(([item, start, end, amount]) => ({ item, start, end, amount: Number(amount) }))]));
 }
 
-/**
- * Read the loss trials from the native answer, including each trial's per-copy results.
- */
+/** Read the loss trials from the native answer, including each trial's per-copy results. */
 export function lossOutcomeOf(answer: any): LossOutcome {
     const value = answer?.fields?.disturbance_trial;
     if (value === undefined) throw new Error("the core's answer has no disturbance_trial");
@@ -448,39 +463,36 @@ export function lossOutcomeOf(answer: any): LossOutcome {
     return outcome as LossOutcome;
 }
 
-/** One hand of a recorder as the core gives it and `DropRecorder` holds it */
-interface HandValue { tick: number; item: string; items: number }
+const WireItem = z.unknown().transform(value => itemRefOf(value, "simulator item"));
+const WireHand = z.object({
+    tick: z.number(),
+    item: z.unknown().transform(value => itemRefOrNullOf(value, "simulator hand item")),
+    items: z.number(),
+});
 
-/**
- * What the lane check's run of one copy alone gives its callers (shared-lane-verdict.ts `runAlone`), from the core's `drops`
- * member: the entries whose id is named (`ids`), in the core's
- * order (the World's, as `recordInserters` keeps the context's), each with its hands, pickups, hand ends and last tick; the
- * run's last tick the most of them (0 for none); `handOf` from the takers' `hand_sizes` (an id or item the core does not give
- * throws, as TypeScript's `handOf` does for an id that is no taker)
- */
-export function aloneReadOf(answer: any, ids: readonly string[], taker_ids: readonly string[]): {
-    recorders: Map<string, { hands: HandValue[]; pickups: HandValue[]; hand_ends: number[]; last_tick: number }>;
-    last_tick: number;
-    handOf: (inserter_id: string, item: string) => number;
-} {
-    const drops = answer?.drops;
-    if (!Array.isArray(drops)) throw new Error("the core's answer has no drops");
-    const hands = (list: unknown): HandValue[] => {
-        if (!Array.isArray(list)) throw new Error("the core's drops: a hand list is no array");
-        return list.map((it: any) => ({ tick: Number(it.tick), item: String(it.item), items: Number(it.items) }));
-    };
-    const recorders = new Map<string, { hands: HandValue[]; pickups: HandValue[]; hand_ends: number[]; last_tick: number }>();
-    const sizes = new Map<string, Map<string, number>>();
-    for (const entry of drops) {
-        if (!ids.includes(entry.id)) continue;
-        recorders.set(entry.id, { hands: hands(entry.hands), pickups: hands(entry.pickups), hand_ends: (entry.hand_ends as unknown[]).map(Number),
-            last_tick: Number(entry.last_tick) });
-        if (taker_ids.includes(entry.id)) sizes.set(entry.id, new Map((entry.hand_sizes as [string, unknown][]).map(([item, n]) => [item, Number(n)])));
-    }
-    const last_tick = Math.max(0, ...[...recorders.values()].map(recorder => recorder.last_tick));
+const WireDrops = z.object({
+    drops: z.array(z.object({
+        id: z.string(),
+        hands: z.array(WireHand),
+        pickups: z.array(WireHand),
+        hand_ends: z.array(z.number()),
+        last_tick: z.number(),
+        hand_sizes: z.array(z.tuple([WireItem, z.number()])),
+    })),
+});
+
+/** The named inserters' hands and pickups in the reference run of one copy. */
+export function aloneReadOf(answer: unknown, ids: readonly string[], taker_ids: readonly string[]): AloneRun {
+    const { drops } = WireDrops.parse(answer);
+    const named = drops.filter(entry => ids.includes(entry.id));
+    const recorders = new Map(named.map(({ id, hands, pickups, hand_ends }) => [id, { hands, pickups, hand_ends }]));
+    const sizes = new Map(named.filter(entry => taker_ids.includes(entry.id)).map(({ id, hand_sizes }) => [id, new ItemMap(hand_sizes)]));
+    const last_tick = Math.max(0, ...named.map(entry => entry.last_tick));
     return { recorders, last_tick, handOf: (inserter_id, item) => {
         const hand = sizes.get(inserter_id)?.get(item);
-        if (hand === undefined) throw new Error(`missing simulator result: the hand of ${inserter_id} for ${item}, which the core's drops do not give`);
+        if (hand === undefined) {
+            throw new Error(`missing simulator result: the hand of ${inserter_id} for ${FactorioDataService.itemErrorLabel(item)}`);
+        }
         return hand;
     } };
 }
@@ -832,26 +844,38 @@ export function outputLinesOfRun(run: BuildRun | TrialRun | ClockOnlyRun): Outpu
  * `[key, value]` pairs, as the Maps TypeScript keeps them in; the `output_belt` where the run has one (`outputBeltOf`, every
  * hand: the run's end). No `conditions` and no `timetable` (the maker log's: such a run is not asked).
  */
-export function copiesTakesOf(copies: any): {
-    takes: unknown[]; made: unknown[]; last_tick: number; output_belt?: OutputBeltRun; stops: unknown[]; taker_hands: Map<string, unknown[]>;
-} {
-    if (copies === undefined || copies === null || typeof copies !== "object") throw new Error("the core's answer has no copies");
-    if (copies.refused !== undefined) throw new Error(`the core's copies refused: ${String(copies.refused)}`);
-    const hands = (list: any[]) => list.map((it: any) => ({ tick: Number(it.tick), item: String(it.item), items: Number(it.items) }));
+const WireCopies = z.object({
+    takes: z.array(z.object({
+        belt_id: z.number(), lane: z.union([z.literal(1), z.literal(2)]), item: WireItem, copy: z.number(), inserter_id: z.string(), hands: z.array(WireHand),
+    })),
+    made: z.array(z.object({
+        copy: z.number(), kind: z.enum(["machine", "output_inserter"]), id: z.number(),
+        counts: z.array(z.object({ tick: z.number(), amount: z.number() })),
+    })),
+    last_tick: z.number(),
+    stops: z.array(z.object({
+        copy: z.number(), inserter_id: z.string(),
+        stopped: z.array(z.object({ tick: z.number(), item: WireItem, stop: z.enum(["lane_empty", "machine_full", "other"]) })),
+        pickups: z.array(z.tuple([WireItem, z.array(z.number())])),
+    })),
+    taker_hands: z.array(z.tuple([z.string(), z.array(WireHand)])),
+    output_belt: z.unknown().optional(),
+});
+
+export function copiesTakesOf(value: unknown): CopyLaneTakes {
+    if (value !== null && typeof value === "object" && "refused" in value) {
+        throw new Error(`the core's copies refused: ${String(value.refused)}`);
+    }
+    const copies = WireCopies.parse(value);
     return {
-        takes: (copies.takes as any[]).map(take => ({ belt_id: take.belt_id, lane: take.lane, item: take.item, copy: take.copy, inserter_id: take.inserter_id, hands: hands(take.hands) })),
-        made: (copies.made as any[]).map(entry => ({ copy: entry.copy, kind: entry.kind, id: entry.id,
-            counts: (entry.counts as any[]).map(it => ({ tick: Number(it.tick), amount: Number(it.amount) })) })),
-        last_tick: Number(copies.last_tick),
+        takes: copies.takes,
+        made: copies.made,
+        last_tick: copies.last_tick,
         ...(copies.output_belt !== undefined && { output_belt: outputBeltOf(copies.output_belt) }),
-        stops: (copies.stops as any[]).map(stop => ({ copy: stop.copy, inserter_id: stop.inserter_id,
-            stopped: (stop.stopped as any[]).map(it => ({ tick: Number(it.tick), item: String(it.item), stop: it.stop })),
-            pickups: new Map((stop.pickups as [string, number[]][]).map(([item, ticks]) => [item, ticks.map(Number)])) })),
-        taker_hands: new Map((copies.taker_hands as [string, any[]][]).map(([key, list]) => [key, hands(list)])),
+        stops: copies.stops.map(({ pickups, ...stop }) => ({ ...stop, pickups: new ItemMap(pickups) })),
+        taker_hands: new Map(copies.taker_hands),
     };
 }
-
-
 
 /**
  * The run's window cycle as `runWindowCyclesOf` makes it (unclocked-run.ts): its ticks, and under the option `exact_window_cycle`
@@ -1017,7 +1041,7 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
             : timelineOf(registry, options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
         stability_check: fields.stability_check.full_output_chests === undefined ? fields.stability_check : {
             ...fields.stability_check,
-            full_output_chests: fields.stability_check.full_output_chests.map((row: { chest: string; item: string; held: number; inserters: string[] }) => {
+            full_output_chests: fields.stability_check.full_output_chests.map((row: { chest: string; item: ItemRef; held: number; inserters: string[] }) => {
                 const chest = registry.get(row.chest);
                 if (!chest || !Entity.isChest(chest)) throw new Error(`Unknown output chest ${row.chest}`);
                 return { chest_id: chest.entity_id.number, chest_type: chest.chest_type, name: chestName(chest.chest_type, chest.entity_id.number),
@@ -1057,7 +1081,7 @@ function plannedRatesOf(config: Config, entries: readonly [EntityId, EntityTrans
     const rates = new Map<number, { items_per_second: number; hand: number }>();
     for (const [key, transfer] of entries) {
         if (!output_ids.has(key.id)) continue;
-        const of_target = transfer.item_transfers.find(it => it.item_name === item);
+        const of_target = transfer.item_transfers.find(it => sameItem(it.item_name, item));
         if (of_target === undefined) continue;
         const hand = handOfItem(traits, key.id, item);
         rates.set(key.number, { items_per_second: of_target.transfer_count.multiply(hand).divide(seconds).toDecimal(), hand });

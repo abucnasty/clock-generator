@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 import { type WindowCycle } from "../../common/subtick-window-cycle";
 import { Config } from "../../config";
 import { OpenRange } from "../../data-types";
@@ -216,5 +217,5 @@ export interface SearchReport {
     latest?: SearchRangeEdge;
     /** For a shifted cycle: the clock ticks the moved windows were planned in, and what moved */
     planned_ticks?: { start: number; end: number };
-    moved?: { entity_id: EntityId; item_names: string[] }[];
+    moved?: { entity_id: EntityId; item_names: ItemRef[] }[];
 }

@@ -1,3 +1,5 @@
+import { ItemSet } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactPeriod } from "../../config/setpoint-rate";
 /**
  * Whether a target that counts an item destroyed gets windows of results (exhaust.ts), by arithmetic over the
@@ -24,7 +26,7 @@ const MAX_DESTROYED_CYCLE_HANDS = 1000;
 
 /** What the cycle of a destroyed target is made of: the machines that destroy it, the hand, and the fewest hands of a cycle */
 export interface DestroyedTargetBasis {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly machines: readonly Machine[];
     readonly hand: number;
     /** Ticks a hand lasts at the target rate of one machine */
@@ -135,7 +137,7 @@ function wholeHandsFit(
     craftsOf: (machine: Machine) => number,
 ): boolean {
     return machines.every(machine => {
-        const results = new Set(machine.outputs.map(output => output.item_name));
+        const results = new ItemSet(machine.outputs.map(output => output.item_name));
         let cycles = 1;
         for (const planned of transfers.values()) {
             if (Entity.isInserter(planned.entity) && planned.entity.source.entity_id.id === machine.result_target?.id

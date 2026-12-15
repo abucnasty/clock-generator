@@ -11,7 +11,8 @@
 
 export { ChestType, chestName } from "./common/entity-types";
 export { entityLabel, type LabelKind } from "./common/entity-label";
-export { parseItemKey } from "./data/item-key";
+export { ITEM_QUALITIES, ItemMap, ItemSet, compareItems, isItemQuality, isItemRef, itemLabel, itemLabelInError, itemRef, itemRefOf, itemRefOrNullOf, recipeItemQuality, sameItem } from "./data/item-ref";
+export type { ItemRef, ItemQuality } from "./data/item-ref";
 export { DEFAULT_DIRECT_MACHINE_STOP_MARGIN, drillStopMarginForResearch } from "./common/rule-constants";
 
 export { combinatorLetters } from "./crafting/combinator-letters";
@@ -72,7 +73,7 @@ export type { Ratio } from "./entities/traits/ratio";
 export * as Option from "fp-ts/Option";
 
 export { COPIES_DECIMAL_ERROR, isShortDecimalCopies, multipliedCopies } from "./config/copies-value";
-export { CONFIG_FORMAT, configFormatProblem, withConfigFormat } from "./config/format";
+export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, withConfigFormat } from "./config/format";
 export type { ConfigFormatProblem } from "./config/format";
 export { fraction } from "./data-types/fraction";
 export { remapSplitterFeeds } from "./config/splitter-feeds";

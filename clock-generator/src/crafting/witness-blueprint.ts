@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 import { BlueprintBuilder, type FactorioBlueprint } from "../blueprints/blueprint";
 import {
     ComparatorString, CompareType, ControlBehaviorBuilder, DeciderCombinatorConditionBuilder,
@@ -81,7 +82,7 @@ export function witnessCircuitParity(blueprint: FactorioBlueprint, program: Witn
     return true;
 }
 
-export function createWitnessBlueprint(program: WitnessProgram, item: string, cycle: OutputCyclePlan,
+export function createWitnessBlueprint(program: WitnessProgram, item: ItemRef, cycle: OutputCyclePlan,
     registry: ReadableEntityRegistry): SignalPerInserterBlueprint | null {
     const { period, buses } = program;
     if (buses.length < 1 || buses.length > residues.length || program.gates.length === 0

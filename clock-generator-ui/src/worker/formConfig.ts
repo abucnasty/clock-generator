@@ -2,6 +2,17 @@ import { canonicalRate } from 'clock-generator/light';
 import { COPIES_DECIMAL_ERROR } from 'clock-generator/light';
 import type { z } from 'zod';
 
+const DRAFT_ITEM_FIELDS = new Set<PropertyKey>(['item', 'mined_item_name', 'item_filter', 'item_name']);
+
+function valueAt(config: unknown, path: readonly PropertyKey[]): unknown {
+    let value = config;
+    for (const key of path) {
+        if (value === null || typeof value !== 'object') return undefined;
+        value = Object.getOwnPropertyDescriptor(value, key)?.value;
+    }
+    return value;
+}
+
 /**
  * Checks the form state (saved in localStorage, or exported to a file) against a schema, accepting values out of
  * bounds: the form can hold values the generator rejects, e.g. 0 items per second or an inserter end left unset after
@@ -15,6 +26,7 @@ export function parseFormConfig<T>(schema: z.ZodType<T>, config: unknown): z.Zod
     if (result.error.issues.some(issue => issue.path[0] === 'setpoint' && issue.path[1] === 'items_per_second'
         && (issue.path.length > 2 || (issue.code === 'custom' && issue.params?.rate_precision !== true)))) return result;
     if (!result.error.issues.every((issue) => issue.code === 'too_small' || issue.code === 'too_big'
+        || (issue.code === 'invalid_type' && DRAFT_ITEM_FIELDS.has(issue.path[issue.path.length - 1]) && valueAt(config, issue.path) === null)
         || (issue.code === 'custom' && issue.params?.rate_precision === true && issue.path.join('.') === 'setpoint.items_per_second')
         || (issue.code === 'custom' && issue.path.length === 2 && issue.path[0] === 'setpoint'
             && issue.path[1] === 'copies' && issue.message === COPIES_DECIMAL_ERROR)

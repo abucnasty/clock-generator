@@ -20,7 +20,6 @@ import { FilterSlotSelector } from './FilterSlotSelector';
 import { WithQuality } from './QualityBadge';
 import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
 import { MachineIcon } from './MachineIcon';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { PartPicker, ProductPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
@@ -270,8 +269,8 @@ export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, ch
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
-        {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={refOfKey(setpoint.item)} options={itemNames} allowFluids
-            onChange={item => onSetpointChange({ ...setpoint, item: keyOfRef(item) })} sx={{ width: 240, minWidth: 200 }} />}
+        {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={setpoint.item} options={itemNames} allowFluids
+            onChange={item => onSetpointChange({ ...setpoint, item: item })} sx={{ width: 240, minWidth: 200 }} />}
         <PasteRateField setpoint={setpoint} fluid={fluid} onSetpointChange={onSetpointChange} onBad={badRate} />
         <PasteCopiesField setpoint={setpoint} disabled={copiesLocked} onSetpointChange={onSetpointChange} onBad={badCopies} />
     </Box>;
@@ -455,10 +454,10 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
             {SUGGESTED_FUEL} · {itemLabel(question.suggested_fuel)}
         </Typography>}
         {/* the question is said once, on the row; the field's own name still says whose it is */}
-        <ItemPickerField label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={refOfKey(answer ?? '')} sx={{ width: 240, minWidth: 220 }}
-            priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, items: question.candidates.flatMap(item => refOfKey(item) ?? []) }}
-            options={[...new Set([...question.candidates, ...itemNames])]} clearable={false} noQuality={question.kind === 'drill-ore' ? MINED_NO_QUALITY : undefined}
-            onChange={value => { if (value !== null) onAnswer(keyOfRef(value)); }} />
+        <ItemPickerField label={outside === undefined ? ANOTHER_ITEM : PICK_AN_ITEM} inputAriaLabel={text} value={answer ?? null} sx={{ width: 240, minWidth: 220 }}
+            priority={{ label: question.reason === 'fuel' ? POSSIBLE_ITEMS : FOUND_IN_BLUEPRINT, items: question.candidates }}
+            options={[...new Set([...question.candidates.map(item => item.name), ...itemNames])]} clearable={false} noQuality={question.kind === 'drill-ore' ? MINED_NO_QUALITY : undefined}
+            onChange={value => { if (value !== null) onAnswer(value); }} />
         {answered && !conflict && <Typography variant="caption" color="text.secondary">{ANSWERED}</Typography>}
         {conflict && <Typography role="alert" variant="body2" color="error" sx={{ flexBasis: '100%' }}>
             {laneFeedConflictText(conflict, itemLabel)}

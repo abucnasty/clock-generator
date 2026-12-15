@@ -1,3 +1,5 @@
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { isPositiveRate } from "../config/setpoint-rate";
 import { assertOutputTransferGenerationSupported } from "../config/output-transfer-generation";
 import assert from "../common/assert";
@@ -15,7 +17,7 @@ import { TargetProductionRate } from "./target-production-rate";
 export interface MachineTargetRate {
     machine_id: number;
     /** Expected rates of every correlated result at the same planned crafting share. */
-    outputs: { item_name: string; rate_per_second: number }[];
+    outputs: { item_name: ItemRef; rate_per_second: number }[];
     /** Planned main-product rate for one machine in one copy of the build. */
     output_rate_per_second: number;
     /** Demand / capacity; may exceed 1 when the requested target is too high. */
@@ -51,7 +53,7 @@ export function computeMachineTargetRates(config: Config): MachineTargetRate[] {
     const taken = new Map<string, number>();
     for (const machine of machines) {
         const product = machine.traits.yield.results[0];
-        if (product.product_kind === "fluid" && product.item === target.machine_production_rate.item) {
+        if (product.product_kind === "fluid" && sameItem(product.item, target.machine_production_rate.item)) {
             taken.set(machine.id.id, product.expected_per_craft / seconds.toDecimal());
         }
     }
@@ -66,7 +68,7 @@ export function computeMachineTargetRates(config: Config): MachineTargetRate[] {
         const source = Entity.isMachine(from) ? machine_by_id.get(from.entity_id.id) : placing.get(from.entity_id.id);
         if (source === undefined) continue;
         const main = source.traits.yield.results[0];
-        const product = transfer.item_transfers.find(item => item.item_name === main.item);
+        const product = transfer.item_transfers.find(item => sameItem(item.item_name, main.item));
         if (!product) continue;
         const rate = product.transfer_count.multiply(handOfItem(traits, transfer.entity.entity_id.id, main.item))
             .divide(seconds).toDecimal();
@@ -84,7 +86,7 @@ export function computeMachineTargetRates(config: Config): MachineTargetRate[] {
         const placed = placement!.per_result.findIndex(result => result.lands_in === "ingredients");
         assert(placed >= 0, `Machine ${machine.id.number} places none of its results into the ingredients of Machine ${sink.id.number}.`);
         const output = machine.traits.yield.results[placed];
-        const needed = sink.traits.production.inputs.find(input => input.item === output.item)!.per_craft;
+        const needed = sink.traits.production.inputs.find(input => sameItem(input.item, output.item))!.per_craft;
         const crafts = (taken.get(sink.id.id) ?? 0) / sink.traits.yield.results[0].expected_per_craft;
         taken.set(machine.id.id, crafts * needed / output.expected_per_craft * machine.traits.yield.results[0].expected_per_craft);
     };

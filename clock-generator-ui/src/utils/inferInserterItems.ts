@@ -1,4 +1,3 @@
-import { parseItemKey } from 'clock-generator/light';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import { beltBufferItemOf, containerItems, isBufferChest, isInfinityChest, isRocketSilo } from './configForm/formData';
 import type { CraftingMachineData, RecipeLookup } from '../worker/types';
@@ -74,7 +73,7 @@ export function sourceItemsOf(
                 if (!isRocketSilo(c)) return [...items];
                 const recipe_quality = c.recipe_quality ?? 'normal';
                 const inputs = getRecipeInfo?.('rocket-part', { recipe_quality, use_recipe_quality: recipe_quality !== 'normal' })?.ingredients
-                    .filter(item => parseItemKey(item)?.quality === recipe_quality) ?? [];
+                    .filter(item => item.quality === recipe_quality) ?? [];
                 return [...items].filter(item => !inputs.includes(item));
             }
         }

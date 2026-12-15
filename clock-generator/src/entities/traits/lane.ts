@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 import { BeltConfig } from "../../config/schema";
 import { lanesOf } from "../belt/belt";
 import { beltSpeedOf, laneItemsPerSecond, laneStackFor, tilesPerTickOf } from "../belt/belt-speed";
@@ -14,7 +15,7 @@ export interface LaneTrait {
      * Whether the config lists the lane. A belt of the config lists both lanes; a lane with no item carries nothing.
      */
     readonly listed: boolean;
-    readonly item: string | null;
+    readonly item: ItemRef | null;
     readonly stack: number;
     readonly belt_prototype: string;
     /** The belt prototype's speed in tiles a tick, as its `speed` in the game data (belt-speed.ts) */

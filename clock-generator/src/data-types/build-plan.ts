@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 /**
  * The plan of a build (planBuild, crafting/planner/plan-build.ts): what the planner decides by arithmetic before any
  * simulation, from the planner facts, the planner graph and the feasibility pass, each decision with the terms it was
@@ -152,7 +153,7 @@ export interface PlanComposition {
 
 /** The arithmetic of a destroyed target's decision (planner/exhaust.ts) */
 export interface ExhaustTerms {
-    readonly item: string;
+    readonly item: ItemRef;
     /** The machines that destroy it, by number */
     readonly machines: readonly number[];
     readonly hand: number;

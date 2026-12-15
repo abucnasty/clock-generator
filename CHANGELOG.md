@@ -23,6 +23,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting draws machines it cannot clock, with the reason, and counts the parts left out
 
 ### Changed
+- ui: build files store each item as a name and quality
 - generation: fewer inserter wake-ups on more builds, and clocks with timed outputs generate faster
 - ui: pasting asks fewer checks on spacing, lane sharing, belt edges, side loads and modules
 - ui: saved builds keep item quality, output belts, fluid connections and storage from the paste
@@ -77,7 +78,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ### Removed
 - ui: config files, saved builds and share links with one-lane belts no longer load
 - ui: the setpoint no longer picks a recipe or its output; pick the item instead
-- ui: a saved recipe setpoint opens as its output item; an unknown one opens empty
+- ui: recipe setpoints must be replaced with an item or fluid
+- ui: build files, saved builds and share links from before 0.34.0 no longer load
 - ui: item fields no longer take typed names; search in the picker instead
 - ui: drills no longer offer crude oil, lithium brine, fluorine vents or sulfuric acid geysers
 

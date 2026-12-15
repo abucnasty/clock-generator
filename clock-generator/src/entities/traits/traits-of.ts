@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { Config } from "../../config/schema";
 import Fraction from "../../data-types/fraction";
 import { EntityId } from "../entity-id";
@@ -49,12 +51,12 @@ export function mainProductRateOf(traits: ConfigTraits, machine_id: string): Fra
  * What an inserter moves of an item a swing, as its Hand trait gives it: its hand of an item it carries, its nominal
  * hand for any other (as `handSizeFor` reads the entity's)
  */
-export function handOfItem(traits: ConfigTraits, inserter_id: string, item: string): number {
+export function handOfItem(traits: ConfigTraits, inserter_id: string, item: ItemRef): number {
     const node = traits[inserter_id];
     if (node?.kind !== "inserter") {
         throw new Error(`${inserter_id} is no inserter of the configuration`);
     }
-    return node.hand.by_item.find(hand => hand.item === item)?.hand ?? node.hand.nominal;
+    return node.hand.by_item.find(hand => sameItem(hand.item, item))?.hand ?? node.hand.nominal;
 }
 
 /**

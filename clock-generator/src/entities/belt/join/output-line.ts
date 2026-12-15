@@ -1,3 +1,5 @@
+import { sameItem } from "../../../data/item-ref";
+import { type ItemRef } from "../../../data/item-ref";
 import { copySpacingOf, type OutputBelt, outputBeltGeometry } from "../../../config/output-belt";
 import { decodeOutputLines, type OutputLines, type OutputLinesFallback, type OutputLinesTerminalLane } from "../../../config/output-lines";
 import type { JoinLayout } from "./join-model";
@@ -44,9 +46,9 @@ export const outputLineDropKey = (inserter: number, copy: number): string => `${
 
 /** What the accessor reads of a config */
 export interface OutputLineConfig {
-    setpoint: { item: string; copies: number; copy_offset?: { x: number; y: number } };
+    setpoint: { item: ItemRef; copies: number; copy_offset?: { x: number; y: number } };
     inserters: readonly { id?: number; sink: { type: string; id: number } }[];
-    belts: readonly { id: number; lanes: readonly { ingredient: string }[] }[];
+    belts: readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[];
     output_belt?: OutputBelt;
     output_lines?: OutputLines;
 }
@@ -58,7 +60,7 @@ export interface OutputLineConfig {
 export function outputInserterIdsOf(config: Pick<OutputLineConfig, "setpoint" | "inserters" | "belts">): number[] {
     const item = config.setpoint.item;
     return config.inserters.flatMap((inserter, at) => inserter.sink.type === "belt" && config.belts.some(belt =>
-        belt.id === inserter.sink.id && belt.lanes.some(lane => lane.ingredient === item)) ? [inserter.id ?? at + 1] : []);
+        belt.id === inserter.sink.id && belt.lanes.some(lane => sameItem(lane.ingredient, item))) ? [inserter.id ?? at + 1] : []);
 }
 
 const byInserterThenCopy = (drops: OutputLineDrop[]) => new Map([...drops]

@@ -1,4 +1,3 @@
-import { parseItemKey } from 'clock-generator/light';
 import recipePictures from '../data/recipePictures.json';
 
 /** The recipes the game draws apart from the item of their name: public/icons has <name>-recipe.png for each */
@@ -6,7 +5,7 @@ const OWN_PICTURE = new Set(recipePictures);
 
 /** Public icon URL for an item, entity, or recipe name; null when the name has no sprite file. */
 export function factorioIconPath(name: string, recipe = false): string | null {
-    const prototype = parseItemKey(name)?.name ?? name;
+    const prototype = name;
     const iconName = prototype.toLowerCase().replace(/_/g, '-');
     if (iconName === '' || iconName === 'no-item') return null;
     return `/icons/${recipe && OWN_PICTURE.has(iconName) ? `${iconName}-recipe` : iconName}.png`;

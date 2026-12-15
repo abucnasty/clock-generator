@@ -1,3 +1,5 @@
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import type { Config } from "../config/schema";
 import { FlowAcrossCopySpacingError, FlowAcrossCopySpacingIssue } from "../config/errors";
 import { withoutOutsideSupply } from "../config/outside-supply";
@@ -32,13 +34,13 @@ export function droppedOnto(config: Config): Set<number> {
 }
 
 /** Whether an inserter that takes from a belt takes an item, by its filters */
-const takesItem = (inserter: Config["inserters"][number], item: string): boolean => inserter.filters === undefined || inserter.filters.length === 0
-    || (inserter.filter_mode === "blacklist" ? !inserter.filters.includes(item) : inserter.filters.includes(item));
+const takesItem = (inserter: Config["inserters"][number], item: ItemRef): boolean => inserter.filters === undefined || inserter.filters.length === 0
+    || (inserter.filter_mode === "blacklist" ? !inserter.filters.some(entry => sameItem(entry, item)) : inserter.filters.some(entry => sameItem(entry, item)));
 
 /** The inserters of the config that take the item of a lane of a belt from it (its takers): none where the lane has no item */
 function takersOf(config: Config, belt_id: number, lane: 1 | 2): Config["inserters"] {
     const item = config.belts.find(belt => belt.id === belt_id)?.lanes[lane - 1]?.ingredient;
-    if (item === undefined || item === "") return [];
+    if (item === undefined || item === null) return [];
     return config.inserters.filter(inserter => inserter.source.type === "belt" && inserter.source.id === belt_id && takesItem(inserter, item));
 }
 

@@ -1,3 +1,5 @@
+import { sameItem } from "../../../data/item-ref";
+import { type ItemRef } from "../../../data/item-ref";
 import { exactCycleLcm } from "../../../config/setpoint-rate";
 import type { Ratio } from "../../../entities/traits/ratio";
 import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
@@ -7,7 +9,7 @@ import { MapExtended } from "../../../data-types";
 import { CONTAINER_OUTPUT_PATH_REFUSAL } from "../../../config/errors";
 
 export interface ItemTransfer {
-    item_name: string;
+    item_name: ItemRef;
     transfer_count: Fraction;
 }
 
@@ -29,7 +31,7 @@ export interface EntityTransferCount {
 // ============================================================================
 
 export interface SerializableItemTransfer {
-    item_name: string;
+    item_name: ItemRef;
     /** Numerator of the transfer count fraction */
     numerator: number;
     /** Denominator of the transfer count fraction */
@@ -123,7 +125,7 @@ export function buildOutputInsertersOf(machine: Machine, entity_registry: Pick<R
 }
 
 /** The inserters that take a result out of the container a machine places its results into */
-export function resultTakersOf(machine: Machine, item: string, entity_registry: Pick<ReadableEntityRegistry, "getAll">): Inserter[] {
+export function resultTakersOf(machine: Machine, item: ItemRef, entity_registry: Pick<ReadableEntityRegistry, "getAll">): Inserter[] {
     const target_id = machine.result_target;
     return target_id === undefined ? [] : entity_registry.getAll().filter(Entity.isInserter)
         .filter(inserter => inserter.source.entity_id.id === target_id.id && inserter.filtered_items.has(item));
@@ -135,14 +137,14 @@ export function resultTakersOf(machine: Machine, item: string, entity_registry: 
  * inserters that take it out of there all bring it back (a recycler voiding iron ore uses 1 and gets 1/4 back: 4/3
  * crafts an ore brought)
  */
-export function destroyedTargetCrafts(machine: Machine, entity_registry: Pick<ReadableEntityRegistry, "getAll">, item: string, brought: Fraction): Fraction {
+export function destroyedTargetCrafts(machine: Machine, entity_registry: Pick<ReadableEntityRegistry, "getAll">, item: ItemRef, brought: Fraction): Fraction {
     const name = `Machine ${machine.entity_id.number}`;
     const takers = resultTakersOf(machine, item, entity_registry);
     const returns_into_machine = takers.filter(inserter => inserter.sink.entity_id.id === machine.entity_id.id);
     assert(returns_into_machine.length === 0 || returns_into_machine.length === takers.length,
         `${name}: of the inserters that take ${item} out of ${machine.result_target}, some bring it back and some take it elsewhere, which is not planned yet`);
     const returned = returns_into_machine.length === 0 ? fraction(0)
-        : machine.outputs.find(output => output.item_name === item)?.amount_per_craft ?? fraction(0);
+        : machine.outputs.find(output => sameItem(output.item_name, item))?.amount_per_craft ?? fraction(0);
     const used = fraction(machine.inputs.getOrThrow(item).ingredient.amount);
     assert(used.toDecimal() > returned.toDecimal(), `${name} gives back as much ${item} as it uses: it destroys none`);
     return brought.divide(used.subtract(returned));
@@ -153,7 +155,7 @@ export function destroyedTargetCrafts(machine: Machine, entity_registry: Pick<Re
  * into (no inserter puts into it, no drill drops into it, no machine places its results into it), an infinity chest
  * among them. A machine is always inside the build.
  */
-export function insertersBringingIn(machine: Machine, item: string, entity_registry: Pick<ReadableEntityRegistry, "getAll">): Inserter[] {
+export function insertersBringingIn(machine: Machine, item: ItemRef, entity_registry: Pick<ReadableEntityRegistry, "getAll">): Inserter[] {
     const all = entity_registry.getAll();
     const filled = new Set([
         ...all.filter(Entity.isInserter).map(inserter => inserter.sink.entity_id.id),
@@ -185,10 +187,10 @@ function divideTransfers(
     );
 }
 
-function computeLCM(swing_counts: EntityTransferCountMap, ignored_items?: string[], exact?: Ratio): number {
+function computeLCM(swing_counts: EntityTransferCountMap, ignored_items?: ItemRef[], exact?: Ratio): number {
     const allTransfers = swing_counts.mapValues(it => it.item_transfers).flat();
     const filtered = ignored_items && ignored_items.length > 0
-        ? allTransfers.filter(it => !ignored_items.includes(it.item_name))
+        ? allTransfers.filter(it => !ignored_items.some(item => sameItem(item, it.item_name)))
         : allTransfers;
     const ratios = filtered.map(it => it.transfer_count);
 
@@ -200,7 +202,7 @@ function computeLCM(swing_counts: EntityTransferCountMap, ignored_items?: string
 
 function serializeTransferPlan(
     swing_counts: EntityTransferCountMap,
-    ignored_items?: string[],
+    ignored_items?: ItemRef[],
     exact?: Ratio,
 ): SerializableTransferPlan {
     const entities: SerializableEntityTransferCount[] = [];

@@ -39,7 +39,6 @@ import { DrillTargetField } from './DrillTargetField';
 import type { DrillTargetBuild } from '../utils/drillTarget';
 import { OutputChestAlert } from './OutputChestAlert';
 import { ItemPickerField } from './ItemPickerField';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { MINED_NO_QUALITY } from '../utils/minedItems';
 import { useCraftingMachines, useMachineRecipeOptions } from '../hooks/useCraftingMachines';
 import { placesResults, recipePatch } from '../utils/machinePrototype';
@@ -124,9 +123,9 @@ function DrillEditSection({
                 inputAriaLabel={SELECT_NAMES.drillType} nameOf={value => entityTypeLabel(value, itemLabel)}
                 onChange={type => onUpdate(entityIndex, { type: type as DrillFormData['type'] })} sx={{ width: '100%' }} />
 
-            <ItemPickerField value={refOfKey(drill.mined_item_name)} options={minedItemNames} label="Mined Resource"
+            <ItemPickerField value={drill.mined_item_name} options={minedItemNames} label="Mined Resource"
                 inputAriaLabel={`Mined Resource, ${entityLabel('drill', drill.id)}`} clearable={false} noQuality={MINED_NO_QUALITY}
-                onChange={value => { if (value) onUpdate(entityIndex, { mined_item_name: keyOfRef(value) }); }} />
+                onChange={value => { if (value) onUpdate(entityIndex, { mined_item_name: value }); }} />
 
             <DrillSpeedField value={drill.speed_bonus} onChange={speed_bonus => onUpdate(entityIndex, { speed_bonus })} />
 

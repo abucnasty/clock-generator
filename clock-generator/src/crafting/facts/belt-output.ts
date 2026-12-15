@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { plannedOutputLinesOf, endsOfDrops } from "../../config/output-lines-plan";
 import { copySpacingOf, outputBeltGeometry } from "../../config/output-belt";
 import type { Config, InserterConfig } from "../../config/schema";
@@ -64,7 +66,7 @@ export function beltOutputOf(config: Config) {
     const picked_belts = new Set(config.inserters.filter(arm => arm.source.type === "belt").map(arm => arm.source.id));
     const unfixed_belts = new Set(config.inserters.flatMap(({ sink }) =>
         sink.type === "belt" && (sink.drop === undefined || sink.drop_capture !== undefined) ? [sink.id] : []));
-    return (arm: InserterConfig, id: number, item: string, max_stack: number) => {
+    return (arm: InserterConfig, id: number, item: ItemRef, max_stack: number) => {
         const sink = arm.sink;
         if (sink.type !== "belt") return null;
         const belt = config.belts.find(each => each.id === sink.id)!;
@@ -81,7 +83,7 @@ export function beltOutputOf(config: Config) {
         let lanes: OutputLane[] = [];
         const copy = outputLineDropKey(id, 1);
         const stated = routed?.local && max_stack > 1;
-        if (stated && routed.one_copy && config.setpoint.copies === 1 && item === config.setpoint.item
+        if (stated && routed.one_copy && config.setpoint.copies === 1 && sameItem(item, config.setpoint.item)
             && drops.length > 0 && !picked_belts.has(belt.id)) {
             lanes = (routed_ends.get(copy) ?? []).flatMap(key => {
                 const terminal = terminals.get(key);
@@ -95,7 +97,7 @@ export function beltOutputOf(config: Config) {
         // A one-copy legacy run skips the entire installation if it names a later copy. A skipped or unlisted
         // arm has its original route. Imported components may fall back at installation, so include a local
         // alternative wherever preflight alone cannot establish a shared terminal.
-        if (!stated && routed?.one_copy && config.setpoint.copies === 1 && item === config.setpoint.item
+        if (!stated && routed?.one_copy && config.setpoint.copies === 1 && sameItem(item, config.setpoint.item)
             && drops.length > 0 && !picked_belts.has(belt.id)) {
             lanes = (routed_ends.get(copy) ?? []).map(key => ({
                 key: `output:${key}`, speed: BeltSpeed.TURBO_TRANSPORT_BELT, belt: belt.id,

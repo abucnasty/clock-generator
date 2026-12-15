@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 import { MiningDrillConfig } from "../../config";
 import { MachineConfiguration } from "../../config/schema";
 import { MiningDrillSpec, Resource } from "../../data";
@@ -11,7 +12,7 @@ import { OverloadMultiplier } from "../machine/traits/overload-multiplier";
 
 /** What a craft takes of an ingredient, and what the machine takes of it at full speed */
 export interface ProductionInput {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly per_craft: number;
     readonly per_second: number;
     readonly per_tick: number;
@@ -80,7 +81,7 @@ export function machineProduction(
 export function drillProduction(config: MiningDrillConfig, spec: MiningDrillSpec, resource: Resource, crafting_rate: CraftingRate): ProductionTrait {
     return {
         kind: "resource",
-        recipe_or_resource: config.mined_item_name,
+        recipe_or_resource: config.mined_item_name.name,
         prototype: config.type,
         prototype_type: spec.type,
         speed: drillMiningSpeed(spec, config.speed_bonus),

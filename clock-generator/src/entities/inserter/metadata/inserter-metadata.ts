@@ -1,3 +1,4 @@
+import { ItemSet } from "../../../data/item-ref";
 import { QualityIdType } from "../../../blueprints/components";
 import { inserterSpecFor } from "./inserter-spec";
 import { DEFAULT_INSERTER_QUALITY, InserterType } from "./inserter-type";
@@ -19,7 +20,7 @@ export interface InserterMetadata {
     quality: QualityIdType;
     type: InserterType;
     stack_size: InserterStackSize;
-    filters: Set<ItemName>
+    filters: ItemSet
 }
 
 function create(
@@ -53,7 +54,7 @@ function create(
         quality: qualityIdType,
         type: inserterType,
         stack_size: stackSize as InserterStackSize,
-        filters: new Set(filters)
+        filters: new ItemSet(filters)
     }
 }
 

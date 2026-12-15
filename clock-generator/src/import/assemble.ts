@@ -1,3 +1,4 @@
+import { compareItems, isItemRef, ItemSet, sameItem, type ItemRef } from "../data/item-ref";
 /**
  * The last step of the import: it runs the steps in their order (decode, world, geometry, flows, speeds, ids), builds
  * each step's slice of the game data from `FactorioData`, and writes the five lists of the configuration from what the
@@ -14,7 +15,7 @@ import type { OutputLines, OutputLinesFallback, OutputLinesGraph, OutputLinesLin
 import type { ResearchBase } from "../config/research-block";
 import { inferSuggestedTarget, suggestedTargetOf } from "../config/suggested-target";
 import { terminalFluidProducts } from "../config/setpoint-check";
-import { parseItemKey } from "../data/item-key";
+import assert from "../common/assert";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import type { FactorioData } from "../data/factorio-data-types";
 import { beltSpeedOf, laneItemsPerSecond } from "../entities/belt/belt-speed";
@@ -24,7 +25,7 @@ import { burnerFuelsOf } from "./burner-fuels";
 import { decodeBlueprint, type DecodeOutcome } from "./decode";
 import { fluidTopologyOf } from "./fluid-topology";
 import { modeledFluidProducts } from "../config/setpoint-refusal";
-import { decodedItemKey, flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
+import { decodedItemRef, flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { foldedLaneTiesOf, geometryOf, pickupPathOf, type Basis, type Based, type BuildGeometry, type EndEntity, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportProduct, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
@@ -331,15 +332,15 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     const { build: whole, allUnits, products, outsideFeedKeys, geometry } = assembled;
     const scope = inputs.product === undefined ? selectedUnits(whole, inputs.selection) : [];
     if (inputs.product === undefined && scope.length === 0) return whole;
-    const answers: Record<string, string> = {};
+    const answers: Record<string, ItemRef> = {};
     for (const line of whole.layout.lines) {
         const belt = whole.belts.find(b => b.id === line.belt);
         for (const [index, lane] of (belt?.lanes ?? []).entries()) {
             const number = line.lane_lines?.[index];
-            if (number !== undefined && lane.ingredient !== "") answers[`lane-item:${line.first}:${number}`] = lane.ingredient;
+            if (number !== undefined && lane.ingredient !== null) answers[`lane-item:${line.first}:${number}`] = lane.ingredient;
         }
     }
-    const assembleCut = (kept: ImportUnit[], product?: string, discoveringProducts = false) => {
+    const assembleCut = (kept: ImportUnit[], product?: ItemRef, discoveringProducts = false) => {
         const removed = removedEntities(allUnits, kept);
         const removedBeltPieces = new Set<number>();
         for (const { inserter, source, sink } of geometry.ends) {
@@ -362,7 +363,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
             ...wholeEdgesOfPaste(world),
         });
     };
-    const cutReply = (cut: ImportBuild, kept: ImportUnit[], choices: ImportBuild["products"], product?: string): ImportBuild => ({
+    const cutReply = (cut: ImportBuild, kept: ImportUnit[], choices: ImportBuild["products"], product?: ItemRef): ImportBuild => ({
         ...cut,
         paste_causes: whole.paste_causes,
         units: whole.units, parts: whole.parts, products: choices,
@@ -380,9 +381,9 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
         },
     });
 
-    const chooseProduct = (item: string | undefined, candidates: TerminalProduct[], pending: ImportBuild, units: ImportUnit[]): ImportOutcome => {
-        const product = candidates.find(candidate => candidate.item === item);
-        const choice = pending.products?.find(candidate => candidate.item === product?.item);
+    const chooseProduct = (item: ItemRef | undefined, candidates: TerminalProduct[], pending: ImportBuild, units: ImportUnit[]): ImportOutcome => {
+        const product = candidates.find(candidate => sameItem(candidate.item, item));
+        const choice = pending.products?.find(candidate => sameItem(candidate.item, product?.item));
         if (product === undefined || choice === undefined || choice.units.length === 0) return pending;
         const kept = units.filter(unit => choice.units.includes(unit.key));
         const picked = assembleCut(kept, product.item);
@@ -413,20 +414,20 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
 function unavailableProduct(
     product: TerminalProduct, cut: { build: ImportBuild; products: TerminalProduct[] },
 ): ImportProduct["unavailable"] {
-    const accepted = cut.products.find(candidate => candidate.item === product.item);
+    const accepted = cut.products.find(candidate => sameItem(candidate.item, product.item));
     const sameProducers = accepted?.producers.length === product.producers.length
         && product.producers.every(producer => accepted.producers.some(candidate => candidate.number === producer.number));
     if (!sameProducers || [...product.edges].some(edge => !accepted?.edges.has(edge))) return "route";
     const target = cut.build.suggested_target?.target;
-    if (target?.item !== product.item || !(target.items_per_second > 0)) return "rate";
+    if (target === undefined || !sameItem(target.item, product.item) || !(target.items_per_second > 0)) return "rate";
     return undefined;
 }
 
 /** Keep the known item of a lane fed from outside a cut, even if the edited pickup cannot take it. */
 function circuitCutSupply(
     whole: ImportBuild, selected: ReadonlySet<number>, removed: ReadonlySet<number>,
-    known: Readonly<Record<string, string>>, answers: ImportInputs["answers"],
-): ReadonlyMap<string, string> {
+    known: Readonly<Record<string, ItemRef>>, answers: ImportInputs["answers"],
+): ReadonlyMap<string, ItemRef> {
     const circuit = new Set(whole.entities.filter(e => e.circuit_filters !== undefined && selected.has(e.entity_number)).map(e => e.entity_number));
     const pickupLines = new Set(whole.layout.inserter_lines.filter(i => circuit.has(i.entity_number)).map(i => i.source_line));
     const lineOfPiece = new Map(whole.layout.lines.filter(l => pickupLines.has(l.first)).flatMap(l => l.pieces.map(p => [p.entity_number, l.first] as const)));
@@ -439,7 +440,11 @@ function circuitCutSupply(
             for (const lane of drop.line === null ? [1, 2] : [drop.line]) internal.add(`lane-item:${line}:${lane}`);
         } else if (drop.line !== null) external.add(`lane-item:${line}:${drop.line}`);
     }
-    return new Map([...external].filter(key => known[key] !== undefined && !internal.has(key)).map(key => [key, answers[key] ?? known[key]]));
+    return new Map([...external].flatMap(key => {
+        if (known[key] === undefined || internal.has(key)) return [];
+        const answer = answers[key];
+        return [[key, isItemRef(answer) ? answer : known[key]]];
+    }));
 }
 
 /**
@@ -541,7 +546,7 @@ type Cut = Pick<Places, "beltPlaces" | "drillPlaces"> & {
     discoveringProducts: boolean;
     wholeFluid: ImportBuild["fluid_topology"];
     selectedInserters: ReadonlySet<number>;
-    supplyItems: ReadonlyMap<string, string>;
+    supplyItems: ReadonlyMap<string, ItemRef>;
     requesterBlockers: ReadonlyMap<number, RequesterBlocker>;
     outsideFeedKeys: ReadonlySet<string>;
     feedConflicts: NonNullable<FlowsInputs["feedConflicts"]>;
@@ -662,7 +667,7 @@ function assemble(
         const researched = applyResearch({ machines, inserters: [], belts: [] }, {
             machines: machineBase, drills: [], silos: [], inserters: [], belts: [],
         }, inputs.research, data);
-        cutTarget = O.toNullable(inferSuggestedTarget(researched.build.machines, flows.internal_items))?.item ?? "";
+        cutTarget = O.toNullable(inferSuggestedTarget(researched.build.machines, flows.internal_items))?.item ?? null;
     }
 
     // ------------------------------------------------ the questions: the flows' two kinds and the sharing of a line
@@ -695,7 +700,7 @@ function assemble(
         if (!line.sharing.some((s) => s.basis === "default") || !(copies > 1)) continue;
         const key = `lane-sharing:${first}`;
         const answer = own(answers, key);
-        if (answer !== undefined && (SHARING_ANSWERS as readonly string[]).includes(answer)) {
+        if (typeof answer === "string" && (SHARING_ANSWERS as readonly string[]).includes(answer)) {
             sharingAnswer.set(first, answer as (typeof SHARING_ANSWERS)[number]);
             continue;
         }
@@ -704,19 +709,20 @@ function assemble(
     // the lanes that a throttle empties: each asks how many items a second leave it; an answer above 0 makes the lane an export at that rate.
     // Only a lane whose one item is known is asked: not while its item is asked or depends on an answer, nor an empty lane
     const exportLanes = cut === undefined ? throttles
-        : cut.discoveringProducts ? [] : cutLanes.filter(l => l.role === "drops" && l.item !== cutTarget);
+        : cut.discoveringProducts ? [] : cutLanes.filter(l => l.role === "drops" && !sameItem(l.item, cutTarget));
     const throttleLanes = [...new Set(exportLanes.map((t) => `${t.line}:${t.lane}`))].map((key) => key.split(":").map(Number) as [number, 1 | 2])
-        .filter(([first, lane]) => knownLaneItem(flows, first, lane) !== "");
+        .filter(([first, lane]) => knownLaneItem(flows, first, lane) !== null);
     const rateOf = new Map<string, number>();
     for (const [first, lane] of throttleLanes) {
         const key = `lane-export:${first}:${lane}`;
         const text = own(answers, key);
-        const answer = text === undefined ? NaN : Number(text);
+        const answer = typeof text === "string" ? Number(text) : NaN;
         if (Number.isFinite(answer) && answer > 0) {
             rateOf.set(`${first}:${lane}`, answer);
             continue;
         }
         const item = knownLaneItem(flows, first, lane);
+        assert(item !== null, "An export rate requires an item");
         questions.push({ key, kind: "lane-export", subject: { label: `Belt ${beltPlaces.get(first)}`, entity_number: first, lane, item }, candidates: [] });
     }
     const asksRate = (first: number, lane: number) => throttleLanes.some(([f, l]) => f === first && l === lane);
@@ -724,13 +730,14 @@ function assemble(
 
     // ------------------------------------------------ drills (g)
     const drillFlow = new Map(flows.drills.map((d) => [d.entity_number, d]));
-    const drillRow = (d: DrillId): MiningDrillConfig => {
+    const drillDraft = (d: DrillId) => {
         const e = entityOf.get(d.entity_number)!;
         const row = speedOf.get(d.entity_number);
+        const item = drillFlow.get(d.entity_number)?.ore?.item ?? null;
         return {
             id: d.id,
             type: e.name as MiningDrillConfig["type"],
-            mined_item_name: drillFlow.get(d.entity_number)?.ore?.item ?? "",
+            mined_item_name: item,
             speed_bonus: row?.speed_bonus?.toDecimal() ?? 0,
             productivity: percent(row?.productivity),
             target: d.target,
@@ -738,7 +745,11 @@ function assemble(
             direction: e.direction,
         };
     };
-    const drills: MiningDrillConfig[] = ids.drills.map(drillRow);
+    const drills: MiningDrillConfig[] = ids.drills.map(drill => {
+        const draft = drillDraft(drill);
+        assert(draft.mined_item_name !== null, "An admitted drill requires a mined item");
+        return { ...draft, mined_item_name: draft.mined_item_name };
+    });
 
     // ------------------------------------------------ belts (d): each id is one physical line (the merge below is of that one line)
     const beltRow = (b: BeltId): BeltConfig => {
@@ -753,7 +764,7 @@ function assemble(
             const out: Record<string, unknown> = { ingredient: lane.ingredient, stack_size: 1 };
             const rate = line === null ? undefined : lines.map((l) => rateOf.get(`${l.first}:${line}`)).find((r) => r !== undefined);
             const asked = line !== null && lines.some((l) => asksRate(l.first, line));
-            if (rate !== undefined && lane.ingredient !== "") out.consumption_per_second = rate;
+            if (rate !== undefined && lane.ingredient !== null) out.consumption_per_second = rate;
             const takes = line !== null && cutLanes.find(l => l.role === "takes" && l.lane === line && lines.some(b => b.first === l.line));
             // only a lane that shows a supply field takes a supply answer: not while its item waits for an answer, nor an
             // empty lane, nor one whose item the selected pickup's filters block
@@ -861,8 +872,8 @@ function assemble(
             const legacy_bend = layout === "bend-right-upstream" && !e.mirror;
             const mapped_bend = layout?.startsWith("bend-") && !legacy_bend;
             // The unmirrored right upstream control has no record for a belt with an item on physical line 2 only.
-            const line2Only = lines !== null && sourceBelt !== undefined && sourceBelt.lanes[lines.indexOf(1)]?.ingredient === ""
-                && (sourceBelt.lanes[lines.indexOf(2)]?.ingredient ?? "") !== "";
+            const line2Only = lines !== null && sourceBelt !== undefined && sourceBelt.lanes[lines.indexOf(1)]?.ingredient === null
+                && sourceBelt.lanes[lines.indexOf(2)]?.ingredient != null;
             if ((legacy_bend && line2Only)
                 || (mapped_bend && (lines === null || e.name !== "stack-inserter" || e.quality !== "legendary"))) {
                 refusal ??= "bend";
@@ -935,7 +946,7 @@ function assemble(
     const slotFiltersOf = (e: BlueprintEntityRead) => itemsOfFilters(e.inventory?.filters, () => notes.add("filter-no-item:inventory", e.entity_number))
         .flatMap((row): NonNullable<Extract<ChestConfig, { type: "car" }>["slot_filters"]> => {
             if (BLOCKING_FILTERS.includes(row.item!)) return [{ slot: row.index, blocked: true }];
-            const key = (row.comparator ?? "=") === "=" ? decodedItemKey(row.item!, row.quality) : undefined;
+            const key = (row.comparator ?? "=") === "=" ? decodedItemRef(row.item!, row.quality) : undefined;
             return key === undefined ? [] : [{ slot: row.index, item: key }];
         });
     const chests: ChestConfig[] = keptChests.map((c): ChestConfig => {
@@ -946,15 +957,15 @@ function assemble(
                 return {
                     type: "infinity-chest",
                     id: c.id,
-                    item_filter: c.items.map(item_name => ({ item_name, request_count: own(data.item, parseItemKey(item_name)?.name ?? "")!.stack_size })),
+                    item_filter: c.items.map(item_name => ({ item_name, request_count: own(data.item, item_name.name)!.stack_size })),
                     remove_unfiltered_items: false,
                     position: position(e),
                 };
             }
             const filters = (e.infinity?.filters ?? []).flatMap(f => {
-                const key = decodedItemKey(f.item, f.quality);
+                const key = decodedItemRef(f.item, f.quality);
                 return key === undefined ? [] : [{ item_name: key, request_count: f.count ?? 0 }];
-            }).sort((a, b) => compareText(a.item_name, b.item_name));
+            }).sort((a, b) => compareItems(a.item_name, b.item_name));
             return { type: "infinity-chest", id: c.id, item_filter: filters, remove_unfiltered_items: e.infinity?.remove_unfiltered_items === true, position: position(e) } as ChestConfig;
         }
         if (c.chest_type === "rocket-silo") {
@@ -977,7 +988,7 @@ function assemble(
                 position: position(e),
             } as ChestConfig;
         }
-        return { type: "buffer-chest", id: c.id, storage_size: storageOf(e), item_filter: c.items[0] ?? "", prototype: e.name, position: position(e) };
+        return { type: "buffer-chest", id: c.id, storage_size: storageOf(e), item_filter: c.items[0], prototype: e.name, position: position(e) };
     });
 
     // ------------------------------------------------ the filters that are not written: a splitter's or loader's with no item
@@ -1072,16 +1083,16 @@ function assemble(
         cut: cut && { removed: cut.removed, whole: cut.wholeFluid },
     });
     const modeledFluids = modeledFluidProducts(fluidTopology);
-    const fluid_products = [...new Set([
+    const fluid_products = [...new ItemSet([
         ...terminalFluidProducts(listed.machines.map(machine => machine.recipe)),
         ...modeledFluids,
     ])];
     const picked = inputs.setpoint?.item;
-    const pickedFluid = picked !== undefined && fluid_products.includes(picked);
+    const pickedFluid = picked !== undefined && fluid_products.some(entry => sameItem(entry, picked));
     const needsProduct = (cut === undefined || cut.discoveringProducts) && products.length > 1
-        && (picked === undefined || !modeledFluids.includes(picked));
+        && (picked === undefined || !modeledFluids.some(fluid => sameItem(fluid, picked)));
     const terminal = cut !== undefined && inputs.product !== undefined
-        ? products.find(product => product.item === inputs.product)
+        ? products.find(product => sameItem(product.item, inputs.product))
         : !pickedFluid && products.length === 1 ? products[0] : undefined;
     const outputs = {
         inserters: listed.inserters, belts: listed.belts,
@@ -1093,14 +1104,14 @@ function assemble(
     };
     const suggest = (output_lines?: OutputLines) => {
         if ((products.length === 0 && fluid_products.length === 0) || needsProduct) return O.none;
-        return suggestedTargetOf(undefined, listed.machines, { ...outputs, output_lines }, rest, flows.internal_items, picked, terminalTarget, fluid_products);
+        return suggestedTargetOf(undefined, listed.machines, { ...outputs, output_lines }, rest, flows.internal_items, picked ?? undefined, terminalTarget, fluid_products);
     };
     const suggested = suggest();
 
     // ------------------------------------------------ the output lines: the walk from the target item's drops (output-walk.ts)
-    const target = needsProduct ? "" : cutTarget ?? O.toNullable(suggested)?.target.item ?? "";
-    const fluidTarget = fluid_products.includes(target);
-    const walkTarget = fluidTarget ? "" : target;
+    const target = needsProduct ? null : cutTarget ?? O.toNullable(suggested)?.target.item ?? null;
+    const fluidTarget = fluid_products.some(entry => sameItem(entry, target));
+    const walkTarget = fluidTarget ? null : target;
     const beltOfLine = new Map(ids.lines.map((l) => [l.line, l.belt]));
     const beltIds = new Map(ids.belts.map((b) => [b.id, b]));
     const walked = walkOutputLines({
@@ -1127,7 +1138,7 @@ function assemble(
     }
     for (const entity of lines.dropped) notes.remove("drop:side-loaded", entity);
     // the suggestion again with the lines it was walked for: the lanes at their ends hold it where a part of them may install
-    const suggestion = lines.section !== null && "drops" in lines.section && O.toNullable(suggested)?.target.item === walkTarget
+    const suggestion = lines.section !== null && "drops" in lines.section && sameItem(O.toNullable(suggested)?.target.item, walkTarget)
         ? suggest(lines.section)
         : suggested;
     // the chests of the loaders that end the written lines are their ends: no longer untouched
@@ -1208,9 +1219,9 @@ function assemble(
     }
     const unlisted = new Notes();
     const held_back = {
-        belts: numbered.held.belts.map((b) => beltRow({ id: b.place, signature: "", lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] })),
+        belts: numbered.held.belts.map((b) => beltRow({ id: b.place, lines: [b.first], first_line: b.first, items: [], lanes: b.items.map((ingredient) => ({ ingredient })), lane_lines: [1, 2] })),
         inserters: numbered.held.inserters.map((i) => inserterRow(i, unlisted)),
-        drills: numbered.held.drills.map(drillRow),
+        drills: numbered.held.drills.map(drillDraft),
     };
 
     // ------------------------------------------------ each entity by its number, and the row of the lists it is
@@ -1262,6 +1273,7 @@ function assemble(
         [machine_id, { direction, mirror }]));
     const terminalsAtCut = new Map<string, Map<string, { place: number; lane: number; capacity: number }>>();
     if (cut !== undefined && lines.section !== null && "drops" in lines.section) {
+        assert(walkTarget !== null, "A walked output line requires an item");
         const line = outputLineOf({ setpoint: { item: walkTarget, copies: lines.section.copies }, inserters: listed.inserters,
             belts: listed.belts, output_lines: lines.section })!;
         const drops = [...line.drops.values()];
@@ -1327,9 +1339,9 @@ function assemble(
                 place: beltPlaces.get(l.line)!,
                 capacity: laneItemsPerSecond(beltSpeedOf(lineOf.get(l.line)!.belt_type.value), Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus)).toDecimal(),
                 ...(l.role === "takes" && suppliedLanes.has(`${l.line}:${l.lane}`) && { supply_key: `lane-supply:${l.line}:${l.lane}` }),
-                ...(l.item === "" && laneSettledEmpty(flows, l.line, l.lane) && { empty: true as const }),
-                ...(l.item === "" && flows.lanes.some(f => f.line === l.line && f.lane === l.lane && f.awaits_drill_ore) && { awaits_drill_ore: true as const }),
-                target: l.role === "drops" && l.item !== "" && l.item === walkTarget,
+                ...(l.item === null && laneSettledEmpty(flows, l.line, l.lane) && { empty: true as const }),
+                ...(l.item === null && flows.lanes.some(f => f.line === l.line && f.lane === l.lane && f.awaits_drill_ore) && { awaits_drill_ore: true as const }),
+                target: l.role === "drops" && l.item !== null && sameItem(l.item, walkTarget),
                 ...(l.role === "drops" && terminalsAtCut.has(`${l.line}/${l.lane}`) && {
                     terminal_lanes: [...terminalsAtCut.get(`${l.line}/${l.lane}`)!.values()].sort((a, b) => a.place - b.place || a.lane - b.lane),
                 }),

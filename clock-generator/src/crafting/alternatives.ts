@@ -1,3 +1,5 @@
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { activeOutputSwingPass, maximumOutputWait, NoAllowedOutputSwingCount, nextOutputSwingPass, qualifiesAtOutputWait, skippedOutputSwingCounts, swingCountAllowed,
     readsOutputWait, userForcedTerminalSwingCount, withInternalTerminalSwingCount, withOutputSwingPass, withOutputWaitEvidence, type JudgedOutputWait,
     outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport } from "./output-swing-pass";
@@ -512,7 +514,7 @@ function primaryDefinition(config: Config, options: GenerateClockOptions, report
  * chemical science pack; the inserter that takes advanced circuit and sulfur". An entity the build does not name has its
  * number and the items of its moved swings: "inserter 4: chemical science pack".
  */
-function movedNamed(moved: readonly { entity_id: { type: string; number: number }; item_names: readonly string[] }[], build: ReturnType<typeof buildToNameOf>): string {
+function movedNamed(moved: readonly { entity_id: { type: string; number: number }; item_names: readonly ItemRef[] }[], build: ReturnType<typeof buildToNameOf>): string {
     const inserters = moved.filter(it => it.entity_id.type === "inserter").map(it => it.entity_id.number);
     const items = (ids: readonly string[]) => ids.map(textWords().item).join(", ");
     const named = insertersInSentence(inserters, build).text;
@@ -1767,7 +1769,7 @@ function fastPercent(share: number): string {
 export function outputCapacityPerSecond(config: Config): number {
     const item = TargetProductionRate.fromConfig(config.setpoint).machine_production_rate.item;
     return machinesInOrder(config, traitsOf(config)).map(machine => machine.yield.results[0])
-        .filter(main => main.item === item)
+        .filter(main => sameItem(main.item, item))
         .reduce((sum, main) => sum + decimalOf(main.per_second), 0) * (config.setpoint.copies ?? 1);
 }
 

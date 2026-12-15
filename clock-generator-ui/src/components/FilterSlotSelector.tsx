@@ -1,7 +1,6 @@
 import { Box, Typography } from '@mui/material';
 import { useGameNames } from '../hooks/useGameNames';
 import { usesAutomaticFilters } from '../utils/inserterFilters';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { FilterItemPicker } from './FilterItemPicker';
 import { FilterSlotTrigger } from './FilterSlotTrigger';
 import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
@@ -48,7 +47,7 @@ export function FilterSlotSelector({ priority, filters, compact,
                     aria-label={item ? `Filter ${index + 1}: ${itemLabel(item)}${auto ? ' (auto)' : ''}` : `Add filter ${index + 1}`}
                     onOpen={anchor => open(index, anchor)} onClear={item ? () => remove(index) : undefined}
                     sx={{ width: compact ? 32 : 36, height: compact ? 32 : 36 }}>
-                    {item && <ItemIcon item={refOfKey(item)!} size={26} alt="" fallback={<Typography variant="caption">{itemLabel(item).slice(0, 2)}</Typography>} />}
+                    {item && <ItemIcon item={item} size={26} alt="" fallback={<Typography variant="caption">{itemLabel(item).slice(0, 2)}</Typography>} />}
                     {auto && <Box aria-hidden sx={AUTO_BADGE_SX}>AUTO</Box>}
                 </FilterSlotTrigger>;
             })}
@@ -57,9 +56,9 @@ export function FilterSlotSelector({ priority, filters, compact,
             No items inferred. Choose an item to set an explicit filter.
         </Typography>}
         {automatic && inferredFilters.length > maxSlots && <Typography variant="caption" color="text.secondary">+{inferredFilters.length - maxSlots} inferred items</Typography>}
-        {picker && <FilterItemPicker anchor={picker.anchor} label="Choose an inserter filter" initialItem={refOfKey(displayed[picker.slot] ?? '')}
-            itemNames={itemNames} priority={priority && { label: priority.label, items: priority.ids.flatMap(id => refOfKey(id) ?? []) }} onClose={close}
+        {picker && <FilterItemPicker anchor={picker.anchor} label="Choose an inserter filter" initialItem={displayed[picker.slot] ?? null}
+            itemNames={itemNames} priority={priority && { label: priority.label, items: priority.ids.filter(item => item !== null) }} onClose={close}
             onClear={displayed[picker.slot] ? () => remove(picker.slot) : undefined}
-            onApply={item => { onFilterChange(picker.slot, keyOfRef(item)); close(); }} />}
+            onApply={item => { onFilterChange(picker.slot, item); close(); }} />}
     </Box>;
 }

@@ -1,3 +1,4 @@
+import { compareItems, isItemRef, ItemSet, type ItemRef } from "../data/item-ref";
 /**
  * The ids of a pasted blueprint: the numbers that the build's configuration gives its machines, belts, chests, drills
  * and inserters, by the rule that the Sidecar's export numbers a selection by, but for the belts: a pasted build keeps
@@ -40,19 +41,17 @@ export type MachineId = {
     result_target: TargetId | null;
 };
 
-export type BeltLane = { ingredient: string };
+export type BeltLane = { ingredient: ItemRef | null };
 
 /** A belt id: one physical line with items */
 export type BeltId = {
     id: number;
-    /** The sorted item set, joined by `|`, then `#`, then the item of lane 1, `|`, the item of lane 2 */
-    signature: string;
     /** The line's smallest piece number: the one line of the belt */
     lines: number[];
     first_line: number;
     /** The sorted item set */
-    items: string[];
-    /** The lanes in the export's form: one per item where no lane has an item; lane 2 alone; else lane 1 and lane 2 (`ingredient` is "" where lane 2 has none) */
+    items: ItemRef[];
+    /** The lanes in the export's form: one per item where no lane has an item; lane 2 alone; else lane 1 and lane 2 (`ingredient` is null where lane 2 has none) */
     lanes: BeltLane[];
     /** The transport line of each listed lane: `[1, 2]`, `[2]`, or none where the lanes are items of splitter or loader lines */
     lane_lines: (1 | 2)[] | null;
@@ -65,7 +64,7 @@ export type ChestId = {
     /** `infinity-chest` or `buffer-chest`; a car's or tank's prototype name; `cargo-wagon`; `rocket-silo` */
     chest_type: string;
     /** The items that the flows give a buffer chest; empty for the others */
-    items: string[];
+    items: ItemRef[];
 };
 
 export type DrillId = { id: number; entity_number: number; name: string; target: TargetId };
@@ -184,7 +183,7 @@ type Record_ = Record<string, unknown>;
 const isRecord = (value: unknown): value is Record_ => typeof value === "object" && value !== null && !Array.isArray(value);
 const isLane = (value: unknown): value is 1 | 2 => value === 1 || value === 2;
 const areNumbers = (value: unknown): boolean => Array.isArray(value) && value.every(isNumber);
-const areTexts = (value: unknown): boolean => Array.isArray(value) && value.every((x) => typeof x === "string");
+const areItems = (value: unknown): boolean => Array.isArray(value) && value.every(isItemRef);
 const isEnd = (value: unknown): boolean => value === null || value === undefined || (isRecord(value) && isNumber(value.entity_number) && (value.target === "machine" || value.target === "belt" || value.target === "chest"));
 
 type Sound = { world: BuildWorld; entities: BlueprintEntityRead[]; geometry: BuildGeometry; flows: BuildFlows; data: IdsData; skipped: IdsProblem[] };
@@ -215,10 +214,10 @@ function soundOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], ge
         });
     const cleanFlows: BuildFlows = {
         ...flows,
-        lanes: keep(flows.lanes, "flows.lanes", (l) => isNumber(l.line) && isLane(l.lane) && areTexts(l.items)),
-        pieces: keep(flows.pieces, "flows.pieces", (p) => isNumber(p.piece) && isLane(p.lane) && areTexts(p.items)),
+        lanes: keep(flows.lanes, "flows.lanes", (l) => isNumber(l.line) && isLane(l.lane) && areItems(l.items)),
+        pieces: keep(flows.pieces, "flows.pieces", (p) => isNumber(p.piece) && isLane(p.lane) && areItems(p.items)),
         machines: keep(flows.machines, "flows.machines", (m) => isNumber(m.entity_number)),
-        chests: keep(flows.chests, "flows.chests", (c) => isNumber(c.entity_number) && areTexts(c.items)),
+        chests: keep(flows.chests, "flows.chests", (c) => isNumber(c.entity_number) && areItems(c.items)),
         drills: keep(flows.drills, "flows.drills", (d) => isNumber(d.entity_number) && isRecord(d.target) && isNumber(d.target.entity_number)),
         recyclers: keep(flows.recyclers, "flows.recyclers", (r) => isNumber(r.entity_number) && (r.target === null || r.target === undefined || (isRecord(r.target) && isNumber(r.target.entity_number)))),
         circuit_set: keep(flows.circuit_set, "flows.circuit_set", (c) => isNumber(c.entity_number)),
@@ -275,15 +274,15 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
     }
 
     // ------------------------------------------------------------ chests
-    const chestItems = new Map<number, string[]>();
-    for (const c of flows.chests) chestItems.set(c.entity_number, [...listOf(c.items)].sort(compareText));
+    const chestItems = new Map<number, ItemRef[]>();
+    for (const c of flows.chests) chestItems.set(c.entity_number, [...listOf(c.items)].sort(compareItems));
     const requesters = new Set(flows.chests.filter(c => c.requester).map(c => c.entity_number));
     const chestIds = new Map<number, number>();
     const chests: ChestId[] = [];
     for (const e of placed) {
         if (e.kind !== "chest" || e.prototype === null) continue;
         let chestType: string | null = null;
-        let items: string[] = [];
+        let items: ItemRef[] = [];
         if (requesters.has(e.entity_number)) {
             chestType = "infinity-chest";
             items = chestItems.get(e.entity_number)!;
@@ -319,11 +318,11 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
     // ------------------------------------------------------------ belts
     const laneOf = new Map<string, LaneFlow>();
     for (const l of flows.lanes) laneOf.set(`${l.line}:${l.lane}`, l);
-    const pieceItems = new Map<string, Set<string>>();
+    const pieceItems = new Map<string, ItemSet>();
     for (const p of flows.pieces) {
         const key = `${p.piece}:${p.lane}`;
         let set = pieceItems.get(key);
-        if (!set) pieceItems.set(key, (set = new Set()));
+        if (!set) pieceItems.set(key, (set = new ItemSet()));
         for (const x of listOf(p.items)) set.add(x);
     }
     const questionKeys = new Set(flows.questions.map((q) => q.key));
@@ -353,12 +352,12 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
         }
 
         // An unsettled lane can have provisional piece items. They cannot name an ingredient of the belt.
-        const set = new Set<string>();
+        const set = new ItemSet();
         ([1, 2] as const).forEach((lane, i) => {
             if (laneFlows[i]?.unsettled) return;
             for (const piece of line.pieces) for (const x of pieceItems.get(`${piece}:${lane}`) ?? []) set.add(x);
         });
-        const laneItem: (string | null)[] = [null, null];
+        const laneItem: (ItemRef | null)[] = [null, null];
         ([1, 2] as const).forEach((lane, i) => {
             const flow = laneFlows[i];
             const items = flow === undefined ? [] : listOf(flow.items);
@@ -380,9 +379,8 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
             lineIds.push({ line: line.first, belt: null, why: "no-item" });
             continue;
         }
-        const items = [...set].sort(compareText);
+        const items = [...set].sort(compareItems);
         const [lane1, lane2] = laneItem;
-        const signature = `${items.join("|")}#${lane1 ?? ""}|${lane2 ?? ""}`;
         // each line its own id, also where another line carries the same items on the same lanes
         let lanes: BeltLane[];
         let laneLines: (1 | 2)[] | null;
@@ -391,13 +389,13 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
             // both lanes, or on lane 1 beside an empty lane 2 where an inserter picks up from the line (it would pick it
             // up from both lanes otherwise); three or more items one a lane, which the schema refuses
             const picked = line.pieces.some((piece) => pickedPieces.has(piece));
-            lanes = items.length === 1 ? [{ ingredient: items[0] }, { ingredient: picked ? "" : items[0] }] : items.map((ingredient) => ({ ingredient }));
+            lanes = items.length === 1 ? [{ ingredient: items[0] }, { ingredient: picked ? null : items[0] }] : items.map((ingredient) => ({ ingredient }));
             laneLines = null;
         } else {
-            lanes = [{ ingredient: lane1 ?? "" }, { ingredient: lane2 ?? "" }];
+            lanes = [{ ingredient: lane1 }, { ingredient: lane2 }];
             laneLines = [1, 2];
         }
-        const belt: BeltId = { id: belts.length + 1, signature, lines: [line.first], first_line: line.first, items, lanes, lane_lines: laneLines };
+        const belt: BeltId = { id: belts.length + 1, lines: [line.first], first_line: line.first, items, lanes, lane_lines: laneLines };
         belts.push(belt);
         lineIds.push({ line: line.first, belt: belt.id, why: null });
     }

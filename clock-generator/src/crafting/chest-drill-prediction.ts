@@ -1,3 +1,5 @@
+import { ItemMap, sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import assert from "../common/assert";
 import { FactorioDataService } from "../data";
 import { Chest, type MiningDrill } from "../entities";
@@ -22,10 +24,10 @@ function finiteStock(capacity: number, amount = 0): DrillStock {
     };
 }
 
-export function stockForDrill(chest: Chest, item: string): DrillStock {
+export function stockForDrill(chest: Chest, item: ItemRef): DrillStock {
     if (Chest.isBufferChest(chest)) return finiteStock(chest.getCapacity());
     if (Chest.isInfinityChest(chest)) {
-        const filters = new Map(chest.item_filters.map(filter => [filter.item_name, filter.request_count]));
+        const filters = new ItemMap<number>(chest.item_filters.map(filter => [filter.item_name, filter.request_count]));
         return { available: () => filters.get(item) ?? 0, room: () => Infinity, put() {}, take() {} };
     }
     if (Chest.isSlotContainer(chest)) {
@@ -33,7 +35,7 @@ export function stockForDrill(chest: Chest, item: string): DrillStock {
         let capacity = chest.getCapacity(item);
         let amount = 0;
         for (const content of chest.contents) {
-            if (content.item === item) amount += content.count;
+            if (sameItem(content.item, item)) amount += content.count;
             else if (chest.slot_filters[content.slot - 1] === null) capacity -= stack;
         }
         return finiteStock(capacity, amount);
@@ -42,12 +44,12 @@ export function stockForDrill(chest: Chest, item: string): DrillStock {
         if (chest.toInput(item)) {
             const stack = FactorioDataService.findItemOrThrow(item).stack_size;
             const limit = chest.input_limits.get(item)!.quantity;
-            let input = chest.contents.reduce((n, c) => n + (c.item === item ? c.count : 0), 0);
+            let input = chest.contents.reduce((n, c) => n + (sameItem(c.item, item) ? c.count : 0), 0);
             return { available: () => 0, room: () => input < limit ? stack - input : 0,
                 put: added => { input += added; }, take() {} };
         }
-        const used = chest.contents.reduce((n, c) => n + (c.item === item || chest.toInput(c.item) ? 0 : weightUnitsOf(c.item) * c.count), 0);
-        const amount = chest.contents.reduce((n, c) => n + (c.item === item ? c.count : 0), 0);
+        const used = chest.contents.reduce((n, c) => n + (sameItem(c.item, item) || chest.toInput(c.item) ? 0 : weightUnitsOf(c.item) * c.count), 0);
+        const amount = chest.contents.reduce((n, c) => n + (sameItem(c.item, item) ? c.count : 0), 0);
         return finiteStock(Math.floor((weightUnits(chest.prototype.lift_weight) - used) / weightUnitsOf(item)), amount);
     }
     throw new Error(`Unsupported chest type: ${chest.chest_type}`);
@@ -65,7 +67,7 @@ export class ChestDrillPrediction {
 
     constructor(drill: MiningDrill, chest: Chest) {
         if (Chest.isBufferChest(chest)) {
-            assert(chest.item_filter === drill.item.name,
+            assert(sameItem(chest.item_filter, drill.item.name),
                 `Drill ${drill.entity_id.id} mines ${drill.item.name} into buffer chest ${chest.entity_id.id}, which holds ${chest.item_filter}`);
         }
         this.miningTime = drill.resource.minable.mining_time;

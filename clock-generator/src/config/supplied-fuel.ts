@@ -1,4 +1,6 @@
-import { recipeItemQuality } from "../data/item-key";
+import { sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
+import { itemRef, recipeItemQuality } from "../data/item-ref";
 import { FactorioDataService } from "../data/factorio-data-service";
 import { Chest } from "../entities/chest/chest";
 import { itemsPutInto } from "../entities/chest/items-put-into";
@@ -19,16 +21,16 @@ function burnerOf(machine: Pick<MachineConfiguration, "prototype">) {
 }
 
 /** The results of a recipe; none for a recipe the data does not hold */
-function recipeResults(machine: MachineConfiguration | undefined): string[] {
+function recipeResults(machine: MachineConfiguration | undefined): ItemRef[] {
     if (machine === undefined) return [];
     const recipe = FactorioDataService.findRecipe(machine.recipe);
     return recipe === null ? [] : recipeWithItemQuality(recipe, recipeItemQuality(machine)).results.map(result => result.name);
 }
 
 /** What a drill mines; nothing for a resource the data does not hold */
-function minedItem(resource: string): string | undefined {
+function minedItem(resource: ItemRef): ItemRef | undefined {
     try {
-        return FactorioDataService.getResourceOrThrow(resource).minable.result;
+        return itemRef(FactorioDataService.getResourceOrThrow(resource.name).minable.result, resource.quality);
     } catch {
         return undefined;
     }
@@ -38,7 +40,7 @@ function minedItem(resource: string): string | undefined {
  * A filter can constrain a transfer, but only a source can provide the item. Direct placement
  * into a machine feeds its ingredients. Direct placement into a chest can stock it for a hand.
  */
-export function fuelReachesMachine(config: SupplyConfig, machine: number, item: string): boolean {
+export function fuelReachesMachine(config: SupplyConfig, machine: number, item: ItemRef): boolean {
     const visited = new Set<number>();
     const machineOutputs = (id: number) => recipeResults(config.machines.find(m => m.id === id));
     const beltItems = (id: number) => config.belts.find(b => b.id === id)?.lanes.map(lane => lane.ingredient) ?? [];
@@ -46,15 +48,15 @@ export function fuelReachesMachine(config: SupplyConfig, machine: number, item: 
     function carries(inserter: InserterConfig): boolean {
         if (filtersExclude(inserter, item)) return false;
         const { source } = inserter;
-        if (source.type === "belt") return beltItems(source.id).includes(item);
-        if (source.type === "machine") return machineOutputs(source.id).includes(item);
+        if (source.type === "belt") return beltItems(source.id).some(entry => sameItem(entry, item));
+        if (source.type === "machine") return machineOutputs(source.id).some(output => sameItem(output, item));
 
         const found = config.chests?.find(c => c.id === source.id);
         if (!found || visited.has(found.id)) return false;
         const chest = chestAsModelled(config, found);
-        if (chest.type === "infinity-chest") return filterRowsOf(chest).some(f => f.item_name === item && f.request_count > 0);
+        if (chest.type === "infinity-chest") return filterRowsOf(chest).some(f => sameItem(f.item_name, item) && f.request_count > 0);
         if (chest.type === "buffer-chest") {
-            if (chest.item_filter !== item) return false;
+            if (!sameItem(chest.item_filter, item)) return false;
         } else {
             let container: Chest;
             try {
@@ -65,12 +67,12 @@ export function fuelReachesMachine(config: SupplyConfig, machine: number, item: 
                 return false;
             }
             if (!container.acceptsItem(item) || (Chest.isRocketSilo(container) && container.toInput(item))) return false;
-            if (!inserter.filters?.length && !container.getItemFilters().includes(item)) return false;
-            if (chest.contents?.some(content => content.item === item && content.count > 0)) return true;
+            if (!inserter.filters?.length && !container.getItemFilters().some(entry => sameItem(entry, item))) return false;
+            if (chest.contents?.some(content => sameItem(content.item, item) && content.count > 0)) return true;
         }
         visited.add(chest.id);
-        return config.drills?.configs.some(d => d.target.type === "chest" && d.target.id === chest.id && minedItem(d.mined_item_name) === item) === true
-            || config.machines.some(m => m.result_target?.type === "chest" && m.result_target.id === chest.id && machineOutputs(m.id).includes(item))
+        return config.drills?.configs.some(d => d.target.type === "chest" && d.target.id === chest.id && sameItem(minedItem(d.mined_item_name), item)) === true
+            || config.machines.some(m => m.result_target?.type === "chest" && m.result_target.id === chest.id && machineOutputs(m.id).some(output => sameItem(output, item)))
             || config.inserters.some(i => i.sink.type === "chest" && i.sink.id === chest.id && carries(i));
     }
 
@@ -85,7 +87,7 @@ export function fuelReachesMachine(config: SupplyConfig, machine: number, item: 
  * it does not change with the order the config lists its inserters, chests or lanes in. Undefined for a machine whose
  * fuel is not modelled; a named fuel its burner does not burn is refused, with the fuels it does.
  */
-export function machineFuelOf(machine: Pick<MachineConfiguration, "id" | "prototype" | "fuel">, config: SupplyConfig): string | undefined {
+export function machineFuelOf(machine: Pick<MachineConfiguration, "id" | "prototype" | "fuel">, config: SupplyConfig): ItemRef | undefined {
     const source = burnerOf(machine);
     if (source === undefined) return undefined;
     if (machine.fuel !== undefined || source.fuels.length < 2) return BurnerEnergySource.selectFuel(source, machine.fuel).item_name;
@@ -102,7 +104,7 @@ export function withBurnedFuels<C extends SupplyConfig>(config: C): C {
     const machines = config.machines.map(machine => {
         if (machine.fuel !== undefined) return machine;
         const fuel = machineFuelOf(machine, config);
-        if (fuel === undefined || fuel === burnerOf(machine)?.fuels[0]?.item_name) return machine;
+        if (fuel === undefined || sameItem(fuel, burnerOf(machine)?.fuels[0]?.item_name)) return machine;
         changed = true;
         return { ...machine, fuel };
     });

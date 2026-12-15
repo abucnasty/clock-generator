@@ -1,3 +1,4 @@
+import { itemRef, type ItemRef } from "../../data/item-ref";
 import { MiningDrillConfig } from "../../config";
 import { MiningDrillType } from "../../common/entity-types";
 import { FactorioDataService, Item, MiningDrillSpec, Resource } from "../../data";
@@ -34,6 +35,7 @@ function create(args: {
     id: number,
     type: MiningDrillType,
     resource: Resource,
+    item: ItemRef,
     crafting_rate: CraftingRate,
     production_rate: ProductionRate,
     sink_id: EntityId,
@@ -46,7 +48,7 @@ function create(args: {
             type: args.type,
         },
         resource: args.resource,
-        item: FactorioDataService.findItemOrThrow(args.resource.minable.result),
+        item: FactorioDataService.findItemOrThrow(args.item),
         crafting_rate: args.crafting_rate,
         production_rate: args.production_rate,
         sink_id: args.sink_id,
@@ -63,6 +65,7 @@ export function drillMiningSpeed(spec: MiningDrillSpec, speed_bonus: number): nu
 export function drillCraftingRate(
     spec: MiningDrillSpec,
     resource: Resource,
+    item: ItemRef,
     speed_bonus: number
 ): CraftingRate {
 
@@ -82,7 +85,7 @@ export function drillCraftingRate(
 /** A drill as its config gives it, with its own productivity (`config.productivity`, in percent) */
 function createFromConfig(config: MiningDrillConfig): MiningDrill {
 
-    const resource: Resource = FactorioDataService.getResourceOrThrow(config.mined_item_name)
+    const resource: Resource = FactorioDataService.getResourceOrThrow(config.mined_item_name.name)
 
     const spec = FactorioDataService.getMiningDrillSpec(config.type)
 
@@ -93,7 +96,8 @@ function createFromConfig(config: MiningDrillConfig): MiningDrill {
     )
 
     const productivity = new Percentage(config.productivity)
-    const production_rate = ProductionRate.fromCraftingRate(resource.minable.result, crafting_rate, productivity)
+    const item = itemRef(resource.minable.result, config.mined_item_name.quality);
+    const production_rate = ProductionRate.fromCraftingRate(item, crafting_rate, productivity)
 
     return create({
         productivity,

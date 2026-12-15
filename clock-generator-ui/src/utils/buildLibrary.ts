@@ -1,3 +1,4 @@
+import { configFormatProblem, isItemRef, itemLabel as labelItem, sameItem, type ItemRef } from 'clock-generator/light';
 import { sentenceStart } from './entityLabel';
 
 /**
@@ -29,8 +30,8 @@ export interface BuildMeta {
     id: string;
     /** The player's name for it; null when it is named after its setpoint item */
     name: string | null;
-    /** A copy of its setpoint item, so the menu can name it without reading the build (the key keeps its old name) */
-    recipe: string;
+    /** A copy of its setpoint item, so the menu can name it without reading the build */
+    item: ItemRef | null;
     /** Epoch ms */
     createdAt: number;
     /** Epoch ms; the most recently opened build comes first, and is the one a new tab opens */
@@ -68,7 +69,7 @@ function isBuildMeta(row: unknown): row is BuildMeta {
     const r = row as Record<string, unknown>;
     return typeof r.id === 'string' && r.id !== ''
         && (r.name === null || typeof r.name === 'string')
-        && typeof r.recipe === 'string'
+        && (r.item == null || isItemRef(r.item))
         && typeof r.createdAt === 'number' && Number.isFinite(r.createdAt)
         && typeof r.openedAt === 'number' && Number.isFinite(r.openedAt);
 }
@@ -100,25 +101,26 @@ export function readIndex(text: string | null): IndexRead {
     for (const row of builds) {
         if (!isBuildMeta(row) || seen.has(row.id)) continue;
         seen.add(row.id);
-        const { id, name, recipe, createdAt, openedAt } = row;
-        rows.push({ id, name, recipe, createdAt, openedAt });
+        const { id, name, item, createdAt, openedAt } = row;
+        rows.push({ id, name, item: item ?? null, createdAt, openedAt });
     }
     return { kind: 'ok', index: { version: LIBRARY_VERSION, builds: rows }, writable: version <= LIBRARY_VERSION };
 }
 
 /** The target of a saved build, as it names it; '' when the text cannot be read */
-function recipeOfSavedText(text: string | null): string {
-    if (text === null) return '';
+function itemOfSavedText(text: string | null): ItemRef | null {
+    if (text === null) return null;
     try {
-        const parsed = JSON.parse(text) as { setpoint?: { item?: unknown } } | null;
-        const item = parsed?.setpoint?.item;
-        return typeof item === 'string' ? item : '';
+        const parsed: unknown = JSON.parse(text);
+        if (configFormatProblem(parsed) !== null || !parsed || typeof parsed !== 'object' || !('setpoint' in parsed)) return null;
+        const setpoint = parsed.setpoint;
+        return setpoint && typeof setpoint === 'object' && 'item' in setpoint && isItemRef(setpoint.item) ? setpoint.item : null;
     } catch {
-        return '';
+        return null;
     }
 }
 
-const newMeta = (id: string, recipe: string, now: number): BuildMeta => ({ id, name: null, recipe, createdAt: now, openedAt: now });
+const newMeta = (id: string, item: ItemRef | null, now: number): BuildMeta => ({ id, name: null, item, createdAt: now, openedAt: now });
 
 /**
  * An index made from the builds' keys, for an index that cannot be read: the first build, and every
@@ -134,16 +136,16 @@ function rebuildIndex(storage: StorageLike, now: number): LibraryIndex {
     }
     const legacy = readItem(storage, LEGACY_BUILD_KEY);
     if (legacy !== null) {
-        builds.push(newMeta(LEGACY_BUILD_ID, recipeOfSavedText(legacy), now));
+        builds.push(newMeta(LEGACY_BUILD_ID, itemOfSavedText(legacy), now));
     }
     for (const key of [...keys].sort()) {
         if (!key.startsWith(BUILD_KEY_PREFIX) || key.endsWith(BACKUP_SUFFIX)) continue;
         const id = key.slice(BUILD_KEY_PREFIX.length);
         if (id === '' || id === LEGACY_BUILD_ID) continue;
-        builds.push(newMeta(id, recipeOfSavedText(readItem(storage, key)), now));
+        builds.push(newMeta(id, itemOfSavedText(readItem(storage, key)), now));
     }
     if (builds.length === 0) {
-        builds.push(newMeta(LEGACY_BUILD_ID, '', now));
+        builds.push(newMeta(LEGACY_BUILD_ID, null, now));
     }
     return { version: LIBRARY_VERSION, builds };
 }
@@ -183,7 +185,7 @@ export function openLibrary(local: StorageLike, session: Pick<Storage, 'getItem'
         changed = true;
     }
     if (index.builds.length === 0) {
-        index = { ...index, builds: [newMeta(LEGACY_BUILD_ID, recipeOfSavedText(readItem(local, LEGACY_BUILD_KEY)), now)] };
+        index = { ...index, builds: [newMeta(LEGACY_BUILD_ID, itemOfSavedText(readItem(local, LEGACY_BUILD_KEY)), now)] };
         changed = true;
     }
     if (changed && writable) {
@@ -201,7 +203,7 @@ export function openLibrary(local: StorageLike, session: Pick<Storage, 'getItem'
 // ---- edits of the index: each gives a new index, or the same one when nothing changes
 
 const sameMeta = (a: BuildMeta, b: BuildMeta) =>
-    a.id === b.id && a.name === b.name && a.recipe === b.recipe && a.createdAt === b.createdAt && a.openedAt === b.openedAt;
+    a.id === b.id && a.name === b.name && sameItem(a.item, b.item) && a.createdAt === b.createdAt && a.openedAt === b.openedAt;
 
 /** Adds the build, or replaces the row with its id */
 export function upsertBuild(index: LibraryIndex, meta: BuildMeta): LibraryIndex {
@@ -230,8 +232,8 @@ export function touchBuild(index: LibraryIndex, id: string, now: number): Librar
     return updateBuild(index, id, { openedAt: now });
 }
 
-export function setBuildRecipe(index: LibraryIndex, id: string, recipe: string): LibraryIndex {
-    return updateBuild(index, id, { recipe });
+export function setBuildItem(index: LibraryIndex, id: string, item: ItemRef | null): LibraryIndex {
+    return updateBuild(index, id, { item });
 }
 
 // ---- names
@@ -248,22 +250,22 @@ export function cleanName(input: string): string | null {
 }
 
 /** "Uncommon advanced circuit": the game's name of the setpoint item, given by `itemLabel`, or the id in sentence case */
-export function itemTitle(item: string, itemLabel: (id: string) => string): string {
+export function itemTitle(item: ItemRef, itemLabel: (item: ItemRef) => string): string {
     const name = itemLabel(item);
-    return name === item ? sentenceStart(item.replaceAll('-', ' ')) : name;
+    return name === item.name ? sentenceStart(item.name.replaceAll('-', ' ')) : name;
 }
 
 /** What a build is called before two of them are told apart: its name, its setpoint item's name, or "Untitled build" */
-function baseTitle(build: BuildMeta, itemLabel: (id: string) => string): string {
+function baseTitle(build: BuildMeta, itemLabel: (item: ItemRef) => string): string {
     if (build.name !== null) return build.name;
-    return build.recipe === '' ? UNTITLED_BUILD : itemTitle(build.recipe, itemLabel);
+    return build.item === null ? UNTITLED_BUILD : itemTitle(build.item, itemLabel);
 }
 
 /**
  * Each build's title, by id. Of builds that would show the same title, the later-made one gets " (2)", then " (3)",
  * so every title in the menu is different.
  */
-export function buildTitles(builds: readonly BuildMeta[], itemLabel: (id: string) => string = (id) => id): Map<string, string> {
+export function buildTitles(builds: readonly BuildMeta[], itemLabel: (item: ItemRef) => string = labelItem): Map<string, string> {
     const titles = new Map<string, string>();
     const used = new Set<string>();
     const byAge = [...builds].sort((a, b) => a.createdAt - b.createdAt);

@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 import type { SetpointRate } from "../config/setpoint-rate";
 /**
  * The planner facts of a build (toPlannerFacts, crafting/facts/to-planner-facts.ts): a projection of its traits
@@ -39,13 +40,13 @@ export interface ProductionFacts {
     readonly productivity: number;
     readonly bonus_per_craft: number | null;
     readonly ticks_per_bonus: number | null;
-    readonly inputs: readonly { readonly item: string; readonly per_craft: number; readonly per_second: number; readonly per_tick: number }[];
+    readonly inputs: readonly { readonly item: ItemRef; readonly per_craft: number; readonly per_second: number; readonly per_tick: number }[];
     readonly insertion_duration_ticks: number | null;
 }
 
 export interface YieldFacts {
     readonly results: readonly {
-        readonly item: string;
+        readonly item: ItemRef;
         readonly amount: number;
         readonly probability: number;
         readonly extra_count_fraction: number;
@@ -64,13 +65,13 @@ export interface YieldFacts {
 
 export interface InputLimitsFacts {
     readonly overload_multiplier: number;
-    readonly limits: readonly { readonly item: string; readonly limit: number; readonly kind: "ingredient" | "fuel" | "silo-input" }[];
+    readonly limits: readonly { readonly item: ItemRef; readonly limit: number; readonly kind: "ingredient" | "fuel" | "silo-input" }[];
 }
 
 export interface OutputBlockFacts {
     readonly rule: "overload" | "stack";
     readonly per_result: readonly {
-        readonly item: string;
+        readonly item: ItemRef;
         readonly rule: "overload" | "stack";
         readonly ingredients_blocked_at: number;
         readonly held_limit: number;
@@ -85,7 +86,7 @@ export interface PlacementFacts {
     readonly mechanism: "result-placement" | "mining-drop";
     readonly vector_to_place_result: readonly [number, number];
     readonly target: string | null;
-    readonly per_result: readonly { readonly item: string; readonly lands_in: PlacementLandsIn | null; readonly into_machine_stop: number | null }[];
+    readonly per_result: readonly { readonly item: ItemRef; readonly lands_in: PlacementLandsIn | null; readonly into_machine_stop: number | null }[];
     readonly into_container: "room";
     readonly phase: "before-mining" | "before-and-after-craft";
     readonly stops_while_stack_waits: boolean;
@@ -94,10 +95,10 @@ export interface PlacementFacts {
 export interface StorageFacts {
     readonly kind: "single-item" | "slots" | "weight" | "constant";
     readonly chest_type: string;
-    readonly capacity_by_item: readonly { readonly item: string; readonly capacity: number | null }[];
-    readonly accepts: "any" | readonly string[];
-    readonly gives: readonly string[];
-    readonly items_put_in: readonly string[];
+    readonly capacity_by_item: readonly { readonly item: ItemRef; readonly capacity: number | null }[];
+    readonly accepts: "any" | readonly ItemRef[];
+    readonly gives: readonly ItemRef[];
+    readonly items_put_in: readonly ItemRef[];
     readonly never_refuses: boolean;
     readonly constant_supply: boolean;
     readonly slots: number | null;
@@ -110,7 +111,7 @@ export interface LaneFacts {
     readonly lane: 1 | 2;
     readonly listed: boolean;
     /** The item the lane carries; "" for a listed lane that carries nothing, null for the unlisted second side: both are no item */
-    readonly item: string | null;
+    readonly item: ItemRef | null;
     readonly stack: number;
     readonly belt_prototype: string;
     readonly tiles_per_tick: number;
@@ -132,11 +133,11 @@ export interface EnergyFacts {
         readonly fuel_categories: readonly string[];
         readonly effectivity: number;
         readonly fuel_inventory_size: number;
-        readonly fuels: readonly { readonly item: string; readonly fuel_value_mj: number }[];
+        readonly fuels: readonly { readonly item: ItemRef; readonly fuel_value_mj: number }[];
     } | null;
     readonly fuel_modelled: boolean;
     readonly fuel: {
-        readonly item: string;
+        readonly item: ItemRef;
         readonly fuel_value_mj: number;
         readonly per_craft: number;
         readonly per_second: number;
@@ -148,17 +149,17 @@ export interface EnergyFacts {
 
 export interface SpoilageFacts {
     readonly items: readonly {
-        readonly item: string;
+        readonly item: ItemRef;
         readonly spoil_ticks: number;
         readonly quality_affects_spoil_ticks: boolean;
-        readonly spoil_result: string | null;
+        readonly spoil_result: ItemRef | null;
     }[];
     readonly loss_limit_share: number;
 }
 
 export interface LoopFacts {
-    readonly self_ingredients: readonly string[];
-    readonly looping_ingredients: readonly string[];
+    readonly self_ingredients: readonly ItemRef[];
+    readonly looping_ingredients: readonly ItemRef[];
     readonly seeded: boolean;
 }
 
@@ -244,7 +245,7 @@ export interface EdgeHandFacts {
     /** 1, plus the prototype's bonus, plus the research of its kind */
     readonly research: number;
     /** Every item the inserter carries, in the order it takes them */
-    readonly items: readonly string[];
+    readonly items: readonly ItemRef[];
     readonly full_hand: { readonly at_placing_source: boolean; readonly elsewhere: boolean };
     readonly wait_for_full_hand: boolean;
     readonly grab_less_to_match_belt_stack: boolean;
@@ -292,7 +293,7 @@ export interface InserterEdge {
     readonly entity: string;
     /** The capacity group: the edges of one inserter swing for one item at a time */
     readonly group: string;
-    readonly item: string;
+    readonly item: ItemRef;
     /** The node it takes from: a machine, a container, or the lane of its source belt that carries the item */
     readonly from: string;
     /** The node it drops into: a machine, a container, or the lane of its sink belt it drops on */
@@ -326,7 +327,7 @@ export interface PlacementEdge {
     readonly via: "placement";
     /** The placer */
     readonly entity: string;
-    readonly item: string;
+    readonly item: ItemRef;
     readonly from: string;
     /** The machine or container it places into */
     readonly to: string;
@@ -345,12 +346,12 @@ export type PlannerEdge = InserterEdge | PlacementEdge;
  */
 export interface CapacityGroup {
     readonly group: string;
-    readonly edges: readonly { readonly edge: string; readonly item: string; readonly hand: number; readonly floor_cycle: number | null }[];
+    readonly edges: readonly { readonly edge: string; readonly item: ItemRef; readonly hand: number; readonly floor_cycle: number | null }[];
 }
 
 /** What the build's target rate counts, of which item, in all and per copy */
 export interface PlannerTarget {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly counts: "made" | "destroyed";
     readonly items_per_second: SetpointRate;
     readonly copies: number;

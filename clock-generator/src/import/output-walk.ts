@@ -1,3 +1,4 @@
+import { itemLabel, sameItem, type ItemRef } from "../data/item-ref";
 /**
  * The walk of a pasted build's output lines: from the inserters that drop the target item onto belts, downstream to where
  * the items leave the build, into the `output_lines` section (config/output-lines.ts) that the writer (`writeOutputLines`,
@@ -53,7 +54,7 @@ export interface OutputWalkInputs {
     read: ReadonlyMap<number, BlueprintEntityRead>;
     geometryData: GeometryData;
     /** The item the walk follows: the setpoint's, else the one the machines suggest */
-    target: string;
+    target: ItemRef | null;
     /** The stack size of a belt lane, from the research */
     stack: number;
     /** The import's kept inserters: config id and entity number, and whether their drop has a side-load mark */
@@ -287,7 +288,7 @@ interface Drop {
     piece: number;
     /** The transport line of the piece it lands on (1 to 4 on a splitter) */
     lane: number;
-    items: string[];
+    items: ItemRef[];
 }
 
 /** Where the inserter stands from the piece: beside it, or in line with it upstream or downstream */
@@ -344,7 +345,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
         if (ins === undefined || d.line.value === null || world.piece(d.piece) === undefined) continue;
         drops.push({ inserter: ins.id, entity: d.inserter, marked: ins.marked, piece: d.piece, lane: d.line.value, items: hands.get(d.inserter) ?? [] });
     }
-    const isTarget = (d: Drop) => target !== "" && d.items.length === 1 && d.items[0] === target;
+    const isTarget = (d: Drop) => target !== null && d.items.length === 1 && sameItem(d.items[0], target);
     const dropLine = (d: Drop) => lineId(d.piece, d.lane);
 
     // the trigger: a target drop's stream reaches a sender lane that lands; a stream onto a shut lane is kept for its note
@@ -481,8 +482,8 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     for (const d of drops) {
         if (!d.marked || held.has(d.entity)) continue;
         if (!isTarget(d)) {
-            const item = d.items.length === 0 ? "an item the site cannot read" : d.items.map(nameOf).join(" or ");
-            const read = target === "" ? "the paste has no target item, so the site read no output line" : `the site read only the output lines of ${nameOf(target)}`;
+            const item = d.items.length === 0 ? "an item the site cannot read" : d.items.map(item => itemLabel(item, nameOf)).join(" or ");
+            const read = target === null ? "the paste has no target item, so the site read no output line" : `the site read only the output lines of ${itemLabel(target, nameOf)}`;
             fallback(d, "drop-no-rule", `It drops ${item} onto a belt that side-loads, and ${read}.`, "other-item");
             continue;
         }
@@ -561,10 +562,10 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
         if (!pieceSet.has(d.piece)) continue;
         if (!ownDrops.has(d.inserter)) return refuse("other-feed", "An inserter that the site leaves out drops onto this line; that is not modelled.");
     }
-    const other = component.drops.find((d) => !(d.items.length === 1 && d.items[0] === target));
-    if (other !== undefined) {
-        const item = other.items.length === 1 ? nameOf(other.items[0]) : "an item the site cannot read";
-        return refuse("other-feed", `Only drops of ${nameOf(target)} are modelled there; an inserter drops ${item} onto this line.`);
+    const other = component.drops.find((d) => !(d.items.length === 1 && sameItem(d.items[0], target)));
+    if (other !== undefined && target !== null) {
+        const item = other.items.length === 1 ? itemLabel(other.items[0], nameOf) : "an item the site cannot read";
+        return refuse("other-feed", `Only drops of ${itemLabel(target, nameOf)} are modelled there; an inserter drops ${item} onto this line.`);
     }
     return null;
 }

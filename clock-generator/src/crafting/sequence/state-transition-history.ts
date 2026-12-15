@@ -1,3 +1,4 @@
+import { type ItemRef } from "../../data/item-ref";
 import { chestName } from "../../common/entity-types";
 import { Entity, EntityId, ReadableEntityRegistry } from "../../entities";
 import { DrillStatus, InserterStatus, MachineStatus } from "../../state/entity-status";
@@ -18,7 +19,7 @@ export function describedEntity(entity: Entity, entity_id: EntityId, entity_regi
     let label: string;
     let source: HistoryEntityEnd | undefined;
     let sink: HistoryEntityEnd | undefined;
-    let items: string[] = [];
+    let items: ItemRef[] = [];
 
     if (Entity.isInserter(entity)) {
         label = `Inserter ${entity_id.number}`;

@@ -1,3 +1,4 @@
+import { itemRef, sameItem } from "../data/item-ref";
 import type { Config } from "./schema";
 
 type Build = Pick<Config, "belts" | "drills" | "inserters" | "setpoint">;
@@ -13,7 +14,7 @@ export function drillBeltProblems(config: Build): { path: Path; message: string 
         if (target.type !== "belt") return;
         const at = ["drills", "configs", index];
         if (drill.type !== "big-mining-drill") report([...at, "type"], `${drill.type} cannot feed a belt. Use big-mining-drill.`);
-        if (drill.mined_item_name !== "stone") report([...at, "mined_item_name"], "A drill that feeds a belt must mine stone.");
+        if (!sameItem(drill.mined_item_name, itemRef("stone"))) report([...at, "mined_item_name"], "A drill that feeds a belt must mine stone.");
         if (drill.speed_bonus !== 0) report([...at, "speed_bonus"], "A drill that feeds a belt needs zero speed bonus.");
         if (drill.productivity !== 0) report([...at, "productivity"], "A drill that feeds a belt needs zero productivity.");
         if (!drill.position) report([...at, "position"], "A drill that feeds a belt needs its position.");
@@ -38,7 +39,7 @@ export function drillBeltProblems(config: Build): { path: Path; message: string 
         if (belt.flow_direction !== 4) report([...beltPath, "flow_direction"], "The drill's belt must run east (4).");
         belt.lanes.forEach((lane, li) => {
             const lanePath = [...beltPath, "lanes", li];
-            if (lane.ingredient !== (li === 0 ? "" : "stone")) {
+            if (!sameItem(lane.ingredient, li === 0 ? null : itemRef("stone"))) {
                 report([...lanePath, "ingredient"], li === 0 ? "The left lane must be empty." : "The right lane must carry stone.");
             }
             if (li === 1 && lane.stack_size !== 4) report([...lanePath, "stack_size"], "The stone lane needs a stack size of 4.");

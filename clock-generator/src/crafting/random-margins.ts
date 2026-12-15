@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 import { amountVariance, EntityId, Inserter, Machine, ReadableEntityRegistry, yieldOf } from "../entities";
 import type { ExcessLoss } from "./disturbance-trial";
 import type { Ingredient } from "../data";
@@ -147,7 +148,7 @@ export function excessAtLevel(result: Ingredient, rolls: number, level: number =
 /** The room of the windows that take one result out of where a machine places it, against the spread of that result */
 export interface RandomAmountMargin {
     machine_id: number;
-    item: string;
+    item: ItemRef;
     /** The inserters that take it out, by entity id */
     inserter_ids: string[];
     /** Crafts of the machine a window cycle of the clock */
@@ -195,7 +196,7 @@ export interface CraftingMargin {
      * expected amounts. Empty where nothing comes back by chance, or where it has no spare crafts to work it off.
      * The excess trial of the clock places it at once (excessLossOf).
      */
-    backlog: { item: string; items: number }[];
+    backlog: { item: ItemRef; items: number }[];
 }
 
 /**
@@ -377,7 +378,7 @@ function lengthenedWindows(ranges: OpenRange[], hands: number, swing_ticks: numb
 }
 
 /** Items the takers' windows can move a window cycle beyond their planned hands, in whole hands */
-function roomOf(takers: Inserter[], item: string, windows: ReadonlyMap<string, OpenRange[]>, plan: OutputCyclePlan, cycles: number): number {
+function roomOf(takers: Inserter[], item: ItemRef, windows: ReadonlyMap<string, OpenRange[]>, plan: OutputCyclePlan, cycles: number): number {
     let room = 0;
     for (const taker of takers) {
         const planned = plan.entity_transfer_map.get(taker.entity_id);

@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { Duration, OpenRange, TICKS_PER_SECOND } from "../../data-types";
@@ -54,7 +56,7 @@ interface StockBoundary {
         crafting_progress: number;
         bonus_progress: number;
     }>;
-    hands: Record<string, { item: string; held: number }>;
+    hands: Record<string, { item: ItemRef; held: number }>;
 }
 
 /** A reference output schedule and the data needed to qualify its supply windows or output-only fallback. */
@@ -83,7 +85,7 @@ function pairedOutputs(plan: UnclockedRun, outputs: ReadonlySet<string>) {
     const arms = registry.getAll().filter(Entity.isInserter).filter(arm => outputs.has(arm.entity_id.id)).map(arm => {
         const machine = registry.getEntityById(arm.source.entity_id);
         if (machine === null || !Entity.isMachine(machine) || machines.has(machine.entity_id.id)
-            || machine.outputs.some(output => output.item_name === target.item && amountVariance(output.ingredient) > 0)) {
+            || machine.outputs.some(output => sameItem(output.item_name, target.item) && amountVariance(output.ingredient) > 0)) {
             return witnessRefusal("Each target machine needs one output inserter and a fixed yield.");
         }
         machines.add(machine.entity_id.id);
@@ -523,7 +525,7 @@ function draftMask(draft: FeedDraft, period: number) {
 
 interface IntermediateInput {
     sink: string;
-    item: string;
+    item: ItemRef;
     producers: ReadonlySet<string>;
 }
 

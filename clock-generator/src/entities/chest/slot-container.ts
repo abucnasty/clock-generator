@@ -1,3 +1,4 @@
+import { isItemRef, ItemSet, sameItem } from "../../data/item-ref";
 import { chestName, SlotContainerType } from "../../common/entity-types";
 import { BLOCKED_SLOT, SlotFilter } from "../../common/slot-filter";
 import { SlotContainerConfig, SlotContentConfig } from "../../config/schema";
@@ -31,7 +32,7 @@ export class SlotContainer implements Chest {
 
     /** The most of the item it holds, the other items aside */
     public getCapacity(item?: ItemName): number {
-        const capacity = (name: ItemName) => this.slot_filters.filter(filter => filter === null || filter === name).length
+        const capacity = (name: ItemName) => this.slot_filters.filter(filter => filter === null || filter !== BLOCKED_SLOT && sameItem(filter, name)).length
             * FactorioDataService.findItemOrThrow(name).stack_size;
         if (item !== undefined) {
             return capacity(item);
@@ -43,15 +44,15 @@ export class SlotContainer implements Chest {
     public getItemFilters(): ItemName[] {
         const items = [
             ...this.contents.map(content => content.item),
-            ...this.slot_filters.filter((filter): filter is ItemName => typeof filter === "string"),
+            ...this.slot_filters.filter(isItemRef),
             ...this.items_put_in,
         ];
-        return Array.from(new Set(items));
+        return Array.from(new ItemSet(items));
     }
 
     /** Any item of the game with a slot it may go into */
     public acceptsItem(item: ItemName): boolean {
-        return FactorioDataService.hasItem(item) && this.slot_filters.some(filter => filter === null || filter === item);
+        return FactorioDataService.isItem(item.name) && this.slot_filters.some(filter => filter === null || filter !== BLOCKED_SLOT && sameItem(filter, item));
     }
 
     public toString(): string {
@@ -89,14 +90,14 @@ function fromConfig(config: SlotContainerConfig, items_put_in: readonly ItemName
         seen.add(content.slot);
         const stack = FactorioDataService.findItemOrThrow(content.item).stack_size;
         if (content.count > stack) {
-            throw new Error(`${where}: ${content.count} ${content.item} in slot ${content.slot}, more than a stack of ${stack}`);
+            throw new Error(`${where}: ${content.count} ${FactorioDataService.itemErrorLabel(content.item)} in slot ${content.slot}, more than a stack of ${stack}`);
         }
         const filter = filters[content.slot - 1];
         if (filter === BLOCKED_SLOT) {
-            throw new Error(`${where}: slot ${content.slot} is blocked and cannot hold ${content.item}`);
+            throw new Error(`${where}: slot ${content.slot} is blocked and cannot hold ${FactorioDataService.itemErrorLabel(content.item)}`);
         }
-        if (filter !== null && filter !== content.item) {
-            throw new Error(`${where}: slot ${content.slot} is filtered to ${filter} and cannot hold ${content.item}`);
+        if (filter !== null && !sameItem(filter, content.item)) {
+            throw new Error(`${where}: slot ${content.slot} is filtered to ${FactorioDataService.itemErrorLabel(filter)} and cannot hold ${FactorioDataService.itemErrorLabel(content.item)}`);
         }
     }
     return new SlotContainer(EntityId.forChest(config.id), config.type, quality, filters, config.contents ?? [], items_put_in);

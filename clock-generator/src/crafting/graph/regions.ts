@@ -1,3 +1,4 @@
+import { sameItem } from "../../data/item-ref";
 /**
  * The copied regions of a build: parts of one planner group that are copies of one another about one machine they share.
  *
@@ -205,7 +206,7 @@ function partsOf(graph: PlannerGraph, members: ReadonlySet<string>, anchor: stri
 /** The takers of a machine that hands one item to two or more machines that make the target, in the maker's turn order */
 function takerOrderOf(facts: PlannerFacts, graph: PlannerGraph): string[] {
     const target = graph.target.item;
-    const makes = new Set(facts.nodes.filter(node => node.kind === "machine" && node.yield.results.some(result => result.item === target)).map(node => node.key));
+    const makes = new Set(facts.nodes.filter(node => node.kind === "machine" && node.yield.results.some(result => sameItem(result.item, target))).map(node => node.key));
     const kinds = new Map(facts.nodes.map(node => [node.key, node.kind]));
     const candidates = graph.edges.filter(edge => edge.via === "inserter" && kinds.get(nodeOf(edge.from)) === "machine" && makes.has(nodeOf(edge.to)));
     const per_source = new Map<string, Set<string>>();

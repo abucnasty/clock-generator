@@ -1,3 +1,4 @@
+import { type ItemRef } from "../data/item-ref";
 import { Entity, handSizeFor, ReadableEntityRegistry } from "../entities";
 import { mergedClockTicks } from "./blueprint";
 import { InserterClock, fuelOnlyInserters } from "./sequence/unplanned-inserter-clock";
@@ -12,8 +13,8 @@ export interface FuelMachinePlan {
     machine_number: number;
     recipe: string;
     /** The main product of the recipe */
-    output_item: string;
-    fuel_item: string;
+    output_item: ItemRef;
+    fuel_item: ItemRef;
     /** Fuel items burned a second while the machine crafts */
     burn_rate_per_second: number;
     /** Part of the time the machine crafts in the plan, 0 to 1 */
@@ -42,7 +43,7 @@ export interface FuelInserterPlan {
     inserter_number: number;
     machine_id: string;
     machine_number: number;
-    fuel_item: string;
+    fuel_item: ItemRef;
     /** Fuel items in a full hand */
     hand_size: number;
     /** Ticks a full hand lasts the machine at its effective burn rate */

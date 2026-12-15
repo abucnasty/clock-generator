@@ -42,7 +42,7 @@ interface SlotCounts { filtered: number; blocked: number; free: number }
 
 export function slotCounts(filters: readonly SlotFilterFormData[], count: number): SlotCounts {
     const inside = new Map(filters
-        .filter(filter => Number.isInteger(filter.slot) && filter.slot >= 1 && filter.slot <= count && (filter.blocked || filter.item.trim() !== ''))
+        .filter(filter => Number.isInteger(filter.slot) && filter.slot >= 1 && filter.slot <= count && (filter.blocked || filter.item !== null))
         .map(filter => [filter.slot, filter]));
     const blocked = [...inside.values()].filter(filter => filter.blocked).length;
     return { filtered: inside.size - blocked, blocked, free: count - inside.size };

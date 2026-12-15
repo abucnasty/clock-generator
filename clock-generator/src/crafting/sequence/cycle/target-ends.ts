@@ -1,3 +1,4 @@
+import { sameItem } from "../../../data/item-ref";
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
 import { TargetCounts } from "../../../config/schema";
 import type { Config } from "../../../config";
@@ -24,7 +25,7 @@ type Registry = Pick<ReadableEntityRegistry, "getAll">;
 export function targetMachinesOf(target: TargetItem, registry: Registry): Machine[] {
     const machines = registry.getAll().filter(Entity.isMachine);
     if (target.counts === "made") {
-        return machines.filter(machine => machine.output.item_name === target.item);
+        return machines.filter(machine => sameItem(machine.output.item_name, target.item));
     }
     return machines.filter(machine => machine.inputs.has(target.item) && insertersBringingIn(machine, target.item, registry).length > 0);
 }

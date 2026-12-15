@@ -1,3 +1,4 @@
+import { sameItem } from "../data/item-ref";
 import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
 /**
  * The disturbance trials of a clock on the copies that share a lane (docs/stability.md, "Copies that share a lane").
@@ -195,7 +196,7 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
                     const count = trialCountOf(outcome);
                     const short = (trial.copies ?? []).filter(it => !it.recovers).map(it => ({ copy: it.copy, items_per_window_cycle: it.ends_in }));
                     const loss_lanes = loss.kind === "supply"
-                        ? lanes.filter(lane => lane.shared && under.belts.find(belt => belt.id === lane.belt_id)?.lanes[lane.lane - 1]?.ingredient === loss.item).map(lane => `${lane.belt_id}/${lane.lane}`)
+                        ? lanes.filter(lane => lane.shared && sameItem(under.belts.find(belt => belt.id === lane.belt_id)?.lanes[lane.lane - 1]?.ingredient, loss.item)).map(lane => `${lane.belt_id}/${lane.lane}`)
                         : shared_keys;
                     const copies = under.setpoint.copies;
                     logger.log(`On the ${copies} copies, ${lossLabel(loss)}: copy ${listed(short.map(it => it.copy))} not back`);
@@ -205,7 +206,7 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
                         ...(count !== null && { trial_counts: [count] }),
                         ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
                         text: describeCopiesShort(loss, loss_lanes.length > 0 ? loss_lanes : shared_keys, copies, short, expected_output_items,
-                            loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && loss.item === under.setpoint.item, buildToNameOf(config)) };
+                            loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && sameItem(loss.item, under.setpoint.item), buildToNameOf(config)) };
                 }
                 recovered = Math.max(recovered, (outcome.recovered_after_bins ?? 0) * outcome.window_cycles_per_bin);
                 needs_sampled_recovery ||= recoveredOnSampledCounter(outcome);

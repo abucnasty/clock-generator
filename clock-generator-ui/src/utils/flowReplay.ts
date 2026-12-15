@@ -1,3 +1,4 @@
+import { isItemRef, ItemMap, type ItemRef } from 'clock-generator/light';
 import type { TimelineEvent, TimelineRecording, TimelineValue } from 'clock-generator/browser';
 import { outputCycles } from './outputCycles';
 import { timelineValueAt, upperBound } from './timelineInspection';
@@ -12,16 +13,17 @@ export function flowReplayIndex(recording: TimelineRecording) {
 }
 type FlowReplayIndex = ReturnType<typeof flowReplayIndex>;
 export interface FlowReplaySnapshot {
-    state?: string; enabled?: boolean; craft?: number; hand?: number; handItem?: string; produced?: number;
-    inventory: { label: string; item?: string; value: TimelineValue; unit: string }[];
+    state?: string; enabled?: boolean; craft?: number; hand?: number; handItem: ItemRef | null; produced?: number;
+    inventory: { label: string; item?: ItemRef; value: TimelineValue; unit: string }[];
 }
 /** Random-access snapshots make backward seeking identical to forward playback. */
 export function flowReplaySnapshot(index: FlowReplayIndex, entityId: string, tick: number): FlowReplaySnapshot {
     const entry = index.entities.get(entityId);
     const value = (id: string) => { const signal = entry?.signals.get(id); return signal ? timelineValueAt(signal, tick) : undefined; };
     const numeric = (id: string) => typeof value(id) === 'number' ? Number(value(id)) : undefined;
+    const handItem = value('hand-item');
     return { state: value('state') as string | undefined, enabled: value('enabled') === undefined ? undefined : Boolean(value('enabled')),
-        craft: numeric('craft'), hand: numeric('hand'), handItem: value('hand-item') as string | undefined, produced: numeric('produced'),
+        craft: numeric('craft'), hand: numeric('hand'), handItem: isItemRef(handItem) ? handItem : null, produced: numeric('produced'),
         inventory: (entry?.entity.signals ?? []).filter(signal => ['inventory', 'fuel'].includes(signal.group)).map(signal => ({ label: signal.label, item: signal.item, value: timelineValueAt(signal, tick)!, unit: signal.unit })),
     };
 }
@@ -38,14 +40,18 @@ export function adjacentTransfer(index: Pick<FlowReplayIndex, 'transferTicks'>, 
 
 /** Aggregate only presentation effects; the underlying events and tick inspector stay exact. */
 export function flowEventSummary(events: TimelineEvent[], entityId: string) {
-    const result = new Map<string, { kind: TimelineEvent['kind']; item?: string; amount: number }>();
+    const byKind = new Map<TimelineEvent['kind'], { items: ItemMap<number>; unlabelled: number }>();
     for (const event of events) {
         if (event.entity_id !== entityId) continue;
-        const key = `${event.kind}:${event.item ?? ''}`;
-        const previous = result.get(key);
-        result.set(key, { kind: event.kind, item: event.item, amount: (previous?.amount ?? 0) + event.amount });
+        const group = byKind.get(event.kind) ?? { items: new ItemMap<number>(), unlabelled: 0 };
+        if (event.item === undefined) group.unlabelled += event.amount;
+        else group.items.set(event.item, (group.items.get(event.item) ?? 0) + event.amount);
+        byKind.set(event.kind, group);
     }
-    return [...result.values()];
+    return [...byKind].flatMap(([kind, { items, unlabelled }]) => [
+        ...[...items].map(([item, amount]) => ({ kind, item, amount })),
+        ...(unlabelled !== 0 ? [{ kind, item: undefined, amount: unlabelled }] : []),
+    ]);
 }
 
 /** The recorder rounds its last simulated tick up; that fraction is not an extra planned cycle. */
@@ -71,9 +77,14 @@ export function flowReplayFrame(index: FlowReplayIndex, tick: number) {
     return { events: flowReplayEvents(index, tick, tick), recentStart,
         recentTransfers: flowReplayEvents(index, recentStart, tick - 1).filter(event => event.kind !== 'produce') };
 }
-export interface FlowTransferAmount { item?: string; amount: number }
+export interface FlowTransferAmount { item?: ItemRef; amount: number }
 export function flowTransferAmounts(events: readonly TimelineEvent[]): FlowTransferAmount[] {
-    const amounts = new Map<string | undefined, number>();
-    for (const event of events) amounts.set(event.item, (amounts.get(event.item) ?? 0) + event.amount);
-    return [...amounts].map(([item, amount]) => ({ item, amount }));
+    const amounts = new ItemMap<number>();
+    let unlabelled = 0;
+    for (const event of events) {
+        if (event.item === undefined) unlabelled += event.amount;
+        else amounts.set(event.item, (amounts.get(event.item) ?? 0) + event.amount);
+    }
+    return [...[...amounts].map(([item, amount]) => ({ item, amount })),
+        ...(unlabelled !== 0 ? [{ amount: unlabelled }] : [])];
 }

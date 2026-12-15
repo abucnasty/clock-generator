@@ -1,3 +1,5 @@
+import { sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { RocketSiloChest } from "../chest/rocket-silo-chest";
 import { MachineInput } from "../machine/input/machine-input";
 import { OverloadMultiplier } from "../machine/traits/overload-multiplier";
@@ -5,7 +7,7 @@ import { BurnedFuel } from "./energy";
 
 /** How far an inserter tops an input up: it drops no hand at or above the limit; a hand goes in whole, so stock may end above it */
 export interface InputLimit {
-    readonly item: string;
+    readonly item: ItemRef;
     readonly limit: number;
     readonly kind: "ingredient" | "fuel" | "silo-input";
 }
@@ -27,7 +29,7 @@ export function machineInputLimits(overload_multiplier: OverloadMultiplier, inpu
         limit: input.automated_insertion_limit.quantity,
         kind: "ingredient",
     }));
-    if (fuel !== null && !limits.some(limit => limit.item === fuel.item)) {
+    if (fuel !== null && !limits.some(limit => sameItem(limit.item, fuel.item))) {
         limits.push({ item: fuel.item, limit: fuel.slot_limit, kind: "fuel" });
     }
     return { overload_multiplier: overload_multiplier.overload_multiplier, limits };

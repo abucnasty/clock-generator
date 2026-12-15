@@ -1,6 +1,4 @@
 import { canonicalRate, Option, outputLineFallbackFact } from 'clock-generator/light';
-import { FLUIDS } from '../utils/fluids';
-import { refOfKey } from '../utils/itemBridge';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
  * Web Worker for running clock-generator simulation.
@@ -18,7 +16,7 @@ import { laneRolesAnswer } from './laneRoles';
 import { laneTakersOf } from '../utils/laneTakers';
 import { installFactsOf } from './installFacts';
 import { createReadyGate } from './requestGate';
-import { NO_NAMES, hiddenRecipeIds, nameQualifiedItemsInText, type GameNames } from '../utils/gameNames';
+import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, RecipeInfo, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
@@ -53,7 +51,7 @@ function postResponse(response: WorkerResponse): void {
     ctx.postMessage(response);
 }
 
-const screenText = (text: string) => nameQualifiedItemsInText(gameNames, text);
+const screenText = (text: string) => nameIdsInText(gameNames, text);
 const screenNote = (text: string | null) => text === null ? null : screenText(text);
 
 function insightView(insight: ClockInsight): ClockInsight {
@@ -351,7 +349,7 @@ function internalErrorOf(error: unknown): InternalError {
  * The form keeps the name it was given, so only what goes to the engine is read this way.
  */
 function engineBuildOf(config: Config): Config {
-    return canonicalRate(clockGenerator.readRecipeSetpointAsItem(config)) as Config;
+    return canonicalRate(config);
 }
 
 /** Planning and Check share the strict schema; editable persisted drafts do not bypass spatial constraints. */
@@ -551,7 +549,7 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     const { format: _format, ...form } = config as Record<string, unknown>;
     void _format;
     const result = parseFormConfig(clockGenerator.ConfigSchema, form);
-    return result.success ? { problem: null, form: canonicalRate(withSetpointItemOf(form)) } : { problem: result.error.message, form };
+    return result.success ? { problem: null, form: canonicalRate(form) } : { problem: result.error.message, form };
 }
 
 /**
@@ -565,25 +563,7 @@ function configFile(config: unknown): EngineAnswers['config-file'] {
     if (!result.success) {
         throw new clockGenerator.ConfigValidationError(result.error);
     }
-    return withSetpointItemOf(result.data);
-}
-
-/**
- * A setpoint as the site's item picker holds it: one that names a recipe (as the recipe picker saved it) opens as the
- * output its machines make. Any other name that is neither an item nor a fluid (a recipe no machine makes, a name typed
- * once, an unknown item at a quality) opens with no item, for the field to ask for one. Drafts, files and share links all
- * open through here. A fluid counted as destroyed opens empty too.
- */
-function withSetpointItemOf<T>(config: T): T {
-    const read = clockGenerator.readRecipeSetpointAsItem(config) as T;
-    const setpoint = (read as { setpoint?: { item?: unknown } }).setpoint;
-    const name = setpoint?.item;
-    if (typeof name !== 'string' || name === '') return read;
-    const base = refOfKey(name)?.name ?? name;
-    // an item destroyed is never a fluid, as switching Counts says
-    const destroyed = (setpoint as { counts?: unknown }).counts === 'destroyed';
-    if ((FLUIDS.has(base) && !destroyed) || clockGenerator.FactorioDataService.getAllItemNames().includes(base)) return read;
-    return { ...read, setpoint: { ...setpoint, item: '' } };
+    return result.data;
 }
 
 /** The inserters a note on lanes is about, each once, in order; none where the lanes cannot be read, as the note then says nothing */

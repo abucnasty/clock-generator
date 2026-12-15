@@ -1,3 +1,4 @@
+import { compareItems } from "../data/item-ref";
 import assert from "../common/assert";
 import { OpenRange } from "../data-types";
 import { Entity, ReadableEntityRegistry } from "../entities";
@@ -30,7 +31,7 @@ export function deciderBuildOrder(
     inserter_clocks: ReadonlyMap<string, InserterClock> = new Map(),
 ): Map<string, number> {
     const filters = new Map(entity_registry.getAll().filter(Entity.isInserter)
-        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort().join(",")] as const));
+        .map(inserter => [inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems).join(",")] as const));
     const representative_of = new Map<string, string>();
     const by_signature = new Map<string, string>();
     for (const [key, ranges] of windows) {

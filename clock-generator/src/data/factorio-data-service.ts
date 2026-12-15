@@ -3,21 +3,21 @@ import { MiningDrillType } from "../entities/drill/mining-drill";
 import assert from "../common/assert";
 import { hasGameWordsSource, setGameWords, type TextWords } from "../crafting/entity-name";
 import { isPlainBundledData } from "./bundled-data";
-import { itemPrototypeName, parseItemKey } from "./item-key";
+import { itemLabel, itemLabelInError, itemRef, type ItemRef } from "./item-ref";
 
-export type EnrichedIngredient = Ingredient & {
+export type EnrichedIngredient = Ingredient<ItemRef> & {
     item: Item;
 }
 
-export interface EnrichedRecipe extends Recipe {
+export interface EnrichedRecipe extends Recipe<ItemRef> {
     /** The item ingredients; the fluids are in `fluid_ingredients` */
     ingredients: EnrichedIngredient[];
     /** The item results; the fluids are in `fluid_results` */
     results: EnrichedIngredient[];
     /** The fluid ingredients, as the game data lists them: not simulated, kept to say so */
-    fluid_ingredients: Ingredient[];
+    fluid_ingredients: Ingredient<ItemRef>[];
     /** The fluid results, as the game data lists them: not simulated, kept to refuse a fluid-only recipe by name */
-    fluid_results: Ingredient[];
+    fluid_results: Ingredient<ItemRef>[];
 }
 
 export class FactorioDataService {
@@ -29,11 +29,12 @@ export class FactorioDataService {
     private static loaded_from_default: boolean = false;
     private static on_initialize?: (data: FactorioData) => void;
     /** Each item's place in `item_order`, made from the data on first use */
-    private static item_ranks: Map<ItemName, number> | null = null;
+    private static item_ranks: Map<string, number> | null = null;
+    private static fluids: Set<string> | null = null;
 
     private static wordsFromData = (): TextWords | undefined => FactorioDataService.isAvailable()
         ? {
-            item: id => inSentence(FactorioDataService.prototypeDisplayName(id)),
+            item: id => typeof id === "string" ? inSentence(FactorioDataService.prototypeDisplayName(id)) : FactorioDataService.itemNameInSentence(id),
             recipe: id => FactorioDataService.recipeNameInSentence(id),
         }
         : undefined;
@@ -50,6 +51,7 @@ export class FactorioDataService {
         this.factorio_data = data;
         this.revision++;
         this.item_ranks = null;
+        this.fluids = null;
         this.initialized = true;
         this.loaded_from_default = false;
         this.on_initialize?.(data);
@@ -102,9 +104,18 @@ export class FactorioDataService {
     }
 
     /** Whether the game has an item of that name (a module, tool, ammo or capsule counts as an item) */
-    public static hasItem(itemName: string): boolean {
-        const item = parseItemKey(itemName);
-        return item !== null && Object.prototype.hasOwnProperty.call(this.getData().item, item.name);
+    public static isItem(name: string): boolean {
+        return Object.prototype.hasOwnProperty.call(this.getData().item, name);
+    }
+
+    public static isFluid(name: string): boolean {
+        if (this.fluids === null) {
+            this.fluids = new Set(Object.values(this.getData().recipe).flatMap(recipe => [
+                ...(Array.isArray(recipe.ingredients) ? recipe.ingredients : []),
+                ...(Array.isArray(recipe.results) ? recipe.results : []),
+            ].filter(part => part.type === "fluid").map(part => part.name)));
+        }
+        return this.fluids.has(name);
     }
 
     // ============ Recipe Listing Methods ============
@@ -172,20 +183,24 @@ export class FactorioDataService {
         const enriched_ingredients: EnrichedIngredient[] = ingredients
             .filter(it => it.type != "fluid")
             .map(ingredient => {
-                const item = this.findItemOrThrow(ingredient.name);
+                const name = itemRef(ingredient.name);
+                const item = this.findItemOrThrow(name);
                 return {
                     ...ingredient,
-                    item: item,
+                    name,
+                    item,
                 }
             })
 
         const enriched_results: EnrichedIngredient[] = results
             .filter(it => it.type != "fluid")
             .map(result => {
-                const item = this.findItemOrThrow(result.name);
+                const name = itemRef(result.name);
+                const item = this.findItemOrThrow(name);
                 return {
                     ...result,
-                    item: item,
+                    name,
+                    item,
                 }
             })
 
@@ -193,29 +208,26 @@ export class FactorioDataService {
             ...recipe,
             ingredients: enriched_ingredients,
             results: enriched_results,
-            fluid_ingredients: ingredients.filter(it => it.type == "fluid"),
-            fluid_results: results.filter(it => it.type == "fluid"),
+            fluid_ingredients: ingredients.filter(it => it.type === "fluid").map(it => ({ ...it, name: itemRef(it.name) })),
+            fluid_results: results.filter(it => it.type === "fluid").map(it => ({ ...it, name: itemRef(it.name) })),
             energy_required: recipe.energy_required ?? this.DEFAULT_ENERGY_REQUIRED,
         }
     }
 
     public static findItemOrThrow(itemName: ItemName): Item {
         const data = this.getData();
-        const item = data.item[itemPrototypeName(itemName)];
+        const item = Object.prototype.hasOwnProperty.call(data.item, itemName.name) ? data.item[itemName.name] : undefined;
 
         if(!item) {
             throw new Error(this.missingItemText(itemName, "is not in the game data"));
         }
 
-        const result = { ...item };
-
-        result.name = itemName;
-        return result;
+        return { ...item, name: itemName };
     }
 
     /** The ticks an item takes to spoil, as the game data has them; null for an item that does not spoil or that the data does not have */
     public static itemSpoilTicks(itemName: ItemName): number | null {
-        const spoil_ticks = this.getData().item[itemPrototypeName(itemName)]?.spoil_ticks;
+        const spoil_ticks = this.getData().item[itemName.name]?.spoil_ticks;
         return typeof spoil_ticks === "number" && spoil_ticks > 0 ? spoil_ticks : null;
     }
 
@@ -243,11 +255,11 @@ export class FactorioDataService {
     /** The manifest's other fields of an item (its fuel value and categories, what it spoils into); none for most items */
     public static itemPrototypeFields(itemName: ItemName): ItemPrototypeFields {
         this.findItemOrThrow(itemName);
-        return this.getData().item_prototype[itemName] ?? {};
+        return this.getData().item_prototype[itemName.name] ?? {};
     }
 
     /** The manifest's other fields of every item that has any (a fuel, an item that spoils into another), in the data's order */
-    public static getAllItemPrototypeFields(): Record<ItemName, ItemPrototypeFields> {
+    public static getAllItemPrototypeFields(): Record<string, ItemPrototypeFields> {
         return this.getData().item_prototype;
     }
 
@@ -332,16 +344,16 @@ export class FactorioDataService {
      * `Item "<English name>" (<quality> quality) <what>`: the data's English name of the item, else its prototype name
      * ("my-mod-item"); an item with an empty name is said to have no name
      */
-    private static missingItemText(key: ItemName, what: string): string {
-        const item = parseItemKey(key);
-        if (item === null) throw new Error(`Invalid item key: ${key}`);
-        if (item.name === "") return `An item with no name ${what}`;
-        const names = this.getData().names?.item ?? {};
-        const name = Object.prototype.hasOwnProperty.call(names, item.name) ? names[item.name] : item.name;
-        return `Item "${name}" (${item.quality} quality) ${what}`;
+    private static missingItemText(item: ItemName, what: string): string {
+        return `${this.itemErrorLabel(item)} ${what}`;
     }
 
-    private static prototypeDisplayName(id: string): string {
+    public static itemErrorLabel(item: ItemRef): string {
+        const names = this.getData().names?.item ?? {};
+        return itemLabelInError(item, name => Object.prototype.hasOwnProperty.call(names, name) ? names[name] : name);
+    }
+
+    public static prototypeDisplayName(id: string): string {
         const names = this.getData().names?.item ?? {};
         return Object.prototype.hasOwnProperty.call(names, id) ? names[id] : displayNameOfId(id);
     }
@@ -350,25 +362,22 @@ export class FactorioDataService {
      * The game's English name of an item, fluid or entity id ("Iron plate", "Cargo wagon"); for an id the data does not
      * name, the id with its first letter upper case and its dashes as spaces
      */
-    public static itemDisplayName(id: string): string {
-        const item = parseItemKey(id);
-        const name = this.prototypeDisplayName(item?.name ?? id);
-        if (item === null || item.quality === "normal") return name;
-        return `${displayNameOfId(item.quality)} ${inSentence(name)}`;
+    public static itemDisplayName(item: ItemRef): string {
+        return itemLabel(item, id => this.prototypeDisplayName(id));
     }
 
     /**
      * An item's game name for the middle of a sentence, its first letter lower case: "iron plate" for "iron-plate",
      * "military science pack" for "military-science-pack", "power armor MK2" for "power-armor-mk2"
      */
-    public static itemNameInSentence(id: string): string {
-        return inSentence(this.itemDisplayName(id));
+    public static itemNameInSentence(item: ItemRef): string {
+        return inSentence(this.itemDisplayName(item));
     }
 
     /** The game's English name of a recipe id, else of the item of that id, else as `itemDisplayName` makes it */
     public static recipeDisplayName(id: string): string {
         const names = this.getData().names?.recipe ?? {};
-        return Object.prototype.hasOwnProperty.call(names, id) ? names[id] : this.itemDisplayName(id);
+        return Object.prototype.hasOwnProperty.call(names, id) ? names[id] : this.prototypeDisplayName(id);
     }
 
     /**
@@ -387,7 +396,7 @@ export class FactorioDataService {
     /** An item's weight as the game holds it; an item without one is refused */
     public static itemWeightOrThrow(item: ItemName): number {
         const weights = this.getData().item_weight;
-        const prototype = itemPrototypeName(item);
+        const prototype = item.name;
         if (!Object.prototype.hasOwnProperty.call(weights, prototype)) {
             throw new Error(this.missingItemText(item, "has no weight in the game data"));
         }
@@ -402,7 +411,7 @@ export class FactorioDataService {
         if (this.item_ranks === null) {
             this.item_ranks = new Map(this.getData().item_order.map((name, rank) => [name, rank]));
         }
-        const rank = this.item_ranks.get(itemPrototypeName(item));
+        const rank = this.item_ranks.get(item.name);
         if (rank === undefined) {
             throw new Error(this.missingItemText(item, "has no place in the item order"));
         }
@@ -423,7 +432,7 @@ export class FactorioDataService {
     /** Use item quality names in the site worker's report prose. */
     public static useQualityNamesInReports(): void {
         setGameWords(() => ({
-            item: id => this.itemNameInSentence(id),
+            item: id => typeof id === "string" ? inSentence(this.prototypeDisplayName(id)) : this.itemNameInSentence(id),
             recipe: id => this.recipeNameInSentence(id),
         }));
     }

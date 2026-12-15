@@ -1,3 +1,5 @@
+import { ItemSet, sameItem } from "../data/item-ref";
+import { type ItemRef } from "../data/item-ref";
 import { assumedCopySpacings, droppedOntoSharedLanes } from "./shared-lane-verdict";
 import { buildLanesOf, sharedLanesOf } from "./checked-lanes";
 import { SerializableMachineFacts } from "../data-types/machine-facts";
@@ -163,7 +165,7 @@ function spareTimeInsight(result: BlueprintGenerationResult, run: CompactStateTr
 /** Per ingredient: when the machine takes it, how much comes per hand and how many hands a window cycle needs */
 function insertionLimitsInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[],
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
-    const rows: { machine: EntityName; item: string; per_craft: number; limit: number; inserter: EntityName; hand: number; hands: number }[] = [];
+    const rows: { machine: EntityName; item: ItemRef; per_craft: number; limit: number; inserter: EntityName; hand: number; hands: number }[] = [];
     for (const planned of result.serializable_transfer_plan.entities) {
         const inserter = entities.find(it => it.entity_id === planned.entity_id);
         const machine = result.machine_facts.find(it => it.entity_id === inserter?.sink?.entity_id);
@@ -171,7 +173,7 @@ function insertionLimitsInsight(result: BlueprintGenerationResult, entities: Com
             continue;
         }
         for (const transfer of planned.item_transfers) {
-            const input = machine.facts.inputs.find(it => it.item_name === transfer.item_name);
+            const input = machine.facts.inputs.find(it => sameItem(it.item_name, transfer.item_name));
             if (input === undefined) {
                 continue;
             }
@@ -216,7 +218,7 @@ function loopingRecipeInsight(result: BlueprintGenerationResult, entities: Compa
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
     const rows = result.machine_facts.flatMap(({ entity_id, facts }) => {
         // Older facts without an outputs vector came from normal item recipes.
-        const outputs = new Set(facts.outputs?.map(output => output.item_name)
+        const outputs = new ItemSet(facts.outputs?.map(output => output.item_name)
             ?? recipeForItemTransfers(facts).results.map(output => output.name));
         return facts.inputs.filter(input => outputs.has(input.item_name)).map(input => ({
             machine: nameOf({ entity_id, label: entities.find(it => it.entity_id === entity_id)?.label ?? entity_id }),
@@ -250,7 +252,7 @@ function loopingRecipeInsight(result: BlueprintGenerationResult, entities: Compa
 /** How long a machine takes to make a full hand for the inserter that empties it */
 function outputHandInsight(result: BlueprintGenerationResult, entities: CompactEntityStateTransitions[],
     nameOf: (entity: { entity_id: string; label: string }) => EntityName): ClockInsight | null {
-    const rows: { machine: EntityName; item: string; inserter: EntityName; hand: number; per_craft: number; crafts: number; ticks: number }[] = [];
+    const rows: { machine: EntityName; item: ItemRef; inserter: EntityName; hand: number; per_craft: number; crafts: number; ticks: number }[] = [];
     for (const planned of result.serializable_transfer_plan.entities) {
         const inserter = entities.find(it => it.entity_id === planned.entity_id);
         const machine = result.machine_facts.find(it => it.entity_id === inserter?.source?.entity_id);
@@ -689,7 +691,7 @@ export function outputLineNotJudgedInsights(config: Config, judged?: OutputLines
     let lanes;
     try {
         const candidates = config.output_lines === undefined ? sharedLanesOf(config) : buildLanesOf(config);
-        lanes = candidates.filter(lane => lane.role === "output" && lane.item === config.setpoint.item);
+        lanes = candidates.filter(lane => lane.role === "output" && sameItem(lane.item, config.setpoint.item));
     } catch {
         return [];
     }
@@ -743,7 +745,7 @@ export function regionsJoinedInsights(config: Config, regions: BuildRegions | un
         for (const { lane, inserters } of sorted) {
             const [belt, side] = lane.split("/").map(number);
             const item = config.belts.find(it => it.id === belt)?.lanes[side - 1]?.ingredient;
-            const listed = config.belts.find(it => it.id === belt)?.lanes.filter(it => it.ingredient === item).length ?? 0;
+            const listed = config.belts.find(it => it.id === belt)?.lanes.filter(it => sameItem(it.ingredient, item)).length ?? 0;
             const stated = inserters.some(key => {
                 const sink = config.inserters[keys.indexOf(key)]?.sink;
                 return sink?.type === "belt" && sink.drop !== undefined;

@@ -1,4 +1,4 @@
-import { isPositiveRate, isShortDecimalCopies, type SetpointRate } from 'clock-generator/light';
+import { isItemRef, isPositiveRate, isShortDecimalCopies, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import { copiesText, formatRateText } from './numberText';
 import { productKindOf } from './fluids';
 
@@ -11,7 +11,7 @@ export interface ExampleBuild {
     /** The build file, beside the list */
     file: string;
     /** Its Target Output */
-    recipe: string;
+    item: ItemRef;
     /** A number, or an exact fraction as the setpoint holds it */
     items_per_second: SetpointRate;
     /** "destroyed" when the rate counts the item destroyed; none, the item made */
@@ -31,7 +31,7 @@ function isExampleBuild(row: unknown): row is ExampleBuild {
         return false;
     }
     const r = row as Record<string, unknown>;
-    return isText(r.id) && isText(r.file) && isText(r.recipe)
+    return isText(r.id) && isText(r.file) && isItemRef(r.item)
         && isPositiveRate(r.items_per_second)
         && (r.counts === undefined || r.counts === 'destroyed')
         && typeof r.copies === 'number' && Number.isFinite(r.copies) && r.copies > 0 && isShortDecimalCopies(r.copies)
@@ -57,7 +57,7 @@ const countOf = (n: number, one: string, many: string) => `${n} ${n === 1 ? one 
 /** "240/s · 11 copies · 1 machine, 2 inserters"; "400/s destroyed · 1 copy · …" for a rate that counts the item destroyed */
 export function exampleSummary(example: ExampleBuild, locale?: Intl.LocalesArgument): string {
     return [
-        `${formatRateText(example.items_per_second, { productKind: productKindOf(example.recipe), locale })}${example.counts === 'destroyed' ? ' destroyed' : ''}`,
+        `${formatRateText(example.items_per_second, { productKind: productKindOf(example.item.name), locale })}${example.counts === 'destroyed' ? ' destroyed' : ''}`,
         copiesText(example.copies, locale),
         `${countOf(example.machines, 'machine', 'machines')}, ${countOf(example.inserters, 'inserter', 'inserters')}`,
     ].join(' · ');

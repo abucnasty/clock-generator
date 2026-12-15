@@ -1,4 +1,5 @@
 import { filtersExclude } from "./inserter-filters";
+import { isItemRef, ItemSet, type ItemRef } from "../data/item-ref";
 
 /**
  * An infinity chest that a belt pickup drops into, read as a chest of the one item the pickup moves. This module holds
@@ -10,14 +11,14 @@ import { filtersExclude } from "./inserter-filters";
 export interface BeltBufferInserter {
     source: { type: string; id: number };
     sink: { type: string; id: number };
-    filters?: readonly string[];
+    filters?: readonly ItemRef[];
     filter_mode?: string;
 }
 
 /** What the verdict reads of a config or of the form: its inserters and its belts' lanes */
 export interface BeltBufferConfig {
     inserters: readonly BeltBufferInserter[];
-    belts?: readonly { id: number; lanes: readonly { ingredient: string }[] }[];
+    belts?: readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[];
 }
 
 /** What the verdict reads of a chest; the filter rows of an infinity chest may be left out (an older paste) or blank (the form) */
@@ -35,34 +36,34 @@ export interface BeltBufferChest {
 export type InfinityBeltVerdict =
     | { kind: "removes" }
     | { kind: "filters" }
-    | { kind: "several"; items: string[] }
-    | { kind: "buffer"; item: string };
+    | { kind: "several"; items: ItemRef[] }
+    | { kind: "buffer"; item: ItemRef };
 
 /** The items a belt pickup moves: the lane items of its belt that its filters leave in; a lane with no item moves nothing */
-export function beltPickupItemsOf(config: Pick<BeltBufferConfig, "belts">, inserter: Pick<BeltBufferInserter, "source" | "filters" | "filter_mode">): string[] {
+export function beltPickupItemsOf(config: Pick<BeltBufferConfig, "belts">, inserter: Pick<BeltBufferInserter, "source" | "filters" | "filter_mode">): ItemRef[] {
     if (inserter.source.type !== "belt") return [];
     const belt = config.belts?.find(it => it.id === inserter.source.id);
-    return [...new Set(filteredBeltItems((belt?.lanes ?? []).map(lane => lane.ingredient), inserter))];
+    return [...new ItemSet(filteredBeltItems((belt?.lanes ?? []).map(lane => lane.ingredient), inserter))];
 }
 
 /** The represented belt items the inserter's filters admit, in their source order. */
-export function filteredBeltItems(items: Iterable<string>, inserter: Pick<BeltBufferInserter, "filters" | "filter_mode">): string[] {
+export function filteredBeltItems(items: Iterable<ItemRef | null>, inserter: Pick<BeltBufferInserter, "filters" | "filter_mode">): ItemRef[] {
     const filters = { filters: inserter.filters ? [...inserter.filters] : undefined, filter_mode: inserter.filter_mode as "whitelist" | "blacklist" | undefined };
-    return [...items].filter(item => item !== "" && !filtersExclude(filters, item));
+    return [...items].filter((item): item is ItemRef => item !== null && !filtersExclude(filters, item));
 }
 
 /** The items the belt pickups into a chest move, each once */
-export function beltBufferItemsOf(config: BeltBufferConfig, chest_id: number): string[] {
+export function beltBufferItemsOf(config: BeltBufferConfig, chest_id: number): ItemRef[] {
     const items = config.inserters.filter(inserter => inserter.sink.type === "chest" && inserter.sink.id === chest_id)
         .flatMap(inserter => beltPickupItemsOf(config, inserter));
-    return [...new Set(items)];
+    return [...new ItemSet(items)];
 }
 
 /** The filter rows that name an item: a missing list is none, and a blank row of the form is left out */
 export function namedRows(chest: BeltBufferChest): unknown[] {
     if (!Array.isArray(chest.item_filter)) return [];
-    return chest.item_filter.filter(row => typeof (row as { item_name?: unknown })?.item_name !== "string"
-        || (row as { item_name: string }).item_name.trim() !== "");
+    return chest.item_filter.filter((row: unknown) => row !== null && typeof row === "object"
+        && "item_name" in row && isItemRef(row.item_name));
 }
 
 /**

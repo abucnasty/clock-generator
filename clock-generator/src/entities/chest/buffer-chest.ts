@@ -1,3 +1,4 @@
+import { sameItem } from "../../data/item-ref";
 import { ChestType } from "../../common/entity-types";
 import { BufferChestConfig } from "../../config/schema";
 import { FactorioDataService, ItemName } from "../../data";
@@ -55,7 +56,7 @@ export class BufferChest implements Chest {
     }
 
     public acceptsItem(item: ItemName): boolean {
-        return item === this.item_filter;
+        return sameItem(item, this.item_filter);
     }
 
     public toString(): string {

@@ -1,3 +1,5 @@
+import { ItemSet, compareItems, sameItem } from "../../data/item-ref";
+import { type ItemRef } from "../../data/item-ref";
 import { outputLinesOfRun, withOutputLinesOfRun } from "./core-result";
 import type { WitnessSummary } from "./takt-output-witness";
 import type { InserterTimetableRecord } from "../timetable";
@@ -471,10 +473,15 @@ export interface GenerateClockOptions {
     prove_start_phases?: boolean;
 }
 
+export interface ItemQuantity {
+    item: ItemRef;
+    quantity: number;
+}
+
 /** What a machine holds when a run starts: see GenerateClockOptions.start_stock */
 export interface MachineStartStock {
     /** Ingredients and products by item name; an item that is not named keeps what filling the machine left */
-    items: Record<string, number>;
+    items: ItemQuantity[];
     /** The crafting bar, 0 to 1: the part of a craft that is done (default: as filling the machine left it) */
     crafting_progress?: number;
     /** The productivity bar, with what it holds over 1 and has not paid out yet (default: as filling the machine left it) */
@@ -601,7 +608,7 @@ export interface RunOptions {
      * recording of the game holds no container's contents, so a check of the simulator against one names them. Only such a
      * check passes it (see simulateClockOnly), with `start_stock`.
      */
-    start_containers?: Record<string, Record<string, number>>;
+    start_containers?: Record<string, ItemQuantity[]>;
     /** Initial lane phases for a simulation trial; transient stock state, separate from saved config geometry. */
     moving_pickup_phases?: MovingPickupPhases;
     /**
@@ -967,7 +974,7 @@ type UnclockedRunOptions = Pick<GenerateClockOptions, "logger" | "factorio_state
 
 /** A transfer as the core records it: when its swing back ends (`end`, a tick of the recorded run), with the amount it took */
 export interface RawTransferRecord {
-    item: string;
+    item: ItemRef;
     start: number;
     end: number;
     amount: number;
@@ -1017,7 +1024,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
     }
     // item names keep inserters outside the plan with identical windows from being deduplicated into one combinator
     const item_names = new Map(Array.from(final_history.entries(), ([entity_id, transfers]) =>
-        [entity_id.id, Array.from(new Set(transfers.map(t => t.item_name))).sort().join(",")] as const
+        [entity_id.id, Array.from(new ItemSet(transfers.map(t => t.item_name))).sort(compareItems).join(",")] as const
     ));
     // an inserter with a clock of its own takes the items it carries from the inserter: its transfers are not always in
     // the history, and its own name would keep inserters with the same windows from being merged into one combinator
@@ -1025,7 +1032,7 @@ export function unclockedRun(config: Config, options: UnclockedRunOptions = {}):
         ...fuelOnlyInserters(entity_registry),
         ...byProductOnlyInserters(entity_registry),
     ]) {
-        item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort().join(","));
+        item_names.set(inserter.entity_id.id, Array.from(inserter.filtered_items).sort(compareItems).join(","));
     }
     const trial_config = withTrialWiring(config, (windows, clocks) => {
         const { output_cycle_plan, entity_registry } = run;
@@ -2128,7 +2135,7 @@ function targetCapacityPerSecond(machine: Machine, target: TargetItem, config: C
     const result_target = machine.result_target;
     const comes_back = result_target !== undefined && registry.getAll().filter(Entity.isInserter).some(inserter =>
         inserter.source.entity_id.id === result_target.id && inserter.sink.entity_id.id === machine.entity_id.id && inserter.filtered_items.has(target.item));
-    const returned = comes_back ? machine.outputs.find(output => output.item_name === target.item)?.amount_per_craft ?? fraction(0) : fraction(0);
+    const returned = comes_back ? machine.outputs.find(output => sameItem(output.item_name, target.item))?.amount_per_craft ?? fraction(0) : fraction(0);
     return fraction(machine.crafting_rate.crafts_per_tick).multiply(60).multiply(used.subtract(returned));
 }
 

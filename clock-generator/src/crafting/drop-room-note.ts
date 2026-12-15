@@ -1,3 +1,4 @@
+import { sameItem } from "../data/item-ref";
 import { Config } from "../config";
 import { crowdedText, DROP_SPACING_COPIES_ALIKE, DROP_SPACING_UNCHECKED, dropLines, dropRoom, dropSpacing, partUncheckedText, uncheckedDrops, uncheckedPartDrops, type DropRoom } from "../config/drop-spacing";
 import { Entity, handSizeFor } from "../entities";
@@ -29,7 +30,7 @@ export function estimatedWindowCycle(config: Config): number | null {
         const rates = computeMachineTargetRates(config);
         const registry = createEntityRegistryFromConfig(config);
         const item = TargetProductionRate.fromConfig(config.setpoint).machine_production_rate.item;
-        const machines = registry.getAll().filter(Entity.isMachine).filter(machine => machine.output.item_name === item);
+        const machines = registry.getAll().filter(Entity.isMachine).filter(machine => sameItem(machine.output.item_name, item));
         if (machines.length === 0) return null;
         const ticks = machines.map(machine => {
             const taking = buildOutputInsertersOf(machine, registry);

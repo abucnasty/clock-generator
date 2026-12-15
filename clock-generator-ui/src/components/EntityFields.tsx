@@ -14,7 +14,6 @@ import { ContainerChestFields } from './ContainerChestFields';
 import { HelpButton } from './HelpButton';
 import { InfinityChestSettings } from './InfinityChestSettings';
 import { ItemPickerField } from './ItemPickerField';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { NumberField } from './NumberField';
 import { OptionWithNote, SelectField } from './SelectField';
 import { CraftingSpeedField, CraftingSpeedHint, MachinePrototypeField, MachineQualityField, ProductivityField } from './MachineFields';
@@ -117,8 +116,8 @@ export function BeltLaneFields({ belt, itemNames, readOnly, onChange, dialog = f
                 <Box sx={dialog ? { display: 'contents' } : { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start', minWidth: 0 }}>
                 <Typography variant="body2" sx={{ width: dialog ? 56 : 60, flexShrink: 0, pt: dialog ? 0 : 1 }}>Lane {index + 1}:</Typography>
                 {readOnly ? <Typography variant="body2" sx={{ overflowWrap: 'anywhere', pt: dialog ? 0 : 1, flex: '1 1 100%' }}>{lane.ingredient ? `Ingredient: ${itemLabel(lane.ingredient)}` : 'No item'}. Stack size: {lane.stack_size} (read-only).</Typography> : <>
-                    {dialog && <ItemPickerField value={refOfKey(lane.ingredient)} options={itemNames} label="Ingredient" inputAriaLabel={`Ingredient, ${owner}`}
-                        onChange={value => updateLane(index, 'ingredient', keyOfRef(value))} sx={{ flex: '1 1 200px', minWidth: 'min(200px, 100%)' }} />}
+                    {dialog && <ItemPickerField value={lane.ingredient} options={itemNames} label="Ingredient" inputAriaLabel={`Ingredient, ${owner}`}
+                        onChange={value => updateLane(index, 'ingredient', value)} sx={{ flex: '1 1 200px', minWidth: 'min(200px, 100%)' }} />}
                     <StackSizeField value={lane.stack_size} min={1}
                         onValueChange={value => updateLane(index, 'stack_size', value ?? BELT_FORM_DEFAULT_STACK_SIZE)}
                         sx={{ width: dialog ? 110 : 100, maxWidth: '100%', flexShrink: 0 }} />
@@ -150,7 +149,7 @@ export function ChestFields({ chest, itemNames, onChange, onSwitchType, dialog =
             inputAriaLabel={SELECT_NAMES.chestType} onChange={onSwitchType} sx={dialog ? { width: '100%' } : { minWidth: 0, flex: '1 1 160px' }} />
         {isBufferChest(chest) && <Box sx={dialog ? { display: 'flex', flexWrap: 'wrap', gap: 2 } : { display: 'contents' }}>
             <ChestFilterSlotSelector filters={[{ item_name: chest.item_filter, quantity: 1 }]} itemNames={itemNames}
-                onFilterChange={(_, filter) => onChange({ item_filter: filter.item_name })} onRemoveFilter={() => onChange({ item_filter: '' })}
+                onFilterChange={(_, filter) => onChange({ item_filter: filter.item_name })} onRemoveFilter={() => onChange({ item_filter: null })}
                 maxSlots={1} canAddMore={false} showQuantity={false} />
             <NumberField label="Storage Size" value={chest.storage_size} size="small" min={1} whole
                 onValueChange={value => onChange({ storage_size: value ?? 1 })}

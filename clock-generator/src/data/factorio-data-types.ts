@@ -1,12 +1,13 @@
 import { MiningDrillType } from "../entities/drill/mining-drill";
 // the game's own shapes of the fields resources/filter-raw.js keeps from the manifest (resources/trait-fields.json)
 import type * as Game from "./generated/prototype-types";
+import type { ItemRef } from "./item-ref";
 
-export type ItemName = string;
+export type ItemName = ItemRef;
 
-export interface Ingredient {
+export interface Ingredient<Name extends string | ItemRef = string> {
   type: "item" | "fluid",
-  name: ItemName,
+  name: Name,
   amount: number
   /** A result's chance on its own roll (the jellynut seed's 0.02) */
   independent_probability?: number
@@ -21,13 +22,13 @@ export interface Ingredient {
 
 export type RecipeName = string;
 
-export type Recipe = {
+export type Recipe<Name extends string | ItemRef = string> = {
   type: "recipe"
   name: RecipeName
   enabled: boolean
   energy_required: number
-  ingredients: Ingredient[]
-  results: Ingredient[]
+  ingredients: Ingredient<Name>[]
+  results: Ingredient<Name>[]
   allow_productivity: boolean
   /**
    * The crafting categories the recipe can be made in. Factorio 2.1 gives a recipe several (`categories` in the
@@ -37,9 +38,9 @@ export type Recipe = {
   categories: string[]
 } & Record<string, any>
 
-export type Item = {
+export type Item<Name extends string | ItemRef = ItemRef> = {
   type: "item"
-  name: ItemName
+  name: Name
   stack_size: number
   /** The ticks the item takes to spoil; absent for an item that does not spoil */
   spoil_ticks?: number
@@ -68,7 +69,7 @@ export interface MiningDrillSpec extends Omit<Game.MiningDrillPrototype, "type" 
 export type Minable = {
   minable: {
     mining_time: number
-    result: ItemName
+    result: string
   }
 }
 
@@ -242,8 +243,8 @@ export interface FluidPrototypes {
 
 export interface FactorioData {
   "recipe": Record<RecipeName, Recipe>
-  "item": Record<ItemName, Item>
-  "item_prototype": Record<ItemName, ItemPrototypeFields>
+  "item": Record<string, Item<string>>
+  "item_prototype": Record<string, ItemPrototypeFields>
   "mining-drill": Record<MiningDrillType, MiningDrillSpec>
   "resource": Record<ResourceName, Resource>
   "inserter": Record<InserterPrototypeName, InserterPrototype>
@@ -263,12 +264,12 @@ export interface FactorioData {
   "entity_footprint": Record<string, EntityFootprint>
   "fluid_prototypes"?: FluidPrototypes
   /** Every item's weight as the running game holds it (in 1/65536 parts; resources/dump-item-weights.js) */
-  "item_weight": Record<ItemName, number>
+  "item_weight": Record<string, number>
   /**
    * Every item in the order the game sorts an inventory (item group, subgroup, then the item, each by its `order` and
    * then its name; resources/filter-raw.js): an infinity chest's slots are in this order
    */
-  "item_order": ItemName[]
+  "item_order": string[]
   /** The game's English names by id, items (entities and fluids too) and recipes apart (resources/locale-names.js) */
   "names"?: { item: Record<string, string>; recipe: Record<string, string> }
 }

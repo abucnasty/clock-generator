@@ -6,7 +6,6 @@ import { useAnnounce } from '../hooks/useMessages';
 import { BLOCK_MARKERS, containerSlotCount, isBlockMarker, paintSlotFilters, shownSlotFilter, slotCounts, slotCountsText, slotRange } from '../utils/containerSlotFilters';
 import type { SlotContainerFormData, SlotFilterFormData } from '../utils/configForm/formData';
 import { chestLabel, nameInSentence } from '../utils/entityLabel';
-import { keyOfRef, refOfKey } from '../utils/itemBridge';
 import { FilterItemPicker } from './FilterItemPicker';
 import { FilterSlotTrigger } from './FilterSlotTrigger';
 import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
@@ -107,8 +106,8 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
             No item and Deconstruction planner block a slot so inserters cannot fill it.
         </Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-            <ItemPickerField value={refOfKey(brush ?? '')} options={filterOptions} priority={blockPriority} lockedNames={BLOCK_MARKERS} label="Filter item"
-                inputAriaLabel={`Filter item, ${name}`} onChange={value => setBrush(value === null ? null : keyOfRef(value))}
+            <ItemPickerField value={brush ?? null} options={filterOptions} priority={blockPriority} lockedNames={BLOCK_MARKERS} label="Filter item"
+                inputAriaLabel={`Filter item, ${name}`} onChange={value => setBrush(value === null ? null : value)}
                 sx={{ flex: '1 1 180px', maxWidth: 300, minWidth: 0 }} />
             <Button size="small" color="inherit" disabled={!brush} onClick={() => paint(slotRange(rowStart, Math.min(rowStart + columns - 1, count)))}>
                 Fill row {Math.floor((currentSlot - 1) / columns) + 1}
@@ -168,7 +167,7 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
                         userSelect: 'none', bgcolor: isBlocked ? (theme) => alpha(themeTokens(theme).role.red.main, 0.35) : undefined,
                         '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'text.primary', outlineOffset: 1, zIndex: 1 } }}>
                     {item && !isBlocked && <Box component="span" aria-hidden sx={{ display: 'flex', opacity: 0.45, filter: 'grayscale(0.4)' }}>
-                        <ItemIcon item={refOfKey(item)!} size={24} alt="" />
+                        <ItemIcon item={item} size={24} alt="" />
                     </Box>}
                 </FilterSlotTrigger>;
             })}
@@ -183,9 +182,9 @@ export function ContainerFilterGrid({ chest, itemNames, onChange }: Props) {
                 <Button size="small" color="inherit" onClick={() => onChange(filters.filter(row => row !== filter))}>Remove filter for slot {filter.slot}</Button>
             </Box>)}
         </Box>}
-        {picker && <FilterItemPicker anchor={picker.anchor} label={`Choose a slot filter, ${name}`} initialItem={refOfKey(bySlot.get(picker.slot) ?? '')}
+        {picker && <FilterItemPicker anchor={picker.anchor} label={`Choose a slot filter, ${name}`} initialItem={bySlot.get(picker.slot) ?? null}
             itemNames={filterOptions} priority={blockPriority} lockedNames={BLOCK_MARKERS} onClose={close}
             onClear={bySlot.get(picker.slot) ? () => clear(() => paint([picker.slot], null)) : undefined}
-            onApply={item => { setBrush(keyOfRef(item)); paint([picker.slot], keyOfRef(item)); close(); }} />}
+            onApply={item => { setBrush(item); paint([picker.slot], item); close(); }} />}
     </Box>;
 }

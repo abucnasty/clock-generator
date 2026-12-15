@@ -1,12 +1,13 @@
-/**
- * A list of items with a React key for each, for a list that may name an item more than once (a belt with the same item
- * on both lanes): the item, then which copy of it it is, so each key stays with its item when the list is reordered.
- */
-export function keyedItems(items: readonly string[]): { item: string; key: string }[] {
-    const copies = new Map<string, number>();
+import { compareItems, ItemMap, ItemSet, type ItemRef } from 'clock-generator/light';
+
+/** Match each item and occurrence to a React key even when the input is reordered. */
+export function keyedItems(items: readonly ItemRef[]): { item: ItemRef; key: string }[] {
+    const distinct = [...new ItemSet(items)].sort(compareItems);
+    const indices = new ItemMap(distinct.map((item, index) => [item, index] as const));
+    const copies = new ItemMap<number>();
     return items.map(item => {
         const copy = (copies.get(item) ?? 0) + 1;
         copies.set(item, copy);
-        return { item, key: copy === 1 ? item : `${item}#${copy}` };
+        return { item, key: `${indices.get(item)}-${copy}` };
     });
 }
