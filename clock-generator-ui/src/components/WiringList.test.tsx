@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, beforeAll } from 'vitest';
 import { inserter, machine, names, show } from '../test/fixtures';
@@ -49,8 +50,8 @@ describe('the wiring list\'s rows', () => {
 
     it('shows each inserter as source, then item, then sink with the recipe of a machine, and a drill from itself', () => {
         const moves: Record<string, WiringMoves> = {
-            'inserter:1': { items: ['iron-ore'], route: 'Belt 1 to Machine 2', from: { label: 'Belt 1' }, to: { label: 'Machine 2', recipe: 'iron-gear-wheel' } },
-            'drill:1': { items: ['iron-ore'], route: 'into Car 1', to: { label: 'Car 1' } },
+            'inserter:1': { items: [fixtureItem('iron-ore')], route: 'Belt 1 to Machine 2', from: { label: 'Belt 1' }, to: { label: 'Machine 2', recipe: 'iron-gear-wheel' } },
+            'drill:1': { items: [fixtureItem('iron-ore')], route: 'into Car 1', to: { label: 'Car 1' } },
         };
         showList(install, id => moves[id] ?? noMoves());
         const lines = Array.from(document.querySelectorAll('[data-wiring-moves]'));

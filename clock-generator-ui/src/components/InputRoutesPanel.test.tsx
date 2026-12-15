@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, screen, within } from '@testing-library/react';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
@@ -10,7 +11,7 @@ import { InputRoutesPanel } from './InputRoutesPanel';
 
 type Endpoint = InserterFormData['source'];
 const BELT_2 = { type: 'belt', id: 2 } as const, MACHINE_9 = { type: 'machine', id: 9 } as const;
-const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
+const lane = (name: string) => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 4 });
 /** An inserter into machine 1 */
 const into = (id: number, source: Endpoint, fields: Partial<InserterFormData> = {}) => inserter(id, { source, sink: { type: 'machine', id: 1 }, ...fields });
 /** Machine 1 smelts with fuel, next to belt 2 of iron and copper */
@@ -20,12 +21,12 @@ const build = (fields: Partial<ResultTargetBuild> = {}): ResultTargetBuild => ({
 /** What the engine says came of one item a source made: placed straight into machine 1, unless told otherwise */
 const summary = (source: OutputTransferSummary['source'], item: string, direct: OutputTransferSummary['results'][number]['direct'], fields: Partial<OutputTransferSummary> = {}): OutputTransferSummary => ({
     source, physical_target: { type: 'machine', id: 1 }, mechanism: 'result-placement', status: 'known',
-    results: [{ item_name: item, direct, inserters: [], coverage: direct === 'accepted' ? 'covered' : 'unknown' }], ...fields,
+    results: [{ item_name: fixtureItem(item), direct, inserters: [], coverage: direct === 'accepted' ? 'covered' : 'unknown' }], ...fields,
 });
 
 function showRoutes(props: Partial<ComponentProps<typeof InputRoutesPanel>> = {}) {
     const onEditInserter = vi.fn();
-    const view = show(<InputRoutesPanel machineId={1} build={build()} inputs={['iron', 'fuel']} transfers={[]} onEditInserter={onEditInserter} {...props} />,
+    const view = show(<InputRoutesPanel machineId={1} build={build()} inputs={[fixtureItem('iron'), fixtureItem('fuel')]} transfers={[]} onEditInserter={onEditInserter} {...props} />,
         { names: names({ iron: 'Iron', copper: 'Copper', fuel: 'Fuel' }) });
     return { ...view, onEditInserter };
 }

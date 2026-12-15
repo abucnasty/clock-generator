@@ -84,7 +84,7 @@ describe('ids', () => {
 
 describe('target output', () => {
     it('sets one field, and leaves an optional one, the gap between copies, out when it is cleared', () => {
-        const set = edits.updateSetpoint(edits.updateSetpoint(createDefaultConfig(), 'item', 'iron-gear-wheel'), 'copy_offset', { x: -12, y: 0 });
+        const set = edits.updateSetpoint(edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem("iron-gear-wheel")), 'copy_offset', { x: -12, y: 0 });
         expect(set.setpoint).toEqual({ item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1, copy_offset: { x: -12, y: 0 } });
         const cleared = edits.updateSetpoint(set, 'copy_offset', undefined);
         expect(cleared.setpoint).toEqual({ item: fixtureItem("iron-gear-wheel"), items_per_second: 1, copies: 1 });
@@ -139,7 +139,7 @@ describe('rows of each kind', () => {
                 expected: [{ stack_size: 16 }, { stack_size: 16 }, { id: 3, stack_size: 4, filters: [fixtureItem("iron-plate")], source: { type: 'machine', id: 1 } }] },
             { kind: 'belt', edit: (c) => edits.updateBelt(c, 0, { type: 'transport-belt' }), rows: (c) => c.belts,
                 expected: [{ type: 'transport-belt' }, { type: 'turbo-transport-belt' }] },
-            { kind: 'chest', edit: (c) => edits.updateChest(c, 0, { item_filter: 'iron-plate' }), rows: (c) => c.chests,
+            { kind: 'chest', edit: (c) => edits.updateChest(c, 0, { type: ChestType.BUFFER_CHEST, item_filter: fixtureItem("iron-plate") }), rows: (c) => c.chests,
                 expected: [{ item_filter: fixtureItem("iron-plate"), storage_size: 1 }, { item_filter: [{ item_name: null, request_count: 1 }] }] },
             { kind: 'drill', edit: (c) => edits.updateDrill(c, 1, { productivity: 490 }), rows: (c) => c.drills!.configs,
                 expected: [{ productivity: 0 }, { productivity: 490 }] },
@@ -570,13 +570,15 @@ describe('inserter filter edits', () => {
         expect(removeFilterSlot(undefined, [fixtureItem("a")], 0)).toEqual({ filters: undefined, becameExplicit: false });
     });
     it('edits explicit lists without mutating them and returns empty lists to Automatic', () => {
-        const filters = ['a'];
+        const filters = [fixtureItem("a")];
         expect(setFilterSlot(filters, [fixtureItem("b")], 1, fixtureItem("x"))).toEqual({ filters: [{ name: "a", quality: "normal" }, { name: "x", quality: "normal" }], becameExplicit: false });
-        expect(filters).toEqual(['a']);
+        expect(filters).toEqual([fixtureItem("a")]);
         expect(removeFilterSlot(filters, [fixtureItem("b")], 0)).toEqual({ filters: undefined, becameExplicit: false });
-        expect(setFilterSlot([fixtureItem("a"), '', ''], [], 0, fixtureItem("x"))).toEqual({ filters: [{ name: "x", quality: "normal" }], becameExplicit: false });
+        const sparse = [fixtureItem("a")];
+        sparse.length = 3;
+        expect(setFilterSlot(sparse, [], 0, fixtureItem("x"))).toEqual({ filters: [{ name: "x", quality: "normal" }], becameExplicit: false });
         expect(setFilterSlot([fixtureItem("a")], [fixtureItem("b")], 0, fixtureItem("x"))).toEqual({ filters: [{ name: "x", quality: "normal" }], becameExplicit: false });
-        expect(setFilterSlot([fixtureItem("a"), fixtureItem("b")], [], 1, '')).toEqual({ filters: [{ name: "a", quality: "normal" }], becameExplicit: false });
+        expect(removeFilterSlot([fixtureItem("a"), fixtureItem("b")], [], 1)).toEqual({ filters: [{ name: "a", quality: "normal" }], becameExplicit: false });
         expect(removeFilterSlot([fixtureItem("a"), fixtureItem("x")], [fixtureItem("b")], 1)).toEqual({ filters: [{ name: "a", quality: "normal" }], becameExplicit: false });
         expect(usesAutomaticFilters(undefined)).toBe(true);
         expect(usesAutomaticFilters([])).toBe(true);

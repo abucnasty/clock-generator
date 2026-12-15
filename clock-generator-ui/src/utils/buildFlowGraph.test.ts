@@ -6,11 +6,12 @@ import { type ConfigFormData, type DrillFormData, type EnableControlOverride, ty
 import { buildFlowGraph, flowNodeEntity, type InserterNodeData } from './buildFlowGraph';
 import { flowNodeRect, routeFlowEdges, type FlowPort } from './flowRouting';
 import { describeEnableRule } from './enableRuleLabel';
-import { ChestType } from 'clock-generator/light';
+import { ChestType, itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import * as edits from './configForm/edits';
 import { tokensFor } from '../theme/tokens';
 import { decorateFlowEdge } from './decorateFlowEdge';
 import { flowFocus } from './flowFocus';
+import type { RecipeLookup } from '../worker/types';
 
 type End = InserterFormData['source'];
 
@@ -57,7 +58,7 @@ const x = (nodes: Node[], id: string) => {
 const pairs = <T>(items: T[]) => items.flatMap((a, i) => items.slice(i + 1).map(b => [a, b] as const));
 
 const result = (item_name: string, direct: Result['direct'], coverage: Result['coverage'], inserters: Result['inserters'] = []): Result =>
-    ({ item_name, direct, inserters, coverage });
+    ({ item_name: fixtureItem(item_name), direct, inserters, coverage });
 /** What the engine says of the recycler's results, placed into chest 2 */
 const placed = (status: Summary['status'], results: Result[]): Summary =>
     ({ source: machine(1), physical_target: chest(2), mechanism: 'result-placement', status, results });
@@ -105,14 +106,14 @@ describe('buildFlowGraph', () => {
     it('lays out the configured result names and passes the quality settings to the machine node', () => {
         const settings = { recipe_quality: 'uncommon' as const, use_recipe_quality: true };
         const configured = machineRow(1, { ...settings, recipe: 'jellynut-processing' });
-        const itemLabel = vi.fn((item: string) => item);
-        const getRecipeInfo = (_: string, quality?: Partial<MachineFormData>) => ({
-            ingredients: ['jellynut/uncommon'],
-            results: quality?.use_recipe_quality ? ['jelly/uncommon', 'jellynut-seed/uncommon'] : ['jelly', 'jellynut-seed'],
-        });
+        const itemLabel = vi.fn((item: ItemRef) => item.name);
+        const getRecipeInfo: RecipeLookup = (_, settings) => {
+            const quality = settings?.use_recipe_quality ? settings.recipe_quality : 'normal';
+            return { ingredients: [fixtureItem('jellynut', quality)], results: [fixtureItem('jelly', quality), fixtureItem('jellynut-seed', quality)] };
+        };
 
         const { nodes } = buildFlowGraph([configured], [], [], [], [], getRecipeInfo, true, { itemLabel, recipeLabel: id => id });
-        expect(itemLabel.mock.calls.map(([item]) => item)).toEqual(['jelly/uncommon', 'jellynut-seed/uncommon']);
+        expect(itemLabel.mock.calls.map(([item]) => item)).toEqual([fixtureItem('jelly', 'uncommon'), fixtureItem('jellynut-seed', 'uncommon')]);
         expect(nodes[0].data.machineParams).toMatchObject({ recipe: configured.recipe, ...settings });
     });
 
@@ -123,13 +124,13 @@ describe('buildFlowGraph', () => {
         config.machines[0] = machineRow(1, { recipe: 'iron-gear-wheel' });
         const { nodes } = graph(config);
         const node = nodes.find(candidate => candidate.id === 'inserter-1');
-        expect(node?.data.filterIcons).toEqual(['iron-plate']);
+        expect(node?.data.filterIcons).toEqual([fixtureItem('iron-plate')]);
         expect(node?.ariaLabel).toContain('takes iron-plate');
     });
     it('says the game names in the nodes\' aria-labels while the data keeps the ids', () => {
         const label = (id: string) => `<${id}>`;
         const config = { ...form({ machines: 1, belts: 1 }, []), machines: [machineRow(1, { recipe: 'iron-gear-wheel' })] };
-        const { nodes } = graph(config, { detail: false, labels: { itemLabel: label, recipeLabel: label } });
+        const { nodes } = graph(config, { detail: false, labels: { itemLabel: item => label(item.name), recipeLabel: label } });
         const aria = nodes.map(n => n.ariaLabel ?? '');
         expect(aria.some(a => a.includes('makes <iron-gear-wheel>'))).toBe(true);
         expect(aria.some(a => a.includes('carries <iron-plate> and <copper-plate>'))).toBe(true);
@@ -211,7 +212,7 @@ describe('buildFlowGraph', () => {
 
         it('groups accepted product labels on one physical target edge and reads inserter items from shared output facts', () => {
             const { nodes, edges } = graph(recycler(chest(2), [inserter(9, machine(1), belt(1))]), {
-                detail: false, labels: { itemLabel: name => name === 'electronic-circuit' ? 'Electronic circuit' : 'Advanced circuit', recipeLabel: name => name },
+                detail: false, labels: { itemLabel: item => item.name === 'electronic-circuit' ? 'Electronic circuit' : 'Advanced circuit', recipeLabel: name => name },
                 transfers: [placed('known', [
                     result('electronic-circuit', 'accepted', 'covered'), result('advanced-circuit', 'accepted', 'covered', [{ inserter_id: 9, target: belt(1) }]),
                 ])],
@@ -219,7 +220,7 @@ describe('buildFlowGraph', () => {
             expect(edges.filter(edge => edge.id.startsWith('output-transfer-machine-1-')).map(edge => edge.data?.outputItems)).toEqual([[
                 { name: { name: "advanced-circuit", quality: "normal" }, label: 'Advanced circuit' }, { name: { name: "electronic-circuit", quality: "normal" }, label: 'Electronic circuit' },
             ]]);
-            expect(nodes.find(node => node.id === 'inserter-9')?.data.filterIcons).toEqual(['advanced-circuit']);
+            expect(nodes.find(node => node.id === 'inserter-9')?.data.filterIcons).toEqual([fixtureItem('advanced-circuit')]);
             expect(nodes.filter(node => node.id === 'machine-1')).toHaveLength(1);
         });
 
@@ -357,13 +358,13 @@ describe('buildFlowGraph', () => {
     });
 });
 
-const itemLabel = (name: string) => name.replaceAll('-', ' ');
+const spacedName = (name: string) => name.replaceAll('-', ' ');
 const getEdge = (summary: OutputTransferSummary) => {
     let config = createDefaultConfig();
     config = edits.addChest(config, ChestType.INFINITY_CHEST);
     const machine = { ...config.machines[0], recipe: 'iron-gear-wheel', prototype: 'recycler', result_target: { type: 'chest' as const, id: 1 } };
     const graph = buildFlowGraph([machine], [] as InserterFormData[], config.belts, config.chests, [], undefined, false,
-        { itemLabel, recipeLabel: itemLabel }, 0, [summary]);
+        { itemLabel: item => spacedName(item.name), recipeLabel: spacedName }, 0, [summary]);
     const edge = graph.edges.find(candidate => candidate.id.startsWith('output-transfer-'));
     if (!edge) throw new Error('buildFlowGraph did not create an output transfer edge');
     return edge;

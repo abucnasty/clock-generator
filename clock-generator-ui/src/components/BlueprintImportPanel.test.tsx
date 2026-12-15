@@ -8,6 +8,7 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import researchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
+import type { ComponentProps } from 'react';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes } from './BlueprintImportPanel';
 import { settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
 import { pictureKeyOf } from '../utils/selectionIds';
@@ -84,10 +85,12 @@ it('shows the proof numbered unit and named config belt on its layout line place
     expect(container.querySelector('[data-named-belt="1"]')).toBeNull();
 });
 
-function draw(pasted: PastedBlueprint, props: { answers?: Record<string, string>; onAnswer?: (key: string, value: string) => void } = {}) {
+type ImportProps = Pick<ComponentProps<typeof BlueprintImportPanel>, 'answers' | 'onAnswer'>;
+
+function draw(pasted: PastedBlueprint, props: Partial<ImportProps> = {}) {
     const onAnswer = props.onAnswer ?? vi.fn();
     const shown = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={props.answers ?? {}} onAnswer={onAnswer} itemNames={ITEMS} />);
-    const again = (next: PastedBlueprint, answers: Record<string, string> = props.answers ?? {}) =>
+    const again = (next: PastedBlueprint, answers: ImportProps['answers'] = props.answers ?? {}) =>
         shown.rerender(<BlueprintImportPanel pasted={next} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={answers} onAnswer={onAnswer} itemNames={ITEMS} />);
     return { ...shown, onAnswer, again };
 }
@@ -123,7 +126,7 @@ it('asks what a drill mines among the solid resources at normal quality only', a
     expect(within(picker).getByText('Drills mine normal quality')).toBeDefined();
     await user.click(within(picker).getAllByRole('button', { name: 'Iron ore' })[0]);
     await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('drill-ore:300', 'iron-ore');
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('drill-ore:300', fixtureItem('iron-ore'));
 });
 
 describe('the layout view of the import dialog', () => {
@@ -182,7 +185,7 @@ describe('the layout view of the import dialog', () => {
         const { container, user, again } = draw(pastedOf({ questions: LANES() }), { onAnswer });
         fireEvent.focus(within(row(container, 'lane-item:14:1')!).getByRole('button', { name: 'transport-belt' }));
         await user.click(within(container).getByRole('button', { name: 'inserter for lane 1' }));
-        expect(onAnswer).toHaveBeenCalledWith('lane-item:14:1', 'inserter');
+        expect(onAnswer).toHaveBeenCalledWith('lane-item:14:1', fixtureItem('inserter'));
         // the dialog gives the answer back
         again(pastedOf({ questions: LANES().slice(1) }), { 'lane-item:14:1': fixtureItem("inserter") });
         expect(within(row(container, 'lane-item:14:1')!).getByRole('button', { name: 'inserter' }).getAttribute('aria-pressed')).toBe('true');

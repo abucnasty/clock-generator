@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -256,8 +257,12 @@ describe('a stated value is never hidden', () => {
     });
 });
 
+function beltLanes(one: string, two: string): BeltFormData['lanes'] {
+    return [{ ingredient: one ? fixtureItem(one) : null, stack_size: 4 }, { ingredient: two ? fixtureItem(two) : null, stack_size: 4 }];
+}
+
 describe('a half-filled form', () => {
-    const lanes = (...items: string[]) => items.map(ingredient => ({ ingredient, stack_size: 4 })) as BeltFormData['lanes'];
+    const lanes = beltLanes;
     const takes = (fields = {}) => inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, ...fields });
     it.each([
         ['a lane with no item', build({ machines: [machine(1, { recipe: 'iron-gear-wheel' })], belts: [beltRow(1, { lanes: lanes('', '') })], inserters: [takes()] })],
@@ -331,7 +336,7 @@ describe('no control of the Lanes tab is empty', () => {
 });
 
 describe('every belt row shows both lanes', () => {
-    const lanes = (one: string, two: string): BeltFormData['lanes'] => [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
+    const lanes = beltLanes;
     const form = () => {
         const added = addBelt(build({ belts: [beltRow(1, { lanes: lanes('iron-plate', '') }), beltRow(2, { lanes: lanes('', 'copper-plate') })] }));
         return added;
@@ -361,9 +366,9 @@ describe('every belt row shows both lanes', () => {
 });
 
 describe('the item+quality picker on a belt row', () => {
-    const lanes = (one: string, two: string): BeltFormData['lanes'] => [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
+    const lanes = beltLanes;
 
-    it('writes uncommon iron ore picked on lane 1 as its item key', async () => {
+    it('writes uncommon iron ore picked on lane 1 with its quality', async () => {
         const onUpdate = vi.fn();
         const { user } = show(<BeltsForm belts={[beltRow(1, { lanes: lanes('', '') })]} itemNames={['iron-ore', 'iron-plate']} onAdd={vi.fn()}
             onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} copies={1} />,

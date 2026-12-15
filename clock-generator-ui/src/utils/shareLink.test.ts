@@ -1,3 +1,4 @@
+import type { ItemRef } from 'clock-generator/light';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConfigSchema, configFormatMessage, configFormatProblem, type Config } from 'clock-generator/browser';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
@@ -191,9 +192,9 @@ describe('share links: older browsers', () => {
 
 describe('sharedBuildSummary', () => {
     it('says the target and what the build holds, leaving out what it has none of', () => {
-        const label = (id: string) => (id === 'iron-gear-wheel' ? 'Iron gear wheel' : id);
+        const label = (item: ItemRef) => item.name === 'iron-gear-wheel' ? 'Iron gear wheel' : item.name;
         expect(sharedBuildSummary(smallBuild(), label)).toBe('Iron gear wheel at 2.5/s · 1 copy · 1 machine, 1 inserter, 1 chest');
-        expect(sharedBuildSummary(bigBuild(), (id) => id)).toBe('Electronic circuit at 30/s · 4 copies · 2 machines, 1 drill, 2 inserters, 1 belt, 2 chests');
+        expect(sharedBuildSummary(bigBuild(), item => item.name)).toBe('Electronic circuit at 30/s · 4 copies · 2 machines, 1 drill, 2 inserters, 1 belt, 2 chests');
         expect(sharedBuildSummary(smallBuild(), label, { withItem: false })).toBe('2.5/s · 1 copy · 1 machine, 1 inserter, 1 chest');
     });
 });
@@ -343,5 +344,5 @@ it('shares a reduced pair and opens it through the editable config reader', asyn
     if (decoded.kind !== 'build') throw new Error('expected a shared build');
     const opened = parseFormConfig(ConfigSchema, decoded.config);
     expect(JSON.stringify(opened.data?.setpoint.items_per_second)).toBe('{"numerator":16,"denominator":7}');
-    expect(sharedBuildSummary(opened.data!, id => id)).toContain('16/7');
+    expect(sharedBuildSummary(opened.data!, item => item.name)).toContain('16/7');
 });

@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { Config, InserterCoverageIssue, SerializableTransferPlan } from 'clock-generator/browser';
 import { ChestType, Option } from 'clock-generator/light';
@@ -18,7 +19,7 @@ import {
 /** Three machines, a belt, two chests, two drills, inserters between them, one with a rule and one forced on */
 function form(): ConfigFormData {
     let config = createDefaultConfig();
-    config = edits.updateSetpoint(config, 'item', 'electronic-circuit');
+    config = edits.updateSetpoint(config, 'item', fixtureItem('electronic-circuit'));
     config = edits.addMachine(edits.addMachine(config));
     config = edits.updateMachine(config, 0, 'recipe', 'copper-cable');
     config = edits.addBelt(config);
@@ -286,7 +287,7 @@ describe('the messages', () => {
     it('name a configuration file, a reset and an example in the words of the menu', () => {
         expect(UNDO_IMPORT_MESSAGE).toBe('Configuration file opened.');
         expect(UNDO_RESET_MESSAGE).toBe('Configuration reset.');
-        expect(exampleUndoMessage({ recipe: 'logistic-science-pack' }, (id) => id)).toBe('Example loaded: Logistic science pack.');
+        expect(exampleUndoMessage({ item: fixtureItem('logistic-science-pack') }, item => item.name)).toBe('Example loaded: Logistic science pack.');
     });
 });
 

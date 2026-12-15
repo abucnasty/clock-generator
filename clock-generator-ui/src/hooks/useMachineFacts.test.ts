@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLayoutEffect } from 'react';
@@ -40,7 +41,7 @@ describe('shared machine facts cache', () => {
     it('asks separately for normal, opted-in uncommon and label-only uncommon facts', async () => {
         const qualified = { ...params, recipe_quality: 'uncommon' as const, use_recipe_quality: true };
         const legacy = { ...params, recipe_quality: 'uncommon' as const };
-        const uncommonFacts = { ...facts, output_item: 'iron-plate/uncommon' };
+        const uncommonFacts = { ...facts, output_item: fixtureItem('iron-plate', 'uncommon') };
         askEngine.mockResolvedValueOnce(facts).mockResolvedValueOnce(uncommonFacts).mockResolvedValueOnce(facts);
         const normalResult = renderFacts();
         const uncommonResult = renderHook(() => hooks.useMachineFacts(qualified));
@@ -68,7 +69,7 @@ describe('shared machine facts cache', () => {
         draft.rerender({ crafting_speed: 2 });
         expect(draft.result.current).toEqual({ facts: null, error: null, updating: true });
         draft.rerender({ crafting_speed: 3 });
-        const newFacts = { ...facts, crafting_speed: 3, output_item: 'iron-plate/uncommon' };
+        const newFacts = { ...facts, crafting_speed: 3, output_item: fixtureItem('iron-plate', 'uncommon') };
         await act(async () => current.resolve(newFacts));
         await act(async () => older.resolve({ ...newFacts, crafting_speed: 2 }));
         expect(draft.result.current).toEqual({ facts: newFacts, error: null, updating: false });

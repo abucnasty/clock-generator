@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, fireEvent, isInaccessible, render, screen, within } from '@testing-library/react';
 import { ConfigSchema, type Config, type ConfigValidation, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
-import { reasonString } from 'clock-generator/light';
+import { itemRef as fixtureItem, reasonString, sameItem, type ItemRef } from 'clock-generator/light';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import factorioData from '../../clock-generator/resources/data-filtered.json?raw';
 import cultivation from '../../clock-generator/resources/config-samples/gleba/iron-bacteria/iron-bacteria-380-cultivation.json?raw';
@@ -553,7 +553,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         });
     });
 
-    const transfer = (item_name: string, inserter_id: number): OutputTransferSummary => ({
+    const transfer = (item_name: ItemRef, inserter_id: number): OutputTransferSummary => ({
         source: { type: 'machine', id: 1 }, physical_target: null, mechanism: 'inserters', status: 'known',
         results: [{ item_name, direct: 'none', coverage: 'covered', inserters: [{ inserter_id, target: { type: 'chest', id: 1 } }] }],
     });
@@ -614,12 +614,12 @@ describe('qualified items', { timeout: 20_000 }, () => {
     it('projects the full kick-start key for normal and uncommon replay recipes', async () => {
         for (const qualified of [false, true]) {
             const base: Config = JSON.parse(cultivation);
-            const item = qualified ? 'iron-bacteria/uncommon' : 'iron-bacteria';
+            const item = fixtureItem('iron-bacteria', qualified ? 'uncommon' : 'normal');
             const config = ConfigSchema.parse({
                 ...base, setpoint: { ...base.setpoint, item },
                 machines: base.machines.map(machine => ({ ...machine, ...(qualified && { recipe_quality: 'uncommon', use_recipe_quality: true }) })),
                 belts: base.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({
-                    ...lane, ingredient: qualified && lane.ingredient === 'bioflux' ? 'bioflux/uncommon' : lane.ingredient,
+                    ...lane, ingredient: qualified && sameItem(lane.ingredient, fixtureItem('bioflux')) ? fixtureItem('bioflux', 'uncommon') : lane.ingredient,
                 })) })),
                 chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: item, request_count: 1 }] }],
                 overrides: { ...base.overrides, kick_start_items: 3 },

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
@@ -137,7 +138,7 @@ describe('the part picker', () => {
     it('shows the terminal output lanes and their capacity in the selected part', () => {
         const pasted = madeBuild({ selection: [100] });
         const { selection } = pasted;
-        const drop = { line: 31, place: 7, lane: 1 as const, item: 'chemical-science-pack', role: 'drops' as const, capacity: 120, target: true };
+        const drop = { line: 31, place: 7, lane: 1 as const, item: fixtureItem('chemical-science-pack'), role: 'drops' as const, capacity: 120, target: true };
         const lane = { ...drop, terminal_lanes: [{ place: 7, lane: 1, capacity: 120 }, { place: 7, lane: 2, capacity: 120 }] };
         const { container } = draw({ ...pasted, selection: { ...selection!, lanes: [lane] } });
         expect(container.textContent).toContain('Belt 7, lane 1 carries 120 a second');
@@ -184,7 +185,7 @@ describe('the part picker', () => {
 
 describe('the cut lanes in section and product pickers', () => {
     const unit = madeBuild({ selection: [100] });
-    const lane = { line: 24, place: 1, lane: 2 as const, role: 'takes' as const, item: '', capacity: 120, target: false };
+    const lane = { line: 24, place: 1, lane: 2 as const, role: 'takes' as const, item: null, capacity: 120, target: false };
     const itemQuestion = (line: number, lane: 1 | 2): PastedBlueprint['questions'][number] => ({
         key: `lane-item:${line}:${lane}`, kind: 'lane-item', subject: { label: 'Belt 1', entity_number: line, lane }, candidates: ['iron-plate'],
     });
@@ -199,10 +200,10 @@ describe('the cut lanes in section and product pickers', () => {
             { name: 'an item question for this lane', fields: {}, questions: [itemQuestion(24, 2)], label: 'its item is asked below' },
             { name: 'a drill question for this lane', fields: { awaits_drill_ore: true as const }, questions: [drill], label: 'its item is asked below' },
             { name: 'a settled empty lane', fields: { empty: true as const }, questions: [], label: 'empty' },
-            { name: 'a lane after its item was answered', fields: { item: 'electronic-circuit' }, questions: [], label: 'Electronic circuit' },
+            { name: 'a lane after its item was answered', fields: { item: fixtureItem('electronic-circuit') }, questions: [], label: 'Electronic circuit' },
         ];
         for (const { fields, questions, label } of cases) {
-            const product = 'advanced-circuit';
+            const product = fixtureItem('advanced-circuit');
             const pasted = { ...unit, questions, selection: { ...unit.selection!, product, lanes: [{ ...lane, ...fields }] } };
             const section = draw(pasted);
             const byProduct = show(<ProductPicker pasted={pasted} requested={product} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} />, { names: NAMES });

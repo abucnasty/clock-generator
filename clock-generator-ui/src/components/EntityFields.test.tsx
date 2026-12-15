@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -118,12 +119,12 @@ it('keeps buffer storage clear fallback and filter edits independent', async () 
     expect(chest.item_filter).toEqual({ name: "iron-plate", quality: "normal" });
 });
 
-const key = 'iron-plate/uncommon';
+const uncommonPlate = fixtureItem('iron-plate', 'uncommon');
 const gameNames = names({ 'iron-plate': 'Iron plate' });
 /** The ingredient of lane 1 */
 const ingredient = () => screen.getAllByRole<HTMLInputElement>('button', { name: /^Ingredient, / })[0];
 
-function editBelt(initial = 'iron-plate') {
+function editBelt(initial = fixtureItem('iron-plate')) {
     const changed = vi.fn();
     function Editor() {
         const [value, setValue] = useState({ ...belt, lanes: [{ ...belt.lanes[0], ingredient: initial }, belt.lanes[1]] } as typeof belt);
@@ -133,18 +134,18 @@ function editBelt(initial = 'iron-plate') {
     return { ...show(<Editor />, { names: gameNames }), changed };
 }
 
-it('picks the belt ingredient with its quality and stores its key', async () => {
+it('picks the belt ingredient with its quality and stores its quality', async () => {
     const { user, changed } = editBelt();
     await user.click(ingredient());
     const picker = screen.getByRole('dialog');
     await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
     await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-    expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: key }, belt.lanes[1]] });
+    expect(changed).toHaveBeenLastCalledWith({ lanes: [{ ...belt.lanes[0], ingredient: uncommonPlate }, belt.lanes[1]] });
     expect([ingredient().value, ingredient().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
 });
 
 it('reopens a qualified belt ingredient with its name, the base icon and its quality pip', () => {
-    const { container } = editBelt(key);
+    const { container } = editBelt(uncommonPlate);
     expect([ingredient().value, ingredient().closest('[title]')?.getAttribute('title')]).toEqual(['Iron plate', 'Uncommon iron plate']);
     const field = ingredient().closest('.MuiInputBase-root')!;
     expect(field.querySelector('img[src="/icons/iron-plate.png"]')).not.toBeNull();
@@ -157,7 +158,7 @@ it.each([
     ['lane 2 picked', '', 'copper-plate'],
     ['no lane picked', '', ''],
 ])('shows both lane pickers of a belt with %s in its dialog, and no button that adds or removes a lane', (_name, one, two) => {
-    const lanes = [{ ingredient: one, stack_size: 4 }, { ingredient: two, stack_size: 4 }];
+    const lanes = [{ ingredient: one ? fixtureItem(one) : null, stack_size: 4 }, { ingredient: two ? fixtureItem(two) : null, stack_size: 4 }];
     show(<BeltLaneFields belt={beltRow(4, { lanes: lanes as never })} itemNames={['iron-plate', 'copper-plate']} readOnly={false} dialog onChange={vi.fn()} />,
         { names: gameNames });
     expect(screen.getAllByRole('button', { name: /^Ingredient, Belt 4, lane [12]$/ })).toHaveLength(2);

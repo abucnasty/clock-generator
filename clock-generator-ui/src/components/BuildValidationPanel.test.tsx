@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, waitFor, within, render } from '@testing-library/react';
 import { BeltPickupSinkError, type InserterCoverageIssue, type OutputTransferSummary, type SerializableMachineFacts } from 'clock-generator/browser';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,7 +24,7 @@ const chest = infinityChest(7, { remove_unfiltered_items: false });
 const missingOutput: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: 'processing-unit-recycling',
     item_name: { name: "advanced-circuit", quality: "normal" }, fix_options: [] };
 // what the machine's output facts ask for before coverage has settled
-const requested = { kind: 'missing_output_inserter' as const, machine_id: 7, item_name: 'advanced-circuit' };
+const requested = { kind: 'missing_output_inserter' as const, machine_id: 7, item_name: fixtureItem('advanced-circuit') };
 const filtered = [inserter(3, { filters: [{ name: "advanced-circuit", quality: "normal" }], source: { type: 'machine', id: 7 }, sink: { type: 'chest', id: 7 } })];
 
 function issuesOf(chests: ChestFormData[], inserters: InserterFormData[], coverage: InserterCoverageIssue[] = []) {
@@ -133,7 +134,7 @@ it('names a schema error by the field the player sees and keeps its button to th
 describe('an advisory as one line with a detail window', () => {
     /** Six inserters whose drops the Sidecar marked as side-loading, two tiles before the other belt */
     const sideLoaded = [11, 12, 13, 15, 16, 17].map(inserter_id => ({ inserter_id, tiles: 2 }));
-    const untested = [{ inserter_id: 1, belt_id: 1, item: 'iron-plate', lane_stack_sizes: [], hand_size: 12, item_stack_size: null }];
+    const untested = [{ inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [], hand_size: 12, item_stack_size: null }];
     const engineSentence = 'The inserter (inserter 11) that drops automation science pack drops onto a 2 tile belt buffer that side-loads onto another belt.';
     const none = { fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 1 }], chestIssues: [], coverageText: () => '' };
 
@@ -447,8 +448,8 @@ it('offers receiver removal in Other options and invokes the existing chest upda
 });
 
 it('offers to put a missing ingredient on the empty lane of a belt that feeds the machine', async () => {
-    const fix = { type: 'fill_empty_lane', belt_id: 2, item_name: 'copper-cable' };
-    const issue = { kind: 'missing_input_inserter', machine_id: 7, recipe: 'electronic-circuit', item_name: 'copper-cable',
+    const fix = { type: 'fill_empty_lane', belt_id: 2, item_name: fixtureItem('copper-cable') };
+    const issue = { kind: 'missing_input_inserter', machine_id: 7, recipe: 'electronic-circuit', item_name: fixtureItem('copper-cable'),
         fix_options: [fix] } as unknown as InserterCoverageIssue;
     const onApplyFix = vi.fn();
     render(<MissingInserterAlert issues={[issue]} onApplyFix={onApplyFix} />);

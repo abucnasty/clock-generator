@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, FactorioDataService, laneFactsOfConfig, type Config } from 'clock-generator/browser';
@@ -129,11 +130,11 @@ describe('the key of the lane roles', () => {
 
 type Inserters = Config['inserters'];
 const config = (inserters: object[], flow_direction?: number) => ({
-    belts: [{ id: 1, type: 'turbo-transport-belt', ...(flow_direction !== undefined && { flow_direction }), lanes: [{ ingredient: 'iron-plate' }, { ingredient: 'copper-plate' }] }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', ...(flow_direction !== undefined && { flow_direction }), lanes: [{ ingredient: fixtureItem('iron-plate') }, { ingredient: fixtureItem('copper-plate') }] }],
     inserters: inserters as Inserters,
 }) as unknown as Pick<Config, 'belts' | 'inserters'>;
 const take = (id: number | undefined, x: number, filters?: string[], extra: object = {}) =>
-    ({ ...(id !== undefined && { id }), source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, position: { x, y: 0 }, ...(filters && { filters }), ...extra });
+    ({ ...(id !== undefined && { id }), source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, position: { x, y: 0 }, ...(filters && { filters: filters.map(name => fixtureItem(name)) }), ...extra });
 
 describe('the takers of a lane, from the build', () => {
     it('orders positioned takers along either belt direction', () => {
@@ -181,7 +182,7 @@ describe('the takers a picture draws', () => {
     });
 });
 
-const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
+const lane = (name: string) => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 4 });
 
 const belts: BeltFormData[] = [
     { id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt', lanes: [lane('bioflux'), lane('nutrients')] },

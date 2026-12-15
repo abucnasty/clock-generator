@@ -387,7 +387,7 @@ export function switchedChest(chest: ChestFormData, newType: ChestType, disposal
     const previous = chest._chest_settings?.infinity_filters ?? [];
     const restoreEmpty = chest._chest_settings?.infinity_filters !== undefined && previous.length === 0
         && sameItem(chest.item_filter, chest._chest_settings.buffer_filter);
-    const first = { item_name: chest.item_filter, request_count: sameItem(previous[0]?.item_name, chest.item_filter) ? previous[0].request_count : 1 };
+    const first = { item_name: chest.item_filter, request_count: sameItem(previous[0]?.item_name, chest.item_filter) ? previous[0]?.request_count ?? 1 : 1 };
     return {
         type: ChestType.INFINITY_CHEST, id: chest.id, _uuid: chest._uuid,
         item_filter: disposal || restoreEmpty ? [] : [first, ...previous.slice(1).map(filter => ({ ...filter }))],
@@ -462,7 +462,7 @@ export function removeDrill(prev: ConfigFormData, index: number): ConfigFormData
 export function updateOverrides(
     prev: ConfigFormData,
     field: keyof NonNullable<ConfigFormData['overrides']>,
-    value: number | boolean | string | string[] | undefined,
+    value: NonNullable<ConfigFormData['overrides']>[keyof NonNullable<ConfigFormData['overrides']>],
 ): ConfigFormData {
     const newOverrides = {
         ...prev.overrides,

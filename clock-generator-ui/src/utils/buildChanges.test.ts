@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { formDataToConfig } from './configForm/configMapping';
@@ -8,7 +9,7 @@ import { buildChangesOf, buildChangesText } from './buildChanges';
 /** A build as the page holds it: a target, a machine, three inserters and a belt */
 function form(): ConfigFormData {
     let config = createDefaultConfig();
-    config = edits.updateSetpoint(config, 'item', 'logistic-science-pack');
+    config = edits.updateSetpoint(config, 'item', fixtureItem('logistic-science-pack'));
     config = edits.updateSetpoint(config, 'items_per_second', 240);
     config = edits.updateMachine(config, 0, 'recipe', 'logistic-science-pack');
     config = edits.addInserter(edits.addInserter(edits.addInserter(config)));
@@ -24,11 +25,11 @@ const twoLanes: Edit = (config) => edits.updateBelt(config, 0, { lanes: [{ ingre
 const endOf = (belt: number, lane: number, kind?: 'dead_end' | 'infinite'): Edit => (config) => edits.updateBelt(config, belt, {
     lanes: config.belts[belt].lanes.map((it, index) => index !== lane ? it
         : kind === undefined ? { ingredient: it.ingredient, stack_size: it.stack_size } : { ...it, lane_end: { kind } }) as Lanes });
-const gameItems = (id: string) => ({ 'iron-gear-wheel': 'Iron gear wheel', 'iron-plate': 'Iron plate' }[id] ?? id);
+const gameItems = (item: ItemRef) => ({ 'iron-gear-wheel': 'Iron gear wheel', 'iron-plate': 'Iron plate' }[item.name] ?? item.name);
 
 /** The changes from the build `base` (by default `form()`) to the build `edit` makes of it */
-const changes = (edit: Edit, base = form(), recipeLabel?: (id: string) => string, itemLabel?: (id: string) => string) =>
-    buildChangesOf(formDataToConfig(base), formDataToConfig(edit(base)), recipeLabel, itemLabel);
+const changes = (edit: Edit, base = form(), itemLabel?: (item: ItemRef) => string) =>
+    buildChangesOf(formDataToConfig(base), formDataToConfig(edit(base)), itemLabel);
 
 /** The same changes from `form()`, as the stale banner lists them */
 const text = (edit: Edit) => buildChangesText(formDataToConfig(form()), formDataToConfig(edit(form())));
@@ -44,18 +45,18 @@ describe('buildChangesOf', () => {
         const current = structuredClone(generated);
         expect(buildChangesOf(generated, current)).toEqual([]);
         current.belts[0].lanes[0].lane_end = { kind: 'dead_end' };
-        expect(buildChangesOf(generated, current, undefined, gameItems))
+        expect(buildChangesOf(generated, current, gameItems))
             .toEqual(['Lane end of the iron plate lane (not stated → Dead end)']);
     });
 
-    const toAutomation: Edit = (config) => edits.updateSetpoint(config, 'item', 'automation-science-pack');
+    const toAutomation: Edit = (config) => edits.updateSetpoint(config, 'item', fixtureItem('automation-science-pack'));
 
     // what it lists, the edit made to the build (`form()`, or the build given last), and the changes listed
     it('reports changes to settings that affect the clock', () => {
         const cases: [string, Edit, string[], ConfigFormData?][] = [
             ['is nothing for the same build', (config) => config, []],
             ['names the rate with its values', (config) => edits.updateSetpoint(config, 'items_per_second', 200), ['Items per second (240 → 200)']],
-            ['names the recipe', toAutomation, ['Recipe (logistic-science-pack → automation-science-pack)']],
+            ['names the item', toAutomation, ['Item (logistic-science-pack → automation-science-pack)']],
             ['names the copies', (config) => edits.updateSetpoint(config, 'copies', 2), ['Copies (1 → 2)']],
             ['counts the inserters when one was added', (config) => edits.addInserter(config), ['Inserters (3 → 4)']],
             ['names one edited inserter by its label', (config) => edits.updateInserter(config, 2, { stack_size: 12 }), ['Inserter 3']],
@@ -85,13 +86,13 @@ describe('buildChangesOf', () => {
                 ['Lane end of the iron plate lane of Belt 2 (not stated → Dead end)']],
         ];
         for (const [, edit, base, expected] of cases) {
-            expect(changes(edit, base, undefined, gameItems)).toEqual(expected);
+            expect(changes(edit, base, gameItems)).toEqual(expected);
         }
     });
 
-    it('names the recipe by its game name when given one', () => {
-        const gameName = (id: string) => (id === 'automation-science-pack' ? 'Automation science pack' : 'Logistic science pack');
-        expect(changes(toAutomation, form(), gameName)).toEqual(['Recipe (logistic science pack → automation science pack)']);
+    it('names the item by its game name when given one', () => {
+        const gameName = (item: ItemRef) => (item.name === 'automation-science-pack' ? 'Automation science pack' : 'Logistic science pack');
+        expect(changes(toAutomation, form(), gameName)).toEqual(['Item (logistic science pack → automation science pack)']);
     });
 
     it('lists the changes in the form\'s order, the same each time', () => {

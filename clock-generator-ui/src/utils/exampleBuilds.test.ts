@@ -1,7 +1,8 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { exampleSummary, readExampleManifest, type ExampleBuild } from './exampleBuilds';
 
-const logistic: ExampleBuild = { id: 'logistic-science', file: 'logistic-science.json', recipe: 'logistic-science-pack',
+const logistic: ExampleBuild = { id: 'logistic-science', file: 'logistic-science.json', item: fixtureItem('logistic-science-pack'),
     items_per_second: 240, copies: 11, machines: 1, inserters: 2, belts: 2, chests: 0 };
 /** A second example, `logistic` under another id with these Copies */
 const chemical = (copies: number): ExampleBuild => ({ ...logistic, id: 'chemical-science', copies });
@@ -54,7 +55,7 @@ describe('exampleSummary', () => {
 });
 
 it('shows a fractional fluid rate with its fluid unit', () => {
-    expect(exampleSummary({ ...logistic, recipe: 'steam', items_per_second: { numerator: 125, denominator: 3 } }))
+    expect(exampleSummary({ ...logistic, item: fixtureItem('steam'), items_per_second: { numerator: 125, denominator: 3 } }))
         .toBe('125/3 fluid/s · 11 copies · 1 machine, 2 inserters');
 });
 

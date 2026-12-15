@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { createDefaultRuleSet, createDefaultStatusCondition } from '../components/ruleSetUtils';
 import type { EnableControlOverride, RuleSet, Condition } from './configForm/formData';
@@ -149,7 +150,7 @@ describe('templatesFor', () => {
 });
 
 describe('templateRule', () => {
-    const item = 'electromagnetic-science-pack';
+    const item = fixtureItem('electromagnetic-science-pack');
     /** On while all of the conditions hold, as each template's rule sets are */
     const allOf = (...rules: Condition[]): RuleSet => ({ operator: 'AND', rules });
 

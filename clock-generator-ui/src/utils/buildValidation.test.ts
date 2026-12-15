@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import { expect, it } from 'vitest';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { bufferChest, infinityChest, inserter } from '../test/fixtures';
@@ -13,7 +14,7 @@ const output: InserterCoverageIssue = { kind: 'missing_output_inserter', machine
 const none = { fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 3 }], chestIssues: [], coverageText: () => '' };
 const collect = (chests: ChestFormData[] = [empty], coverage: InserterCoverageIssue[] = [], failure?: Parameters<typeof buildValidationIssues>[0]['failure']) => buildValidationIssues({
     ...none, coverage, chests, inserters: [route], chestIssues: outputChestIssues(chests, [route], []),
-    coverageText: issue => `Machine ${issue.machine_id} missing ${issue.item_name}`, failure,
+    coverageText: issue => `Machine ${issue.machine_id} missing ${issue.item_name.name}`, failure,
 });
 /** The default build's field problems: no target recipe, and machine 1 without one */
 const config = createDefaultConfig();
@@ -72,7 +73,7 @@ it('does not hide an unrelated engine refusal behind an existing live error', ()
 
 it('collects field problems before coverage, retaining engine order, game names and stable issue targets', () => {
     const input: InserterCoverageIssue = { ...output, kind: 'missing_input_inserter', machine_id: 4, item_name: { name: "iron-plate", quality: "normal" } };
-    const itemLabel = (id: string) => id === 'iron-gear-wheel' ? 'Iron gear wheel' : 'Iron plate';
+    const itemLabel = (item: ItemRef) => item.name === 'iron-gear-wheel' ? 'Iron gear wheel' : 'Iron plate';
     const issues = buildValidationIssues({ ...none, fieldProblems, coverage: [output, input], machines: config.machines,
         coverageText: issue => (issue.kind === 'missing_input_inserter' ? PROBLEM_TEXT.missingInput : PROBLEM_TEXT.missingOutput)(
             issue.machine_id, issue.item_name, itemLabel),
@@ -80,16 +81,16 @@ it('collects field problems before coverage, retaining engine order, game names 
     expect(issues.map(issue => issue.source)).toEqual(['field', 'field', 'coverage', 'coverage']);
     expect(issues.map(issue => issue.text)).toEqual([
         PROBLEM_TEXT.noItem, PROBLEM_TEXT.machineWithoutRecipe(1),
-        PROBLEM_TEXT.missingOutput(3, 'Iron gear wheel'), PROBLEM_TEXT.missingInput(4, 'Iron plate'),
+        'Machine 3 has no inserter taking iron gear wheel out', 'Machine 4 has no source of iron plate',
     ]);
     expect(issues.slice(2).map(issue => focusIdOf(issue.target!))).toEqual([
-        'validation-issue-coverage-issue-missing_output_inserter-3-iron-gear-wheel',
-        'validation-issue-coverage-issue-missing_input_inserter-4-iron-plate',
+        'validation-issue-coverage-issue-missing_output_inserter-3-iron-gear-wheel-normal',
+        'validation-issue-coverage-issue-missing_input_inserter-4-iron-plate-normal',
     ]);
     expect(issues.slice(2).map(issue => issue.coverage)).toEqual([output, input]);
 });
 
-const pickup = { inserter_id: 1, belt_id: 1, item: 'iron-plate', lane_stack_sizes: [2], hand_size: null, item_stack_size: null };
+const pickup = { inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [2], hand_size: null, item_stack_size: null };
 const drops = [{ inserter_id: 11, tiles: 2 }, { inserter_id: 12, tiles: 2 }];
 
 // each advisory is the engine's data, or its words with the inserters they are about; the line is the site's words for its kind

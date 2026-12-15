@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -225,7 +226,7 @@ it.each([
 describe('the Setpoint item picker', () => {
     const gameNames = names({ 'advanced-circuit': 'Advanced circuit', 'iron-plate': 'Iron plate', 'molten-iron': 'Molten iron',
         jelly: 'Jelly', 'jellynut-seed': 'Jellynut seed' });
-    const uncommonCircuit = { item: 'advanced-circuit/uncommon', itemNames: ['advanced-circuit', 'iron-plate'], madeItems: ['advanced-circuit/uncommon'] };
+    const uncommonCircuit = { item: fixtureItem('advanced-circuit', 'uncommon'), itemNames: ['advanced-circuit', 'iron-plate'], madeItems: [fixtureItem('advanced-circuit', 'uncommon')] };
     const itemField = () => screen.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });
 
     it('shows the item the build makes at its quality, with its pip, labelled Item; no Recipe field and no Output choice', () => {
@@ -253,7 +254,7 @@ describe('the Setpoint item picker', () => {
         await user.click(within(picker).getByRole('tab', { name: 'Fluids' }));
         await user.click(within(picker).getByRole('button', { name: 'Molten iron' }));
         await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-        expect(onItemChange).toHaveBeenCalledExactlyOnceWith('molten-iron');
+        expect(onItemChange).toHaveBeenCalledExactlyOnceWith(fixtureItem('molten-iron'));
     });
 
     it('shows an empty Item field for no item', () => {
@@ -264,7 +265,7 @@ describe('the Setpoint item picker', () => {
 
     it('says what the engine does not count yet for an item of the build that is not the one it counts', () => {
         show(<SetpointForm {...props} item={{ name: "jellynut-seed", quality: "normal" }} reason={{ code: 'not-counted-yet', item: { name: "jellynut-seed", quality: "normal" }, choice: { name: "jelly", quality: "normal" } }} />, { names: gameNames });
-        expect(screen.getByText('jellynut-seed is not counted yet; choose jelly')).toBeDefined();
+        expect(screen.getByText('jellynut seed is not counted yet; choose jelly')).toBeDefined();
         expect(itemField().value).toBe('Jellynut seed');
     });
 });

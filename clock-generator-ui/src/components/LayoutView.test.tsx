@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
@@ -162,7 +163,7 @@ describe('the pictures of the Layout view', () => {
         const legend = container.querySelector('[data-layout-legend]')!;
         const belt = utility.belts.find(it => it.id === 4)!;
         const icons = [...legend.querySelectorAll('img')].map(it => it.getAttribute('src'));
-        for (const lane of belt.lanes.filter(it => it.ingredient !== '')) expect(icons).toContain(`/icons/${lane.ingredient}.png`);
+        for (const lane of belt.lanes.filter(it => it.ingredient !== null)) expect(icons).toContain(`/icons/${lane.ingredient!.name}.png`);
     });
 
     it('draws a barrel recipe with its recipe icon', () => {
@@ -533,7 +534,7 @@ describe("Layout lane editing", () => {
     });
 
     const lanesOf = (directions: ReadonlyMap<string, number>, candidates: readonly string[] | null = ['iron-plate', 'copper-plate']): LaneEditorBelt => ({
-        lanes: [{ id: 1, side: 'left', item: null, candidates }, { id: 2, side: 'right', item: { name: "iron-plate", quality: "normal" }, candidates: null }],
+        lanes: [{ id: 1, side: 'left', item: null, candidates: candidates?.map(name => fixtureItem(name)) ?? null }, { id: 2, side: 'right', item: { name: "iron-plate", quality: "normal" }, candidates: null }],
         directions,
     });
     const editor = (belts: ReadonlyMap<number, LaneEditorBelt>, onEdit: LaneEditor['onEdit'] = () => {}, markedLane: number | null = null): LaneEditor =>

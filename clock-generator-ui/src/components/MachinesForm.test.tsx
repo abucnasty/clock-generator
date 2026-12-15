@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
@@ -10,7 +11,7 @@ import { furnaceBuild } from '../test/furnaceBuild';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import type { ConfigFormData, MachineFormData } from '../utils/configForm/formData';
 import { askEngine } from '../worker/engineClient';
-import type { EngineAnswers, CraftingMachineData } from '../worker/types';
+import type { EngineAnswers, CraftingMachineData, RecipeLookup } from '../worker/types';
 import { MachinesForm } from './MachinesForm';
 import { SearchOnlyRecipesContext } from '../hooks/useGameNames';
 import factorioData from '../../../clock-generator/resources/data-filtered.json';
@@ -35,9 +36,9 @@ function amountPerCraft(row: HTMLElement) {
 
 it('displays the current supplied fuel through stock and filter edits on the same row', async () => {
     const projected = vi.fn<(config: Config) => Promise<EngineAnswers['machine-row-fuels']>>()
-        .mockResolvedValueOnce({ 1: 'coal' })
-        .mockResolvedValueOnce({ 1: 'wood' })
-        .mockResolvedValueOnce({ 1: 'coal' });
+        .mockResolvedValueOnce({ 1: fixtureItem('coal') })
+        .mockResolvedValueOnce({ 1: fixtureItem('wood') })
+        .mockResolvedValueOnce({ 1: fixtureItem('coal') });
     vi.mocked(askEngine).mockImplementation(async query => {
         if (query.kind === 'machine-row-fuels') return projected(query.config);
         if (query.kind === 'machine-facts') return computeMachineFacts(query.params);
@@ -48,7 +49,7 @@ it('displays the current supplied fuel through stock and filter edits on the sam
     const stock = furnaceBuild(['iron-ore', 'coal', 'wood']);
     const both = ConfigSchema.parse({
         ...start,
-        machines: [...start.machines, { ...start.machines[0], id: 2, fuel: 'coal' }],
+        machines: [...start.machines, { ...start.machines[0], id: 2, fuel: fixtureItem('coal') }],
         inserters: [
             ...start.inserters,
             { ...start.inserters[0], id: 3, sink: { type: 'machine', id: 2 } },
@@ -58,7 +59,7 @@ it('displays the current supplied fuel through stock and filter edits on the sam
     const initial = configToFormData(both);
     const withWood = { ...initial, chests: configToFormData(stock).chests };
     const filtered = { ...withWood, inserters: withWood.inserters.map(inserter => inserter.id === 1
-        ? { ...inserter, filters: ['iron-ore', 'coal'] } : inserter) };
+        ? { ...inserter, filters: [fixtureItem('iron-ore'), fixtureItem('coal')] } : inserter) };
     const onPatch = vi.fn<PatchMachine>();
     const { rerender } = show(rowsOf(initial, onPatch), { names: names({ coal: 'Coal', wood: 'Wood' }) });
     await act(async () => {});
@@ -98,14 +99,14 @@ it('displays the current supplied fuel through stock and filter edits on the sam
     expect(amountPerCraft(explicit)).toBe(coalAmount);
 
     let deliverOld!: (answer: EngineAnswers['machine-row-fuels']) => void;
-    projected.mockImplementationOnce(() => new Promise(resolve => { deliverOld = resolve; })).mockResolvedValueOnce({ 1: 'coal' });
+    projected.mockImplementationOnce(() => new Promise(resolve => { deliverOld = resolve; })).mockResolvedValueOnce({ 1: fixtureItem('coal') });
     await act(async () => { rerender(rowsOf(withWood, onPatch)); });
     expect(projected).toHaveBeenCalledTimes(4);
     expect(within(inferred).getAllByText('Updating production…').length).toBeGreaterThan(0);
     await act(async () => { rerender(rowsOf(filtered, onPatch)); });
     expect(projected).toHaveBeenCalledTimes(5);
     expect(summary(inferred, 'Coal')).toBeDefined();
-    await act(async () => deliverOld({ 1: 'wood' }));
+    await act(async () => deliverOld({ 1: fixtureItem('wood') }));
     expect(within(inferred).getByRole('img', { name: /^Fuel: Coal, / })).toBeDefined();
     expect(amountPerCraft(inferred)).toBe(coalAmount);
     expect(screen.getByRole('group', { name: 'Machine 1' })).toBe(inferred);
@@ -113,7 +114,7 @@ it('displays the current supplied fuel through stock and filter edits on the sam
     expect(filtered.machines[0]).not.toHaveProperty('fuel');
     expect(formDataToConfig(filtered).machines[0]).not.toHaveProperty('fuel');
     expect(JSON.parse(serializeConfig(filtered)).machines[0]).not.toHaveProperty('fuel');
-    expect(JSON.parse(serializeConfig(filtered)).machines[1]).toHaveProperty('fuel', 'coal');
+    expect(JSON.parse(serializeConfig(filtered)).machines[1]).toHaveProperty('fuel', fixtureItem('coal'));
     expect(onPatch).not.toHaveBeenCalled();
 });
 
@@ -122,9 +123,9 @@ it('lists the configured quality variant as a pending row\'s inputs and outputs'
     const start = furnaceBuild(['iron-ore', 'coal']);
     const form = configToFormData(start);
     const uncommon = { ...form, machines: form.machines.map(machine => ({ ...machine, recipe_quality: 'uncommon' as const, use_recipe_quality: true })) };
-    const getRecipeInfo = vi.fn((name: string, settings?: { recipe_quality?: string; use_recipe_quality?: boolean }) => {
-        const quality = settings?.use_recipe_quality && settings.recipe_quality && settings.recipe_quality !== 'normal' ? `/${settings.recipe_quality}` : '';
-        return { name, ingredients: [`iron-ore${quality}`], results: [`${name}${quality}`], output: null } as never;
+    const getRecipeInfo = vi.fn<RecipeLookup>((name, settings) => {
+        const quality = settings?.use_recipe_quality ? settings.recipe_quality : 'normal';
+        return { ingredients: [fixtureItem('iron-ore', quality)], results: [fixtureItem(name, quality)] };
     });
     show(<MachinesForm engineConfig={formDataToConfig(uncommon)} machines={uncommon.machines} belts={uncommon.belts}
         chests={uncommon.chests} inserters={uncommon.inserters} drills={[]} recipeNames={['iron-plate']} getRecipeInfo={getRecipeInfo}

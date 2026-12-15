@@ -1,3 +1,4 @@
+import type { ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
 import { AUTOMATION_240, errorCaseViews, TRIALS_NOT_MADE_REASON, viewOf } from '../test/checkedLanesFixtures';
@@ -145,7 +146,7 @@ describe('the tests of a clock, from the result\'s data', () => {
 });
 
 describe('the trials of a loss that breaks the clock, as numbers under the loss of inputs', () => {
-    const label = (id: string) => ({ 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack', 'iron-ore': 'Iron ore' })[id] ?? id;
+    const label = (item: ItemRef) => ({ 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack', 'iron-ore': 'Iron ore' })[item.name] ?? item.name;
     const copper = (run: number, recovered: number, first: TrialCount['first_not_recovered'], planned = 16): TrialCount =>
         ({ loss: { kind: 'supply', items: [{ name: "copper-plate", quality: "normal" }] }, planned, run, recovered, first_not_recovered: first });
     const countsOf = (view: ClockAlternativeView) => testPipelineOf(view, label)[2].counts;

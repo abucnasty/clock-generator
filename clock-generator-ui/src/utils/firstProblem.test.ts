@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { createDefaultConfig, type ConfigFormData } from './configForm/formData';
@@ -51,7 +52,7 @@ describe('problemsOf', () => {
     });
 
     it('fixing the target recipe of the default build leaves the machine recipe first', () => {
-        const [first] = problemsIn(updateSetpoint(createDefaultConfig(), 'item', 'logistic-science-pack'));
+        const [first] = problemsIn(updateSetpoint(createDefaultConfig(), 'item', fixtureItem('logistic-science-pack')));
         expect(first).toEqual(machineProblem(1));
     });
 
@@ -173,7 +174,7 @@ describe('PROBLEM_TEXT', () => {
 });
 
 describe('focus targets', () => {
-    const coverageKey = { kind: 'missing_output_inserter', machine_id: 4, item_name: 'logistic-science-pack' } as const;
+    const coverageKey = { kind: 'missing_output_inserter', machine_id: 4, item_name: fixtureItem('logistic-science-pack') } as const;
     const wholeIssue: InserterCoverageIssue = { ...coverageKey, recipe: 'some-recipe', fix_options: [] };
     const elements: [FocusTarget, string][] = [
         [{ kind: 'target-item' }, ELEMENT_IDS.targetItem],
@@ -201,7 +202,7 @@ describe('focus targets', () => {
 
     it('names a machine\'s recipe and a coverage issue by what tells them apart', () => {
         expect(machineRecipeElementId(3)).toBe('machine-recipe-3');
-        expect(coverageIssueElementId(coverageKey)).toBe('coverage-issue-missing_output_inserter-4-logistic-science-pack');
+        expect(coverageIssueElementId(coverageKey)).toBe('coverage-issue-missing_output_inserter-4-logistic-science-pack-normal');
     });
 
     it('needs the List for machine fields and the Add Inserter action', () => {

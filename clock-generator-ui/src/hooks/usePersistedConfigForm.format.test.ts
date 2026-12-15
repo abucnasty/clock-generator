@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { savedFormatProblem, serializeConfig, usePersistedConfigForm } from './usePersistedConfigForm';
@@ -9,7 +10,7 @@ const { ask, notify, quiet } = vi.hoisted(() => ({ ask: vi.fn(), notify: vi.fn()
 vi.mock('../worker/engineClient', () => ({ askEngine: ask }));
 vi.mock('./useMessages', () => ({ useNotify: () => notify, useDismissMessage: () => quiet, useAnnounce: () => quiet, useAnnounceMessage: () => quiet }));
 
-const gears = { ...createDefaultConfig(), setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 } };
+const gears = { ...createDefaultConfig(), setpoint: { item: fixtureItem('iron-gear-wheel'), items_per_second: 1, copies: 1 } };
 /** A build saved before the format had a number: the same form, without the key */
 const oldText = JSON.stringify(gears);
 /** A build saved so long ago that it has none of the parts the form state has now */

@@ -1,3 +1,4 @@
+import { ItemMap, itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import type { Config, TimelineRecording } from 'clock-generator/browser';
 import { describe, expect, it } from 'vitest';
 import { AUTOMATION_240, viewsOf } from '../../test/checkedLanesFixtures';
@@ -12,7 +13,7 @@ const clock = {
     clockWindows: {},
     stateTransitionHistory: { total_duration_ticks: 120, entities: [], reasons: [] },
 };
-const itemLabel = (name: string) => name;
+const itemLabel = (item: ItemRef) => item.name;
 
 describe('timing rows for a saved build', () => {
     it('groups a drill by its target and draws its recorded activity', () => {
@@ -26,7 +27,7 @@ describe('timing rows for a saved build', () => {
             entities: [{ id: 'drill:1', type: 'drill', items: [{ name: "iron-ore", quality: "normal" }],
                 signals: [{ id: 'state', label: 'State', group: 'state', unit: 'state', ticks: [0, 40], values: ['working', 'disabled'] }] }],
         };
-        const rows = rowsOf('activity', build, clock, new Map(), recording, itemLabel);
+        const rows = rowsOf('activity', build, clock, new ItemMap(), recording, itemLabel);
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({
             label: 'Drill 1',
@@ -41,10 +42,10 @@ describe('timing rows for a saved build', () => {
         }] };
         const withTransfers = { ...clock, transferHistory: { total_duration_ticks: 120, entities: [{
             entity_id: 'inserter:1', entity_type: 'inserter' as const, label: 'Recorded transfers',
-            transfers: [{ item_name: 'iron-plate', start_tick: 0, end_tick: 10, amount: 4 }],
+            transfers: [{ item_name: fixtureItem('iron-plate'), start_tick: 0, end_tick: 10, amount: 4 }],
         }] } };
-        expect(rowsOf('windows', build, withTransfers, new Map(), null, itemLabel)[0].items).toEqual([{ name: "iron-plate", quality: "normal" }]);
+        expect(rowsOf('windows', build, withTransfers, new ItemMap(), null, itemLabel)[0].items).toEqual([{ name: "iron-plate", quality: "normal" }]);
         expect(rowsOf('windows', build, { ...clock, transferHistory: { total_duration_ticks: 120, entities: [] } },
-            new Map(), null, itemLabel)[0].items).toEqual([]);
+            new ItemMap(), null, itemLabel)[0].items).toEqual([]);
     });
 });

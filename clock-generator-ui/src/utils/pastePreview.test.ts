@@ -1,4 +1,4 @@
-import { itemRef as fixtureItem } from "clock-generator/light";
+import { itemRef as fixtureItem, type ItemRef } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
 import { sideLoadedDrops } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
@@ -460,7 +460,7 @@ describe('targetToFill', () => {
 });
 
 describe('the words of the Setpoint row', () => {
-    const name = (id: string) => (id === 'logistic-science-pack' ? 'Logistic science pack' : id);
+    const name = (item: ItemRef) => item.name === 'logistic-science-pack' ? 'Logistic science pack' : item.name;
 
     it('names the target as a ceiling', () => {
         expect(targetRowLabel({ item: fixtureItem("logistic-science-pack"), items_per_second: 22.968, copies: 1 }, name))

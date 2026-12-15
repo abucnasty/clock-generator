@@ -1,7 +1,7 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { COPIES_DECIMAL_ERROR } from 'clock-generator/light';
+import { COPIES_DECIMAL_ERROR, itemRef as fixtureItem } from 'clock-generator/light';
 import { copiesProblem } from '../utils/copiesProblem';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
@@ -29,7 +29,7 @@ const exportAndImport = (form: ConfigFormData) => parseFormConfig(ConfigSchema, 
 
 describe('parseFormConfig', () => {
     it('preserves imported geometry, fuel and explicit overrides, refuses unsupported geometry edits, and keeps mixed-drop drafts recoverable', () => {
-        let form = edits.updateSetpoint(createDefaultConfig(), 'item', 'rocket-fuel');
+        let form = edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('rocket-fuel'));
         form.machines[0] = { ...form.machines[0], recipe: 'rocket-fuel-from-jelly', prototype: 'biochamber', fuel: { name: "nutrients", quality: "normal" } };
         form = edits.addBelt(form);
         form = edits.addBelt(form);
@@ -82,7 +82,7 @@ describe('parseFormConfig', () => {
     });
 
     it('gives the checked config when nothing is wrong with it', () => {
-        const form = edits.updateSetpoint(createDefaultConfig(), 'item', 'iron-gear-wheel');
+        const form = edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('iron-gear-wheel'));
         const result = exportAndImport(form);
         expect(result.success).toBe(true);
         expect(result.data).toEqual(ConfigSchema.parse(formDataToConfig(form)));
@@ -152,7 +152,7 @@ describe('fractional Copies and metadata draft round trips', () => {
 describe('parseFormConfig, for a setpoint the engine does not count yet', () => {
     // the refusal reads the game data, which the worker loads
     beforeAll(() => { FactorioDataService.initialize(JSON.parse(factorioData)); });
-    const jellyForm = (item: string) => ({ ...formDataToConfig(createDefaultConfig()), setpoint: { item, items_per_second: 1, copies: 1 },
+    const jellyForm = (item: string) => ({ ...formDataToConfig(createDefaultConfig()), setpoint: { item: fixtureItem(item), items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'jellynut-processing', productivity: 0, crafting_speed: 1 }] });
 
     it('accepts the refusal of the setpoint\'s item, which the form shows and Check refuses, and keeps what it holds', () => {

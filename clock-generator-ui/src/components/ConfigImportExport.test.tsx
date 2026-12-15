@@ -7,11 +7,11 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { configFormatProblem, Option, itemRef, sameItem, type ItemRef } from 'clock-generator/light';
 import { ConfigImportExport, type BuildEntryHandle } from './ConfigImportExport';
-import { createDefaultConfig } from '../utils/configForm/formData';
+import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '../worker/types';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
-import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, setpointOutputOfRecipe, type FactorioData } from 'clock-generator/browser';
+import { applyResearch, encodeBlueprintFileBrowser, FactorioDataService, importBlueprint, parseConfigFromJson, pasteRefusals, planRepeatedUnitConversion, withConfigFormat, recipeWithItemQuality, setpointOutputOfRecipe, type FactorioData, type ImportInputs } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 // two units of one machine each: the split flows paste this. Its dialog is a sixth of the accumulator's, whose 54 machine rows
 // make every render and query of a case slow
@@ -1115,7 +1115,7 @@ describe('a pasted blueprint', () => {
             if (answer.kind !== 'build') throw new Error('no build');
             return { ...answer, suggested_target: Option.none };
         }
-        async function openRepeat(target = openSetpoint, text = repeatedPair()) {
+        async function openRepeat(target: ConfigFormData['setpoint'] = openSetpoint, text = repeatedPair()) {
             props.currentForm.setpoint = { ...target };
             props.target = props.currentForm.setpoint;
             const view = Render();
@@ -2709,7 +2709,7 @@ describe('a pasted blueprint', () => {
         });
 
         describe('across a pick', () => {
-            const settledAnswers = new Map<string, Record<string, string>>();
+            const settledAnswers = new Map<string, ImportInputs['answers']>();
             const answersFor = (selection: number[] | undefined) => {
                 const key = (selection ?? []).join(',');
                 if (key === '63,68,73,78') return answersOfPart1;
@@ -3568,11 +3568,11 @@ describe('a pasted blueprint', () => {
                         { when: 'during', ticked: true },
                         { when: 'after', ticked: false },
                     ])('asks and imports with Iron gear wheel when picked $when the re-read (initially ticked: $ticked)', async ({ when, ticked }) => {
-                        props.itemNames = [A, B];
+                        props.itemNames = [A.name, B.name];
                         const { user, dialog } = await pasteEmptySection(ticked);
                         const chooseGear = async () => {
-                            await pickItem(user, rowOf(dialog).getByRole('button', { name: 'Setpoint item' }), A, A);
-                            expect(itemOf(dialog)).toBe(A);
+                            await pickItem(user, rowOf(dialog).getByRole('button', { name: 'Setpoint item' }), A.name, A.name);
+                            expect(itemOf(dialog)).toBe(A.name);
                             expect(rowOf(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
                         };
                         const beforeRead = askedItems().length;

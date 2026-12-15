@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import circuitExport from '../../../clock-generator/resources/config-samples/intermediates/processing-unit/processing-unit-80-circuit-export.json?raw';
@@ -18,7 +19,7 @@ const transferPlan = { computed_lcm: 2, entities: [{ entity_id: 'inserter-one', 
     item_transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, numerator: 3, denominator: 2 }] }] } as SerializableTransferPlan;
 function showPlan(interaction: 'editable' | 'checking' | 'read-only', excludedIngredients: string[] = []) {
     const onExcludeChange = vi.fn();
-    const { user } = show(<TransferPlanPanel transferPlan={transferPlan} usedLcm={2} excludedIngredients={excludedIngredients}
+    const { user } = show(<TransferPlanPanel transferPlan={transferPlan} usedLcm={2} excludedIngredients={excludedIngredients.map(name => fixtureItem(name))}
         onExcludeChange={onExcludeChange} interaction={interaction} />);
     return { user, action: screen.getByLabelText(/ LCM: iron-plate$/), onExcludeChange };
 }

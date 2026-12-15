@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -34,7 +35,7 @@ function Results({ alternatives, recommendedIndex, initialIndex, swingBackoffRep
         installOpen: false, onInstallClose: () => {}, onInstall: () => {}, copyLabel: 'Copy blueprint',
         generatedFor: judgedStart === undefined ? null
             : { key: JSON.stringify({ setpoint: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 4, copies: 1 }, machines: [], inserters: [], belts: [], chests: [],
-                overrides: { judged_start: judgedStart } }), recipe: 'automation-science-pack', itemsPerSecond: 4, generatedAt: 0 },
+                overrides: { judged_start: judgedStart } }), item: fixtureItem('automation-science-pack'), itemsPerSecond: 4, generatedAt: 0 },
         generationAssumptions: null, isRunning, error: null,
         alternatives, selectedIndex, onSelect: setSelectedIndex, recommendedIndex,
         pending: [], skippedSearches: [], searchedDeeper: false, keptOn: false, canSearchDeeper: true,
@@ -474,7 +475,7 @@ describe('timing and diagnostics with saved build data', () => {
         };
         const clock = { ...views[index], id: 'dense-build' };
         const { user } = results([clock], 0, 0, null, undefined, {
-            generatedFor: { key: JSON.stringify(config), recipe: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
+            generatedFor: { key: JSON.stringify(config), item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
         });
         const rows = document.querySelector<HTMLElement>('[data-timing-rows]')!;
         expect(getComputedStyle(rows).overflowY).toBe('auto');
@@ -489,7 +490,7 @@ describe('timing and diagnostics with saved build data', () => {
         const clock = views.find(view => view.id === 'pitch_pickups')!;
         const trial = clock.assessment.disturbance_trial!;
         const counted = { ...clock, assessment: { ...clock.assessment, disturbance_trial: { ...trial, on_copies: { ...trial.on_copies!, trial_counts: [{
-            loss: { kind: 'supply' as const, items: ['copper-plate'] }, planned: 16, run: 16, recovered: 14,
+            loss: { kind: 'supply' as const, items: [fixtureItem('copper-plate')] }, planned: 16, run: 16, recovered: 14,
             first_not_recovered: { cut_at: 0, loss_ticks: 1371, until_stopped: false },
         }] } } } };
         const { user } = results([counted], 0, 0);

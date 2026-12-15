@@ -79,7 +79,7 @@ interface OverridesFormProps {
     searchForFewerWakeUps?: boolean;
     /** The start every clock is judged from; none named is the backpressure start */
     judgedStart?: NonNullable<ConfigFormData['overrides']>['judged_start'];
-    onUpdate: (field: 'lcm' | 'terminal_swing_count' | 'search_for_fewer_wake_ups' | 'judged_start', value: number | boolean | string | undefined) => void;
+    onUpdate: (field: 'lcm' | 'terminal_swing_count' | 'search_for_fewer_wake_ups' | 'judged_start', value: number | boolean | NonNullable<ConfigFormData['overrides']>['judged_start'] | undefined) => void;
     /** The swing plan of the last check, under the fields */
     planSlot?: ReactNode;
     /** Closed on a first visit, and again when the build is replaced (Import, Paste, Reset) */

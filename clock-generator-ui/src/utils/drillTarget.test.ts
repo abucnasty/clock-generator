@@ -1,3 +1,4 @@
+import { type ItemRef } from 'clock-generator/light';
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
@@ -7,7 +8,7 @@ import type { ConfigFormData, DrillFormData } from './configForm/formData';
 
 FactorioDataService.initialize(JSON.parse(data));
 
-const labels = { item: (id: string) => `<${id}>`, recipe: (id: string) => `[${id}]` };
+const labels = { item: (item: ItemRef) => `<${item.name}>`, recipe: (id: string) => `[${id}]` };
 
 // a furnace, a belt and one container of each kind; drill 1 drops into the car
 const config: Config = {

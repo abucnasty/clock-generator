@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ChestType } from 'clock-generator/light';
+import { ChestType, itemRef as fixtureItem } from 'clock-generator/light';
 import { outputChestIssues, coverageHandledByChestIssue } from './outputChestIssues';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import { createDefaultConfig, type BeltFormData, type ChestFormData, type InserterFormData } from './configForm/formData';
@@ -67,7 +67,7 @@ it('replaces only coverage errors that enabling removal on the existing route fi
 
 describe('an empty infinity chest that a belt pickup fills', () => {
     const belt = (id: number, item: string): BeltFormData => ({ id, _uuid: `belt-${id}`, type: 'turbo-transport-belt',
-        lanes: [{ ingredient: item, stack_size: 4 }, { ingredient: item, stack_size: 4 }] });
+        lanes: [{ ingredient: item ? fixtureItem(item) : null, stack_size: 4 }, { ingredient: item ? fixtureItem(item) : null, stack_size: 4 }] });
     const beltArm = (id: number, from: number, to: number): InserterFormData => ({ id, _uuid: `inserter-${id}`, stack_size: 16,
         source: { type: 'belt', id: from }, sink: { type: 'chest', id: to } });
     const keeps: ChestFormData = { id: 4, _uuid: 'chest-4', type: ChestType.INFINITY_CHEST, item_filter: [], remove_unfiltered_items: false };
@@ -87,7 +87,7 @@ describe('an empty infinity chest that a belt pickup fills', () => {
     });
 
     it('asks for no removal when the arm\'s filters name only items its belt does not carry: the scope refusal is the one issue', () => {
-        const named = { ...beltArm(1, 1, 4), filters: ['copper-plate', 'stone'] };
+        const named = { ...beltArm(1, 1, 4), filters: [fixtureItem('copper-plate'), fixtureItem('stone')] };
         const chestIssues = outputChestIssues([keeps], [named, route(2, 4, null)], belts);
         expect(chestIssues.filter(issue => issue.kind === 'removal-disabled')).toEqual([]);
         const says = 'Inserter 1 takes from Belt 1 and drops into Chest 4, which gets no item: the filters of Inserter 1 name copper plate '
@@ -103,7 +103,7 @@ describe('an empty infinity chest that a belt pickup fills', () => {
     it('asks for nothing once the refusal of an arm whose filters give it no item, beside an idle arm, is followed', () => {
         // Inserter 7 whitelists copper plate off empty Belt 2, Inserter 6 has no filters off empty Belt 3, and Inserter 2 takes from the chest
         const idle = [belt(2, ''), belt(3, '')];
-        const named = { ...beltArm(7, 2, 4), filters: ['copper-plate'] };
+        const named = { ...beltArm(7, 2, 4), filters: [fixtureItem('copper-plate')] };
         const arms = [named, beltArm(6, 3, 4), route(2, 4, null)];
         expect(outputChestIssues([keeps], arms, idle)).toEqual([]);
         // the text: Put copper plate on Belt 2, or remove Inserters 6 and 7
@@ -124,7 +124,7 @@ describe('an empty infinity chest that a belt pickup fills', () => {
 
 describe('an infinity chest that a belt pickup fills and the scope check refuses', () => {
     const lanes = (a: string, b: string): BeltFormData => ({ id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt',
-        lanes: [{ ingredient: a, stack_size: 4 }, { ingredient: b, stack_size: 4 }] });
+        lanes: [{ ingredient: a ? fixtureItem(a) : null, stack_size: 4 }, { ingredient: b ? fixtureItem(b) : null, stack_size: 4 }] });
     const arm: InserterFormData = { id: 1, _uuid: 'inserter-1', stack_size: 16, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 4 } };
 
     it('gets no fill-up warning with a filter row of zero stock', () => {

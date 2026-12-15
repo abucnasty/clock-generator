@@ -1,3 +1,4 @@
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
@@ -149,9 +150,9 @@ describe('the blueprint paste\'s words', () => {
     });
 
     it('asks how many items a second leave a lane, with the item\'s name, and "items" while the lane\'s item is asked', () => {
-        const rate = (item: string | undefined): ImportQuestion => ({ key: 'lane-export:9:1', kind: 'lane-export', subject: { label: 'Belt 3', entity_number: 9, lane: 1, ...(item !== undefined && { item }) }, candidates: [] });
-        expect(questionText(rate('electronic-circuit'), id => id.toUpperCase())).toBe('How many ELECTRONIC-CIRCUIT a second leave Belt 3, lane 1?');
-        expect(questionText(rate(''), id => id.toUpperCase())).toBe('How many items a second leave Belt 3, lane 1?');
+        const rate = (item: string | undefined): ImportQuestion => ({ key: 'lane-export:9:1', kind: 'lane-export', subject: { label: 'Belt 3', entity_number: 9, lane: 1, ...(item ? { item: fixtureItem(item) } : {}) }, candidates: [] });
+        expect(questionText(rate('electronic-circuit'), item => item.name.toUpperCase())).toBe('How many ELECTRONIC-CIRCUIT a second leave Belt 3, lane 1?');
+        expect(questionText(rate(''), item => item.name.toUpperCase())).toBe('How many items a second leave Belt 3, lane 1?');
         expect(questionText(rate(undefined))).toBe('How many items a second leave Belt 3, lane 1?');
     });
 

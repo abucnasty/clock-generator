@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within, render } from '@testing-library/react';
 import { expect, it, vi, describe } from 'vitest';
 import { belt, infinityChest, inserter, machine, show, names } from '../test/fixtures';
@@ -36,7 +37,7 @@ it.each([
     { mode: 'explicit', filters: ['iron-plate', 'copper-plate'], slots: ['Filter 1: iron-plate', 'Filter 2: copper-plate', 'Add filter 3', 'Add filter 4', 'Add filter 5'],
         pictures: ['/icons/iron-plate.png', '/icons/copper-plate.png'], explicit: true },
 ])('shows $mode filters in their slots, with the way back to automatic only when explicit', ({ filters, slots, pictures, explicit }) => {
-    showForm({ filters });
+    showForm({ filters: filters?.map(name => fixtureItem(name)) });
     expect(slotNames()).toEqual(slots);
     expect(slotPictures()).toEqual(pictures);
     // nothing to infer from a machine without recipe data
@@ -90,7 +91,7 @@ it.each([
 
 it('keeps every imported filter editable when a legacy list exceeds five slots', () => {
     const filters = ['iron-plate', 'copper-plate', 'iron-gear-wheel', 'battery', 'stone', 'coal'];
-    showForm({ filters });
+    showForm({ filters: filters?.map(name => fixtureItem(name)) });
     // one slot each, and none to add a seventh
     expect(slotNames()).toEqual(filters.map((item, index) => `Filter ${index + 1}: ${item}`));
     expect(slotPictures()).toEqual(filters.map(item => `/icons/${item}.png`));

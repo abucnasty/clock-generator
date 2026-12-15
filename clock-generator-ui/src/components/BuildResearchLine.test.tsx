@@ -54,7 +54,7 @@ function pastedIron(research: Parameters<typeof importBlueprint>[1]['research'] 
     return pastedBuild(ironScaffold, research, { 'drill-ore:1': fixtureItem("iron-ore") });
 }
 
-function pastedBuild(scaffold: string, research: Parameters<typeof importBlueprint>[1]['research'], answers: Record<string, string>): ConfigFormData {
+function pastedBuild(scaffold: string, research: Parameters<typeof importBlueprint>[1]['research'], answers: Parameters<typeof importBlueprint>[1]['answers']): ConfigFormData {
     const outcome = importBlueprint(scaffold.trim(), { research, answers }, data);
     if (outcome.kind !== 'build') throw new Error('no build');
     // with the defaults of the schema, as the worker gives them

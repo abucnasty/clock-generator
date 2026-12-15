@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { cleanup, screen, within } from '@testing-library/react';
 import type { OutputTransferSummary, SerializableMachineFacts } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
@@ -22,7 +23,7 @@ const facts: SerializableMachineFacts = {
 const transfer = (physical_target: OutputTransferSummary['physical_target'], ...results: Result[]): OutputTransferSummary =>
     ({ source: { type: 'machine', id: 7 }, physical_target, mechanism: 'result-placement', status: 'known', results });
 const result = (item_name: string, direct: Result['direct'], coverage: Result['coverage'], ...inserters: Result['inserters']): Result =>
-    ({ item_name, direct, coverage, inserters });
+    ({ item_name: fixtureItem(item_name), direct, coverage, inserters });
 const MACHINE_8 = { type: 'machine', id: 8 } as const, CHEST_3 = { type: 'chest', id: 3 } as const;
 /** Advanced circuits the target takes none of, with nothing else to take them away */
 const REJECTED = result('advanced-circuit', 'rejected', 'missing');

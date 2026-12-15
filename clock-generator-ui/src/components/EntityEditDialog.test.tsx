@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import type { SerializableMachineFacts } from 'clock-generator/browser';
@@ -60,7 +61,7 @@ beforeEach(() => {
     const machine = { ...config.machines[0], recipe: 'iron-gear-wheel', prototype: 'assembling-machine-1' };
     props = {
         open: true, onClose: vi.fn(), entityType: 'machine', entityId: 1, machines: [machine], inserters: [], belts: [], chests: [],
-        recipeNames: ['iron-gear-wheel'], itemNames: [], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: ['current-fallback'] }),
+        recipeNames: ['iron-gear-wheel'], itemNames: [], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('current-fallback')] }),
         onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(),
         outputTransfers: [{ source: { type: 'machine', id: 1 }, physical_target: { type: 'chest', id: 1 }, mechanism: 'result-placement', status: 'known', results: [
             { item_name: { name: "iron-gear-wheel", quality: "normal" }, direct: 'accepted', inserters: [{ inserter_id: 7, target: { type: 'chest', id: 1 } }], coverage: 'covered' },
