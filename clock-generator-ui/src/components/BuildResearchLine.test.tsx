@@ -193,12 +193,12 @@ describe('the research line of an open build', () => {
         expect(next.machines.map(machine => machine._prototype_source)).toEqual(form.machines.map(machine => machine._prototype_source));
     });
 
-    it('keeps the numbers of a build saved on All research at mining 20, and gives 30000 only where the user picks the profile again', async () => {
+    it('keeps the numbers of a build saved on All research at mining 20 without repeating them under the selector', async () => {
         const form = pastedIron(savedAllResearch);
         const view = show(<BuildResearchLine form={form} onApply={onApply} storage={memory().storage} />);
         await settled();
         expect(screen.getByRole('combobox', { name: RESEARCH_LINE.label }).textContent).toBe('All research');
-        expect(line().textContent).toContain('numbers used: mining +20 %');
+        expect(line().textContent).not.toContain('numbers used:');
         expect(onApply).not.toHaveBeenCalled();
         const user = view.user;
         await user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));

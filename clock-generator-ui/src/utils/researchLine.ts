@@ -23,9 +23,8 @@ export function researchChoiceOf(entry: ProfileEntry): ResearchChoice {
 }
 
 export const RESEARCH_LINE = {
-    label: 'Research',
+    label: 'Research profile',
     notRecorded: 'Research numbers not recorded: this build was not made from a blueprint.',
-    numbersUsed: 'numbers used:',
     edited: (count: number) => `${count} ${count === 1 ? 'value' : 'values'} changed by hand:`,
     outside: 'Not from the blueprint:',
     outsideNote: '(a profile does not change them)',
