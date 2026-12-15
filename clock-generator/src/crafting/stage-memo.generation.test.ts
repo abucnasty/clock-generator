@@ -9,7 +9,7 @@ import { watchNativeTicks } from "../../tests/core/core-backend";
 
 // A derived clock with a window cycle time of 216 ticks: the quick and strict checks both ask from offset 18.
 // The key holds the sample's text, so it moves when the sample does (the automation example states the direction of its output inserter).
-const shared_start_key = "9ef51a7dc7c0aea716c76af682667fc3a8ed6a78f7b72ed34c6d518cdb3de38e";
+const shared_start_key = "52f6c811ac695f4cf9eac53b0adae2ad0e68810c830a59655dd8397e01e7105c";
 
 it("reuses the measured start when a strict confirmation sees the quick trial's offset", async () => {
     const configuration = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);

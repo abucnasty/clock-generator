@@ -54,7 +54,7 @@ interface MachinesFormProps {
     getRecipeInfo?: RecipeLookup;
     recipeNames: string[];
     onAdd: () => void;
-    onUpdate: (index: number, field: keyof MachineFormData, value: string | number) => void;
+    onUpdate: <Field extends keyof MachineFormData>(index: number, field: Field, value: MachineFormData[Field]) => void;
     onPatch: (index: number, patch: Partial<MachineFormData>) => void;
     onRemove: (index: number) => void;
     onReorder: (fromIndex: number, toIndex: number) => void;
@@ -195,7 +195,7 @@ interface MachineRowProps {
     count: number;
     onDuplicate: (index: number) => void;
     onReorder: (fromIndex: number, toIndex: number) => void;
-    onUpdate: (index: number, field: keyof MachineFormData, value: string | number) => void;
+    onUpdate: <Field extends keyof MachineFormData>(index: number, field: Field, value: MachineFormData[Field]) => void;
     onPatch: (index: number, patch: Partial<MachineFormData>) => void;
     onRemove: (index: number) => void;
 }
