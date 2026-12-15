@@ -16,7 +16,7 @@ const hidden = [
 
 const pasted = {
     entities: [{ entity_number: 7, name: 'turbo-transport-belt', row: { list: 'belts', id: 2 } }],
-    belts: [{ id: 2, lanes: [{ ingredient: '', stack_size: 1, sharing: 'shared', lane_end: { kind: 'unknown' } }], flow_direction: 4 }],
+    belts: [{ id: 2, lanes: [{ ingredient: '', stack_size: 1, sharing: 'shared', lane_end: { kind: 'unknown' } }, { ingredient: '', stack_size: 1 }], flow_direction: 4 }],
     inserters: [], chests: [], copy_offset: null, layout: { lines: [] },
 } satisfies Omit<ComponentProps<typeof BlueprintNotes>['pasted'], 'notes'>;
 
