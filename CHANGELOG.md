@@ -25,6 +25,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting draws machines it cannot clock, with the reason, and counts the parts left out
 
 ### Changed
+- generation: clocks appear sooner for builds that back up their output belts
 - ui: configuration files store each machine recipe as a name and quality
 - ui: the Setpoint research selector says Research profile without repeating its numbers
 - generation: builds with several inserters feeding output belts generate clocks faster
