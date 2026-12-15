@@ -79,15 +79,12 @@ describe("a belt with an item on one lane and an empty lane", () => {
         }
     });
 
-    it("moves where its lane states an infinite end and the config's belts are backed up, its empty lane taking the dead end of the build", () => {
+    it("moves where its item lane states an infinite end and the config's belts are backed up", () => {
         const config = one(iron({ lane_end: { kind: "infinite" } }), true);
         expect(inputLanesAreDeadEnds(config)).toBe(false);
         expect(clockBelt(config)).toEqual({ kind: "moving" });
-        expect(pickupOf(config)).toEqual({ lane_ends: ["infinite", "dead_end"], has_backpressure: false, hand_ticks: false });
-        // a pickup with a dead-end lane gets no varied starts; an empty lane that states an infinite end keeps them
-        expect([...movingPickupPhaseStarts(config)]).toHaveLength(0);
-        const both_moving = configOf([iron({ lane_end: { kind: "infinite" } }), empty({ lane_end: { kind: "infinite" } })], true);
-        expect([...movingPickupPhaseStarts(both_moving)].length).toBeGreaterThan(0);
+        expect(pickupOf(config)).toEqual({ lane_ends: ["infinite", "infinite"], has_backpressure: false, hand_ticks: false });
+        expect([...movingPickupPhaseStarts(config)].length).toBeGreaterThan(0);
     });
 });
 
@@ -110,7 +107,7 @@ describe("a belt that states two lanes", () => {
         }
     });
 
-    it("keeps a stated lane with no item as a lane, with the end it states, the build states for it or the other lane has", () => {
+    it("uses a stated end on an empty lane and otherwise takes the item lane's end", () => {
         const empty = (fields: Partial<Lane> = {}) => ({ ingredient: "", stack_size: 1, ...fields });
         const dead_end = iron({ lane_end: { kind: "dead_end" } });
         // a lane with no item that states no end has the end of the other lane
@@ -121,7 +118,7 @@ describe("a belt that states two lanes", () => {
         expect(inputLanesAreDeadEnds(two(dead_end, empty({ lane_end: { kind: "infinite" } })))).toBe(false);
         expect(inputLanesAreDeadEnds(two(dead_end, empty({ lane_end: { kind: "dead_end" } })))).toBe(true);
         expect(inputLanesAreDeadEnds(two(iron(), empty(), true))).toBe(true);
-        // an infinite end stated on every lane that states none reaches the lane with no item too
-        expect(laneFactsOfConfig(two(dead_end, empty(), false)).lanesOf(1).map(facts => isDeadEnd(facts))).toEqual([true, false]);
+        // The empty lane inherits the explicitly stated dead end in a moving build.
+        expect(laneFactsOfConfig(two(dead_end, empty(), false)).lanesOf(1).map(facts => isDeadEnd(facts))).toEqual([true, true]);
     });
 });

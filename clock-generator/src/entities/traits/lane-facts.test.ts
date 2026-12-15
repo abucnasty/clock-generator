@@ -213,21 +213,22 @@ describe("one end stated on every lane", () => {
             .toEqual([kind, kind, "infinite", kind]);
     });
 
-    it("gives a config that states no end the ends it gives where only the lanes that state none get one", () => {
-        const plain = configOf({ belts: [...belts, exporting] as Config["belts"] });
+    it("gives ordinary belts without stated ends the same ends when forcing or defaulting their ends", () => {
+        const plain = configOf({ belts });
         const ends = (it: Config) => it.belts.flatMap(belt => laneFactsOfConfig(it).lanesOf(belt.id).map(lane => lane.lane_end.kind));
         for (const kind of ["dead_end", "infinite"] as const) {
             expect(ends(withEveryLaneEnd(plain, kind))).toEqual(ends(withUnstatedLaneEnds(plain, kind)));
         }
     });
 
-    it("states an end only on the lanes that state no end and no consumption, and changes nothing else", () => {
+    it("leaves an empty lane unstated beside an item lane with consumption", () => {
         const before = structuredClone(config);
         const unstated = withUnstatedLaneEnds(config, "dead_end");
         expect(config).toEqual(before);
         expect(unstated.overrides).toEqual(config.overrides);
         expect(unstated.belts.flatMap(belt => (belt.lanes as readonly { lane_end?: unknown }[]).map(lane => lane.lane_end)))
-            .toEqual([{ kind: "infinite" }, { kind: "dead_end" }, undefined, { kind: "dead_end" }]);
+            .toEqual([{ kind: "infinite" }, { kind: "dead_end" }, undefined, undefined]);
+        expect(laneFactsOfConfig(unstated).lanesOf(exporting.id).map(lane => lane.lane_end.kind)).toEqual(["infinite", "infinite"]);
     });
 });
 

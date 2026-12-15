@@ -74,6 +74,13 @@ async function openLanes(user: ReturnType<typeof show>['user'], belt: number) {
 const combo = (name: string) => screen.queryByRole('combobox', { name });
 
 describe('the Belts section', () => {
+    it('shows No item in the empty lane of a read-only belt row', () => {
+        const belt = beltRow(2, { lanes: [{ ingredient: 'iron-plate', stack_size: 4 }, { ingredient: '', stack_size: 4 }] });
+        show(<BeltsForm belts={[belt]} geometryBeltIds={[2]} itemNames={[]} onAdd={vi.fn()} onUpdate={vi.fn()}
+            onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
+        expect(screen.getByRole('textbox', { name: 'Ingredient, Belt 2, lane 2' }).getAttribute('placeholder')).toBe('No item');
+    });
+
     it('counts the input lanes by the end the engine reads, with no belt setting, and says what the output belt states', () => {
         showBelts(exampleForm(AUTOMATION));
         expect(screen.getByText('Input lanes').parentElement!.textContent).toContain('2 dead ends · 0 infinite');

@@ -83,6 +83,12 @@ describe('the live connection check', () => {
         }
     });
 
+    it('checks again when an either-lane drop is added to a belt sink', async () => {
+        await expectFreshCoverage('an either-lane drop',
+            blacklisting({ sink: { type: 'belt', id: 1 } }),
+            () => blacklisting({ sink: { type: 'belt', id: 1, drop: { position: -94 } } }));
+    });
+
     it('checks again after changes to a direct target', async () => {
         for (const { change, from, edit } of [
             { change: 'a direct target being selected', from: blacklisting(), edit: retarget({ type: 'machine', id: 8 }) },

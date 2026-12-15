@@ -112,14 +112,22 @@ describe('derived output transfers', () => {
         expect(deriveOutputTransfers(config).at(-1)).toEqual({ source: { type: 'drill', id: 7 }, physical_target: { type: 'chest', id: 1 },
             mechanism: 'mining-drop', status: 'known', results: [{ item_name: 'iron-ore', direct: 'accepted', inserters: [], coverage: 'covered' }] });
     });
-    it('keeps coverage for a drop onto the empty lane, and invalidates it after a wagon quality changes acceptance', () => {
+    it('invalidates cached coverage when a belt drop moves outside the belt', () => {
         const config = cell(), validate = createInserterCoverageValidator();
         // lane 2 is empty: a belt takes any item, so a drop there still carries the circuits away
         config.belts[0].lanes[1] = { ingredient: '', stack_size: 1 };
+        const sink = { type: 'belt', id: 1, drop: { lane: 2, position: 0 } } as const;
+        config.inserters[0].sink = sink;
         const missing = () => validate(config).filter(issue => issue.machine_id === 1 && issue.kind === 'missing_output_inserter').map(issue => issue.item_name);
         expect(missing()).toEqual([]);
-        config.inserters[0].sink = { type: 'belt', id: 1, drop: { lane: 2, position: 0 } };
-        expect(missing()).toEqual([]);
+        // Exercise the bounds check with an unchecked drop one lane past the belt.
+        const beyondBelt = (config.belts[0].lanes.length + 1) as 1 | 2;
+        config.inserters[0].sink = { ...sink, drop: { lane: beyondBelt, position: 0 } };
+        expect(missing()).toEqual(['advanced-circuit']);
+    });
+    it('invalidates cached coverage when wagon quality changes acceptance', () => {
+        const config = cell(), validate = createInserterCoverageValidator();
+        const missing = () => validate(config).filter(issue => issue.machine_id === 1 && issue.kind === 'missing_output_inserter').map(issue => issue.item_name);
         config.machines[0].result_target = { type: 'chest', id: 1 }; config.inserters = [];
         const slots = FactorioDataService.containerSlots('cargo-wagon', 'normal');
         config.chests = [{ id: 1, type: 'cargo-wagon', quality: 'normal', slot_filters: Array.from({ length: slots }, (_, index) => ({ slot: index + 1, blocked: true })) }];
