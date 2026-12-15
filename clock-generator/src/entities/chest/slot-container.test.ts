@@ -13,7 +13,7 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         const slot_filters = Array.from({ length: count - 1 }, (_, i) => ({ slot: i + 2, blocked: true as const }));
         const chest = SlotContainer.fromConfig({ type, id: 1, slot_filters }, [{ name: "iron-plate", quality: "normal" }]);
         expect(chest.getCapacity({ name: "iron-plate", quality: "normal" })).toBe(100);
-        expect(chest.getItemFilters()).toEqual(['iron-plate']);
+        expect(chest.getItemFilters()).toEqual([{ name: "iron-plate", quality: "normal" }]);
         const config = ConfigSchema.parse({
             setpoint: {item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1},
             machines: [{id: 1, recipe: 'iron-gear-wheel', crafting_speed: 1, productivity: 0}],
@@ -30,7 +30,7 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         expect(full).toEqual({room: 0, full: true});
         expect(slots).toEqual([['iron-plate', 100, null], ...slot_filters.map(() => [null, 0, {blocked: true}])]);
         expect(cloned).toEqual(slots);
-        expect(() => askPartsOfConfig(config, [fill, {container_add: {container, item: 'copper-plate', quantity: 1}}])).toThrow('no room');
+        expect(() => askPartsOfConfig(config, [fill, {container_add: {container, item: { name: "copper-plate", quality: "normal" }, quantity: 1}}])).toThrow('no room');
     });
 
     it('takes no item into a blocked slot, and keeps blocked slots out of available capacity', () => {
@@ -59,7 +59,7 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         });
         const beltItems = (id: number) => config.belts.find(belt => belt.id === id)!.lanes.map(lane => lane.ingredient);
         const items = itemsPutInto(config, 4, { machineOutputs: () => [], beltItems });
-        expect(items).toEqual(['iron-plate']);
+        expect(items).toEqual([{ name: "iron-plate", quality: "normal" }]);
         expect(SlotContainer.fromConfig({ type: 'car', id: 4 }, items).getCapacity()).toBeGreaterThan(0);
     });
 
@@ -75,7 +75,7 @@ describe("a car, a tank or a cargo wagon from its config", () => {
         expect(wagon.slot_count).toBe(100);
         expect(wagon.slot_filters[99]).toEqual({ name: "coal", quality: "normal" });
         expect(wagon.acceptsItem({ name: "coal", quality: "normal" })).toBe(true);
-        expect(wagon.getItemFilters()).toEqual(["coal"]);
+        expect(wagon.getItemFilters()).toEqual([{ name: "coal", quality: "normal" }]);
     });
 
     it("refuses slot filters and contents it cannot hold", () => {

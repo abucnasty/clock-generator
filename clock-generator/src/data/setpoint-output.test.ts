@@ -45,26 +45,26 @@ describe("the output a setpoint counts for a recipe", () => {
     const outputOf = (recipe: string) => setpointOutputOf(recipe);
 
     it("is chosen among the item results of a recipe with several, the largest expected amount preselected", () => {
-        expect(outputOf("jellynut-processing")).toEqual({ kind: "output", item: "jelly", choices: ["jellynut-seed", "jelly"] });
-        expect(outputOf("advanced-metallic-asteroid-crushing")).toEqual({ kind: "output", item: "iron-ore", choices: ["iron-ore", "copper-ore"] });
-        expect(outputOf("uranium-processing")).toMatchObject({ kind: "output", item: "uranium-238" });
-        expect(outputOf("yumako-processing")).toMatchObject({ kind: "output", item: "yumako-mash" });
+        expect(outputOf("jellynut-processing")).toEqual({ kind: "output", item: { name: "jelly", quality: "normal" }, choices: [{ name: "jellynut-seed", quality: "normal" }, { name: "jelly", quality: "normal" }] });
+        expect(outputOf("advanced-metallic-asteroid-crushing")).toEqual({ kind: "output", item: { name: "iron-ore", quality: "normal" }, choices: [{ name: "iron-ore", quality: "normal" }, { name: "copper-ore", quality: "normal" }] });
+        expect(outputOf("uranium-processing")).toMatchObject({ kind: "output", item: { name: "uranium-238", quality: "normal" } });
+        expect(outputOf("yumako-processing")).toMatchObject({ kind: "output", item: { name: "yumako-mash", quality: "normal" } });
     });
 
     it("is the one result of a recipe with one, a recipe that returns its own ingredient included", () => {
-        expect(outputOf("iron-gear-wheel")).toEqual({ kind: "output", item: "iron-gear-wheel", choices: ["iron-gear-wheel"] });
-        expect(outputOf("iron-bacteria-cultivation")).toEqual({ kind: "output", item: "iron-bacteria", choices: ["iron-bacteria"] });
+        expect(outputOf("iron-gear-wheel")).toEqual({ kind: "output", item: { name: "iron-gear-wheel", quality: "normal" }, choices: [{ name: "iron-gear-wheel", quality: "normal" }] });
+        expect(outputOf("iron-bacteria-cultivation")).toEqual({ kind: "output", item: { name: "iron-bacteria", quality: "normal" }, choices: [{ name: "iron-bacteria", quality: "normal" }] });
     });
 
     it("is the one choosable result where the others are a chunk returned or the recipe's own ingredient", () => {
-        expect(outputOf("metallic-asteroid-crushing")).toEqual({ kind: "output", item: "iron-ore", choices: ["iron-ore"] });
-        expect(outputOf("carbonic-asteroid-crushing")).toEqual({ kind: "output", item: "carbon", choices: ["carbon"] });
-        expect(outputOf("oxide-asteroid-crushing")).toEqual({ kind: "output", item: "ice", choices: ["ice"] });
+        expect(outputOf("metallic-asteroid-crushing")).toEqual({ kind: "output", item: { name: "iron-ore", quality: "normal" }, choices: [{ name: "iron-ore", quality: "normal" }] });
+        expect(outputOf("carbonic-asteroid-crushing")).toEqual({ kind: "output", item: { name: "carbon", quality: "normal" }, choices: [{ name: "carbon", quality: "normal" }] });
+        expect(outputOf("oxide-asteroid-crushing")).toEqual({ kind: "output", item: { name: "ice", quality: "normal" }, choices: [{ name: "ice", quality: "normal" }] });
     });
 
     it("is chosen between the bacterium and spoilage for the two bacteria recipes, spoilage preselected (the engine counts it)", () => {
-        expect(outputOf("iron-bacteria")).toEqual({ kind: "output", item: "spoilage", choices: ["iron-bacteria", "spoilage"] });
-        expect(outputOf("copper-bacteria")).toEqual({ kind: "output", item: "spoilage", choices: ["copper-bacteria", "spoilage"] });
+        expect(outputOf("iron-bacteria")).toEqual({ kind: "output", item: { name: "spoilage", quality: "normal" }, choices: [{ name: "iron-bacteria", quality: "normal" }, { name: "spoilage", quality: "normal" }] });
+        expect(outputOf("copper-bacteria")).toEqual({ kind: "output", item: { name: "spoilage", quality: "normal" }, choices: [{ name: "copper-bacteria", quality: "normal" }, { name: "spoilage", quality: "normal" }] });
     });
 
     it("is what the engine counts, with nothing to choose, for the three asteroid reprocessings and the kovarex process", () => {
@@ -137,7 +137,7 @@ describe("the output a setpoint counts for a recipe", () => {
             const results = recipe.results.filter(result => result.type === "item");
             const fluid = lavaFluids.get(name);
             expect(output.fluid_choice, name).toBe(fluid);
-            if (fluid !== undefined) expect(output.choices).toEqual([fluid, "stone"]);
+            if (fluid !== undefined) expect(output.choices).toEqual([fluid, { name: "stone", quality: "normal" }]);
             for (const item of output.choices) expect(item === fluid || results.some(result => result.name === item), `${name} ${item}`).toBe(true);
             if (output.choices.length > 0) expect(output.choices).toContain(output.item);
             if (results.length > 1 && output.choices.length > 0) {

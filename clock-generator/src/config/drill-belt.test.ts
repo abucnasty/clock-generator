@@ -50,7 +50,7 @@ describe("the drill-fed belt configuration", () => {
         const input = config();
         const actual = ConfigSchema.parse(input);
         expect(actual.drills?.configs[0].target).toEqual(input.drills.configs[0].target);
-        expect(actual.belts[0].lanes[1]).toMatchObject({ingredient: "stone"});
+        expect(actual.belts[0].lanes[1]).toMatchObject({ingredient: { name: "stone", quality: "normal" }});
         expect(actual.belts[0].lanes[1]?.supply_rate).toBeUndefined();
     });
 

@@ -267,7 +267,7 @@ describe("the TypeScript registry gives an inserter the hand and the drop ticks 
             assertIsInserter(entity);
             return {
                 registry: [handSizeFor(entity, { name: "water-barrel", quality: "normal" }), entity.metadata.animation.drop_duration.ticks],
-                core: [handOf(built, INSERTER, "water-barrel"), built.inserters.find(it => it.id === INSERTER)!.plan_drop_ticks],
+                core: [handOf(built, INSERTER, { name: "water-barrel", quality: "normal" }), built.inserters.find(it => it.id === INSERTER)!.plan_drop_ticks],
             };
         };
         expect(FactorioDataService.findItemOrThrow({ name: "water-barrel", quality: "normal" }).stack_size).toBe(10);

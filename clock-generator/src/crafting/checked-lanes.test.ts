@@ -48,10 +48,10 @@ describe("the lanes of the build", () => {
     it("are listed for a build of one copy too, with an end the lane states and one its role gives", () => {
         const one = gears({ copies: 1 });
         expect(buildLanesOf(one)).toEqual([
-            { belt_id: 1, lane: 1, item: "iron-plate", role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
-            { belt_id: 1, lane: 2, item: "", role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
-            { belt_id: 2, lane: 1, item: "iron-gear-wheel", role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
-            { belt_id: 2, lane: 2, item: "iron-gear-wheel", role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 1, lane: 1, item: { name: "iron-plate", quality: "normal" }, role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 1, lane: 2, item: null, role: "input", end: "dead_end", end_given_by: "lane", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 2, lane: 1, item: { name: "iron-gear-wheel", quality: "normal" }, role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
+            { belt_id: 2, lane: 2, item: { name: "iron-gear-wheel", quality: "normal" }, role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
         ]);
         // a build of one copy has no row
         expect(checkedLanesOf({ config: one, holds: true, judged: judged([]), window_cycle_ticks: 60, copies_trial: null })).toBeNull();

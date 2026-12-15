@@ -45,7 +45,7 @@ describe("what a belt with a consumption rate receives", () => {
         it("takes the two lanes of cable on belt 2 as one demand of 6 a second, filled by inserters 4 and 5", () => {
             const exported = exportedItemsOf(createEntityRegistryFromConfig(config), new Set(["inserter:2"]));
             expect(exported).toHaveLength(1);
-            expect(exported[0]).toMatchObject({ belt_number: 2, item: "copper-cable", items_per_second: 6, filler_numbers: [4, 5], hand: 16 });
+            expect(exported[0]).toMatchObject({ belt_number: 2, item: { name: "copper-cable", quality: "normal" }, items_per_second: 6, filler_numbers: [4, 5], hand: 16 });
         });
 
         it("leaves out a belt that the output inserters fill: its items are the build's output", () => {
@@ -59,7 +59,7 @@ describe("what a belt with a consumption rate receives", () => {
         it("is short when both inserters together move less than both lanes take, though more than one lane takes", () => {
             // 6 a second over 1920 ticks is 192 items; 128 are 4 a second, which is above one lane's 3
             const short = exportShortfallsOfWindowCycle(exported(), (id) => (id === "inserter:4" || id === "inserter:5" ? 64 : 0), 1920, 1);
-            expect(short).toEqual([{ belt_id: 2, item: "copper-cable", item_label: "copper cable", expected_per_second: 6, delivered_per_second: 4, inserter_ids: [4, 5] }]);
+            expect(short).toEqual([{ belt_id: 2, item: { name: "copper-cable", quality: "normal" }, item_label: "copper cable", expected_per_second: 6, delivered_per_second: 4, inserter_ids: [4, 5] }]);
         });
 
         it("is not short when the lanes get their rate, or more", () => {
@@ -131,7 +131,7 @@ describe("what a belt with a consumption rate receives", () => {
             // the gears are all there: the cable machine makes more than it is asked for
             expect(as_built.actual_output_items).toBe(result.stability_check.expected_output_items);
             expect(as_built.holds).toBe(false);
-            expect(as_built.export_shortfalls).toEqual([expect.objectContaining({ belt_id: 2, item: "copper-cable", expected_per_second: 6, inserter_ids: [4, 5] })]);
+            expect(as_built.export_shortfalls).toEqual([expect.objectContaining({ belt_id: 2, item: { name: "copper-cable", quality: "normal" }, expected_per_second: 6, inserter_ids: [4, 5] })]);
             expect(as_built.export_shortfalls![0].delivered_per_second).toBeCloseTo(4, 1);
         });
 

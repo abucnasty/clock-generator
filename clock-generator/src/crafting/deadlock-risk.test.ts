@@ -22,10 +22,10 @@ describe("the deadlock risk of two inserters that bring the same item", () => {
         expect(risksOf(utility_science)).toEqual([{
             machine_id: 1,
             machine: "assembling machine 3 that makes utility science pack",
-            item: "low-density-structure",
+            item: { name: "low-density-structure", quality: "normal" },
             inserters: [
-                { inserter_id: 1, other_items: ["flying-robot-frame"] },
-                { inserter_id: 2, other_items: ["processing-unit"] },
+                { inserter_id: 1, other_items: [{ name: "flying-robot-frame", quality: "normal" }] },
+                { inserter_id: 2, other_items: [{ name: "processing-unit", quality: "normal" }] },
             ],
         }]);
     });

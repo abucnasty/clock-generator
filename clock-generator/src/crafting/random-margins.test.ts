@@ -41,7 +41,7 @@ describe("the room of the windows that carry a result that comes by chance", () 
         // the recycler: 1296 crafts a window cycle against 1280, one standard deviation; its spare covers what comes back over
         // the mean in 1233 ticks (137 crafts against the 137 over the mean of a binomial of 10,960 rolls at 1/4)
         expect(crafting).toEqual([{ machine_id: 1, crafts: 1280, capacity: 1296, sigma_crafts: ore.sigma_items,
-            sigmas: expect.closeTo(1.0328, 4), ticks_to_cover: 1233, backlog: [{ item: "iron-ore", items: 67 }] }]);
+            sigmas: expect.closeTo(1.0328, 4), ticks_to_cover: 1233, backlog: [{ item: { name: "iron-ore", quality: "normal" }, items: 67 }] }]);
     });
 
     it("gets the hands it is short of three standard deviations, a swing more on as many windows", async () => {
@@ -100,7 +100,7 @@ describe("the backlog of what comes back that the container takes up", () => {
 
     it("makes the excess trial of a clock: each machine's backlog, placed at once", () => {
         expect(excessLossOf([{ machine_id: 1, backlog: [{ item: { name: "iron-ore", quality: "normal" }, items: 67 }] }, { machine_id: 2, backlog: [] }]))
-            .toEqual({ kind: "excess", at: [{ machine_id: "machine:1", item: "iron-ore", count: 67 }] });
+            .toEqual({ kind: "excess", at: [{ machine_id: "machine:1", item: { name: "iron-ore", quality: "normal" }, count: 67 }] });
         expect(excessLossOf([{ machine_id: 1, backlog: [] }])).toBeNull();
     });
 });

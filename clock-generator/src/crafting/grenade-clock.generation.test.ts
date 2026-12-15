@@ -69,7 +69,7 @@ test("grenade at 28.98/s: a clock of a fractional window cycle goes back to its 
     const report = disturbanceTrialOf(verificationPlanningConfigOf(config, made), made.clock_windows, window_cycle_ticks,
         made.stability_check.expected_output_items, quiet, {places: [0], shares: [1]}, undefined, undefined, [], fractionalSwingsOf(made.output_cycle_plan));
     const [blocked] = report.losses;
-    expect(blocked.loss).toEqual({kind: "output", item: "grenade"});
+    expect(blocked.loss).toEqual({kind: "output", item: { name: "grenade", quality: "normal" }});
     const [trial] = blocked.trials;
     // the build stops 202 ticks after the cut; the grenade comes back a whole number of window cycles after the cut, within a tick,
     // once a window cycle has gone by with nothing done: 4 window cycles (397.5 ticks) after the cut, not 32000 ticks

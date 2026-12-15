@@ -55,7 +55,7 @@ describe('the windows of a drill into a chest', () => {
         // 617 ore a tick against 64 a window cycle: the window drops what the drill holds, and it mines again once in ten window cycles
         const { windows, drills } = chestDrillWindows(build(), windowsOf(CAR_WINDOWS), 72);
         expect(pairs(windows.get('drill:1'))).toEqual([[27, 27]]);
-        expect(drills).toEqual([{ drill_id: 1, chest_id: 1, chest_type: 'car', item: 'iron-ore', planned: true, enabled_ticks: 1, window_count: 1 }]);
+        expect(drills).toEqual([{ drill_id: 1, chest_id: 1, chest_type: 'car', item: { name: "iron-ore", quality: "normal" }, planned: true, enabled_ticks: 1, window_count: 1 }]);
         // the inserters' windows are not touched
         expect(pairs(windows.get('inserter:1'))).toEqual([[28, 41]]);
     });
@@ -128,20 +128,20 @@ describe('a drill into a chest stays always enabled', () => {
 
     it('where another drill fills the same chest with the same item', () => {
         const because = always(build({ second_drill: true })).always_enabled_because!;
-        expect(because).toEqual({ kind: 'other-drill', drill_number: 2, item: 'iron-ore' });
+        expect(because).toEqual({ kind: 'other-drill', drill_number: 2, item: { name: "iron-ore", quality: "normal" } });
         expect(chestDrillBecause(because)).toBe('drill 2 fills the same chest with iron ore too');
     });
 
     it('where an inserter fills the same chest with the same item', () => {
         const because = always(build({ filler: true })).always_enabled_because!;
-        expect(because).toEqual({ kind: 'filler', inserter_number: 5, item: 'iron-ore' });
+        expect(because).toEqual({ kind: 'filler', inserter_number: 5, item: { name: "iron-ore", quality: "normal" } });
         expect(chestDrillBecause(because)).toBe('inserter 5 fills the same chest with iron ore too');
     });
 
     it('where a taker of the chest has no window', () => {
         const windows = windowsOf({ 'inserter:2': [[28, 41]] });
         const because = always(build(), windows).always_enabled_because!;
-        expect(because).toEqual({ kind: 'taker-without-window', inserter_number: 1, item: 'iron-ore' });
+        expect(because).toEqual({ kind: 'taker-without-window', inserter_number: 1, item: { name: "iron-ore", quality: "normal" } });
         expect(chestDrillBecause(because)).toBe('inserter 1 takes iron ore out of the chest with no enable window');
     });
 });

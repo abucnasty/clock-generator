@@ -67,7 +67,7 @@ describe("belt pickups with item quality", () => {
     it("keeps two physical lane keys before refusing the two-key recorded pickup", () => {
         const config = intoInfinity();
         const [pickup] = config.inserters;
-        expect(beltPickupItemsOf(config, pickup)).toEqual(["iron-plate", "iron-plate/uncommon"]);
+        expect(beltPickupItemsOf(config, pickup)).toEqual([{ name: "iron-plate", quality: "normal" }, { name: "iron-plate", quality: "uncommon" }]);
         expect(refusedAs(cellOf(config, pickup))).toEqual(["mixed lanes",
             expect.stringContaining("it takes iron-plate and iron-plate/uncommon off the two lanes")]);
     });
@@ -75,7 +75,7 @@ describe("belt pickups with item quality", () => {
     it("admits the recorded far lane when the exact filter takes only uncommon plates", () => {
         const config = intoInfinity(["iron-plate/uncommon"]);
         const [pickup] = config.inserters;
-        expect(beltPickupItemsOf(config, pickup)).toEqual(["iron-plate/uncommon"]);
+        expect(beltPickupItemsOf(config, pickup)).toEqual([{ name: "iron-plate", quality: "uncommon" }]);
         expect(cellOf(config, pickup)).toMatchObject({ outcome: "admitted", keys: [{ lanes: "far", hand: 4 }] });
     });
 
@@ -183,7 +183,7 @@ describe("a belt pickup by an inserter other than the legendary stack inserter",
         expect(refusedAs(cellOfFacts(facts({ belt: "fast-transport-belt" }), differ(key => key.belt === "fast-transport-belt")))[0]).toBe("not matched");
         expect(refusedAs(cellOfFacts(facts({ belt: "fast-transport-belt" }), differ(key => key.belt === "turbo-transport-belt")))).toEqual(["admitted"]);
         // a hand that was not recorded runs where a recorded hand of the same pickup is admitted, and is refused where none is
-        expect(cellOfFacts(facts({ hand: 11 }))).toEqual({ outcome: "hand not recorded", item: "iron-plate", hand: 11, recorded_hands: [10, 12] });
+        expect(cellOfFacts(facts({ hand: 11 }))).toEqual({ outcome: "hand not recorded", item: { name: "iron-plate", quality: "normal" }, hand: 11, recorded_hands: [10, 12] });
         expect(cellOfFacts(facts({ hand: 11 }), differ(key => key.hand === 10))).toMatchObject({ outcome: "hand not recorded" });
         expect(refusedAs(cellOfFacts(facts({ hand: 11 }), differ(key => key.kind === "bulk-inserter" && key.quality === "normal")))).toEqual(
             ["hand", expect.stringContaining("(no hand of 11, and this combination is not supported with a recorded hand). The nearest supported combination: an uncommon bulk-inserter with hand 12 on belt stack 4 of a turbo-transport-belt")]);
@@ -344,13 +344,13 @@ describe("coverage of an inserter whose filters are a blacklist", () => {
         expect(validateInserterCoverage(blacklisting(["iron-plate"]))).toEqual([]);
         expect(createInserterCoverageValidator()(blacklisting(["iron-plate"]))).toEqual([]);
         // read as a whitelist, the same filters would leave the gears without an output inserter
-        expect(validateInserterCoverage(withInserter(2, { filters: ["iron-plate"] }))).toMatchObject([{ kind: "missing_output_inserter", item_name: "iron-gear-wheel" }]);
+        expect(validateInserterCoverage(withInserter(2, { filters: ["iron-plate"] }))).toMatchObject([{ kind: "missing_output_inserter", item_name: { name: "iron-gear-wheel", quality: "normal" } }]);
     });
 
     it("misses the item it names, with its filters to review", () => {
         expect(validateInserterCoverage(blacklisting(["iron-gear-wheel"]))).toMatchObject([{
-            kind: "missing_output_inserter", item_name: "iron-gear-wheel",
-            fix_options: expect.arrayContaining([{ type: "review_filters", inserter_id: 2, item_name: "iron-gear-wheel" }]),
+            kind: "missing_output_inserter", item_name: { name: "iron-gear-wheel", quality: "normal" },
+            fix_options: expect.arrayContaining([{ type: "review_filters", inserter_id: 2, item_name: { name: "iron-gear-wheel", quality: "normal" } }]),
         }]);
     });
 
@@ -1595,9 +1595,9 @@ describe("a belt pickup into rocket cargo", () => {
 
     it("admits recorded uncommon rocket cargo and keeps its item key", () => {
         const config = silo("normal", ["iron-plate/uncommon"], ["iron-plate/uncommon"]);
-        expect(beltPickupItemsOf(config, config.inserters[0])).toEqual(["iron-plate/uncommon"]);
+        expect(beltPickupItemsOf(config, config.inserters[0])).toEqual([{ name: "iron-plate", quality: "uncommon" }]);
         expect(insertersScopeProblem(config)).toBeNull();
-        expect(toPlannerFacts(config).edges).toMatchObject([{ item: "iron-plate/uncommon", lands_in: "storage", hand: { by_item: 16 } }]);
+        expect(toPlannerFacts(config).edges).toMatchObject([{ item: { name: "iron-plate", quality: "uncommon" }, lands_in: "storage", hand: { by_item: 16 } }]);
     });
 
     it("refuses an uncommon belt item that matches the silo recipe", () => {
@@ -1623,14 +1623,14 @@ describe("a belt pickup into rocket cargo", () => {
 
     const plateOnly = () => silo("normal", ["iron-plate"], ["rocket-fuel", "iron-plate"]);
     it("infers only the reachable items that enter cargo", () => {
-        expect(itemsPutInto(plateOnly(), 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }] })).toEqual(["iron-plate"]);
+        expect(itemsPutInto(plateOnly(), 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }] })).toEqual([{ name: "iron-plate", quality: "normal" }]);
     });
 
     it("plans only the plate edge and its hand", () => {
         const facts = toPlannerFacts(plateOnly());
-        expect(facts.edges).toMatchObject([{ entity: "inserter:7", item: "iron-plate", to: "chest:3",
+        expect(facts.edges).toMatchObject([{ entity: "inserter:7", item: { name: "iron-plate", quality: "normal" }, to: "chest:3",
             lands_in: "storage", hand: { by_item: 16 } }]);
-        expect(facts.capacity_groups).toMatchObject([{ edges: [{ item: "iron-plate", hand: 16 }] }]);
+        expect(facts.capacity_groups).toMatchObject([{ edges: [{ item: { name: "iron-plate", quality: "normal" }, hand: 16 }] }]);
     });
 
     it("builds silo and inserter entities with only the carried plate", () => {
@@ -1673,7 +1673,7 @@ describe("inserters loading a rocket silo from a machine or chest", () => {
         expect(normal.stability_check.expected_output_items).toBeGreaterThan(0);
         expect(uncommon.stability_check.expected_output_items).toBe(normal.stability_check.expected_output_items);
         expect(toPlannerFacts(gear(true, from_chest)).edges).toContainEqual(expect.objectContaining({
-            entity: "inserter:2", item: "iron-gear-wheel/uncommon", lands_in: "storage",
+            entity: "inserter:2", item: { name: "iron-gear-wheel", quality: "uncommon" }, lands_in: "storage",
         }));
     });
 

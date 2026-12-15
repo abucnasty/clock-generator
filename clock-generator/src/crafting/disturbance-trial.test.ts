@@ -28,16 +28,16 @@ describe("the losses a build whose items spoil is tried with", () => {
         expect(SPOIL_LIMIT_SHARE).toBe(0.75);
         const registryOf = async (file: string) => createEntityRegistryFromConfig(await loadConfigFromFile(file));
         // iron bacteria spoil in a minute, the nutrients burned in five
-        expect(lossLimitOf(await registryOf(ConfigPaths.IRON_BACTERIA_380_CULTIVATION))).toEqual({ ticks: 2700, item: "iron-bacteria" });
+        expect(lossLimitOf(await registryOf(ConfigPaths.IRON_BACTERIA_380_CULTIVATION))).toEqual({ ticks: 2700, item: { name: "iron-bacteria", quality: "normal" } });
         // nutrients in five minutes, pentapod eggs in fifteen, the packs in an hour, bioflux in two
-        expect(lossLimitOf(await registryOf(ConfigPaths.AGRICULTURAL_SCIENCE_250))).toEqual({ ticks: 13500, item: "nutrients" });
+        expect(lossLimitOf(await registryOf(ConfigPaths.AGRICULTURAL_SCIENCE_250))).toEqual({ ticks: 13500, item: { name: "nutrients", quality: "normal" } });
         expect(lossLimitOf(await registryOf(ConfigPaths.AUTOMATION_SCIENCE_240))).toBeNull();
     });
 
     it("are named in the verdict, which no other build's has", () => {
         const none: LossOutcome = { loss: { kind: "none" }, bin_ticks: 100, window_cycles_per_bin: 1, expected_per_bin: 10, trials: [], planned_trials: 1, recovers: true,
             recovered_after_bins: 0, stopped_after_ticks: 0, ticks: 1000 };
-        expect(verdictOf(reportOf(100, 10, none, [], { ticks: 2700, item: { name: "iron-bacteria", quality: "normal" } })).loss_limit).toEqual({ ticks: 2700, item: "iron-bacteria" });
+        expect(verdictOf(reportOf(100, 10, none, [], { ticks: 2700, item: { name: "iron-bacteria", quality: "normal" } })).loss_limit).toEqual({ ticks: 2700, item: { name: "iron-bacteria", quality: "normal" } });
         expect(verdictOf(reportOf(100, 10, none, [])).loss_limit).toBeUndefined();
     });
 });
@@ -113,7 +113,7 @@ describe("the trials of a loss that breaks a clock, as numbers", () => {
     it("give the trials planned, every one run, those recovered from, and the first not recovered from: the sixth of 16, a quarter of the time to stop", () => {
         const copper = { ...outcome({ kind: "supply", item: { name: "copper-plate", quality: "normal" } }, [...stopped, trial(0, 466, false, true), trial(18, 466, false, false)]),
             every_trial: { run: 16, recovered: 15 } };
-        expect(trialCountOf(copper)).toEqual({ loss: { kind: "supply", items: ["copper-plate"] }, planned: 16, run: 16, recovered: 15,
+        expect(trialCountOf(copper)).toEqual({ loss: { kind: "supply", items: [{ name: "copper-plate", quality: "normal" }] }, planned: 16, run: 16, recovered: 15,
             first_not_recovered: { cut_at: 18, loss_ticks: 466, until_stopped: false } });
     });
 
@@ -136,7 +136,7 @@ describe("the trials of a loss that breaks a clock, as numbers", () => {
         // the outcome is the first run's: its trials end at the first that does not recover, which the verdict names
         expect(counted.trials).toBe(first.trials);
         expect(counted.ticks).toBe(3000);
-        expect(trialCountOf(counted)).toEqual({ loss: { kind: "supply", items: ["copper-plate"] }, planned: 16, run: 16, recovered: 14,
+        expect(trialCountOf(counted)).toEqual({ loss: { kind: "supply", items: [{ name: "copper-plate", quality: "normal" }] }, planned: 16, run: 16, recovered: 14,
             first_not_recovered: { cut_at: 45, loss_ticks: 466, until_stopped: false } });
     });
 
@@ -155,10 +155,10 @@ describe("the trials of a loss that breaks a clock, as numbers", () => {
 
     it("count a first trial that runs its course and does not recover, and an output blockage or an excess by its items", () => {
         expect(trialCountOf({ ...outcome({ kind: "output", item: { name: "automation-science-pack", quality: "normal" } }, [trial(0, 216, true, false)]), every_trial: { run: 16, recovered: 4 } })).toEqual({
-            loss: { kind: "output", items: ["automation-science-pack"] }, planned: 16, run: 16, recovered: 4,
+            loss: { kind: "output", items: [{ name: "automation-science-pack", quality: "normal" }] }, planned: 16, run: 16, recovered: 4,
             first_not_recovered: { cut_at: 0, loss_ticks: 216, until_stopped: true } });
         const excess = { kind: "excess", at: [{ machine_id: "machine:1", item: "iron-ore", count: 67 }, { machine_id: "machine:2", item: "iron-ore", count: 3 }] } as const;
-        expect(trialCountOf(outcome(excess, [trial(0, 0, false, true), trial(18, 0, false, false)], 4))?.loss).toEqual({ kind: "excess", items: ["iron-ore"] });
+        expect(trialCountOf(outcome(excess, [trial(0, 0, false, true), trial(18, 0, false, false)], 4))?.loss).toEqual({ kind: "excess", items: [{ name: "iron-ore", quality: "normal" }] });
     });
 
     it("say of a first trial not recovered from that it ended over its expected output, and nothing of one that fell short or was at it", () => {

@@ -76,7 +76,7 @@ describe("the role of a lane", () => {
     it("is input for the item a belt gives and output for the item dropped onto it, on one belt (rocket fuel, belt 3)", async () => {
         const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60) as Config;
         const facts = laneFactsOfConfig(config);
-        expect(config.belts.find(it => it.id === 3)?.lanes.map(it => it.ingredient)).toEqual(["nutrients", "jellynut-seed"]);
+        expect(config.belts.find(it => it.id === 3)?.lanes.map(it => it.ingredient)).toEqual([{ name: "nutrients", quality: "normal" }, { name: "jellynut-seed", quality: "normal" }]);
         expect(facts.lanesOf(3).map(it => it.role)).toEqual(["input", "output"]);
         // the lanes a belt pickup takes from are still read at the belt: an inserter without filters takes from both
         expect(takenLanesOf(config).filter(it => it.belt_id === 3).map(it => it.lane)).toEqual([1, 2]);

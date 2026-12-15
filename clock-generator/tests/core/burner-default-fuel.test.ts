@@ -144,7 +144,7 @@ test("a burner supplied no fuel: the core refuses it by name and TypeScript's ow
     const cored = thrownBy(() => runBuild(config, options()));
     expect(runBackendCounts()?.answered.seam).toBe(0);
 
-    expect(reference.refused.issues).toMatchObject([{ kind: "missing_input_inserter", machine_id: 1, recipe: "iron-plate", item_name: "wood", is_fuel: true }]);
+    expect(reference.refused.issues).toMatchObject([{ kind: "missing_input_inserter", machine_id: 1, recipe: "iron-plate", item_name: { name: "wood", quality: "normal" }, is_fuel: true }]);
     expect(reference.refused.message).toBe(`Missing inserter coverage (1 issue):\n  - ${REFUSAL}`);
     expect(cored.error).toBeInstanceOf(InserterCoverageError);
     expect(cored.value).toEqual(reference.refused);

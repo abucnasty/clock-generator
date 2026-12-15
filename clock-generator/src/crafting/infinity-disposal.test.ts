@@ -67,11 +67,11 @@ it('keeps configured supplies constant while disposing of other incoming items',
     const config = await disposalConfig();
     config.chests![0] = { type: 'infinity-chest', id: 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 10 }], remove_unfiltered_items: true };
     const chest = infinityOf(config);
-    expect(chest.getItemFilters()).toEqual(['iron-plate']);
+    expect(chest.getItemFilters()).toEqual([{ name: "iron-plate", quality: "normal" }]);
     expect(chest.acceptsItem(item)).toBe(true);
     const container = chest.entity_id.id, part = new PartScenario(config);
     part.write({container_add: {container, item, quantity: 500}});
-    part.write({container_take: {container, item: 'iron-plate', quantity: 5}});
+    part.write({container_take: {container, item: { name: "iron-plate", quality: "normal" }, quantity: 5}});
     const supply = part.quantity(container, 'iron-plate'), discarded = part.quantity(container, item);
     part.run();
     expect(supply()).toBe(10);

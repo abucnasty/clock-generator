@@ -84,7 +84,7 @@ describe("a selected pickup into a chest of the belt's far lane item", () => {
         expect(build.selection?.lanes.filter(l => l.role === "takes").map(l => [l.line, l.lane, l.item])).toEqual([[1, 2, "iron-plate"]]);
         const line = build.layout.lines.find(l => l.first === 1)!;
         const belt = build.belts.find(b => b.id === line.belt)!;
-        expect(belt.lanes[line.lane_lines?.indexOf(2) ?? -1]).toMatchObject({ ingredient: "iron-plate", supply_rate: 12 });
+        expect(belt.lanes[line.lane_lines?.indexOf(2) ?? -1]).toMatchObject({ ingredient: { name: "iron-plate", quality: "normal" }, supply_rate: 12 });
     });
 });
 
@@ -166,7 +166,7 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
 
         it("holds the belt back with no item on lane 1 while it is asked, nor on lane 2, whose item its answer decides", () => {
             const held = paste(base(true)).layout.held_back.belts;
-            expect(held.map(b => b.lanes.map(l => l.ingredient))).toEqual([["", ""]]);
+            expect(held.map(b => b.lanes.map(l => l.ingredient))).toEqual([[null, null]]);
         });
 
         it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
@@ -370,7 +370,7 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
         it("takes iron plate from lane 1 once lane 1 is answered, and writes its supply there (control)", () => {
             const build = paste([...wired, ...chest], { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-supply:1:1": "12" }, [67]);
             expect(takes(build)).toEqual([[1, 1, "iron-plate"]]);
-            expect(laneOf(build, 1)).toMatchObject({ ingredient: "iron-plate", supply_rate: 12 });
+            expect(laneOf(build, 1)).toMatchObject({ ingredient: { name: "iron-plate", quality: "normal" }, supply_rate: 12 });
         });
 
         const supplyKeys = (build: ImportBuild) => build.selection?.lanes.filter(l => l.role === "takes").map(l => l.supply_key);
@@ -448,7 +448,7 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
             const asked = paste([...wired, ...unit, ...lane1], LANE_1);
             expect(asked.questions.map(q => [q.key, q.subject.item])).toEqual([["lane-export:1:1", "iron-ore"]]);
             const build = paste([...wired, ...unit, ...lane1], { ...LANE_1, "lane-export:1:1": "12" });
-            expect(laneOf(build, 1)).toMatchObject({ ingredient: "iron-ore", consumption_per_second: 12 });
+            expect(laneOf(build, 1)).toMatchObject({ ingredient: { name: "iron-ore", quality: "normal" }, consumption_per_second: 12 });
         });
     });
 });
@@ -482,6 +482,6 @@ describe("a selected pickup from an ordinary line whose lanes are asked", () => 
     it("shows each lane's supply field once the lanes are answered, and writes the supply (control)", () => {
         const build = paste({ "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "copper-plate", quality: "normal" }, "lane-supply:1:2": "12" });
         expect(takes(build)).toEqual([[1, "iron-plate", "lane-supply:1:1"], [2, "copper-plate", "lane-supply:1:2"]]);
-        expect(build.belts.flatMap(b => b.lanes)).toContainEqual(expect.objectContaining({ ingredient: "copper-plate", supply_rate: 12 }));
+        expect(build.belts.flatMap(b => b.lanes)).toContainEqual(expect.objectContaining({ ingredient: { name: "copper-plate", quality: "normal" }, supply_rate: 12 }));
     });
 });

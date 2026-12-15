@@ -119,17 +119,17 @@ describe("ruling 1: a selected pickup's supply field and rate", () => {
         const selection = { selection: [67], wires: [] };
         const waiting = paste(entities, {}, selection);
         expect(keys(waiting)).toEqual(["drill-ore:31"]);
-        expect.soft(nearCut(waiting)).toMatchObject({ item: "", awaits_drill_ore: true });
+        expect.soft(nearCut(waiting)).toMatchObject({ item: null, awaits_drill_ore: true });
         expect(nearCut(waiting)).not.toHaveProperty("empty");
         const answered = paste(entities, { "drill-ore:31": { name: "iron-ore", quality: "normal" } }, selection);
-        expect(nearCut(answered)).toMatchObject({ item: "iron-ore" });
+        expect(nearCut(answered)).toMatchObject({ item: { name: "iron-ore", quality: "normal" } });
         expect(nearCut(answered)).not.toHaveProperty("awaits_drill_ore");
     });
 
     it("does not mark the near lane empty where a chest of unknown items feeds it", () => {
         const build = paste([...LINE, ...COPPER_FAR, ...IN_CHEST, ...PLAIN_NEAR], {}, { selection: [67], wires: [] });
         expect(keys(build)).toEqual([]);
-        expect(nearCut(build)).toMatchObject({ item: "" });
+        expect(nearCut(build)).toMatchObject({ item: null });
         expect(nearCut(build)).not.toHaveProperty("empty");
         expect(nearCut(build)).not.toHaveProperty("supply_key");
         expect(nearCut(build)).not.toHaveProperty("awaits_drill_ore");
@@ -138,7 +138,7 @@ describe("ruling 1: a selected pickup's supply field and rate", () => {
     it("leaves the near lane unknown when the open drill reaches only the other lane", () => {
         const build = paste([...LINE, ...FAR_DRILL, ...IN_CHEST, ...PLAIN_NEAR], {}, { selection: [67], wires: [] });
         expect(keys(build)).toEqual(["drill-ore:35"]);
-        expect(nearCut(build)).toMatchObject({ item: "" });
+        expect(nearCut(build)).toMatchObject({ item: null });
         expect(nearCut(build)).not.toHaveProperty("empty");
         expect(nearCut(build)).not.toHaveProperty("supply_key");
         expect(nearCut(build)).not.toHaveProperty("awaits_drill_ore");
@@ -184,11 +184,11 @@ describe("a known drop shares a lane with another feed", () => {
     ])("withholds the item after drill $answered is answered while drill $open still reaches the lane", ({ answered, open }) => {
         const build = paste(twoDrills, { [`drill-ore:${answered}`]: "iron-ore" }, selection);
         expect(keys(build)).toEqual([`drill-ore:${open}`]);
-        expect.soft(nearCut(build)?.item).toBe("");
+        expect.soft(nearCut(build)?.item).toBe(null);
         expect.soft(nearCut(build)).toHaveProperty("awaits_drill_ore", true);
         expect(nearCut(build)).not.toHaveProperty("empty");
         expect(nearCut(build)).not.toHaveProperty("supply_key");
-        expect(beltIngredients(build)).toEqual(["copper-ore", ""]);
+        expect(beltIngredients(build)).toEqual([{ name: "copper-ore", quality: "normal" }, null]);
     });
 
     it.each([
@@ -205,30 +205,30 @@ describe("a known drop shares a lane with another feed", () => {
             { entity_number: 40, x: 0.5, y: -0.5, direction: 8, shape: "straight" },
         ]);
         expect(keys(build)).toEqual([]);
-        expect.soft(nearCut(build)?.item).toBe("");
+        expect.soft(nearCut(build)?.item).toBe(null);
         expect(nearCut(build)).not.toHaveProperty("empty");
         expect(nearCut(build)).not.toHaveProperty("awaits_drill_ore");
         expect(nearCut(build)).not.toHaveProperty("supply_key");
-        expect(beltIngredients(build)).toEqual(["copper-ore", ""]);
+        expect(beltIngredients(build)).toEqual([{ name: "copper-ore", quality: "normal" }, null]);
     });
 
     it("keeps the provisional item out of the assembled belts when neither lane has a settled item", () => {
         const build = paste([...LINE, ...FIRST_DRILL, ...chestFeed(), ...IN_CHEST], firstAnswer, selection);
         expect(keys(build)).toEqual([]);
-        expect.soft(nearCut(build)?.item).toBe("");
+        expect.soft(nearCut(build)?.item).toBe(null);
         expect(allLanes(build).map(l => l.ingredient)).not.toContain("iron-ore");
     });
 
     it("settles matching answers and asks for the lane item when the two answers differ", () => {
         const matching = paste(twoDrills, { ...firstAnswer, "drill-ore:36": { name: "iron-ore", quality: "normal" } }, selection);
         expect(keys(matching)).toEqual([]);
-        expect(nearCut(matching)).toMatchObject({ item: "iron-ore" });
-        expect(beltIngredients(matching)).toEqual(["copper-ore", "iron-ore"]);
+        expect(nearCut(matching)).toMatchObject({ item: { name: "iron-ore", quality: "normal" } });
+        expect(beltIngredients(matching)).toEqual([{ name: "copper-ore", quality: "normal" }, { name: "iron-ore", quality: "normal" }]);
 
         const different = paste(twoDrills, { ...firstAnswer, "drill-ore:36": { name: "stone", quality: "normal" } }, selection);
         expect(different.questions.map(q => [q.key, q.candidates])).toEqual([["lane-item:1:2", ["iron-ore", "stone"]]]);
-        expect(nearCut(different)).toMatchObject({ item: "" });
-        expect(beltIngredients(different)).toEqual(["copper-ore", ""]);
+        expect(nearCut(different)).toMatchObject({ item: null });
+        expect(beltIngredients(different)).toEqual([{ name: "copper-ore", quality: "normal" }, null]);
     });
 
     const orePickup = (entities: object[]) => entities.map(e =>
@@ -247,8 +247,8 @@ describe("a known drop shares a lane with another feed", () => {
     it("shows the supply field and applies its answer after the only drill is answered", () => {
         const build = paste(orePickup(singleDrill), rateAnswer, selection);
         expect(keys(build)).toEqual([]);
-        expect(nearCut(build)).toMatchObject({ item: "iron-ore", supply_key: "lane-supply:1:2" });
-        expect(beltIngredients(build)).toEqual(["copper-ore", "iron-ore"]);
+        expect(nearCut(build)).toMatchObject({ item: { name: "iron-ore", quality: "normal" }, supply_key: "lane-supply:1:2" });
+        expect(beltIngredients(build)).toEqual([{ name: "copper-ore", quality: "normal" }, { name: "iron-ore", quality: "normal" }]);
         expect(supplied(build)).toEqual([["iron-ore", 12]]);
     });
 });
@@ -354,7 +354,7 @@ describe("ruling 4: the export rate of a throttled lane", () => {
         const item = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
         const withoutRate = localPaste(item);
         expect.soft(withoutRate.questions).toEqual([
-            { key: "lane-export:1:1", kind: "lane-export", subject: { label: "Belt 1", entity_number: 1, lane: 1, item: "iron-ore" }, candidates: [] },
+            { key: "lane-export:1:1", kind: "lane-export", subject: { label: "Belt 1", entity_number: 1, lane: 1, item: { name: "iron-ore", quality: "normal" } }, candidates: [] },
         ]);
         expect(withoutRate.belts[0]?.lanes[0]?.ingredient).toEqual({ name: "iron-ore", quality: "normal" });
         expect(allLanes(withoutRate).filter(l => "consumption_per_second" in l)).toEqual([]);

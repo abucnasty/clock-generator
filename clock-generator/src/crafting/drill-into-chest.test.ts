@@ -25,7 +25,7 @@ function build(chests: object[], inserters: object[] = []): Config {
 
 function run(config: Config, ticks: number) {
     const steps: PartStep[] = Array.from({length: ticks}, (_, i) => ({probe_tick: {tick: i + 1, drills: true}}));
-    const stock = steps.push({container: {container: 'chest:1', item: 'iron-ore'}}) - 1;
+    const stock = steps.push({container: {container: 'chest:1', item: { name: "iron-ore", quality: "normal" }}}) - 1;
     const drill = steps.push({drill: {drill: 'drill:1'}}) - 1;
     const slots = config.chests?.[0]?.type === 'car' ? steps.push({slots: {container: 'chest:1'}}) - 1 : undefined;
     const taker = config.inserters.length ? steps.push({hand: {inserter: 'inserter:1'}}) - 1 : undefined;

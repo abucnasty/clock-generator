@@ -97,7 +97,7 @@ describe("by-product clocks", () => {
         const registry = await registryOf();
         const inserters = byProductOnlyInserters(registry);
         expect(inserters).toHaveLength(1);
-        expect(Array.from(inserters[0].filtered_items)).toEqual(["jellynut-seed"]);
+        expect(Array.from(inserters[0].filtered_items)).toEqual([{ name: "jellynut-seed", quality: "normal" }]);
         expect(isByProductOnlyInserter(registry, inserters[0])).toBe(true);
     });
 

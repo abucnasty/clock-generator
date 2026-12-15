@@ -36,8 +36,8 @@ describe('derived output transfers', () => {
         const config = cell(), before = JSON.stringify(config);
         expect(sourceOf(config)).toEqual({ source: { type: 'machine', id: 1 }, physical_target: { type: 'machine', id: 2 },
             mechanism: 'result-placement', status: 'known', results: [
-                { item_name: 'electronic-circuit', direct: 'accepted', inserters: [], coverage: 'covered' },
-                { item_name: 'advanced-circuit', direct: 'rejected', inserters: [{ inserter_id: 1, target: { type: 'belt', id: 1 } }], coverage: 'covered' },
+                { item_name: { name: "electronic-circuit", quality: "normal" }, direct: 'accepted', inserters: [], coverage: 'covered' },
+                { item_name: { name: "advanced-circuit", quality: "normal" }, direct: 'rejected', inserters: [{ inserter_id: 1, target: { type: 'belt', id: 1 } }], coverage: 'covered' },
             ] });
         expect(missingResults(config)).toEqual([]);
         expect(JSON.stringify(config)).toBe(before);
@@ -48,14 +48,14 @@ describe('derived output transfers', () => {
         delete config.machines[0].result_target;
         expect(sourceOf(config).physical_target).toBeNull();
         expect(sourceOf(config).results.map(result => result.direct)).toEqual(['none', 'none']);
-        expect(missingResults(config)).toEqual(['electronic-circuit']);
+        expect(missingResults(config)).toEqual([{ name: "electronic-circuit", quality: "normal" }]);
     });
     it.each(['machine', 'chest'] as const)('does not count a rejecting %s sink as removal', type => {
         const config = cell();
         config.inserters[0].sink = { type, id: type === 'machine' ? 2 : 1 };
         if (type === 'chest') config.chests = [{ id: 1, type: 'buffer-chest', item_filter: { name: "iron-plate", quality: "normal" }, storage_size: 100 }];
         expect(sourceOf(config).results[1]).toMatchObject({ inserters: [], coverage: 'missing' });
-        expect(missingResults(config)).toEqual(['advanced-circuit']);
+        expect(missingResults(config)).toEqual([{ name: "advanced-circuit", quality: "normal" }]);
     });
     it('preserves legacy output belt removal even when its supply lanes name other items', () => {
         const config = cell(); config.belts[0].lanes.forEach(lane => { lane.ingredient = { name: "iron-plate", quality: "normal" }; });
@@ -68,13 +68,13 @@ describe('derived output transfers', () => {
         const config = cell();
         config.machines[0] = { ...config.machines[0], recipe: 'advanced-circuit', prototype: 'assembling-machine-3', result_target: undefined };
         config.inserters[0].sink = { type: 'machine', id: 2 };
-        expect(sourceOf(config).results[0]).toMatchObject({ item_name: 'advanced-circuit', coverage: 'missing' });
+        expect(sourceOf(config).results[0]).toMatchObject({ item_name: { name: "advanced-circuit", quality: "normal" }, coverage: 'missing' });
         expect(missingResults(config)).toEqual([]);
     });
     it('uses whitelist and blacklist semantics and keeps multiple actual routes', () => {
         const config = cell();
         config.inserters[0].filter_mode = 'blacklist';
-        expect(missingResults(config)).toEqual(['advanced-circuit']);
+        expect(missingResults(config)).toEqual([{ name: "advanced-circuit", quality: "normal" }]);
         config.inserters[0].filters = [{ name: "iron-plate", quality: "normal" }];
         config.inserters.push({ id: 19, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } });
         expect(sourceOf(config).results[1].inserters.map(route => route.inserter_id)).toEqual([1, 19]);
@@ -88,8 +88,8 @@ describe('derived output transfers', () => {
         const config = cell();
         config.machines[1].recipe = 'missing-recipe';
         expect(sourceOf(config)).toMatchObject({ status: 'unavailable', results: [
-            { item_name: 'electronic-circuit', direct: 'unknown', coverage: 'unknown' },
-            { item_name: 'advanced-circuit', direct: 'unknown', coverage: 'covered' },
+            { item_name: { name: "electronic-circuit", quality: "normal" }, direct: 'unknown', coverage: 'unknown' },
+            { item_name: { name: "advanced-circuit", quality: "normal" }, direct: 'unknown', coverage: 'covered' },
         ] });
         config.machines[0].recipe = 'missing-recipe';
         expect(sourceOf(config)).toMatchObject({ status: 'unavailable', results: [] });
@@ -105,12 +105,12 @@ describe('derived output transfers', () => {
         config.chests = [{ id: 1, type: 'car', slot_filters: Array.from({ length: 80 }, (_, index) =>
             index === 0 ? { slot: 1, item: 'electronic-circuit' } : { slot: index + 1, blocked: true as const }) }];
         expect(sourceOf(config).results.map(result => result.direct)).toEqual(['accepted', 'rejected']);
-        expect(missingResults(config)).toEqual(['advanced-circuit']);
+        expect(missingResults(config)).toEqual([{ name: "advanced-circuit", quality: "normal" }]);
     });
     it('shows a drill drop using the resource result and the same target acceptance', () => {
         const config = cell(); config.drills = { configs: [{ id: 7, mined_item_name: { name: "iron-ore", quality: "normal" }, target: { type: 'chest', id: 1 } }] } as Config['drills'];
         expect(deriveOutputTransfers(config).at(-1)).toEqual({ source: { type: 'drill', id: 7 }, physical_target: { type: 'chest', id: 1 },
-            mechanism: 'mining-drop', status: 'known', results: [{ item_name: 'iron-ore', direct: 'accepted', inserters: [], coverage: 'covered' }] });
+            mechanism: 'mining-drop', status: 'known', results: [{ item_name: { name: "iron-ore", quality: "normal" }, direct: 'accepted', inserters: [], coverage: 'covered' }] });
     });
     it('invalidates cached coverage when a belt drop moves outside the belt', () => {
         const config = cell(), validate = createInserterCoverageValidator();
@@ -123,7 +123,7 @@ describe('derived output transfers', () => {
         // Exercise the bounds check with an unchecked drop one lane past the belt.
         const beyondBelt = (config.belts[0].lanes.length + 1) as 1 | 2;
         config.inserters[0].sink = { ...sink, drop: { lane: beyondBelt, position: 0 } };
-        expect(missing()).toEqual(['advanced-circuit']);
+        expect(missing()).toEqual([{ name: "advanced-circuit", quality: "normal" }]);
     });
     it('invalidates cached coverage when wagon quality changes acceptance', () => {
         const config = cell(), validate = createInserterCoverageValidator();
@@ -131,7 +131,7 @@ describe('derived output transfers', () => {
         config.machines[0].result_target = { type: 'chest', id: 1 }; config.inserters = [];
         const slots = FactorioDataService.containerSlots('cargo-wagon', 'normal');
         config.chests = [{ id: 1, type: 'cargo-wagon', quality: 'normal', slot_filters: Array.from({ length: slots }, (_, index) => ({ slot: index + 1, blocked: true })) }];
-        expect(missing()).toEqual(['electronic-circuit', 'advanced-circuit']);
+        expect(missing()).toEqual([{ name: "electronic-circuit", quality: "normal" }, { name: "advanced-circuit", quality: "normal" }]);
         if (config.chests[0].type !== 'cargo-wagon') throw new Error('expected wagon');
         config.chests[0].quality = 'legendary';
         expect(missing()).toEqual([]);
@@ -163,8 +163,8 @@ describe('machine result facts', () => {
     it('keeps scalar aliases and exposes effective expected yield for every result', () => {
         const facts = computeMachineFacts({ ...cell().machines[0], productivity: 50 });
         expect(facts.outputs).toMatchObject([
-            { item_name: 'electronic-circuit', amount_per_craft: 7.5, stochastic: false },
-            { item_name: 'advanced-circuit', amount_per_craft: 0.75, stochastic: true },
+            { item_name: { name: "electronic-circuit", quality: "normal" }, amount_per_craft: 7.5, stochastic: false },
+            { item_name: { name: "advanced-circuit", quality: "normal" }, amount_per_craft: 0.75, stochastic: true },
         ]);
         expect(facts.outputs![0].rate_per_second).toBe(facts.output_rate_per_second);
         expect(facts.outputs![0].rate_ratio).toEqual(facts.output_rate_ratio);

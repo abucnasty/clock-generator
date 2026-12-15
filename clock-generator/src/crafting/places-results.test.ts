@@ -130,10 +130,10 @@ describe('a machine that places its results itself, with no result target', () =
         const machine = 'machine:1';
         probe.advance(30 * 60);
         const first = probe.machine(machine, ['iron-plate']);
-        probe.write({set: {machine, item:'electronic-circuit', quantity:0}});
+        probe.write({set: {machine, item:{ name: "electronic-circuit", quality: "normal" }, quantity:0}});
         probe.advance(600);
         const stopped = probe.machine(machine, ['electronic-circuit']);
-        probe.write({remove: {machine, item:'iron-plate', quantity: 1}});
+        probe.write({remove: {machine, item:{ name: "iron-plate", quality: "normal" }, quantity: 1}});
         probe.advance(60);
         const resumed = probe.machine(machine);
         probe.run();

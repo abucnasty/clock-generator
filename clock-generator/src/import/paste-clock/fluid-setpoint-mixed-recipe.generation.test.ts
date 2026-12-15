@@ -133,8 +133,8 @@ it("reports no recovery when an unemptied 48-slot stone chest fills", () => {
     expect(recovered).toMatchObject({
         survives: true,
         losses: [
-            { loss: { kind: "supply", item: "calcite" }, planned_trials: 16, recovers: true },
-            { loss: { kind: "output", item: "stone" }, planned_trials: 16, recovers: true },
+            { loss: { kind: "supply", item: { name: "calcite", quality: "normal" } }, planned_trials: 16, recovers: true },
+            { loss: { kind: "output", item: { name: "stone", quality: "normal" } }, planned_trials: 16, recovers: true },
         ],
     });
 });

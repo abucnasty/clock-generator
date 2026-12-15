@@ -142,7 +142,7 @@ describe("a terminal fluid setpoint", () => {
                 const trials = disturbanceTrialOf(config, result.clock_windows, duration, 1500, quiet);
                 expect(trials.undisturbed).toMatchObject({ expected_per_bin: 1500, recovers: true });
                 expect([...trials.losses.map(loss => loss.loss), ...trials.not_tried]).toEqual([
-                    { kind: "supply", item: "iron-ore" }, { kind: "supply", item: "calcite" },
+                    { kind: "supply", item: { name: "iron-ore", quality: "normal" } }, { kind: "supply", item: { name: "calcite", quality: "normal" } },
                 ]);
                 const windows = new Map(Object.entries(result.clock_windows).map(([id, ranges]) =>
                     [id, ranges.map(range => OpenRange.from(range.start, range.end))]));

@@ -55,9 +55,9 @@ function expectClockToHold(config: Config, clock: ClockAlternative, period: numb
     expect(report.undisturbed).toMatchObject({ loss: { kind: "none" }, recovers: true });
     expect(report.not_tried).toEqual([]);
     expect(report.losses).toEqual(expect.arrayContaining([
-        expect.objectContaining({ loss: { kind: "supply", item: "iron-plate" }, recovers: true, expected_per_bin: output }),
-        expect.objectContaining({ loss: { kind: "supply", item: "copper-cable" }, recovers: true, expected_per_bin: output }),
-        expect.objectContaining({ loss: { kind: "output", item: "electronic-circuit" }, recovers: true, expected_per_bin: output }),
+        expect.objectContaining({ loss: { kind: "supply", item: { name: "iron-plate", quality: "normal" } }, recovers: true, expected_per_bin: output }),
+        expect.objectContaining({ loss: { kind: "supply", item: { name: "copper-cable", quality: "normal" } }, recovers: true, expected_per_bin: output }),
+        expect.objectContaining({ loss: { kind: "output", item: { name: "electronic-circuit", quality: "normal" } }, recovers: true, expected_per_bin: output }),
     ]));
 }
 

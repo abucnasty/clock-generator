@@ -147,7 +147,7 @@ const DRILL_CONFIG = {
  * finds them.
  */
 export function simulateDrill(spec: FuelCase, ticks: number): SimRow[] {
-    const reads: PartStep[] = [{ drill: { drill: DRILL } }, { container: { container: CHEST, item: "iron-ore" } }];
+    const reads: PartStep[] = [{ drill: { drill: DRILL } }, { container: { container: CHEST, item: { name: "iron-ore", quality: "normal" } } }];
     const gapAt = (t: number) => spec.gap !== undefined && t >= spec.gap && t < (spec.gap_end ?? Infinity);
     const tickOf = (t: number): PartStep => ({ drill_tick: { drill: DRILL, tick: t + 1, enabled: !(gapAt(t) && spec.gap_mode === "disabled") } });
     const committed: PartStep[] = [];
@@ -170,14 +170,14 @@ export function simulateDrill(spec: FuelCase, ticks: number): SimRow[] {
             const gap = gapAt(t);
             if (gap && !in_gap) {
                 in_gap = true;
-                if (spec.gap_mode === "output") { writes.push({ container_add: { container: CHEST, item: "iron-ore", quantity: CHEST_ORE - ore } }); ore = CHEST_ORE; }
+                if (spec.gap_mode === "output") { writes.push({ container_add: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: CHEST_ORE - ore } }); ore = CHEST_ORE; }
             }
             if (!gap && in_gap) {
                 in_gap = false;
-                if (spec.gap_mode === "output") { writes.push({ container_take: { container: CHEST, item: "iron-ore", quantity: ore } }); ore = 0; }
+                if (spec.gap_mode === "output") { writes.push({ container_take: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: ore } }); ore = 0; }
             }
             if (spec.mode === "work" && !(gap && spec.gap_mode === "output") && ore >= 1000) {
-                writes.push({ container_take: { container: CHEST, item: "iron-ore", quantity: ore } });
+                writes.push({ container_take: { container: CHEST, item: { name: "iron-ore", quality: "normal" }, quantity: ore } });
                 taken += ore;
             }
             if (writes.length > 0) {

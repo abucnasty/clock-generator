@@ -36,7 +36,7 @@ describe('a recycler placing results into a machine', () => {
         const config = cell();
         expect(() => assertInserterCoverage(config)).not.toThrow();
         config.inserters = config.inserters.filter(inserter => inserter.id !== 2);
-        expect(validateInserterCoverage(config)).toMatchObject([{kind: 'missing_output_inserter', machine_id: 1, item_name: 'advanced-circuit'}]);
+        expect(validateInserterCoverage(config)).toMatchObject([{kind: 'missing_output_inserter', machine_id: 1, item_name: { name: "advanced-circuit", quality: "normal" }}]);
     });
     it('fills to the shared drill stop, keeps rejected results, and resumes once room returns', () => {
         const config = cell(); config.inserters = config.inserters.filter(inserter => inserter.id === 1);
@@ -69,7 +69,7 @@ describe('a recycler placing results into a machine', () => {
         expect(feed.total_transfer_count.toDecimal() / output.total_transfer_count.toDecimal()).toBeCloseTo(4 / 5 / 1.5);
         const rates = computeMachineTargetRates(config).find(rate => rate.machine_id === 1)!;
         expect(rates.output_rate_per_second).toBeCloseTo(0.1 / 1.5 * 4);
-        expect(rates.outputs.map(output => output.item_name)).toEqual(['electronic-circuit', 'advanced-circuit']);
+        expect(rates.outputs.map(output => output.item_name)).toEqual([{ name: "electronic-circuit", quality: "normal" }, { name: "advanced-circuit", quality: "normal" }]);
         expect(rates.outputs[0].rate_per_second).toBe(rates.output_rate_per_second);
         expect(rates.outputs[1].rate_per_second).toBeCloseTo(rates.output_rate_per_second / 10);
     });
@@ -119,7 +119,7 @@ describe('a recycler placing results into a machine', () => {
         const hands = config.inserters.map((ins, i) => probe.hand(`inserter:${ins.id ?? i+1}`));
         probe.advance(100);
         const stopped = probe.machine('machine:1');
-        probe.write({container_take:{container:'chest:4',item:'electronic-circuit',quantity:100}});
+        probe.write({container_take:{container:'chest:4',item:{ name: "electronic-circuit", quality: "normal" },quantity:100}});
         probe.advance(500);
         const resumed = probe.machine('machine:1');
         probe.run();
@@ -144,7 +144,7 @@ describe('a recycler placing results into a machine', () => {
         const source = probe.machine('machine:1', items), target = probe.machine('machine:2', items);
         probe.advance(100);
         const stopped = probe.machine('machine:1');
-        probe.write({remove: {machine:'machine:2',item:'processing-unit',quantity: 20}});
+        probe.write({remove: {machine:'machine:2',item:{ name: "processing-unit", quality: "normal" },quantity: 20}});
         probe.advance(1_000);
         const resumed = probe.machine('machine:1');
         probe.run();

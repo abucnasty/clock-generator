@@ -18,7 +18,7 @@ describe("the game data of Factorio 2.1.24", () => {
             const recipe = FactorioDataService.findRecipeOrThrow(name);
             expect(recipe.results).toEqual([]);
             expect(recipe.fluid_results.map(it => it.name)).toEqual([fluid]);
-            expect(recipe.ingredients.map(it => it.name)).toEqual([`${fluid.replace("molten-", "")}-ore`, "calcite"]);
+            expect(recipe.ingredients.map(it => it.name)).toEqual([`${fluid.replace("molten-", "")}-ore`, { name: "calcite", quality: "normal" }]);
             expect(recipe.categories).toEqual(["metallurgy"]);
         }
         expect(() => FactorioDataService.findRecipeOrThrow("molten-iron")).toThrow("Recipe molten-iron was not found");
@@ -34,8 +34,8 @@ describe("the game data of Factorio 2.1.24", () => {
     it("keeps a casting recipe's fluid ingredient beside its item results", () => {
         const casting = FactorioDataService.findRecipeOrThrow("casting-iron");
         expect(casting.ingredients).toEqual([]);
-        expect(casting.fluid_ingredients.map(it => it.name)).toEqual(["molten-iron"]);
-        expect(casting.results.map(it => it.name)).toEqual(["iron-plate"]);
+        expect(casting.fluid_ingredients.map(it => it.name)).toEqual([{ name: "molten-iron", quality: "normal" }]);
+        expect(casting.results.map(it => it.name)).toEqual([{ name: "iron-plate", quality: "normal" }]);
     });
 
     it("gives a chest's slots, and no chest for a name the chest table lacks", () => {

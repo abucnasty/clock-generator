@@ -34,7 +34,7 @@ describe('a drop that names no lane on an either-lane belt', () => {
 
     it('keeps two lanes\' capacity for the 240 a second of each output belt of the utility science 480 sample', async () => {
         const config = await utility480();
-        expect(config.belts.find(belt => belt.id === 3)!.lanes.map(lane => lane.ingredient)).toEqual(['utility-science-pack', '']);
+        expect(config.belts.find(belt => belt.id === 3)!.lanes.map(lane => lane.ingredient)).toEqual([{ name: "utility-science-pack", quality: "normal" }, null]);
         expect(laneCapacityIssues(config)).toEqual([]);
     });
 

@@ -15,9 +15,9 @@ const view: InserterEndView = {
 describe("the items at an inserter's ends", () => {
     it("leave out the empty lane of a belt it takes from", () => {
         const into_chest = inserterEndItems({ type: "belt", id: 1 }, { type: "chest", id: 1 }, view);
-        expect([...into_chest.source_items]).toEqual(["iron-plate"]);
-        expect([...into_chest.sink_items]).toEqual(["iron-plate"]);
+        expect([...into_chest.source_items]).toEqual([{ name: "iron-plate", quality: "normal" }]);
+        expect([...into_chest.sink_items]).toEqual([{ name: "iron-plate", quality: "normal" }]);
         const onto_belt = inserterEndItems({ type: "belt", id: 1 }, { type: "belt", id: 2 }, view);
-        expect([...onto_belt.sink_items]).toEqual(["iron-plate"]);
+        expect([...onto_belt.sink_items]).toEqual([{ name: "iron-plate", quality: "normal" }]);
     });
 });

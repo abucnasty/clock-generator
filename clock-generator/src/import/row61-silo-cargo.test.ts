@@ -44,7 +44,7 @@ it.each([
     expect(build.kind).toBe("build");
     if (build.kind !== "build") return;
     const idOf = (number: number) => build.entities.find(e => e.entity_number === number)?.row?.id;
-    expect(build.belts.find(belt => belt.id === idOf(4))?.lanes.map(lane => lane.ingredient)).toContain("iron-plate/rare");
+    expect(build.belts.find(belt => belt.id === idOf(4))?.lanes.map(lane => lane.ingredient)).toContainEqual({ name: "iron-plate", quality: "rare" });
     expect(build.inserters.find(arm => arm.id === idOf(6))).toMatchObject({
         source: { type: "belt", id: idOf(4) }, sink: { type: "chest", id: idOf(7) },
         ...(options.filter && { filters: ["iron-plate/rare"] }),
@@ -62,7 +62,7 @@ it("settles filter-only cargo with the full lane answer", () => {
     expect(settled.kind).toBe("build");
     if (settled.kind !== "build") return;
     expect(settled.questions).toEqual([]);
-    expect(settled.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).toContain("iron-plate/rare");
+    expect(settled.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient))).toContainEqual({ name: "iron-plate", quality: "rare" });
 });
 
 it.each([

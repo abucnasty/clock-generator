@@ -151,7 +151,7 @@ describe("an inserter in the simulation takes the hand size it is limited to", (
             belts: sink === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "jellynut-seed", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "jellynut-seed", quality: "normal" }, stack_size: 4 }] }] : [],
             chests: sink === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: { name: "jellynut-seed", quality: "normal" } }] : [],
         } as unknown as Config;
-        const steps: PartStep[] = [{set: {machine: "machine:1", item: "jellynut-seed", quantity: 30}}];
+        const steps: PartStep[] = [{set: {machine: "machine:1", item: { name: "jellynut-seed", quality: "normal" }, quantity: 30}}];
         for (let tick = 1; tick <= 300; tick++) steps.push({probe_tick: {tick, machines: false}}, {hand: {inserter: "inserter:1", phase: true}});
         const hands = askPartsOfConfig(config, steps).answers.filter((_, i) => i > 0 && i % 2 === 0) as PartHand[];
         return hands.find(hand => hand.phase === InserterPhase.SWING)?.quantity;

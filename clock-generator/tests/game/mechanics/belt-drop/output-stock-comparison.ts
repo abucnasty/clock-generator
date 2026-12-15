@@ -22,13 +22,13 @@ export function compareOutputStock(clip: OutputClip) {
     const steps: PartStep[] = [
         control(false),
         { update: { inserter: INSERTER } },
-        { container_set: { container: CHEST, item: "iron-plate", quantity: 32 } },
+        { container_set: { container: CHEST, item: { name: "iron-plate", quality: "normal" }, quantity: 32 } },
         control(true),
     ];
     const first = steps.length;
     clip.frames.forEach((_, index) => {
         const at = index + 1;
-        steps.push({ tick: {} }, { hand: { inserter: INSERTER } }, { container: { container: CHEST, item: "iron-plate" } }, { drop_traffic: { inserter: INSERTER, tick: at } });
+        steps.push({ tick: {} }, { hand: { inserter: INSERTER } }, { container: { container: CHEST, item: { name: "iron-plate", quality: "normal" } } }, { drop_traffic: { inserter: INSERTER, tick: at } });
         if (clip.seed?.tick === at) {
             steps.push({ seed_drop: { inserter: INSERTER, tick: at, positions: clip.seed.positions, spot_ticks: 128 / (speeds[clip.speed] / 15 * 8) } });
         }

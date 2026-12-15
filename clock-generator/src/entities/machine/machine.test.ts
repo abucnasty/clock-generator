@@ -113,9 +113,9 @@ describe("Machine Entity - Input Consumption Rates", () => {
             crafting_speed: 1,
         })
         const ingredients = Array.from(machine.inputs.values()).map(input => input.ingredient.name)
-        expect(ingredients).toContain("electronic-circuit")
-        expect(ingredients).toContain("plastic-bar")
-        expect(ingredients).toContain("copper-cable")
+        expect(ingredients).toContainEqual({ name: "electronic-circuit", quality: "normal" })
+        expect(ingredients).toContainEqual({ name: "plastic-bar", quality: "normal" })
+        expect(ingredients).toContainEqual({ name: "copper-cable", quality: "normal" })
 
         const electronicCircuitInput = machine.inputs.get({ name: "electronic-circuit", quality: "normal" })
         expect(electronicCircuitInput).toBeDefined()
@@ -179,7 +179,7 @@ describe("Biochamber", () => {
         expect(biochamber.fuel_consumption?.rate_per_second).toBeCloseTo(0.375)
         // 4s recipe at speed 2 = 2s per craft
         expect(biochamber.fuel_consumption?.amount_per_craft).toBeCloseTo(0.75)
-        expect(machineFactsOfEntity(biochamber).fuel).toMatchObject({ item_name: "nutrients", energy_consumption_bonus: 50 })
+        expect(machineFactsOfEntity(biochamber).fuel).toMatchObject({ item_name: { name: "nutrients", quality: "normal" }, energy_consumption_bonus: 50 })
         expect(biochamber.output.outputBlock?.held_limit).toBeGreaterThan(0)
     })
 

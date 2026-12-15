@@ -210,14 +210,14 @@ describe("the planner graph of hand-made facts", () => {
         expect(graph.components).toEqual([{
             key: "loop:1",
             members: ["machine:1", "machine:2"],
-            looping_items: ["pentapod-egg"],
+            looping_items: [{ name: "pentapod-egg", quality: "normal" }],
             inside: ["inserter:3/pentapod-egg", "inserter:4/pentapod-egg"],
             in: ["inserter:1/nutrients", "inserter:2/nutrients"],
             out: ["inserter:5/pentapod-egg"],
         }]);
         expect(graph.order).toEqual(["belt:1/lane:1#nutrients", "loop:1", "chest:1#pentapod-egg", "sink"]);
-        expect(graph.shared.lanes).toEqual([{ at: "belt:1/lane:1#nutrients", item: "nutrients", edges: ["inserter:1/nutrients", "inserter:2/nutrients"] }]);
-        expect(graph.shared.out).toEqual([{ at: "machine:1", item: "pentapod-egg", edges: ["inserter:3/pentapod-egg", "inserter:5/pentapod-egg"] }]);
+        expect(graph.shared.lanes).toEqual([{ at: "belt:1/lane:1#nutrients", item: { name: "nutrients", quality: "normal" }, edges: ["inserter:1/nutrients", "inserter:2/nutrients"] }]);
+        expect(graph.shared.out).toEqual([{ at: "machine:1", item: { name: "pentapod-egg", quality: "normal" }, edges: ["inserter:3/pentapod-egg", "inserter:5/pentapod-egg"] }]);
     });
 
     it("of a recycler that places into a car it takes from (as the ore voider): a loop through the car's port, the ore brought in terminal", () => {
@@ -282,9 +282,9 @@ describe("the planner graph of hand-made facts", () => {
             { item: { name: "electronic-circuit", quality: "normal" } },
         ));
         expect(graph.shared.out).toEqual([
-            { at: "machine:1", item: "copper-cable", edges: ["inserter:2/copper-cable", "inserter:3/copper-cable", "inserter:4/copper-cable"] },
+            { at: "machine:1", item: { name: "copper-cable", quality: "normal" }, edges: ["inserter:2/copper-cable", "inserter:3/copper-cable", "inserter:4/copper-cable"] },
         ]);
-        expect(graph.shared.in).toEqual([{ at: "machine:2", item: "copper-cable", edges: ["inserter:2/copper-cable", "inserter:3/copper-cable"] }]);
+        expect(graph.shared.in).toEqual([{ at: "machine:2", item: { name: "copper-cable", quality: "normal" }, edges: ["inserter:2/copper-cable", "inserter:3/copper-cable"] }]);
         // the cable dropped on a lane nobody takes from leaves the build; the infinity chest gives plates and takes circuits
         expect(graph.terminal).toEqual(["inserter:4/copper-cable", "inserter:5/electronic-circuit"]);
         expect(graph.nodes.find(node => node.key === "chest:1")!.ports).toEqual(["chest:1#copper-plate", "chest:1#electronic-circuit"]);
@@ -309,7 +309,7 @@ describe("the planner graph of hand-made facts", () => {
         expect(edge(graph, "inserter:2/iron-plate").from_ports).toEqual(["belt:2/lane:1#iron-plate", "belt:2/lane:2#iron-plate"]);
         expect(graph.order.slice(0, 4)).toEqual(["belt:1/lane:1#inserter", "belt:1/lane:2#transport-belt", "belt:2/lane:1#iron-plate", "belt:2/lane:2#iron-plate"]);
         // its result has no taker: an uncovered port, as the coverage check reports it
-        expect(uncoveredPortsOf(facts, graph)).toEqual([{ side: "output", at: "machine:1", item: "logistic-science-pack" }]);
+        expect(uncoveredPortsOf(facts, graph)).toEqual([{ side: "output", at: "machine:1", item: { name: "logistic-science-pack", quality: "normal" } }]);
     });
 
     it("of a placer into a silo whose recipe takes one of its results: an input port with no way out, no port for what the target takes none of", () => {
@@ -328,7 +328,7 @@ describe("the planner graph of hand-made facts", () => {
         expect(graph.edges.some(it => it.from_ports.includes("chest:1#input:rocket-fuel"))).toBe(false);
         // the result the silo takes none of stays in the placer: no arc, no port; no inserter takes it out either
         expect(edge(graph, "placement:machine:1/advanced-circuit")).toMatchObject({ to: "chest:1", lands_in: null, terminal: null });
-        expect(uncoveredPortsOf(facts, graph)).toEqual([{ side: "output", at: "machine:1", item: "advanced-circuit" }]);
+        expect(uncoveredPortsOf(facts, graph)).toEqual([{ side: "output", at: "machine:1", item: { name: "advanced-circuit", quality: "normal" } }]);
     });
 
     it("of an export lane: what is dropped on it is terminal, a demand the build must meet, though another lane is taken from", () => {

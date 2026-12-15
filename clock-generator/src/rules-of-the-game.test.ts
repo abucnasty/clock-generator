@@ -91,12 +91,12 @@ describe("the rules of the game", () => {
         const filters = () => new Set(["processing-unit", "low-density-structure"]);
 
         it("takes the item on the lane nearest to it first, whatever the order of its filters", () => {
-            expect(Array.from(nearestLaneFirst(filters(), lanes, 1))).toEqual(["low-density-structure", "processing-unit"]);
-            expect(Array.from(nearestLaneFirst(filters(), lanes, 2))).toEqual(["processing-unit", "low-density-structure"]);
+            expect(Array.from(nearestLaneFirst(filters(), lanes, 1))).toEqual([{ name: "low-density-structure", quality: "normal" }, { name: "processing-unit", quality: "normal" }]);
+            expect(Array.from(nearestLaneFirst(filters(), lanes, 2))).toEqual([{ name: "processing-unit", quality: "normal" }, { name: "low-density-structure", quality: "normal" }]);
         });
 
         it("keeps the order of the filters when the near lane has nothing it takes", () => {
-            expect(Array.from(nearestLaneFirst(new Set(["processing-unit"]), lanes, 1))).toEqual(["processing-unit"]);
+            expect(Array.from(nearestLaneFirst(new Set(["processing-unit"]), lanes, 1))).toEqual([{ name: "processing-unit", quality: "normal" }]);
         });
     });
 

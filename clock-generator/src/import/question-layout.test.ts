@@ -289,7 +289,7 @@ describe("the rows the questions hold back", () => {
         expect(filled.questions.map((q) => q.key)).toEqual(["lane-sharing:1"]);
         expect(filled.layout.held_back).toEqual({ belts: [], inserters: [], drills: [] });
         expect(filled.layout.lines.map((l) => [l.place, l.belt, l.lane_lines])).toEqual([[1, 1, [1, 2]]]);
-        expect(filled.belts.map((b) => b.lanes.map((l) => l.ingredient))).toEqual([["inserter", "transport-belt"]]);
+        expect(filled.belts.map((b) => b.lanes.map((l) => l.ingredient))).toEqual([[{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }]]);
     });
 
     it("a line with an open lane question is a belt row with its place as id, its asked lane without an item", () => {

@@ -58,7 +58,7 @@ describe("a compact history, read", () => {
         expect(expanded.entities.map(it => it.entity_id)).toEqual(["machine:1", "inserter:2", "drill:3"]);
         expect(expanded.entities[2]).toEqual({
             entity_id: "drill:3", entity_type: "drill", label: "Drill 3 (iron-ore)", source: undefined,
-            sink: { entity_id: "chest:1", entity_type: "chest", label: "Chest 1" }, items: ["iron-ore"],
+            sink: { entity_id: "chest:1", entity_type: "chest", label: "Chest 1" }, items: [{ name: "iron-ore", quality: "normal" }],
             initial_status: "UNKNOWN", transitions: [], initial_factorio_state: "working",
             factorio_states: [{ tick: 0, state: "working", duration_ticks: 100 }],
         });

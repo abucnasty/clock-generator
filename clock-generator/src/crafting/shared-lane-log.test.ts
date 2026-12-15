@@ -22,7 +22,7 @@ describe("the lane load of a job, from the config alone", () => {
     it("gives the copies times what one copy takes, over the supply of the lane", () => {
         // a gear takes 2 iron plates; one copy makes 1 a second, so it takes 2 a second; 3 copies take 6
         const [load] = jobLaneLoadsOf(laneConfig(8));
-        expect(load).toMatchObject({ belt_id: 1, lanes: [1], items: ["iron-plate"], per_copy: false, copies: 3, items_per_second: 2, supply_per_second: 8 });
+        expect(load).toMatchObject({ belt_id: 1, lanes: [1], items: [{ name: "iron-plate", quality: "normal" }], per_copy: false, copies: 3, items_per_second: 2, supply_per_second: 8 });
         expect(load.load).toBeCloseTo(0.75, 9);
         expect(load.against_one).toBe("below");
     });
@@ -65,7 +65,7 @@ describe("the fill of a lane after each opening of its takers' windows", () => {
             { window: 0, opens: 10, gap_ticks: 40, fill_ticks: 40, in_time: true },
             { window: 1, opens: 50, gap_ticks: 20, fill_ticks: 10, in_time: true },
         ], false);
-        expect(fill).toEqual({ belt_id: 1, item: "advanced-circuit", lanes: [1], fills_in_time: false, windows: [
+        expect(fill).toEqual({ belt_id: 1, item: { name: "advanced-circuit", quality: "normal" }, lanes: [1], fills_in_time: false, windows: [
             { opens: 10, gap_ticks: 40, openings: 2, longest_fill_ticks: 40, openings_not_filled: 0 },
             { opens: 50, gap_ticks: 20, openings: 2, longest_fill_ticks: 25.5, openings_not_filled: 1 },
         ] });

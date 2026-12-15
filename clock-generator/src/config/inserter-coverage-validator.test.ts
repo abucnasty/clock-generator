@@ -66,7 +66,7 @@ describe('validateInserterCoverage', () => {
         it('reports a missing fuel inserter for a biochamber that is only fed its ingredients', () => {
             const issues = validateInserterCoverage(biochamberConfig([]));
             expect(issues).toHaveLength(1);
-            expect(issues[0]).toMatchObject({ kind: 'missing_input_inserter', machine_id: 1, item_name: 'nutrients' });
+            expect(issues[0]).toMatchObject({ kind: 'missing_input_inserter', machine_id: 1, item_name: { name: "nutrients", quality: "normal" } });
         });
 
         it('accepts an inserter that carries the fuel', () => {
@@ -91,7 +91,7 @@ describe('a belt that feeds the machine and has an empty lane', () => {
     const fixesOf = (config: Config) => validateInserterCoverage(config).flatMap(issue => issue.fix_options);
 
     it('offers to put the missing item on the empty lane', () => {
-        expect(fixesOf(circuits(''))).toContainEqual({ type: 'fill_empty_lane', belt_id: 1, item_name: 'copper-cable' });
+        expect(fixesOf(circuits(''))).toContainEqual({ type: 'fill_empty_lane', belt_id: 1, item_name: { name: "copper-cable", quality: "normal" } });
     });
 
     it('offers nothing of the kind where both lanes carry an item', () => {

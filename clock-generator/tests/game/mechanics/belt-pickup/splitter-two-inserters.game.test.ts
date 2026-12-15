@@ -249,11 +249,11 @@ for (const speed of BELT_SPEEDS) for (const {name, swapped, leftMirrored, rightM
             const steps: PartStep[] = [], pickups: number[] = [];
             for (let tick = 13; tick <= 18; tick++) {
                 const previous = report.samples[tick - 2];
-                steps.push({set: {machine, item: "electronic-circuit", quantity: 0}});
+                steps.push({set: {machine, item: { name: "electronic-circuit", quality: "normal" }, quantity: 0}});
                 for (const item of [...Object.values(previous.inputs), ...Object.values(previous.output)]) {
                     steps.push({set: {machine, item: item.name, quantity: item.count}});
                 }
-                steps.push({blocked: {machine, item: "copper-cable"}});
+                steps.push({blocked: {machine, item: { name: "copper-cable", quality: "normal" }}});
                 pickups.push(steps.push({pickup: {inserter: "inserter:2", tick}}) - 1);
             }
             const {answers} = askCorePart(candidate, steps);
@@ -271,15 +271,15 @@ for (const speed of BELT_SPEEDS) for (const {name, swapped, leftMirrored, rightM
             for (const sample of report.samples.filter(s => s.tick >= 70 && s.tick <= 87)) {
                 const previous = report.samples[sample.tick - 2];
                 const cable = Object.values(previous.inputs).find(item => item.name === "copper-cable")!.count;
-                steps.push({set: {machine, item: "copper-cable", quantity: cable}}, {blocked: {machine, item: "copper-cable"}});
+                steps.push({set: {machine, item: { name: "copper-cable", quality: "normal" }, quantity: cable}}, {blocked: {machine, item: { name: "copper-cable", quality: "normal" }}});
                 expect(sample.hands[1].held).toBe(12);
                 expect(stacks(sample.hands[1].lanes[6]).filter(s => s.item === "copper-cable")).toHaveLength(2);
             }
             const beforeResume = report.samples[86];
             const resumed = Object.values(beforeResume.inputs).find(item => item.name === "copper-cable")!.count;
-            steps.push({set: {machine, item: "copper-cable", quantity: resumed}}, {blocked: {machine, item: "copper-cable"}});
+            steps.push({set: {machine, item: { name: "copper-cable", quality: "normal" }, quantity: resumed}}, {blocked: {machine, item: { name: "copper-cable", quality: "normal" }}});
             const {build, answers} = askCorePart(config, steps);
-            expect(inputLimitOf(build, machine, "copper-cable")).toBe(39);
+            expect(inputLimitOf(build, machine, { name: "copper-cable", quality: "normal" })).toBe(39);
             for (let i = 1; i < answers.length - 1; i += 2) expect(answers[i]).toBe(true);
             expect(answers.at(-1)).toBe(false);
             expect(report.samples[87].hands[1].held).toBe(16);

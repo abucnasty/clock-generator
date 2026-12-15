@@ -28,7 +28,7 @@ function dropLanes(lanes: [string, string], stack_sizes: [number, number] = [4, 
     return (answers[2] as number[]).flatMap((stacks, index) => stacks > 0 ? [index + 1] : []);
 }
 
-const handFor = (lanes: [string, string], stack_sizes: [number, number]) => handOf(askCorePart(configOf(lanes, stack_sizes), []).build, INSERTER, "iron-gear-wheel");
+const handFor = (lanes: [string, string], stack_sizes: [number, number]) => handOf(askCorePart(configOf(lanes, stack_sizes), []).build, INSERTER, { name: "iron-gear-wheel", quality: "normal" });
 
 describe("the two lane choices of the core", () => {
     test("the item named on a lane goes on that lane, the geometry of the inserter not asked", () => {

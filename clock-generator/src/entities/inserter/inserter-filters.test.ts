@@ -29,15 +29,15 @@ const inserterWithFilters = (filters: string[], sink: { type: "belt" } | { type:
 describe("an inserter's filters", () => {
     it("may name an item the source does not make when the sink is a belt, such as the spoilage cleared off a machine", () => {
         // atlan's cell 18: a filtered inserter takes spoilage out of a machine onto a belt; no recipe lists spoilage
-        expect([...inserterWithFilters(["spoilage"], { type: "belt" }).filtered_items]).toEqual(["spoilage"]);
+        expect([...inserterWithFilters(["spoilage"], { type: "belt" }).filtered_items]).toEqual([{ name: "spoilage", quality: "normal" }]);
     });
 
     it("may name such an item when the sink is a chest", () => {
-        expect([...inserterWithFilters(["spoilage"], { type: "chest" }).filtered_items]).toEqual(["spoilage"]);
+        expect([...inserterWithFilters(["spoilage"], { type: "chest" }).filtered_items]).toEqual([{ name: "spoilage", quality: "normal" }]);
     });
 
     it("must name an ingredient or fuel of the machine it puts into", () => {
         expect(() => inserterWithFilters(["spoilage"], { type: "machine" })).toThrow("Inserter filter spoilage is not a valid item for sink entity 2 of type machine");
-        expect([...inserterWithFilters(["iron-gear-wheel"], { type: "machine" }).filtered_items]).toEqual(["iron-gear-wheel"]);
+        expect([...inserterWithFilters(["iron-gear-wheel"], { type: "machine" }).filtered_items]).toEqual([{ name: "iron-gear-wheel", quality: "normal" }]);
     });
 });

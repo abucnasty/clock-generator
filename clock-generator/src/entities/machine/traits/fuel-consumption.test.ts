@@ -71,10 +71,10 @@ describe("BurnerEnergySource", () => {
     it("takes each burner's usage and the items of its fuel categories from the data", () => {
         expect(burnerOf("stone-furnace")).toMatchObject({ energy_usage_kw: 90, effectivity: 1 });
         expect(burnerOf("steel-furnace")).toMatchObject({ energy_usage_kw: 90, effectivity: 1 });
-        expect(burnerOf("captive-biter-spawner")).toMatchObject({ energy_usage_kw: 100, effectivity: 1, fuels: [{ item_name: "bioflux", fuel_value_mj: 6 }] });
+        expect(burnerOf("captive-biter-spawner")).toMatchObject({ energy_usage_kw: 100, effectivity: 1, fuels: [{ item_name: { name: "bioflux", quality: "normal" }, fuel_value_mj: 6 }] });
         const chemical = burnerOf("stone-furnace")!.fuels.map(fuel => fuel.item_name);
-        expect(chemical).toEqual(expect.arrayContaining(["coal", "wood", "solid-fuel", "rocket-fuel"]));
-        expect(chemical).not.toContain("nutrients");
+        expect(chemical).toEqual(expect.arrayContaining([{ name: "coal", quality: "normal" }, { name: "wood", quality: "normal" }, { name: "solid-fuel", quality: "normal" }, { name: "rocket-fuel", quality: "normal" }]));
+        expect(chemical).not.toContainEqual({ name: "nutrients", quality: "normal" });
     });
 
     it("defaults to the first fuel and rejects fuels the source does not accept", () => {

@@ -42,7 +42,7 @@ it("keeps a partly filled mixed hand on copper while ten iron plates remain in t
             {id: 4, type: "car"}],
         inserters: [{id: 1, source: {type: "chest", id: 3}, sink: {type: "chest", id: 4}, filters: items, stack_size: 16}]});
     const pickup = {pickup: {inserter: "inserter:1", tick: 0}};
-    expect(askCorePart(config, [pickup, pickup, {container: {container: "chest:3", item: "iron-plate"}}]).answers)
+    expect(askCorePart(config, [pickup, pickup, {container: {container: "chest:3", item: { name: "iron-plate", quality: "normal" }}}]).answers)
         .toEqual([{item: "copper-plate", quantity: 10}, {item: "copper-plate", quantity: 10}, 10]);
 });
 
@@ -97,7 +97,7 @@ function observed(config: Config, ticks: number) {
 describe("the items an inserter carries when its config names no filters", () => {
     it("are the iron plates a belt gives to a machine that takes them, and the machine moves them", () => {
         const config = chain();
-        expect(carriedBy(config, 1)).toEqual(["iron-plate"]);
+        expect(carriedBy(config, 1)).toEqual([{ name: "iron-plate", quality: "normal" }]);
         const seen = observed(config, 600);
         const state = seen.hands[0];
         expect(state.dropped).toBeGreaterThan(0);
@@ -107,8 +107,8 @@ describe("the items an inserter carries when its config names no filters", () =>
     it("are the product of a machine that its sink machine takes as an ingredient, and not its other ingredient", () => {
         const config = chain();
         // the second machine takes iron plates and gears; the first makes only gears
-        expect(carriedBy(config, 2)).toEqual(["iron-gear-wheel"]);
-        expect(carriedBy(config, 3)).toEqual(["iron-plate"]);
+        expect(carriedBy(config, 2)).toEqual([{ name: "iron-gear-wheel", quality: "normal" }]);
+        expect(carriedBy(config, 3)).toEqual([{ name: "iron-plate", quality: "normal" }]);
         const seen = observed(config, 1_200);
         expect(seen.hands[1].dropped).toBeGreaterThan(0);
         expect(seen.machines[1].finished).toBeGreaterThan(0);
@@ -116,7 +116,7 @@ describe("the items an inserter carries when its config names no filters", () =>
 
     it("are the product of a machine that a chest accepts, and the chest fills with it", () => {
         const config = chain();
-        expect(carriedBy(config, 4)).toEqual(["transport-belt"]);
+        expect(carriedBy(config, 4)).toEqual([{ name: "transport-belt", quality: "normal" }]);
         const seen = observed(config, 2_400);
         expect(seen.hands[3].dropped).toBeGreaterThan(0);
         expect(seen.chests[0]).toBeGreaterThan(0);
@@ -130,7 +130,7 @@ describe("the items an inserter carries when its config names no filters", () =>
             belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }] }],
             chests: [],
         });
-        expect(carriedBy(config, 1)).toEqual(["copper-plate"]);
+        expect(carriedBy(config, 1)).toEqual([{ name: "copper-plate", quality: "normal" }]);
         const seen = observed(config, 600);
         expect(seen.hands[0].dropped).toBeGreaterThan(0);
         expect(seen.machines[0].finished).toBeGreaterThan(0);
@@ -148,8 +148,8 @@ describe("the items an inserter carries when its config names no filters", () =>
             chests: [{ type: "infinity-chest", id: 1, item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }],
         });
         // a chest gives the items of its filter
-        expect(carriedBy(config, 1)).toEqual(["iron-plate"]);
-        expect(carriedBy(config, 2)).toEqual(["iron-gear-wheel"]);
+        expect(carriedBy(config, 1)).toEqual([{ name: "iron-plate", quality: "normal" }]);
+        expect(carriedBy(config, 2)).toEqual([{ name: "iron-gear-wheel", quality: "normal" }]);
         const seen = observed(config, 1_200);
         expect(seen.hands[0].dropped).toBeGreaterThan(0);
         expect(seen.hands[1].dropped).toBeGreaterThan(0);

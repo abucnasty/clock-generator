@@ -81,9 +81,9 @@ describe("a pasted rocket fuel build whose nutrients row only the seeds drop ont
     it("imports the nutrients lane beside the seeds", () => {
         const initial = importBlueprint(cutOut(), { research: RESEARCH, answers: {} }, DATA);
         expect(initial).toMatchObject({
-            kind: "build", questions: expect.arrayContaining([expect.objectContaining({ key: "lane-item:13:1", suggested_fuel: "nutrients" })]),
+            kind: "build", questions: expect.arrayContaining([expect.objectContaining({ key: "lane-item:13:1", suggested_fuel: { name: "nutrients", quality: "normal" } })]),
         });
-        expect(build.belts.map((b) => b.lanes.map((l) => l.ingredient))).toContainEqual(["nutrients", "jellynut-seed"]);
+        expect(build.belts.map((b) => b.lanes.map((l) => l.ingredient))).toContainEqual([{ name: "nutrients", quality: "normal" }, { name: "jellynut-seed", quality: "normal" }]);
     });
 
     it("generates a clock at 60 rocket fuel a second, with no refusal", () => {

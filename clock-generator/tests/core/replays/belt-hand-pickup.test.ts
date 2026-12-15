@@ -56,7 +56,7 @@ describe("physical belt lane fallback on the core", () => {
         const input = take(config, [0, 1, 2, 3]);
         expect(input.lanes.every(lane => lane.kind === "backpressure")).toBe(true);
         expect(input.takes).toEqual([4, 4, 4, 4]);
-        expect(held(input.hand)).toEqual({ item_name: "accumulator", quantity: 16 });
+        expect(held(input.hand)).toEqual({ item_name: { name: "accumulator", quality: "normal" }, quantity: 16 });
     });
 
     it.each([1, 2] as const)("front underground entrance with the same item on both backed-up lanes: preferred=%i", async preferred => {
@@ -68,7 +68,7 @@ describe("physical belt lane fallback on the core", () => {
         expect(input.lanes.every(lane => lane.kind === "backpressure")).toBe(true);
         expect(lengthsOf(input)).toEqual([128, 128]);
         expect(input.takes).toEqual([4, 4, 4, 4]);
-        expect(held(input.hand)).toEqual({ item_name: "accumulator", quantity: 16 });
+        expect(held(input.hand)).toEqual({ item_name: { name: "accumulator", quality: "normal" }, quantity: 16 });
     });
 
     for (const preferred of [1, 2] as const) it.each([0, 1])(`front underground entrance with the same item on both moving lanes: preferred=${preferred}, phase start=%i`, async start => {
@@ -78,13 +78,13 @@ describe("physical belt lane fallback on the core", () => {
         source.near_lane = preferred;
         const input = take(config, [0, 1, 2, 3].map(tick => tick + start));
         expect(input.takes).toEqual([4, 4, 4, 4]);
-        expect(held(input.hand)).toEqual({ item_name: "accumulator", quantity: 16 });
+        expect(held(input.hand)).toEqual({ item_name: { name: "accumulator", quality: "normal" }, quantity: 16 });
         expect(hasHole(input.lanes[2 - preferred])).toBe(true);
 
         // A different item on the fallback lane cannot finish the accumulator hand.
         config.belts.find(belt => belt.id === 2)!.lanes[2 - preferred]!.ingredient = { name: "supercapacitor", quality: "normal" };
         const mixed = take(config, [0, 1, 2, 3].map(tick => tick + start));
-        expect(held(mixed.hand)).toEqual({ item_name: "accumulator", quantity: 12 });
+        expect(held(mixed.hand)).toEqual({ item_name: { name: "accumulator", quality: "normal" }, quantity: 12 });
     });
 
     for (const { mirrored, preferred, item } of [
@@ -104,7 +104,7 @@ describe("physical belt lane fallback on the core", () => {
         expect(held(input.hand)).toEqual({ item_name: item, quantity: 16 });
         // Recipe order stays fixed across both mirroring states; it disagrees with the unmirrored lane 1.
         delete source.near_lane;
-        expect(held(take(config, [start]).hand)).toEqual({ item_name: "supercapacitor", quantity: 4 });
+        expect(held(take(config, [start]).hand)).toEqual({ item_name: { name: "supercapacitor", quality: "normal" }, quantity: 4 });
     });
 
     it.each([
@@ -124,7 +124,7 @@ describe("physical belt lane fallback on the core", () => {
 
         // The same recipe order selects supercapacitors in all cases if lane preference is omitted.
         delete source.near_lane;
-        expect(held(take(config, [0]).hand)).toEqual({ item_name: "supercapacitor", quantity: 4 });
+        expect(held(take(config, [0]).hand)).toEqual({ item_name: { name: "supercapacitor", quality: "normal" }, quantity: 4 });
     });
 
     for (const near of [1, 2] as const) for (const type of ["turbo-transport-belt", "express-transport-belt"] as const) {

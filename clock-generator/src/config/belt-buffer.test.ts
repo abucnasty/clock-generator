@@ -72,13 +72,13 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
     it("is offered for a missing input of its item", () => {
         const issues = validateInserterCoverage(beltBuffered(gears({ without: [2] })));
         const missing = issues.find(issue => issue.kind === "missing_input_inserter" && issue.item_name === "iron-plate");
-        expect(missing?.fix_options).toContainEqual({ type: "existing_connection", endpoint_type: "chest", endpoint_id: 1, item_name: "iron-plate" });
+        expect(missing?.fix_options).toContainEqual({ type: "existing_connection", endpoint_type: "chest", endpoint_id: 1, item_name: { name: "iron-plate", quality: "normal" } });
     });
 
     it("is offered for a missing output of its item", () => {
         const issues = validateInserterCoverage(beltBuffered(gears({ machines: [furnace(2)] })));
         const missing = issues.find(issue => issue.kind === "missing_output_inserter" && issue.machine_id === 2 && issue.item_name === "iron-plate");
-        expect(missing?.fix_options).toContainEqual({ type: "existing_connection", endpoint_type: "chest", endpoint_id: 1, item_name: "iron-plate" });
+        expect(missing?.fix_options).toContainEqual({ type: "existing_connection", endpoint_type: "chest", endpoint_id: 1, item_name: { name: "iron-plate", quality: "normal" } });
     });
 
     it("takes its item from a machine's output inserter", () => {
@@ -172,7 +172,7 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
 
     it("gives its item to a container a taker fills from it", () => {
         const config = beltBuffered(gears({ inserters: [arm(4, ["chest", 1], ["chest", 4])], chests: [{ type: "car", id: 4 }] }));
-        expect(itemsPutInto(config, 4, { machineOutputs: () => [], beltItems: () => [] })).toEqual(["iron-plate"]);
+        expect(itemsPutInto(config, 4, { machineOutputs: () => [], beltItems: () => [] })).toEqual([{ name: "iron-plate", quality: "normal" }]);
     });
 
     it("keeps the planned windows of a taker out of it", () => {
@@ -184,13 +184,13 @@ describe("an empty infinity chest a belt pickup fills is read as a chest of the 
 
     it("is a sink whose belt pickup the calibration check reads", () => {
         const config = beltBuffered(gears({ lanes: [lane("iron-plate", 2), lane("iron-plate", 2)] }));
-        expect(uncalibratedBeltPickups(config)).toContainEqual(expect.objectContaining({ inserter_id: 1, item: "iron-plate", lane_stack_sizes: [2] }));
+        expect(uncalibratedBeltPickups(config)).toContainEqual(expect.objectContaining({ inserter_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [2] }));
     });
 
     it("has the traits of a chest of the item", () => {
         const traits = buildTraits(beltBuffered(gears()));
-        expect((traits["inserter:1"] as InserterTraits).hand.items).toEqual(["iron-plate"]);
-        expect((traits["chest:1"] as ChestTraits).storage.capacity_by_item).toContainEqual({ item: "iron-plate", capacity: 48 * stack("iron-plate") });
+        expect((traits["inserter:1"] as InserterTraits).hand.items).toEqual([{ name: "iron-plate", quality: "normal" }]);
+        expect((traits["chest:1"] as ChestTraits).storage.capacity_by_item).toContainEqual({ item: { name: "iron-plate", quality: "normal" }, capacity: 48 * stack("iron-plate") });
     });
 
     it("ends with the error of a plain chest when the belt arm whitelists more than its item", () => {
@@ -213,7 +213,7 @@ describe("the live coverage check of an infinity chest", () => {
         const config = beltBuffered(gears());
         const copper = { ...config, inserters: config.inserters.map(it => it.id === 1 ? { ...it, filters: ["copper-plate"] } : it) };
         expect(live(config)).toEqual([]);
-        expect(live(copper)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", machine_id: 1, item_name: "iron-plate" }));
+        expect(live(copper)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", machine_id: 1, item_name: { name: "iron-plate", quality: "normal" } }));
         expect(live(config)).toEqual([]);
     });
 
@@ -224,7 +224,7 @@ describe("the live coverage check of an infinity chest", () => {
         const emptied = { ...stocked, chests: stocked.chests!.map(it => it.id === 1 ? supply(1, "iron-plate", 0) as ChestConfig : it) };
         expect(live(supplied)).toEqual([]);
         expect(live(emptied)).toEqual(validateInserterCoverage(emptied));
-        expect(live(emptied)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", machine_id: 1, item_name: "iron-plate" }));
+        expect(live(emptied)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", machine_id: 1, item_name: { name: "iron-plate", quality: "normal" } }));
     });
 });
 
@@ -257,17 +257,17 @@ describe("the verdict on an infinity chest a belt pickup drops into", () => {
 
     it("is a buffer of the belt's item for one that keeps its items, a missing or blank filter list included", () => {
         for (const chest of [infinity({ item_filter: [] }), infinity({}), infinity({ item_filter: [{ item_name: null, request_count: 1 }], remove_unfiltered_items: false })]) {
-            expect(infinityBeltVerdict(config, chest)).toEqual({ kind: "buffer", item: "iron-plate" });
+            expect(infinityBeltVerdict(config, chest)).toEqual({ kind: "buffer", item: { name: "iron-plate", quality: "normal" } });
             expect(isBeltBuffer(config, chest)).toBe(true);
         }
-        expect(beltBufferItemsOf(config, 1)).toEqual(["iron-plate"]);
+        expect(beltBufferItemsOf(config, 1)).toEqual([{ name: "iron-plate", quality: "normal" }]);
     });
 
     it("names what refuses one: removal first, then any filter row, then two items", () => {
         expect(infinityBeltVerdict(config, infinity({ item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 0 }], remove_unfiltered_items: true }))).toEqual({ kind: "removes" });
         expect(infinityBeltVerdict(config, infinity({ item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 0 }] }))).toEqual({ kind: "filters" });
         const both = beltBuffered(gears({ lanes: [lane("iron-plate"), lane("copper-plate")] }));
-        expect(infinityBeltVerdict(both, infinity({ item_filter: [] }))).toEqual({ kind: "several", items: ["iron-plate", "copper-plate"] });
+        expect(infinityBeltVerdict(both, infinity({ item_filter: [] }))).toEqual({ kind: "several", items: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] });
     });
 
     it("is none for a chest no belt pickup moves an item into, and for any other chest", () => {

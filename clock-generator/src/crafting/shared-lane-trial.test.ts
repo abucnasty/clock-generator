@@ -22,7 +22,7 @@ describe("the trials on the lanes a build's inserters share of a clock that one 
     it("give the trials of the loss as numbers: every one of the 16 planned is run, 14 recover; the first not recovered from is the sixth, cut at tick 18 for 466 ticks", () => {
         const verdict = copiesDisturbanceTrial(with_swings, windows, 72, 288, quiet);
         expect(verdict?.survives).toBe(false);
-        expect(verdict?.trial_counts).toEqual([{ loss: { kind: "supply", items: ["copper-plate"] }, planned: 16, run: 16, recovered: 14,
+        expect(verdict?.trial_counts).toEqual([{ loss: { kind: "supply", items: [{ name: "copper-plate", quality: "normal" }] }, planned: 16, run: 16, recovered: 14,
             first_not_recovered: { cut_at: 18, loss_ticks: 466, until_stopped: false } }]);
         expect(verdict?.trial).toMatchObject({ cut_at: 18, loss_ticks: 466, until_stopped: false });
     });

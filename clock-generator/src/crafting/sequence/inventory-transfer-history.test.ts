@@ -77,7 +77,7 @@ describe("mergeOverlappingRanges and correctNegativeOffsets", () => {
             { item_name: { name: "jelly", quality: "normal" }, tick_range: OpenRange.from(0, 1), amount: 15, pickup_tick_before_run: -7 },
             { item_name: { name: "jelly", quality: "normal" }, tick_range: OpenRange.from(1, 9), amount: 15 },
         ]));
-        expect(merged.get(id)).toEqual([{ item_name: "jelly", tick_range: OpenRange.from(0, 9), amount: 30, pickup_tick_before_run: -7 }]);
+        expect(merged.get(id)).toEqual([{ item_name: { name: "jelly", quality: "normal" }, tick_range: OpenRange.from(0, 9), amount: 30, pickup_tick_before_run: -7 }]);
 
         // the earliest tick is moved to 1, and the pickup before the run with it
         const shifted = InventoryTransferHistory.correctNegativeOffsets(merged).get(id)!;

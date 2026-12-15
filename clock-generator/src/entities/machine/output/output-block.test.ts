@@ -13,12 +13,12 @@ for (const [speed, block, blocked] of [[42, 100, true], [42.5, 102, false]] as c
         const machine = {id: 1, recipe: "plastic-bar", crafting_speed: speed, productivity: 0};
         const config = {setpoint: {item: { name: "plastic-bar", quality: "normal" }, items_per_second: 1, copies: 1}, machines: [machine], belts: [], inserters: []};
         expect(Machine.fromConfig(machine).output.outputBlock?.ingredients_blocked_at).toBe(block);
-        const steps: PartStep[] = [{set: {machine: "machine:1", item: "plastic-bar", quantity: 100}}, {blocked: {machine: "machine:1", item: "coal"}}];
+        const steps: PartStep[] = [{set: {machine: "machine:1", item: { name: "plastic-bar", quality: "normal" }, quantity: 100}}, {blocked: {machine: "machine:1", item: { name: "coal", quality: "normal" }}}];
         const {build, answers} = askCorePart(config, steps);
         expect(answers.at(-1)).toBe(blocked);
-        const limit = inputLimitOf(build, "machine:1", "coal");
-        expect(askCorePart(config, [...steps, {set: {machine: "machine:1", item: "coal", quantity: limit}},
-            {blocked: {machine: "machine:1", item: "coal"}}]).answers.at(-1)).toBe(true);
+        const limit = inputLimitOf(build, "machine:1", { name: "coal", quality: "normal" });
+        expect(askCorePart(config, [...steps, {set: {machine: "machine:1", item: { name: "coal", quality: "normal" }, quantity: limit}},
+            {blocked: {machine: "machine:1", item: { name: "coal", quality: "normal" }}}]).answers.at(-1)).toBe(true);
     });
 }
 

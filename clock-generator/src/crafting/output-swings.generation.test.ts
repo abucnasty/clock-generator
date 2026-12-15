@@ -305,8 +305,8 @@ describe("generateClockForConfig", () => {
                     // the round's last planned tick moved from 184 to 181: belt windows close before their last return swing
                     planned_ticks: { start: 145, end: 181 },
                     moved: [
-                        { entity_id: EntityId.forInserter(1), item_names: ["flying-robot-frame"] },
-                        { entity_id: EntityId.forInserter(3), item_names: ["battery", "electronic-circuit"] },
+                        { entity_id: EntityId.forInserter(1), item_names: [{ name: "flying-robot-frame", quality: "normal" }] },
+                        { entity_id: EntityId.forInserter(3), item_names: [{ name: "battery", quality: "normal" }, { name: "electronic-circuit", quality: "normal" }] },
                     ],
                 });
                 expect(shifted.description).toContain("The swings planned in clock ticks 145–181 (the inserter that drops flying robot frame; "

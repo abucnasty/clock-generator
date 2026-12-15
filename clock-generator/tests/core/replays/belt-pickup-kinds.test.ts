@@ -320,7 +320,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ];
             let result: ReturnType<typeof askPartsOfConfig> | undefined;
             expect(() => { result = askPartsOfConfig(made, steps); }).not.toThrow();
-            expect(result?.build.inserters.find(arm => arm.id === inserter)?.hands).toEqual([{ item: "iron-plate", hand: 16 }]);
+            expect(result?.build.inserters.find(arm => arm.id === inserter)?.hands).toEqual([{ item: { name: "iron-plate", quality: "normal" }, hand: 16 }]);
             expect(result?.answers.at(-2)).toBeGreaterThan(0);
             expect(result?.answers.at(-1)).toHaveLength(4);
         });
@@ -347,11 +347,11 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 const core = askPartsOfConfig(made, []).build.inserters.find(candidate => candidate.id === "inserter:1");
                 return [[...built.filtered_items], core?.hands.map(hand => hand.item)];
             };
-            expect(items()).toEqual([["copper-cable", "iron-plate"], ["copper-cable", "iron-plate"]]);
+            expect(items()).toEqual([[{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }], [{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }]]);
             arm.filter_mode = "blacklist";
             for (const filters of [["stone"], []]) {
                 arm.filters = filters;
-                expect(items()).toEqual([["copper-cable", "iron-plate"], ["copper-cable", "iron-plate"]]);
+                expect(items()).toEqual([[{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }], [{ name: "copper-cable", quality: "normal" }, { name: "iron-plate", quality: "normal" }]]);
             }
             made.belts.push({ ...made.belts[0], id: 2 });
             made.inserters.push({ ...arm, id: 2, source: { ...arm.source, id: 2 }, filters: undefined, filter_mode: undefined });
@@ -377,13 +377,13 @@ describe("the table of the belt pickups that the simulator runs", () => {
             made.chests!.push({ id: 3, type: "rocket-silo", recipe_quality: "normal" },
                 { id: 8, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] });
             expect(() => validateConfig(made)).not.toThrow();
-            expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }, { name: "rocket-fuel", quality: "normal" }] })).toEqual(["iron-plate"]);
+            expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }, { name: "rocket-fuel", quality: "normal" }] })).toEqual([{ name: "iron-plate", quality: "normal" }]);
             const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
             steps.push({ container: { container: "chest:3", item: { name: "iron-plate", quality: "normal" } } });
             let result: ReturnType<typeof askPartsOfConfig> | undefined;
             const cargo = { ...made, machines: [], inserters: [made.inserters[0]] };
             expect(() => { result = askPartsOfConfig(cargo, steps, { configured_controls: true }); }).not.toThrow();
-            expect(result?.build.inserters[0].hands).toEqual([{ item: "iron-plate", hand: 16 }]);
+            expect(result?.build.inserters[0].hands).toEqual([{ item: { name: "iron-plate", quality: "normal" }, hand: 16 }]);
             expect(result?.answers.at(-1)).toBe(16);
             made.inserters[0].filters = [{ name: "stone", quality: "normal" }];
             expect(() => validateConfig(made)).toThrow(/feeds the rocket silo's recipe/);
@@ -402,13 +402,13 @@ describe("the table of the belt pickups that the simulator runs", () => {
                     : { id: 3, type: "buffer-chest", prototype, item_filter: { name: "iron-plate", quality: "normal" }, storage_size: prototype === "wooden-chest" ? 16 : 48 });
                 made.inserters.push({ id: 2, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } });
                 expect(() => validateConfig(ConfigSchema.parse(made))).not.toThrow();
-                expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] })).toEqual(["iron-plate"]);
+                expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] })).toEqual([{ name: "iron-plate", quality: "normal" }]);
                 const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
                 steps.push({ container: { container: "chest:3", item: { name: "iron-plate", quality: "normal" } } });
                 const handedOff = infinity ? configForSimulator(made) : made;
                 const placement = { ...handedOff, machines: [], inserters: [handedOff.inserters[0]] };
                 const built = askPartsOfConfig(placement, steps, { configured_controls: true });
-                expect(built.build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([{ item: "iron-plate", hand: 16 }]);
+                expect(built.build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([{ item: { name: "iron-plate", quality: "normal" }, hand: 16 }]);
                 expect(built.answers.at(-1)).toBe(16);
                 if (infinity) {
                     made.inserters[0].filters = [];
@@ -423,7 +423,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
                     expect(() => askPartsOfConfig(configForSimulator(made), [])).toThrow(/buffer|infinity chest/);
                 } else {
                     made.inserters[0].filters = [{ name: "iron-plate", quality: "normal" }];
-                    expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_item: "iron-plate" });
+                    expect(beltPickupSinkRefusal(made)?.inserters[0]).toMatchObject({ reason: "items", chest_item: { name: "iron-plate", quality: "normal" } });
                     expect(() => createEntityRegistryFromConfig(made)).toThrow(/holds iron plate/);
                     expect(() => askPartsOfConfig(made, [])).toThrow(/inserter:1.*copper-plate.*iron-plate/);
                 }
@@ -450,9 +450,9 @@ describe("the table of the belt pickups that the simulator runs", () => {
             });
             expect(() => validateConfig(made)).not.toThrow();
             const hands = askPartsOfConfig(made, []).build.inserters.find(arm => arm.id === "inserter:1")?.hands;
-            expect(hands).toEqual([{ item: "nutrients", hand: 16 }]);
+            expect(hands).toEqual([{ item: { name: "nutrients", quality: "normal" }, hand: 16 }]);
             made.inserters[0].filters = [{ name: "nutrients", quality: "normal" }];
-            expect(validateInserterCoverage(made)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", item_name: "nutrients" }));
+            expect(validateInserterCoverage(made)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", item_name: { name: "nutrients", quality: "normal" } }));
             if (throughBuffer) {
                 expect(() => askPartsOfConfig(made, [])).toThrow("Inserter 1's blacklist excludes every item on Belt 1. No item reaches Chest 3.");
                 const { build } = askPartsOfConfig(made, [], { any_belt_pickup: true });

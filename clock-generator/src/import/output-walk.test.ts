@@ -87,7 +87,7 @@ describe("the walk of the output lines (supported fixtures)", () => {
             { name: "foundry", position: { x: 20.5, y: 0.5 }, recipe: "iron-ore-melting" },
         ]));
         const pasted = build(mixed, { ...IRON, setpoint: { item: { name: "molten-iron", quality: "normal" } } });
-        expect(pasted.suggested_target).toMatchObject({ target: { item: "molten-iron" }, product_kind: "fluid" });
+        expect(pasted.suggested_target).toMatchObject({ target: { item: { name: "molten-iron", quality: "normal" } }, product_kind: "fluid" });
         expect(pasted.layout.not_clocked).toEqual([]);
         expect(pasted.output_lines_item).toBeNull();
         expect(Object.keys(section(pasted) ?? {})).toEqual(["fallbacks"]);

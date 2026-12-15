@@ -21,9 +21,9 @@ const itemOf = (config: unknown) => { const result = parse(config); return resul
 
 describe("the refusal of a pick the engine does not count yet", () => {
     it("is the code and the choice for the item that a recipe with several outputs does not count", () => {
-        expect(refusalOfPick({ name: "jellynut-seed", quality: "normal" }, ["jellynut-processing"])).toEqual({ code: "not-counted-yet", item: "jellynut-seed", choice: "jelly" });
-        expect(refusalOfPick({ name: "copper-ore", quality: "normal" }, ["advanced-metallic-asteroid-crushing"])).toEqual({ code: "not-counted-yet", item: "copper-ore", choice: "iron-ore" });
-        expect(refusalOfPick({ name: "uranium-235", quality: "normal" }, ["uranium-processing"])).toEqual({ code: "not-counted-yet", item: "uranium-235", choice: "uranium-238" });
+        expect(refusalOfPick({ name: "jellynut-seed", quality: "normal" }, ["jellynut-processing"])).toEqual({ code: "not-counted-yet", item: { name: "jellynut-seed", quality: "normal" }, choice: { name: "jelly", quality: "normal" } });
+        expect(refusalOfPick({ name: "copper-ore", quality: "normal" }, ["advanced-metallic-asteroid-crushing"])).toEqual({ code: "not-counted-yet", item: { name: "copper-ore", quality: "normal" }, choice: { name: "iron-ore", quality: "normal" } });
+        expect(refusalOfPick({ name: "uranium-235", quality: "normal" }, ["uranium-processing"])).toEqual({ code: "not-counted-yet", item: { name: "uranium-235", quality: "normal" }, choice: { name: "uranium-238", quality: "normal" } });
     });
 
     it("is null for the output the engine counts, an item the recipe does not make, and an item another recipe of the build makes", () => {
@@ -34,13 +34,13 @@ describe("the refusal of a pick the engine does not count yet", () => {
     });
 
     it("takes the recipe of the build in its order: the first one that has the item as a choice it does not count", () => {
-        expect(refusalOfPick({ name: "copper-ore", quality: "normal" }, ["iron-gear-wheel", "advanced-metallic-asteroid-crushing"])).toMatchObject({ choice: "iron-ore" });
+        expect(refusalOfPick({ name: "copper-ore", quality: "normal" }, ["iron-gear-wheel", "advanced-metallic-asteroid-crushing"])).toMatchObject({ choice: { name: "iron-ore", quality: "normal" } });
         expect(refusalOfPick({ name: "copper-ore", quality: "normal" }, ["advanced-metallic-asteroid-crushing", "copper-ore-recycling"])).toBeNull();
     });
 
     it("refuses the bacterium, not spoilage, on a build of a bacteria recipe alone (the engine counts spoilage)", () => {
-        expect(refusalOfPick({ name: "iron-bacteria", quality: "normal" }, ["iron-bacteria"])).toEqual({ code: "not-counted-yet", item: "iron-bacteria", choice: "spoilage" });
-        expect(refusalOfPick({ name: "copper-bacteria", quality: "normal" }, ["copper-bacteria"])).toEqual({ code: "not-counted-yet", item: "copper-bacteria", choice: "spoilage" });
+        expect(refusalOfPick({ name: "iron-bacteria", quality: "normal" }, ["iron-bacteria"])).toEqual({ code: "not-counted-yet", item: { name: "iron-bacteria", quality: "normal" }, choice: { name: "spoilage", quality: "normal" } });
+        expect(refusalOfPick({ name: "copper-bacteria", quality: "normal" }, ["copper-bacteria"])).toEqual({ code: "not-counted-yet", item: { name: "copper-bacteria", quality: "normal" }, choice: { name: "spoilage", quality: "normal" } });
         expect(refusalOfPick({ name: "spoilage", quality: "normal" }, ["iron-bacteria"])).toBeNull();
         // a machine of the build that makes the bacterium as its own output keeps it
         expect(refusalOfPick({ name: "iron-bacteria", quality: "normal" }, ["iron-bacteria", "iron-bacteria-cultivation"])).toBeNull();
@@ -48,7 +48,7 @@ describe("the refusal of a pick the engine does not count yet", () => {
 
     it("judges an item from the outputs it is given, without the game data", () => {
         const output: SetpointOutput = { kind: "output", item: { name: "spoilage", quality: "normal" }, choices: [{ name: "iron-bacteria", quality: "normal" }, { name: "spoilage", quality: "normal" }] };
-        expect(refusalOfPickIn({ name: "iron-bacteria", quality: "normal" }, ["x"], () => output)).toEqual({ code: "not-counted-yet", item: "iron-bacteria", choice: "spoilage" });
+        expect(refusalOfPickIn({ name: "iron-bacteria", quality: "normal" }, ["x"], () => output)).toEqual({ code: "not-counted-yet", item: { name: "iron-bacteria", quality: "normal" }, choice: { name: "spoilage", quality: "normal" } });
         expect(refusalOfPickIn({ name: "spoilage", quality: "normal" }, ["x"], () => output)).toBeNull();
         expect(refusalOfPickIn({ name: "iron-bacteria", quality: "normal" }, ["x"], () => ({ kind: "none" }))).toBeNull();
         expect(refusalOfPickIn({ name: "iron-bacteria", quality: "normal" }, ["x"], () => null)).toBeNull();
@@ -96,7 +96,7 @@ describe("a config whose setpoint names an output the engine does not count yet"
     it("carries the reason in the issue of a ConfigValidationError", () => {
         const input = build({ item: "jellynut-seed" }, "jellynut-processing");
         const error = new ConfigValidationError(parse(input).error!, input);
-        expect(error.issues).toEqual([expect.objectContaining({ path: "setpoint.item", reason: { code: "not-counted-yet", item: "jellynut-seed", choice: "jelly" } })]);
+        expect(error.issues).toEqual([expect.objectContaining({ path: "setpoint.item", reason: { code: "not-counted-yet", item: { name: "jellynut-seed", quality: "normal" }, choice: { name: "jelly", quality: "normal" } } })]);
     });
 
     it("loads where the engine counts the item, where another machine of the build makes it, and where the setpoint counts an item destroyed", () => {

@@ -74,7 +74,7 @@ it('gives a mixed car the item of its last slot first, across stacks, and waits 
     expect(slots()[8][0]).toBeNull();
     expect(slots()[0]).toEqual(['iron-plate', 28]);
     // the hand of 14 gears waits for more gears, with iron and copper beside them
-    expect(reads[399]()).toMatchObject({ item: 'iron-gear-wheel', quantity: 14 });
+    expect(reads[399]()).toMatchObject({ item: { name: "iron-gear-wheel", quality: "normal" }, quantity: 14 });
     expect(gears()).toBe(0);
     expect(copper()).toBe(100);
 });

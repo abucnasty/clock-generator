@@ -37,13 +37,13 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
 
     it.each([1, 2, 3])("include an item taken in %i-item belt stacks", stack_size => {
         expect(uncalibratedBeltPickups(gears({ lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size }] }))).toEqual([
-            { inserter_id: 1, belt_id: 1, item: "iron-plate", lane_stack_sizes: [stack_size], hand_size: null, item_stack_size: null },
+            { inserter_id: 1, belt_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [stack_size], hand_size: null, item_stack_size: null },
         ]);
     });
 
     it.each([1, 8, 12, 20])("include an item taken with a hand of %i", stack_size => {
         expect(uncalibratedBeltPickups(gears({ feeder: { stack_size } }))).toEqual([
-            { inserter_id: 1, belt_id: 1, item: "iron-plate", lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null },
+            { inserter_id: 1, belt_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null },
         ]);
     });
 
@@ -55,7 +55,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
             belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "water-barrel", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
         });
         const [pickup] = uncalibratedBeltPickups(barrels);
-        expect(pickup).toEqual({ inserter_id: 1, belt_id: 1, item: "water-barrel", lane_stack_sizes: [], hand_size: 10, item_stack_size: 10 });
+        expect(pickup).toEqual({ inserter_id: 1, belt_id: 1, item: { name: "water-barrel", quality: "normal" }, lane_stack_sizes: [], hand_size: 10, item_stack_size: 10 });
         expect(describeUncalibratedPickup(pickup)).toBe("Inserter 1 picks up water barrel from belt 1 with a 10-item hand (water barrel stacks to 10).");
     });
 
@@ -130,7 +130,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         const both = [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }];
         for (const stack_size of [11, 6, 20]) {
             const pickups = uncalibratedBeltPickups(gears({ lanes: both, feeder: { prototype: "bulk-inserter", quality: "normal", stack_size } }));
-            expect(pickups).toEqual([{ inserter_id: 1, belt_id: 1, item: "iron-plate", lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null, recorded_hands: [10, 12] }]);
+            expect(pickups).toEqual([{ inserter_id: 1, belt_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [], hand_size: stack_size, item_stack_size: null, recorded_hands: [10, 12] }]);
         }
         expect(beltPickupNotTestedNote(uncalibratedBeltPickups(gears({ lanes: both, feeder: { prototype: "bulk-inserter", stack_size: 11 } })))).toBe(
             "Not tested: Inserter 1 picks up iron plate from belt 1 with an 11-item hand. Belt pickup by another inserter than the legendary stack inserter is compared with the game for one inserter on a full lane. The hands compared are 1 and 4 (bulk inserter: 10 and 12; stack inserter: 4, 15 and 16). In other builds the clock may not match the game.");
@@ -140,7 +140,7 @@ describe("belt pickups outside 16-item hands on 4-item belt stacks", () => {
         const both = (more: object = {}) => [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...more }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, ...more }];
         const shared = { ...gears({ lanes: both(), feeder: { prototype: "bulk-inserter" } }) };
         shared.setpoint = { ...shared.setpoint, copies: 2 };
-        expect(uncalibratedBeltPickups(shared)).toEqual([{ inserter_id: 1, belt_id: 1, item: "iron-plate", lane_stack_sizes: [], hand_size: null, item_stack_size: null, recorded_hands: [12], lane_supply: "shared" }]);
+        expect(uncalibratedBeltPickups(shared)).toEqual([{ inserter_id: 1, belt_id: 1, item: { name: "iron-plate", quality: "normal" }, lane_stack_sizes: [], hand_size: null, item_stack_size: null, recorded_hands: [12], lane_supply: "shared" }]);
         expect(describeUncalibratedPickup(uncalibratedBeltPickups(shared)[0])).toBe("Inserter 1 picks up iron plate from belt 1 on a lane that the copies share.");
         // one copy with two takers of the belt shares its lanes as two copies do
         const taker = { source: { type: "belt", id: 1, near_lane: 1, pickup_length: 1, pickup_layout: "side-straight" }, sink: { type: "machine", id: 1 }, prototype: "bulk-inserter", filters: [{ name: "iron-plate", quality: "normal" }] };

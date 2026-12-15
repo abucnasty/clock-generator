@@ -31,7 +31,7 @@ describe("parseConfig", () => {
 
             const config = await parseConfig(json);
 
-            expect(config.setpoint.item).toBe("electronic-circuit");
+            expect(config.setpoint.item).toEqual({ name: "electronic-circuit", quality: "normal" });
             expect(config.setpoint.items_per_second).toBe(1.5);
             expect(config.setpoint.copies).toBe(2);
             expect(config.machines).toEqual([]);
@@ -143,7 +143,7 @@ describe("parseConfig", () => {
 
             expect(config.inserters[0].source).toEqual({ type: "machine", id: 1 });
             expect(config.inserters[0].sink).toEqual({ type: "machine", id: 2 });
-            expect(config.inserters[0].filters).toEqual(["iron-plate", "copper-plate"]);
+            expect(config.inserters[0].filters).toEqual([{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]);
             expect(config.inserters[0].overrides?.animation?.pickup_duration_ticks).toBe(10);
         });
 
@@ -204,7 +204,7 @@ describe("parseConfig", () => {
             const config = await parseConfig(json);
 
             expect(config.belts[0].lanes).toHaveLength(2);
-            expect(config.belts[0].lanes[1]).toEqual({ ingredient: "copper-plate", stack_size: 4 });
+            expect(config.belts[0].lanes[1]).toEqual({ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 });
         });
 
         it("should parse a config with drills", async () => {
@@ -241,7 +241,7 @@ describe("parseConfig", () => {
             expect(config.drills?.configs[0]).toEqual({
                 id: 1,
                 type: "electric-mining-drill",
-                mined_item_name: "iron-ore",
+                mined_item_name: { name: "iron-ore", quality: "normal" },
                 speed_bonus: 0.5,
                 productivity: 500,
                 target: { type: "machine", id: 1 }
@@ -697,7 +697,7 @@ describe("parseConfigSafe", () => {
 
         expect(result.success).toBe(true);
         if (result.success) {
-            expect(result.config.setpoint.item).toBe("test");
+            expect(result.config.setpoint.item).toEqual({ name: "test", quality: "normal" });
         }
     });
 

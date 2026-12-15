@@ -497,7 +497,7 @@ describe("the export amounts of a window cycle", () => {
     it("are refused where the trim drops a record of the shorter run that the longer run merges into a window it keeps", () => {
         const shorter: RecordedSpan = { window_cycles: 1, raw: new Map([["inserter:1", [record(8, 9, 2)]]]), final: history([]) };
         const longer: RecordedSpan = { window_cycles: 2, raw: new Map([["inserter:1", [record(8, 9, 2), record(10, 15, 4)]]]), final: history([6]) };
-        expect(cycleAmountsOf(shorter, longer, 10, only).lost).toEqual({ filler: "inserter:1", item: "x", window_cycles: 1, amount: 2, why: "trimmed" });
+        expect(cycleAmountsOf(shorter, longer, 10, only).lost).toEqual({ filler: "inserter:1", item: { name: "x", quality: "normal" }, window_cycles: 1, amount: 2, why: "trimmed" });
     });
     it("are the longer run's records that end in the cycle where both runs keep every amount", () => {
         const shorter: RecordedSpan = { window_cycles: 1, raw: new Map([["inserter:1", [record(2, 5, 3)]]]), final: history([3]) };
