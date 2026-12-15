@@ -9,12 +9,13 @@ import { FilterItemPicker } from './FilterItemPicker';
 const CHOOSE = { item: 'Choose an item', recipe: 'Choose a recipe', machine: 'Choose a machine' } as const;
 
 /** An inline item field that opens the shared category picker. */
-export function ItemPickerField({ label, inputAriaLabel, value, options, readOnly = false, onChange, kind = 'item', inputId, required, errorText, sx, size = 'small', iconOnly = false, allowCustom = false, searchOnlyIds, icon, detailOf }: {
+export function ItemPickerField({ label, inputAriaLabel, value, options, readOnly = false, onChange, kind = 'item', inputId, required, errorText, sx, size = 'small', iconOnly = false, allowCustom = false, searchOnlyIds, icon, detailOf, placeholder }: {
     label: string;
     inputAriaLabel: string;
     value: string | null;
     options: string[];
     readOnly?: boolean;
+    placeholder?: string;
     kind?: 'item' | 'recipe' | 'machine';
     inputId?: string;
     required?: boolean;
@@ -43,7 +44,7 @@ export function ItemPickerField({ label, inputAriaLabel, value, options, readOnl
     return <>
         <FormControl size={size} required={required} error={Boolean(errorText)} sx={{ minWidth: 0, width: '100%', ...sx }}>
             <InputLabel htmlFor={id} shrink>{label}</InputLabel>
-            <OutlinedInput aria-describedby={errorText ? `${id}-error` : undefined} id={id} readOnly notched label={label} value={value && !iconOnly ? nameOf(value) : ''} placeholder={iconOnly ? '' : CHOOSE[kind]} title={value ? nameOf(value) : undefined}
+            <OutlinedInput aria-describedby={errorText ? `${id}-error` : undefined} id={id} readOnly notched label={label} value={value && !iconOnly ? nameOf(value) : ''} placeholder={iconOnly ? '' : placeholder ?? CHOOSE[kind]} title={value ? nameOf(value) : undefined}
                 inputProps={{ role: readOnly ? undefined : 'button', 'aria-label': inputAriaLabel, 'aria-haspopup': readOnly ? undefined : 'dialog', 'aria-expanded': readOnly ? undefined : Boolean(anchor) }}
                 onClick={event => { if (!readOnly) setAnchor(event.currentTarget); }}
                 onKeyDown={event => { if (!readOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setAnchor(event.currentTarget); } }}

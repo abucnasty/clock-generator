@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## feature: every belt has two lanes, and a drop may land on either lane
+## feature: every belt has two lanes, and an unpicked lane is empty
 
 - Every job built from a converted config (26 jobs, listed in the pull request body): only `config_sha256` moved; every value is equal.
 

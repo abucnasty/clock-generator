@@ -123,7 +123,7 @@ function BeltsFormComponent({
                             index={beltIndex} count={belts.length} onReorder={onReorder} onDuplicate={duplicate} onDelete={remove} />}>
                             <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 142px), 1fr))', gap: 1,
                                 '@container belt-row (min-width: 800px)': {
-                                    gridTemplateColumns: `minmax(114px, 0.65fr) repeat(${belt.lanes.length}, minmax(0, 1fr))`,
+                                    gridTemplateColumns: 'minmax(114px, 0.65fr) repeat(2, minmax(0, 1fr))',
                                 },
                                 '& .MuiOutlinedInput-root': { px: 1, fontSize: 14 },
                                 '& .MuiInputAdornment-positionEnd': { ml: 0.25 } }}>
@@ -134,7 +134,7 @@ function BeltsFormComponent({
                                 {belt.lanes.map((lane, laneIndex) => <ItemPickerField key={laneIndex} value={lane.ingredient || null} options={itemNames}
                                     onChange={value => handleLaneUpdate(beltIndex, laneIndex, 'ingredient', value || '')}
                                     label={`Lane ${laneIndex + 1}`} inputAriaLabel={`Ingredient, ${label}, lane ${laneIndex + 1}`}
-                                    readOnly={readOnly} />)}
+                                    readOnly={readOnly} placeholder={readOnly ? 'No item' : undefined} />)}
                             </Box>
                         </EntityRowTop>
                         <EntitySettings actionContainerId={settingsSlotId('belt', belt.id)} label={label} tabs={[{ label: 'Lanes', content:

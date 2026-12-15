@@ -33,8 +33,9 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - generation: clocks with enable windows rank first; one without reads No clock, with no blueprint
 - ui: belts always show two lanes; a lane with no item is empty
 - generation: an output belt with its item on one lane carries only that lane's items
-- ui: Check lists both lanes of each output belt and checks their drops together
-- ui: Build check drops its side-overfill warning for output belts with the item on both lanes
+- ui: Check lists both output lanes and checks drops together when they carry the same item
+- ui: Check shows Rate fits when copies overfill one matching output lane, replacing Not checked
+- ui: Build check drops side warnings for output belts carrying the same item on both lanes
 - ui: pasting puts an item seen only on a belt's right lane on lane 2
 
 ### Fixed
