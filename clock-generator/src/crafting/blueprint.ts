@@ -162,7 +162,7 @@ function targetRateDescription(cycle: OutputCyclePlan): string {
     const target = cycle.production_rate;
     const fluid = cycle.fluid_per_cycle !== undefined;
     const item = target.total_production_rate.item;
-    const item_icon = fluid ? `[fluid=${item}]` : SignalId.toDescriptionString(SignalId.item(item));
+    const item_icon = fluid ? `[fluid=${item.name}]` : SignalId.toDescriptionString(SignalId.item(item));
     const total = target.exact_setpoint ? rateText(target.exact_setpoint) : formatRate(target.total_production_rate.amount_per_second.toDecimal());
     if (target.copies === 1) {
         return `Setpoint: ${total} ${item_icon} per second`;

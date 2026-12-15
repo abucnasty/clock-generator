@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { handSizeFor, Inserter, Machine } from "../../entities";
@@ -60,7 +61,7 @@ function reportOtherDraw(machine: Machine, item: ItemRef, turns: number, slot_ti
     const round = (value: number) => Math.round(value * 100) / 100;
     const verdict = (supply: number) => draw <= supply ? "together" : "in turns";
     const flips = (draw <= given) !== (draw <= with_draw);
-    other_draw.log(`Turns at ${machine.entity_id.id} (${item}, ${turns} turns, an enable window of ${round(window_ticks)} ticks every ${round(slot_ticks)}): `
+    other_draw.log(`Turns at ${machine.entity_id.id} (${itemLabel(item)}, ${turns} turns, an enable window of ${round(window_ticks)} ticks every ${round(slot_ticks)}): `
         + `${draw} against ${round(given)} it can give, ${verdict(given)}; ${round(with_draw)} with the ${round(other_draw.per_tick)} a tick the takers `
         + `into other recipes take, ${verdict(with_draw)}${flips ? " (the decision would flip; reported only)" : ""}`);
 }

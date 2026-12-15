@@ -1,3 +1,4 @@
+import { itemLabel } from "../../../data/item-ref";
 import { type ItemRef } from "../../../data/item-ref";
 /**
  * The transfers of a crafting cycle (EntityTransferCountMap) from the balance of the build's planner graph
@@ -113,22 +114,22 @@ export function destroyedTargetBalance(
         const name = `Machine ${machine.entity_id.number}`;
         const target_id = machine.result_target;
         assert(target_id !== undefined && machine.metadata.places_results === true,
-            `${name} destroys ${item}, which is planned for a machine that places its results itself into a container `
+            `${name} destroys ${itemLabel(item)}, which is planned for a machine that places its results itself into a container `
             + "(a recycler with a `result_target`) only");
         const bringing = insertersBringingIn(machine, item, entity_registry);
-        assert(bringing.length > 0, `${name}: no inserter brings ${item} into it from outside the build`);
+        assert(bringing.length > 0, `${name}: no inserter brings ${itemLabel(item)} into it from outside the build`);
         const hand = handSizeFor(bringing[0], item);
         for (const inserter of bringing) {
             assert(handSizeFor(inserter, item) === hand,
-                `${name}: the inserters that bring ${item} in have hands of ${hand} and ${handSizeFor(inserter, item)}; they have to be the same`);
+                `${name}: the inserters that bring ${itemLabel(item)} in have hands of ${hand} and ${handSizeFor(inserter, item)}; they have to be the same`);
         }
         const crafts = craftsOf(machine, hands_per_machine.multiply(hand));
         const results = machine.outputs.map(output => {
             const takers = resultTakersOf(machine, output.item_name, entity_registry);
-            assert(takers.length > 0, `${name} places ${output.item_name} into ${target_id}, and no inserter takes it out: it fills up`);
+            assert(takers.length > 0, `${name} places ${itemLabel(output.item_name)} into ${target_id}, and no inserter takes it out: it fills up`);
             for (const taker of takers) {
                 assert(EntityId.isMachine(taker.sink.entity_id) ? taker.sink.entity_id.id === machine.entity_id.id : true,
-                    `Inserter ${taker.entity_id.number} takes ${output.item_name} out of ${target_id} into another machine, which is not planned yet`);
+                    `Inserter ${taker.entity_id.number} takes ${itemLabel(output.item_name)} out of ${target_id} into another machine, which is not planned yet`);
             }
             return { item: output.item_name, takers: takers.map(it => it.entity_id.id) };
         });

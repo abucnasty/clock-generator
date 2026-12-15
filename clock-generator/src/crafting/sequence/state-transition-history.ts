@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { chestName } from "../../common/entity-types";
 import { Entity, EntityId, ReadableEntityRegistry } from "../../entities";
@@ -50,7 +51,7 @@ export function describedEntity(entity: Entity, entity_id: EntityId, entity_regi
         label = `Machine ${entity_id.number} (${entity.metadata.recipe.name})`;
         items = [entity.output.item_name];
     } else if (Entity.isDrill(entity)) {
-        label = `Drill ${entity_id.number} (${entity.item.name})`;
+        label = `Drill ${entity_id.number} (${itemLabel(entity.item.name)})`;
         items = [entity.item.name];
 
         const targetEntity = entity_registry.getEntityById(entity.sink_id);
@@ -73,7 +74,7 @@ function getEntityLabel(entity: Entity): string {
         return `Belt ${entity.entity_id.number}`;
     }
     if (Entity.isDrill(entity)) {
-        return `Drill ${entity.entity_id.number} (${entity.item.name})`;
+        return `Drill ${entity.entity_id.number} (${itemLabel(entity.item.name)})`;
     }
     if (Entity.isInserter(entity)) {
         return `Inserter ${entity.entity_id.number}`;

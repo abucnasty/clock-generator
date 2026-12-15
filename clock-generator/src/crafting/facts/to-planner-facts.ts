@@ -1,4 +1,4 @@
-import { sameItem } from "../../data/item-ref";
+import { isItemRef, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { exactRateUnits } from "../../config/setpoint-rate";
 import { Config, InserterConfig } from "../../config/schema";
@@ -99,7 +99,7 @@ function landsIn(sink: InserterConfig["sink"], item: ItemRef, traits: ConfigTrai
     if (node?.kind === "chest") {
         const storage = node.storage;
         if (storage.input_slots?.limits.some(it => sameItem(it.item, item)) === true) return "input-slots";
-        return storage.accepts === "any" || storage.accepts.some(entry => sameItem(entry, item)) ? "storage" : null;
+        return !Array.isArray(storage.accepts) || storage.accepts.filter(isItemRef).some(entry => sameItem(entry, item)) ? "storage" : null;
     }
     return null;
 }

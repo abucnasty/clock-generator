@@ -153,12 +153,15 @@ function machineCapacityOf(view: BuildView, member: ProducerNode): MachineCapaci
 
 /** The text's view of what limits a recipe's machines, one entry for the machines held back by the same thing */
 function limitsOf(capacities: readonly MachineCapacity[]): FeasibilityLimit[] {
-    const groups = new Map<string, MachineCapacity[]>();
+    const groups: MachineCapacity[][] = [];
     for (const capacity of capacities) {
-        const key = `${capacity.limit.kind}\n${capacity.limit.item}\n${capacity.limit.per_craft?.toString()}`;
-        groups.set(key, [...groups.get(key) ?? [], capacity]);
+        const { kind, item, per_craft } = capacity.limit;
+        const same = groups.find(([first]) => first.limit.kind === kind && sameItem(first.limit.item, item)
+            && first.limit.per_craft?.toString() === per_craft?.toString());
+        if (same === undefined) groups.push([capacity]);
+        else same.push(capacity);
     }
-    return [...groups.values()].map(group => {
+    return groups.map(group => {
         const { limit } = group[0];
         const machines = group.map(capacity => numberOf(capacity.member.key));
         const crafts_per_second = group.reduce((sum, capacity) => sum.add(capacity.crafts), ZERO).toDecimal();

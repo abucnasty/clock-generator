@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { InventoryTransferHistory } from "./inventory-transfer-history";
 import { ReadableEntityRegistry, Entity } from "../../entities";
@@ -132,7 +133,7 @@ function getEntityLabel(entity: Entity): string {
         return `Belt ${entity.entity_id.number}`;
     }
     if (Entity.isDrill(entity)) {
-        return `Drill ${entity.entity_id.number} (${entity.item.name})`;
+        return `Drill ${entity.entity_id.number} (${itemLabel(entity.item.name)})`;
     }
     if (Entity.isInserter(entity)) {
         return `Inserter ${entity.entity_id.number}`;

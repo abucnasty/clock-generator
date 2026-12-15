@@ -12,13 +12,13 @@ describe("item-bearing drop and copy responses", () => {
             drops: [{ id: arm, hands, pickups: [hands[0]], last_tick: 10, hand_ends: [8], hand_sizes: [[plate, 4]] }],
         }, [arm], [arm]);
         expect(read.recorders.get(arm)?.hands).toEqual(hands);
-        expect(read.handOf(arm, { ...plate } as never)).toBe(4);
+        expect(read.handOf(arm, { ...plate })).toBe(4);
     });
 
     it("refuses a legacy item string and names the bad field", () => {
         expect(() => aloneReadOf({
             drops: [{ id: arm, hands: [at(0, "iron-plate", 4)], pickups: [], last_tick: 10, hand_ends: [], hand_sizes: [] }],
-        }, [arm], [arm])).toThrow(/drops.*hands.*item/);
+        }, [arm], [arm])).toThrow(/drops[\s\S]*hands[\s\S]*item/);
     });
 
     it("preserves copy take and stop items and finds pickup ticks by value", () => {
@@ -27,12 +27,12 @@ describe("item-bearing drop and copy responses", () => {
             takes: [{ belt_id: 1, lane: 1, item: plate, copy: 0, inserter_id: arm, hands }],
             made: [],
             last_tick: 10,
-            stops: [{ copy: 0, inserter_id: arm, stopped: [{ tick: 6, item: plate, stop: true }], pickups: [[plate, [4]]] }],
+            stops: [{ copy: 0, inserter_id: arm, stopped: [{ tick: 6, item: plate, stop: "lane_empty" }], pickups: [[plate, [4]]] }],
             taker_hands: [[arm, hands]],
         });
         expect(read.takes[0]).toMatchObject({ item: plate, hands });
         expect(read.taker_hands.get(arm)).toEqual(hands);
-        const stop = read.stops[0] as { stopped: unknown[]; pickups: { get(item: object): unknown } };
+        const stop = read.stops[0];
         expect(stop.stopped[0]).toMatchObject({ item: plate });
         expect(stop.pickups.get({ ...plate })).toEqual([4]);
     });

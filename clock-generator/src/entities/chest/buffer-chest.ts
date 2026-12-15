@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { ChestType } from "../../common/entity-types";
 import { BufferChestConfig } from "../../config/schema";
@@ -60,7 +61,7 @@ export class BufferChest implements Chest {
     }
 
     public toString(): string {
-        return `BufferChest(${this.entity_id.id}, item=${this.item_filter}, capacity=${this.getCapacity()})`;
+        return `BufferChest(${this.entity_id.id}, item=${itemLabel(this.item_filter)}, capacity=${this.getCapacity()})`;
     }
 }
 

@@ -9,6 +9,7 @@
  * It imports only entity-name.ts, which has no imports: the light entry carries both, so the site names a machine in its
  * own texts the same way.
  */
+import { isItemRef } from "../data/item-ref";
 import { textWords } from "./entity-name";
 
 /** A machine of the configuration, as a text names it: its number, its prototype where it has one, and its recipe */
@@ -30,7 +31,7 @@ export interface MachineWords {
  */
 export function machineNameInText(machine: MachineToName, machines: readonly MachineToName[], words?: MachineWords): string {
     const alike = machines.filter(it => it.prototype === machine.prototype && it.recipe === machine.recipe).length > 1;
-    const text = textWords({ item: words === undefined ? undefined : value => words.kind(typeof value === "string" ? value : value.name), recipe: words?.recipe });
+    const text = textWords({ item: words === undefined ? undefined : value => words.kind(isItemRef(value) ? value.name : value), recipe: words?.recipe });
     const recipe = text.recipe(machine.recipe);
     if (machine.prototype === undefined) {
         return `${alike ? `machine ${machine.id}` : "machine"} that makes ${recipe}`;

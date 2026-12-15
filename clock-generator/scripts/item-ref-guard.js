@@ -234,8 +234,11 @@ function checkBoundary(node) {
     }
     if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) {
         const parent = node.parent;
-        const isCallTarget = (ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.expression === node;
-        if (!isCallTarget && (ts.isExpressionNode(node) && !ts.isDeclarationName(node))) {
+        const access = ts.isPropertyAccessExpression(parent) ? parent : node;
+        const usedBy = access.parent;
+        const isCallTarget = (ts.isCallExpression(usedBy) || ts.isNewExpression(usedBy)) && usedBy.expression === access;
+        const isAssigned = ts.isBinaryExpression(usedBy) && usedBy.operatorToken.kind === ts.SyntaxKind.EqualsToken && usedBy.left === access;
+        if (!isCallTarget && !isAssigned && !ts.isExportAssignment(parent) && ts.isExpressionNode(node) && !ts.isDeclarationName(node)) {
             const signatures = [...typeOf(node).getCallSignatures(), ...typeOf(node).getConstructSignatures()];
             if (signatures.some(signature => owners.get(signature.declaration)?.compared.size > 0)) report(node, "generic");
         }

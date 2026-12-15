@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { ChestType } from "../../common/entity-types";
 import { filterRowsOf } from "../../config/belt-buffer";
@@ -66,7 +67,7 @@ export class InfinityChest implements Chest {
     }
 
     public toString(): string {
-        const items = this.item_filters.map(f => `${f.item_name}:${f.request_count}`).join(", ");
+        const items = this.item_filters.map(f => `${itemLabel(f.item_name)}:${f.request_count}`).join(", ");
         return `InfinityChest(${this.entity_id.id}, items=[${items}])`;
     }
 }

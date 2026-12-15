@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { compareItems, ItemMap, ItemSet, sameItem, type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config/schema";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
@@ -813,7 +814,7 @@ function compileSupplyWindows(witness: Witness, supply: SupplyInputs, outputWind
             const span = { begin: DRAINED_WARMUP_BINS * period, end: (DRAINED_WARMUP_BINS + starvationBins) * period };
             const starved = intermediateStarvation(stock, span.begin, span.end, terminalInputs, referenceMaxZero);
             if (starved !== null) {
-                logger.debug(`Supply clock ran short of ${starved.item} at ${starved.sink} after a drained start.`);
+                logger.debug(`Supply clock ran short of ${itemLabel(starved.item)} at ${starved.sink} after a drained start.`);
                 const phase = phaseOf(starved.firstStarvedTick + 1, period);
                 return { miss: starvationFeed(starved, drafts, masks, witness.feeds, phase) };
             }
@@ -862,7 +863,7 @@ function compileSupplyWindows(witness: Witness, supply: SupplyInputs, outputWind
                 if (!check(physical, settledBins, 0)) return { miss: diagnoseClock(0, settledBins + 2, false, span) };
                 const starved = intermediateStarvation(grid.stock, span.begin, span.begin + marginBins * period, terminalInputs, referenceMaxZero);
                 if (starved === null) return null;
-                logger.debug(`Supply clock ran short of ${starved.item} at ${starved.sink} in the settled run.`);
+                logger.debug(`Supply clock ran short of ${itemLabel(starved.item)} at ${starved.sink} in the settled run.`);
                 const phase = phaseOf(starved.firstStarvedTick - grid.first, period);
                 return { miss: starvationFeed(starved, drafts, masks, witness.feeds, phase) };
             });

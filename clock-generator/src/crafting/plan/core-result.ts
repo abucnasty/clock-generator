@@ -9,6 +9,7 @@ import type { Config } from "../../config";
 import { FactorioDataService } from "../../data/factorio-data-service";
 import type { BuildRun, ClockOnlyRun, RawTransferRecord, RunOptions, TrialRun } from "./unclocked-run";
 import { decodeCorpus } from "./run-corpus";
+import { WireCyclePlan, WireFuel, WireItem, WireLossOutcome, WireNumber, WirePlanMarks, WireRunFields, WireStability, WireTransferPlan, WireTransitions } from "./core-run-wire";
 import { Duration, OpenRange } from "../../data-types";
 import { fractionOf, ratioOf } from "../../entities/traits/ratio";
 import { Entity, EntityId, EntityType, type EntityRegistry, type Inserter, type Machine } from "../../entities";
@@ -21,7 +22,7 @@ import { fraction } from "../../data-types/fraction";
 import { reasonOf } from "../maker-log";
 import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { composedPeriod } from "../../config/setpoint-rate";
-import { describedEntity, type StateTransitionEntityType } from "../sequence/state-transition-history";
+import { describedEntity } from "../sequence/state-transition-history";
 import type { CompactEntityStateTransitions, CompactStateTransitionHistory } from "../sequence/compact-history";
 import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
 import type { InventoryTransfer } from "../sequence/inventory-transfer";
@@ -31,6 +32,7 @@ import { reasonId } from "../../state/reason-table";
 import { beginShadow, beginTickLoop, tickLedgerOn, type TickLoop } from "../tick-ledger";
 import { reportFill, type FillReport } from "../fill-report";
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from "../output-belt-run";
+import type { InserterHandSeries, ItemStockSeries, MachineStockSeries, StockRecording } from "../machine-stock";
 import { timelineOf } from "./core-timeline";
 import { handOfItem, traitsOf } from "../../entities/traits/traits-of";
 import { ClockWindowCycleLimitError } from "./clock-window-cycle-limit";
@@ -120,20 +122,22 @@ export function membersAsked(options: RunOptions, unread = false, periodicStock 
 }
 
 /** Why an answer cannot make the run's result (a member refused or missing); undefined where it can */
-export function answerRefusalOf(answer: any, options: RunOptions, unread = false): string | undefined {
+export function answerRefusalOf(value: unknown, options: RunOptions, unread = false): string | undefined {
+    const answer = recordOf(value);
+    const refusedOf = (member: unknown) => recordOf(member).refused;
     if (options.cold_start !== true) unread = false;
     {
         for (const member of ["output_cycle_plan", "plan_marks"]) {
-            const refused = answer?.[member]?.refused;
+            const refused = refusedOf(answer[member]);
             if (refused !== undefined) return `${member} refused: ${refused}`;
             if (answer?.[member] === undefined) return `${member} not given`;
         }
-        const shares = answer?.transfer_plan?.crafting_shares?.refused;
+        const shares = refusedOf(recordOf(answer.transfer_plan).crafting_shares);
         if (shares !== undefined) return `crafting_shares refused: ${shares}`;
     }
     const histories = unread ? [] : options.without_transitions === true ? ["final_history"] : ["final_history", "transitions"];
     for (const member of [...histories, "stock"]) {
-        const refused = answer?.[member]?.refused;
+        const refused = refusedOf(answer[member]);
         if (refused !== undefined) return `${member} refused: ${refused}`;
     }
     for (const member of [...histories, "shadow", "transfer_plan"]) {
@@ -141,7 +145,7 @@ export function answerRefusalOf(answer: any, options: RunOptions, unread = false
     }
     if (options.machine_stock === true && answer.stock === undefined) return "stock not given";
     if (options.fuel_levels === true && !Array.isArray(answer.fuel_levels)) return "fuel_levels not given";
-    if (options.timeline_recording !== undefined && !Array.isArray(answer.timeline_recording?.entities)) return "timeline_recording not given";
+    if (options.timeline_recording !== undefined && !Array.isArray(recordOf(answer.timeline_recording).entities)) return "timeline_recording not given";
     return undefined;
 }
 
@@ -171,7 +175,7 @@ function freshIdOf(registry: EntityRegistry, id: string): EntityId {
 }
 
 /** A value of the answer in the codec, its markers read (-0, NaN, the infinities, undefined) */
-const decoded = (value: unknown): any => value === undefined ? undefined : decodeCorpus(JSON.stringify(value));
+const decoded = (value: unknown): unknown => value === undefined ? undefined : decodeCorpus(JSON.stringify(value));
 
 /** One value of a compact stock series, its codec marker read (`{"~": "-0"}` and the like to its number, as `decoded` reads
  * it); a series holds numbers, strings and booleans only, so an object that is no number's marker is refused */
@@ -201,18 +205,32 @@ function seriesOfRuns(runs: unknown, at: string): unknown[] {
     return out;
 }
 
+function recordOf(value: unknown): Record<string, unknown> {
+    return value === null || typeof value !== "object" || Array.isArray(value) ? {} : Object.fromEntries(Object.entries(value));
+}
+
 function stockRecordOf(value: unknown, at: string): Record<string, unknown> {
     if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`the core's stock: ${at} is not an object`);
     return Object.fromEntries(Object.entries(value));
 }
 
-function inventorySeriesOf(member: unknown, at: string, readSeries: (series: unknown, at: string) => () => unknown): unknown[] {
+function stockSeries<T>(value: unknown, at: string, valid: (entry: unknown) => entry is T): T[] {
+    if (!Array.isArray(value) || !value.every(valid)) throw new Error(`the core's stock: ${at} is not a valid series`);
+    return value;
+}
+
+const numberSeries = (value: unknown, at: string) => stockSeries(value, at, (entry): entry is number => typeof entry === "number");
+const statusSeries = (value: unknown, at: string) => stockSeries(value, at, (entry): entry is string => typeof entry === "string");
+const flagSeries = (value: unknown, at: string) => stockSeries(value, at, (entry): entry is boolean => typeof entry === "boolean");
+
+function inventorySeriesOf(member: unknown, at: string, readSeries: (series: unknown, at: string) => () => unknown): ItemStockSeries[] {
     if (!Array.isArray(member)) throw new Error(`the core's stock: ${at} is not a list`);
     return member.map((value: unknown, index) => {
         const where = `${at}[${index}]`;
         const { item, series } = stockRecordOf(value, where);
-        const row = { item: itemRefOf(item, `${where}.item`) };
-        madeAtFirstRead(row, "series", readSeries(series, `${where}.series`));
+        const read = readSeries(series, `${where}.series`);
+        const row: ItemStockSeries = { item: itemRefOf(item, `${where}.item`), get series() { return numberSeries(read(), `${where}.series`); } };
+        madeAtFirstRead(row, "series", () => numberSeries(read(), `${where}.series`));
         return row;
     });
 }
@@ -316,12 +334,12 @@ function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] 
  * A member of `target` whose value `make` gives at its first read and keeps (a series of the stock: most runs read only some
  * of them); enumerable, in its place among the members, and a plain value once read or written
  */
-function madeAtFirstRead(target: Record<string, unknown>, key: string, make: () => unknown): void {
+function madeAtFirstRead(target: object, key: string, make: () => unknown, enumerable = true): void {
     const settled = (value: unknown) => {
-        Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+        Object.defineProperty(target, key, { value, writable: true, enumerable, configurable: true });
         return value;
     };
-    Object.defineProperty(target, key, { enumerable: true, configurable: true, get: () => settled(make()), set: value => { settled(value); } });
+    Object.defineProperty(target, key, { enumerable, configurable: true, get: () => settled(make()), set: value => { settled(value); } });
 }
 
 /** The members whose values are codes of `names` in the periodic form: an inserter's, and the status of both */
@@ -392,6 +410,71 @@ export function stockOf(value: unknown): unknown {
     return out;
 }
 
+function memoizeStockGetters<T extends object>(target: T, keys: readonly (keyof T & string)[], row: Record<string, unknown>): void {
+    for (const key of keys) {
+        const get = Object.getOwnPropertyDescriptor(target, key)!.get!;
+        madeAtFirstRead(target, key, () => Reflect.apply(get, target, []), Object.prototype.hasOwnProperty.call(row, key));
+    }
+}
+
+/** Read only each series the trial asks for, including for the narrower stock details. */
+function verifiedStockOf(value: unknown): StockRecording {
+    const { ticks, detail, machines, inserters } = z.object({
+        ticks: z.number(), detail: z.enum(["full", "loop-windows", "wake-ups", "hands", "hand-items", "hand-inputs"]).optional(),
+        machines: z.array(z.unknown()), inserters: z.array(z.unknown()),
+    }).parse(stockOf(value));
+    const machineOf = (value: unknown): MachineStockSeries => {
+        const row = stockRecordOf(value, "machine");
+        const inventory = (value: unknown, at: string): ItemStockSeries[] => {
+            if (!Array.isArray(value)) throw new Error(`the core's stock: ${at} is not an inventory`);
+            return value.map((entry: unknown) => {
+                if (entry === null || typeof entry !== "object" || !("item" in entry) || !("series" in entry)) {
+                    throw new Error(`the core's stock: ${at} has no item series`);
+                }
+                const checked = { item: itemRefOf(entry.item, at), get series() { return numberSeries(entry.series, at); } };
+                madeAtFirstRead(checked, "series", () => numberSeries(entry.series, at));
+                return checked;
+            });
+        };
+        const machine_id = z.string().parse(row.machine_id);
+        const number = (key: string) => numberSeries(row[key], `${machine_id}.${key}`);
+        const optional = (key: string) => Object.prototype.hasOwnProperty.call(row, key) ? { [key]: undefined } : {};
+        const machine: MachineStockSeries = {
+            machine_id, recipe: z.string().parse(row.recipe),
+            inputs: inventory(row.inputs, `${machine_id}.inputs`), outputs: inventory(row.outputs, `${machine_id}.outputs`),
+            ...optional("fuel"),
+            get status() { return statusSeries(row.status, `${machine_id}.status`); },
+            get products_finished() { return row.products_finished === undefined ? [] : number("products_finished"); },
+            get crafts_started() { return row.crafts_started === undefined ? [] : number("crafts_started"); },
+            ...optional("fluid_produced"), ...optional("results_placed"), ...optional("fuel_taken"), ...optional("fuel_put_in"),
+            get crafting_progress() { return number("crafting_progress"); },
+            get bonus_progress() { return number("bonus_progress"); },
+        };
+        for (const key of ["fuel", "fluid_produced", "results_placed", "fuel_taken", "fuel_put_in"] as const) {
+            if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(machine, key, () => row[key] === undefined ? undefined : number(key));
+        }
+        memoizeStockGetters(machine, ["status", "products_finished", "crafts_started", "crafting_progress", "bonus_progress"], row);
+        return machine;
+    };
+    const inserterOf = (value: unknown): InserterHandSeries => {
+        const row = stockRecordOf(value, "inserter");
+        const inserter_id = z.string().parse(row.inserter_id);
+        const inserter: InserterHandSeries = {
+            inserter_id,
+            get held() { return numberSeries(row.held, `${inserter_id}.held`); },
+            get held_item() { return stockSeries(row.held_item, `${inserter_id}.held_item`, (entry): entry is ItemRef | null => entry === null || isItemRef(entry)); },
+            get status() { return statusSeries(row.status, `${inserter_id}.status`); },
+            get factorio_state() { return statusSeries(row.factorio_state, `${inserter_id}.factorio_state`); },
+        };
+        for (const key of ["at_pickup", "drop_room"] as const) {
+            if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(inserter, key, () => flagSeries(row[key], `${inserter_id}.${key}`));
+        }
+        memoizeStockGetters(inserter, ["held", "held_item", "status", "factorio_state"], row);
+        return inserter;
+    };
+    return { ticks, ...(detail !== undefined && { detail }), machines: machines.map(machineOf), inserters: inserters.map(inserterOf) };
+}
+
 /** A reason's text as TypeScript makes it at the change: the template's `{}` replaced in order, a number printed by String */
 function reasonTextOf(reason: { template: string; args: unknown[] }): string {
     const parts = reason.template.split("{}");
@@ -403,25 +486,25 @@ function reasonTextOf(reason: { template: string; args: unknown[] }): string {
     return text;
 }
 
-export function transitionsOf(registry: EntityRegistry, transitions: any): CompactStateTransitionHistory {
-    const t = decoded(transitions);
+export function transitionsOf(registry: EntityRegistry, transitions: unknown): CompactStateTransitionHistory {
+    const t = WireTransitions.parse(decoded(transitions));
     const reason_ids: number[] = t.reasons.map((reason: { template: string; args: unknown[] }) => reasonId(reasonTextOf(reason)));
-    const entities: CompactEntityStateTransitions[] = t.entities.map((e: any) => {
+    const entities: CompactEntityStateTransitions[] = t.entities.map(e => {
         const entity_id = freshIdOf(registry, e.entity_id);
         const entity = registry.getEntityById(entity_id);
         if (entity === null) throw new Error(`the core's transitions name ${e.entity_id}, which the config has not`);
         return {
             ...describedEntity(entity, entity_id, registry),
-            entity_type: e.entity_type as StateTransitionEntityType,
+            entity_type: e.entity_type,
             initial_status: e.initial_status,
             initial_factorio_state: e.initial_factorio_state,
             columns: {
-                tick: Int32Array.from(e.tick as number[]),
-                from: Uint8Array.from(e.from as number[]),
-                to: Uint8Array.from(e.to as number[]),
-                reason: Uint32Array.from(e.reason as number[], local => reason_ids[local]),
-                state_tick: Int32Array.from(e.state_tick as number[]),
-                state: Uint8Array.from(e.state as number[]),
+                tick: Int32Array.from(e.tick),
+                from: Uint8Array.from(e.from),
+                to: Uint8Array.from(e.to),
+                reason: Uint32Array.from(e.reason, local => reason_ids[local]),
+                state_tick: Int32Array.from(e.state_tick),
+                state: Uint8Array.from(e.state),
             },
         };
     });
@@ -455,18 +538,15 @@ function rawTransfersOf(transfers: unknown): Map<string, RawTransferRecord[]> {
 }
 
 /** Read the loss trials from the native answer, including each trial's per-copy results. */
-export function lossOutcomeOf(answer: any): LossOutcome {
-    const value = answer?.fields?.disturbance_trial;
+export function lossOutcomeOf(answer: unknown): LossOutcome {
+    const value = recordOf(recordOf(answer).fields).disturbance_trial;
     if (value === undefined) throw new Error("the core's answer has no disturbance_trial");
-    const outcome = decoded(value);
-    if (outcome === null || typeof outcome !== "object" || !Array.isArray(outcome.trials)) throw new Error(`the core's disturbance_trial is no loss outcome: ${JSON.stringify(value).slice(0, 80)}`);
-    return outcome as LossOutcome;
+    return WireLossOutcome.parse(decoded(value));
 }
 
-const WireItem = z.unknown().transform(value => itemRefOf(value, "simulator item"));
 const WireHand = z.object({
     tick: z.number(),
-    item: z.unknown().transform(value => itemRefOrNullOf(value, "simulator hand item")),
+    item: WireItem.nullable(),
     items: z.number(),
 });
 
@@ -499,8 +579,9 @@ export function aloneReadOf(answer: unknown, ids: readonly string[], taker_ids: 
 
 /** What the copies made at an end of a ladder run (`copies_at_ends[i].made`, flat: `[tick, amount, ...]`), in the `copies` member's shape */
 export function madeAtEndsOf(made: unknown): { copy: number; kind: "machine" | "output_inserter"; id: number; counts: { tick: number; amount: number }[] }[] {
-    if (!Array.isArray(made)) throw new Error("the core's copies_at_ends: made is no array");
-    return made.map((entry: any) => {
+    const rows = z.array(z.object({ copy: z.coerce.number(), kind: z.enum(["machine", "output_inserter"]), id: z.coerce.number(),
+        counts: z.array(z.coerce.number()) })).parse(made);
+    return rows.map(entry => {
         const flat = entry.counts;
         if (!Array.isArray(flat) || flat.length % 2 !== 0) throw new Error("the core's copies_at_ends: counts are no flat pairs");
         const counts: { tick: number; amount: number }[] = [];
@@ -516,13 +597,13 @@ export function madeAtEndsOf(made: unknown): { copy: number; kind: "machine" | "
  * belt as it stood at an end of a ladder run, which the core runs on past); a copy with none then is left out, as TypeScript's
  * Map has no copy before its first hand. `held` is `OutputBeltRun.held` on the hand's stacks (`freeSpanOf`).
  */
-export function outputBeltOf(member: any, up_to?: number): OutputBeltRun {
-    if (member === null || typeof member !== "object" || !Array.isArray(member.hands)) throw new Error("the core's copies.output_belt has no hands");
+export function outputBeltOf(member: unknown, up_to?: number): OutputBeltRun {
+    const hand = z.object({ arrival: z.coerce.number(), last: z.coerce.number(), stacks: z.coerce.number() });
+    const rows = z.object({ hands: z.array(z.tuple([z.coerce.number(), z.array(hand)])) }).parse(member);
     const hands = new Map<number, OutputHand[]>();
-    for (const [copy, list] of member.hands as [unknown, any[]][]) {
-        const kept = list.map(it => ({ arrival: Number(it.arrival), last: Number(it.last), stacks: Number(it.stacks) }))
-            .filter(hand => up_to === undefined || hand.last <= up_to);
-        if (kept.length > 0) hands.set(Number(copy), kept);
+    for (const [copy, list] of rows.hands) {
+        const kept = list.filter(hand => up_to === undefined || hand.last <= up_to);
+        if (kept.length > 0) hands.set(copy, kept);
     }
     const free_spans = new Map<number, number>();
     const held = (hand: OutputHand): boolean => {
@@ -690,15 +771,31 @@ interface HandAt {
 }
 
 /** A hand of the core's member cut back to tick `to`: every event carries its tick, so the cut is exact */
-function handAt(hand: any, to: number): HandAt {
+const WireJoin = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("side_load"), sender: z.string(), receiver: z.string() }),
+    z.object({ kind: z.literal("splitter"), input: z.string(), output: z.string() }),
+    z.object({ kind: z.literal("end"), line: z.string() }),
+]);
+const WireLineHand = z.object({
+    inserter: z.coerce.number(), copy: z.coerce.number(), line: z.string(), arrival: z.coerce.number(),
+    stacks: z.array(z.object({ put: z.coerce.number(), merged: WireNumber.nullish(),
+        terminal: z.object({ line: z.string(), belt: WireNumber, lane: WireNumber }).nullish() })).default([]),
+    last: WireNumber.nullish(), queued: WireNumber.nullish(), held: WireNumber.nullish(), crossed: WireNumber.nullish(),
+    join: WireJoin.nullish(),
+});
+const WireLineStatus = z.object({
+    inserter: WireNumber, copy: WireNumber, status: z.enum(["graph", "hand", "fallback", "legacy"]),
+    rule: z.string().optional(), reason: z.string().optional(), entity: WireNumber.nullish(),
+});
+function handAt(hand: z.infer<typeof WireLineHand>, to: number): HandAt {
     const by = (tick: unknown): number | null => typeof tick === "number" && tick < to ? tick : null;
-    const stacks = (Array.isArray(hand.stacks) ? hand.stacks as any[] : []).filter(it => Number(it.put) < to).map(it => {
+    const stacks = hand.stacks.filter(it => it.put < to).map(it => {
         const merged = by(it.merged);
-        return { put: Number(it.put), merged, terminal: merged === null ? null : (it.terminal ?? null) };
+        return { put: it.put, merged, terminal: merged === null ? null : (it.terminal ?? null) };
     });
     const [queued, held] = [by(hand.queued), by(hand.held)];
-    return { inserter: Number(hand.inserter), copy: Number(hand.copy), line: String(hand.line), arrival: Number(hand.arrival), stacks, last: by(hand.last),
-        queued, held, join: queued === null && held === null ? null : (hand.join ?? null) as OutputLinesJoin | null, crossed: by(hand.crossed) };
+    return { inserter: hand.inserter, copy: hand.copy, line: hand.line, arrival: hand.arrival, stacks, last: by(hand.last),
+        queued, held, join: queued === null && held === null ? null : hand.join ?? null, crossed: by(hand.crossed) };
 }
 
 /**
@@ -707,9 +804,10 @@ function handAt(hand: any, to: number): HandAt {
  * graph judge counts a hand of these as delivered at its crossing, not at its puts; a hand that met no queue is in free
  * travel after its placement and counts at its puts.
  */
-export function queuedHandsOf(member: any, to: number): { inserter: number; copy: number; puts: number[]; crossed: number | null }[] {
-    if (member === null || typeof member !== "object" || !Array.isArray(member.hands)) return [];
-    return (member.hands as any[]).filter(it => Number(it.arrival) < to).map(it => handAt(it, to)).filter(hand => hand.queued !== null || hand.held !== null)
+export function queuedHandsOf(member: unknown, to: number): { inserter: number; copy: number; puts: number[]; crossed: number | null }[] {
+    const { hands } = recordOf(member);
+    if (!Array.isArray(hands)) return [];
+    return z.array(WireLineHand).parse(hands).filter(it => it.arrival < to).map(it => handAt(it, to)).filter(hand => hand.queued !== null || hand.held !== null)
         .map(hand => ({ inserter: hand.inserter, copy: hand.copy, puts: hand.stacks.map(it => it.put), crossed: hand.crossed }));
 }
 
@@ -734,17 +832,16 @@ export interface OutputLinesReading {
  *   started in the window. The hands in free travel at `to` at their planned terminal, apart (`free_travel`).
  * - `misses`: each key of `reading.missed` with the join and tick of its own first wait in the window.
  */
-export function outputLinesEvidenceOf(member: any, window: [number, number], reading: OutputLinesReading = {}): OutputLinesEvidence {
-    if (member === null || typeof member !== "object" || !Array.isArray(member.statuses) || !Array.isArray(member.hands)) {
-        throw new Error("the core's output_lines has no statuses or hands");
-    }
+export function outputLinesEvidenceOf(value: unknown, window: [number, number], reading: OutputLinesReading = {}): OutputLinesEvidence {
+    const member = z.object({ statuses: z.array(WireLineStatus), hands: z.array(WireLineHand),
+        window: z.tuple([WireNumber, WireNumber]).optional() }).parse(value);
     const [from, to] = window;
     // the core gives every event before its own window's end: a reading past it would miss what came after
-    if (Array.isArray(member.window) && Number(member.window[1]) < to) {
+    if (member.window !== undefined && member.window[1] < to) {
         throw new Error(`the core's output_lines go up to tick ${member.window[1]}, and the reading asks up to ${to}`);
     }
     const { section, rateOf, missed } = reading;
-    const statuses: OutputLinesStatus[] = member.statuses.map((it: any) => ({ ...it }));
+    const statuses = member.statuses;
     const lanes = new Map((section?.terminal_lanes ?? []).map(it => [it.line, { belt: it.belt, lane: it.lane }]));
     const deliveries = new Map<string, OutputLinesDelivery>();
     const deliveryOf = (terminal: { line: string; belt?: number; lane?: number }): OutputLinesDelivery => {
@@ -762,8 +859,8 @@ export function outputLinesEvidenceOf(member: any, window: [number, number], rea
     const waits: OutputLinesWait[] = [];
     const terminalsByDrop = new Map<string, { belt?: number; lane?: number }>();
     const handCounts = new Map<string, { delivered: number; held: number }>();
-    for (const raw of member.hands as any[]) {
-        if (!(Number(raw.arrival) < to)) continue;
+    for (const raw of member.hands) {
+        if (!(raw.arrival < to)) continue;
         const hand = handAt(raw, to);
         const reached = [...hand.stacks].filter(it => it.terminal !== null).sort((a, b) => a.merged! - b.merged!).pop()?.terminal ?? null;
         const planned = section === undefined ? null : plannedTerminalOf(section, hand.line);
@@ -891,9 +988,26 @@ function durationOf(window_cycle_ticks: number, options: RunOptions): Duration {
 /** A pair `[numerator, denominator]` of the answer as a Fraction */
 const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
 
+function stabilityOf(registry: EntityRegistry, value: z.infer<typeof WireStability>): BuildRun["stability_check"] {
+    const { full_output_chests, ...stability } = value;
+    if (full_output_chests === undefined) return stability;
+    return {
+        ...stability,
+        full_output_chests: full_output_chests.map(row => {
+            const chest = registry.get(row.chest);
+            if (!chest || !Entity.isChest(chest)) throw new Error(`Unknown output chest ${row.chest}`);
+            return { chest_id: chest.entity_id.number, chest_type: chest.chest_type, name: chestName(chest.chest_type, chest.entity_id.number),
+                item: row.item, item_label: textWords().item(row.item), held: row.held, capacity: chest.getCapacity(row.item),
+                inserter_ids: row.inserters.map(id => freshIdOf(registry, id).number) };
+        }),
+    };
+}
+
 /** Rebuild the plan with registry-owned entity IDs and retain the native start and duration of this run. */
-export function builtRunOf(config: Config, options: RunOptions, answer: any, derive: RunDerivations, historyAnswer: () => any): BuildRun {
-    if (options.final_hand_drops && (!Number.isSafeInteger(answer.final_hand_drops) || answer.final_hand_drops < 0)) {
+export function builtRunOf(config: Config, options: RunOptions, value: unknown, derive: RunDerivations, historyAnswer: () => unknown): BuildRun {
+    const answer = recordOf(value);
+    const drops = answer.final_hand_drops;
+    if (options.final_hand_drops && (typeof drops !== "number" || !Number.isSafeInteger(drops) || drops < 0)) {
         throw new Error(`The simulator returned no valid drop count for ${options.final_hand_drops}.`);
     }
     const planning = options.cold_start !== true;
@@ -905,29 +1019,28 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         return entity;
     };
     const idOf = (id: string): EntityId => entityOf(id).entity_id;
-    const fields = decoded(answer.fields);
-    const plan_member = decoded(answer.output_cycle_plan);
-    const marks = decoded(answer.plan_marks);
-    const transfer_plan = decoded(answer.transfer_plan);
-    if (plan_member === undefined || plan_member.refused !== undefined) throw new Error(`planning: output_cycle_plan ${JSON.stringify(plan_member)?.slice(0, 80)}`);
-    if (marks === undefined || marks.refused !== undefined) throw new Error("planning: plan_marks not given");
-    if (transfer_plan.crafting_shares?.refused !== undefined) throw new Error(`planning: crafting_shares refused: ${transfer_plan.crafting_shares.refused}`);
+    const fields = WireRunFields.parse(decoded(answer.fields));
+    const plan_member = WireCyclePlan.parse(decoded(answer.output_cycle_plan));
+    const marks = WirePlanMarks.parse(decoded(answer.plan_marks));
+    const transfer_plan = WireTransferPlan.parse(decoded(answer.transfer_plan));
 
     // the target: one object for the run and its plan (I8)
     const target_production_rate = TargetProductionRate.fromConfig(config.setpoint);
     // the transfer map in the plan's order: `serializable_transfer_plan`'s entities with `plan_marks.transfer_counts`
     const counts = new Map<string, { total: [number, number]; needed?: [number, number] }>(
-        (marks.transfer_counts as [string, [number, number], [number, number] | undefined][]).map(([id, total, needed]) => [id, { total, needed }]));
-    const entries: [EntityId, EntityTransferCount][] = (transfer_plan.serializable_transfer_plan.entities as any[]).map(e => {
+        marks.transfer_counts.map(([id, total, needed]) => [id, { total, needed }]));
+    const entries: [EntityId, EntityTransferCount][] = transfer_plan.serializable_transfer_plan.entities.map(e => {
         const c = counts.get(e.entity_id);
         if (c === undefined) throw new Error(`planning: plan_marks has no counts of ${e.entity_id}`);
-        const value = {
-            entity: entityOf(e.entity_id),
-            item_transfers: (e.item_transfers as any[]).map(t => ({ item_name: t.item_name, transfer_count: new Fraction(t.numerator, t.denominator) })),
+        const entity = entityOf(e.entity_id);
+        if (!Entity.isInserter(entity) && !Entity.isDrill(entity)) throw new Error(`planning: ${e.entity_id} cannot transfer items`);
+        const value: EntityTransferCount = {
+            entity,
+            item_transfers: e.item_transfers.map(t => ({ item_name: t.item_name, transfer_count: new Fraction(t.numerator, t.denominator) })),
             total_transfer_count: pairOf(c.total),
             ...(c.needed !== undefined && { needed_transfer_count: pairOf(c.needed) }),
             stack_size: e.stack_size,
-        } as EntityTransferCount;
+        };
         return [idOf(e.entity_id), value];
     });
     if (entries.length !== marks.transfer_counts.length) throw new Error("planning: plan_marks and the transfer plan hold other entities");
@@ -935,14 +1048,14 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
     // the swing distribution in the transfer map's order (the member sends it sorted by id), each entity's id the map's key (I5)
     let swing_distribution: SwingDistributionMap | undefined;
     if (plan_member.swing_distribution !== undefined) {
-        const by_id = new Map<string, unknown>(plan_member.swing_distribution);
+        const by_id = new Map(plan_member.swing_distribution);
         swing_distribution = new Map();
         for (const [key, value] of entries) {
             const swings = by_id.get(key.id);
             if (swings === undefined) throw new Error(`planning: swing_distribution has no ${key.id}`);
             swing_distribution.set(key.id, { entity_id: key, swings_per_subcycle: swings,
                 total_swings: Math.round(value.total_transfer_count.multiply(plan_member.cycle_multiplier).toDecimal()),
-                cycle_multiplier: plan_member.cycle_multiplier } as any);
+                cycle_multiplier: plan_member.cycle_multiplier });
         }
         if (swing_distribution.size !== by_id.size) throw new Error("planning: swing_distribution holds an entity the plan does not");
     }
@@ -972,7 +1085,7 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
     if (period) planned.exact_ticks = ratioOf(period);
     if (planned.ticks !== plan_member.window_cycle_ticks) throw new Error(`planning: window cycle ${planned.ticks} against the core's ${plan_member.window_cycle_ticks}`);
     const stated = options.window_cycle_ticks ?? options.timeline_recording?.window_cycle_ticks;
-    const duration = stated === undefined ? (planning ? planned : durationOf(decoded(answer.shadow).window_cycle_ticks, options)) : durationOf(stated, options);
+    const duration = stated === undefined ? (planning ? planned : durationOf(WireNumber.parse(recordOf(decoded(answer.shadow)).window_cycle_ticks), options)) : durationOf(stated, options);
 
     // the outputs by id, the fresh registry's entities (static facts only: unclocked-run.ts `RunOutputCycle`)
     const inserterOf = (id: string): Inserter => {
@@ -985,13 +1098,13 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         if (!Entity.isMachine(entity)) throw new Error(`planning: ${id} is no machine`);
         return entity;
     };
-    const all_output_inserters: Inserter[] = (plan_member.all_output_inserters as string[]).map(inserterOf);
-    const output_inserters: Inserter[] = (plan_member.output_inserters as string[]).map(inserterOf);
-    const output_machine_state_machines: Machine[] = (plan_member.output_machines as string[]).map(machineOf);
+    const all_output_inserters: Inserter[] = plan_member.all_output_inserters.map(inserterOf);
+    const output_inserters: Inserter[] = plan_member.output_inserters.map(inserterOf);
+    const output_machine_state_machines: Machine[] = plan_member.output_machines.map(machineOf);
 
     let history: InventoryTransferHistory | undefined;
     let transitions: CompactStateTransitionHistory | undefined;
-    const clocks = (fields.inserter_clocks ?? {}) as Record<string, { kind: InserterClock["kind"]; modulus: number; own_clock: boolean; window: { start: number; end: number } }>;
+    const clocks = fields.inserter_clocks ?? {};
     const inserter_clocks = new Map<string, InserterClock>(Object.entries(clocks).map(([id, c]) => [id, {
         inserter_id: idOf(id), kind: c.kind, modulus: c.modulus, own_clock: c.own_clock, window: OpenRange.from(c.window.start, c.window.end),
     }]));
@@ -999,25 +1112,25 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
     // registry's; the member sends them sorted as text)
     const inserter_order = new Map(orderInsertersDownstreamFirst(registry.getAll().filter(Entity.isInserter), inserter => inserter)
         .map((it, at) => [it.entity_id.id, at]));
-    const late_ids = transfer_plan.late_output_hands as string[];
+    const late_ids = transfer_plan.late_output_hands;
     for (const id of late_ids) if (!inserter_order.has(id)) throw new Error(`planning: late_output_hands: ${id} is no inserter of the context`);
     // the crafting shares in the registry's machine order, as `plannedCraftingShares` makes them (the member sends them sorted as text)
     const registry_order = new Map(registry.getAll().map((e, at) => [e.entity_id.id, at]));
-    const shares = transfer_plan.crafting_shares as [string, unknown][];
+    const shares = transfer_plan.crafting_shares;
     for (const [id] of shares) if (!registry_order.has(id)) throw new Error(`planning: crafting_shares: ${id} is not in the registry`);
     const late = transfer_plan.late_output_hands_check;
-    const run = {
+    const run: BuildRun = {
         ...(options.record_timetable && { timetable: timetableRecordsOf(answer.timetable) }),
         clock_tick_at_start: fields.clock_tick_at_start,
         every_clock_runs_through: fields.every_clock_runs_through,
-        ...(answer.first_cycle_stability !== undefined && { first_cycle_stability: decoded(answer.first_cycle_stability) }),
-        ...(options.final_hand_drops && { final_hand_drops: answer.final_hand_drops }),
+        ...(answer.first_cycle_stability !== undefined && { first_cycle_stability: stabilityOf(registry, WireStability.parse(decoded(answer.first_cycle_stability))) }),
+        ...(options.final_hand_drops && typeof drops === "number" && { final_hand_drops: drops }),
         entity_registry: registry,
         target_production_rate,
         output_machine_state_machines,
         output_inserters,
         all_output_inserters,
-        output_inserter_ids: new Set(plan_member.all_output_inserters as string[]),
+        output_inserter_ids: new Set(plan_member.all_output_inserters),
         output_cycle_plan,
         swing_counts: entity_transfer_map,
         recipe_lcm,
@@ -1030,25 +1143,16 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         recorded_duration: Duration.ofTicks(fields["recorded_duration.ticks"]),
         ticks_simulated: fields.ticks_simulated,
         state_repeat: fields.state_repeat,
-        get final_history() { return history ??= finalHistoryOf(registry, historyAnswer().final_history); },
-        get state_transition_history() { return transitions ??= transitionsOf(registry, historyAnswer().transitions); },
-        fuel_levels: options.fuel_levels === true ? decoded(answer.fuel_levels) : undefined,
+        get final_history() { return history ??= finalHistoryOf(registry, recordOf(historyAnswer()).final_history); },
+        get state_transition_history() { return transitions ??= transitionsOf(registry, recordOf(historyAnswer()).transitions); },
+        fuel_levels: options.fuel_levels === true ? WireFuel.parse(decoded(answer.fuel_levels)) : undefined,
         // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
-        machine_stock: options.machine_stock === true ? stockOf(answer.stock) : undefined,
+        machine_stock: options.machine_stock === true ? verifiedStockOf(answer.stock) : undefined,
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
         ...(options.raw_transfers === true && { raw_transfers: rawTransfersOf(answer.transfers) }),
         timeline_recording: options.timeline_recording === undefined ? undefined
             : timelineOf(registry, options.timeline_recording, target_production_rate.copies, decoded(answer.timeline_recording)),
-        stability_check: fields.stability_check.full_output_chests === undefined ? fields.stability_check : {
-            ...fields.stability_check,
-            full_output_chests: fields.stability_check.full_output_chests.map((row: { chest: string; item: ItemRef; held: number; inserters: string[] }) => {
-                const chest = registry.get(row.chest);
-                if (!chest || !Entity.isChest(chest)) throw new Error(`Unknown output chest ${row.chest}`);
-                return { chest_id: chest.entity_id.number, chest_type: chest.chest_type, name: chestName(chest.chest_type, chest.entity_id.number),
-                    item: row.item, item_label: textWords().item(row.item), held: row.held, capacity: chest.getCapacity(row.item),
-                    inserter_ids: row.inserters.map(id => freshIdOf(registry, id).number) };
-            }),
-        },
+        stability_check: stabilityOf(registry, fields.stability_check),
         total_expected_output: fields.total_expected_output,
         used_terminal_swing_count: fields.used_terminal_swing_count,
         disturbance_trial: fields.disturbance_trial,
@@ -1056,13 +1160,14 @@ export function builtRunOf(config: Config, options: RunOptions, answer: any, der
         late_output_hands: new Set([...late_ids].sort((a, b) => inserter_order.get(a)! - inserter_order.get(b)!)),
         ...(late !== undefined && { late_output_hands_check: late }),
     };
-    const built = run as unknown as BuildRun;
+    const built = run;
     if (answer.output_lines !== undefined && answer.output_lines !== null) {
-        const member = answer.output_lines;
+        const member = recordOf(answer.output_lines);
+        const window = z.tuple([WireNumber, WireNumber]).parse(member.window);
         const section = (config as { output_lines?: OutputLinesRouting }).output_lines;
-        const rateOf = plannedRatesOf(config, entries, total_duration_ticks, new Set(plan_member.all_output_inserters as string[]));
+        const rateOf = plannedRatesOf(config, entries, total_duration_ticks, new Set(plan_member.all_output_inserters));
         const clocked = options.cold_start === true || config.inserters.some(row => row.overrides?.enable_control?.mode === "CLOCKED");
-        withOutputLinesOfRun(built, outputLinesEvidenceOf(member, [Number(member.window[0]), Number(member.window[1])],
+        withOutputLinesOfRun(built, outputLinesEvidenceOf(member, window,
             section !== undefined && Array.isArray(section.lines) ? { section, rateOf, inferMissesFromWaits: clocked && !built.stability_check.holds } : {}));
     }
     return built;

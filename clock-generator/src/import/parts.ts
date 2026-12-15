@@ -1,4 +1,4 @@
-import { compareItems, ItemMap, ItemSet, itemRef, sameItem, type ItemRef } from "../data/item-ref";
+import { compareItems, isItemRef, ItemMap, ItemSet, itemRef, sameItem, type ItemRef } from "../data/item-ref";
 /** Units and belt-cut parts of a paste. Entity numbers are the keys; config row ids stay local to each import. */
 import type { FactorioData, Ingredient } from "../data/factorio-data-types";
 import type { MachineConfiguration } from "../config/schema";
@@ -392,7 +392,7 @@ function cutLanesOf(
             }
         }
         const entries = Array.isArray(listed) ? listed : [];
-        const ingredients = new ItemSet(entries.map(i => typeof i.name === "string" ? itemRef(i.name) : i.name));
+        const ingredients = new ItemSet(entries.map(i => isItemRef(i.name) ? i.name : itemRef(i.name)));
         const filter = filters.get(pickup.inserter);
         // Fuels and recipe ingredients use the same effective filter as the lane questions.
         const machine = end?.target === "machine" ? entities.find(e => e.entity_number === end.entity_number)?.name : undefined;

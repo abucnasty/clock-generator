@@ -700,8 +700,9 @@ function assemble(
         if (!line.sharing.some((s) => s.basis === "default") || !(copies > 1)) continue;
         const key = `lane-sharing:${first}`;
         const answer = own(answers, key);
-        if (typeof answer === "string" && (SHARING_ANSWERS as readonly string[]).includes(answer)) {
-            sharingAnswer.set(first, answer as (typeof SHARING_ANSWERS)[number]);
+        const sharing = SHARING_ANSWERS.find(value => !isItemRef(answer) && value === answer);
+        if (sharing !== undefined) {
+            sharingAnswer.set(first, sharing);
             continue;
         }
         questions.push({ key, kind: "lane-sharing", subject: { label: `Belt ${beltPlaces.get(first)}`, entity_number: first }, candidates: [...SHARING_ANSWERS] });
@@ -716,7 +717,7 @@ function assemble(
     for (const [first, lane] of throttleLanes) {
         const key = `lane-export:${first}:${lane}`;
         const text = own(answers, key);
-        const answer = typeof text === "string" ? Number(text) : NaN;
+        const answer = !isItemRef(text) && typeof text === "string" ? Number(text) : NaN;
         if (Number.isFinite(answer) && answer > 0) {
             rateOf.set(`${first}:${lane}`, answer);
             continue;

@@ -167,7 +167,7 @@ function recordedHand(recording: Recording, { inserter, item }: OutputArm, begin
     const amount = begin === 0 ? initial?.find(signal => signal.id === "hand")?.values[0] : quantities[begin - 1];
     const openingValue = begin === 0 ? initial?.find(signal => signal.id === "hand-item")?.values[0] : items[begin - 1];
     const openingItem = isItemRef(openingValue) ? openingValue : null;
-    if (typeof amount !== "number" || (amount > 0 && openingItem === null)) {
+    if (isItemRef(amount) || typeof amount !== "number" || (amount > 0 && openingItem === null)) {
         throw traceError(`no opening hand recorded for ${inserter} (${itemLabel(item)})`);
     }
     return { quantities, items, amount, openingItem };
@@ -330,7 +330,7 @@ export function checkTaktReplayHands(plan: UnclockedRun, windows: Map<string, Op
         : next;
     for (const item of remaining) {
         if (item.needsCarryCheck || item.closing > item.opening) {
-            throw new TaktOutputHandsError(span, `${item.item} carry is unresolved after the next bin `
+            throw new TaktOutputHandsError(span, `${itemLabel(item.item)} carry is unresolved after the next bin `
                 + `(${item.opening} in, ${item.picked} picked, ${item.dropped} dropped, ${item.closing} out).`);
         }
     }
@@ -364,7 +364,8 @@ function checkTaktDraftReplay(plan: UnclockedRun, windows: Map<string, OpenRange
     }
     for (const { inserter } of span.roster) {
         const initial = continued.timeline_recording!.entities.find(entity => entity.id === inserter)?.signals;
-        const opening = initial?.find(signal => signal.id === "hand")?.values[0];
+        const openingValue = initial?.find(signal => signal.id === "hand")?.values[0];
+        const opening = !isItemRef(openingValue) && typeof openingValue === "number" ? openingValue : undefined;
         const item = initial?.find(signal => signal.id === "hand-item")?.values[0];
         const arm = continued.machine_stock!.inserters.find(arm => arm.inserter_id === inserter)!;
         if ([ticks - 1, 2 * ticks - 1].some(at => arm.held[at] !== opening || (opening !== 0 && (!isItemRef(item) || !sameItem(arm.held_item[at], item))))) {

@@ -1,3 +1,4 @@
+import { itemLabel } from "../../../data/item-ref";
 import { sameItem } from "../../../data/item-ref";
 import { rateDecimal, rateText, type SetpointRate } from "../../../config/setpoint-rate";
 import { TargetCounts } from "../../../config/schema";
@@ -68,9 +69,9 @@ export function returnedTargetRefusal(target: TargetItem, items_per_second: Setp
         const used = machine.inputs.getOrThrow(target.item).ingredient.amount;
         const destroyed = Number((rateDecimal(items_per_second) * (used - back) / back).toFixed(6));
         const requested = typeof items_per_second === "number" ? Number(items_per_second.toFixed(6)) : rateText(items_per_second);
-        return `Machine ${machine.entity_id.number} places the ${target.item} of the target into ${machine.result_target}, and the build takes `
+        return `Machine ${machine.entity_id.number} places the ${itemLabel(target.item)} of the target into ${machine.result_target}, and the build takes `
             + "all of it back into the machine: none leaves the build, so it is not made. A machine that destroys an item it is brought "
-            + `is planned on what it destroys: set \`setpoint.counts\` to "destroyed" and \`items_per_second\` to the ${target.item} it is `
+            + `is planned on what it destroys: set \`setpoint.counts\` to "destroyed" and \`items_per_second\` to the ${itemLabel(target.item)} it is `
             + `brought from outside, ${destroyed} for the ${requested} a second it gives back.`;
     }
     return null;

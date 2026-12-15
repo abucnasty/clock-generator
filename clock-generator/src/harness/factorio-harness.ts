@@ -1,3 +1,4 @@
+import { itemLabel } from "../data/item-ref";
 import { ItemSet, compareItems } from "../data/item-ref";
 import { ChildProcess, spawn } from "child_process";
 import dgram from "dgram";
@@ -1206,7 +1207,7 @@ export function drillResourceOf(options: Pick<BuildOptions, "drill_resource" | "
     }
     const mined = new ItemSet((options.config?.drills?.configs ?? []).map(drill => drill.mined_item_name));
     if (mined.size > 1) {
-        throw new Error(`The config's drills mine ${Array.from(mined).sort(compareItems).join(", ")}: the harness puts one resource under its drills, so pass drill_resource`);
+        throw new Error(`The config's drills mine ${Array.from(mined).sort(compareItems).map(item => itemLabel(item)).join(", ")}: the harness puts one resource under its drills, so pass drill_resource`);
     }
     return mined.size === 1 ? Array.from(mined)[0].name : undefined;
 }

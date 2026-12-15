@@ -1,3 +1,4 @@
+import { itemLabel } from "../data/item-ref";
 /**
  * Why the selected clock does not meet goal 1 (GOALS.md: hold the target rate and get back to it after a loss), in one
  * of the causes below, each told from what the alternatives already carry: no search is added and nothing is generated
@@ -405,7 +406,7 @@ function resultsTakenSentences(taken: ResultsTaken, build: WhyNotStableBuild): s
     return [
         ...(taken.waiting_ticks > 0 ? [`${machine} waited ${count(taken.waiting_ticks)} ticks with a result its container had no room for.`] : []),
         ...taken.takers.filter(it => it.short).map(it => capitalized(`${insertersNamed(it.inserter_ids, build)} took `
-            + `${count(it.taken_items)} of the ${count(Math.round(it.expected_items))} ${(it.item_labels ?? it.items).join(" and ")} the crafts gave.`)),
+            + `${count(it.taken_items)} of the ${count(Math.round(it.expected_items))} ${(it.item_labels ?? it.items.map(item => itemLabel(item))).join(" and ")} the crafts gave.`)),
     ];
 }
 

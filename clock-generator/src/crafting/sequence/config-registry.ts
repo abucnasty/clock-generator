@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { orderByMachineDependencies } from "../../common/order-by-machine-dependencies";
@@ -79,7 +80,7 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
                     : Entity.isDrill(entity) ? entity.sink_id.id === target.entity_id.id && sameItem(entity.item.name, output.item_name)
                         : Entity.isMachine(entity) && entity !== source && entity.result_target?.id === target.entity_id.id
                             && entity.outputs.some(result => sameItem(result.item_name, output.item_name)));
-            assert(!another, `Machine ${target.entity_id.number} gets ${output.item_name} from Machine ${source.entity_id.number} and another source. `
+            assert(!another, `Machine ${target.entity_id.number} gets ${itemLabel(output.item_name)} from Machine ${source.entity_id.number} and another source. `
                 + "A clock for several sources of an item placed directly into a machine is not planned yet.");
         }
     }

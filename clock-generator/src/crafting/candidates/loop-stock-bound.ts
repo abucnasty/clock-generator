@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { Config } from "../../config";
@@ -196,7 +197,7 @@ export function loopStockBound(config: Config, windows: SerializableClockWindows
 export function loopStockShortOf(config: Config, windows: SerializableClockWindows, window_cycle_ticks: number): string | null {
     const short = loopStockBound(config, windows, window_cycle_ticks)?.inserters.find(it => it.sink_stock.margin_crafts < 0);
     return short === undefined ? null
-        : `${short.sink} holds ${short.item} for ${round(short.sink_stock.margin_crafts + 1)} crafts after the ${short.sink_stock.longest_gap} ticks `
+        : `${short.sink} holds ${itemLabel(short.item)} for ${round(short.sink_stock.margin_crafts + 1)} crafts after the ${short.sink_stock.longest_gap} ticks `
             + "without a window of its loop feeders, under one craft to spare";
 }
 

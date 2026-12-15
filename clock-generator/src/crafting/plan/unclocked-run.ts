@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { ItemSet, compareItems, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { outputLinesOfRun, withOutputLinesOfRun } from "./core-result";
@@ -1228,7 +1229,7 @@ export function withRoomForRandomAmounts(plan: UnclockedRun, windows: Map<string
     const added = margins.margins.filter(it => it.added_hands > 0);
     for (const margin of added) {
         logger.log(`Machine ${margin.machine_id}: the enable windows of ${margin.inserter_ids.join(", ")} get ${margin.added_hands} hand(s) `
-            + `of room each for ${margin.item}: ${margin.room_items} over the ${margin.expected_items} a window cycle brings on average, `
+            + `of room each for ${itemLabel(margin.item)}: ${margin.room_items} over the ${margin.expected_items} a window cycle brings on average, `
             + `against ${margin.needed_items.toFixed(1)} needed`);
     }
     return { windows: added.length === 0 ? windows : margins.windows, random_margins: { windows: margins.margins, crafting: margins.crafting } };
@@ -1672,8 +1673,8 @@ function outputsOfBuild(config: Config, entity_registry: ReadableEntityRegistry)
     const output_machines = entity_registry.getAll().filter(Entity.isMachine).filter(it => target_machine_ids.has(it.entity_id.id));
     assert(
         output_machines.length > 0,
-        target.counts === "made" ? `No machine with output item ${target.item} found`
-            : `No machine takes ${target.item} in from outside the build to destroy it`
+        target.counts === "made" ? `No machine with output item ${itemLabel(target.item)} found`
+            : `No machine takes ${itemLabel(target.item)} in from outside the build to destroy it`
     );
 
     // validate setpoint can be met
@@ -1751,7 +1752,7 @@ function assertBeltFillersPlanned(entity_registry: ReadableEntityRegistry, swing
         if (isByProductOnlyInserter(entity_registry, inserter)) {
             continue;
         }
-        const items = Array.from(inserter.filtered_items).join(", ");
+        const items = Array.from(inserter.filtered_items, item => itemLabel(item)).join(", ");
         throw new Error(
             `Inserter ${inserter.entity_id.number} puts ${items} onto belt ${inserter.sink.entity_id.number}, `
             + `but nothing in the configuration takes it off. Make it an export belt with a consumption rate (items/s) on that lane.`
@@ -2070,7 +2071,7 @@ function swingsMadeOf(
         assert(crafted !== undefined, `No crafts of ${output_machine.entity_id.id} in the prepared build`);
         const crafts = crafts_with_backpressure?.get(output_machine.entity_id.id) ?? crafted;
         const output_crafted = crafts * output_machine.output.amount_per_craft.toDecimal();
-        logger?.log(`Output machine ${output_machine.entity_id.id} crafted ${output_crafted} ${output_item_name}`
+        logger?.log(`Output machine ${output_machine.entity_id.id} crafted ${output_crafted} ${itemLabel(output_item_name)}`
             + (crafts_with_backpressure === null ? "" : " with its belts backed up"));
 
         const machine_max_swings = fraction(output_crafted).divide(handSizeFor(inserter, output_item_name));

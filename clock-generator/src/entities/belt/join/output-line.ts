@@ -1,3 +1,4 @@
+import { itemLabel } from "../../../data/item-ref";
 import { sameItem } from "../../../data/item-ref";
 import { type ItemRef } from "../../../data/item-ref";
 import { copySpacingOf, type OutputBelt, outputBeltGeometry } from "../../../config/output-belt";
@@ -89,7 +90,7 @@ export function outputLineOf(config: OutputLineConfig): OutputLine | null {
     const join = outputBeltJoinOf(outputBeltGeometry(config.output_belt, copySpacingOf(config.setpoint.copy_offset) ?? 0));
     const outputs = outputInserterIdsOf(config);
     if (outputs.length === 0) {
-        throw new Error(`The output belt needs an output inserter that drops ${config.setpoint.item} onto a belt; the config has none`);
+        throw new Error(`The output belt needs an output inserter that drops ${itemLabel(config.setpoint.item)} onto a belt; the config has none`);
     }
     const k = outputs.length;
     const drops = [...join.drops].map(([number, drop]): OutputLineDrop => ({

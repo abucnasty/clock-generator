@@ -3,7 +3,7 @@ import { MiningDrillType } from "../entities/drill/mining-drill";
 import assert from "../common/assert";
 import { hasGameWordsSource, setGameWords, type TextWords } from "../crafting/entity-name";
 import { isPlainBundledData } from "./bundled-data";
-import { itemLabel, itemLabelInError, itemRef, type ItemRef } from "./item-ref";
+import { isItemRef, itemLabel, itemLabelInError, itemRef, type ItemRef } from "./item-ref";
 
 export type EnrichedIngredient = Ingredient<ItemRef> & {
     item: Item;
@@ -34,7 +34,7 @@ export class FactorioDataService {
 
     private static wordsFromData = (): TextWords | undefined => FactorioDataService.isAvailable()
         ? {
-            item: id => typeof id === "string" ? inSentence(FactorioDataService.prototypeDisplayName(id)) : FactorioDataService.itemNameInSentence(id),
+            item: id => isItemRef(id) ? FactorioDataService.itemNameInSentence(id) : inSentence(FactorioDataService.prototypeDisplayName(id)),
             recipe: id => FactorioDataService.recipeNameInSentence(id),
         }
         : undefined;
@@ -432,7 +432,7 @@ export class FactorioDataService {
     /** Use item quality names in the site worker's report prose. */
     public static useQualityNamesInReports(): void {
         setGameWords(() => ({
-            item: id => typeof id === "string" ? inSentence(this.prototypeDisplayName(id)) : this.itemNameInSentence(id),
+            item: id => isItemRef(id) ? this.itemNameInSentence(id) : inSentence(this.prototypeDisplayName(id)),
             recipe: id => this.recipeNameInSentence(id),
         }));
     }

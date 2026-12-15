@@ -78,12 +78,13 @@ const nodeKey = (kind: NodeKind, id: number): string => `${kind}:${id}`;
 // it holds while one prototype has each rule's burner (the biochamber alone burns nutrients). The recycler's places-results
 // is not in the key either. Keying on the traits waits until after the R4 replay, as it may change which units match.
 function machineSpec(machine: Config['machines'][number], with_speed: boolean, data?: FactorioData): string {
-    return `machine|${machine.recipe}|${with_speed ? machine.crafting_speed : ''}|${machine.productivity}|${machineRuleOf(machine, data)}|${machine.fuel ?? ''}|${machine.energy_consumption_bonus ?? ''}`;
+    return JSON.stringify(["machine", machine.recipe, with_speed ? machine.crafting_speed : null, machine.productivity,
+        machineRuleOf(machine, data), machine.fuel ?? null, machine.energy_consumption_bonus ?? null]);
 }
 
 function chestSpec(chest: ChestConfig): string {
     if (chest.type === 'buffer-chest') {
-        return `chest|${chest.type}|${chest.storage_size}|${chest.item_filter}`;
+        return JSON.stringify(["chest", chest.type, chest.storage_size, chest.item_filter]);
     }
     if (chest.type === 'infinity-chest') {
         return `chest|${chest.type}|${JSON.stringify(chest.item_filter)}|${chest.remove_unfiltered_items ?? false}`;
@@ -94,7 +95,7 @@ function chestSpec(chest: ChestConfig): string {
 }
 
 function drillSpec(drill: MiningDrillConfig, with_speed = true): string {
-    return `drill|${drill.type}|${drill.mined_item_name}|${with_speed ? drill.speed_bonus : ''}|${JSON.stringify(drill.overrides ?? null)}`;
+    return JSON.stringify(["drill", drill.type, drill.mined_item_name, with_speed ? drill.speed_bonus : null, drill.overrides ?? null]);
 }
 
 function beltSpec(belt: BeltConfig | undefined, nearLane: number | undefined): string {
@@ -105,9 +106,10 @@ function beltSpec(belt: BeltConfig | undefined, nearLane: number | undefined): s
 }
 
 function inserterLabel(inserter: InserterConfig): string {
-    const filters = [...(inserter.filters ?? [])].sort(compareItems).join(',');
-    const effectiveFilters = filters && inserter.filter_mode === 'blacklist' ? `blacklist:${filters}` : filters;
-    return `inserter|${inserter.prototype ?? ''}|${inserter.quality ?? ''}|${inserter.stack_size ?? ''}|${effectiveFilters}|${JSON.stringify(inserter.overrides ?? null)}`;
+    const filters = [...(inserter.filters ?? [])].sort(compareItems);
+    const blacklist = filters.length > 0 && inserter.filter_mode === 'blacklist';
+    return JSON.stringify(['inserter', inserter.prototype ?? null, inserter.quality ?? null, inserter.stack_size ?? null,
+        filters, blacklist, inserter.overrides ?? null]);
 }
 
 /** The unit-node an inserter endpoint refers to, or the spec of what is outside the units */

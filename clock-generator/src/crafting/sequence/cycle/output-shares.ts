@@ -1,3 +1,4 @@
+import { itemLabel } from "../../../data/item-ref";
 import { composedPeriod, periodAtLimit } from "../../../config/setpoint-rate";
 import type { Config, ConfigOverrides } from "../../../config";
 import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
@@ -172,7 +173,7 @@ export function checkEqualOutputTransfers(
         const { entity } = transfer;
         for (const { item_name, transfer_count } of transfer.item_transfers) {
             if (transfer_count.multiply(cycles).getDenominator !== 1) {
-                throw refused(`Equal shares need whole transfers at ${entity.entity_id.id} for ${item_name}.`);
+                throw refused(`Equal shares need whole transfers at ${entity.entity_id.id} for ${itemLabel(item_name)}.`);
             }
         }
         const cap = Entity.isInserter(entity) ? period.divide(entity.animation.total.ticks)

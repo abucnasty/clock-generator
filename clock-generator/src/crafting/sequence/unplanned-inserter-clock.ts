@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { ItemSet, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
@@ -335,7 +336,7 @@ export function byProductClockFor(
     return clockEvery(
         inserter, "by-product", interval_ticks,
         pickupTicks(inserter, entity_registry, chosen.output.item_name), window_cycle_ticks, index,
-        () => `a hand of ${chosen.output.item_name} the machine makes`,
+        () => `a hand of ${itemLabel(chosen.output.item_name)} the machine makes`,
     );
 }
 

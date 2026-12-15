@@ -813,12 +813,20 @@ function shortfallsViewOf(under: Config, lanes: readonly ModelLane[], layout: Sh
     if (end_cycle <= first_cycle) return { run: { shortfalls: [], made, from, to, window_cycles: span, holds, ...joins }, last_tick: last };
     // a taker that takes one item from both lanes of its belt has the same hands on both: a hand cannot be told by its lane,
     // so it makes one loss for the item, which names both lanes
-    const by_taker = new Map<string, CopyLaneTake[]>();
+    const by_taker = new Map<string, ItemMap<CopyLaneTake[]>>();
+    const takeGroups: CopyLaneTake[][] = [];
     for (const take of takes) {
-        const key = `${take.copy}|${take.inserter_id}|${take.belt_id}|${take.item}`;
-        by_taker.set(key, [...by_taker.get(key) ?? [], take]);
+        const key = `${take.copy}|${take.inserter_id}|${take.belt_id}`;
+        const byItem = by_taker.get(key) ?? new ItemMap<CopyLaneTake[]>();
+        const group = byItem.get(take.item);
+        if (group === undefined) {
+            const next = [take];
+            byItem.set(take.item, next);
+            takeGroups.push(next);
+        } else group.push(take);
+        by_taker.set(key, byItem);
     }
-    const shortfalls = [...by_taker.values()].flatMap(([take, ...others]) => {
+    const shortfalls = takeGroups.flatMap(([take, ...others]) => {
         const alone_hands = handsIn((alone.recorders.get(take.inserter_id)?.hands ?? []).filter(hand => sameItem(hand.item, take.item)), from, to);
         const hands = handsIn(take.hands, from, to);
         const alone_items = itemsOf(alone_hands), items = itemsOf(hands);

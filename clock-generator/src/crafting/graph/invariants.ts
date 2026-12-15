@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { ItemSet, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import type { InserterCoverageIssue } from "../../config/errors";
@@ -46,7 +47,7 @@ export function portsOfCoverageIssues(issues: readonly InserterCoverageIssue[]):
 
 const NODE_KEY = /^((machine|drill|chest):\d+|belt:\d+\/lane:[12]|sink)$/;
 const PORT_KEY = /^(chest:\d+|belt:\d+\/lane:[12])#(input:)?[^#]+$/;
-const EDGE_KEY = /^(inserter:\d+|placement:(machine|drill):\d+)\/[^#/]+$/;
+const EDGE_KEY = /^(inserter:\d+|placement:(machine|drill):\d+)\/[1-9]\d*$/;
 
 const sameAs = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((value, at) => value === b[at]);
 
@@ -84,7 +85,7 @@ export function graphInvariantIssues(facts: PlannerFacts, graph: PlannerGraph, c
 
     // 3. coverage agrees with the coverage check
     if (coverage !== undefined) {
-        const line = (port: UncoveredPort) => `${port.side} ${port.at} ${port.item}`;
+        const line = (port: UncoveredPort) => `${port.side} ${port.at} ${itemLabel(port.item)}`;
         const graph_ports = uncoveredPortsOf(facts, graph).map(line).sort();
         const checked = coverage.map(line).sort();
         if (!sameAs(graph_ports, checked)) issues.push(`3: uncovered ports [${graph_ports.join(", ")}], the coverage check [${checked.join(", ")}]`);
@@ -125,7 +126,7 @@ export function graphInvariantIssues(facts: PlannerFacts, graph: PlannerGraph, c
         }
     }
     for (const edge of graph.edges) {
-        if (!EDGE_KEY.test(edge.key) || !edge.key.endsWith(`/${edge.item}`)) issues.push(`6: graph edge key ${edge.key}`);
+        if (!EDGE_KEY.test(edge.key) || !edge.key.startsWith(`${edge.via === "inserter" ? "" : "placement:"}${edge.entity}/`)) issues.push(`6: graph edge key ${edge.key}`);
     }
 
     // 7. plain JSON

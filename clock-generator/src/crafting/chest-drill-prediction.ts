@@ -1,3 +1,4 @@
+import { itemLabel } from "../data/item-ref";
 import { ItemMap, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import assert from "../common/assert";
@@ -68,7 +69,7 @@ export class ChestDrillPrediction {
     constructor(drill: MiningDrill, chest: Chest) {
         if (Chest.isBufferChest(chest)) {
             assert(sameItem(chest.item_filter, drill.item.name),
-                `Drill ${drill.entity_id.id} mines ${drill.item.name} into buffer chest ${chest.entity_id.id}, which holds ${chest.item_filter}`);
+                `Drill ${drill.entity_id.id} mines ${itemLabel(drill.item.name)} into buffer chest ${chest.entity_id.id}, which holds ${itemLabel(chest.item_filter)}`);
         }
         this.miningTime = drill.resource.minable.mining_time;
         this.step = drill.crafting_rate.amount_per_tick * this.miningTime;

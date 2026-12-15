@@ -1,9 +1,10 @@
+import { itemLabel } from "../data/item-ref";
 import { sameItem, type ItemRef } from "../data/item-ref";
 import { rateText, type SetpointRate } from "./setpoint-rate";
 import { ZodError } from "zod";
 import { chestName, type ChestType } from "../common/entity-types";
 import { placedChestInSentence, textWords, type BuildToName } from "../crafting/entity-name";
-import type { SetpointReason } from "./setpoint-refusal";
+import { setpointReasonOf, type SetpointReason } from "./setpoint-refusal";
 
 /**
  * Represents a single validation error with user-friendly details.
@@ -110,7 +111,7 @@ export class ConfigValidationError extends Error {
                 path,
                 message: issue.message ?? "Invalid value"
             };
-            const reason = (issue as { params?: { reason?: SetpointReason } }).params?.reason;
+            const reason = issue.code === "custom" ? setpointReasonOf(issue.params?.reason) : undefined;
             if (reason !== undefined) {
                 formattedIssue.reason = reason;
             }
@@ -240,7 +241,7 @@ export class InserterCoverageError extends Error {
         for (const issue of issues) {
             const dir = issue.kind === 'missing_input_inserter' ? 'input' : 'output';
             lines.push(
-                `  - Machine ${issue.machine_id} (${issue.recipe}): missing ${dir} inserter for '${issue.item_name}'`
+                `  - Machine ${issue.machine_id} (${issue.recipe}): missing ${dir} inserter for '${itemLabel(issue.item_name)}'`
             );
         }
         return lines.join('\n');
@@ -890,7 +891,7 @@ export interface SharedHandTarget {
  */
 export function sharedHandText(inserter: number, items: readonly ItemRef[], target: SharedHandTarget, chests: BuildToName["chests"] = []): string {
     const where = target.type === 'chest' ? placedChestInSentence(target.number, chests) : `machine ${target.number}`;
-    return `Inserter ${inserter} takes ${items.slice(0, -1).join(", ")} and ${items[items.length - 1]} out of ${where}. `
+    return `Inserter ${inserter} takes ${items.slice(0, -1).map(item => itemLabel(item)).join(", ")} and ${itemLabel(items[items.length - 1])} out of ${where}. `
         + "An inserter that holds part of a hand of one of them takes only more of that one, so the others pile up in "
         + `${where}, and once it is full the one it waits for cannot come in: the build stops for good. Give each result an `
         + "inserter of its own. An inserter whose filters the clock sets by signal would not wait; such a clock is not planned yet.";
@@ -939,8 +940,8 @@ function limitText(limit: FeasibilityLimit): string {
     }
     const inserters = named('inserter', limit.carriers.inserters);
     const move = limit.kind === 'input'
-        ? `${verb(limit.carriers.inserters, 'brings', 'bring')} at most ${formatRate(limit.carriers.per_second)} a second of ${limit.item} into ${machines}`
-        : `${verb(limit.carriers.inserters, 'takes', 'take')} at most ${formatRate(limit.carriers.per_second)} a second of ${limit.item} out of ${machines}`;
+        ? `${verb(limit.carriers.inserters, 'brings', 'bring')} at most ${formatRate(limit.carriers.per_second)} a second of ${itemLabel(limit.item)} into ${machines}`
+        : `${verb(limit.carriers.inserters, 'takes', 'take')} at most ${formatRate(limit.carriers.per_second)} a second of ${itemLabel(limit.item)} out of ${machines}`;
     return `${inserters} ${move}${withHands(limit.carriers)}, and a craft ${limit.kind === 'input' ? 'takes' : 'makes'} ${formatRate(limit.per_craft)}`;
 }
 

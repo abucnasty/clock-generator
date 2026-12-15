@@ -1,4 +1,4 @@
-import { ItemSet, itemLabel, sameItem, type ItemRef } from "../data/item-ref";
+import { isItemRef, ItemSet, itemLabel, sameItem, type ItemRef } from "../data/item-ref";
 /**
  * How a text about a result names a lane, a belt, an inserter, a chest and a drill: by its items, not by its number, as
  * machine-name.ts names a machine by its kind and recipe.
@@ -88,7 +88,7 @@ export interface NameOptions {
 const IDS: TextWords = { item: itemWordsOfId, recipe: id => id };
 
 function itemWordsOfId(id: string | ItemRef): string {
-    return typeof id === "string" ? id : itemLabel(id);
+    return isItemRef(id) ? itemLabel(id) : id;
 }
 
 /** "a", "a and b", "a, b and c" */

@@ -1,4 +1,5 @@
-import { sameItem } from "../../data/item-ref";
+import { itemLabel } from "../../data/item-ref";
+import { ItemMap, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { alwaysEnabledInserters } from "../sequence/unplanned-inserter-clock";
 import { type ExportShortfall, type ExportedItem, exportedItemsOf, exportShortfallsOfWindowCycle } from "../export-delivery";
@@ -39,10 +40,9 @@ export interface RecordedSpan {
     final: Pick<InventoryTransferHistory, "entries">;
 }
 
-export type CycleAmounts = { amounts: Map<string, number>; lost?: undefined }
+export type CycleAmounts = { amounts: Map<string, ItemMap<number>>; lost?: undefined }
     | { amounts?: undefined; lost: { filler: string; item: ItemRef; window_cycles: number; amount: number; why: "not_a_prefix" | "trimmed" } };
 
-const keyOf = (filler: string, item: ItemRef) => `${filler}|${item}`;
 const finalAmountOf = (span: RecordedSpan, filler: string, item: ItemRef) => {
     let sum = 0;
     for (const [id, transfers] of span.final.entries()) {
@@ -61,7 +61,7 @@ const recordsOf = (span: RecordedSpan, filler: string, item: ItemRef) => (span.r
  */
 export function cycleAmountsOf(shorter: RecordedSpan, longer: RecordedSpan, window_cycle: number, pairs: readonly FillerItem[]): CycleAmounts {
     const k = shorter.window_cycles;
-    const amounts = new Map<string, number>();
+    const amounts = new Map<string, ItemMap<number>>();
     for (const { filler, item } of pairs) {
         const short = recordsOf(shorter, filler, item), long = recordsOf(longer, filler, item);
         const prefix = long.filter(r => r.end <= k * window_cycle);
@@ -74,7 +74,9 @@ export function cycleAmountsOf(shorter: RecordedSpan, longer: RecordedSpan, wind
             const final = finalAmountOf(span, filler, item);
             if (raw !== final) return { lost: { filler, item, window_cycles: span.window_cycles, amount: raw - final, why: "trimmed" } };
         }
-        amounts.set(keyOf(filler, item), long.filter(r => r.end > k * window_cycle && r.end <= (k + 1) * window_cycle).reduce((s, r) => s + r.amount, 0));
+        const byItem = amounts.get(filler) ?? new ItemMap<number>();
+        byItem.set(item, long.filter(r => r.end > k * window_cycle && r.end <= (k + 1) * window_cycle).reduce((s, r) => s + r.amount, 0));
+        amounts.set(filler, byItem);
     }
     return { amounts };
 }
@@ -103,9 +105,9 @@ export function cycleExportShortfalls(plan: UnclockedRun, exported: readonly Exp
     const measured = cycleAmountsOf(shorter, longer, T, pairs);
     if (measured.lost !== undefined) {
         const { filler, item, window_cycles, amount, why } = measured.lost;
-        return { shortfalls: [], refused: `the export amounts of ${filler} (${item}) are not additive over ${window_cycles} window cycles: ${amount} ${why === "trimmed" ? "lost to the trim" : "outside the prefix"}` };
+        return { shortfalls: [], refused: `the export amounts of ${filler} (${itemLabel(item)}) are not additive over ${window_cycles} window cycles: ${amount} ${why === "trimmed" ? "lost to the trim" : "outside the prefix"}` };
     }
-    return { shortfalls: exportShortfallsOfWindowCycle(exported, (filler, item) => measured.amounts.get(keyOf(filler, item)) ?? 0, T, LCM_STABILITY_TOLERANCE) };
+    return { shortfalls: exportShortfallsOfWindowCycle(exported, (filler, item) => measured.amounts.get(filler)?.get(item) ?? 0, T, LCM_STABILITY_TOLERANCE) };
 }
 
 const silent = { log: () => { }, warn: () => { }, error: () => { }, debug: () => { } };

@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { OpenRange } from "../../data-types";
@@ -84,19 +85,19 @@ function checkRoutes(plan: UnclockedRun, takers: Taker[]): void {
         }
         const drill = drills.find(other => other.sink_id.id === taker.sink.entity_id.id && sameItem(other.item.name, item));
         if (drill !== undefined) {
-            throw unproved(taker, "shared_route", `drill ${drill.entity_id.number} also supplies ${item} to the target`);
+            throw unproved(taker, "shared_route", `drill ${drill.entity_id.number} also supplies ${itemLabel(item)} to the target`);
         }
         const placement = traitsOfMachine(traits, taker.source).placement;
         if (placement?.target != null && placement.per_result.some(result => sameItem(result.item, item) && result.lands_in !== null)) {
-            throw unproved(taker, "shared_route", `the source also places ${item} into ${placement.target}`);
+            throw unproved(taker, "shared_route", `the source also places ${itemLabel(item)} into ${placement.target}`);
         }
         for (const arm of arms) {
             if (arm === inserter || !arm.filtered_items.has(item)) continue;
             if (arm.source.entity_id.id === taker.source && !metered.has(arm)) {
-                throw unproved(taker, "shared_route", `inserter ${arm.entity_id.number} also takes ${item} from the source outside the metered turns`);
+                throw unproved(taker, "shared_route", `inserter ${arm.entity_id.number} also takes ${itemLabel(item)} from the source outside the metered turns`);
             }
             if (arm.sink.entity_id.id === taker.sink.entity_id.id) {
-                throw unproved(taker, "shared_route", `inserter ${arm.entity_id.number} also supplies ${item} to the target`);
+                throw unproved(taker, "shared_route", `inserter ${arm.entity_id.number} also supplies ${itemLabel(item)} to the target`);
             }
         }
     }

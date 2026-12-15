@@ -1,3 +1,4 @@
+import { itemLabel } from "../data/item-ref";
 import { isItemRef, ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { pickupLayoutProblem, usesMappedBend, type PickupLaneLine } from "../common/belt-pickup-layout";
@@ -153,7 +154,7 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
     if (facts.belt === null) return refused("unknown", not_recorded("the build does not say which belt this is"));
     if (!BELT_PICKUP_RECORDED_BELTS.includes(facts.belt)) return refused("belt tier", not_recorded(`no ${facts.belt}`));
     if (carried.length === 0) return { outcome: "admitted", keys: [] };
-    if (items.length > 1) return refused("mixed lanes", not_recorded(`it takes ${items.join(" and ")} off the two lanes; one item was recorded`));
+    if (items.length > 1) return refused("mixed lanes", not_recorded(`it takes ${items.map(item => itemLabel(item)).join(" and ")} off the two lanes; one item was recorded`));
     if (stacks.length > 1) return refused("mixed lanes", not_recorded("the two lanes carry different belt stack sizes"));
     const lanes: BeltPickupKey["lanes"] = carried.length === 2 ? "both"
         : facts.lanes.indexOf(carried[0]) === (facts.near_lane ?? 1) - 1 ? "near" : "far";

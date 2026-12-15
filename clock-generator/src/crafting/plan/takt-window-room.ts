@@ -1,4 +1,4 @@
-import { sameItem } from "../../data/item-ref";
+import { ItemMap, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import type { Config } from "../../config";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
@@ -172,18 +172,22 @@ export function handsOfStock(stock: Pick<StockRecording, "inserters">, only: Rea
     return hands;
 }
 
-export type Cells = Map<string, { hands: number; items: number }>;
+type Cell = { hands: number; items: number };
+export type Cells = Map<string, ItemMap<Cell>>;
 
 /** Hands and items per inserter and item, a map for each window cycle (`cycleOfIndex`) */
 export function cellsByCycle(hands: readonly Hand[], T: number): Map<number, Cells> {
     const out = new Map<number, Cells>();
     for (const hand of hands) {
         const cycle = cycleOfIndex(hand.drop, T);
-        const cells = out.get(cycle) ?? new Map();
-        const key = `${hand.inserter}|${hand.item}`;
-        const cell = cells.get(key) ?? { hands: 0, items: 0 };
-        cell.hands += 1; cell.items += hand.items;
-        cells.set(key, cell); out.set(cycle, cells);
+        const cells = out.get(cycle) ?? new Map<string, ItemMap<Cell>>();
+        const byItem = cells.get(hand.inserter) ?? new ItemMap<Cell>();
+        const cell = byItem.get(hand.item) ?? { hands: 0, items: 0 };
+        cell.hands += 1;
+        cell.items += hand.items;
+        byItem.set(hand.item, cell);
+        cells.set(hand.inserter, byItem);
+        out.set(cycle, cells);
     }
     return out;
 }
@@ -205,8 +209,14 @@ export function outputOfCycle(stock: Pick<StockRecording, "inserters">, outputs:
 }
 
 const sameCells = (a: Cells | undefined, b: Cells | undefined) => {
-    const text = (cells: Cells | undefined) => JSON.stringify(Array.from(cells ?? new Map()).sort(([x], [y]) => x.localeCompare(y)));
-    return text(a) === text(b);
+    if ((a?.size ?? 0) !== (b?.size ?? 0)) return false;
+    return [...a ?? []].every(([inserter, items]) => {
+        const other = b?.get(inserter);
+        return other?.size === items.size && [...items].every(([item, cell]) => {
+            const match = other.get(item);
+            return match?.hands === cell.hands && match.items === cell.items;
+        });
+    });
 };
 
 /** The first recorded window cycle k ≤ last whose cells and output equal cycle k + 1's; null where there is none */

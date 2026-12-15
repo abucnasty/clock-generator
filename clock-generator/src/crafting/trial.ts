@@ -1,4 +1,5 @@
-import { type ItemRef } from "../data/item-ref";
+import { itemLabel } from "../data/item-ref";
+import { ItemMap, type ItemRef } from "../data/item-ref";
 import type { InserterTimetableRecord } from "./timetable";
 import { phaseCrossings } from "./plan/phase-crossings";
 import { windowCycleTicks, type SubtickWindowCycle, type WindowCycle } from "../common/subtick-window-cycle";
@@ -475,18 +476,24 @@ function mostContested(group: CompetingTakerGroup, enabled_at: ReadonlyMap<strin
 
 /** The takers of one product of one machine, two or more of them, by machine and product */
 function competingTakerGroups(registry: ReturnType<typeof createEntityRegistryFromConfig>): CompetingTakerGroup[] {
-    const groups = new Map<string, CompetingTakerGroup>();
+    const groups = new Map<string, ItemMap<CompetingTakerGroup>>();
+    const ordered: CompetingTakerGroup[] = [];
     for (const inserter of registry.getAll().filter(Entity.isInserter)) {
         if (!EntityId.isMachine(inserter.source.entity_id)) continue;
         const machine = registry.getEntityByIdOrThrow(inserter.source.entity_id) as Machine;
         for (const item of inserter.filtered_items) {
-            const key = `${inserter.source.entity_id.id}|${item}`;
-            const group = groups.get(key) ?? { machine, item, inserters: [] };
-            group.inserters.push(inserter);
-            groups.set(key, group);
+            const key = inserter.source.entity_id.id;
+            const products = groups.get(key) ?? new ItemMap<CompetingTakerGroup>();
+            const group = products.get(item);
+            if (group === undefined) {
+                const next = { machine, item, inserters: [inserter] };
+                products.set(item, next);
+                ordered.push(next);
+            } else group.inserters.push(inserter);
+            groups.set(key, products);
         }
     }
-    return Array.from(groups.values()).filter(group => group.inserters.length > 1);
+    return ordered.filter(group => group.inserters.length > 1);
 }
 
 /** The inserters that take one product from one machine, as lists of their ids by machine and product */
@@ -724,7 +731,7 @@ function longRunOfFreeRunningBuild(
     const export_shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, stock, wrap_exports),
         { first_tick: verdict.first_judged_tick + prefix, bin_ticks: verdict.bin_ticks, ticks: stock.ticks + prefix, count: verdict.judged.length, proven });
     if (export_shortfalls.length > 0) {
-        logger.log(`Free running build: ${export_shortfalls.map(it => `belt ${it.belt_id} got ${Number(it.delivered_per_second.toFixed(2))} ${it.item} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
+        logger.log(`Free running build: ${export_shortfalls.map(it => `belt ${it.belt_id} got ${Number(it.delivered_per_second.toFixed(2))} ${itemLabel(it.item)} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
     }
     const bins = verdict.bin_ticks === null ? "span(s)" : verdict.window_cycles_per_bin === 1 ? "window cycles" : `repeats of ${verdict.window_cycles_per_bin} window cycles (${verdict.bin_ticks} ticks)`;
     logger.log(`Free running build over ${verdict.judged.length} ${bins}${proven ? " (repeats forever)" : ""}: moved ${verdict.total} of ${verdict.expected_total}, ${verdict.off_bins.length} more than a hand off the expected ${verdict.expected_per_bin} (${verdict.off_bins.map(it => `${it.index}: ${it.items}`).join(", ") || "none"})`);

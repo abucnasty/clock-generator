@@ -78,15 +78,14 @@ export function resultsTakenOf(
             }
         }
         const takers = inserters.filter(inserter => inserter.source.entity_id.id === machine.result_target.id);
-        const groups = new Map<string, { items: ItemRef[]; inserter_ids: string[]; hand: number }>();
+        const groups: { items: ItemRef[]; inserter_ids: string[]; hand: number }[] = [];
         for (const taker of takers) {
             const items = machine.outputs.map(output => output.item_name).filter(item => taker.filtered_items.has(item));
-            const key = items.join();
-            const group = groups.get(key) ?? { items, inserter_ids: [], hand: taker.metadata.stack_size };
-            group.inserter_ids.push(taker.entity_id.id);
-            groups.set(key, group);
+            const group = groups.find(group => group.items.length === items.length && group.items.every((item, at) => sameItem(item, items[at])));
+            if (group === undefined) groups.push({ items, inserter_ids: [taker.entity_id.id], hand: taker.metadata.stack_size });
+            else group.inserter_ids.push(taker.entity_id.id);
         }
-        const outcomes = Array.from(groups.values()).map(group => {
+        const outcomes = groups.map(group => {
             const per_craft = group.items.reduce((sum, item) => sum + machine.outputs.find(it => sameItem(it.item_name, item))!.amount_per_craft.toDecimal(), 0);
             const expected_items = per_craft * crafts;
             const taken_items = group.inserter_ids.reduce((sum, id) => sum + dropped(id), 0);

@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef, ItemSet } from "../../data/item-ref";
 import Fraction, { fraction } from "../../data-types/fraction"
@@ -93,7 +94,7 @@ export class Machine implements Entity {
     public getInsertableInputOrThrow(item_name: ItemRef): MachineInput {
         const input = this.getInsertableInput(item_name);
         if (!input) {
-            throw new Error(`${this} has no input for ${item_name}`);
+            throw new Error(`${this} has no input for ${itemLabel(item_name)}`);
         }
         return input;
     }
@@ -329,7 +330,7 @@ function printMachineFacts(machine: Machine, logger: Logger = defaultLogger): vo
     logger.log(`  Output Per Craft: ${machine.output.amount_per_craft.toDecimal().toFixed(2)}`);
     logger.log(`  Output Rate: ${machine.output.production_rate.amount_per_second.toDecimal().toFixed(2)} per second`);
     if (machine.output.outputBlock !== null) {
-        logger.log(`  Output Block: ${machine.output.outputBlock.ingredients_blocked_at} ${machine.output.outputBlock.item_name}`);
+        logger.log(`  Output Block: ${machine.output.outputBlock.ingredients_blocked_at} ${itemLabel(machine.output.outputBlock.item_name)}`);
     }
     logger.log(`  Overload Multiplier: ${machine.overload_multiplier.overload_multiplier.toString()}`);
     logger.log(`  Ticks per craft: ${machine.crafting_rate.ticks_per_craft.toFixed(2)} ticks`);
@@ -338,17 +339,17 @@ function printMachineFacts(machine: Machine, logger: Logger = defaultLogger): vo
 
     logger.log(`ingredient consumption rate facts:`)
     for (const input of machine.inputs.values()) {
-        logger.log(`  - ${input.item_name}: ${input.consumption_rate.rate_per_second.toFixed(2)} per second`);
+        logger.log(`  - ${itemLabel(input.item_name)}: ${input.consumption_rate.rate_per_second.toFixed(2)} per second`);
     }
 
     if (machine.fuel_consumption) {
         logger.log(`fuel consumption:`)
-        logger.log(`  - ${machine.fuel_consumption.item}: ${machine.fuel_consumption.rate_per_second.toFixed(4)} per second while crafting`);
-        logger.log(`  - ${machine.fuel_consumption.item}: ${machine.fuel_consumption.amount_per_craft.toFixed(4)} per craft`);
+        logger.log(`  - ${itemLabel(machine.fuel_consumption.item)}: ${machine.fuel_consumption.rate_per_second.toFixed(4)} per second while crafting`);
+        logger.log(`  - ${itemLabel(machine.fuel_consumption.item)}: ${machine.fuel_consumption.amount_per_craft.toFixed(4)} per craft`);
     }
 
     logger.log(`automated insertion limits:`)
     for (const input of machine.inputs.values()) {
-        logger.log(`  - ${input.item_name}: ${input.automated_insertion_limit.quantity}`);
+        logger.log(`  - ${itemLabel(input.item_name)}: ${input.automated_insertion_limit.quantity}`);
     }
 }

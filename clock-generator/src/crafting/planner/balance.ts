@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 /**
@@ -233,14 +234,14 @@ const exactOf = (ratio: { numerator: number; denominator: number }): Fraction =>
 /** What a craft of a machine makes of an item, exact; of its main product where no item is named */
 function perCraftOf(node: MachineNode, item?: ItemRef): Fraction {
     const result = item === undefined ? node.yield.results.find(it => it.main) : node.yield.results.find(it => sameItem(it.item, item));
-    assert(result !== undefined, `${node.key} makes no ${item ?? "main product"}`);
+    assert(result !== undefined, `${node.key} makes no ${item === undefined ? "main product" : itemLabel(item)}`);
     return exactOf(result.per_craft);
 }
 
 /** The hand of an inserter of an item, as its edge of the item has it */
 function handOf(view: BalanceView, entity: string, item: ItemRef): number {
     const edge = view.edges_of.get(entity)?.find(it => sameItem(it.item, item));
-    assert(edge !== undefined && edge.hand !== null, `${entity} carries no ${item}`);
+    assert(edge !== undefined && edge.hand !== null, `${entity} carries no ${itemLabel(item)}`);
     return edge.hand;
 }
 

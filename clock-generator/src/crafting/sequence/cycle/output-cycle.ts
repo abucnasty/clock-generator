@@ -1,3 +1,4 @@
+import { itemLabel } from "../../../data/item-ref";
 import { sameItem } from "../../../data/item-ref";
 import { ratioOf } from "../../../entities/traits/ratio";
 import { composedPeriod, exactPeriod } from "../../../config/setpoint-rate";
@@ -246,7 +247,7 @@ function createMadePlan(
 
     assert(
         output_machines.length > 0, 
-        `No machine found that produces item ${target_production_rate.machine_production_rate.item}`
+        `No machine found that produces item ${itemLabel(target_production_rate.machine_production_rate.item)}`
     );
 
     // Find output inserters for each output machine

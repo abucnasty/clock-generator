@@ -11,7 +11,7 @@ it("expands run lengths and detects a changed value or count", () => {
 });
 
 it("retains periodic repeats, prelude values and coded state names", () => {
-    const decode = (repeat: number, prelude: number, code: number) => stockOf({ form: "periods", names: ["working", "waiting"],
+    const decode = (repeat: number, prelude: number, code: number) => stockOf({ form: "periods", names: ["working", "waiting"], items: [null],
         machines: [{ progress: [[prelude, 1], [2, 1], repeat, 0, []] }], inserters: [{ factorio_state: [[code, 1], [], 0, 0, []] }] });
     const expected = { machines: [{ progress: [1, 2, 2] }], inserters: [{ factorio_state: ["waiting"] }] };
     expect(decode(2, 1, 1)).toEqual(expected);

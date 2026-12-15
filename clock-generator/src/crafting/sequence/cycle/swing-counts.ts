@@ -1,3 +1,4 @@
+import { itemLabel } from "../../../data/item-ref";
 import { sameItem } from "../../../data/item-ref";
 import { type ItemRef } from "../../../data/item-ref";
 import { exactCycleLcm } from "../../../config/setpoint-rate";
@@ -142,11 +143,11 @@ export function destroyedTargetCrafts(machine: Machine, entity_registry: Pick<Re
     const takers = resultTakersOf(machine, item, entity_registry);
     const returns_into_machine = takers.filter(inserter => inserter.sink.entity_id.id === machine.entity_id.id);
     assert(returns_into_machine.length === 0 || returns_into_machine.length === takers.length,
-        `${name}: of the inserters that take ${item} out of ${machine.result_target}, some bring it back and some take it elsewhere, which is not planned yet`);
+        `${name}: of the inserters that take ${itemLabel(item)} out of ${machine.result_target}, some bring it back and some take it elsewhere, which is not planned yet`);
     const returned = returns_into_machine.length === 0 ? fraction(0)
         : machine.outputs.find(output => sameItem(output.item_name, item))?.amount_per_craft ?? fraction(0);
     const used = fraction(machine.inputs.getOrThrow(item).ingredient.amount);
-    assert(used.toDecimal() > returned.toDecimal(), `${name} gives back as much ${item} as it uses: it destroys none`);
+    assert(used.toDecimal() > returned.toDecimal(), `${name} gives back as much ${itemLabel(item)} as it uses: it destroys none`);
     return brought.divide(used.subtract(returned));
 }
 

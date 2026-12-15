@@ -1,3 +1,4 @@
+import { itemLabel } from "../data/item-ref";
 import { ItemSet, compareItems, sameItem } from "../data/item-ref";
 /**
  * Whether a clock survives backpressure loss (GOALS.md, "Backpressure Loss"): an item of the build stops arriving for
@@ -64,9 +65,9 @@ function excessItems(loss: ExcessLoss): ItemName[] {
 /** "supply:coal", "output:advanced-circuit", "none" */
 export function lossId(loss: DisturbanceTrial): string {
     if (loss.kind === "excess") {
-        return `excess:${excessItems(loss).join("+")}`;
+        return `excess:${excessItems(loss).map(item => itemLabel(item)).join("+")}`;
     }
-    return loss.kind === "none" ? loss.kind : `${loss.kind}:${loss.item}`;
+    return loss.kind === "none" ? loss.kind : `${loss.kind}:${itemLabel(loss.item)}`;
 }
 
 /** "coal stops arriving", "advanced circuit is not taken away": the item by its game name, as a sentence has it */

@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { ItemMap, ItemSet, sameItem } from "../../data/item-ref";
 import { BeltPickupLayout, pickupLengthForLayout, pickupLayoutProblem } from "../../common/belt-pickup-layout";
 import { assertPickupCaptureSupported } from "../../config/pickup-capture";
@@ -168,21 +169,21 @@ export class InserterFactory {
                     // a furnace (a recycler too) picks its recipe from what it is brought (its RecipeSelection trait, by its
                     // prototype's class): another item would switch it
                     assert(sink_consumed_items.has(it) || machineRecipeSelection(machine).mode !== "by-input",
-                        `Inserter ${config.id} brings ${it} into Machine ${sink.id}, which makes ${machine.metadata.recipe.name} from `
-                        + `${Array.from(machine.inputs.keys()).join(" and ")}. A furnace or a recycler picks its recipe from the items it is `
+                        `Inserter ${config.id} brings ${itemLabel(it)} into Machine ${sink.id}, which makes ${machine.metadata.recipe.name} from `
+                        + `${Array.from(machine.inputs.keys(), item => itemLabel(item)).join(" and ")}. A furnace or a recycler picks its recipe from the items it is `
                         + "brought, so it would switch to another recipe for this one, with what the old one left in it: a build that "
                         + "brings it more than its recipe's items is not planned.");
-                    assert(sink_consumed_items.has(it), `Inserter filter ${it} is not a valid item for sink entity ${sink.id} of type ${sink.type}`);
+                    assert(sink_consumed_items.has(it), `Inserter filter ${itemLabel(it)} is not a valid item for sink entity ${sink.id} of type ${sink.type}`);
                 } else {
                     // it has to be an item of the game, or the inserter would never fire
-                    assert(FactorioDataService.isItem(it.name), `Inserter filter ${it} is not an item of the game (sink entity ${sink.id} of type ${sink.type})`);
+                    assert(FactorioDataService.isItem(it.name), `Inserter filter ${itemLabel(it)} is not an item of the game (sink entity ${sink.id} of type ${sink.type})`);
                 }
             })
             if (sink.type === EntityType.CHEST) {
                 const chest = this.entity_registry.getEntityByIdOrThrow(EntityId.forChest(sink.id));
                 assertIsChest(chest);
                 if (Chest.isInfinityChest(chest)) config.filters.forEach(item =>
-                    assert(chest.acceptsItem(item), `Chest ${sink.id} does not accept ${item}. Enable Remove unfiltered items or configure that item in the chest.`));
+                    assert(chest.acceptsItem(item), `Chest ${sink.id} does not accept ${itemLabel(item)}. Enable Remove unfiltered items or configure that item in the chest.`));
             }
         }
 

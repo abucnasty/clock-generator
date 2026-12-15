@@ -105,7 +105,7 @@ const ANCHOR = "\u0000anchor";
 
 function edgeLabel(edge: GraphEdge, side: string): string {
     const ceiling = edge.ceiling === null ? "-" : `${edge.ceiling.numerator}/${edge.ceiling.denominator}`;
-    return [edge.via, edge.item, edge.lands_in ?? "-", edge.hand ?? "-", edge.floor_cycle ?? "-", ceiling, edge.terminal ?? "-", side].join(",");
+    return JSON.stringify([edge.via, edge.item, edge.lands_in ?? null, edge.hand ?? null, edge.floor_cycle ?? null, ceiling, edge.terminal ?? null, side]);
 }
 
 function cutGraphOf(
@@ -128,7 +128,7 @@ function cutGraphOf(
         const it = fact.get(node);
         if (it === undefined) continue;
         label.set(node, it.kind === "machine" || it.kind === "drill" ? `${it.kind}:${it.production.recipe_or_resource}`
-            : it.kind === "lane" ? `lane:${it.lane.item ?? ""}`
+            : it.kind === "lane" ? JSON.stringify(["lane", it.lane.item])
                 : `container:${graph.nodes.find(n => n.key === node)?.ports.map(port => port.slice(port.indexOf("#") + 1)).join(",") ?? ""}`);
     }
     label.set(ANCHOR, "anchor");

@@ -1,6 +1,6 @@
 import type { SetpointOutput } from "../data/setpoint-output";
 import type { FluidTopology } from "./fluid-topology";
-import { itemRef, itemLabelInError, sameItem, type ItemRef } from "../data/item-ref";
+import { isItemRef, itemRef, itemLabelInError, sameItem, type ItemRef } from "../data/item-ref";
 
 /** Which product of this recipe a made setpoint can count as fluid. */
 export function fluidSetpointProductOf(output: SetpointOutput | null): ItemRef | undefined {
@@ -35,6 +35,24 @@ export type SetpointReason =
     | { code: "not-counted-yet"; item: ItemRef; choice?: ItemRef }
     | { code: "no-countable-output"; recipe: string }
     | { code: "not-an-item-or-fluid"; name: string };
+
+export function setpointReasonOf(value: unknown): SetpointReason | undefined {
+    if (value === null || typeof value !== "object" || !("code" in value)) return undefined;
+    switch (value.code) {
+        case "not-counted-yet": {
+            if (!("item" in value) || !isItemRef(value.item)) return undefined;
+            const choice = "choice" in value ? value.choice : undefined;
+            if (choice !== undefined && !isItemRef(choice)) return undefined;
+            return { code: value.code, item: value.item, ...(choice !== undefined && { choice }) };
+        }
+        case "no-countable-output":
+            return "recipe" in value && typeof value.recipe === "string" ? { code: value.code, recipe: value.recipe } : undefined;
+        case "not-an-item-or-fluid":
+            return "name" in value && typeof value.name === "string" ? { code: value.code, name: value.name } : undefined;
+        default:
+            return undefined;
+    }
+}
 
 /** The reason as the engine's message gives it: `not-counted-yet: item=jellynut-seed choice=jelly` */
 export function reasonString(reason: SetpointReason, itemLabel = itemLabelInError): string {

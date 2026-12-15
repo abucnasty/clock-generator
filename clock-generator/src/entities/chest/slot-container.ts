@@ -32,7 +32,7 @@ export class SlotContainer implements Chest {
 
     /** The most of the item it holds, the other items aside */
     public getCapacity(item?: ItemName): number {
-        const capacity = (name: ItemName) => this.slot_filters.filter(filter => filter === null || filter !== BLOCKED_SLOT && sameItem(filter, name)).length
+        const capacity = (name: ItemName) => this.slot_filters.filter(filter => filter === null || isItemRef(filter) && sameItem(filter, name)).length
             * FactorioDataService.findItemOrThrow(name).stack_size;
         if (item !== undefined) {
             return capacity(item);
@@ -52,7 +52,7 @@ export class SlotContainer implements Chest {
 
     /** Any item of the game with a slot it may go into */
     public acceptsItem(item: ItemName): boolean {
-        return FactorioDataService.isItem(item.name) && this.slot_filters.some(filter => filter === null || filter !== BLOCKED_SLOT && sameItem(filter, item));
+        return FactorioDataService.isItem(item.name) && this.slot_filters.some(filter => filter === null || isItemRef(filter) && sameItem(filter, item));
     }
 
     public toString(): string {
@@ -93,7 +93,7 @@ function fromConfig(config: SlotContainerConfig, items_put_in: readonly ItemName
             throw new Error(`${where}: ${content.count} ${FactorioDataService.itemErrorLabel(content.item)} in slot ${content.slot}, more than a stack of ${stack}`);
         }
         const filter = filters[content.slot - 1];
-        if (filter === BLOCKED_SLOT) {
+        if (filter !== null && !isItemRef(filter)) {
             throw new Error(`${where}: slot ${content.slot} is blocked and cannot hold ${FactorioDataService.itemErrorLabel(content.item)}`);
         }
         if (filter !== null && !sameItem(filter, content.item)) {

@@ -45,7 +45,7 @@ function acceptsOf(chest: Chest): StorageTrait["accepts"] {
     if (Chest.isBufferChest(chest)) return [chest.item_filter];
     if (Chest.isInfinityChest(chest)) return chest.remove_unfiltered_items ? "any" : chest.item_filters.map(filter => filter.item_name);
     if (Chest.isSlotContainer(chest)) {
-        return chest.slot_filters.includes(null) ? "any"
+        return chest.slot_filters.some(filter => filter === null) ? "any"
             : Array.from(new ItemSet(chest.slot_filters.filter(isItemRef)));
     }
     return "any";
@@ -56,7 +56,7 @@ export function chestStorage(chest: Chest, items_put_in: readonly ItemRef[]): St
     const gives = chest.getItemFilters();
     const accepts = acceptsOf(chest);
     const input_slots = Chest.isRocketSilo(chest) ? siloInputLimits(chest) : null;
-    const items = new ItemSet([...gives, ...items_put_in, ...(accepts === "any" ? [] : accepts), ...(input_slots?.limits.map(limit => limit.item) ?? [])]);
+    const items = new ItemSet([...gives, ...items_put_in, ...(Array.isArray(accepts) ? accepts.filter(isItemRef) : []), ...(input_slots?.limits.map(limit => limit.item) ?? [])]);
     return {
         kind: kindOf(chest),
         chest_type: chest.chest_type,

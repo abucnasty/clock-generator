@@ -1,3 +1,4 @@
+import { itemLabel } from "../../data/item-ref";
 import { ItemSet } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactPeriod } from "../../config/setpoint-rate";
@@ -49,7 +50,7 @@ export function destroyedTargetBasisOf(
     const item = target_production_rate.machine_production_rate.item;
     const target = { item, counts: target_production_rate.counts };
     const machines = targetMachinesOf(target, entity_registry);
-    assert(machines.length > 0, `No machine takes ${item} in from outside the build to destroy it`);
+    assert(machines.length > 0, `No machine takes ${itemLabel(item)} in from outside the build to destroy it`);
     const hand = handSizeFor(targetInsertersOf(machines[0], target, entity_registry)[0], item);
     const rate = target_production_rate.machine_production_rate.amount_per_tick;
     const exact = target_production_rate.exact_setpoint;
@@ -115,7 +116,7 @@ export function exhaustDecisionOf(
     }
     // the results come too rarely: one window a window cycle for each, on the longest window cycle the containers hold
     assert(forced === undefined || forced % base_hands === 0,
-        `${forced} hands of ${item} each output cycle do not last whole ticks: the enable windows of results that come this rarely need a multiple of ${base_hands}`);
+        `${forced} hands of ${itemLabel(item)} each output cycle do not last whole ticks: the enable windows of results that come this rarely need a multiple of ${base_hands}`);
     const cycles = forced !== undefined ? forced / base_hands : Math.min(...machines.map(machine =>
         exhaustPlan({ machine, registry: entity_registry, cycle_ticks, crafts_per_cycle: crafts_per_cycle(machine), kind: "staggered" }).cycles));
     const plans = machines.map(machine =>
