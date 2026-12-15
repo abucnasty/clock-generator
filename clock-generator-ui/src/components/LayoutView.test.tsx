@@ -588,11 +588,24 @@ for (const direction of [0, 4, 8, 12]) {
             const group = within(container).getByRole('group', { name: 'Lanes of Belt 1' });
             expect(within(group).getByRole('button', { name: 'iron-plate for lane 1' })).toBeDefined();
             expect(within(group).getByRole('button', { name: 'copper-plate for lane 1' })).toBeDefined();
-            expect(within(group).getByRole('combobox', { name: 'Another item for lane 1' })).toBeDefined();
+            expect(within(group).getByRole('button', { name: 'Another item for lane 1' })).toBeDefined();
             // lane 2 carries iron plate and has no control
             expect(within(group).queryByRole('button', { name: /for lane 2/ })).toBeNull();
             expect(within(group).queryByRole('combobox', { name: /lane 2/ })).toBeNull();
             expect(group.querySelector('[data-lane-editor="2"]')?.textContent).toContain('iron-plate');
+        });
+
+        it('opens the item picker of "Another item" inside the editor, so the focus stays in it, and calls back with the item key', async () => {
+            const onEdit = vi.fn();
+            const { container, user } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]]), onEdit), { selection: { kind: 'belt', id: 1 } });
+            const group = within(container).getByRole('group', { name: 'Lanes of Belt 1' });
+            await user.click(within(group).getByRole('button', { name: 'Another item for lane 1' }));
+            const picker = within(group).getByRole('dialog');
+            expect(picker.contains(document.activeElement)).toBe(true);
+            await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
+            await user.click(within(picker).getByRole('button', { name: 'copper-plate' }));
+            await user.click(within(picker).getByRole('button', { name: 'Apply' }));
+            expect(onEdit).toHaveBeenCalledExactlyOnceWith(1, 1, 'copper-plate/uncommon');
         });
 
         it('calls back with the belt id, the lane and the item on an edit, and changes none of the lists it was given', async () => {

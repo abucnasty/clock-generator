@@ -1568,10 +1568,24 @@ describe('a setpoint named by a recipe, as the picker stores it', () => {
         }
     });
 
-    it('is answered as the item in the queries, and kept as the recipe in an imported file', async () => {
+    it('is answered as the item in the queries, and opens as its output item from a file or a share link', async () => {
         const named = jellynut('jellynut-processing');
         expect(await ask({ kind: 'target-rate-max', config: named })).toEqual(await ask({ kind: 'target-rate-max', config: jellynut('jelly') }));
-        expect((await ask({ kind: 'config-file', config: { format: 1, ...named } })).setpoint.item).toBe('jellynut-processing');
+        expect((await ask({ kind: 'config-file', config: { format: 1, ...named } })).setpoint.item).toBe('jelly');
+    });
+
+    it('restores a saved draft that names a recipe a machine makes with its output item in the Item field', async () => {
+        const saved = await ask({ kind: 'saved-config', config: { format: 1, ...jellynut('jellynut-processing') } });
+        expect(saved.problem).toBeNull();
+        expect((saved.form as Config).setpoint.item).toBe('jelly');
+    });
+
+    it('restores a saved draft or a share link that names a recipe no machine is on with an empty Item field', async () => {
+        const none = { format: 1, ...jellynut('jellynut-processing'), machines: [{ id: 1, recipe: 'iron-gear-wheel', productivity: 0,
+            crafting_speed: 1, prototype: 'assembling-machine-3' }] };
+        const saved = await ask({ kind: 'saved-config', config: none });
+        expect((saved.form as Config).setpoint.item).toBe('');
+        expect((await ask({ kind: 'config-file', config: none })).setpoint.item).toBe('');
     });
 
     const seedReason = { code: 'not-counted-yet', item: 'jellynut-seed', choice: 'jelly' };

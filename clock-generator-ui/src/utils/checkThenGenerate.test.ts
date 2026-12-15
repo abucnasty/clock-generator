@@ -41,7 +41,7 @@ const keyOf = (edit?: Edit) => checkKeyOf(configOf(edit));
 const withOverrides = (overrides: Overrides): Edit => (config) =>
     Object.entries(overrides).reduce((c, [field, value]) => edits.updateOverrides(c, field as keyof Overrides, value), config);
 
-const problems = (...texts: string[]): Problem[] => texts.map((text) => ({ text, target: { kind: 'target-recipe' } }));
+const problems = (...texts: string[]): Problem[] => texts.map((text) => ({ text, target: { kind: 'target-item' } }));
 
 const idle = { initialized: true, generating: false, checkStatus: 'none' as CheckStatus, problems: [] as Problem[] };
 

@@ -51,16 +51,16 @@ it('retains real missing connections and their repair options while deduplicatin
 it('merges a field failure from Check with the live field issue and retains its edit action', () => {
     const issues = buildValidationIssues({ ...none, fieldProblems, machines: config.machines,
         failure: { message: 'Required recipe', diagnostics: [{ kind: 'field', path: ['setpoint', 'item'], message: 'Required' }] } });
-    expect(issues.filter(issue => issue.id === 'target-recipe')).toHaveLength(1);
-    expect(issues.find(issue => issue.id === 'target-recipe')?.fieldTarget).toEqual({ kind: 'target-recipe' });
+    expect(issues.filter(issue => issue.id === 'target-item')).toHaveLength(1);
+    expect(issues.find(issue => issue.id === 'target-item')?.fieldTarget).toEqual({ kind: 'target-item' });
     expect(issues.some(issue => issue.source === 'engine')).toBe(false);
 });
 
 it('points a field failure at the setpoint\'s item, with no live field issue beside it, to the target recipe', () => {
     const issues = buildValidationIssues({ ...none, machines: config.machines,
         failure: { message: 'Required item', diagnostics: [{ kind: 'field', path: ['setpoint', 'item'], message: 'Required' }] } });
-    expect(issues.filter(issue => issue.id === 'target-recipe')).toHaveLength(1);
-    expect(issues.find(issue => issue.id === 'target-recipe')?.fieldTarget).toEqual({ kind: 'target-recipe' });
+    expect(issues.filter(issue => issue.id === 'target-item')).toHaveLength(1);
+    expect(issues.find(issue => issue.id === 'target-item')?.fieldTarget).toEqual({ kind: 'target-item' });
     expect(issues.some(issue => issue.source === 'engine')).toBe(false);
 });
 
@@ -79,7 +79,7 @@ it('collects field problems before coverage, retaining engine order, game names 
     });
     expect(issues.map(issue => issue.source)).toEqual(['field', 'field', 'coverage', 'coverage']);
     expect(issues.map(issue => issue.text)).toEqual([
-        PROBLEM_TEXT.noRecipe, PROBLEM_TEXT.machineWithoutRecipe(1),
+        PROBLEM_TEXT.noItem, PROBLEM_TEXT.machineWithoutRecipe(1),
         PROBLEM_TEXT.missingOutput(3, 'Iron gear wheel'), PROBLEM_TEXT.missingInput(4, 'Iron plate'),
     ]);
     expect(issues.slice(2).map(issue => focusIdOf(issue.target!))).toEqual([
@@ -175,7 +175,7 @@ it('has no refusal once the build has changed: the check then no longer counts a
 it('identifies the form field for each schema error', () => {
     const cases = [
         [['setpoint', 'items_per_second'], 'Items per Second: Required'],
-        [['setpoint', 'item'], 'Recipe: Required'],
+        [['setpoint', 'item'], 'Item: Required'],
         [['machines', 1, 'recipe'], 'Machine 8 recipe: Required'],
         [['inserters', 0, 'source', 'pickup_layout'], 'Inserter 4 source pickup layout: Required'],
         [['belts', 0, 'lanes', 1, 'stack_size'], 'Belt 9 lane 2 stack size: Required'],
@@ -204,11 +204,11 @@ it('words a refused setpoint in the site\'s sentence, at the setpoint\'s recipe 
     const issues = collect([], [], { message: technical, diagnostics: [{ kind: 'field', path: ['setpoint', 'item'], message: technical,
         reason: { code: 'not-counted-yet', item: 'jellynut-seed', choice: 'jelly' } }] });
     expect(issues).toHaveLength(1);
-    expect(issues[0]).toMatchObject({ source: 'field', blocksGeneration: true, fieldTarget: { kind: 'target-recipe' },
-        text: 'Recipe: jellynut-seed is not counted yet; choose jelly' });
+    expect(issues[0]).toMatchObject({ source: 'field', blocksGeneration: true, fieldTarget: { kind: 'target-item' },
+        text: 'Item: jellynut-seed is not counted yet; choose jelly' });
     const none = collect([], [], { message: 'x', diagnostics: [{ kind: 'field', path: ['setpoint', 'item'], message: 'no-countable-output: recipe=sulfuric-acid',
         reason: { code: 'no-countable-output', recipe: 'sulfuric-acid' } }] });
-    expect(none[0].text).toBe('Recipe: sulfuric-acid has no output a setpoint can count; choose another recipe');
+    expect(none[0].text).toBe('Item: sulfuric-acid has no output a setpoint can count; choose another item');
 });
 
 it('reports ground inserters without blocking generation, below any blocking coverage error', () => {

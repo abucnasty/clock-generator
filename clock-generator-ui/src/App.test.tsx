@@ -13,7 +13,7 @@ import { AUTOMATION_240, viewsOf } from './test/checkedLanesFixtures';
 import { coreAssets } from './test/coreWasm';
 import { belt, build, infinityChest, inserter, machine, names, show } from './test/fixtures';
 import { straightTurboPickup } from './test/straightTurboPickup';
-import { TARGET_RECIPE_NAME } from './utils/a11yLabels';
+import { TARGET_ITEM_NAME } from './utils/a11yLabels';
 import { buildKey, LEGACY_BUILD_KEY, TAB_BUILD_KEY } from './utils/buildLibrary';
 import { parseFormConfig } from './worker/formConfig';
 import type { ClockAlternativeView, EngineAnswers, EngineQuery, ValidationFailedResponse, WorkerRequest, WorkerResponse } from './worker/types';
@@ -450,7 +450,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         type: 'validation-failed', requestId: message.requestId, message: reasonString(reason), diagnostics,
     }));
 
-    it('opens a format-1 build on its saved uncommon output and saves each selected full key', async () => {
+    it('opens a format-1 build on its saved uncommon output in the Item field, and saves each item picked with its quality', async () => {
         answerQuery = async query => query.kind === 'lookups' || query.kind === 'config-file'
             ? queryWorker(query) : new Promise(() => {});
         const { container } = render(<MessageProvider><App /></MessageProvider>);
@@ -469,25 +469,30 @@ describe('qualified items', { timeout: 20_000 }, () => {
             fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
         });
         const setpoint = within(container.querySelector<HTMLElement>('[data-build-anchor="target"]')!);
-        const output = () => setpoint.getByRole('combobox', { name: 'Output' });
-        expect(setpoint.queryByRole('combobox', { name: 'Output' })?.textContent).toBe('Uncommon iron plate');
+        const itemField = () => setpoint.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });
+        expect(itemField().value).toBe('Uncommon iron plate');
+        expect(setpoint.queryByRole('combobox', { name: 'Output' })).toBeNull();
+        expect(setpoint.queryByText('Recipe', { selector: 'label' })).toBeNull();
         const saved = () => JSON.parse(localStorage.getItem(buildKey(sessionStorage.getItem(TAB_BUILD_KEY)!))!);
         expect(saved().setpoint.item).toBe(uncommon);
 
-        fireEvent.mouseDown(output(), { button: 0 });
-        expect(screen.getByRole('option', { name: 'Uncommon iron plate', selected: true }).getAttribute('data-value')).toBe(uncommon);
-        expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Iron plate', 'Uncommon iron plate']);
-        await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Iron plate' })); });
+        /** Opens the Item picker, clicks the entry of the build's tab by its name, and applies it */
+        const pick = async (tab: string, name: string) => {
+            await act(async () => { fireEvent.click(itemField()); });
+            const picker = screen.getByRole('dialog');
+            await act(async () => { fireEvent.click(within(picker).getByRole('tab', { name: tab })); });
+            expect(within(picker).getAllByRole('tab')[0].getAttribute('aria-label')).toBe(tab);
+            await act(async () => { fireEvent.click(within(picker).getByRole('button', { name })); });
+            await act(async () => { fireEvent.click(within(picker).getByRole('button', { name: 'Apply' })); });
+        };
+        await pick('Made by this build', 'Iron plate');
         expect(saved().setpoint.item).toBe(normal);
-        fireEvent.mouseDown(output(), { button: 0 });
-        await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Uncommon iron plate' })); });
+        await pick('Made by this build', 'Uncommon iron plate');
         expect(saved().setpoint.item).toBe(uncommon);
 
         fireEvent.mouseDown(setpoint.getByRole('combobox', { name: 'Counts' }), { button: 0 });
         fireEvent.click(screen.getByRole('option', { name: 'Items destroyed' }));
-        fireEvent.keyDown(setpoint.getByRole('combobox', { name: TARGET_RECIPE_NAME }), { key: 'ArrowDown' });
-        expect(screen.getByRole('option', { name: 'Iron ore' })).toBeDefined();
-        await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Uncommon iron ore' })); });
+        await pick('Used by this build', 'Uncommon iron ore');
         expect(saved().setpoint.item).toBe('iron-ore/uncommon');
     });
 
@@ -603,15 +608,15 @@ describe('qualified items', { timeout: 20_000 }, () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(200); });
         expect(checked).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ config: expect.objectContaining({ setpoint: config.setpoint }) }));
         const panel = within(document.getElementById('build-validation')!);
-        const issue = 'Recipe: Uncommon jellynut seed is not counted yet; choose Uncommon iron plate';
+        const issue = 'Item: Uncommon jellynut seed is not counted yet; choose Uncommon iron plate';
         const group = within(panel.getByRole('group', { name: issue }));
         expect(group.getByText(issue)).toBeDefined();
         expect(panel.getByText('Check refused Uncommon jellynut seed.')).toBeDefined();
         expect(document.getElementById('build-validation')!.textContent).not.toMatch(/(?:iron-plate|jellynut-seed)\/uncommon/);
-        expect(panel.getByRole('group', { name: issue }).id).toBe('validation-issue-target-recipe');
+        expect(panel.getByRole('group', { name: issue }).id).toBe('validation-issue-target-item');
         await act(async () => { fireEvent.click(group.getByRole('button', { name: 'Review setting' })); });
         await act(async () => { await vi.advanceTimersByTimeAsync(200); });
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: TARGET_RECIPE_NAME }));
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: TARGET_ITEM_NAME }));
         expect(checked.mock.results[0].value.diagnostics?.[0]).toMatchObject({
             path: ['setpoint', 'item'], reason: { item: 'jellynut-seed/uncommon', choice: 'iron-plate/uncommon' },
         });

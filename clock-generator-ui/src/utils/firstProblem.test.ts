@@ -29,7 +29,7 @@ const filledIn = ({ setpoint, ...overrides }: Overrides = {}): Input => ({
 
 const problemsIn = (config: ConfigFormData) => problemsOf({ setpoint: config.setpoint, machines: config.machines });
 
-const recipeProblem: Problem = { text: PROBLEM_TEXT.noRecipe, target: { kind: 'target-recipe' } };
+const recipeProblem: Problem = { text: PROBLEM_TEXT.noItem, target: { kind: 'target-item' } };
 const rateProblem: Problem = { text: PROBLEM_TEXT.noRate, target: { kind: 'target-rate' } };
 const machineProblem = (machineId: number): Problem => ({ text: PROBLEM_TEXT.machineWithoutRecipe(machineId), target: { kind: 'machine-recipe', machineId } });
 
@@ -131,7 +131,7 @@ describe('barNoteOf', () => {
     type Bar = Parameters<typeof barNoteOf>[0];
     const bar = (fields: Partial<Bar>): Bar => ({ problems: [], busy: false, checkStatus: 'none', ...fields });
     const routes: Problem = { text: PROBLEM_TEXT.routes, target: null };
-    const start: Problem = { text: PROBLEM_TEXT.start, target: { kind: 'target-recipe' } };
+    const start: Problem = { text: PROBLEM_TEXT.start, target: { kind: 'target-item' } };
     const failed: Problem = { text: PROBLEM_TEXT.validationFailed, target: { kind: 'validation-error' } };
 
     it('decides when to show a problem, an entry route or a failed Check', () => {
@@ -160,13 +160,13 @@ describe('barNoteOf', () => {
 describe('PROBLEM_TEXT', () => {
     it('words each problem and note as the tooltips and the bar say them', () => {
         expect(PROBLEM_TEXT).toMatchObject({
-            noRecipe: 'Set the recipe in the Setpoint panel',
+            noItem: 'Set the item in the Setpoint panel',
             noRate: 'Set Items per Second in the Setpoint panel to more than 0',
             noCopies: 'Set Copies to more than 0.',
             noMachines: 'Add a machine',
             validationFailed: 'The last check failed. Show why',
             routes: 'Start with Paste from Factorio, try an example, or build by hand.',
-            start: 'Start: pick the recipe you want to make',
+            start: 'Start: pick the item you want to make',
         });
         expect(PROBLEM_TEXT.machineWithoutRecipe(2)).toBe('Set the recipe of Machine 2');
     });
@@ -176,7 +176,7 @@ describe('focus targets', () => {
     const coverageKey = { kind: 'missing_output_inserter', machine_id: 4, item_name: 'logistic-science-pack' } as const;
     const wholeIssue: InserterCoverageIssue = { ...coverageKey, recipe: 'some-recipe', fix_options: [] };
     const elements: [FocusTarget, string][] = [
-        [{ kind: 'target-recipe' }, ELEMENT_IDS.targetRecipe],
+        [{ kind: 'target-item' }, ELEMENT_IDS.targetItem],
         [{ kind: 'target-rate' }, ELEMENT_IDS.targetRate],
         [{ kind: 'target-copies' }, ELEMENT_IDS.targetCopies],
         [{ kind: 'add-machine' }, ELEMENT_IDS.addMachine],
