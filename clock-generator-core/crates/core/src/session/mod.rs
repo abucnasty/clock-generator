@@ -208,10 +208,10 @@ impl Session {
         Session { data, radius, configs: HashMap::new(), prepared: HashMap::new(), answers: Answers::default() }
     }
 
-    /// `run_unkept`, answered from the texts kept where the same request was asked before: a run's text is a function of
-    /// its key and of the session's game data and pickup geometry, which never change (the other memories do not change a
-    /// text). A refusal is not kept. Check mode runs a kept request again and asks for the same value (`same_answer`). A
-    /// batch (`admit` and `run_admitted`) neither reads nor keeps texts.
+    /// `run_unkept` with reuse of completed answers. The request, game data and pickup geometry determine the result.
+    /// The loop ledger records the work of this call, so a cache hit reuses the result with an empty work count.
+    /// Check mode runs the request again and compares the result of the two calls. A refusal is not kept.
+    /// A batch (`admit` and `run_admitted`) neither reads nor keeps texts.
     pub fn run(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<String, String> {
         let key = AnswerKey {
             config: config_text.to_string(),

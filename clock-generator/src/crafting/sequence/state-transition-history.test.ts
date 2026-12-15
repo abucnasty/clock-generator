@@ -12,6 +12,7 @@ import * as regionLayer from "../region-layer";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
 import { askingMembers } from "../../../tests/core/core-backend";
 import * as coreResult from "../plan/core-result";
+import * as backend from "../plan/run-backend";
 import { createEntityRegistryFromConfig } from "./config-registry";
 import { decodeCorpus } from "../plan/run-corpus";
 import type { Config } from "../../config";
@@ -137,12 +138,15 @@ describe("a run's sealed state transition history, read back", () => {
         };
         const registries = new Map<string, ReturnType<typeof createEntityRegistryFromConfig>>();
         const archive = trackUnarchivedRequests();
-        const feed = coreResult.feedTheLoops;
-        const ledger = vi.spyOn(coreResult, "feedTheLoops").mockImplementation(loops => {
-            feed(loops);
-            if (archive.active()) return;
-            if (pending) compare(pending);
-            pending = undefined;
+        const runLadder = backend.ladderLaneRun;
+        const ladder = vi.spyOn(backend, "ladderLaneRun").mockImplementation((parts, judge) => {
+            try {
+                const result = runLadder(parts, judge);
+                if (!archive.active() && pending) compare(pending);
+                return result;
+            } finally {
+                pending = undefined;
+            }
         });
         try {
             askingMembers({transitions: true}, (answer, request) => {
@@ -159,7 +163,7 @@ describe("a run's sealed state transition history, read back", () => {
                 }
                 const sealed = coreResult.transitionsOf(registry, answer.transitions);
                 // The native copies ladder may try several ends before the judge settles. The original run sealed its
-                // history at the judged end, which feeds its loops. Other requests seal their history immediately.
+                // history at the judged end. Other requests seal their history immediately.
                 if (request.copies && options.go_on_at) pending = sealed;
                 else compare(sealed);
             // Replay the archived schedule with full hand room outside observed windows and every start confirmed.
@@ -170,7 +174,7 @@ describe("a run's sealed state transition history, read back", () => {
                 return detect_repeat !== false || observation_ticks === undefined;
             });
         } finally {
-            ledger.mockRestore();
+            ladder.mockRestore();
             archive.restore();
         }
         if (failure) throw failure;

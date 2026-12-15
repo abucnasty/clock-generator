@@ -44,8 +44,9 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
     const differ: string[] = [];
     const differentWithJump: string[] = [];
     const withoutLedger = (text: string) => {
-        const {loop_ledger: _ledger, ...answer} = JSON.parse(text);
-        return decodeCorpus(JSON.stringify(answer));
+        const answer = decodeCorpus(text) as Record<string, unknown>;
+        delete answer.loop_ledger;
+        return answer;
     };
     let losses = 0;
     try {

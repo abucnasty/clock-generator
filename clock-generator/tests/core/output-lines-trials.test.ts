@@ -71,14 +71,15 @@ test.skipIf(coreMissing() !== undefined)("verdict trials skip output hands and t
         let recordedHands = 0;
         for (const [request, response] of omitted) {
             const parsed = JSON.parse(request) as Request;
-            const { output_lines, ...measured } = JSON.parse(run(JSON.stringify({
+            const { output_lines, loop_ledger: _measured_work, ...measured } = JSON.parse(run(JSON.stringify({
                 ...parsed, members: { ...parsed.members, output_lines: true },
             })));
             if (output_lines !== undefined) {
                 measuredTraces++;
                 recordedHands += output_lines.hands.length;
             }
-            expect(JSON.parse(response)).toStrictEqual(measured);
+            const { loop_ledger: _original_work, ...original } = JSON.parse(response);
+            expect(original).toStrictEqual(measured);
         }
         expect(measuredTraces).toBeGreaterThan(1);
         expect(recordedHands).toBeGreaterThan(0);
