@@ -10,7 +10,7 @@ import { InserterChipIcon } from '../NoteLine';
 import { TickScrubberRuler } from '../TickScrubberRuler';
 import { FactorioIcon } from '../FactorioIcon';
 import { barLabel, rangesText, spansText, timingKey, type End, type RowGroup, type TimingRow, type TimingView } from './timingRows';
-import { compareNote, missedText, type CompareTags, type Missed } from './chartLogic';
+import { compareNote, missedText, recordedSwingText, type CompareTags, type Missed } from './chartLogic';
 
 export const OTHER = 'var(--studio-other)';
 export const HOVER = 'var(--studio-accent)';
@@ -268,7 +268,8 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                 const ids = item.rows.map(it => it.id);
                                 const enter = () => onHover({ rows: ids, ends: row.kind === 'machine' ? [row.id] : [], from: 'chart' });
                                 const isHovered = item.rows.some(hovered);
-                                const note = otherRow && tags ? compareNote(props.view, row, otherRow, tags) : '';
+                                const note = otherRow && tags ? compareNote(props.view, row, otherRow, tags)
+                                    : props.view === 'transfers' ? recordedSwingText(row) : '';
                                 return <Box key={item.key} data-row={ids.join(' ')}>
                                     <Box onMouseEnter={enter} onMouseLeave={() => onHover(null)}
                                         sx={{
@@ -280,7 +281,7 @@ const ChartRows = memo(function ChartRows(props: Omit<ChartProps, 'tick' | 'lege
                                             : <RowLabel row={row} indent={item.child} inserters={props.inserters} />}
                                         <Box sx={{ position: 'relative' }}>
                                             <Lane row={row} domain={domain} height={rowHeight} mode="fill" missed={Boolean(miss)} hovered={isHovered} step={step}
-                                                onSeek={props.onSeek} label={`${item.rows.map(it => it.label).join(', ')}: ${row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; ')}`} />
+                                                onSeek={props.onSeek} label={`${item.rows.map(it => it.label).join(', ')}: ${[props.view === 'transfers' && recordedSwingText(row), row.note ?? row.bars.map(bar => barLabel(bar, bar.own)).join('; ')].filter(Boolean).join('. ')}`} />
                                             {row.note && row.note !== 'Always on' && row.note !== 'Not recorded' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-quiet)', pointerEvents: 'none', fontFamily: MONO, fontSize: 11 }}>{row.note}</Typography>}
                                             {row.note === 'Always on' && <Typography variant="caption" sx={{ position: 'absolute', left: 8, top: 3, color: 'var(--studio-track-label)', fontWeight: 700, fontSize: 11, pointerEvents: 'none', bgcolor: '#1a1a1a', px: 0.5, borderRadius: '2px' }}>Always on</Typography>}
                                             {otherRow && <Box sx={{ mt: '2px' }}><Lane row={otherRow} domain={domain} height={Math.round(rowHeight * 0.6)} mode={props.otherMode} step={step}

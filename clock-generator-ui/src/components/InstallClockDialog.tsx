@@ -14,7 +14,7 @@ import { Disclosure } from './Disclosure';
 import { BlueprintOutput } from './BlueprintOutput';
 import { InstallSteps, WiringList, type WiringPictures } from './InstallSteps';
 import { TabBody } from './TabBody';
-import { HANDS_TEXT } from '../utils/targetCounts';
+import { outputEnableWindowsText, outputSwingText } from '../utils/swingCounts';
 import type { FoundOrbit } from 'clock-generator/browser';
 import { layoutOf, type LayoutLists } from '../utils/layoutOf';
 import { regionTintsOf } from '../utils/layoutRegions';
@@ -51,6 +51,8 @@ export function InstallClockDialog({ open, onClose, selected, blueprintString, s
     const moves = useMemo(() => new Map<string, WiringMoves>(open ? buildWakeWindowRows(selected).map(row => [row.id, { items: row.items, route: row.route, ...(row.from ? { from: row.from } : {}), ...(row.to ? { to: row.to } : {}) }]) : []), [open, selected]);
     const movesOf = (entity: string) => moves.get(entity) ?? { items: [], route: '' };
     const warning = cardWarningOf(selected);
+    const swings = outputSwingText(selected, true);
+    const windows = outputEnableWindowsText(selected);
     // the pictures of the rows are of the build as it is, which is the build of the clock while the clock is not stale
     const pictures = useMemo((): WiringPictures | undefined => open && build !== null && staleFor === null ? { layout: layoutOf(build, tileSizeOf), regions: regionTintsOf(orbits) } : undefined,
         [open, build, staleFor, orbits]);
@@ -58,7 +60,8 @@ export function InstallClockDialog({ open, onClose, selected, blueprintString, s
         actions={blueprintString && <Button variant="contained" color={staleFor || warning ? 'warning' : 'secondary'} onClick={onCopy} startIcon={copied ? <Check /> : <ContentCopy />}>
             {copied ? 'Copied' : copyLabel}
         </Button>}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>{selected.counts === 'destroyed' ? HANDS_TEXT.clock(selected.terminalSwingCount) : `${selected.terminalSwingCount} ${selected.terminalSwingCount === 1 ? 'swing' : 'swings'}`} · {wakeUpsText(selected).value.replace(' a minute', ' wakeups/min')}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{swings && <>{swings} · </>}{wakeUpsText(selected).value.replace(' a minute', ' wakeups/min')}</Typography>
+        {windows && <Typography variant="body2">{windows}</Typography>}
         <Typography variant="caption" color="text.secondary" component="p">{fullClockName(selected)}</Typography>
         {warning && <Alert severity="warning" sx={{ mt: 1 }}>{warning}</Alert>}
         <Tabs value={tab} onChange={(_, value: 'guide' | 'wiring') => setTab(value)} aria-label="Installation help" sx={{ mt: 1, borderBottom: 1, borderColor: 'divider' }}>

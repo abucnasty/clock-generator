@@ -2,6 +2,7 @@ import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from 'clock-
 import type {
     ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
+import { swingCountText } from './swingCounts';
 
 /**
  * The names of the ways to make a clock (the strategies), as the user reads them: each takes its name from a real
@@ -31,8 +32,8 @@ interface ClockChip {
 
 /** The line of each value of the clock settings, in the hover of its chip and in the (i); the words of the chips are the catalog's */
 const SETTING_LINES: Record<string, string> = {
-    'output_count:output_swings': 'The output inserter makes this many swings each output cycle.',
-    'output_count:hands_brought_in': 'The inserters bring in this many hands each time the output cycle repeats.',
+    'output_count:output_swings': 'This is the total for each output machine in one output cycle. The swings can start in separate enable windows.',
+    'output_count:hands_brought_in': 'This is the total brought into each machine in one output cycle. The hands can start in separate enable windows.',
     'shared_windows:shared_enable_windows': 'Inserters that open on the same tick share one enable window, the longest any needs. They share one decider.',
     'shared_windows:window_a_swing': 'The machine has room for more hands than the inserter needs. The inserter is enabled for one tick at each swing.',
     'shared_windows:metered_takers': 'A machine feeds two or more of the machines that make the target. Only the inserters that take from it are clocked, '
@@ -53,12 +54,13 @@ const SETTING_LINES: Record<string, string> = {
         + 'A harmonic is a whole multiple of a base frequency. Source: J. O. Smith III, Spectral Audio Signal Processing, "Periodic Signals" (https://ccrma.stanford.edu/~jos/sasp/Periodic_Signals.html).',
 };
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-/** The chip of a setting: the catalog's words and the line of its value */
-function settingChip(chip: SettingChip): ClockChip {
+/** The chip of a setting and its help. Use the same counts as the rest of the UI. */
+function settingChip(chip: SettingChip, outputCount: number): ClockChip {
     const id = `${chip.field}:${chip.value}`;
-    return { id, label: chip.label, line: SETTING_LINES[id] ?? '' };
+    const label = chip.field !== 'output_count' ? chip.label : chip.value === 'output_swings'
+        ? swingCountText(outputCount, 'each output cycle', 'output swing')
+        : swingCountText(outputCount, 'brought in each output cycle', 'hand');
+    return { id, label, line: SETTING_LINES[id] ?? '' };
 }
 
 /** The name of the clock's strategy; the engine's label for a clock kept before the strategy was carried */
@@ -91,14 +93,15 @@ const SELECTION_COPY: Record<Selection, Omit<ClockChip, 'id'>> = {
 
 /** The chips after the name: the tuning method (none for Coordinated Sources) and the selection, then the settings of the clock in the order of the catalog */
 export function clockChipsOf(clock: NamedClock): ClockChip[] {
-    if (!clock.strategy) return [];
-    const row = strategyRowOf(clock.strategy);
-    const settings = settingChipsOf(clock.strategy.settings)
+    const { strategy } = clock;
+    if (!strategy) return [];
+    const row = strategyRowOf(strategy);
+    const settings = settingChipsOf(strategy.settings)
         .filter(chip => clock.assessment?.product_kind !== 'fluid' || chip.field !== 'output_count' || chip.value !== 'output_swings');
     return [
         ...(row.tuning_method === null ? [] : [{ id: 'tuning_method', ...TUNING_METHOD_COPY[row.tuning_method] }]),
         { id: 'selection', ...SELECTION_COPY[row.selection] },
-        ...settings.map(settingChip),
+        ...settings.map(chip => settingChip(chip, strategy.settings.output_count.count)),
     ];
 }
 
@@ -132,5 +135,5 @@ export function pendingClockName(task: { id: string; label: string }): string {
     const known = names[task.id];
     if (known) return catalogRowOf(known).name;
     const swings = /^swings-(\d+)$/.exec(task.id);
-    return swings ? `${plural(Number(swings[1]), 'output swing', 'output swings')} each output cycle` : task.label;
+    return swings ? swingCountText(Number(swings[1]), 'each output cycle', 'output swing') : task.label;
 }

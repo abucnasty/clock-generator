@@ -5,6 +5,7 @@ import type { ValidationState } from '../hooks/useSimulationWorker';
 import { CHECK_TEXT, type CheckStatus } from '../utils/checkThenGenerate';
 import { ELEMENT_IDS, type Problem } from '../utils/firstProblem';
 import { HANDS_TEXT } from '../utils/targetCounts';
+import { swingCountText } from '../utils/swingCounts';
 import { TransferPlanPanel } from './TransferPlanPanel';
 
 interface CheckPlanSectionProps {
@@ -103,13 +104,12 @@ export function CheckPlanSection({
                         {plan.counts === 'destroyed'
                             ? HANDS_TEXT.plan(plan.output_swings_per_cycle, formatTicks(plan.cycle_ticks))
                             : <>
-                                Each output machine has {plan.output_swings_per_cycle} total output swing
-                                {plan.output_swings_per_cycle === 1 ? '' : 's'} each output cycle of{' '}
-                                {formatTicks(plan.cycle_ticks)} ticks, shared equally across its output inserters</>}
+                                Each output machine has {swingCountText(plan.output_swings_per_cycle, `per ${formatTicks(plan.cycle_ticks)}-tick output cycle`, 'output swing')},
+                                {' '}shared equally across its output inserters</>}
                         , and the {plan.used_lcm === 1 ? 'window cycle time is' : 'clock repeats every'}{' '}
                         {formatTicks(plan.window_cycle_ticks)} ticks ({plan.used_lcm} output
                         cycle{plan.used_lcm === 1 ? '' : 's'}). Generating may still use fewer {plan.counts === 'destroyed' ? 'hands' : 'swings'}{' '}
-                        if this count does not hold the rate.
+                        if this count does not hold the rate. Generate gives the swings their enable windows.
                     </Alert>
                 )}
                 <TransferPlanPanel

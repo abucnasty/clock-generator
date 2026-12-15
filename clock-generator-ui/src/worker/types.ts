@@ -198,6 +198,8 @@ export interface ClockAlternativeView {
     asBuilt: AsBuiltStabilityCheck | null;
     expectedOutputItems: number;
     terminalSwingCount: number;
+    /** Inserters where the clock counts the setpoint. Absent in results kept before this field. */
+    outputInserterIds?: readonly string[];
     /** Length of one output cycle; the window cycle is a whole number of them */
     cycleTicks: number;
     blueprintString: string;

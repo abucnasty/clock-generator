@@ -33,6 +33,7 @@ import { DEFAULT_INSPECTION, type TimelineInspection } from '../../utils/timelin
 import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './TimingChart';
 import { tiled, type CompareTags, type Missed } from './chartLogic';
 import { stateLabelOf, stateTone } from '../../utils/checkedLanes';
+import { outputEnableWindowsText, outputSwingText } from '../../utils/swingCounts';
 import { groupRows, itemStylesOf, knownItemsOf, onAt, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { maxDecimals: 2 });
@@ -74,19 +75,13 @@ function recoveryDetail(clock: ClockAlternativeView) {
         ? UNCLOCKED_RECOVERY_UNAVAILABLE : detail;
 }
 
-function outputSwingText(clock: ClockAlternativeView) {
-    if (clock.assessment.product_kind === 'fluid') return null;
-    const count = clock.terminalSwingCount;
-    return `${count} ${count === 1 ? 'swing' : 'swings'}`;
-}
-
 function factValues(clock: ClockAlternativeView) {
     const status = statusOf(clock);
     const recovers = recoversOf(clock);
     const W = clock.roundedWindowCycleTicks ?? clock.simulationDurationTicks;
     return {
         verdict: <><ClockStatusMark kind={status.kind} /><span>{status.text}</span>{status.detail && <Box component="span" sx={{ fontWeight: 500, fontSize: 12.5, color: 'var(--studio-label)', ml: 0.25 }}>{status.detail}</Box>}</>,
-        swings: clock.assessment.product_kind === 'fluid' ? null : <>{clock.terminalSwingCount} <Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily, fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>per output cycle</Box></>,
+        swings: outputSwingText(clock, true),
         rate: makesText(clock, clock.copies).value,
         period: <>{n(W)} ticks <Box component="span" sx={{ fontFamily: 'inherit', fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{n(W / 60)}s</Box></>,
         wakeups: showsWakeUps(clock) ? wakeUpsText(clock).value.replace(' a minute', '/min') : null,
@@ -96,7 +91,7 @@ function factValues(clock: ClockAlternativeView) {
 }
 
 const FACTS: [keyof ReturnType<typeof factValues>, string][] = [
-    ['rate', 'Makes, all copies'], ['period', 'Period'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output swings'],
+    ['rate', 'Makes, all copies'], ['period', 'Window cycle'], ['wakeups', 'Wakeups, one copy'], ['signals', 'Signals, one copy'], ['recovery', 'Recovery'], ['swings', 'Output-cycle count'],
 ];
 
 const STATUS_PILL = {
@@ -112,6 +107,7 @@ function ClockHeader({ a, b, showText, onShowText, onInstall, onDiagnostics, dia
     diagnosticsAttention?: boolean; running: boolean;
 }) {
     const va = factValues(a.clock), vb = b ? factValues(b.clock) : null;
+    const aWindows = outputEnableWindowsText(a.clock), bWindows = b ? outputEnableWindowsText(b.clock) : null;
     const facts = FACTS.filter(([key]) => va[key] !== null || (vb && vb[key] !== null));
     const name = (side: Side, slot: 'A' | 'B', values: ReturnType<typeof factValues>) => {
         const status = statusOf(side.clock);
@@ -166,13 +162,17 @@ function ClockHeader({ a, b, showText, onShowText, onInstall, onDiagnostics, dia
                 <Box data-fact={va[key] !== null ? key : undefined} data-header-swings={key === 'swings' && va[key] !== null ? '' : undefined}>
                     <Typography component="dt" sx={LABEL}>{label}</Typography>
                     {va[key] !== null && <Typography component="dd" title={key === 'recovery' ? recoveryDetail(a.clock) : undefined}
-                        sx={{ ...VALUE, m: 0, mt: 0.1 }}>{b && tagOf(a)}{va[key]}</Typography>}
+                        sx={{ ...VALUE, m: 0, mt: 0.1, ...(key === 'swings' && { fontSize: 12 }) }}>{b && tagOf(a)}{va[key]}</Typography>}
                 </Box>
                 {vb && b && vb[key] !== null && <Typography component="dd" data-fact-b={key}
                     title={key === 'recovery' ? recoveryDetail(b.clock) : undefined}
-                    sx={{ ...VALUE, m: 0, mt: 0.1, fontSize: 13.5, color: 'var(--studio-other-value)' }}>{tagOf(b)}{vb[key]}</Typography>}
+                    sx={{ ...VALUE, m: 0, mt: 0.1, fontSize: key === 'swings' ? 12 : 13.5, color: 'var(--studio-other-value)' }}>{tagOf(b)}{vb[key]}</Typography>}
             </Box>)}
         </Box>
+        {(aWindows || bWindows) && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25, px: 1.15, py: 0.4, borderTop: '1px solid var(--studio-rule)' }}>
+            {aWindows && <Typography variant="caption" sx={{ color: 'var(--studio-quiet)' }}>{b && tagOf(a)}{aWindows}</Typography>}
+            {b && bWindows && <Typography variant="caption" sx={{ color: 'var(--studio-quiet)' }}>{tagOf(b)}{bWindows}</Typography>}
+        </Box>}
     </Box>;
 }
 
@@ -374,7 +374,7 @@ export function TimingResults(props: TimingResultsProps) {
                     </Typography>
                 </Box>}
                 {view === 'transfers' && shownItems.length > 0 && <Box component="li" data-legend-recorded="">
-                    <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}><b style={{ color: 'var(--studio-detail)' }}>Recorded swings</b> (pickup to drop, 1 cycle)</Typography>
+                    <Typography variant="caption" sx={{ color: 'var(--studio-quiet)', fontSize: 11.5 }}><b style={{ color: 'var(--studio-detail)' }}>Recorded swings</b> (pickup to drop across one window cycle)</Typography>
                 </Box>}
                 {rowsA.some(row => row.note === 'Always on') && sample && item('always', { ...sample, pattern: 'diagonal' }, 'Always on')}
             </>}
@@ -491,7 +491,8 @@ export function TimingResults(props: TimingResultsProps) {
         domain={domain} tick={tick} missed={missed} missedB={missedB} hover={hover ?? (pinned ? pinnedHover : null)} onHover={setHover} open={open}
         onToggle={toggle}
         onSeek={seek}
-        lanes={lanes} rowHeight={short ? 20 : tall ? 36 : 26} stacked={narrow} labelWidth={wide ? 238 : 220} noteWidth={B ? (wide ? 264 : 200) : missed.size ? (wide ? 186 : 148) : 6} legend={legend} />;
+        lanes={lanes} rowHeight={short ? 20 : tall ? 36 : 26} stacked={narrow} labelWidth={wide ? 238 : 220}
+        noteWidth={B ? (wide ? 264 : 200) : missed.size || view === 'transfers' ? (wide ? 186 : 148) : 6} legend={legend} />;
 
     const failLine = (box: (typeof tests)[number], clock: ClockAlternativeView, tag: string | undefined, color: string) => <Box key={`${tag}-${box.test}`} data-failing-test={box.test} data-clock={tag ? (color === OTHER ? 'B' : 'A') : 'A'}
         sx={{

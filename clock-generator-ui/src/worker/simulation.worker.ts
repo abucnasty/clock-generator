@@ -162,6 +162,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
     const entityNames = clockGenerator.entityNamesInSentence(config);
     // every lane of the build once, which the rows of a clock's checked lanes are read with
     const lanes = clockGenerator.buildLanesOf(config);
+    const outputInserterIds = clockGenerator.isFluidSetpoint(config) ? [] : clockGenerator.targetInserterIdsOf(config);
     const alternatives: ClockAlternativeView[] = run.alternatives.map(({ result, ...alternative }) => {
         const tightenInput = clockGenerator.tightenSelectedInputOf({ ...alternative, result });
         return {
@@ -210,6 +211,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
             asBuilt: result.stability_check.as_built ?? null,
             expectedOutputItems: result.stability_check.expected_output_items,
             terminalSwingCount: result.used_terminal_swing_count,
+            outputInserterIds,
             cycleTicks: result.output_cycle_plan.total_duration.ticks,
             blueprintString: clockGenerator.encodeBlueprintFileBrowser(clockGenerator.blueprintFileFor(result)),
             install: installFactsOf(result),

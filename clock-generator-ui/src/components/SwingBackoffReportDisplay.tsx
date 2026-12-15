@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert, AlertTitle, Box, Button, Chip, Typography } from '@mui/material';
 import type { SwingAttemptResult, SwingBackoffReport } from 'clock-generator/browser';
 import { attemptResultOf } from '../utils/clockSummary';
+import { swingCountText } from '../utils/swingCounts';
 import { AppDialog } from './AppDialog';
 import { DataTable } from './DataTable';
 
@@ -21,15 +22,16 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
         return null;
     }
 
-    const isSuccess = report.stable_terminal_swing_count !== null;
+    const stableCount = report.stable_terminal_swing_count;
+    const isSuccess = stableCount !== null;
     if (isSuccess !== (shows === 'succeeded')) {
         return null;
     }
     const allAttempts: SwingAttemptResult[] = [report.initial_attempt, ...report.attempts];
 
     const summaryText = isSuccess
-        ? `Output swings reduced from ${report.initial_terminal_swing_count} → ${report.stable_terminal_swing_count} so the clock holds the rate`
-        : `No swing count that holds the rate was found (started at ${report.initial_terminal_swing_count}); original result used`;
+        ? `Output swings per output cycle fell from ${report.initial_terminal_swing_count} to ${stableCount} so the clock holds the rate`
+        : `No swing count held the rate. The clock uses the initial ${swingCountText(report.initial_terminal_swing_count)}.`;
 
     const details = (
         <Button color="inherit" size="small" onClick={() => setOpen(true)}>
@@ -59,17 +61,13 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
                 <Typography variant="body2" sx={{ mb: 2 }}>
                     {isSuccess ? (
                         <>
-                            The initial swing count of{' '}
-                            <strong>{report.initial_terminal_swing_count}</strong> did not hold the
-                            rate. It held at{' '}
-                            <strong>{report.stable_terminal_swing_count}</strong> swings.
+                            The clock started with <strong>{swingCountText(report.initial_terminal_swing_count)}</strong>.
+                            {' '}It holds the rate at <strong>{swingCountText(stableCount)}</strong>.
                         </>
                     ) : (
                         <>
-                            The initial swing count of{' '}
-                            <strong>{report.initial_terminal_swing_count}</strong> did not hold the
-                            rate, and no swing count that holds it was found during backoff. The result from{' '}
-                            <strong>{report.initial_terminal_swing_count}</strong> swings was used.
+                            The clock still uses the initial <strong>{swingCountText(report.initial_terminal_swing_count)}</strong>.
+                            {' '}None of the counts tried held the rate.
                             Consider adjusting your build or disabling swing backoff in
                             Advanced.
                         </>
@@ -77,7 +75,7 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
                 </Typography>
                 <DataTable label="Swing counts tried" rows={allAttempts} rowKey={attempt => attempt.terminal_swing_count}
                     rowSx={attempt => attempt.holds ? { backgroundColor: 'action.selected' } : undefined} columns={[
-                        { header: 'Output Swings', cell: (attempt, index) => <>
+                        { header: 'Swings per output cycle', cell: (attempt, index) => <>
                             {attempt.terminal_swing_count}
                             {index === 0 && <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>(initial)</Typography>}
                         </> },

@@ -1,4 +1,5 @@
 import type { Config } from 'clock-generator/browser';
+import { swingCountText } from './swingCounts';
 
 /** What a target's rate counts: the item made and taken out of the build, or the item brought in and destroyed */
 export type TargetCounts = NonNullable<Config['setpoint']['counts']>;
@@ -45,11 +46,9 @@ export function rateVerbs(counts: TargetCounts | undefined): { title: string; th
  * (they are not output inserters), so what a machine is given is a number of hands brought in, as the clocks are named
  */
 export const HANDS_TEXT = {
-    /** "5 hands brought in": the clock in the list and in Install */
-    clock: (hands: number) => `${hands} ${hands === 1 ? 'hand' : 'hands'} brought in`,
     /** Check only's plan, the first sentence */
-    plan: (hands: number, cycleTicks: string) => `Each machine that destroys the item has ${hands} ${hands === 1 ? 'hand' : 'hands'} brought in each output `
-        + `cycle of ${cycleTicks} ticks, shared equally across the inserters that bring them in`,
+    plan: (hands: number, cycleTicks: string) => `Each machine that destroys the item has ${swingCountText(hands, `brought in per ${cycleTicks}-tick output cycle`, 'hand')}, `
+        + 'shared equally across the inserters that bring them in',
     /** The output cycle navigator's sentence */
     navigator: (hands: number, shown: string) => `Each machine that destroys the item has ${shown} ${hands === 1 ? 'hand' : 'hands'} brought in each output cycle.`,
     /** The compare table's column and its help */
@@ -64,7 +63,7 @@ export const FORCE_TEXT = {
         label: 'Force Output Swings',
         helpLabel: 'About Force Output Swings',
         help: ['Uses exactly this many total output swings each output cycle of each output machine for every clock, even if the clock does not hold the rate.',
-            'The total is divided equally among that machine\'s output inserters; each inserter\'s count may be fractional.',
+            'The total is divided equally among that machine\'s output inserters. Each inserter\'s count may be fractional and may span several enable windows.',
             'Leave empty to let the generator pick the count, lower it until the output holds the rate, and offer other counts as clocks.'],
         field: 'Total output swings each output cycle of each output machine',
         note: 'Note: Each output machine’s total output swings are divided equally among its output inserters; per-inserter counts may be fractional.',

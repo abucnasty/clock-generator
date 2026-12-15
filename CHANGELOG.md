@@ -39,6 +39,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting puts an item seen only on a belt's right lane on lane 2
 
 ### Fixed
+- ui: swing counts say which cycle they cover and show separate enable windows
 - ui: import notes show values you can check or change
 - ui: clock previews open on mouse hover and stay closed when browsing with arrow keys
 - ui: Check accepts builds that have an empty belt lane and a rocket silo or vehicle

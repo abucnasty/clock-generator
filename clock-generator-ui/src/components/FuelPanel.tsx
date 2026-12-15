@@ -19,6 +19,7 @@ import { DataTable } from './DataTable';
 import { Disclosure } from './Disclosure';
 import { fuelEventRows, fuelTraceSummary, type FuelEventRow } from '../utils/fuelAccessibility';
 import { durationText } from '../utils/numberText';
+import { swingCountText } from '../utils/swingCounts';
 
 /** One line to a cell, the first (the entity's name) apart: the tables scroll sideways in their box instead of breaking a value over five lines */
 /** The same for the fuel clocks, whose last cell ("17 in 3 wake windows (5.1/min)") is the one that wraps */
@@ -273,7 +274,8 @@ function FuelTimeline({ fuel, run, inserters }: { fuel: FuelViewData; run: FuelR
                 <Typography key={inserter.inserter_id} id={`${summaryId}-inserter-${inserter.inserter_number}`} variant="body2" sx={{ mb: 1.5 }}>
                     {sentenceStart(entityInSentence('inserter', inserter.inserter_number, fuel.entityNames))} feeds {machineNamed(inserter.machine_number)}. Its fuel clock switches it on every {inserter.modulus} ticks,
                     from tick {inserter.window.start} to {inserter.window.end} of that clock.
-                    {' '}{(run.swings[inserter.inserter_id] ?? []).length} swings recorded over {durationTicks} ticks; Fuel events lists their start, end and items.
+                    {' '}{swingCountText((run.swings[inserter.inserter_id] ?? []).length, `recorded over ${durationTicks} ticks`)}.
+                    {' '}Fuel events lists their start, end and items.
                 </Typography>
             ))}
             <Disclosure summary="Fuel events" sx={{ mb: 2 }}>
