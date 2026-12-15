@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Checkbox, Chip, FormControl, IconButton, FormControlLabel, FormLabel, Radio, RadioGroup, Typography } from '@mui/material';
 import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
 import { rateText, type SetpointRate } from 'clock-generator/light';
@@ -216,6 +216,8 @@ interface BlueprintSetpointRowProps {
     onToggle: () => void;
     /** The ids of the lines under the row that say where the setpoint comes from */
     describedBy?: string;
+    /** Which field holds an entry it does not pass on (a bad rate or count), so that Import says so; null when none */
+    onDraftProblem?: (field: 'rate' | 'copies' | null) => void;
 }
 
 /** The one setpoint row of the confirm dialog of a pasted blueprint: its checkbox and the item, rate and copies it would write, which can be typed over */
@@ -223,12 +225,15 @@ interface BlueprintSetpointRowProps {
  * The setpoint's rate in the paste dialog: the Setpoint panel's field (2, 2.5 or 16/7, the fraction kept exactly). What is
  * typed stays here until it is committed, so the paste is read again once per rate, not for each key
  */
-function PasteRateField({ setpoint, fluid, onSetpointChange }: { setpoint: TargetValues; fluid: boolean; onSetpointChange: (setpoint: TargetValues) => void }) {
+function PasteRateField({ setpoint, fluid, onSetpointChange, onBad }: { setpoint: TargetValues; fluid: boolean; onSetpointChange: (setpoint: TargetValues) => void; onBad: (bad: boolean) => void }) {
     const id = useId();
     const held = rateText(setpoint.items_per_second);
     // the rate typed over the held one; it lapses when the held rate changes
     const [typed, setTyped] = useState<{ over: string; rate: SetpointRate } | null>(null);
     const shown = typed?.over === held ? typed.rate : setpoint.items_per_second;
+    // a rate the field cannot read is 0: it stays in sight and is not passed on
+    const bad = shown === 0;
+    useEffect(() => onBad(bad), [bad, onBad]);
     return <Box sx={{ width: 150 }}>
         <SetpointRateField id={`paste-rate-${id}`} value={shown} copies={setpoint.copies} capacity_problem={null} fluid={fluid}
             onChange={rate => setTyped({ over: held, rate })}
@@ -237,24 +242,33 @@ function PasteRateField({ setpoint, fluid, onSetpointChange }: { setpoint: Targe
 }
 
 /** The setpoint's copies in the paste dialog: the Setpoint panel's field. A count is held here until it is committed, and only a valid one is passed on */
-function PasteCopiesField({ setpoint, disabled = false, onSetpointChange }: { setpoint: TargetValues; disabled?: boolean; onSetpointChange: (setpoint: TargetValues) => void }) {
+function PasteCopiesField({ setpoint, disabled = false, onSetpointChange, onBad }: { setpoint: TargetValues; disabled?: boolean; onSetpointChange: (setpoint: TargetValues) => void; onBad: (bad: boolean) => void }) {
     const id = useId();
     // the count typed over the held one; it lapses when the held count changes
     const [typed, setTyped] = useState<{ over: number; copies: number } | null>(null);
     const shown = typed?.over === setpoint.copies ? typed.copies : setpoint.copies;
+    const bad = copiesProblem(shown) !== null;
+    useEffect(() => onBad(bad), [bad, onBad]);
     return <CopiesField id={`paste-copies-${id}`} value={shown} sx={{ width: 110 }} disabled={disabled}
         onChange={copies => setTyped({ over: setpoint.copies, copies })}
         onCommit={copies => { if (copiesProblem(copies) === null && copies !== setpoint.copies) onSetpointChange({ ...setpoint, copies }); }} />;
 }
 
-export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, copiesLocked = false, fixedItem = false, onToggle, describedBy }: BlueprintSetpointRowProps) {
+export function BlueprintSetpointRow({ setpoint, onSetpointChange, itemNames, checked, fluid = false, locked = false, copiesLocked = false, fixedItem = false, onToggle, describedBy, onDraftProblem }: BlueprintSetpointRowProps) {
+    const [bad, setBad] = useState({ rate: false, copies: false });
+    const badRate = useCallback((rate: boolean) => setBad(current => current.rate === rate ? current : { ...current, rate }), []);
+    const badCopies = useCallback((copies: boolean) => setBad(current => current.copies === copies ? current : { ...current, copies }), []);
+    const draft = bad.rate ? 'rate' : bad.copies ? 'copies' : null;
+    useEffect(() => { onDraftProblem?.(draft); }, [draft, onDraftProblem]);
+    // the row gone (another paste, the dialog closed), nothing it held stops an import
+    useEffect(() => () => onDraftProblem?.(null), [onDraftProblem]);
     return <Box role="group" aria-label="Setpoint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
         <FormControlLabel control={<Checkbox checked={checked && setpoint.item !== ''} onChange={onToggle} disabled={setpoint.item === '' || locked}
             slotProps={{ input: { 'aria-describedby': describedBy } }} />} label="Setpoint" sx={{ mr: 0 }} />
         {!fixedItem && <ItemPickerField label="Setpoint item" inputAriaLabel="Setpoint item" value={refOfKey(setpoint.item)} options={itemNames} allowFluids
             onChange={item => onSetpointChange({ ...setpoint, item: keyOfRef(item) })} sx={{ width: 240, minWidth: 200 }} />}
-        <PasteRateField setpoint={setpoint} fluid={fluid} onSetpointChange={onSetpointChange} />
-        <PasteCopiesField setpoint={setpoint} disabled={copiesLocked} onSetpointChange={onSetpointChange} />
+        <PasteRateField setpoint={setpoint} fluid={fluid} onSetpointChange={onSetpointChange} onBad={badRate} />
+        <PasteCopiesField setpoint={setpoint} disabled={copiesLocked} onSetpointChange={onSetpointChange} onBad={badCopies} />
     </Box>;
 }
 

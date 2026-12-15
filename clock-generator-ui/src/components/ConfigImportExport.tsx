@@ -284,6 +284,8 @@ export function ConfigImportExport({
     // State for the import confirmation modal
     const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
     const [importSelections, setImportSelections] = useState<ImportSelections>(freshImportSelections);
+    // the paste setpoint row's field that holds a bad entry; Import stays off while it does
+    const [setpointDraft, setSetpointDraft] = useState<'rate' | 'copies' | null>(null);
     // the unit plan chosen for this exact preview, and the values typed over its machines, by the entity number of the pasted machine each keeps
     const [planned, setPlanned] = useState<{ source: PendingImport; plan: RepeatedUnitConversionPlan; overrides: MachineOverrides } | null>(null);
 
@@ -400,7 +402,8 @@ export function ConfigImportExport({
         : blueprintState;
     // why Import is off: the causes of what Import would apply, the candidate's where a split is picked
     const importCauses = selectedIncoming && selectedPreview ? pasteBlockers({ preview: selectedPreview,
-        writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: selectedBlueprintState, itemLabel, acknowledged: acknowledgedCurrent }) : [];
+        writesSetpoint: selectedSelections.target && selectedIncoming.fill != null, blueprint: selectedBlueprintState, itemLabel, acknowledged: acknowledgedCurrent,
+        setpointDraft }) : [];
     if (defaultCopyPlan && checkingPlan) importCauses.push({ code: 'asking', text: 'Checking this section for import as copies…', progress: true });
     const canImport = pendingImport !== null && importCauses.length === 0;
     // the build after import, as Import makes it: the paste's rows where they replace, the current build's where they do not
@@ -1311,6 +1314,7 @@ export function ConfigImportExport({
                                     }} itemNames={pasteSetpointItems} fluid={fluidSelected}
                                         checked={selectedSelections.target} locked={candidate !== undefined || productMode}
                                         copiesLocked={sectionCopies !== undefined && candidate !== undefined} fixedItem={productMode} onToggle={toggleBlueprintTarget}
+                                        onDraftProblem={setSetpointDraft}
                                         describedBy={pendingImport.fill ? (!candidate && maximumTargetNote(pendingImport.fill.source) ? `${TARGET_CAPTION_ID} ${TARGET_MAXIMUM_ID}` : TARGET_CAPTION_ID) : undefined} />
                                     : pendingImport.fill && <FormControlLabel
                                         control={
