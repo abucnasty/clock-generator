@@ -1626,7 +1626,7 @@ export function runAlternativeOf(
             ...beltPickupNotTestedInsights(config),
             ...sideLoadedDropInsights(config),
             ...lanesExactlyFullInsights(config, output_lines),
-            ...outputLinesInsights(config, output_lines, judged_listing, trial.held),
+            ...outputLinesInsights(config, output_lines, judged_listing),
             ...onePerCopyFeedInsights(config),
             ...assumedCopySpacingInsights(config),
             ...droppedOntoSharedLaneInsights(config),

@@ -1629,6 +1629,7 @@ function App() {
                                 fuelView={fuelView}
                                 shiftOptions={shiftOptions}
                                 swingBackoffReport={swingBackoffReport}
+                                onReviewInserter={editOutputInserter}
                                 developerTools={developerTools}
                                 logs={logs}
                                 streamLogs={streamLogs}

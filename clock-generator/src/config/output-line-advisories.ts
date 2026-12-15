@@ -102,6 +102,14 @@ export const OUTPUT_LINE_ADVISORY_COPY = {
 
 export type OutputLineAdvisoryKind = keyof typeof OUTPUT_LINE_ADVISORY_COPY;
 
+export const OUTPUT_BELT_MISS_COPY = {
+    id: "output-line-miss",
+    title: "Output belts block swings",
+    what: "These inserters missed swings because a join on the output belt was full.",
+    why: "",
+    explanation: "Give the affected inserters separate output lanes or belts.",
+} as const;
+
 export interface OutputLineFallbackFact {
     inserter: number;
     copy: number;

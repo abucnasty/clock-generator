@@ -1,4 +1,5 @@
 import type { ClockInsight } from 'clock-generator/browser';
+import { OUTPUT_BELT_MISS_COPY } from 'clock-generator/light';
 import type { ShiftOptionsView } from '../worker/types';
 
 /**
@@ -24,6 +25,30 @@ const SWINGS_OFF_THE_PLAN = 'plan-versus-clock';
 
 /** Whether a note of the clock is one of Overview's notes */
 export const shownInOverview = (insight: Pick<ClockInsight, 'id'>): boolean => insight.id !== SWINGS_OFF_THE_PLAN;
+
+/** Keep saved results readable. Earlier workers gave each wait or missed swing its own numbered insight. */
+function currentClockInsight(insight: ClockInsight): ClockInsight | null {
+    if (/^output-line-wait-\d+$/.test(insight.id)) return null;
+    if (!/^output-line-miss-\d+$/.test(insight.id)) return insight;
+    const inserter = /^Inserter (\d+)\b/.exec(insight.what);
+    return { ...insight, ...OUTPUT_BELT_MISS_COPY, inserters: inserter ? [Number(inserter[1])] : [] };
+}
+
+/** Each kind and reason in a scope gets one card, in the order it first appears. */
+export function groupClockInsights(insights: readonly ClockInsight[]): ClockInsight[] {
+    const groups = new Map<string, ClockInsight>();
+    for (const raw of insights) {
+        const insight = currentClockInsight(raw);
+        if (insight === null) continue;
+        const key = `${insight.scope}:${insight.id}`;
+        const first = groups.get(key);
+        if (first === undefined) groups.set(key, insight);
+        else if (insight.inserters?.length) {
+            groups.set(key, { ...first, inserters: [...new Set([...(first.inserters ?? []), ...insight.inserters])] });
+        }
+    }
+    return [...groups.values()];
+}
 
 /** Whether any place was tried for the swings a clock moved: without one the range has nothing to draw, and no line */
 export const hasShiftPlaces = (options: Pick<ShiftOptionsView, 'rows'>): boolean => options.rows.some(row => row.shifts.length > 0);
@@ -51,6 +76,7 @@ const landOnEachOther = (insight: ClockInsight) => dropRows(insight).some(row =>
  */
 const MARKS: Record<string, (insight: ClockInsight) => Mark> = {
     'splitter-route-unchecked': () => 'caution',
+    [OUTPUT_BELT_MISS_COPY.id]: () => 'caution',
     // choose a clock marked Stable, or restart the build by hand after a stop
     'backpressure-loss': () => 'caution',
     // choose another clock, or start the build the way that reached the target (the engine makes it only for a clock that depends on its start)
@@ -64,14 +90,16 @@ const MARKS: Record<string, (insight: ClockInsight) => Mark> = {
 };
 
 export function clockNoteMark(insight: ClockInsight): Mark {
+    if (insight.id.startsWith('output-line-fallback-')) return 'caution';
     return MARKS[insight.id]?.(insight) ?? 'info';
 }
 
 /**
- * The inserters a note is about, each once, in order: its chips. Only the drop spacing note gives them apart from its
- * sentences, in its table: those whose hands land on each other, or all of them where every hand fits.
+ * The inserters a note is about, each once, in order. For the drop spacing table, use the inserters whose hands
+ * land on each other, or all of them where every hand fits.
  */
 export function clockNoteInserters(insight: ClockInsight): number[] {
+    if (insight.inserters !== undefined) return [...new Set(insight.inserters)].sort((a, b) => a - b);
     if (insight.id !== 'drop-spacing') return [];
     const rows = dropRows(insight);
     const landing = rows.filter(row => row.pairs > 0);

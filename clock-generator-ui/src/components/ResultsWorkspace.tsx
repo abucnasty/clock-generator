@@ -83,6 +83,7 @@ interface ResultsWorkspaceProps {
     copied: boolean;
     /** The copy every Copy button shares */
     onCopy: () => void;
+    onReviewInserter?: (id: number) => void;
 }
 
 /** The generated clocks, their timing views and diagnostics, and the install guide. */
@@ -145,7 +146,8 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
                         <ModelChecks selected={selected} generation={props.generationAssumptions} swingBackoffReport={props.swingBackoffReport}
                             assumptions={saved && <InserterAssumptions inserters={saved.inserters} detailed />} />
                         <DetailsPanel insights={notes.overview} nothing={notes.diagnostics ? DIAGNOSTICS_COPY.overviewNothing : undefined}
-                            fuelView={props.fuelView} shiftOptions={props.shiftOptions} swingBackoffReport={props.swingBackoffReport} inserters={saved?.inserters} />
+                            fuelView={props.fuelView} shiftOptions={props.shiftOptions} swingBackoffReport={props.swingBackoffReport} inserters={saved?.inserters}
+                            onReviewInserter={props.staleFor === null ? props.onReviewInserter : undefined} />
                     </>}
                     config={saved} running={props.isRunning} onInstall={props.blueprintString ? props.onInstall : undefined} />
             </Box>}

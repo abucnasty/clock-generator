@@ -23,7 +23,9 @@ export function ClockNoteFrame({ mark, title, chips, insight, children }: {
 }
 
 /** A note the engine made for the selected clock as one line; its window holds the note's table, then its words */
-export function ClockNoteLine({ insight, inserters = [] }: { insight: ClockInsight; inserters?: readonly NoteInserter[] }) {
+export function ClockNoteLine({ insight, inserters = [], onReviewInserter }: {
+    insight: ClockInsight; inserters?: readonly NoteInserter[]; onReviewInserter?: (id: number) => void;
+}) {
     const { nameIdsIn } = useGameNames();
     const title = nameIdsIn(insight.title);
     const ids = clockNoteInserters(insight);
@@ -31,7 +33,7 @@ export function ClockNoteLine({ insight, inserters = [] }: { insight: ClockInsig
     const words = ([[labels.what, insight.what], [labels.why, insight.why], [labels.explanation, insight.explanation]] as [string, string][])
         .filter(([, text]) => text !== '').map(([label, text]): [string, string] => [label, nameIdsIn(text)]);
     return <ClockNoteFrame mark={clockNoteMark(insight)} title={title} insight={insight.id}
-        chips={ids.length > 0 && <NoteChips label={CLOCK_NOTE_COPY.chips.inserters} kind="inserter" ids={ids}
+        chips={ids.length > 0 && <NoteChips label={CLOCK_NOTE_COPY.chips.inserters} kind="inserter" ids={ids} onClick={onReviewInserter}
             icon={id => <InserterChipIcon value={inserters.find((inserter, index) => (inserter.id ?? index + 1) === id)} />} />}>
         <Box sx={{ display: 'grid', gap: 2 }}>
             {insight.table && <InsightTable table={insight.table} title={insight.title} />}

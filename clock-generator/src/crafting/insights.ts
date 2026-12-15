@@ -27,8 +27,8 @@ import type { BuildRegions } from "./graph/build-regions";
 import { joinedRegionsOfConfig } from "./graph/regions";
 import { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, lanesInSentence, listedInText, NO_BUILD, textWords, theName, type BuildToName } from "./entity-name";
 import { carriedItemsOf } from "../entities/traits/build-traits";
-import type { OutputLinesEvidence, OutputLinesJoin } from "./plan/core-result";
-import { OUTPUT_LINE_ADVISORY_COPY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
+import type { OutputLinesEvidence } from "./plan/core-result";
+import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
 import { outputLineDropKey } from "../entities/belt/join/output-line";
 
 export { outputSwingLimitInsights } from "./output-swing-pass";
@@ -44,6 +44,7 @@ export interface MachineFactsEntry {
  * and an explanation.
  */
 export interface ClockInsight {
+    /** A stable kind and reason within the scope. Put the affected inserters in `inserters`. */
     id: string;
     /** "build" holds for every potential clock of the configuration, "clock" for the one it is listed under */
     scope: "build" | "clock";
@@ -54,6 +55,8 @@ export interface ClockInsight {
     why: string;
     /** What that means for the clock */
     explanation: string;
+    /** The affected inserter IDs in the build. Copies share the same ID. */
+    inserters?: number[];
     /** The numbers behind the text */
     table?: { columns: string[]; rows: string[][] };
     /** Drop ticks of the plan and of the exported clock per inserter, for drawing them against each other */
@@ -591,18 +594,8 @@ export function lanesExactlyFullInsights(config: Config, judged?: OutputLinesEvi
 }
 
 
-const inserterOnLines = (inserter: number, copy: number) => `Inserter ${inserter}${copy > 1 ? ` of copy ${copy}` : ""}`;
-const joinOnLines = (join: OutputLinesJoin | null) => {
-    if (join === null) return "the output lines";
-    switch (join.kind) {
-        case "side_load": return `the join from line ${join.sender} to line ${join.receiver}`;
-        case "splitter": return `the splitter from line ${join.input} to line ${join.output}`;
-        case "end": return `the end of line ${join.line}`;
-    }
-};
-
 /** Observations on the output lines for this listing. Imported reasons are available even without a run. */
-export function outputLinesInsights(config: Config, evidence: OutputLinesEvidence | undefined, judged: boolean, holds = true): ClockInsight[] {
+export function outputLinesInsights(config: Config, evidence: OutputLinesEvidence | undefined, judged: boolean): ClockInsight[] {
     if (config.output_lines === undefined) return [];
     const insights: ClockInsight[] = [];
     const reasons = new Map(config.output_lines.fallbacks.map(row => [outputLineDropKey(row.inserter, row.copy), outputLineFallbackFact(row)] as const));
@@ -622,23 +615,14 @@ export function outputLinesInsights(config: Config, evidence: OutputLinesEvidenc
             what: `${listedInText(drops.map(outputDropName))}. ${words.why}`,
             why: "",
             explanation: words.fix,
+            inserters: [...new Set(drops.map(drop => drop.inserter))],
         });
     }
-    if (!judged) return insights;
-    if (holds) {
-        for (const [index, wait] of (evidence?.waits ?? []).entries()) {
-            insights.push({ id: `output-line-wait-${index + 1}`, scope: "clock", title: "Held hand on the output lines",
-                what: `${inserterOnLines(wait.inserter, wait.copy)} waits at ${joinOnLines(wait.join)} from tick ${wait.start}. `
-                    + (wait.recovery === "open" ? "Recovery is open at the end of the run." : `It recovers at tick ${wait.recovery}.`),
-                why: "", explanation: "" });
-        }
-    }
-    for (const [index, miss] of (evidence?.misses ?? []).entries()) {
-        const lane = miss.belt === undefined ? "" : ` on lane ${miss.lane} of belt ${miss.belt}`;
-        const tick = miss.tick === null ? "" : ` at tick ${miss.tick}`;
-        insights.push({ id: `output-line-miss-${index + 1}`, scope: "clock", title: "Missed swings on the output lines",
-            what: `${inserterOnLines(miss.inserter, miss.copy)} misses swings${lane}. The join is ${joinOnLines(miss.join)}${tick}.`,
-            why: "", explanation: "" });
+    // A wait can end without costing a swing. Surface the shortfall that the user can act on.
+    const misses = judged ? evidence?.misses : undefined;
+    if (misses?.length) {
+        const inserters = [...new Set(misses.map(miss => miss.inserter))].sort((a, b) => a - b);
+        insights.push({ ...OUTPUT_BELT_MISS_COPY, scope: "clock", inserters });
     }
     return insights;
 }
