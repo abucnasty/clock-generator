@@ -33,7 +33,11 @@ function uncommonTwin(config: Config): Config {
 
 function normalNames(value: unknown): unknown {
     if (isItemRef(value)) return itemRef(value.name);
-    if (typeof value === "string") return value.replace(/\/uncommon|,quality=uncommon/g, "");
+    if (typeof value === "string") {
+        return value
+            .replace(/\bUncommon ([a-z])/g, (_, initial: string) => initial.toUpperCase())
+            .replace(/\buncommon |\/uncommon|,quality=uncommon/g, "");
+    }
     if (Array.isArray(value)) return value.map(normalNames);
     if (value instanceof Map) return new Map([...value].map(([key, entry]) => [normalNames(key), normalNames(entry)]));
     if (value !== null && typeof value === "object") {
