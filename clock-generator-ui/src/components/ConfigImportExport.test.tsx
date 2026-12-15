@@ -1209,6 +1209,42 @@ describe('a pasted blueprint', () => {
             }
         });
 
+        it('commits a refused rate against no preview but its own: choosing a split keeps the split, and Import off', { timeout: 20_000 }, async () => {
+            await answerWithRealWorker();
+            const worker = validate.getMockImplementation()!;
+            validate.mockImplementation(query => {
+                if (query.kind === 'pasted-blueprint') return noSuggestion(query);
+                if (query.kind !== 'repeated-unit-conversion') return worker(query);
+                const proved = planRepeatedUnitConversion(query.config, { split: 2 });
+                if (proved.kind !== 'available') throw new Error(proved.reason.message);
+                const checked = { kind: 'available', plan: proved, validation: {} };
+                return { ...checked, splits: [{ ...checked, split: 2 }] };
+            });
+            props.itemNames = [...(props.itemNames ?? []), 'electronic-circuit'];
+            const { user, dialog, setpoint } = await openRepeat({ item: 'electronic-circuit', items_per_second: 1, copies: 1 }, repeatedPair(true));
+            await pickItem(user, setpoint.getByRole('button', { name: 'Setpoint item' }), 'electronic', /^electronic.circuit$/i);
+            const split = () => within(dialog).getByRole<HTMLInputElement>('radio', { name: /^1 unit × / });
+            const whole = () => within(dialog).getByRole<HTMLInputElement>('radio', { name: /^Whole build/ });
+            await vi.waitFor(() => expect(split().disabled).toBe(false));
+            const rate = () => setpoint.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
+            await typeInto(user, setpoint.getByRole('textbox', { name: /^Copies/ }), '0.5');
+            await vi.waitFor(() => expect(lastBlueprintQuery().inputs.setpoint).toMatchObject({ copies: 0.5 }));
+            // past the exact precision at 0.5 copies, within it at 1
+            await typeInto(user, rate(), '6000000000000000/6000000000000001');
+            expect(setpoint.getByText('This rate exceeds the supported precision. Change the rate or Copies.')).toBeDefined();
+            await vi.waitFor(() => expect(apply().disabled).toBe(true));
+            await vi.waitFor(() => expect(split().disabled).toBe(false));
+            await user.click(split());
+            await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
+            // the split is kept: the fraction was never committed against Whole build
+            expect(split().checked).toBe(true);
+            expect(whole().checked).toBe(false);
+            expect(lastBlueprintQuery().inputs.setpoint?.items_per_second).not.toEqual({ numerator: 6000000000000000, denominator: 6000000000000001 });
+            // the draft differs from the split's committed rate: Import stays off and says why
+            expect(apply().disabled).toBe(true);
+            expect(within(dialog).getAllByText("Correct the setpoint's rate.").length).toBeGreaterThan(0);
+        });
+
         it('keeps a split disabled after a failed Check and removes it when a category is retained', async () => {
             await answerWithRealWorker();
             const worker = validate.getMockImplementation()!;
