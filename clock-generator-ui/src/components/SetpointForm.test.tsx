@@ -265,7 +265,7 @@ describe('the Setpoint item picker', () => {
 
     it('says what the engine does not count yet for an item of the build that is not the one it counts', () => {
         show(<SetpointForm {...props} item={{ name: "jellynut-seed", quality: "normal" }} reason={{ code: 'not-counted-yet', item: { name: "jellynut-seed", quality: "normal" }, choice: { name: "jelly", quality: "normal" } }} />, { names: gameNames });
-        expect(screen.getByText('jellynut seed is not counted yet; choose jelly')).toBeDefined();
+        expect(screen.getByText('Jellynut seed is not counted yet; choose Jelly')).toBeDefined();
         expect(itemField().value).toBe('Jellynut seed');
     });
 });

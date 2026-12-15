@@ -28,7 +28,7 @@ test("Mechanics: the core's taker orders cover the independently mixed native sh
     expect(native.hands_before.every(it => it.held === 0)).toBe(true);
     const expected = hands.map(id => native.observed_source_allocations.find(it => String(id) in it.takes)!.takes[id]);
     const writes: PartStep[] = native.machines_before.flatMap(measured => [
-        ...Object.entries({ ...measured.input, ...measured.output }).map(([item, quantity]) => ({ set: { machine: `machine:${measured.id}`, item, quantity } })),
+        ...Object.entries({ ...measured.input, ...measured.output }).map(([name, quantity]) => ({ set: { machine: `machine:${measured.id}`, item: { name, quality: "normal" as const }, quantity } })),
         { progress: { machine: `machine:${measured.id}`, progress: measured.progress, bonus: measured.bonus } },
     ]);
     const allocations = orders.map(order => {

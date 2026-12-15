@@ -121,7 +121,7 @@ describe('fractional Copies and metadata draft round trips', () => {
     it('retains fractional Copies without resetting the editable build', () => {
         const cases = [0.0625, 0.0001, 1 / 3];
         for (const copies of cases) {
-            const form = edits.updateSetpoint(createDefaultConfig(), 'copies', copies);
+            const form = edits.updateSetpoint(edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('iron-gear-wheel')), 'copies', copies);
             form.inserters = [inserter(1, { prototype: 'bulk-inserter', quality: 'normal', sink: { type: 'belt', id: 1 } })];
             const saved = readSavedConfig(serializeConfig(form))!;
             expect(saved.setpoint.copies, String(copies)).toBe(copies);
@@ -145,7 +145,8 @@ describe('fractional Copies and metadata draft round trips', () => {
         ['the Copies message at another path', ['machines'], COPIES_DECIMAL_ERROR],
     ])('does not allow %s', (_, path, message) => {
         const schema = ConfigSchema.superRefine((_value, ctx) => ctx.addIssue({ code: z.ZodIssueCode.custom, path, message }));
-        expect(parseFormConfig(schema, formDataToConfig(createDefaultConfig())).success).toBe(false);
+        const form = edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('iron-gear-wheel'));
+        expect(parseFormConfig(schema, formDataToConfig(form)).success).toBe(false);
     });
 });
 
@@ -153,7 +154,7 @@ describe('parseFormConfig, for a setpoint the engine does not count yet', () => 
     // the refusal reads the game data, which the worker loads
     beforeAll(() => { FactorioDataService.initialize(JSON.parse(factorioData)); });
     const jellyForm = (item: string) => ({ ...formDataToConfig(createDefaultConfig()), setpoint: { item: fixtureItem(item), items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: 'jellynut-processing', productivity: 0, crafting_speed: 1 }] });
+        machines: [{ id: 1, recipe: item === 'sulfuric-acid' ? item : 'jellynut-processing', productivity: 0, crafting_speed: 1 }] });
 
     it('accepts the refusal of the setpoint\'s item, which the form shows and Check refuses, and keeps what it holds', () => {
         for (const item of ['jellynut-seed', 'sulfuric-acid']) {
@@ -162,7 +163,7 @@ describe('parseFormConfig, for a setpoint the engine does not count yet', () => 
             expect(strict.success).toBe(false);
             const parsed = parseFormConfig(ConfigSchema, form);
             expect(parsed.success).toBe(true);
-            expect(parsed.data).toBe(form);
+            expect(parsed.data).toEqual(form);
         }
     });
 
@@ -173,7 +174,7 @@ describe('parseFormConfig, for a setpoint the engine does not count yet', () => 
 });
 
 it('keeps a valid pair through an editable precision failure and rejects a malformed pair beside it', () => {
-    const config = formDataToConfig(createDefaultConfig());
+    const config = formDataToConfig(edits.updateSetpoint(createDefaultConfig(), 'item', fixtureItem('iron-gear-wheel')));
     const rate = { denominator: 100_000_000_000_000, numerator: 1 };
     const build = { ...config, setpoint: { ...config.setpoint, copies: 2, items_per_second: rate } };
     expect(ConfigSchema.safeParse(build).success).toBe(false);

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigSchema, MiningDrillConfigSchema } from "./config";
+import { ItemSet, itemRef, sameItem } from "./data/item-ref";
 import { ConfigPaths } from "./config/config-paths";
 import { loadConfigFromFile } from "./config/loader";
 import { Entity, ReadableEntityRegistry } from "./entities";
@@ -29,7 +30,7 @@ describe("the rules of the game", () => {
         // the cryogenic plant that makes plastic in the advanced circuit scaffold: with 100 plastic bars in its output
         // and the status full output it took coal at 69 and left its inserter waiting for space in the destination at 73
         it("is the amount a craft takes times the overload multiplier, rounded up: 73 coal for the plastic plant", () => {
-            const plant = advanced_circuit.getAll().filter(Entity.isMachine).find(it => it.output.item_name === "plastic-bar")!;
+            const plant = advanced_circuit.getAll().filter(Entity.isMachine).find(it => sameItem(it.output.item_name, itemRef("plastic-bar")))!;
             expect(plant.inputs.getOrThrow({ name: "coal", quality: "normal" }).automated_insertion_limit.quantity).toBe(73);
         });
     });
@@ -37,7 +38,7 @@ describe("the rules of the game", () => {
     describe("the mining drill limit", () => {
         // A drill adds its configured margin, or the default 64, to the larger of the stack and the insertion limit.
         const drillBuild = (recipe: string, stop_margin?: number, productivity = 440) => ConfigSchema.parse({
-            setpoint: { item: recipe, items_per_second: 0.1, copies: 1 }, belts: [], inserters: [],
+            setpoint: { item: itemRef(recipe), items_per_second: 0.1, copies: 1 }, belts: [], inserters: [],
             machines: [{ id: 1, recipe, crafting_speed: 0.5, productivity: 0 }],
             drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 5, productivity,
                 target: { type: "machine", id: 1, ...(stop_margin !== undefined && { stop_margin }) } }] } });
@@ -88,7 +89,7 @@ describe("the rules of the game", () => {
         // low density structures first while they were on its near lane, and the processing units first once the two
         // lanes were swapped, with the same filters both times
         const lanes: Lane[] = [{ ingredient_name: { name: "low-density-structure", quality: "normal" }, stack_size: 4 }, { ingredient_name: { name: "processing-unit", quality: "normal" }, stack_size: 4 }];
-        const filters = () => new Set(["processing-unit", "low-density-structure"]);
+        const filters = () => new ItemSet([itemRef("processing-unit"), itemRef("low-density-structure")]);
 
         it("takes the item on the lane nearest to it first, whatever the order of its filters", () => {
             expect(Array.from(nearestLaneFirst(filters(), lanes, 1))).toEqual([{ name: "low-density-structure", quality: "normal" }, { name: "processing-unit", quality: "normal" }]);
@@ -96,7 +97,7 @@ describe("the rules of the game", () => {
         });
 
         it("keeps the order of the filters when the near lane has nothing it takes", () => {
-            expect(Array.from(nearestLaneFirst(new Set(["processing-unit"]), lanes, 1))).toEqual([{ name: "processing-unit", quality: "normal" }]);
+            expect(Array.from(nearestLaneFirst(new ItemSet([itemRef("processing-unit")]), lanes, 1))).toEqual([{ name: "processing-unit", quality: "normal" }]);
         });
     });
 
@@ -169,8 +170,8 @@ describe("the rules of the game", () => {
                     { id: 1, source: { type: "belt", id: 1, ...pickup }, sink: { type: "machine", id: 1 }, stack_size: 16 },
                     { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 },
                 ],
-                belts: [{ id: 1, type: "turbo-transport-belt", lanes: lanes.map(ingredient =>
-                    ({ ingredient, stack_size: 4, lane_end: lane_end ?? { kind: "infinite" } })) }],
+                belts: [{ id: 1, type: "turbo-transport-belt", lanes: lanes.map(name =>
+                    ({ ingredient: name === "" ? null : itemRef(name), stack_size: 4, lane_end: lane_end ?? { kind: "infinite" } })) }],
                 chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
             }))).get("inserter:1");
 

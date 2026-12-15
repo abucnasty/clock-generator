@@ -4,6 +4,7 @@ import { readCommittedJson } from "../../tests/committed-data.cjs";
 import { expect, it } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import type { FactorioData } from "../data/factorio-data-types";
+import { itemRef } from "../data/item-ref";
 import { FactorioDataService, FeasibilityError, generateClockAlternatives, parseConfigFromJson, recordSimulationTimeline } from "../index";
 import type { ClockAlternativesResult } from "./alternatives";
 import { runBackendCounts } from "./plan/run-backend";
@@ -54,12 +55,12 @@ it("updates the recorded inventory limits when the same recipe data is initializ
             windows: {}, settle_ticks: 0 });
         expect(recording.end_tick).toBe(120);
         return recording.entities.find(entity => entity.id === "machine:1")!.signals
-            .filter(signal => signal.group === "inventory").map(signal => [signal.id, signal.limit]);
+            .filter(signal => signal.group === "inventory").map(signal => [signal.item, signal.limit]);
     };
-    expect(limits()).toEqual([["input:steel-plate", 150], ["input:advanced-circuit", 75], ["input:stone-brick", 150], ["output:electric-furnace", 15]]);
+    expect(limits()).toEqual([[itemRef("steel-plate"), 150], [itemRef("advanced-circuit"), 75], [itemRef("stone-brick"), 150], [itemRef("electric-furnace"), 15]]);
     data.recipe["electric-furnace"].energy_required = 4;
     FactorioDataService.initialize(data);
-    expect(limits()).toEqual([["input:steel-plate", 180], ["input:advanced-circuit", 90], ["input:stone-brick", 180], ["output:electric-furnace", 18]]);
+    expect(limits()).toEqual([[itemRef("steel-plate"), 180], [itemRef("advanced-circuit"), 90], [itemRef("stone-brick"), 180], [itemRef("electric-furnace"), 18]]);
 });
 
 // Historical public generation at 35a53566, on this cold config, supplied the ordered values and work below.

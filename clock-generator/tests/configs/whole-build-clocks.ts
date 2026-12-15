@@ -6,6 +6,7 @@ import { quiet } from '../../src/crafting/generate-blueprint-test-helpers';
 import type { Config } from '../../src/config';
 import type { SerializableClockWindows } from '../../src/crafting/clock';
 import { judgeSharedLanes } from '../../src/crafting/shared-lane-verdict';
+import { itemLabel } from '../../src/data/item-ref';
 
 /** The 72-tick clock of two output swings each output cycle: outputs open 2-14 and inputs 29-52, a clock the game fails at 9 tiles */
 export const TWO_SWINGS = 'takt_batches_observed_swings_2';
@@ -17,7 +18,7 @@ export const clockOf = (result: ClockAlternativesResult, id: string) => {
 };
 
 export const lossesOf = (result: ClockAlternativesResult, id: string) => (clockOf(result, id).assessment.shared_lane_losses ?? [])
-    .map(loss => 'inserter_id' in loss ? `${loss.inserter_id} ${loss.item} ${loss.swings}/${loss.alone_swings}` : loss.kind);
+    .map(loss => 'inserter_id' in loss ? `${loss.inserter_id} ${itemLabel(loss.item)} ${loss.swings}/${loss.alone_swings}` : loss.kind);
 
 const INPUT = [{ start: 0, end: 50 }, { start: 122, end: 149 }, { start: 159, end: 186 }, { start: 215, end: 215 }];
 /** An input window of 24 ticks every 72 */

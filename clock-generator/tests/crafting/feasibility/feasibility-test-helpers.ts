@@ -5,6 +5,7 @@
  */
 import { describeFeasibilityIssue } from "../../../src/config/errors";
 import { Config } from "../../../src/config/schema";
+import { itemRef } from "../../../src/data/item-ref";
 import type { PlannerFacts } from "../../../src/data-types/planner-facts";
 import { toPlannerFacts } from "../../../src/crafting/facts/to-planner-facts";
 import { plannerGraphOf } from "../../../src/crafting/graph/build-graph";
@@ -42,8 +43,8 @@ export const withTarget = (config: Config, items_per_second: number, copies = 1)
 export const belt = (id: number, lanes: readonly [Belt["lanes"][number], Belt["lanes"][number]], extra: Partial<Belt> = {}): Belt =>
     ({ id, type: "turbo-transport-belt", lanes: [...lanes] as Belt["lanes"], ...extra });
 
-export const lane = (ingredient: string, extra: Partial<Belt["lanes"][number]> = {}): Belt["lanes"][number] =>
-    ({ ingredient, stack_size: 4, ...extra });
+export const lane = (name: string, extra: Partial<Belt["lanes"][number]> = {}): Belt["lanes"][number] =>
+    ({ ingredient: name === "" ? null : itemRef(name), stack_size: 4, ...extra });
 
 export const inserter = (id: number, source: Inserter["source"], sink: Inserter["sink"], extra: Partial<Inserter> = {}): Inserter =>
     ({ id, source, sink, ...extra } as Inserter);

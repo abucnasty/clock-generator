@@ -378,7 +378,7 @@ describe('the item+quality picker on a belt row', () => {
         await user.click(within(picker).getByRole('button', { name: 'Iron ore' }));
         await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
         await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-        expect(onUpdate).toHaveBeenLastCalledWith(0, { lanes: lanes('iron-ore/uncommon', '') });
+        expect(onUpdate).toHaveBeenLastCalledWith(0, { lanes: [{ ingredient: fixtureItem('iron-ore', 'uncommon'), stack_size: 4 }, lanes('', '')[1]] });
     });
 
     it('shows no Normal chip for the default strategy, and the Export chip for an export belt', () => {

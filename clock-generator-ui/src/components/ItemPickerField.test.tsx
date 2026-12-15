@@ -101,8 +101,8 @@ describe('the item+quality picker', () => {
         expect(onChange).toHaveBeenCalledExactlyOnceWith({ name: 'copper-cable', quality: 'uncommon' });
     });
 
-    it('keeps a quality variant of an offered key out of Other', async () => {
-        const { open } = field(null, { options: ['iron-ore/uncommon', 'iron-ore/rare', 'iron-plate'] });
+    it('uses one tile for an offered prototype regardless of selected quality', async () => {
+        const { open } = field(uncommonOre, { options: ['iron-ore', 'iron-ore', 'iron-plate'] });
         const dialog = await open();
         expect(tabs(dialog)).toEqual(['Intermediate products']);
         expect(within(dialog).getAllByRole('button', { name: 'Iron ore' })).toHaveLength(1);

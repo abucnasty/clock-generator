@@ -452,7 +452,7 @@ it('names the qualified item in a Check refusal while keeping the coverage issue
         type: 'validation-failed',
         diagnostics: [{ kind: 'coverage', issue: { kind: 'missing_output_inserter', item_name: { name: "iron-gear-wheel", quality: "uncommon" } } }],
     });
-    expect((response as ValidationFailedResponse).message).toContain("missing output inserter for 'Uncommon iron gear wheel'");
+    expect((response as ValidationFailedResponse).message).toContain("missing output inserter for 'Uncommon Iron gear wheel'");
 });
 
 it('reopens a mixed-quality build with its qualified row and legacy recipe label', async () => {
@@ -687,7 +687,7 @@ describe('a captured inserter kind, quality and filter mode', () => {
             // an item on one lane was recorded in the game with normal and legendary inserters only
             { name: 'an epic long-handed belt pickup', input: { prototype: 'long-handed-inserter', quality: 'epic', stack_size: 4 },
                 kept: [{ prototype: 'long-handed-inserter', quality: 'epic' }, {}],
-                refusal: 'Inserter 1: picking up from a belt with an epic long-handed-inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet' },
+                refusal: 'Inserter 1: picking up from a belt with an epic Long-handed inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet' },
             { name: 'a blacklist on the output inserter', output: blacklist, kept: [{}, blacklist],
                 refusal: 'Inserter 2: `filter_mode` "blacklist" is refused' },
         ];
@@ -717,7 +717,7 @@ describe('a captured inserter kind, quality and filter mode', () => {
 
 describe('engine verdicts for the editor pickup fixtures', () => {
     const lines = async (config: Config) => listed(await coverageOf(config), config.machines).map(({ text, blocksGeneration }) => ({ text, blocksGeneration }));
-    const refusal = 'Inserter 1: picking up from a belt with an epic long-handed-inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet';
+    const refusal = 'Inserter 1: picking up from a belt with an epic Long-handed inserter (hand 4, belt stack 4, turbo-transport-belt) is not supported yet';
 
     it('refuses an Epic long-handed hand of 4 on the near lane of 4-item stacks and allows Automatic', async () => {
         const automatic = straightTurboPickup(1);
@@ -1598,7 +1598,7 @@ describe('the item in a format-2 setpoint', () => {
 
     it('keeps a known item in queries, saved forms and imported files', async () => {
         const named = jellynut('jelly');
-        expect(await ask({ kind: 'target-rate-max', config: named })).toMatchObject({ machineIds: [1] });
+        expect(await ask({ kind: 'target-rate-max', config: named })).toMatchObject({ cut: 'C3 jelly', per_copy: { numerator: 15, denominator: 2 } });
         expect((await ask({ kind: 'config-file', config: { format: 2, ...named } })).setpoint.item).toEqual(fixtureItem("jelly"));
         const saved = await ask({ kind: 'saved-config', config: { format: 2, ...named } });
         expect(saved.problem).toBeNull();
@@ -1652,7 +1652,7 @@ describe('the item in a format-2 setpoint', () => {
         const config: Config = { ...jellynut('sulfuric-acid'), belts: [], inserters: [],
             machines: [{ id: 1, recipe: 'sulfuric-acid', crafting_speed: 1, productivity: 0 }] };
         const response = await send({ type: 'validate', requestId: 43, config }) as ValidationFailedResponse;
-        expect(response.diagnostics).toEqual([{ kind: 'field', path: ['setpoint', 'item'], message: 'no-countable-output: recipe=sulfuric-acid',
+        expect(response.diagnostics).toEqual([{ kind: 'field', path: ['setpoint', 'item'], message: 'no-countable-output: recipe=Sulfuric acid',
             reason: { code: 'no-countable-output', recipe: 'sulfuric-acid' } }]);
     });
 

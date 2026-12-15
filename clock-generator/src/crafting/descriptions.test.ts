@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import Fraction, { fraction } from "../data-types/fraction";
 import { OpenRange } from "../data-types";
+import { ItemSet, itemRef } from "../data/item-ref";
 import { fitPlayerDescription, MAX_PLAYER_DESCRIPTION_BYTES, SignalId, wasCut } from "../blueprints/components";
 import { EntityId, ReadableEntityRegistry } from "../entities";
 import { chestDrillDescriptionLines, clockDescriptionLines, deciderWindows, plannedDescriptionLines, shownWindowCycleTicks, turnLine, unplannedDescriptionLines } from "./descriptions";
@@ -32,8 +33,8 @@ describe("the description of an enabling combinator", () => {
         inserter(7, EntityId.forMachine(4), EntityId.forChest(3)),
         inserter(8, EntityId.forChest(3), EntityId.forMachine(4)),
         { entity_id: EntityId.forDrill(1), meta: { type: "big-mining-drill" }, sink_id: EntityId.forMachine(1) },
-        { entity_id: EntityId.forDrill(2), meta: { type: "big-mining-drill" }, sink_id: wagon, item: { name: "iron-ore" } },
-        { entity_id: EntityId.forDrill(3), meta: { type: "big-mining-drill" }, sink_id: chest, item: { name: "iron-ore" } },
+        { entity_id: EntityId.forDrill(2), meta: { type: "big-mining-drill" }, sink_id: wagon, item: { name: itemRef("iron-ore") } },
+        { entity_id: EntityId.forDrill(3), meta: { type: "big-mining-drill" }, sink_id: chest, item: { name: itemRef("iron-ore") } },
     ];
     const registry = {
         getEntityById: (id: EntityId) => entities.find(entity => entity.entity_id.id === id.id) ?? null,
@@ -224,7 +225,7 @@ describe("the description of an enabling combinator", () => {
     });
 
     it("gives each inserter the items it moves itself, not those of the whole combinator", () => {
-        const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) => ({ ...inserter(id, source, sink), filtered_items: new Set(items) });
+        const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) => ({ ...inserter(id, source, sink), filtered_items: new ItemSet(items.map(name => itemRef(name))) });
         const own = {
             getEntityById: (id: EntityId) => [
                 ...entities, carrying(9, belt, EntityId.forMachine(2), "plastic-bar"), carrying(10, belt, EntityId.forMachine(2), "copper-cable", "iron-plate"),
@@ -240,7 +241,7 @@ describe("the description of an enabling combinator", () => {
     });
 
     it("joins the inserters that share both ends, with all their items, when a line for each would not fit in the 500 bytes Factorio keeps", () => {
-        const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) => ({ ...inserter(id, source, sink), filtered_items: new Set(items) });
+        const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) => ({ ...inserter(id, source, sink), filtered_items: new ItemSet(items.map(name => itemRef(name))) });
         const foundry = { entity_id: EntityId.forMachine(11), metadata: { recipe: { name: "casting-iron" }, prototype: "foundry" } };
         const plant = { entity_id: EntityId.forMachine(12), metadata: { recipe: { name: "electronic-circuit" }, prototype: "electromagnetic-plant" } };
         const cryo = { entity_id: EntityId.forMachine(13), metadata: { recipe: { name: "plastic-bar" }, prototype: "cryogenic-plant" } };
@@ -357,7 +358,7 @@ describe("the description of an enabling combinator", () => {
 describe("the letter at the end of the first line of an enabling combinator", () => {
     const machine = (id: number, recipe: string, prototype: string) => ({ entity_id: EntityId.forMachine(id), metadata: { recipe: { name: recipe }, prototype } });
     const carrying = (id: number, source: EntityId, sink: EntityId, ...items: string[]) =>
-        ({ entity_id: EntityId.forInserter(id), source: { entity_id: source }, sink: { entity_id: sink }, filtered_items: new Set(items) });
+        ({ entity_id: EntityId.forInserter(id), source: { entity_id: source }, sink: { entity_id: sink }, filtered_items: new ItemSet(items.map(name => itemRef(name))) });
     const belt = { entity_id: EntityId.forBelt(1), prototype: "turbo-transport-belt" };
     const foundry = machine(11, "casting-iron", "foundry");
     const plant = machine(12, "electronic-circuit", "electromagnetic-plant");
@@ -368,7 +369,7 @@ describe("the letter at the end of the first line of an enabling combinator", ()
         carrying(1, belt.entity_id, plant.entity_id, "iron-plate"),
         carrying(3, foundry.entity_id, store.entity_id, "copper-cable"), carrying(4, cryo.entity_id, store.entity_id, "plastic-bar"),
         carrying(11, foundry.entity_id, plant.entity_id, "iron-plate"), carrying(12, foundry.entity_id, plant.entity_id, "copper-cable"),
-        { entity_id: EntityId.forDrill(2), meta: { type: "big-mining-drill" }, sink_id: store.entity_id, item: { name: "iron-ore" } },
+        { entity_id: EntityId.forDrill(2), meta: { type: "big-mining-drill" }, sink_id: store.entity_id, item: { name: itemRef("iron-ore") } },
     ];
     const registry = { getEntityById: (id: EntityId) => entities.find(entity => entity.entity_id.id === id.id) ?? null } as unknown as ReadableEntityRegistry;
     const values = (ranges: OpenRange[]) => ranges.map(range => OpenRange.from(range.start_inclusive + 1, range.end_inclusive + 1));

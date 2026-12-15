@@ -35,7 +35,7 @@ describe("generateClockForConfig", () => {
             const config: Config = {
                 ...sample,
                 inserters: [
-                    ...sample.inserters.map(it => it.id === 11 ? { ...it, filters: ["bioflux"] } : it),
+                    ...sample.inserters.map(it => it.id === 11 ? { ...it, filters: [{ name: "bioflux", quality: "normal" as const }] } : it),
                     { id: 13, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 5 }, stack_size: 16, filters: [{ name: "nutrients", quality: "normal" }] },
                 ],
             };

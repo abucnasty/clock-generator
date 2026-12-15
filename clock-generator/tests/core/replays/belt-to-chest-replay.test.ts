@@ -10,7 +10,7 @@ import { askCorePart, type PartHand, type PartStep } from "../core-part";
  */
 
 const ROWS = 256;
-const IRON = "iron-plate";
+const IRON = { name: "iron-plate", quality: "normal" } as const;
 /** The row after whose sample 16 plates are taken out of the chest */
 const RELIEF = 192;
 

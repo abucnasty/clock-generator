@@ -6,7 +6,7 @@ import { outputCycles, outputCycleAt, outputCycleIndex, outputCycleRange } from 
 
 const recording = { entities: [{ id: 'inserter:1', type: 'inserter', source: 'belt:1', sink: 'machine:1', items: [{ name: "iron-plate", quality: "normal" }], signals: [
     { id: 'hand', ticks: [0, 3, 5, 8], values: [0, 16, 10, 0], group: 'hand', unit: 'items' },
-    { id: 'hand-item', ticks: [0, 3, 8], values: ['', 'iron-plate', ''], group: 'hand', unit: 'state' },
+    { id: 'hand-item', ticks: [0, 3, 8], values: [null, { name: 'iron-plate', quality: 'normal' }, null], group: 'hand', unit: 'state' },
     { id: 'enabled', ticks: [0, 7], values: [1, 0], group: 'state', unit: 'enabled' },
 ] }, { id: 'machine:1', type: 'machine', signals: [
     { id: 'input:iron-plate', label: 'Ingredient', item: { name: "iron-plate", quality: "normal" }, ticks: [0, 5, 8], values: [2, 8, 18], group: 'inventory', unit: 'items' },

@@ -11,13 +11,14 @@ import { timelineOf, type CoreTimeline } from './plan/core-timeline';
 import { decodeCorpus } from './plan/run-corpus';
 import { createInserterCoverageValidator, validateInserterCoverage } from '../config/inserter-coverage-validator';
 import { validateConfig } from './plan/validate-config';
+import { itemRef, sameItem } from '../data/item-ref';
 function infinityOf(config: Config) {
     const chest = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forChest(1));
     if (!Entity.isChest(chest) || !Chest.isInfinityChest(chest)) throw new Error('expected an infinity chest');
     return chest;
 }
 
-const item = 'automation-science-pack';
+const item = itemRef('automation-science-pack');
 async function disposalConfig(explicit = false): Promise<Config> {
     const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
     return ConfigSchema.parse({ ...sample,
@@ -56,7 +57,7 @@ it.each([false, true])('accepts output with explicit filters=%s, records deliver
     expect(delivered().dropped).toBeGreaterThan(first().dropped);
     expect(discarded()).toBe(0);
     const recording = timelineOf(registry, options, 1, decodeCorpus(JSON.stringify(raw())) as CoreTimeline);
-    expect(recording.events.some(event => event.kind === 'drop' && event.item === item && event.amount > 0)).toBe(true);
+    expect(recording.events.some(event => event.kind === 'drop' && sameItem(event.item, item) && event.amount > 0)).toBe(true);
     expect(recording.entities.find(entity => entity.id === container)).toMatchObject({items: [], note: 'All incoming items are removed. This chest supplies no items.'});
     expect(still().dropped).toBe(stopped().dropped);
     expect(blocked().status).toBe(CraftingStatus.FULL_OUTPUT);
@@ -72,7 +73,7 @@ it('keeps configured supplies constant while disposing of other incoming items',
     const container = chest.entity_id.id, part = new PartScenario(config);
     part.write({container_add: {container, item, quantity: 500}});
     part.write({container_take: {container, item: { name: "iron-plate", quality: "normal" }, quantity: 5}});
-    const supply = part.quantity(container, 'iron-plate'), discarded = part.quantity(container, item);
+    const supply = part.quantity(container, itemRef('iron-plate')), discarded = part.quantity(container, item);
     part.run();
     expect(supply()).toBe(10);
     expect(discarded()).toBe(0);
@@ -127,14 +128,14 @@ it('invalidates cached connection coverage when the removal switch changes', asy
 });
 
 describe('an empty infinity chest that keeps what a belt pickup gives it', () => {
-    const lane = (ingredient: string) => ({ ingredient, stack_size: 4, lane_end: { kind: 'dead_end' } });
+    const lane = (name: string) => ({ ingredient: name ? itemRef(name) : null, stack_size: 4, lane_end: { kind: 'dead_end' } });
     const fedBy = (lanes: string[], filters?: string[]) => ({
         setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: lanes.map(lane) }],
         inserters: [
             { id: 1, source: { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight' }, sink: { type: 'chest', id: 1 },
-                prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, ...(filters ? { filters } : {}) },
+                prototype: 'stack-inserter', quality: 'legendary', stack_size: 16, ...(filters ? { filters: filters.map(name => itemRef(name)) } : {}) },
             { id: 2, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 },
             { id: 3, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 2 }, prototype: 'stack-inserter', quality: 'legendary', stack_size: 16 },
         ],

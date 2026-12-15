@@ -9,13 +9,14 @@ import { OutputCyclePlan } from './sequence/cycle/output-cycle';
 import { TargetProductionRate } from './target-production-rate';
 import { fraction } from '../data-types/fraction';
 import { ConfigPaths } from '../config/config-paths';
+import { itemRef } from '../data/item-ref';
 
 // The exact-speed recycler cell of the ore voider benchmark (save F): a recycler at crafting speed 16.875 voids iron ore,
 // fed by four stack inserters from the ore supply, and places what it gives back into a car, which two stack inserters
 // empty back into it
 const FIXTURE = ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED;
 
-const ORE = 'iron-ore';
+const ORE = itemRef('iron-ore');
 
 describe('a machine that places its results itself', () => {
     it('crafts at its speed and places a quarter of the ore back into its car, at the expected amount', async () => {
@@ -31,10 +32,10 @@ describe('a machine that places its results itself', () => {
         const ore = probe.quantity('chest:1', ORE);
         probe.run();
         expect(read().crafts).toBeGreaterThan(4700);
-        const waiting = read().inventory[ORE];
+        const waiting = read().inventory.get(ORE)!;
         expect(ore() + waiting).toBe(Math.floor(read().crafts / 4));
         expect(waiting).toBe(0);
-        expect(read().self_ingredients[ORE]).toBeLessThan(100);
+        expect(read().self_ingredients.get(ORE)).toBeLessThan(100);
     });
 
     it('stops with a stack of its result waiting when its car is full, and goes on once there is room', async () => {
@@ -56,7 +57,7 @@ describe('a machine that places its results itself', () => {
         const resumed = probe.machine('machine:1');
         probe.run();
         expect(ore()).toBe(100);
-        expect(first().inventory[ORE]).toBe(50);
+        expect(first().inventory.get(ORE)).toBe(50);
         expect(first().status).toBe(CraftingStatus.FULL_OUTPUT);
         expect(stopped().crafts).toBe(first().crafts);
         expect(resumed().crafts).toBeGreaterThan(first().crafts);
@@ -93,15 +94,15 @@ describe('a result target in the config', () => {
 /** A recycler at the speed of a normal one with no modules, fed from an infinity chest, its results kept in its output */
 function recyclerWithTakers(recipe: string, ingredient: string, takers: { prototype: string; item: string }[]): Config {
     return ConfigSchema.parse({
-        setpoint: { item: takers[0].item, items_per_second: 1, copies: 1 },
+        setpoint: { item: itemRef(takers[0].item), items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe, productivity: 0, crafting_speed: 0.5, prototype: 'recycler' }],
         inserters: [
-            { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, filters: [ingredient] },
+            { id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, filters: [itemRef(ingredient)] },
             ...takers.map((taker, index) => ({ id: index + 2, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: index + 2 },
-                prototype: taker.prototype, filters: [taker.item] })),
+                prototype: taker.prototype, filters: [itemRef(taker.item)] })),
         ],
         belts: [],
-        chests: [{ type: 'infinity-chest', id: 1, item_filter: [{ item_name: ingredient, request_count: 100 }] },
+        chests: [{ type: 'infinity-chest', id: 1, item_filter: [{ item_name: itemRef(ingredient), request_count: 100 }] },
             ...takers.map((_, index) => ({ type: 'car', id: index + 2 }))],
     }) as Config;
 }
@@ -129,36 +130,36 @@ describe('a machine that places its results itself, with no result target', () =
         const probe = new PartScenario(config);
         const machine = 'machine:1';
         probe.advance(30 * 60);
-        const first = probe.machine(machine, ['iron-plate']);
+        const first = probe.machine(machine, [itemRef('iron-plate')]);
         probe.write({set: {machine, item:{ name: "electronic-circuit", quality: "normal" }, quantity:0}});
         probe.advance(600);
-        const stopped = probe.machine(machine, ['electronic-circuit']);
+        const stopped = probe.machine(machine, [itemRef('electronic-circuit')]);
         probe.write({remove: {machine, item:{ name: "iron-plate", quality: "normal" }, quantity: 1}});
         probe.advance(60);
         const resumed = probe.machine(machine);
         probe.run();
-        expect(first().inventory['iron-plate']).toBe(100);
+        expect(first().inventory.get(itemRef('iron-plate'))).toBe(100);
         expect(first().status).toBe(CraftingStatus.FULL_OUTPUT);
         expect(first().blocked).toBe(true);
         expect(stopped().crafts).toBe(first().crafts);
-        expect(stopped().inventory['electronic-circuit']).toBe(0);
+        expect(stopped().inventory.get(itemRef('electronic-circuit'))).toBe(0);
         expect(resumed().crafts).toBeGreaterThan(first().crafts);
     });
 
     it('is emptied a part hand at a time by an inserter that does not wait for a full hand, and a full hand at a time by one that does', async () => {
         // iron ore back at 1/4 of 16 crafts a second: one every 15 ticks, so a hand of 4 or 16 never waits full
-        const long_handed = handsDropped(recyclerWithTakers('iron-ore-recycling', ORE,
-            [{ prototype: 'long-handed-inserter', item: ORE }]), 'inserter:2', 60 * 60);
+        const long_handed = handsDropped(recyclerWithTakers('iron-ore-recycling', ORE.name,
+            [{ prototype: 'long-handed-inserter', item: ORE.name }]), 'inserter:2', 60 * 60);
         expect(Math.max(...long_handed.keys())).toBeLessThan(4);
         // 240 ore back in the minute, every one of them carried
         expect([...long_handed].reduce((sum, [size, count]) => sum + size * count, 0)).toBeGreaterThan(230);
-        const stack = handsDropped(recyclerWithTakers('iron-ore-recycling', ORE,
-            [{ prototype: 'stack-inserter', item: ORE }]), 'inserter:2', 60 * 60);
+        const stack = handsDropped(recyclerWithTakers('iron-ore-recycling', ORE.name,
+            [{ prototype: 'stack-inserter', item: ORE.name }]), 'inserter:2', 60 * 60);
         expect([...stack.keys()]).toEqual([16]);
         // the bulk inserter (hand 12, no wait_for_full_hand in the game data) swings what it holds, as the long-handed one does
         for (const prototype of ['bulk-inserter', 'fast-inserter', 'inserter']) {
-            const swung = handsDropped(recyclerWithTakers('iron-ore-recycling', ORE,
-                [{ prototype, item: ORE }]), 'inserter:2', 60 * 60);
+            const swung = handsDropped(recyclerWithTakers('iron-ore-recycling', ORE.name,
+                [{ prototype, item: ORE.name }]), 'inserter:2', 60 * 60);
             expect(Math.max(...swung.keys()), prototype).toBeLessThan(4);
             expect([...swung].reduce((sum, [size, count]) => sum + size * count, 0), prototype).toBeGreaterThan(230);
         }
@@ -188,7 +189,7 @@ async function scrapIntoSilo(recipe_quality?: string, productivity = 0): Promise
 describe('a rocket silo as the result target', () => {
     it('is refused where its rocket part recipe is of normal quality and takes some of the results', async () => {
         // recorded: processing units and low density structure fill its input slots, and the recycler stops for good
-        await expect(parseConfig(await scrapIntoSilo())).rejects.toThrow('Machine 1 places processing-unit and low-density-structure into rocket silo 2, '
+        await expect(parseConfig(await scrapIntoSilo())).rejects.toThrow('Machine 1 places Item "Processing unit" (normal quality) and Item "Low density structure" (normal quality) into rocket silo 2, '
             + 'whose rocket part recipe takes them at normal quality');
         await expect(parseConfig(await scrapIntoSilo('normal'))).rejects.toThrow("Set the silo's `recipe_quality` to another quality");
         await expect(parseConfig(await scrapIntoSilo('uncommon'))).resolves.toBeDefined();

@@ -1,3 +1,4 @@
+import { itemRef, sameItem } from './item-ref';
 import { describe, expect, it } from "vitest";
 import fs from "fs";
 import path from "path";
@@ -72,7 +73,7 @@ describe("a result's chance in the 2.1 data", () => {
 
     it("reads an independent probability as the 2.0 probability", async () => {
         const { RecipeMetadata, expectedAmount } = await import("../entities/machine/recipe/recipe-metadata");
-        const seed = RecipeMetadata.fromRecipeName("jellynut-processing").outputs.find(it => it.name === "jellynut-seed")!;
+        const seed = RecipeMetadata.fromRecipeName("jellynut-processing").outputs.find(it => sameItem(it.name, itemRef("jellynut-seed")))!;
         expect(expectedAmount(seed)).toBeCloseTo(0.02, 9);
     });
 
@@ -134,7 +135,7 @@ describe("a result's chance in the 2.1 data", () => {
     it("orders the items as the game sorts an inventory: by group, subgroup and then the item's own order", () => {
         // an infinity chest in the game (Factorio 2.1.24) held them in its slots in this order whatever its filters: plastic
         // first by its subgroup (raw material) though its own order string sorts after cable's
-        const rank = (item: string) => FactorioDataService.itemInventoryRankOrThrow(item);
+        const rank = (item: string) => FactorioDataService.itemInventoryRankOrThrow(itemRef(item));
         const items = ["processing-unit", "electronic-circuit", "plastic-bar", "advanced-circuit", "copper-cable"];
         expect([...items].sort((a, b) => rank(a) - rank(b)))
             .toEqual(["plastic-bar", "copper-cable", "electronic-circuit", "advanced-circuit", "processing-unit"]);
@@ -148,10 +149,8 @@ describe("a result's chance in the 2.1 data", () => {
             .toThrow(`Item "my-mod-item" (uncommon quality) is not in the game data`);
         // a fluid has an English name but no item prototype
         expect(() => FactorioDataService.findItemOrThrow({ name: "water", quality: "normal" })).toThrow(`Item "Water" (normal quality) is not in the game data`);
-        expect(() => FactorioDataService.findItemOrThrow("")).toThrow("An item with no name is not in the game data");
-        // a key that is no item and quality is refused as such, not named as an item
-        expect(() => FactorioDataService.findItemOrThrow("iron-plate/bad")).toThrow("Invalid item key: iron-plate/bad");
-        expect(() => FactorioDataService.itemInventoryRankOrThrow("iron-plate/bad")).toThrow("Invalid item key: iron-plate/bad");
+        expect(() => itemRef('')).toThrow('expected an item with a name and quality');
+        expect(() => itemRef('iron-plate/bad')).toThrow('expected an item with a name and quality');
         expect(() => FactorioDataService.itemWeightOrThrow({ name: "my-mod-item", quality: "rare" }))
             .toThrow(`Item "my-mod-item" (rare quality) has no weight in the game data`);
         expect(() => FactorioDataService.itemInventoryRankOrThrow({ name: "my-mod-item", quality: "epic" }))

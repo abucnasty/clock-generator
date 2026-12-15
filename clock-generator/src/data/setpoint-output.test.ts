@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import "./factorio-data-file";
 import type { Ingredient } from "./factorio-data-types";
 import { FactorioDataService } from "./factorio-data-service";
+import { itemRef, type ItemRef } from "./item-ref";
 import { expectedAmount, RecipeMetadata } from "../entities/machine/recipe/recipe-metadata";
 import { setpointOutputOf } from "./setpoint-output";
 
@@ -113,12 +114,12 @@ describe("the output a setpoint counts for a recipe", () => {
         let usable = 0;
         for (const name of names.filter(name => itemResultsOf(raw[name]).length > 0)) {
             const output = setpointOutputOf(name);
-            let counted: string | null = null;
+            let counted: ItemRef | null = null;
             try { counted = RecipeMetadata.fromRecipeName(name).output.name; } catch { /* a recipe with an item that the game data lacks: no machine can make it */ }
             if (counted === null) {
                 // the engine cannot read it; the rule still gives the item with the largest expected amount of the data's own results
                 const largest = itemResultsOf(raw[name]).reduce((best, result) => expectedAmount(result as unknown as Ingredient) > expectedAmount(best as unknown as Ingredient) ? result : best);
-                expect(output, name).toMatchObject({ kind: "output", item: largest.name });
+                expect(output, name).toMatchObject({ kind: "output", item: itemRef(largest.name) });
                 continue;
             }
             usable += 1;
@@ -136,12 +137,12 @@ describe("the output a setpoint counts for a recipe", () => {
             const recipe = FactorioDataService.findRecipe(name)!;
             const results = recipe.results.filter(result => result.type === "item");
             const fluid = lavaFluids.get(name);
-            expect(output.fluid_choice, name).toBe(fluid);
-            if (fluid !== undefined) expect(output.choices).toEqual([fluid, { name: "stone", quality: "normal" }]);
-            for (const item of output.choices) expect(item === fluid || results.some(result => result.name === item), `${name} ${item}`).toBe(true);
-            if (output.choices.length > 0) expect(output.choices).toContain(output.item);
+            expect(output.fluid_choice, name).toEqual(fluid === undefined ? undefined : itemRef(fluid));
+            if (fluid !== undefined) expect(output.choices).toEqual([itemRef(fluid), itemRef("stone")]);
+            for (const item of output.choices) expect(item.name === fluid || results.some(result => result.name === item.name), `${name} ${item.name}`).toBe(true);
+            if (output.choices.length > 0) expect(output.choices).toContainEqual(output.item);
             if (results.length > 1 && output.choices.length > 0) {
-                for (const item of output.choices) expect(results.find(result => result.name === item)?.ignored_by_stats ?? 0, `${name} ${item}`).toBe(0);
+                for (const item of output.choices) expect(results.find(result => result.name === item.name)?.ignored_by_stats ?? 0, `${name} ${item.name}`).toBe(0);
             }
         }
     });

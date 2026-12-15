@@ -48,15 +48,16 @@ function form(changed: Record<number, Partial<InserterFormData>> = {}): ConfigFo
 }
 
 /** A transfer plan in which each inserter (by id) moves the given items */
-const plan = (transfers: Record<number, string[]>) => ({
+const plan = (transfers: Record<number, string[]>): SerializableTransferPlan => ({
     computed_lcm: 1,
     entities: Object.entries(transfers).map(([id, items]) => ({
         entity_id: `inserter:${id}`,
         entity_type: 'inserter',
         entity_number: Number(id),
-        item_transfers: items.map((item_name) => ({ item_name })),
+        stack_size: 1,
+        item_transfers: items.map(name => ({ item_name: fixtureItem(name), numerator: 1, denominator: 1 })),
     })),
-}) as unknown as SerializableTransferPlan;
+});
 
 describe('nextId', () => {
     it('allocates the next ID after the highest existing one', () => {
@@ -206,7 +207,7 @@ describe('chests', () => {
         const filters = [{ item_name: fixtureItem("iron-plate"), request_count: 64 }, { item_name: fixtureItem("copper-plate"), request_count: 32 }];
         const before = edits.updateChest(form(), 1, { item_filter: filters });
         const buffer = edits.switchChestType(before, 1, ChestType.BUFFER_CHEST);
-        expect(buffer.chests[1]).toMatchObject({ item_filter: 'iron-plate', _chest_settings: { infinity_filters: filters } });
+        expect(buffer.chests[1]).toMatchObject({ item_filter: fixtureItem('iron-plate'), _chest_settings: { infinity_filters: filters } });
         const edited = edits.updateChest(buffer, 1, { storage_size: 24, item_filter: fixtureItem("steel-plate") });
         const infinity = edits.switchChestType(edited, 1, ChestType.INFINITY_CHEST);
         expect(infinity.chests[1]).toMatchObject({ item_filter: [

@@ -62,7 +62,7 @@ it.each([
         id: 'chest:7:removal-disabled', row: 'Chest 7 needs output removal enabled',
         repair: 'Enable Remove unfiltered items for Chest 7' },
     { to: 'its own rendered row for an ordinary missing output', chests: [], inserters: [],
-        id: 'coverage-issue-missing_output_inserter-7-advanced-circuit', row: 'Missing output route' },
+        id: 'coverage-issue-missing_output_inserter-7-advanced-circuit-normal', row: 'Missing output route' },
 ])('routes to $to, leaving fullscreen first', ({ chests, inserters, id, row, repair }) => {
     const { chestIssues, issues } = panel(chests, inserters, [missingOutput]);
     expect(issues.map(issue => issue.id)).toEqual([id]);

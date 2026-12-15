@@ -26,7 +26,7 @@ const unit = (first: number, y: number, recipe: string, infinity_settings: objec
     { entity_number: first + 4, name: "stack-inserter", position: { x: 23.5, y: y + 0.5 }, direction: 12 },
     { entity_number: first + 5, name: "assembling-machine-3", position: { x: 25.5, y: y + 0.5 }, recipe },
 ];
-const LANES = { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "iron-plate", quality: "normal" }, "lane-item:11:1": { name: "copper-plate", quality: "normal" }, "lane-item:11:2": { name: "copper-plate", quality: "normal" } };
+const LANES: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "iron-plate", quality: "normal" }, "lane-item:11:1": { name: "copper-plate", quality: "normal" }, "lane-item:11:2": { name: "copper-plate", quality: "normal" } };
 
 const run = (second: object = {}): ImportBuild => {
     const entities = [...unit(1, 5, "iron-gear-wheel"), ...unit(11, 15, "copper-cable", second)];
@@ -77,7 +77,7 @@ describe("a selected pickup into a chest of the belt's far lane item", () => {
         const entities = [...first, ...copper, ...unit(11, 15, "copper-cable")];
         return encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
     };
-    const answers = { "lane-item:1:1": { name: "copper-plate", quality: "normal" }, "lane-item:1:2": { name: "iron-plate", quality: "normal" }, "lane-item:11:1": { name: "copper-plate", quality: "normal" }, "lane-item:11:2": { name: "copper-plate", quality: "normal" }, "lane-supply:1:2": "12" };
+    const answers: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "copper-plate", quality: "normal" }, "lane-item:1:2": { name: "iron-plate", quality: "normal" }, "lane-item:11:1": { name: "copper-plate", quality: "normal" }, "lane-item:11:2": { name: "copper-plate", quality: "normal" }, "lane-supply:1:2": "12" };
 
     it("asks the supply of the far lane and writes it on that lane", () => {
         const build = importBlueprint(text(), { research: RESEARCH, answers, selection: [6] }, DATA);
@@ -156,7 +156,7 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
         const row = build.entities.find(e => e.entity_number === 6)?.row;
         return row?.list === "machines" ? build.machines.find(m => m.id === row.id)?.recipe : undefined;
     };
-    const LANE_1 = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
+    const LANE_1: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
 
     describe("where inserter 3 whitelists iron ore, the one item its taker can take", () => {
         it("asks lane 1, which the wired drop reaches, and writes no belt for it", () => {
@@ -426,7 +426,7 @@ describe("a wired drop's lane that is asked, beside a lane whose item depends on
             { entity_number: 61, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 12 },
             { entity_number: 62, name: "infinity-chest", position: { x: 2.5, y: 1.5 }, infinity_settings: voiding },
         ];
-        const LANE_1 = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
+        const LANE_1: NonNullable<ImportInputs['answers']> = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
 
         it("asks no export of lane 2 while lane 1 is asked", () => {
             expect(keys(paste([...wired, ...unit, ...lane2]))).toEqual(["lane-item:1:1"]);

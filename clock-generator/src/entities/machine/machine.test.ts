@@ -3,6 +3,7 @@ import { Machine } from './machine'
 import { RecipeMetadata } from './recipe'
 import { MachineSpec } from './machine';
 import { Ingredient } from '../../data/factorio-data-types';
+import { itemRef, type ItemRef } from '../../data/item-ref';
 import { fraction } from "../../data-types/fraction";
 import { TICKS_PER_SECOND } from '../../data-types';
 import { machineFactsOfEntity } from '../traits/machine-facts-of';
@@ -31,10 +32,10 @@ describe("Machine Entity", () => {
         const machine = createMachine("iron-gear-wheel")
         expect(machine.metadata.recipe.name).toBe("iron-gear-wheel")
         
-        const ingredients = machine.inputs.mapValues(input => input.ingredient)
+        const ingredients = [...machine.inputs.values()].map(input => input.ingredient)
 
-        const expectedIngredients: Ingredient[] = [
-            { type: "item", name: "iron-plate", amount: 2 }
+        const expectedIngredients: Ingredient<ItemRef>[] = [
+            { type: "item", name: itemRef("iron-plate"), amount: 2 }
         ]
         expect(ingredients.map(it => it.name)).toEqual(expectedIngredients.map(it => it.name))
         expect(ingredients.map(it => it.amount)).toEqual(expectedIngredients.map(it => it.amount))

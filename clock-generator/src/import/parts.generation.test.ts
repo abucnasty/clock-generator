@@ -6,8 +6,9 @@ import { parseConfig } from "../config/loader";
 import { generateClockAlternatives } from "../crafting/generate-blueprint";
 import { FactorioDataService } from "../data/factorio-data-service";
 import type { FactorioData } from "../data/factorio-data-types";
+import { itemRef } from "../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
-import { pasteConfigOf, summaryOf, type ClockSummary } from "../../tests/import/paste-clock/paste-clock-helpers";
+import { pasteConfigOf, summaryOf, type ClockSummary, type PasteAnswers } from "../../tests/import/paste-clock/paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "../..");
 const TEXT = fs.readFileSync(path.join(ENGINE, "src/import/fixtures/parts/chemical-blade.scaffold"), "utf8");
@@ -15,7 +16,7 @@ const DATA = JSON.parse(fs.readFileSync(path.join(ENGINE, "resources/data-filter
 const RESEARCH = JSON.parse(fs.readFileSync(path.join(ENGINE, "src/import/fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
 function settled(supply?: string): ImportBuild {
-    const answers: Record<string, string> = {
+    const answers: PasteAnswers = {
         "lane-item:83:1": { name: "engine-unit", quality: "normal" }, "lane-item:83:2": { name: "sulfur", quality: "normal" },
         ...(supply !== undefined && { "lane-supply:24:2": supply }),
     };
@@ -120,17 +121,18 @@ it.each([
     const text = "0" + Buffer.from(pako.deflate(JSON.stringify({ blueprint: { item: "blueprint", entities } }))).toString("base64");
     if (data !== undefined) FactorioDataService.initialize(data);
     try {
-        const inputs = { research: RESEARCH, answers: {}, product: item };
+        const product = itemRef(item);
+        const inputs = { research: RESEARCH, answers: {}, product };
         let cut = importBlueprint(text, inputs, data ?? DATA);
         if (data !== undefined && cut.kind === "build") {
             const answers = Object.fromEntries(cut.questions.filter(q => q.kind === "lane-export").map(q => [q.key, "0.1"]));
             cut = importBlueprint(text, { ...inputs, answers }, data);
         }
         if (cut.kind !== "build") throw new Error(cut.problem);
-        expect(cut.selection?.product).toBe(item);
+        expect(cut.selection?.product).toEqual(product);
         expect(cut.questions).toEqual([]);
-        const config = await parseConfig(JSON.stringify(pasteConfigOf(cut, { item, copies: 1, items_per_second: rate })));
-        expect(config.setpoint.item).toBe(item);
+        const config = await parseConfig(JSON.stringify(pasteConfigOf(cut, { item: product, copies: 1, items_per_second: rate })));
+        expect(config.setpoint.item).toEqual(product);
         const generate = () => generateClockAlternatives(config, { logger: quiet });
         if (refused) expect(generate).toThrow("A clock for several sources of an item placed directly into a machine is not planned yet.");
         else expect(summaryOf(generate())).not.toBeNull();

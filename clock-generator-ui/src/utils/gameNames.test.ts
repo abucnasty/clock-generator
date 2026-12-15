@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { itemRef } from 'clock-generator/light';
 import { names } from '../test/fixtures';
 import {
     hiddenRecipeIds,
@@ -37,7 +38,7 @@ const NAMES = names({
 const label = (id: string) => itemName(NAMES, id);
 
 describe('itemName, recipeName and iconName', () => {
-    it('resolves item, recipe, icon and quality names using their catalogs', () => {
+    it('resolves item, recipe and icon names using their catalogs', () => {
         const cases = [
             ['a known item', itemName, 'stone-wall', 'Wall'],
             ['a known recipe', recipeName, 'iron-plate', 'Iron plate'],
@@ -47,8 +48,6 @@ describe('itemName, recipeName and iconName', () => {
             ['the recipe of an id an item has too', recipeName, WATER_BARREL, 'Fill Water barrel'],
             ['a recipe that only the item table has, by the item', recipeName, 'stone-wall', 'Wall'],
             ['an icon by the item first', iconName, WATER_BARREL, 'Water barrel'],
-            ['an item of a quality', itemName, 'long-handed-inserter/uncommon', 'Uncommon long-handed inserter'],
-            ['an unknown item of a quality, by its readable name', itemName, 'no-such-item/uncommon', 'Uncommon no such item'],
         ] satisfies [unknown, unknown, unknown, unknown, ...unknown[]][];
         for (const [, nameOf, id, name] of cases) {
             expect(nameOf(NAMES, id)).toBe(name);
@@ -186,25 +185,16 @@ describe('hiddenRecipeIds', () => {
 });
 
 describe('qualified item names', () => {
-    it('formats qualified item names across the catalogs', () => {
-        const cases = [
-            ['item', 'iron-plate', itemName, 'Iron plate'],
-            ['item', 'iron-plate/normal', itemName, 'Iron plate'],
-            ['item', 'iron-plate/uncommon', itemName, 'Uncommon iron plate'],
-            ['item', 'stone-wall/uncommon', itemName, 'Uncommon wall'],
-            ['recipe fallback', 'iron-plate/uncommon', recipeName, 'Uncommon iron plate'],
-            ['icon', 'iron-plate/uncommon', iconName, 'Uncommon iron plate'],
-        ] satisfies [unknown, unknown, unknown, unknown, ...unknown[]][];
-        for (const [, key, format, shown] of cases) {
-            expect(format(NAMES, key)).toBe(shown);
-        }
+    it('formats structured item names from the item catalog', () => {
+        expect(itemName(NAMES, itemRef('iron-plate'))).toBe('Iron plate');
+        expect(itemName(NAMES, itemRef('iron-plate', 'uncommon'))).toBe('Uncommon iron plate');
+        expect(itemName(NAMES, itemRef('stone-wall', 'uncommon'))).toBe('Uncommon wall');
+        expect(itemName(NAMES, itemRef('long-handed-inserter', 'uncommon'))).toBe('Uncommon long-handed inserter');
+        expect(itemName(NAMES, itemRef('no-such-item', 'uncommon'))).toBe('Uncommon no-such-item');
     });
 
-    it('formats item references in prose while preserving paths, URLs and fractions', () => {
+    it('formats prototype IDs in prose while preserving paths, URLs and fractions', () => {
         const cases = [
-            ['iron-plate/uncommon', 'Uncommon iron plate'],
-            ['Needs (stone-wall/uncommon) and teslagun/rare.', 'Needs (Uncommon wall) and Rare tesla gun.'],
-            ['Moves missing-item/uncommon.', 'Moves Uncommon missing item.'],
             ['(water-barrel) takes iron-plate.', '(Fill Water barrel) takes Iron plate.'],
             ['Rate 16/7 at https://example.test/iron-plate/uncommon.', 'Rate 16/7 at https://example.test/iron-plate/uncommon.'],
             ['See ./iron-plate/uncommon.json and /data/iron-plate/uncommon.', 'See ./iron-plate/uncommon.json and /data/iron-plate/uncommon.'],
@@ -215,8 +205,7 @@ describe('qualified item names', () => {
         }
     });
 
-    it('uses just the qualified name on hover', () => {
-        expect(nameWithId('Uncommon iron plate', 'iron-plate/uncommon')).toBe('Uncommon iron plate');
-        expect(nameWithId('Iron plate', 'iron-plate')).toBe('Iron plate (iron-plate)');
+    it('uses the prototype ID alongside the qualified name on hover', () => {
+        expect(nameWithId('Uncommon iron plate', 'iron-plate')).toBe('Uncommon iron plate (iron-plate)');
     });
 });

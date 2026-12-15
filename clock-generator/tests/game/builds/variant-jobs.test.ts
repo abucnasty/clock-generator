@@ -29,7 +29,7 @@ describe("the variants of the blast (variant-jobs.ts)", () => {
             for (const { belt, index, lane, other } of unstated) {
                 const variantLane = config.belts.find(it => it.id === belt)!.lanes[index];
                 const label = `${job.name} belt ${belt} lane ${index + 1}`;
-                if (lane.ingredient === "" && other.ingredient !== "") {
+                if (lane.ingredient === null && other.ingredient !== null) {
                     expect(variantLane.lane_end, label).toBeUndefined();
                     const ends = facts.lanesOf(belt);
                     expect(ends[index].lane_end, label).toEqual(ends[1 - index].lane_end);

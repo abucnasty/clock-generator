@@ -74,7 +74,7 @@ function stoneInMachine(form: ConfigFormData, id: number): number {
     const job = openCoreJob(coreModule, factorioData);
     try {
         // Let the drill fill the assembler. With no steel or sticks supplied, the rail recipe cannot use the stone.
-        const steps = [...Array.from({ length: 1200 }, () => ({ tick: {} })), { input: { machine: `machine:${id}`, item: 'stone' } }];
+        const steps = [...Array.from({ length: 1200 }, () => ({ tick: {} })), { input: { machine: `machine:${id}`, item: { name: 'stone', quality: 'normal' } } }];
         const answer = JSON.parse(job.run(JSON.stringify({ kind: 'part', config: JSON.stringify(edited), options: '{}', steps })));
         expect(answer).toHaveProperty('ok', true);
         return answer.answers.at(-1);

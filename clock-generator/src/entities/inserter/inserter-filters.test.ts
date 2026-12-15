@@ -2,6 +2,7 @@ import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-r
 import { describe, expect, it } from "vitest";
 import type { Config } from "../../config/schema";
 import { FactorioDataService } from "../../data";
+import { itemRef } from "../../data/item-ref";
 import { Entity } from "../entity";
 import { EntityId } from "../entity-id";
 
@@ -15,8 +16,8 @@ const inserterWithFilters = (filters: string[], sink: { type: "belt" } | { type:
             { id: 1, recipe: "iron-gear-wheel", productivity: 0, crafting_speed: 1 },
             ...(sink.type === "machine" ? [{ id: 2, recipe: "transport-belt", productivity: 0, crafting_speed: 1 }] : []),
         ],
-        inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: sink.type, id: sink.type === "machine" ? 2 : 1 }, stack_size: 4, filters }],
-        belts: sink.type === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 4 }] }] : [],
+        inserters: [{ id: 1, source: { type: "machine", id: 1 }, sink: { type: sink.type, id: sink.type === "machine" ? 2 : 1 }, stack_size: 4, filters: filters.map(name => itemRef(name)) }],
+        belts: sink.type === "belt" ? [{ id: 1, type: "transport-belt", lanes: [{ ingredient: itemRef("iron-gear-wheel"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }] : [],
         chests: sink.type === "chest" ? [{ type: "buffer-chest", id: 1, storage_size: 100, item_filter: { name: "iron-gear-wheel", quality: "normal" } }] : [],
     } as unknown as Config;
     const inserter = createEntityRegistryFromConfig(config).getEntityByIdOrThrow(EntityId.forInserter(1));

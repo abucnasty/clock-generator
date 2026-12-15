@@ -691,7 +691,7 @@ describe('a pasted blueprint', () => {
                 expect(panel.queryByText(NO_TARGET_NOTE)).toBeNull();
                 await vi.waitFor(() => expect(apply().disabled).toBe(false));
                 await user.click(apply());
-                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint.item).toBe(selected.item);
+                expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint.item).toEqual(fixtureItem(selected.item));
             });
         });
 
@@ -1173,7 +1173,7 @@ describe('a pasted blueprint', () => {
                     if (query.kind === 'pasted-blueprint') return noSuggestion(query);
                     if (query.kind !== 'repeated-unit-conversion') return worker(query);
                     const answer = await checked(query);
-                    if (check === 'pending' && query.config.setpoint.item === 'stone') {
+                    if (check === 'pending' && query.config.setpoint.item.name === 'stone') {
                         await new Promise<void>(resolve => { release = resolve; });
                     }
                     return answer;
@@ -1196,7 +1196,7 @@ describe('a pasted blueprint', () => {
                 }));
                 await user.click(box);
                 await vi.waitFor(() => {
-                    expect(lastBlueprintQuery().inputs.setpoint?.item).toBe(openSetpoint.item);
+                    expect(lastBlueprintQuery().inputs.setpoint?.item).toEqual(openSetpoint.item);
                     expect(apply().disabled).toBe(false);
                 });
                 if (release) await act(async () => { release!(); });
@@ -3544,7 +3544,7 @@ describe('a pasted blueprint', () => {
                     expect(itemOf(dialog)).toBe('');
                     expect(rateOf(dialog).value).toBe('2');
                     // the import is asked last with the open build's item, which holds after import
-                    expect(askedItems().at(-1)).toBe(A);
+                    expect(askedItems().at(-1)).toEqual(A);
                     await vi.waitFor(() => expect(apply().disabled).toBe(false));
                     await user.click(apply());
                     expect(vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint).toEqual(keptSetpoint(true));
@@ -3607,7 +3607,7 @@ describe('a pasted blueprint', () => {
                             shownItem,
                             askedItems: askedItems().slice(beforeRead),
                             appliedItem: vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint.item,
-                        }).toEqual({ shownItem: A, askedItems: [A], appliedItem: A });
+                        }).toEqual({ shownItem: A.name, askedItems: [A], appliedItem: A });
                     });
 
                     /** The row, the last ask and what Apply writes: all with the whole paste's item B, at the typed 2/s */
@@ -3615,12 +3615,12 @@ describe('a pasted blueprint', () => {
                         expect(itemOf(dialog)).toMatch(/copper.cable/i);
                         expect(rateOf(dialog).value).toBe('2');
                         expect(rowOf(dialog).getByRole<HTMLInputElement>('checkbox', { name: 'Setpoint' }).checked).toBe(true);
-                        expect(askedItems().at(-1)).toBe(B);
+                        expect(askedItems().at(-1)).toEqual(B);
                         await vi.waitFor(() => expect(apply().disabled).toBe(false));
                         await user.click(apply());
                         const applied = vi.mocked(props.onApplyPaste).mock.calls[0][0].setpoint;
                         expect(applied).toMatchObject({ item: B, items_per_second: 2 });
-                        expect(askedItems().at(-1)).toBe(applied.item);
+                        expect(askedItems().at(-1)).toEqual(applied.item);
                     }
 
                     it('asks again with the item the answer puts in the row, where the rate was typed while that answer was out', async () => {
@@ -3632,7 +3632,7 @@ describe('a pasted blueprint', () => {
                         await user.click(within(dialog).getByRole('radio', { name: WHOLE }));
                         await within(dialog).findByText('Reading the blueprint again…');
                         const asks = askedItems().length;
-                        expect(askedItems().at(-1)).toBe(A);
+                        expect(askedItems().at(-1)).toEqual(A);
                         await typeInto(user, rateOf(dialog), '2');
                         // the typed rate ticks the empty row, and the item that holds is still the open build's: no new ask yet
                         expect(askedItems()).toHaveLength(asks);
@@ -3645,7 +3645,7 @@ describe('a pasted blueprint', () => {
                     it('asks with the item in the row, where the rate was typed after that answer (control)', async () => {
                         const { user, dialog } = await pasteEmptySection();
                         await pick(dialog, user, WHOLE, 'The whole paste: 2 machines');
-                        expect(askedItems().at(-1)).toBe(A);
+                        expect(askedItems().at(-1)).toEqual(A);
                         await typeInto(user, rateOf(dialog), '2');
                         await settled(dialog);
                         await expectOneItem(dialog, user);

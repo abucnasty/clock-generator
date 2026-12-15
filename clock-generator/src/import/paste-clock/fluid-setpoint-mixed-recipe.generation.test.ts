@@ -8,6 +8,7 @@ import { disturbanceTrialOf, runClockOnBuild } from "../../crafting/trial";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { importBlueprint, type ImportInputs } from "../index";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { itemRef } from "../../data/item-ref";
 import { pasteConfigOf, type PasteSetpoint } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const data = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data-filtered.json"), "utf8")) as FactorioData;
@@ -47,7 +48,7 @@ function check(config: unknown): unknown {
     }
 }
 
-const molten = { item: { name: "molten-iron", quality: "normal" }, items_per_second: 37.5, copies: 1 };
+const molten = { item: itemRef("molten-iron"), items_per_second: 37.5, copies: 1 };
 
 it("accepts the terminal mixed molten-iron target and refuses it with a fluid consumer", () => {
     const terminal = check(paste("iron", molten));
@@ -80,7 +81,7 @@ it("refuses a wrong or destroyed fluid target on the lava foundry", () => {
 it.each([["iron", 1, 30], ["copper", 1, 45], ["iron", 2, 30]] as const)(
     "generates molten %s at 37.5 fluid/s per copy across %i copies",
     (metal, copies, stonePer1200) => {
-        const raw = paste(metal, { item: `molten-${metal}`, items_per_second: 37.5 * copies, copies });
+        const raw = paste(metal, { item: itemRef(`molten-${metal}`), items_per_second: 37.5 * copies, copies });
         let clock: ClockAlternative | string;
         try {
             const plan = planClockAlternatives(ConfigSchema.parse(raw), { logger: quiet });

@@ -6,6 +6,7 @@ import { ConfigPaths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { loadConfigFromFile } from "../../config/loader";
 import { FactorioDataService } from "../../data";
+import { itemRef } from "../../data/item-ref";
 import { Entity } from "../entity";
 import { EntityId } from "../entity-id";
 import { handSizeFor } from "./inserter";
@@ -25,7 +26,7 @@ describe("handSizeFor", () => {
         const inserter = registry.getAll().filter(Entity.isInserter).find(it =>
             it.source.entity_id.type === what.source
             && it.sink.entity_id.type === what.sink
-            && it.filtered_items.has(what.carries)
+            && it.filtered_items.has(itemRef(what.carries))
         );
         if (!inserter) {
             throw new Error(`The sample has no inserter from a ${what.source} to a ${what.sink} that carries ${what.carries}`);
@@ -56,10 +57,11 @@ describe("handSizeFor with a stack size set on the inserter", () => {
     type Sink = { type: "belt", lane_stack_size: number } | { type: "chest" } | { type: "machine", recipe: string };
 
     /** The hand of an inserter taking `item` off a machine that makes it and dropping it on the sink */
-    const handSize = (recipe: string, item: string, sink: Sink, stack_size: number): number => {
+    const handSize = (recipe: string, name: string, sink: Sink, stack_size: number): number => {
+        const item = itemRef(name);
         const sink_config = sink.type === "machine" ? { type: "machine", id: 2 } : { type: sink.type, id: 1 };
         const config = {
-            setpoint: { item: item, items_per_second: 1, copies: 1 },
+            setpoint: { item, items_per_second: 1, copies: 1 },
             machines: [
                 { id: 1, recipe, productivity: 0, crafting_speed: 1 },
                 ...(sink.type === "machine" ? [{ id: 2, recipe: sink.recipe, productivity: 0, crafting_speed: 1 }] : []),

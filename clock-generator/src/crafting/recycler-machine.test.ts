@@ -11,6 +11,7 @@ import {TargetProductionRate} from './target-production-rate';
 import {fraction} from '../data-types/fraction';
 import {computeMachineTargetRates} from './machine-target-rates';
 import {assertOutputTransferGenerationSupported} from '../config/output-transfer-generation';
+import { itemRef, sameItem } from '../data/item-ref';
 
 function cell(): Config {
     return ConfigSchema.parse({
@@ -21,7 +22,7 @@ function cell(): Config {
         ], belts: [],
         chests: [{id: 1, type: 'infinity-chest', item_filter: [{item_name: { name: "processing-unit", quality: "normal" }, request_count: 100}]},
             {id: 2, type: 'infinity-chest', remove_unfiltered_items: true},
-            {id: 3, type: 'infinity-chest', item_filter: ['holmium-plate', 'superconductor', 'battery'].map(item_name => ({item_name, request_count: 100}))}],
+            {id: 3, type: 'infinity-chest', item_filter: ['holmium-plate', 'superconductor', 'battery'].map(name => ({item_name: itemRef(name), request_count: 100}))}],
         inserters: [
             {id: 1, source: {type: 'chest', id: 1}, sink: {type: 'machine', id: 1}, filters: [{ name: "processing-unit", quality: "normal" }]},
             {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 2}, filters: [{ name: "advanced-circuit", quality: "normal" }]},
@@ -44,22 +45,22 @@ describe('a recycler placing results into a machine', () => {
         const item = source.outputs[0].ingredient.item, limit = directMachineInsertionLimit(item, target);
         const probe = new PartScenario(config);
         probe.advance(10_000);
-        const first = probe.machine('machine:1', ['advanced-circuit']);
-        const stock = probe.machine('machine:2', [item.name, 'advanced-circuit']);
+        const first = probe.machine('machine:1', [itemRef('advanced-circuit')]);
+        const stock = probe.machine('machine:2', [item.name, itemRef('advanced-circuit')]);
         probe.advance(100);
         const stopped = probe.machine('machine:1');
-        probe.write({remove: {machine:'machine:2', item:item.name, quantity: 20}});
+        probe.write({remove: {machine:'machine:2', item: item.name, quantity: 20}});
         probe.advance(120);
         const resumed = probe.machine('machine:1'), after = probe.machine('machine:2', [item.name]);
         probe.run();
-        expect(stock().inventory[item.name]).toBe(limit);
+        expect(stock().inventory.get(item.name)).toBe(limit);
         expect(limit).toBeGreaterThan(target.inputs.getOrThrow(item.name).automated_insertion_limit.quantity);
-        expect(stock().inventory['advanced-circuit']).toBe(0);
-        expect(first().inventory['advanced-circuit']).toBeGreaterThan(0);
+        expect(stock().inventory.get(itemRef('advanced-circuit'))).toBe(0);
+        expect(first().inventory.get(itemRef('advanced-circuit'))).toBeGreaterThan(0);
         expect(first().status).toBe(CraftingStatus.FULL_OUTPUT);
         expect(stopped().crafts).toBe(first().crafts);
         expect(resumed().crafts).toBeGreaterThan(first().crafts);
-        expect(after().inventory[item.name]).toBe(limit);
+        expect(after().inventory.get(item.name)).toBe(limit);
     });
     it('plans the recycler feed and target rate from the circuits its target needs', () => {
         const config = cell(), registry = createEntityRegistryFromConfig(config);
@@ -105,7 +106,7 @@ describe('a recycler placing results into a machine', () => {
         const config = cell();
         config.machines[1] = {...config.machines[1], recipe: 'iron-plate', prototype: 'electric-furnace', productivity: 0};
         config.chests!.push({id: 4, type: 'car', slot_filters: Array.from({length: 80}, (_, index) =>
-            index === 0 ? {slot: 1, item: 'electronic-circuit'} : index === 1 ? {slot: 2, item: 'advanced-circuit'} : {slot: index + 1, blocked: true})});
+            index === 0 ? {slot: 1, item: itemRef('electronic-circuit')} : index === 1 ? {slot: 2, item: itemRef('advanced-circuit')} : {slot: index + 1, blocked: true})});
         config.inserters = [config.inserters[0],
             {id: 2, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 4}, filters: [{ name: "advanced-circuit", quality: "normal" }]},
             {id: 5, source: {type: 'machine', id: 1}, sink: {type: 'chest', id: 4}, filters: [{ name: "electronic-circuit", quality: "normal" }]}];
@@ -124,11 +125,11 @@ describe('a recycler placing results into a machine', () => {
         const resumed = probe.machine('machine:1');
         probe.run();
         expect(source().status).toBe(CraftingStatus.FULL_OUTPUT);
-        expect(target().inventory['electronic-circuit']).toBe(0);
-        expect(target().inventory['advanced-circuit']).toBe(0);
+        expect(target().inventory.get(itemRef('electronic-circuit'))).toBe(0);
+        expect(target().inventory.get(itemRef('advanced-circuit'))).toBe(0);
         outputs.forEach((output, i) => {
-            const held = hands.reduce((sum, read) => sum + (read().item === output.item_name ? read().quantity : 0), 0);
-            expect(source().inventory[output.item_name] + chest[i]() + held).toBe(Math.floor(source().crafts * output.amount_per_craft.toDecimal()));
+            const held = hands.reduce((sum, read) => sum + (sameItem(read().item, output.item_name) ? read().quantity : 0), 0);
+            expect(source().inventory.get(output.item_name)! + chest[i]() + held).toBe(Math.floor(source().crafts * output.amount_per_craft.toDecimal()));
         });
         expect(stopped().crafts).toBe(source().crafts);
         expect(resumed().crafts).toBeGreaterThan(source().crafts);
@@ -153,8 +154,8 @@ describe('a recycler placing results into a machine', () => {
         for (const output of placer.outputs) {
             const item = output.item_name;
             const consumed = target().started * sink.inputs.getOrThrow(item).ingredient.amount;
-            expect(source().inventory[item] + target().inventory[item] + consumed).toBe(Math.floor(source().crafts * output.amount_per_craft.toDecimal()));
-            expect(target().inventory[item]).toBeLessThanOrEqual(directMachineInsertionLimit(output.ingredient.item, sink));
+            expect(source().inventory.get(item)! + target().inventory.get(item)! + consumed).toBe(Math.floor(source().crafts * output.amount_per_craft.toDecimal()));
+            expect(target().inventory.get(item)!).toBeLessThanOrEqual(directMachineInsertionLimit(output.ingredient.item, sink));
         }
         expect(stopped().crafts).toBe(source().crafts);
         expect(resumed().crafts).toBeGreaterThan(source().crafts);

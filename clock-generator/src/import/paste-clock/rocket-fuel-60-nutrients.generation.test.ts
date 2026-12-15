@@ -5,8 +5,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { parseConfig } from "../../config/loader";
 import { generateClockAlternatives } from "../../crafting/generate-blueprint";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { itemRef } from "../../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "../index";
-import { pasteConfigOf, summaryOf, type ClockSummary, type Raw } from "../../../tests/import/paste-clock/paste-clock-helpers";
+import { pasteConfigOf, summaryOf, type ClockSummary, type PasteAnswers, type Raw } from "../../../tests/import/paste-clock/paste-clock-helpers";
 
 const ENGINE = path.resolve(__dirname, "../../..");
 const SAMPLE = path.join(ENGINE, "resources", "config-samples", "gleba", "rocket-fuel");
@@ -37,14 +38,14 @@ function cutOut(): string {
 /** Belt 1 answered bioflux and jellynut, as the sample's belt 1; every other question as the parts test settles it */
 function settled(): ImportBuild {
     const text = cutOut();
-    const answers: Record<string, string> = {};
+    const answers: PasteAnswers = {};
     for (let round = 0; round < 20; round++) {
         const build = importBlueprint(text, { research: RESEARCH, answers }, DATA);
         if (build.kind !== "build") throw new Error(build.problem);
         if (build.questions.length === 0) return build;
         for (const q of build.questions) {
-            answers[q.key] = q.key === "lane-item:13:1" ? "nutrients" : q.key === "lane-item:13:2" ? "jellynut-seed"
-                : q.kind === "lane-item" && q.subject.label === "Belt 1" ? (q.subject.lane === 1 ? "bioflux" : "jellynut")
+            answers[q.key] = q.key === "lane-item:13:1" ? itemRef("nutrients") : q.key === "lane-item:13:2" ? itemRef("jellynut-seed")
+                : q.kind === "lane-item" && q.subject.label === "Belt 1" ? itemRef(q.subject.lane === 1 ? "bioflux" : "jellynut")
                 : q.kind === "lane-export" ? "10" : q.kind === "lane-sharing" ? "per_copy" : q.candidates[0];
         }
     }

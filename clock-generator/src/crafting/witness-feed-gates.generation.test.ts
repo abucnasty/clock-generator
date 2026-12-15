@@ -1,4 +1,4 @@
-import { itemRef as fixtureItem, sameItem } from '../data/item-ref';
+import { ItemMap, itemRef as fixtureItem, sameItem } from '../data/item-ref';
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -33,10 +33,10 @@ const producersBySink = new Map([["machine:3", "machine:6"], ["machine:5", "mach
 const pairs = terminalMachines.flatMap(sink => {
     const superconductorProducer = producersBySink.get(sink);
     return [
-        { sink, item: "superconductor", producers: new Set(superconductorProducer === undefined ? [] : [superconductorProducer]) },
-        { sink, item: "holmium-plate", producers: new Set(producersBySink.has(sink) ? ["machine:4"] : []) },
-        { sink, item: "electronic-circuit", producers: new Set<string>() },
-        { sink, item: "battery", producers: new Set<string>() },
+        { sink, item: fixtureItem("superconductor"), producers: new Set(superconductorProducer === undefined ? [] : [superconductorProducer]) },
+        { sink, item: fixtureItem("holmium-plate"), producers: new Set(producersBySink.has(sink) ? ["machine:4"] : []) },
+        { sink, item: fixtureItem("electronic-circuit"), producers: new Set<string>() },
+        { sink, item: fixtureItem("battery"), producers: new Set<string>() },
     ];
 });
 let config: Config;
@@ -185,13 +185,17 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
         const refStart = gridStart(reference);
         const refEnd = refStart + 12 * period;
         expect(refStock.ticks).toBeGreaterThanOrEqual(refEnd);
-        const zero = new Map<string, number>();
-        const ceiling = new Map(pairs.map(pair => {
+        const ceiling = new Map<string, ItemMap<number>>();
+        const maxima = pairs.map(pair => {
             const { sink, item } = pair;
-            expect(refStock.machines.find(row => row.machine_id === sink)?.inputs[item]).toBeDefined();
-            return [`${sink}:${item}`, intermediateStarvation(refStock, refStart, refEnd, [pair], zero)?.maxRun ?? 0] as const;
-        }));
-        expect([...ceiling.values()]).toEqual([
+            expect(refStock.machines.find(row => row.machine_id === sink)?.inputs.find(entry => sameItem(entry.item, item))).toBeDefined();
+            const maxRun = intermediateStarvation(refStock, refStart, refEnd, [pair], new Map())?.maxRun ?? 0;
+            const forSink = ceiling.get(sink) ?? new ItemMap<number>();
+            forSink.set(item, maxRun);
+            ceiling.set(sink, forSink);
+            return maxRun;
+        });
+        expect(maxima).toEqual([
             0, 0, 34, 0,
             0, 0, 14, 0,
             0, 0, 14, 0,
@@ -201,8 +205,8 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
         const boundary = 2 * period - 1;
         const startStock = (isEmpty: (id: string) => boolean) => Object.fromEntries(refStock.machines.map(row => {
             const empty = isEmpty(row.machine_id);
-            const items = Object.fromEntries(Object.entries({ ...row.outputs, ...row.inputs }).map(([item, values]) =>
-                [item, empty ? 0 : values[boundary]]));
+            const merged = new ItemMap([...row.outputs, ...row.inputs].map(({ item, series }) => [item, series]));
+            const items = [...merged.entries()].map(([item, series]) => ({ item, quantity: empty ? 0 : series[boundary] }));
             return [row.machine_id, { items, crafting_progress: empty ? 0 : Math.max(0, row.crafting_progress[boundary]),
                 bonus_progress: empty ? 0 : Math.max(0, row.bonus_progress[boundary]) }];
         }));
@@ -243,7 +247,7 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
     const producerDrained = fromStock(previousWindows, drainedStock);
     expect(producerSettled.badBins).toBe(0);
     const shortages = (result: ReturnType<typeof proof>, ingredient: string) => result.starved
-        .filter(({ item }) => item === ingredient).map(({ sink, maxRun, referenceMax }) => [sink, maxRun, referenceMax]);
+        .filter(({ item }) => sameItem(item, fixtureItem(ingredient))).map(({ sink, maxRun, referenceMax }) => [sink, maxRun, referenceMax]);
     expect(shortages(producerSettled, "superconductor")).toEqual([["machine:3", 30, 0], ["machine:5", 30, 0]]);
     expect(shortages(producerDrained, "superconductor")).toEqual(expect.arrayContaining([
         ["machine:3", 50, 0], ["machine:5", 50, 0],

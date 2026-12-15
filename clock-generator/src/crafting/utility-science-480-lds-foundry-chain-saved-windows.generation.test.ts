@@ -78,7 +78,7 @@ describe("a saved clock for a shorter period, on the utility science 480 sample"
 
     it("gets back from the coal loss whose bins read 792 and 744: every window cycle on the clock holds 768", () => {
         const report = disturbanceTrialOf(config, result.clock_windows, WINDOW_CYCLE, result.stability_check.expected_output_items, quiet);
-        const coal = report.losses.find(outcome => outcome.loss.kind === "supply" && outcome.loss.item === "coal")!;
+        const coal = report.losses.find(outcome => outcome.loss.kind === "supply" && outcome.loss.item.name === "coal" && outcome.loss.item.quality === "normal")!;
         // The bins start at the tick the coal is back, which is not where the clock counts 1: a hand drops on one side of a
         // bin's edge or the other. The takers of one machine take in the order the game serves them (docs/simulator.md),
         // which sets the cut and the share of each bin: before 0.23.0 the bins were 764/772, then 784/752 with the cut at 168.

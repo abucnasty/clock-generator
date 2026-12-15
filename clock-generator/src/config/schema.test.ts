@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema } from './schema';
+import { itemRef } from '../data/item-ref';
 
 /**
  * Two gear assemblers take plates from belt 1 and drop gears onto belt 2: `output` the lanes of belt 2, `drops` the
@@ -18,7 +19,7 @@ const gears = (output: unknown[], drops: (Record<string, number> | undefined)[] 
     ]),
 });
 
-const lane = (ingredient: string) => ({ ingredient, stack_size: 4 });
+const lane = (name: string) => ({ ingredient: name === '' ? null : itemRef(name), stack_size: 4 });
 const itemBuild = (item: unknown, firstLane: object = { ingredient: null }) => ({
     setpoint: { item, items_per_second: 1, copies: 1 },
     machines: [],

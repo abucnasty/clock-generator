@@ -9,6 +9,7 @@ import pako from "pako";
 import { describe, expect, it } from "vitest";
 import type { OutputLines, OutputLinesGraph } from "../config/output-lines";
 import type { FactorioData } from "../data/factorio-data-types";
+import { itemRef } from "../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
 import { lanesCapacityOf } from "../config/lane-capacity-validator";
@@ -62,7 +63,7 @@ describe("the walk of the output lines (supported fixtures)", () => {
     it.each(SUPPORTED)("gives fixture %s's section by value", (shape) => {
         const b = build(fixture(shape));
         expect(section(b)).toEqual(sectionOf(shape));
-        expect((b as unknown as { output_lines_item?: string }).output_lines_item).toBe("iron-plate");
+        expect(b.output_lines_item).toEqual(itemRef("iron-plate"));
     });
 
     it("writes no section for fixture c2, whose drop onto an entrance side-loads nowhere (no trigger)", () => {
@@ -333,7 +334,7 @@ describe("the cut and the whole paste each walk their own lines", () => {
     it("walks the whole paste for the suggested item, and a cut of one unit on its own entities", () => {
         const whole = build(paste, gears);
         expect(whole.units.length).toBe(2);
-        expect((whole as unknown as { output_lines_item: string }).output_lines_item).toBe("iron-gear-wheel");
+        expect(whole.output_lines_item).toEqual(itemRef("iron-gear-wheel"));
         expect(section(whole)).toMatchObject({ drops: [{ entity: 9, line: "13/1", spot: 128 }, { entity: 22, line: "26/1", spot: 128 }], fallbacks: [] });
 
         const cut = build(paste, { ...gears, selection: [10] });
@@ -344,7 +345,7 @@ describe("the cut and the whole paste each walk their own lines", () => {
         expect(cutSection.lines.some((l) => l.entity !== undefined && l.entity > 13)).toBe(false);
         // the whole view keeps its own section and item
         expect((cut.whole as unknown as { output_lines: OutputLinesGraph }).output_lines.drops.map((d) => d.entity)).toEqual([9, 22]);
-        expect((cut.whole as unknown as { output_lines_item: string }).output_lines_item).toBe("iron-gear-wheel");
+        expect(cut.whole?.output_lines_item).toEqual(itemRef("iron-gear-wheel"));
     });
 
     /** Unit 1's output line ends against unit 2's output chest; a cut of unit 1 leaves that chest out, so nothing stands in front of the line's end */

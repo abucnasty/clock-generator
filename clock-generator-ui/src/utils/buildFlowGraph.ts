@@ -197,7 +197,7 @@ interface FlowLabels {
     recipeLabel: (id: string) => string;
 }
 
-const ID_LABELS: FlowLabels = { itemLabel: defaultItemLabel, recipeLabel: (id) => id };
+const ID_LABELS: FlowLabels = { itemLabel: item => defaultItemLabel(item), recipeLabel: (id) => id };
 
 export function buildFlowGraph(
     machines: MachineFormData[],

@@ -1,3 +1,4 @@
+import { itemLabel, itemRef } from "../data/item-ref";
 import { PartScenario } from "../../tests/core/part-scenario";
 import { CraftingStatus, InserterPhase } from "../../tests/state/phase-codes";
 import { expect, it } from 'vitest';
@@ -6,7 +7,7 @@ import { loadConfigFromFile } from '../config/loader';
 import { ConfigPaths } from '../config/config-paths';
 import { ConfigSchema } from '../config/schema';
 
-const item = 'automation-science-pack';
+const item = itemRef('automation-science-pack');
 
 it('fills a cargo wagon at the end of the line to its last free slot, then holds its output inserter at target full', async () => {
     const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
@@ -58,21 +59,21 @@ it('gives a mixed car the item of its last slot first, across stacks, and waits 
     const probe = new PartScenario(config, {machines: false});
     const reads = Array.from({length: 400}, () => { probe.advance(1); return probe.hand('inserter:1'); });
     const slots = probe.slots('chest:1');
-    const gears = probe.quantity('chest:1', 'iron-gear-wheel');
-    const copper = probe.quantity('chest:1', 'copper-plate');
+    const gears = probe.quantity('chest:1', itemRef('iron-gear-wheel'));
+    const copper = probe.quantity('chest:1', itemRef('copper-plate'));
     probe.run();
     const hands: string[] = [];
     let last = '';
     for (const read of reads) {
         const {item, quantity} = read();
-        const held = item === null ? '' : `${item}:${quantity}`;
+        const held = item === null ? '' : `${itemLabel(item)}:${quantity}`;
         if (held !== last && held !== '') hands.push(held);
         last = held;
     }
     // seven hands of iron, the last 4 from slot 9 and 12 from slot 1; then slot 5 is the last that holds anything
     expect(hands).toEqual([...new Array(7).fill('iron-plate:16'), 'iron-gear-wheel:16', 'iron-gear-wheel:14']);
     expect(slots()[8][0]).toBeNull();
-    expect(slots()[0]).toEqual(['iron-plate', 28]);
+    expect(slots()[0]).toEqual([itemRef('iron-plate'), 28]);
     // the hand of 14 gears waits for more gears, with iron and copper beside them
     expect(reads[399]()).toMatchObject({ item: { name: "iron-gear-wheel", quality: "normal" }, quantity: 14 });
     expect(gears()).toBe(0);

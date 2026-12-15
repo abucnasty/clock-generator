@@ -22,17 +22,17 @@ const PROFILES = [{ id: 'none', name: 'No research', isTemplate: true }];
 /** The belt line of a lane question: its pieces run south at x, with an inserter at its west side that takes into a machine */
 const lineAt = (first: number, place: number, x: number, belt: number | null = null) =>
     ({ first, place, belt, lane_lines: [1, 2], pieces: [{ entity_number: first, x: x + 0.5, y: 0.5, direction: 8, shape: 'straight' }] });
-const beltRow = (id: number, lanes: string[]) => ({ id, type: 'transport-belt', lanes: lanes.map(ingredient => ({ ingredient, stack_size: 1 })) });
+const beltRow = (id: number, lanes: string[]) => ({ id, type: 'transport-belt', lanes: lanes.map(name => ({ ingredient: name ? fixtureItem(name) : null, stack_size: 1 })) });
 const takerAt = (id: number, belt: number, x: number) =>
     ({ id, source: { type: 'belt', id: belt }, sink: { type: 'machine', id }, prototype: 'inserter', position: { x: x + 1.5, y: 0.5 }, direction: 12 });
 const laneQuestion = (first: number, place: number, lane: 1 | 2): ImportQuestion =>
-    ({ key: `lane-item:${first}:${lane}`, kind: 'lane-item', subject: { label: `Belt ${place}`, entity_number: first, lane }, candidates: ['inserter', 'transport-belt'] });
+    ({ key: `lane-item:${first}:${lane}`, kind: 'lane-item', subject: { label: `Belt ${place}`, entity_number: first, lane }, candidates: [fixtureItem('inserter'), fixtureItem('transport-belt')] });
 const sharingQuestion = (first: number, place: number): ImportQuestion =>
     ({ key: `lane-sharing:${first}`, kind: 'lane-sharing', subject: { label: `Belt ${place}`, entity_number: first }, candidates: ['shared', 'per_copy'] });
 const exportQuestion = (first: number, place: number, lane: 1 | 2): ImportQuestion =>
     ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: `Belt ${place}`, entity_number: first, lane, item: fixtureItem("iron-plate") }, candidates: [] });
 const drillQuestion = (): ImportQuestion =>
-    ({ key: 'drill-ore:300', kind: 'drill-ore', subject: { label: 'Drill 2', entity_number: 300 }, candidates: ['iron-ore', 'copper-ore'] });
+    ({ key: 'drill-ore:300', kind: 'drill-ore', subject: { label: 'Drill 2', entity_number: 300 }, candidates: [fixtureItem('iron-ore'), fixtureItem('copper-ore')] });
 
 interface Hand { places?: [number, number]; questions?: ImportQuestion[]; written?: boolean; drill?: boolean }
 

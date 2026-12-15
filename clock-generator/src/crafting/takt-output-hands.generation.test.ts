@@ -68,7 +68,7 @@ describe("Takt generation checks the final export ranges", () => {
         expect(control.stability_check).toMatchObject({ actual_output_items: 1, expected_output_items: 1 });
         expect(control.clock_windows[first]).toEqual([{ start: 5, end: 9 }]);
         expect(() => withFinalOutputRange(first, () => wide, stock(2), generate)).toThrow(expect.objectContaining({
-            reason: expect.objectContaining({ code: "takt_output_hands", stage: "replay", inserter: first, item,
+            reason: expect.objectContaining({ code: "takt_output_hands", stage: "replay", inserter: first, item: item.name,
                 allowed_hands: 1, allowed_items: 1, started: 2, picked: 2, dropped: 2 }),
         }));
     });
@@ -251,7 +251,7 @@ describe("the Takt allowance of a stocked output arm", () => {
     it("refuses the ordinary planning reference and keeps it out of the primary listing", () => {
         expect(single.run.stability_check).toMatchObject({ expected_output_items: 2, actual_output_items: 4, holds: false });
         expect(() => checkTaktPlanningHands(single)).toThrow(expect.objectContaining({ reason: expect.objectContaining({
-            stage: "planning", inserter: first, item, allowed_hands: 1, allowed_items: 2, started: 2, picked: 4, dropped: 4,
+            stage: "planning", inserter: first, item: item.name, allowed_hands: 1, allowed_items: 2, started: 2, picked: 4, dropped: 4,
         }) }));
         const not_made: NotMadeClock[] = [];
         const listing = planClockAlternatives(single.config, { logger: quiet, on_not_made: result => not_made.push(result) });
@@ -271,7 +271,7 @@ describe("the Takt allowance of a stocked output arm", () => {
             .toMatchObject({ expected_output_items: 2, actual_output_items: 4, holds: false });
         expect(() => checkTaktReplayHands(single, narrow, undefined, stock(4))).not.toThrow();
         expect(() => checkTaktReplayHands(single, widened, undefined, stock(4))).toThrow(expect.objectContaining({
-            reason: expect.objectContaining({ stage: "replay", inserter: first, item, allowed_hands: 1, allowed_items: 2,
+            reason: expect.objectContaining({ stage: "replay", inserter: first, item: item.name, allowed_hands: 1, allowed_items: 2,
                 started: 2, picked: 4, dropped: 4, first_excess_tick: 20 }),
         }));
     });

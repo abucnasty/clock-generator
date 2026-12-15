@@ -46,7 +46,7 @@ const flushFrames = () => {
 };
 const actions = [
     ['Edit Inserter 7', 'onEditInserter', [7]],
-    ['Fix output route', 'onFixOutput', [1, 'missing-product']],
+    ['Fix output route', 'onFixOutput', [1, fixtureItem('missing-product')]],
 ] as const;
 
 beforeEach(() => {
@@ -172,7 +172,7 @@ describe('EntityEditDialog route actions', () => {
         await close();
         expect(props.onFixOutput).not.toHaveBeenCalled();
         flushFrames();
-        expect(props.onFixOutput).toHaveBeenCalledExactlyOnceWith(1, 'missing-product');
+        expect(props.onFixOutput).toHaveBeenCalledExactlyOnceWith(1, fixtureItem('missing-product'));
     });
 
     it('withholds stale machine facts while updating and shows the recipe fallback items', () => {

@@ -1,10 +1,11 @@
 import { describe, test, expect } from "vitest"
 import { RecipeMetadata, amountIgnoredByProductivity, expectedAmount } from "./recipe-metadata"
 import { Ingredient } from "../../../data/factorio-data-types"
+import { itemRef, sameItem, type ItemRef } from "../../../data/item-ref"
 
 describe("Recipe Metadata", () => {
 
-    const filterToOnlyIngredientProps = (ingredient: Ingredient) => {
+    const filterToOnlyIngredientProps = (ingredient: Ingredient<ItemRef>) => {
         return {
             type: ingredient.type,
             name: ingredient.name,
@@ -18,10 +19,10 @@ describe("Recipe Metadata", () => {
     })
 
     test("reads the fixed fluid output of iron ore melting", () => {
-        let output: string
+        let output: ItemRef | string
         try { output = RecipeMetadata.fromRecipeName("iron-ore-melting").output.name }
         catch (error) { output = String(error) }
-        expect(output).toBe("molten-iron")
+        expect(output).toEqual(itemRef("molten-iron"))
     })
 
     test("throws an error for unknown recipe", () => {
@@ -30,20 +31,20 @@ describe("Recipe Metadata", () => {
 
     test("retrieves ingredients correctly", () => {
         const recipeMetadata = RecipeMetadata.fromRecipeName("iron-gear-wheel")
-        const ingredients: Ingredient[] = Array.from(recipeMetadata.inputsPerCraft.values()).map(input => input)
+        const ingredients = [...recipeMetadata.inputsPerCraft.values()]
         
         expect(ingredients.map(filterToOnlyIngredientProps)).toEqual([
-            { type: "item", name: "iron-plate", amount: 2 }
+            { type: "item", name: itemRef("iron-plate"), amount: 2 }
         ])
     })
 
     test("filters out fluid ingredients", () => {
         const recipeMetadata = RecipeMetadata.fromRecipeName("plastic-bar")
-        const ingredients: Ingredient[] = Array.from(recipeMetadata.inputsPerCraft.values()).map(input => input)
+        const ingredients = [...recipeMetadata.inputsPerCraft.values()]
         expect(ingredients.map(filterToOnlyIngredientProps)).toEqual([
-            { type: "item", name: "coal", amount: 1 }
+            { type: "item", name: itemRef("coal"), amount: 1 }
         ])
-        expect(ingredients.map(it => it.name)).not.toContain("petroleum-gas")
+        expect(ingredients.map(it => it.name)).not.toContainEqual(itemRef("petroleum-gas"))
     })
 
     test("uses default energy required if not specified", () => {
@@ -75,7 +76,7 @@ describe("Recipe Metadata", () => {
 
         test("a result the recipe data gives only ignored_by_stats is not multiplied by productivity", () => {
             const chunk = RecipeMetadata.fromRecipeName("metallic-asteroid-crushing").outputs
-                .find(it => it.name === "metallic-asteroid-chunk")
+                .find(it => sameItem(it.name, itemRef("metallic-asteroid-chunk")))
             expect(chunk).toBeDefined()
             expect(chunk).toMatchObject({ ignored_by_stats: 1 })
             expect(chunk).not.toHaveProperty("ignored_by_productivity")

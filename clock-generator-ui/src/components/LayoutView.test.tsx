@@ -596,7 +596,7 @@ for (const direction of [0, 4, 8, 12]) {
             expect(group.querySelector('[data-lane-editor="2"]')?.textContent).toContain('iron-plate');
         });
 
-        it('opens the item picker of "Another item" over the editor with the focus in it, and calls back with the item key', async () => {
+        it('opens the item picker of "Another item" over the editor with the focus in it, and calls back with the item and quality', async () => {
             const onEdit = vi.fn();
             const { container, user } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]]), onEdit), { selection: { kind: 'belt', id: 1 } });
             const group = within(container).getByRole('group', { name: 'Lanes of Belt 1' });
@@ -606,7 +606,7 @@ for (const direction of [0, 4, 8, 12]) {
             await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
             await user.click(within(picker).getByRole('button', { name: 'copper-plate' }));
             await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-            expect(onEdit).toHaveBeenCalledExactlyOnceWith(1, 1, 'copper-plate/uncommon');
+            expect(onEdit).toHaveBeenCalledExactlyOnceWith(1, 1, fixtureItem('copper-plate', 'uncommon'));
         });
 
         it('calls back with the belt id, the lane and the item on an edit, and changes none of the lists it was given', async () => {
@@ -616,7 +616,7 @@ for (const direction of [0, 4, 8, 12]) {
             const { container, user } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]]), onEdit), { selection: { kind: 'belt', id: 1 } }, shown);
             await user.click(within(container).getByRole('button', { name: 'copper-plate for lane 1' }));
             expect(onEdit).toHaveBeenCalledTimes(1);
-            expect(onEdit).toHaveBeenCalledWith(1, 1, 'copper-plate');
+            expect(onEdit).toHaveBeenCalledWith(1, 1, fixtureItem('copper-plate'));
             expect(JSON.stringify(shown)).toBe(before);
         });
 

@@ -28,7 +28,7 @@ describe('Swing Plan mutation boundary', () => {
     it.each([{ excluded: [], next: ['iron-plate'] }, { excluded: ['iron-plate'], next: [] }])('editable actions add and remove the actual item once (%j)', async ({ excluded, next }) => {
         const { user, action, onExcludeChange } = showPlan('editable', excluded);
         await user.click(action);
-        expect(onExcludeChange).toHaveBeenCalledExactlyOnceWith(next);
+        expect(onExcludeChange).toHaveBeenCalledExactlyOnceWith(next.map(name => fixtureItem(name)));
     });
     it.each([{ excluded: [] }, { excluded: ['iron-plate'] }])('checking keeps the chip a focusable button but guards every exclusion mutation (%j)', async ({ excluded }) => {
         const { user, action, onExcludeChange } = showPlan('checking', excluded);

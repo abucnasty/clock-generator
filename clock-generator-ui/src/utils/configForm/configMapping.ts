@@ -175,7 +175,10 @@ function containerConfig(chest: ContainerChestFormData): ContainerChestFormData 
         config.slot_filters = config.slot_filters.flatMap((row): SlotFilterFormData[] => row.blocked
             ? [{ slot: row.slot, blocked: true }] : row.item !== null ? [row] : []);
     }
-    return Object.fromEntries(Object.entries(config).filter(([, value]) => value !== undefined)) as unknown as ContainerChestFormData;
+    for (const [key, value] of Object.entries(config)) {
+        if (value === undefined) Reflect.deleteProperty(config, key);
+    }
+    return config;
 }
 
 /** The config of the form state, for export, validation and generation */

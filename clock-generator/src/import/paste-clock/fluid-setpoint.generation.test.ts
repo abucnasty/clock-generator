@@ -11,6 +11,7 @@ import { OpenRange } from "../../data-types";
 import { quiet } from "../../crafting/generate-blueprint-test-helpers";
 import { importBlueprint, type ImportInputs } from "../index";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { itemRef } from "../../data/item-ref";
 import { pasteConfigOf } from "../../../tests/import/paste-clock/paste-clock-helpers";
 const data = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data-filtered.json"), "utf8")) as FactorioData;
 const fixture = JSON.parse(readFileSync(resolve(__dirname, "../fixtures/fluid-setpoint-mock.json"), "utf8")) as
@@ -48,10 +49,10 @@ function paste(metal: "iron" | "copper", copies: number): Config {
     const original = JSON.stringify({ blueprint });
     const json = metal === "copper" ? original.replace(/iron-ore/g, "copper-ore") : original;
     const outcome = importBlueprint("0" + Buffer.from(pako.deflate(json)).toString("base64"), {
-        research, answers: {}, setpoint: { item: `molten-${metal}`, copies },
+        research, answers: {}, setpoint: { item: itemRef(`molten-${metal}`), copies },
     }, data);
     if (outcome.kind === "problem") throw new Error(outcome.problem);
-    return ConfigSchema.parse(pasteConfigOf(outcome, { item: `molten-${metal}`, items_per_second: 75 * copies, copies }));
+    return ConfigSchema.parse(pasteConfigOf(outcome, { item: itemRef(`molten-${metal}`), items_per_second: 75 * copies, copies }));
 }
 
 describe("a terminal fluid setpoint", () => {
@@ -72,7 +73,7 @@ describe("a terminal fluid setpoint", () => {
         expect(check({
             ...handConfig,
             machines: [{ id: 1, recipe: "ice-melting", prototype: "chemical-plant", crafting_speed: 1, productivity: 0 }],
-            inserters: [{ ...handConfig.inserters[0], stack_size: 1, filters: ["ice"] }],
+            inserters: [{ ...handConfig.inserters[0], stack_size: 1, filters: [itemRef("ice")] }],
             chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "ice", quality: "normal" }, request_count: 50 }] }],
             setpoint: { ...handConfig.setpoint, item: { name: "water", quality: "normal" }, items_per_second: 10 },
         })).toBe("valid");
@@ -85,7 +86,7 @@ describe("a terminal fluid setpoint", () => {
             machines: [{ ...handConfig.machines[0], recipe: "ammoniacal-solution-separation" }],
         });
         expect(refusal).toMatchObject({
-            params: { reason: { code: "not-counted-yet", item: "ammonia", choice: "ice" } },
+            params: { reason: { code: "not-counted-yet", item: itemRef("ammonia"), choice: itemRef("ice") } },
         });
     });
 

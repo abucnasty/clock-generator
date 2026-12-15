@@ -31,11 +31,12 @@ function Results({ alternatives, recommendedIndex, initialIndex, swingBackoffRep
     fixture?: FixtureProps;
 }) {
     const [selectedIndex, setSelectedIndex] = useState(initialIndex);
+    const config: Config = { setpoint: { item: fixtureItem('automation-science-pack'), items_per_second: 4, copies: 1 },
+        machines: [], inserters: [], belts: [], chests: [], ...(judgedStart && { overrides: { judged_start: judgedStart } }) };
     const props: Props = {
         installOpen: false, onInstallClose: () => {}, onInstall: () => {}, copyLabel: 'Copy blueprint',
         generatedFor: judgedStart === undefined ? null
-            : { key: JSON.stringify({ setpoint: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 4, copies: 1 }, machines: [], inserters: [], belts: [], chests: [],
-                overrides: { judged_start: judgedStart } }), item: fixtureItem('automation-science-pack'), itemsPerSecond: 4, generatedAt: 0 },
+            : { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
         generationAssumptions: null, isRunning, error: null,
         alternatives, selectedIndex, onSelect: setSelectedIndex, recommendedIndex,
         pending: [], skippedSearches: [], searchedDeeper: false, keptOn: false, canSearchDeeper: true,
@@ -475,7 +476,7 @@ describe('timing and diagnostics with saved build data', () => {
         };
         const clock = { ...views[index], id: 'dense-build' };
         const { user } = results([clock], 0, 0, null, undefined, {
-            generatedFor: { key: JSON.stringify(config), item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
+            generatedFor: { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
         });
         const rows = document.querySelector<HTMLElement>('[data-timing-rows]')!;
         expect(getComputedStyle(rows).overflowY).toBe('auto');

@@ -4,6 +4,7 @@ import zlib from "zlib";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
 import {ConfigPaths} from "../../../src/config/config-paths";
+import { itemRef, type ItemRef } from "../../../src/data/item-ref";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
@@ -33,7 +34,7 @@ export interface SteelWagonCase {
     /** The alternative recorded */
     alternative: "takt_batches_observed_subtick" | "takt_batches_observed_swings_1_subtick";
     /** The items the config leaves out of the window cycle (`overrides.ignored_lcm_ingredients`) */
-    ignored_lcm_ingredients?: string[];
+    ignored_lcm_ingredients?: ItemRef[];
     /** The config is the steel hub of the record's variants (`steelHub`), not the sample's */
     hub?: true;
     /** Recorded from the harness's staged start, not from a warm-up and a settle */
@@ -49,9 +50,9 @@ export function steelWagonCases(): SteelWagonCase[] {
     return [
         {name: "steel-wagon-belt-slack", alternative: "takt_batches_observed_subtick", order: "as-built", window_cycle_ticks: 11520},
         {name: "steel-wagon-belt-slack-fill-last", alternative: "takt_batches_observed_subtick", order: "fill-last", window_cycle_ticks: 11520},
-        {name: "steel-wagon-iron-ore-out-of-period", alternative: "takt_batches_observed_subtick", ignored_lcm_ingredients: ["iron-ore"], order: "as-built", window_cycle_ticks: 3840},
+        {name: "steel-wagon-iron-ore-out-of-period", alternative: "takt_batches_observed_subtick", ignored_lcm_ingredients: [itemRef("iron-ore")], order: "as-built", window_cycle_ticks: 3840},
         {name: "steel-wagon-selected-staged", alternative: "takt_batches_observed_swings_1_subtick", order: "as-built", window_cycle_ticks: 11520, staged: true, backpressure: true},
-        {name: "steel-wagon-iron-ore-out-of-period-selected-staged", alternative: "takt_batches_observed_swings_1_subtick", ignored_lcm_ingredients: ["iron-ore"], order: "as-built", window_cycle_ticks: 3840, staged: true, backpressure: true},
+        {name: "steel-wagon-iron-ore-out-of-period-selected-staged", alternative: "takt_batches_observed_swings_1_subtick", ignored_lcm_ingredients: [itemRef("iron-ore")], order: "as-built", window_cycle_ticks: 3840, staged: true, backpressure: true},
         {name: "steel-hub-selected-staged", alternative: "takt_batches_observed_swings_1_subtick", hub: true, order: "as-built", window_cycle_ticks: 11520, staged: true, backpressure: true},
     ];
 }

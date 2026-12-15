@@ -1678,7 +1678,7 @@ describe("the lane a pickup into a chest takes in a cut", () => {
         return { flows, roles: cutLaneRoles(geometry, flows, entities, RAW as unknown as FactorioData, new Set(selected)) };
     };
     const rolesOf = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'], selected: number[] = [3]) => cutOf(entities, answers, selected).roles;
-    const FAR_IRON = { "lane-item:1:1": { name: "copper-plate", quality: "normal" }, "lane-item:1:2": { name: "iron-plate", quality: "normal" } };
+    const FAR_IRON = { "lane-item:1:1": fixtureItem("copper-plate"), "lane-item:1:2": fixtureItem("iron-plate") };
 
     it.each([["a plain chest", "steel-chest", {}], ["an infinity chest a belt fills", "infinity-chest", keep]] as const)("takes the lane of the item that %s holds", (_, chest, extra) => {
         expect(rolesOf(build(chest, iron, extra, copperArm), FAR_IRON)).toEqual([{ line: 1, lane: 2, role: "takes", item: { name: "iron-plate", quality: "normal" } }]);

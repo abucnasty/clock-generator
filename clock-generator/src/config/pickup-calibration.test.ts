@@ -21,7 +21,7 @@ const gears = (fields: { lanes?: { ingredient: ItemRef | null; stack_size: numbe
     ],
     // the belt moves on past the build: each lane with an item has an infinite end
     belts: [{ id: 1, type: "turbo-transport-belt", lanes: withEmptyLane(fields.lanes ?? [{ ingredient: fixtureItem('iron-plate'), stack_size: 4 }])
-        .map(lane => lane.ingredient === "" ? lane : { ...lane, lane_end: { kind: "infinite" } }) }],
+        .map(lane => lane.ingredient === null ? lane : { ...lane, lane_end: { kind: "infinite" } }) }],
     chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
 });
 const warnings = () => {

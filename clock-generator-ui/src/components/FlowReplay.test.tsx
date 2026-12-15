@@ -80,7 +80,7 @@ const recording: TimelineRecording = {
         { id: 'inserter:1', type: 'inserter', items: [], signals: [
             { id: 'enabled', label: 'Circuit', group: 'state', unit: 'enabled', ticks: [0, 10], values: [0, 1] },
             { id: 'hand', label: 'Hand', group: 'hand', unit: 'items', ticks: [0, 10], values: [0, 2] },
-            { id: 'hand-item', label: 'Item', group: 'hand', unit: 'items', ticks: [0], values: ['iron-plate'] },
+            { id: 'hand-item', label: 'Item', group: 'hand', unit: 'items', ticks: [0], values: [{ name: 'iron-plate', quality: 'normal' }] },
         ] },
     ],
     events: [{ tick: 10, kind: 'pickup', entity_id: 'inserter:1', source: 'belt:1', sink: 'machine:1', item: { name: "iron-plate", quality: "normal" }, amount: 2 }],

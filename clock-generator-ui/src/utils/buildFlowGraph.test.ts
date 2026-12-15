@@ -385,8 +385,8 @@ describe('decorateFlowEdge', () => {
             expect(decorated.selected).toBe(selected);
             expect(decorated.data).toMatchObject({
                 outputItems: [
-                    { name: 'copper-cable', label: 'copper cable' },
-                    { name: 'iron-gear-wheel', label: 'iron gear wheel' },
+                    { name: fixtureItem('copper-cable'), label: 'copper cable' },
+                    { name: fixtureItem('iron-gear-wheel'), label: 'iron gear wheel' },
                 ],
                 description: expect.stringContaining('Direct:'),
             });

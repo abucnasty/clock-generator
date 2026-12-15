@@ -68,7 +68,7 @@ it("imports a qualified belt-to-silo build, checks it and exports its clock", ()
     expect(normalBlueprint).toContain('"signal":{"name":"iron-gear-wheel","type":"item"}');
     expect(normalBlueprint).toContain("[item=iron-gear-wheel]");
 
-    const invalid = structuredClone(imported);
+    const invalid = ConfigSchema.parse(imported);
     invalid.belts[0].lanes[0].ingredient = { name: "nonexistent-mod-item", quality: "uncommon" };
     expect(() => validateConfig(ConfigSchema.parse(invalid))).toThrow(/nonexistent-mod-item.*uncommon/);
 });

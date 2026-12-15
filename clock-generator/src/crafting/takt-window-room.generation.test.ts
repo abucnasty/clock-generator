@@ -509,8 +509,9 @@ describe("the export amounts of a window cycle", () => {
 
 describe("one cycle bin", () => {
     const T = 4;
-    const stockOf = (held: number[]) => ({ ticks: held.length, machines: [], inserters: [{ inserter_id: "inserter:1", held, held_item: held.map(h => (h > 0 ? "x" : "")),
-        status: [], factorio_state: [] }] }) as unknown as StockRecording;
+    const x = fixtureItem("x");
+    const stockOf = (held: number[]): StockRecording => ({ ticks: held.length, machines: [], inserters: [{ inserter_id: "inserter:1", held,
+        held_item: held.map(h => h > 0 ? x : null), status: [], factorio_state: [] }] });
     // hands of 2 dropped at index 1 and at index 3 = 1·T − 1 (cycle 0), at 5 (cycle 1), at 8 = 2·T (cycle 2), then at 4c + 1 in each cycle c from 3
     const held = Array.from({ length: 40 }, (_, i) => (i === 0 || i === 2 || i === 4 || i === 7 || (i >= 12 && i % 4 === 0) ? 2 : 0));
     const stock = stockOf(held);
@@ -520,8 +521,8 @@ describe("one cycle bin", () => {
         // every check runs, so a wrong bin shows in each count that uses it
         expect(hands.slice(0, 5).map(hand => hand.drop)).toEqual([1, 3, 5, 8, 13]);
         // the steady cycle's cells, and the gate's
-        expect.soft(stepCellsByCycle(hands, T).get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
-        expect.soft(stepCellsByCycle(hands, T).get(2)?.get("inserter:1|x")).toEqual({ hands: 1, items: 2 });
+        expect.soft(stepCellsByCycle(hands, T).get(0)?.get("inserter:1")?.get(x)).toEqual({ hands: 2, items: 4 });
+        expect.soft(stepCellsByCycle(hands, T).get(2)?.get("inserter:1")?.get(x)).toEqual({ hands: 1, items: 2 });
         const gate = cellsByCycle(handsOf(stock, new Set(arms.roster)), T);
         expect.soft(gate.get(0)?.get("inserter:1|x")).toEqual({ hands: 2, items: 4 });
         // the gate's edge at k·T: the hand dropped at index 2·T is cycle 2's, not cycle 1's

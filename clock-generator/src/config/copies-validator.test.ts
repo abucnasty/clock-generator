@@ -5,6 +5,7 @@ import { findRepeatedUnits, validateCopies } from './copies-validator';
 import { planRepeatedUnitConversion } from './repeated-unit-conversion';
 import { parseConfig } from './loader';
 import { Config } from './schema';
+import { itemRef } from '../data/item-ref';
 
 type Machine = Config['machines'][number];
 type Inserter = Config['inserters'][number];
@@ -16,7 +17,7 @@ const INPUTS = new Set(['iron-plate', 'copper-plate', 'coal']);
 const belt = (id: number, ingredient: string): Config['belts'][number] => ({
     id,
     type: 'transport-belt',
-    lanes: [{ ingredient, stack_size: 1 }, { ingredient: INPUTS.has(ingredient) ? null : ingredient, stack_size: 1 }],
+    lanes: [{ ingredient: itemRef(ingredient), stack_size: 1 }, { ingredient: INPUTS.has(ingredient) ? null : itemRef(ingredient), stack_size: 1 }],
 });
 
 const inserter = (source: Inserter['source'], sink: Inserter['sink']): Inserter => ({ source, sink, stack_size: 1 });

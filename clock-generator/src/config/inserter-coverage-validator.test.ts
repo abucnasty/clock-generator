@@ -3,6 +3,7 @@ import { loadConfigFromFile } from './loader';
 import { ConfigPaths } from './config-paths';
 import { TestConfigPaths } from '../../tests/configs/paths';
 import { Config } from './schema';
+import { itemRef, sameItem, type ItemRef } from '../data/item-ref';
 import { validateInserterCoverage } from './inserter-coverage-validator';
 
 describe('validateInserterCoverage', () => {
@@ -20,7 +21,7 @@ describe('validateInserterCoverage', () => {
                 (i) =>
                     i.kind === 'missing_input_inserter' &&
                     i.machine_id === 1 &&
-                    i.item_name === 'iron-plate',
+                    sameItem(i.item_name, itemRef('iron-plate')),
             );
             expect(issue).toBeDefined();
             expect(issue?.recipe).toBe('accumulator');
@@ -33,7 +34,7 @@ describe('validateInserterCoverage', () => {
                 (i) =>
                     i.kind === 'missing_output_inserter' &&
                     i.machine_id === 1 &&
-                    i.item_name === 'accumulator',
+                    sameItem(i.item_name, itemRef('accumulator')),
             );
             expect(issue).toBeDefined();
             expect(issue?.recipe).toBe('accumulator');
@@ -78,7 +79,7 @@ describe('validateInserterCoverage', () => {
 
 describe('a belt that feeds the machine and has an empty lane', () => {
     // electronic circuits from iron plates on lane 1 of belt 1; the copper cable has no inserter
-    const circuits = (second_lane: string): Config => ({
+    const circuits = (second_lane: ItemRef | null): Config => ({
         setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 1, copies: 1 },
         machines: [{ id: 1, recipe: 'electronic-circuit', productivity: 0, crafting_speed: 1 }],
         belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: second_lane, stack_size: 4 }] }],
@@ -91,11 +92,11 @@ describe('a belt that feeds the machine and has an empty lane', () => {
     const fixesOf = (config: Config) => validateInserterCoverage(config).flatMap(issue => issue.fix_options);
 
     it('offers to put the missing item on the empty lane', () => {
-        expect(fixesOf(circuits(''))).toContainEqual({ type: 'fill_empty_lane', belt_id: 1, item_name: { name: "copper-cable", quality: "normal" } });
+        expect(fixesOf(circuits(null))).toContainEqual({ type: 'fill_empty_lane', belt_id: 1, item_name: { name: "copper-cable", quality: "normal" } });
     });
 
     it('offers nothing of the kind where both lanes carry an item', () => {
-        expect(fixesOf(circuits('iron-plate')).some(fix => fix.type === 'fill_empty_lane')).toBe(false);
+        expect(fixesOf(circuits(itemRef('iron-plate'))).some(fix => fix.type === 'fill_empty_lane')).toBe(false);
     });
 });
 

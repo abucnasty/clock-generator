@@ -3,6 +3,7 @@ import * as path from "path";
 import pako from "pako";
 import { describe, expect, it } from "vitest";
 import type { FactorioData } from "../../data/factorio-data-types";
+import { compareItems, itemRef, type ItemRef } from "../../data/item-ref";
 import { askCorePart, type PartStep } from "../../../tests/core/core-part";
 import { tierSuite } from "../../../tests/paste-suites";
 import { withoutOutsideSupply } from "../../config/outside-supply";
@@ -29,7 +30,6 @@ describe("a pasted blueprint of the iron plate 80 sample", () => {
 
 const plate = "iron-plate";
 const gear = "iron-gear-wheel";
-const key = (item: string, quality: string) => quality === "normal" ? item : `${item}/${quality}`;
 const at = (entity_number: number, name: string, x: number, y: number, fields = {}) =>
     ({ entity_number, name, position: { x: x + 0.5, y: y + 0.5 }, ...fields });
 const arm = (id: number, x: number, y: number, direction: number, fields = {}) =>
@@ -65,7 +65,7 @@ function cargoBranch(quality: string, direct: boolean) {
     ];
 }
 
-function imported(entities: ReturnType<typeof gearBranch>, item: string, product?: string) {
+function imported(entities: ReturnType<typeof gearBranch>, item: ItemRef, product?: ItemRef) {
     const text = "0" + Buffer.from(pako.deflate(JSON.stringify({ blueprint: {
         item: "blueprint", version: 562949954076673, entities,
     } }))).toString("base64");
@@ -82,19 +82,19 @@ function forPart(config: Config): Config {
 }
 
 it("clocks the uncommon gears from a paste with two independently fed gear qualities", () => {
-    const item = key(gear, "uncommon");
+    const item = itemRef(gear, "uncommon");
     const entities = [...gearBranch(1, 0, "normal"), ...gearBranch(21, 15, "uncommon")];
     const build = imported(entities, item);
     expect(build.kind).toBe("build");
     if (build.kind !== "build") return;
-    expect(build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient)).filter(Boolean)).toEqual([plate, key(plate, "uncommon")]);
-    expect(build.products?.map(product => product.item).sort()).toEqual([gear, item]);
+    expect(build.belts.flatMap(belt => belt.lanes.map(lane => lane.ingredient)).filter(lane => lane !== null)).toEqual([itemRef(plate), itemRef(plate, "uncommon")]);
+    expect(build.products?.map(product => product.item).sort(compareItems)).toEqual([itemRef(gear), item]);
     const target = { item, copies: 1, items_per_second: 4 };
     const whole = ConfigSchema.parse(pasteConfigOf(build, target));
     const normalChest = build.entities.find(entity => entity.entity_number === 11)?.row?.id;
     const uncommonChest = build.entities.find(entity => entity.entity_number === 31)?.row?.id;
     const steps: PartStep[] = Array.from({ length: 480 }, () => ({ tick: {} }));
-    steps.push({ container: { container: `chest:${normalChest}`, item: gear } },
+    steps.push({ container: { container: `chest:${normalChest}`, item: itemRef(gear) } },
         { container: { container: `chest:${uncommonChest}`, item } });
     const free = { ...whole, inserters: whole.inserters.map(inserter => ({
         ...inserter, overrides: { enable_control: { mode: "ALWAYS" as const } },
@@ -116,13 +116,13 @@ it("clocks the uncommon gears from a paste with two independently fed gear quali
 });
 
 it("carries normal plates through a pasted blacklist excluding uncommon plates", () => {
-    const build = imported(gearBranch(1, 0, "normal", true), gear);
+    const build = imported(gearBranch(1, 0, "normal", true), itemRef(gear));
     expect(build.kind).toBe("build");
     if (build.kind !== "build") return;
     const arm = build.entities.find(entity => entity.entity_number === 8)?.row?.id;
-    const config = ConfigSchema.parse(pasteConfigOf(build, { item: gear, copies: 1, items_per_second: 4 }));
+    const config = ConfigSchema.parse(pasteConfigOf(build, { item: itemRef(gear), copies: 1, items_per_second: 4 }));
     expect(config.inserters.find(inserter => inserter.id === arm)).toMatchObject({
-        filters: [key(plate, "uncommon")], filter_mode: "blacklist",
+        filters: [itemRef(plate, "uncommon")], filter_mode: "blacklist",
     });
     const free = { ...config, inserters: config.inserters.map(inserter => ({
         ...inserter, overrides: { enable_control: { mode: "ALWAYS" as const } },
@@ -130,11 +130,11 @@ it("carries normal plates through a pasted blacklist excluding uncommon plates",
     const steps: PartStep[] = Array.from({ length: 60 }, () => ({ tick: {} }));
     steps.push({ hand: { inserter: `inserter:${arm}` } });
     const { build: native } = askCorePart(forPart(free), steps, { configured_controls: true });
-    expect(native.inserters.find(inserter => inserter.id === `inserter:${arm}`)?.hands).toEqual([{ item: plate, hand: 16 }]);
+    expect(native.inserters.find(inserter => inserter.id === `inserter:${arm}`)?.hands).toEqual([{ item: itemRef(plate), hand: 16 }]);
 });
 
-it.each(["normal", "rare"])("loads %s cargo without counting it as the pasted gear setpoint", quality => {
-    const item = key(gear, quality);
+it.each(["normal", "rare"] as const)("loads %s cargo without counting it as the pasted gear setpoint", quality => {
+    const item = itemRef(gear, quality);
     const build = imported(cargoBranch(quality, false), item);
     expect(build.kind).toBe("build");
     if (build.kind !== "build") return;
@@ -142,7 +142,7 @@ it.each(["normal", "rare"])("loads %s cargo without counting it as the pasted ge
     const silo = build.entities.find(entity => entity.entity_number === 13)?.row?.id;
     const config = ConfigSchema.parse(pasteConfigOf(build, { item, copies: 1, items_per_second: 4 }));
     expect(config.inserters.find(inserter => inserter.id === cargo)).toMatchObject({
-        filters: [key(plate, quality)], source: { type: "belt" }, sink: { type: "chest", id: silo },
+        filters: [itemRef(plate, quality)], source: { type: "belt" }, sink: { type: "chest", id: silo },
     });
     const clock = generateClockForConfig(config, { logger: quiet, verify_as_built: true });
     const cycle = clock.simulation_duration.ticks;
@@ -157,18 +157,18 @@ it.each(["normal", "rare"])("loads %s cargo without counting it as the pasted ge
             ? { mode: "CLOCKED", ranges, window_cycle_ticks: cycle } : { mode: "ALWAYS" } } };
     }) });
     const steps: PartStep[] = Array.from({ length: Math.min(2 * cycle, 1200) }, () => ({ tick: {} }));
-    steps.push({ container: { container: `chest:${silo}`, item: key(plate, quality) } });
+    steps.push({ container: { container: `chest:${silo}`, item: itemRef(plate, quality) } });
     const stocked = askCorePart(forPart(controlled), steps, { configured_controls: true }).answers.at(-1);
     expect(stocked).toBeGreaterThan(0);
 });
 
 it("loads qualified cargo from imported direct chest rows", () => {
-    const item = key(plate, "rare");
-    const build = imported(cargoBranch("rare", true), gear);
+    const item = itemRef(plate, "rare");
+    const build = imported(cargoBranch("rare", true), itemRef(gear));
     expect(build.kind).toBe("build");
     if (build.kind !== "build") return;
     const silo = build.entities.find(entity => entity.entity_number === 13)?.row?.id;
-    const config = ConfigSchema.parse(pasteConfigOf(build, { item: gear, copies: 1, items_per_second: 1 }));
+    const config = ConfigSchema.parse(pasteConfigOf(build, { item: itemRef(gear), copies: 1, items_per_second: 1 }));
     expect(config.inserters).toEqual([expect.objectContaining({
         filters: [item], source: { type: "chest", id: expect.any(Number) }, sink: { type: "chest", id: silo },
     })]);

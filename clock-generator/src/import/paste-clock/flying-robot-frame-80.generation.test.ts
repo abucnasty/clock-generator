@@ -13,7 +13,7 @@ import { pasteConfigOf, summaryOf, type RecordedClock } from "../../../tests/imp
 
 const engine = path.resolve(__dirname, "../../..");
 const read = (relative: string) => fs.readFileSync(path.join(engine, relative), "utf8");
-const setpoint = { item: { name: "flying-robot-frame", quality: "normal" }, copies: 1, items_per_second: 80 };
+const setpoint = { item: { name: "flying-robot-frame", quality: "normal" as const }, copies: 1, items_per_second: 80 };
 const cycle = 288;
 const spans = (...pairs: [start: number, end: number][]) => pairs.map(([start, end]) => ({ start, end }));
 const output = spans([1, 13], [117, 129]);

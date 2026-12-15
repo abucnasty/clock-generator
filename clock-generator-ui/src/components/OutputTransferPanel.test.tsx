@@ -67,7 +67,7 @@ it('distinguishes known missing output from unavailable route data and links to 
     const { user, rerender } = showPanel({ summary: missing, onFix });
     expect(product('Advanced circuit').getByText('No route for this item')).toBeDefined();
     await user.click(product('Advanced circuit').getByRole('button', { name: 'Fix output route' }));
-    expect(onFix).toHaveBeenCalledExactlyOnceWith('advanced-circuit');
+    expect(onFix).toHaveBeenCalledExactlyOnceWith(fixtureItem('advanced-circuit'));
 
     rerender(panel({ summary: { ...missing, status: 'unavailable', results: [result('advanced-circuit', 'unknown', 'unknown')] }, onFix }));
     // one overall notice and one item status, without repeating the item's unknown direct/coverage facts

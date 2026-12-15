@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { ChestType } from 'clock-generator/light';
+import { ChestType, itemRef } from 'clock-generator/light';
 import { belt, build, inserter, machine } from '../../test/fixtures';
 import { entityLabel } from '../entityLabel';
 import { DROP_BELT_READ_ONLY } from '../inserterMetadata';
 import * as edits from './edits';
-import type { InserterFormData } from './formData';
+import type { ConfigFormData, InserterFormData } from './formData';
 import { applyInserterFix, inserterFixProblem } from './inserterFix';
 
 const issue = (kind: InserterCoverageIssue['kind'], machine_id = 2): InserterCoverageIssue =>
@@ -25,18 +25,21 @@ const form = () => build({
 });
 
 it('does not add a second route for a separately decoded copy of the same item', () => {
-    const item = { name: 'copper-cable', quality: 'uncommon' };
-    const fix = { type: 'new_belt', item_name: item } as unknown as InserterFixOption;
+    const item = itemRef('copper-cable', 'uncommon');
+    const fix: InserterFixOption = { type: 'new_belt', item_name: item };
     const once = applyInserterFix(form(), missingInput, fix);
-    expect(applyInserterFix(once, missingInput, { ...fix, item_name: { ...item } } as unknown as InserterFixOption)).toBe(once);
+    expect(applyInserterFix(once, missingInput, { ...fix, item_name: { ...item } })).toBe(once);
 });
 
 describe('putting the missing item on the empty lane of a belt', () => {
-    const fill = (belt_id: number) => ({ type: 'fill_empty_lane', belt_id, item_name: 'copper-cable' }) as unknown as InserterFixOption;
-    const lanes = (one: string, two: string) => [{ ingredient: one, stack_size: 2 }, { ingredient: two, stack_size: 2 }];
+    const fill = (belt_id: number): InserterFixOption => ({ type: 'fill_empty_lane', belt_id, item_name: itemRef('copper-cable') });
+    const lanes = (one: string, two: string): ConfigFormData['belts'][number]['lanes'] => [
+        { ingredient: one ? itemRef(one) : null, stack_size: 2 },
+        { ingredient: two ? itemRef(two) : null, stack_size: 2 },
+    ];
     const withLanes = (one: string, two: string) => build({
         machines: [machine(1), machine(2, { recipe: 'electronic-circuit' })],
-        belts: [belt(2, { type: 'fast-transport-belt', lanes: lanes(one, two) as never })],
+        belts: [belt(2, { type: 'fast-transport-belt', lanes: lanes(one, two) })],
     });
 
     it('sets the first empty lane to the item', () => {

@@ -1,4 +1,4 @@
-import { type ItemRef } from 'clock-generator/light';
+import { itemRef, type ItemRef } from 'clock-generator/light';
 import data from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
@@ -58,7 +58,7 @@ describe('the drill Target picker', () => {
     it('names what the drills put into a container, as its items', () => {
         const form = configToFormData(config);
         const car = optionsFor(form, form.drills!.configs[0]).find(option => option.type === 'chest' && option.id === 2);
-        expect(car).toMatchObject({ sublabel: '<iron-ore>', ingredientIcons: ['iron-ore'] });
+        expect(car).toMatchObject({ sublabel: '<iron-ore>', ingredientIcons: [itemRef('iron-ore')] });
     });
 
     it('does not offer a container to a drill whose rule is CONDITIONAL, but keeps its own target', () => {

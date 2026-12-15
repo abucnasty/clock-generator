@@ -212,9 +212,9 @@ describe("generateClockForConfig", () => {
 
             it("lists every ingredient's insertion limit and hands per period", () => {
                 expect(insight("planned-belt-slack", "insertion-limits")?.table?.rows).toEqual([
-                    ["assembling machine 3 that makes flying robot frame", "steel-plate", "1", "6", "inserter that takes steel plate and electric engine unit", "16", "1"],
-                    ["assembling machine 3 that makes flying robot frame", "electric-engine-unit", "1", "6", "inserter that takes steel plate and electric engine unit", "16", "1"],
-                    ["assembling machine 3 that makes flying robot frame", "electronic-circuit", "3", "18", "inserter that takes electronic circuit and battery", "16", "3"],
+                    ["assembling machine 3 that makes flying robot frame", "steel plate", "1", "6", "inserter that takes steel plate and electric engine unit", "16", "1"],
+                    ["assembling machine 3 that makes flying robot frame", "electric engine unit", "1", "6", "inserter that takes steel plate and electric engine unit", "16", "1"],
+                    ["assembling machine 3 that makes flying robot frame", "electronic circuit", "3", "18", "inserter that takes electronic circuit and battery", "16", "3"],
                     ["assembling machine 3 that makes flying robot frame", "battery", "2", "12", "inserter that takes electronic circuit and battery", "16", "2"],
                 ]);
                 expect(insight("planned-belt-slack", "insertion-limits")?.what).toContain("takes electronic circuit only while it holds fewer than 18");

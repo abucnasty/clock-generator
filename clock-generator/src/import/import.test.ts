@@ -190,8 +190,8 @@ function compare(run: Run): Compared {
             if (typeof expected === "string" && ["fuel", "item_filter", "mined_item_name"].includes(key)) expected = readItem(expected);
             if (Array.isArray(expected)) {
                 if (key === "filters") expected = expected.map(readItem);
-                if (key === "item_filter") expected = expected.map(row => ({ ...row, item_name: readItem(row.item_name) }));
-                if (key === "slot_filters" || key === "contents") {
+                else if (key === "item_filter") expected = expected.map(row => ({ ...row, item_name: readItem(row.item_name) }));
+                else if (key === "slot_filters" || key === "contents") {
                     expected = expected.map(row => "item" in row ? { ...row, item: readItem(row.item) } : row);
                 }
             }

@@ -1,3 +1,4 @@
+import { itemRef, type ItemRef } from "../data/item-ref";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -19,7 +20,7 @@ import { withRunMemo } from "./plan/run-memo";
 import { fractionalSwingsOf, unclockedRun } from "./plan/unclocked-run";
 import { markMachineOutputShares, markPlannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
 
-const item = "supercapacitor";
+const item = itemRef("supercapacitor");
 const outputIds = ["inserter:7", "inserter:11", "inserter:21", "inserter:24"];
 const hands = [248, 236, 236, 248];
 let config: Config;
@@ -157,7 +158,7 @@ it("refuses an unverified item picked up on an open supply route at a shifted st
 it("attributes a hand filled across two bins to its original opening and requires its continuation", () => {
     const cycle = [16, 8, 0, 0, 0, 0, 8, 8];
     const held = [...cycle, ...cycle, ...cycle];
-    const held_item: string[] = held.map(amount => amount > 0 ? item : "");
+    const held_item: (ItemRef | null)[] = held.map(amount => amount > 0 ? item : null);
     const hand = { inserter_id: outputIds[0], held, held_item, status: [], factorio_state: [] };
     const stock = { ticks: held.length, machines: [], inserters: [hand] };
     const span = { stage: "replay" as const, period: cycle.length, firstCycle: 1, cycles: 1,
@@ -165,7 +166,7 @@ it("attributes a hand filled across two bins to its original opening and require
         openings: new Map([[hand.inserter_id, [6]]]), recording: { machine_stock: stock } };
     expect(() => checkTaktWitnessLedger(span)).not.toThrow();
     const wrongItem = [...held_item];
-    wrongItem[16] = "iron-plate";
+    wrongItem[16] = itemRef("iron-plate");
     expect(() => checkTaktWitnessLedger({ ...span, recording: { machine_stock: { ...stock,
         inserters: [{ ...hand, held_item: wrongItem }] } } })).toThrow("unexpected hand at tick 17");
     const partial = { ...hand, held: held.slice(0, 16), held_item: held_item.slice(0, 16) };
@@ -185,7 +186,7 @@ function ledgerControl(declared: number[]) {
         cycles: 1,
         roster,
         plannerLedger,
-        target: { [item]: 15488 },
+        target: [{ item, count: 15488 }],
         actualOutput: 15488,
         recording: { machine_stock: {
             ticks: 3 * period,
@@ -193,7 +194,7 @@ function ledgerControl(declared: number[]) {
             inserters: roster.map(({ inserter }, arm) => {
                 const held = Array.from({ length: 3 * period }, (_, index) =>
                     index % period < hands[arm] * 4 && index % 4 === 1 ? 16 : 0);
-                return { inserter_id: inserter, held, held_item: held.map(amount => amount ? item : ""),
+                return { inserter_id: inserter, held, held_item: held.map(amount => amount ? item : null),
                     status: [], factorio_state: [] };
             }),
         } },

@@ -24,7 +24,7 @@ vi.mock('clock-generator/browser', async importOriginal => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 /** A gear wheel a second from a belt of iron plates onto a belt, in one assembling machine */
-const lane = (ingredient: string, infinite: boolean) => ({ ingredient, stack_size: 4, ...(infinite ? { lane_end: { kind: 'infinite' } } : {}) });
+const lane = (name: string, infinite: boolean) => ({ ingredient: { name, quality: 'normal' }, stack_size: 4, ...(infinite ? { lane_end: { kind: 'infinite' } } : {}) });
 const GEARS = {
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
     machines: [{ id: 1, recipe: 'iron-gear-wheel', prototype: 'assembling-machine-3', crafting_speed: 1.25, productivity: 0 }],

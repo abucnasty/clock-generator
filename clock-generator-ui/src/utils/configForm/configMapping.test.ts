@@ -304,7 +304,7 @@ describe('configToFormData', () => {
     });
 
     it('treats a chest without a type as a buffer chest', () => {
-        expect(configToFormData(importedWith({ chests: [{ id: 1, item_filter: 'copper-plate' }] })).chests).toEqual([
+        expect(configToFormData(importedWith({ chests: [{ id: 1, item_filter: fixtureItem('copper-plate') }] })).chests).toEqual([
             { type: ChestType.BUFFER_CHEST, id: 1, _uuid: expect.any(String), storage_size: 1, item_filter: fixtureItem("copper-plate") },
         ]);
     });

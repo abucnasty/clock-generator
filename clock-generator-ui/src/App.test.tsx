@@ -348,7 +348,7 @@ describe('the Build check after an inserter edit', { timeout: 20_000 }, () => {
     const type = 'Type, Inserter 1';
     const quality = 'Quality, Inserter 1';
     const override = 'Override stack size, Inserter 1';
-    const refusal = /picking up from a belt with an epic long-handed-inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported yet/;
+    const refusal = /picking up from a belt with an epic Long-handed inserter \(hand 4, belt stack 4, turbo-transport-belt\) is not supported yet/;
     const advisory = 'Belt pickup not tested';
     const buildCheck = () => document.getElementById('build-validation');
     const issue = (name: string | RegExp) => {
@@ -444,7 +444,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
     const reason = { code: 'not-counted-yet' as const, item: coProduct, choice: uncommon };
     const diagnostics: NonNullable<ValidationFailedResponse['diagnostics']> = [
         { kind: 'field', path: ['setpoint', 'item'], message: reasonString(reason), reason },
-        { kind: 'refusal', opening: `Check refused ${coProduct}.`, problems: [`The build makes ${uncommon}.`] },
+        { kind: 'refusal', opening: 'Check refused Uncommon jellynut seed.', problems: ['The build makes Uncommon iron plate.'] },
     ];
     const checked = vi.fn((message: Extract<WorkerRequest, { type: 'validate' }>): ValidationFailedResponse => ({
         type: 'validation-failed', requestId: message.requestId, message: reasonString(reason), diagnostics,
@@ -525,14 +525,14 @@ describe('qualified items', { timeout: 20_000 }, () => {
         expect(await found('molten iron')).toContain('Molten iron');
         await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Molten iron' })); });
         await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' })); });
-        expect(saved().setpoint.item).toBe('molten-iron');
+        expect(saved().setpoint.item).toEqual(fixtureItem('molten-iron'));
         // no machine of the build makes it: the unit is still the fluid's
         expect(setpoint.getByRole('textbox', { name: 'Fluid per Second' })).toBeDefined();
 
         // an item destroyed is never a fluid: the fluid goes, and the picker offers none
         fireEvent.mouseDown(setpoint.getByRole('combobox', { name: 'Counts' }), { button: 0 });
         await act(async () => { fireEvent.click(screen.getByRole('option', { name: 'Items destroyed' })); });
-        expect(saved().setpoint).toMatchObject({ item: '', counts: 'destroyed' });
+        expect(saved().setpoint).toMatchObject({ item: null, counts: 'destroyed' });
         expect(itemField().value).toBe('');
         expect(setpoint.getByRole('textbox', { name: 'Items per Second' })).toBeDefined();
         await act(async () => { fireEvent.click(itemField()); });
@@ -663,7 +663,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(200); });
         expect(document.activeElement).toBe(screen.getByRole('button', { name: TARGET_ITEM_NAME }));
         expect(checked.mock.results[0].value.diagnostics?.[0]).toMatchObject({
-            path: ['setpoint', 'item'], reason: { item: 'jellynut-seed/uncommon', choice: 'iron-plate/uncommon' },
+            path: ['setpoint', 'item'], reason: { item: coProduct, choice: uncommon },
         });
     });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { LOOP_WINDOW_CHECK_TICKS, rankingWindowCount, anyFeederCarriesFuel, hasPlannedWindowsNotHands } from "./generate-blueprint";
 import type { Inserter } from "../entities";
+import { ItemSet, itemRef } from "../data/item-ref";
 
 // the rules of the windows of the inserters out of a loop (agricultural science, agricultural-science-loop-windows.generation.test.ts),
 // as they are, with no build generated
@@ -14,7 +15,7 @@ describe("loop windows", () => {
             entity_id: { id: `inserter:${id}` },
             source: { entity_id: { id: source, type: source.split(":")[0] } },
             sink: { entity_id: { id: sink, type: sink.split(":")[0] } },
-            filtered_items: new Set(filtered),
+            filtered_items: new ItemSet(filtered.map(name => itemRef(name))),
         }) as unknown as Inserter;
 
         it("counts the windows of the inserters out of a loop as they are without their windows when it ranks", () => {
