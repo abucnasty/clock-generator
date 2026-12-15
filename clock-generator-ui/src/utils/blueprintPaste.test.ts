@@ -1,4 +1,4 @@
-import { itemRef as fixtureItem } from 'clock-generator/light';
+import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
@@ -9,7 +9,10 @@ import { TEMPLATES } from './researchProfiles';
 import { idsText } from './pasteText';
 import { workerAnswerOfEntities } from '../test/madeBuild';
 
-const name = (id: string) => ({ beacon: 'Beacon', 'constant-combinator': 'Constant combinator' } as Record<string, string>)[id] ?? id;
+const name = (item: string | ItemRef) => {
+    const id = typeof item === 'string' ? item : item.name;
+    return ({ beacon: 'Beacon', 'constant-combinator': 'Constant combinator' } as Record<string, string>)[id] ?? id;
+};
 
 describe('the blueprint paste\'s words', () => {
     it('tells JSON from a blueprint by the first character that is not a space', () => {

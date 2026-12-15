@@ -73,7 +73,7 @@ it('stores a fraction as a numeric consumption rate', async () => {
 
 it('opens a stored fractional rate unchanged and saves nothing on focus then blur or Enter', async () => {
     const onChange = vi.fn();
-    const stored = beltRow(3, { strategy: 'export', lanes: [{ ingredient: 'iron-plate', stack_size: 8, consumption_per_second: 16 / 7 }, { ingredient: 'iron-plate', stack_size: 8 }] });
+    const stored = beltRow(3, { strategy: 'export', lanes: [{ ingredient: fixtureItem('iron-plate'), stack_size: 8, consumption_per_second: 16 / 7 }, { ingredient: fixtureItem('iron-plate'), stack_size: 8 }] });
     const { user } = show(<BeltLaneFields belt={stored} itemNames={[]} readOnly onChange={onChange} />);
     const [consumed] = screen.getAllByRole('spinbutton', { name: 'Consumed /s' });
     await user.click(consumed);
@@ -183,7 +183,7 @@ it('keeps a fractional storage size visible without applying it, and retains sto
 });
 
 it('requires a stated infinity stock count, including when the minimum is zero (20)', async () => {
-    const chest = infinityChest(2, { item_filter: [{ item_name: 'iron-plate', request_count: 100 }] });
+    const chest = infinityChest(2, { item_filter: [{ item_name: fixtureItem('iron-plate'), request_count: 100 }] });
     const onChange = vi.fn();
     const { user } = show(<ChestFields chest={chest} itemNames={['iron-plate']} onChange={onChange} onSwitchType={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /^Filter 1: iron-plate/ }));
@@ -192,7 +192,7 @@ it('requires a stated infinity stock count, including when the minimum is zero (
     await user.clear(amount);
     expect(picker.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true);
     await user.type(amount, '0{Enter}');
-    expect(onChange).toHaveBeenCalledExactlyOnceWith({ item_filter: [{ item_name: 'iron-plate', request_count: 0 }] });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ item_filter: [{ item_name: fixtureItem('iron-plate'), request_count: 0 }] });
 });
 
 it('does not turn a fractional belt stack size into a whole one (21)', async () => {

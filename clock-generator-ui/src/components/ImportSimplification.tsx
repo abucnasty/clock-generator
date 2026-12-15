@@ -1,7 +1,6 @@
 import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
 import { copiesText, formatRateText } from '../utils/numberText';
 import { productKindOf } from '../utils/fluids';
-import { canonicalRate } from 'clock-generator/light';
 import { useEffect, useRef, useState } from 'react';
 import type { Config, RepeatedUnitConversionPlan } from 'clock-generator/browser';
 import type { CheckedRepeatedUnitConversion } from '../worker/types';

@@ -137,6 +137,6 @@ it('keeps small positive setpoint rates visible in build changes', () => {
 });
 
 it('shows both units when a setpoint changes from an item to a fluid', () => {
-    expect(changes(config => edits.updateSetpoint(edits.updateSetpoint(config, 'item', 'steam'), 'items_per_second', 25)))
+    expect(changes(config => edits.updateSetpoint(edits.updateSetpoint(config, 'item', fixtureItem('steam')), 'items_per_second', 25)))
         .toContain('Rate (240/s → 25 fluid/s)');
 });

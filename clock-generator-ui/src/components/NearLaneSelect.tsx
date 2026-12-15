@@ -4,7 +4,6 @@ import { useId, useState } from 'react';
 import { useGameNames } from '../hooks/useGameNames';
 import type { BeltFormData, InserterFormData } from '../hooks/useConfigForm';
 import { nearLaneItems, withNearLane } from '../utils/nearLane';
-import { refOfKey } from '../utils/itemBridge';
 import { ItemIcon } from './ItemIcon';
 import { SelectField } from './SelectField';
 
@@ -32,12 +31,11 @@ interface NearLaneSelectProps {
 function LaneText({ lane, item }: { lane: number; item: ItemRef }) {
     const { itemLabel } = useGameNames();
     const text = `Lane ${lane}: ${itemLabel(item)}`;
-    const ref = refOfKey(item);
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
             {/* the text names the item: the icon's alt would say it twice ("Bioflux Lane 1: Bioflux") */}
             <Box component="span" aria-hidden sx={{ display: 'flex', flexShrink: 0 }}>
-                {ref && <ItemIcon item={ref} size={18} alt="" />}
+                <ItemIcon item={item} size={18} alt="" />
             </Box>
             <Box component="span" title={text} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{text}</Box>
         </Box>
