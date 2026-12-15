@@ -114,11 +114,12 @@ describe("a config whose setpoint names an output the engine does not count yet"
 });
 
 describe("a config whose setpoint names a fluid without a countable output", () => {
-    it("is refused with `no-countable-output` when its source recipe is configured", () => {
+    it("is refused with the unsupported fluid product and its recipe", () => {
         expect(reasonsOf(build({ item: "sulfuric-acid" }, "sulfuric-acid")))
-            .toEqual([{ path: "setpoint.item", reason: { code: "no-countable-output", recipe: "sulfuric-acid" } }]);
+            .toEqual([{ path: "setpoint.item", reason: { code: "unsupported-fluid-output", recipe: "sulfuric-acid",
+                item: { name: "sulfuric-acid", quality: "normal" } } }]);
         const result = parse(build({ item: "sulfuric-acid" }, "sulfuric-acid"));
-        expect(result.error?.issues[0].message).toBe("no-countable-output: recipe=sulfuric-acid");
+        expect(result.error?.issues[0].message).toContain("unsupported-fluid-output: recipe=sulfuric-acid");
     });
 
     it("loads with `counts: destroyed`", () => {

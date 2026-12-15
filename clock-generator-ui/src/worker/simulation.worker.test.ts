@@ -1652,8 +1652,8 @@ describe('the item in a format-2 setpoint', () => {
         const config: Config = { ...jellynut('sulfuric-acid'), belts: [], inserters: [],
             machines: [{ id: 1, recipe: 'sulfuric-acid', crafting_speed: 1, productivity: 0 }] };
         const response = await send({ type: 'validate', requestId: 43, config }) as ValidationFailedResponse;
-        expect(response.diagnostics).toEqual([{ kind: 'field', path: ['setpoint', 'item'], message: 'no-countable-output: recipe=Sulfuric acid',
-            reason: { code: 'no-countable-output', recipe: 'sulfuric-acid' } }]);
+        expect(response.diagnostics).toEqual([{ kind: 'field', path: ['setpoint', 'item'], message: expect.stringContaining('unsupported-fluid-output:'),
+            reason: { code: 'unsupported-fluid-output', recipe: 'sulfuric-acid', item: { name: 'sulfuric-acid', quality: 'normal' } } }]);
     });
 
     it('a saved form and an imported file that hold such a setpoint open as they are, for Check to refuse', async () => {

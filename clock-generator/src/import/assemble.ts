@@ -14,7 +14,7 @@ import type { BeltConfig, ChestConfig, InserterConfig, MachineConfiguration, Min
 import type { OutputLines, OutputLinesFallback, OutputLinesGraph, OutputLinesLine, OutputLinesSideLoad, OutputLinesSplitter, OutputLinesTerminalLane } from "../config/output-lines";
 import type { ResearchBase } from "../config/research-block";
 import { inferSuggestedTarget, suggestedTargetOf } from "../config/suggested-target";
-import { terminalFluidProducts } from "../config/setpoint-check";
+import { terminalFluidProducts, unsupportedFluidRefusalOf } from "../config/setpoint-check";
 import assert from "../common/assert";
 import { recipeWithItemQuality } from "../entities/machine/recipe/recipe-metadata";
 import type { FactorioData } from "../data/factorio-data-types";
@@ -1272,6 +1272,13 @@ function assemble(
 
     const fluidMachineLayout = new Map(fluidTopology?.machines.map(({ machine_id, direction, mirror }) =>
         [machine_id, { direction, mirror }]));
+    const refusalItem = picked ?? O.toNullable(suggestion)?.target.item ?? null;
+    const recipes = new Set(listed.machines.map(machine => machine.recipe));
+    let setpointRefusal: ImportBuild["setpoint_refusal"];
+    for (const recipe of recipes) {
+        setpointRefusal = unsupportedFluidRefusalOf(own(data.recipe, recipe), refusalItem);
+        if (setpointRefusal !== undefined) break;
+    }
     const terminalsAtCut = new Map<string, Map<string, { place: number; lane: number; capacity: number }>>();
     if (cut !== undefined && lines.section !== null && "drops" in lines.section) {
         assert(walkTarget !== null, "A walked output line requires an item");
@@ -1285,7 +1292,7 @@ function assemble(
             if (landing === undefined || landing.line.value === null) continue;
             const first = lineOfPiece.get(landing.piece);
             if (first === undefined) continue;
-            const key = `${first}/${landing.line.value}`;
+            const key = `${first}/${flows.drop_lane_at_outlet?.get(landing.inserter) ?? landing.line.value}`;
             const ends = reaches.get(outputLineDropKey(drop.inserter, drop.copy)) ?? [];
             const atCut = terminalsAtCut.get(key) ?? new Map();
             for (const terminal of line.terminal_lanes) {
@@ -1318,6 +1325,7 @@ function assemble(
         chests: listed.chests ?? [],
         ...(groundInserters.length > 0 && { ground_inserters: groundInserters }),
         suggested_target: O.toNullable(suggestion),
+        ...(setpointRefusal !== undefined && { setpoint_refusal: setpointRefusal }),
         output_lines: lines.section,
         output_lines_item: lines.section === null || fluidTarget ? null : walkTarget,
         ...(fluid_products.length > 0 && { fluid_products }),
