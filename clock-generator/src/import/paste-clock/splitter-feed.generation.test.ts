@@ -13,7 +13,7 @@ import { importBlueprint, type ImportInputs } from "../index";
 const data: FactorioData = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data-filtered.json"), "utf8"));
 const research: ImportInputs["research"] = JSON.parse(readFileSync(resolve(__dirname, "../fixtures/parts/all-research.json"), "utf8"));
 const setpoint = { item: "iron-gear-wheel", items_per_second: 1, copies: 1 };
-const uncheckedSplitter = /simulator supplies the downstream belts independently, leaving the clock unchecked across the splitter/;
+const uncheckedSplitter = /The simulator does not move items through the splitter: it fills the belts after it from outside/;
 const at = (name: string, x: number, y: number, direction = 0, extra = {}) => ({ name, position: { x, y }, direction, ...extra });
 const belt = (x: number, y: number, direction: number) => at("turbo-transport-belt", x, y, direction);
 const arm = (x: number, y: number, direction: number) => at("stack-inserter", x, y, direction, { quality: "legendary" });
