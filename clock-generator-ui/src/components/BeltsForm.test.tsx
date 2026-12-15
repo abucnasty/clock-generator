@@ -194,15 +194,17 @@ describe('the Lane end field', () => {
 });
 
 describe('the Supply rate and Sharing fields', () => {
-    it('write a supply rate typed, and nothing for an empty field', async () => {
+    it('stores a pasted fraction as a numeric supply rate', async () => {
         const form = exampleForm(AUTOMATION);
         const { user, onUpdate } = showBelts(form);
         await openLanes(user, 1);
         const field = screen.getByRole('spinbutton', { name: 'Supply rate /s, Belt 1, lane 1' });
         await user.click(field);
-        await user.paste('45');
+        await user.paste('16/7');
         await user.tab();
-        expect(onUpdate.mock.lastCall![1].lanes[0].supply_rate).toBe(45);
+        expect(onUpdate.mock.lastCall![1].lanes[0].supply_rate).toBe(16 / 7);
+        const saved = formDataToConfig({ ...form, belts: [onUpdate.mock.lastCall![1], ...form.belts.slice(1)] });
+        expect(saved.belts[0].lanes?.[0].supply_rate).toBe(16 / 7);
     });
 
     it('write the sharing chosen', async () => {

@@ -128,9 +128,9 @@ describe('the part picker', () => {
         expect(field.value).toBe('120');
         expect(within(row).getByText('please check')).toBeDefined();
         await user.clear(field);
-        await user.type(field, '12');
+        await user.type(field, '16/7');
         await user.tab();
-        expect(onAnswer).toHaveBeenLastCalledWith(lane.supply_key, '12');
+        expect(onAnswer).toHaveBeenCalledExactlyOnceWith(lane.supply_key, String(16 / 7));
     });
 
 
