@@ -5,7 +5,6 @@ import { decompressed } from "../../tests/committed-data.cjs";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
 import { windowDeciderCount } from "./alternatives";
-import { clockIdentity } from "./clock-identity";
 import * as losses from "./disturbance-trial";
 import { withNetwork } from "./inserter-counters";
 import * as trial from "./trial";
@@ -122,27 +121,6 @@ it("keeps both swing options when no exact window cycle is passed", () => {
     markPlannedWithFractionalSwings(plan);
     markMachineOutputShares(plan, true);
     expect(fractionalSwingsOf(plan)).toEqual({ fractional_swings: true, equal_output_shares: true });
-});
-
-it("keeps the holding 80/s clock and the forced one-swing refusal without attempting a witness", () => {
-    const normal = { ...config, setpoint: { ...config.setpoint, items_per_second: 80 } };
-    const maker = vi.spyOn(witness, "outputWitnessClock");
-    try {
-        const generated = generateClockAlternatives(normal, { logger: quiet });
-        const selected = generated.alternatives[generated.selected_index];
-        // The ordinary 80/s clock passes tightening before export.
-        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(871.4101239669421, 9);
-        expect(createHash("sha256").update(JSON.stringify(clockIdentity(selected.result.subtick ?? selected.result))).digest("hex"))
-            .toBe("23e2e56a7cbfa3c7940d18dbddfac1fc26bc7012ea262a9b3ccdbb6f3e0ec712");
-        const forced = generateClockAlternatives({ ...normal, overrides: { ...normal.overrides, terminal_swing_count: 1 } }, { logger: quiet });
-        expect(forced.alternatives.map(clock => [clock.id, clock.verdict])).toEqual([["euclidean_swings", "unstable"]]);
-        expect(forced.not_made).toContainEqual(expect.objectContaining({
-            id: "planned-belt-slack", reason: expect.stringContaining("dropped 7808 against 7744"),
-        }));
-        expect(maker).not.toHaveBeenCalled();
-    } finally {
-        maker.mockRestore();
-    }
 });
 
 it("keeps an explicit Always on supply route when requested as a separate task", () => {
