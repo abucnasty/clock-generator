@@ -582,7 +582,7 @@ const voiderExact: JobCheck[] = [
                 expect(crafting.backlog, alternative.id).toEqual([{ item: itemRef('iron-ore'), items: 67 }]);
             }
             const excess = excessLossOf(generated.alternatives[0].result.random_margins!.crafting)!;
-            expect(excess).toEqual({ kind: 'excess', at: [{ machine_id: 'machine:1', item: 'iron-ore', count: 67 }] });
+            expect(excess).toEqual({ kind: 'excess', at: [{ machine_id: 'machine:1', item: { name: 'iron-ore', quality: 'normal' }, count: 67 }] });
             const [planned, even] = generated.alternatives.map(alternative => {
                 const report = disturbanceTrialOf(config, alternative.result.clock_windows, 144, 960, quiet, {}, undefined, undefined, [excess]);
                 return report.losses.find(it => it.loss.kind === 'excess')!;
