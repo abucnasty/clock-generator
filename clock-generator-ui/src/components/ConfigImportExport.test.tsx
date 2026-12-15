@@ -1479,6 +1479,28 @@ describe('a pasted blueprint', () => {
         expect(clock?.ranking).toMatchObject({ meets_target_rate: true, holds_expected_output: true, rate_off_target: 0 });
     });
 
+    it("takes 2.5 and 16/7 in the paste dialog's setpoint rate, and imports the fraction exactly", async () => {
+        await answerWithRealWorker();
+        seedProfiles('lava-melting', [{ id: 'lava-melting', name: lava.research.profile, template: null, bonuses: lava.research.bonuses }]);
+        const user = userEvent.setup();
+        render(<GameNamesContext.Provider value={data.names!}><ConfigImportExport {...props} /></GameNamesContext.Provider>);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: lava.blueprint } as never));
+        const dialog = await dialogOpen();
+        const rate = () => within(within(dialog).getByRole('group', { name: 'Setpoint' })).getByRole<HTMLInputElement>('textbox', { name: /^Items per second$/i });
+        const refused = () => within(dialog).queryByText(/^Enter a whole number, decimal or fraction\.$|must be/);
+        await typeInto(user, rate(), '2.5');
+        expect(rate().value).toBe('2.5');
+        expect(refused()).toBeNull();
+        await typeInto(user, rate(), '16/7');
+        expect(rate().value).toBe('16/7');
+        expect(refused()).toBeNull();
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        await user.click(apply());
+        const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0]![0]);
+        expect(config.setpoint.items_per_second).toEqual({ numerator: 16, denominator: 7 });
+        expect(parseConfigFromJson(JSON.stringify(config)).setpoint.items_per_second).toEqual({ numerator: 16, denominator: 7 });
+    });
+
     function requesterBlueprint(quality?: string) {
         return encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities: [
             { entity_number: 1, name: 'requester-chest', position: { x: 0.5, y: -0.5 },
