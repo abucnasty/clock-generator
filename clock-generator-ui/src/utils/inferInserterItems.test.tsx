@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { isItemRef, itemRef, type ItemRef } from 'clock-generator/light';
 import { type Config, ConfigSchema, importBlueprint, type FactorioData, type ImportBuild, type ImportInputs } from 'clock-generator/browser';
 import type { RecipeInfo } from '../hooks/useSimulationWorker';
 import { FilterSlotSelector } from '../components/FilterSlotSelector';
@@ -16,15 +17,18 @@ import scaffold from '../../../clock-generator/resources/config-samples/gleba/ro
 import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import type { CraftingMachineData } from '../worker/types';
 
+const items = (...names: string[]) => names.map(name => itemRef(name));
+const upper = (id: string | ItemRef) => (isItemRef(id) ? id.name : id).toUpperCase();
+
 const recipes: Record<string, RecipeInfo> = {
-    'lithium': { ingredients: ['holmium-plate'], results: ['lithium'] },
-    'lithium-plate': { ingredients: ['lithium'], results: ['lithium-plate'] },
-    'rocket-part': { ingredients: ['processing-unit', 'low-density-structure', 'rocket-fuel'], results: ['rocket-part'] },
+    'lithium': { ingredients: items('holmium-plate'), results: items('lithium') },
+    'lithium-plate': { ingredients: items('lithium'), results: items('lithium-plate') },
+    'rocket-part': { ingredients: items('processing-unit', 'low-density-structure', 'rocket-fuel'), results: items('rocket-part') },
 };
 const recipeInfo = (name: string) => recipes[name] ?? null;
 
 it('admits an item when the source and sink report separately decoded references', () => {
-    const item = { name: 'iron-plate', quality: 'uncommon' };
+    const item = itemRef('iron-plate', 'uncommon');
     const form = build();
     const source = form.machines[0];
     const sink = form.machines[1];
@@ -32,7 +36,7 @@ it('admits an item when the source and sink report separately decoded references
     const lookup = (recipe: string) => ({
         ingredients: recipe === sink.recipe ? [{ ...item }] : [],
         results: recipe === source.recipe ? [{ ...item }] : [],
-    }) as unknown as RecipeInfo;
+    }) satisfies RecipeInfo;
     expect(inferInserterItems(arm, form.machines, [], [], lookup)).toEqual([item]);
 });
 
@@ -61,44 +65,44 @@ describe('automatic filters through containers', () => {
         source.use_recipe_quality = sink.use_recipe_quality = true;
         const configuredRecipeInfo = (name: string, settings?: { use_recipe_quality?: boolean; recipe_quality?: string }) => {
             if (!settings?.use_recipe_quality) return recipeInfo(name);
-            if (name === 'lithium') return { ingredients: ['holmium-plate/uncommon', 'ammonia'], results: ['lithium/uncommon'] };
-            if (name === 'lithium-plate') return { ingredients: ['lithium/uncommon'], results: ['lithium-plate/uncommon'] };
-            return { ingredients: ['processing-unit/uncommon'], results: ['rocket-part/uncommon'] };
+            if (name === 'lithium') return { ingredients: [itemRef('holmium-plate', 'uncommon'), itemRef('ammonia')], results: [itemRef('lithium', 'uncommon')] };
+            if (name === 'lithium-plate') return { ingredients: [itemRef('lithium', 'uncommon')], results: [itemRef('lithium-plate', 'uncommon')] };
+            return { ingredients: [itemRef('processing-unit', 'uncommon')], results: [itemRef('rocket-part', 'uncommon')] };
         };
         const offered = (type: 'machine' | 'chest', id: number) =>
             sourceItemsOf({ type, id }, form.machines, form.belts, form.chests, configuredRecipeInfo, form.inserters);
 
-        expect(offered('machine', 1)).toEqual(['lithium/uncommon']);
+        expect(offered('machine', 1)).toEqual([itemRef('lithium', 'uncommon')]);
         expect(itemsAround(form.inserters[0], form.machines, [], form.chests, configuredRecipeInfo)).toEqual([
-            'lithium/uncommon', 'holmium-plate/uncommon', 'ammonia',
+            itemRef('lithium', 'uncommon'), itemRef('holmium-plate', 'uncommon'), itemRef('ammonia'),
         ]);
-        expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, configuredRecipeInfo, form.inserters)).toEqual(['lithium/uncommon']);
+        expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, configuredRecipeInfo, form.inserters)).toEqual([itemRef('lithium', 'uncommon')]);
         delete source.use_recipe_quality;
-        expect(offered('machine', 1)).toEqual(['lithium']);
+        expect(offered('machine', 1)).toEqual(items('lithium'));
 
         form.chests[0] = containerChest(1, 'rocket-silo', { recipe_quality: 'uncommon', contents: [
             { item: { name: "processing-unit", quality: "uncommon" }, count: 1 }, { item: { name: "processing-unit", quality: "normal" }, count: 1 },
         ] });
-        expect(offered('chest', 1)).toEqual(['processing-unit', 'lithium']);
+        expect(offered('chest', 1)).toEqual(items('processing-unit', 'lithium'));
     });
 
     it.each(['car', 'tank', 'cargo-wagon', 'rocket-silo'] as const)('follows incoming supply through an empty %s and shows it on its selector, without configured contents or filters', type => {
         const form = build(type);
-        expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(['lithium']);
-        const options = entityOptionsOf(form.machines, form.belts, form.chests, { item: id => id.toUpperCase(), recipe: id => id },
+        expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(items('lithium'));
+        const options = entityOptionsOf(form.machines, form.belts, form.chests, { item: upper, recipe: id => id },
             { inserters: form.inserters, getRecipeInfo: recipeInfo });
-        expect(findOption(options, 'chest', 1)).toMatchObject({ icon: type, sublabel: 'LITHIUM', ingredientIcons: ['lithium'] });
+        expect(findOption(options, 'chest', 1)).toMatchObject({ icon: type, sublabel: 'LITHIUM', ingredientIcons: items('lithium') });
         expect(form.chests[0]).not.toHaveProperty('slot_filters');
         expect(form.chests[0]).not.toHaveProperty('contents');
     });
 
     it('updates selector indicators when incoming routes change, and says when no items are known', () => {
         const form = build('car');
-        const option = () => findOption(entityOptionsOf(form.machines, form.belts, form.chests, { item: id => id, recipe: id => id },
+        const option = () => findOption(entityOptionsOf(form.machines, form.belts, form.chests, { item: id => isItemRef(id) ? id.name : id, recipe: id => id },
             { inserters: form.inserters, getRecipeInfo: recipeInfo }), 'chest', 1);
-        expect(option()?.ingredientIcons).toEqual(['lithium']);
+        expect(option()?.ingredientIcons).toEqual(items('lithium'));
         form.inserters[0].source = { type: 'belt', id: 1 };
-        expect(option()?.ingredientIcons).toEqual(['copper-plate']);
+        expect(option()?.ingredientIcons).toEqual(items('copper-plate'));
         form.inserters.splice(0, 1);
         expect(option()).toMatchObject({ sublabel: 'No items inferred', ingredientIcons: undefined });
     });
@@ -121,7 +125,7 @@ describe('automatic filters through containers', () => {
     const silo = containerChest(1, 'rocket-silo');
     const blockedCar = containerChest(1, 'car', { slot_filters: [{ slot: 1, blocked: true, _marker: 'deconstruction-planner' }, { slot: 2, blocked: true }] });
     const stockedCar = containerChest(1, 'car', { slot_filters: [{ slot: 1, item: { name: "lithium", quality: "normal" } }], contents: [{ slot: 2, item: { name: "copper-plate", quality: "normal" }, count: 10 }] });
-    const rocketPartFilters = { filters: ['lithium', 'processing-unit'] };
+    const rocketPartFilters = { filters: items('lithium', 'processing-unit') };
 
     // Each row puts in its own container 1 and changes inserter 1 as given; `routes` says whether the inserters (the incoming
     // routes) are known. `supply` is what the container offers inserter 2, `inferred` what inserter 2 takes for machine 2.
@@ -149,14 +153,14 @@ describe('automatic filters through containers', () => {
             form.chests[0] = chest;
             Object.assign(form.inserters[0], incoming);
             const inserters = routes ? form.inserters : undefined;
-            expect(sourceItemsOf(form.inserters[1].source, form.machines, form.belts, form.chests, recipeInfo, inserters)).toEqual(supply);
-            expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, inserters)).toEqual(inferred);
+            expect(sourceItemsOf(form.inserters[1].source, form.machines, form.belts, form.chests, recipeInfo, inserters)).toEqual(items(...supply));
+            expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, inserters)).toEqual(items(...inferred));
         }
     });
 });
 
 it('explains empty automatic slots without labelling explicit filters as uninferred', () => {
-    const slots = (filters?: string[]) => <FilterSlotSelector filters={filters} itemNames={[]} onFilterChange={vi.fn()} onRemoveFilter={vi.fn()} />;
+    const slots = (filters?: string[]) => <FilterSlotSelector filters={filters && items(...filters)} itemNames={[]} onFilterChange={vi.fn()} onRemoveFilter={vi.fn()} />;
     const { rerender } = show(slots());
     expect(screen.getByText('No items inferred. Choose an item to set an explicit filter.')).toBeDefined();
     rerender(slots(['lithium']));
@@ -184,16 +188,16 @@ describe('a container filled by drills', () => {
         ],
         chests: [{ id: 1, type: 'car' }, { id: 2, type: 'tank' }],
     } satisfies Config);
-    const smelting: Record<string, RecipeInfo> = { 'iron-plate': { ingredients: ['iron-ore'], results: ['iron-plate'] } };
+    const smelting: Record<string, RecipeInfo> = { 'iron-plate': { ingredients: items('iron-ore'), results: items('iron-plate') } };
     const smeltingInfo = (name: string) => smelting[name] ?? null;
 
     it("infers the drill's ore for the car's takers, as the engine counts it", () => {
         const form = car(), drills = form.drills!.configs;
-        expect(drillItemsInto(1, drills)).toEqual(['iron-ore']);
-        expect(sourceItemsOf({ type: 'chest', id: 1 }, form.machines, form.belts, form.chests, smeltingInfo, form.inserters, drills)).toEqual(['iron-ore']);
+        expect(drillItemsInto(1, drills)).toEqual(items('iron-ore'));
+        expect(sourceItemsOf({ type: 'chest', id: 1 }, form.machines, form.belts, form.chests, smeltingInfo, form.inserters, drills)).toEqual(items('iron-ore'));
         for (const taker of form.inserters) {
-            expect(inferInserterItems(taker, form.machines, form.belts, form.chests, smeltingInfo, form.inserters, undefined, drills)).toEqual(['iron-ore']);
-            expect(itemsAround(taker, form.machines, form.belts, form.chests, smeltingInfo, form.inserters, undefined, drills)).toContain('iron-ore');
+            expect(inferInserterItems(taker, form.machines, form.belts, form.chests, smeltingInfo, form.inserters, undefined, drills)).toEqual(items('iron-ore'));
+            expect(itemsAround(taker, form.machines, form.belts, form.chests, smeltingInfo, form.inserters, undefined, drills)).toContainEqual(itemRef('iron-ore'));
         }
         // without the drills, nothing is known of the car: what the form showed before
         expect(inferInserterItems(form.inserters[0], form.machines, form.belts, form.chests, smeltingInfo, form.inserters)).toEqual([]);
@@ -201,10 +205,10 @@ describe('a container filled by drills', () => {
 
     it("shows the ore on the car's option, with or without the incoming routes, and not on another container", () => {
         const form = car(), drills = form.drills!.configs;
-        const labels = { item: (id: string) => id.toUpperCase(), recipe: (id: string) => id };
+        const labels = { item: upper, recipe: (id: string) => id };
         for (const context of [{ inserters: form.inserters, getRecipeInfo: smeltingInfo, drills }, { drills }]) {
             const options = entityOptionsOf(form.machines, form.belts, form.chests, labels, context);
-            expect(findOption(options, 'chest', 1)).toMatchObject({ icon: 'car', sublabel: 'IRON-ORE', ingredientIcons: ['iron-ore'] });
+            expect(findOption(options, 'chest', 1)).toMatchObject({ icon: 'car', sublabel: 'IRON-ORE', ingredientIcons: items('iron-ore') });
             expect(findOption(options, 'chest', 2)).toMatchObject({ sublabel: 'No items inferred', ingredientIcons: undefined });
         }
     });
@@ -215,16 +219,16 @@ describe('a container filled by drills', () => {
         expect(into({ target: { type: 'chest', id: 2 } })).toEqual([]);
         expect(into({ mined_item_name: null })).toEqual([]);
         expect(into({ target: { type: 'machine', id: 1 } })).toEqual([]);
-        expect(into({ mined_item_name: { name: "copper-ore", quality: "normal" } })).toEqual(['copper-ore']);
+        expect(into({ mined_item_name: { name: "copper-ore", quality: "normal" } })).toEqual(items('copper-ore'));
     });
 
     it("draws the ore on the car's diagram node and on its takers", () => {
         const form = car();
         const { nodes } = buildFlowGraph(form.machines, form.inserters, form.belts, form.chests, form.drills!.configs, smeltingInfo);
         const icons = (type: string, id: number) => nodes.filter(node => flowNodeEntity(node).type === type && flowNodeEntity(node).id === id)
-            .map(node => (node.data as { filterIcons?: string[] }).filterIcons);
-        expect(icons('chest', 1)).toContainEqual(['iron-ore']);
-        expect(icons('inserter', 1)).toEqual([['iron-ore']]);
+            .map(node => (node.data as { filterIcons?: ItemRef[] }).filterIcons);
+        expect(icons('chest', 1)).toContainEqual(items('iron-ore'));
+        expect(icons('inserter', 1)).toEqual([items('iron-ore')]);
     });
 });
 
@@ -237,7 +241,7 @@ const craftingMachines: CraftingMachineData = {
 const getRecipeInfo = (name: string): RecipeInfo | null => {
     const recipe = data.recipe[name as keyof typeof data.recipe];
     const list = (value: unknown) => (Array.isArray(value) ? value as { name: string }[] : []);
-    return recipe ? { ingredients: list(recipe.ingredients).map(i => i.name), results: list(recipe.results).map(r => r.name) } : null;
+    return recipe ? { ingredients: list(recipe.ingredients).map(i => itemRef(i.name)), results: list(recipe.results).map(r => itemRef(r.name)) } : null;
 };
 
 type Entity = Record<string, unknown> & { name: string; position: { x: number; y: number } };
@@ -272,14 +276,14 @@ async function cutOut(): Promise<string> {
  */
 async function settled(): Promise<ImportBuild> {
     const text = await cutOut();
-    const answers: Record<string, string> = { 'lane-item:13:1': { name: "nutrients", quality: "normal" }, 'lane-item:13:2': { name: "jellynut-seed", quality: "normal" } };
+    const answers: Record<string, ItemRef | string | null> = { 'lane-item:13:1': { name: "nutrients", quality: "normal" }, 'lane-item:13:2': { name: "jellynut-seed", quality: "normal" } };
     for (let round = 0; round < 20; round++) {
         const outcome = importBlueprint(text, { research: ALL_RESEARCH, answers }, data);
         if (outcome.kind !== 'build') throw new Error('no build');
         if (outcome.questions.length === 0) return outcome;
         for (const q of outcome.questions) {
             if (q.key in answers) continue;
-            answers[q.key] = q.kind === 'lane-item' && q.subject.label === 'Belt 1' ? (q.subject.lane === 1 ? 'bioflux' : 'jellynut')
+            answers[q.key] = q.kind === 'lane-item' && q.subject.label === 'Belt 1' ? itemRef(q.subject.lane === 1 ? 'bioflux' : 'jellynut')
                 : q.kind === 'lane-export' ? '10' : q.kind === 'lane-sharing' ? 'per_copy' : q.candidates[0];
         }
     }
@@ -298,6 +302,6 @@ describe('the inserters that take a pasted belt\'s nutrients into biochambers', 
         const takers = form.inserters.filter(i => i.source.type === 'belt' && i.source.id !== belt1 && i.sink.type === 'machine');
         expect(takers).toHaveLength(3);
         const moved = takers.map(i => inferInserterItems(i, form.machines, form.belts, form.chests, getRecipeInfo, form.inserters, craftingMachines, form.drills?.configs ?? []));
-        expect(moved).toEqual([['nutrients'], ['nutrients'], ['nutrients']]);
+        expect(moved).toEqual([items('nutrients'), items('nutrients'), items('nutrients')]);
     });
 });

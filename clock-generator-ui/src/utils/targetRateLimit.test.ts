@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { itemRef } from 'clock-generator/light';
 import type { TargetCounts } from './targetCounts';
 import { isTargetAboveMax, machinesMaxOf, maxRateText, rateMaxOf, targetRateLineOf, totalMachineCapacity, type MachinesMax, resultComesBack } from './targetRateLimit';
 import { installBrowserSimulatorForTests } from '../test/browserSimulator';
@@ -31,7 +32,7 @@ const line = (itemsPerSecond: number, copies: number, max: MachinesMax | null, c
     targetRateLineOf({ itemsPerSecond, copies, max, counts, locale: 'en-US' });
 /** The line under the rate, from the most on: what makes it, then what to do */
 const atMost = (most: string) => `At most ${most}. Lower the rate or raise Copies. Describe only one copy of the build.`;
-const facts = (output_item: string, output_rate_per_second: number) => ({ output_item, output_rate_per_second });
+const facts = (name: string, output_rate_per_second: number) => ({ output_item: itemRef(name), output_rate_per_second });
 /** A machine making gear wheels at `rate` a second, `exact` being its exact rate */
 const gears = (id: number, rate: number, exact?: { numerator: number; denominator: number }) =>
     ({ id, facts: { ...facts('iron-gear-wheel', rate), output_rate_ratio: exact } });
@@ -39,9 +40,9 @@ type Machines = Parameters<typeof machinesMaxOf>[1];
 
 describe('machinesMaxOf', () => {
     it('uses the output capacity when the target is an independently decoded equal item', () => {
-        const item = { name: 'iron-gear-wheel', quality: 'uncommon' };
-        const target = { ...item } as unknown as Parameters<typeof machinesMaxOf>[0];
-        const makers = [{ id: 1, facts: { output_item: item, output_rate_per_second: 5 } }] as unknown as Machines;
+        const item = itemRef('iron-gear-wheel', 'uncommon');
+        const target = { ...item };
+        const makers: Machines = [{ id: 1, facts: { output_item: item, output_rate_per_second: 5 } }];
         expect(machinesMaxOf(target, makers)).toEqual({ machineIds: [1], perCopy: 5 });
     });
 
@@ -63,7 +64,7 @@ describe('machinesMaxOf', () => {
                 machines: [gears(1, 1e308, { numerator: 1e308, denominator: 1 }), gears(2, 1e308, { numerator: 1e308, denominator: 1 })], max: null },
         ];
         for (const { target = 'iron-gear-wheel', machines, max } of cases) {
-            expect(machinesMaxOf(target, machines)).toStrictEqual(max);
+            expect(machinesMaxOf(target === '' ? null : itemRef(target), machines)).toStrictEqual(max);
         }
     });
 });
@@ -73,9 +74,9 @@ describe('machinesMaxOf', () => {
  * and giving back a quarter of one on average (135 a second), and the overbeaconed one at 852.3 crafts a second.
  */
 const recycler = (crafts: number, exact?: { numerator: number; denominator: number }) => ({
-    output_item: 'iron-ore', output_per_craft: 0.25, output_rate_per_second: crafts / 4,
+    output_item: itemRef('iron-ore'), output_per_craft: 0.25, output_rate_per_second: crafts / 4,
     ...(exact && { output_rate_ratio: exact }),
-    inputs: [{ item_name: { name: "iron-ore", quality: "normal" }, consumption_rate_per_second: crafts, automated_insertion_limit: 4, amount_per_craft: 1 }],
+    inputs: [{ item_name: itemRef('iron-ore'), consumption_rate_per_second: crafts, automated_insertion_limit: 4, amount_per_craft: 1 }],
 });
 /** The voider's recycler, with its exact output rate */
 const voider = recycler(540, { numerator: 135, denominator: 1 });
@@ -381,7 +382,7 @@ describe('agreement with the engine', () => {
         });
 
         it('sums exact ratios before applying Copies and marks mixed legacy facts as approximate', () => {
-            const facts = { output_item: 'iron-gear-wheel', output_rate_per_second: 1 / 3, output_rate_ratio: { numerator: 1, denominator: 3 } };
+            const facts = { output_item: itemRef('iron-gear-wheel'), output_rate_per_second: 1 / 3, output_rate_ratio: { numerator: 1, denominator: 3 } };
             const max = machinesMaxOf({ name: "iron-gear-wheel", quality: "normal" }, [1, 2, 3].map(id => ({ id, facts })))!;
             expect(max.perCopyRatio).toEqual({ numerator: 1, denominator: 1 });
             expect(totalMachineCapacity(max, 0.5)).toBe(0.5);
