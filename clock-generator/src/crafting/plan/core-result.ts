@@ -29,7 +29,7 @@ import type { InventoryTransfer } from "../sequence/inventory-transfer";
 import type { LossOutcome } from "../disturbance-trial";
 import type { InserterClock } from "../sequence/unplanned-inserter-clock";
 import { reasonId } from "../../state/reason-table";
-import { beginShadow, beginTickLoop, tickLedgerOn, type TickLoop } from "../tick-ledger";
+import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from "../tick-ledger";
 import { reportFill, type FillReport } from "../fill-report";
 import { freeSpanOf, type OutputBeltRun, type OutputHand } from "../output-belt-run";
 import type { InserterHandSeries, ItemStockSeries, MachineStockSeries, StockRecording } from "../machine-stock";
@@ -1196,19 +1196,27 @@ function plannedRatesOf(config: Config, entries: readonly [EntityId, EntityTrans
 }
 
 /** The core's loops of a run, through the ledger's own bookkeeping (`beginTickLoop`), one loop each as TypeScript's steps begin them */
-export function feedTheLoops(loops: Record<string, number | null | undefined>): void {
-    const order: [TickLoop, number | null | undefined][] = [["prepare_step", loops.prepare], ["prepare_step", loops.backpressure_prepare],
-        ["prepare_step", loops.fill], ["warmup_step", loops.warm_up], ["simulate_step", loops.span], ["simulate_step", loops.extra_span],
-        ["loss_trials", loops.loss]];
-    for (const [loop, ticks] of order) {
+const LOOP_ORDER = [
+    ["prepare_step", "prepare"], ["prepare_step", "backpressure_prepare"], ["prepare_step", "fill"],
+    ["warmup_step", "warm_up"], ["simulate_step", "span"], ["simulate_step", "extra_span"], ["loss_trials", "loss"],
+] as const satisfies readonly [TickLoop, string][];
+
+type WireLoopLedger = Partial<Record<typeof LOOP_ORDER[number][1], { stepped: number; left_out: number } | null>>
+    & { cut_reasons?: CutReasons };
+
+export function feedTheLoops(loops: Record<string, number | null | undefined>, ledger?: WireLoopLedger): void {
+    for (const [loop, name] of LOOP_ORDER) {
+        const work = ledger?.[name];
+        const ticks = ledger === undefined ? loops[name] : work?.stepped;
         if (ticks === null || ticks === undefined) continue;
-        beginTickLoop(loop, () => ticks)?.close();
+        beginTickLoop(loop, () => ticks, work?.left_out)?.close();
     }
+    countCutReasons(ledger?.cut_reasons);
 }
 
 /** The core's warm-up shadow, through the ledger's own `beginShadow`, where a ledger is open (as `shadowOfOutputs` begins it) */
 export function feedTheShadow(shadow: unknown): void {
-    if (!tickLedgerOn() || shadow === undefined) return;
+    if (!tickLedgerReadsShadows() || shadow === undefined) return;
     const s = decoded(shadow) as { window_cycle_ticks: number; asked: number; warm_up: number[][]; judged: number[] | null; row: { outcome: string } };
     const queue: number[][] = [...s.warm_up];
     const outputs = s.row.outcome === "no_output" ? 0 : Math.max(1, s.warm_up[0]?.length ?? 1);

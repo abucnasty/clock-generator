@@ -16,7 +16,7 @@
 #   blast.sh run <worktree> <out> --log [-n N] [--no-store] [--no-build]
 #                                           also writes the maker log: <out>/maker-log/<job>.jsonl, one JSON line an event, one file a job: what each
 #                                           maker made, the clocks it listed with their windows, and why clocks were dropped (MAKER-LOG.md has the
-#                                           schema). Off by default; it changes no job file and no record file, and the key does not hold it. The
+#                                           schema). Off by default; the job file reports the generation's loop work in both modes, and the record is unchanged. The
 #                                           switch is BLAST_LOG=1, which the option sets. It turns selection off (--full): a job carried from the
 #                                           cache was not generated, so it has no log; a folder that holds jobs made without a log is refused
 #   blast.sh run <worktree> <out> --repeat-check [-n N] [--no-store] [--no-build]

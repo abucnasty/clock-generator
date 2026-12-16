@@ -93,7 +93,11 @@ export function watchNativeTicks() {
     let total = 0;
     function read(text: string): string {
         const answer = JSON.parse(text);
-        if (answer.ok && typeof answer.ticks === "number") total += answer.ticks;
+        if (answer.ok && answer.loop_ledger) {
+            for (const name of ["prepare", "backpressure_prepare", "fill", "warm_up", "span", "extra_span", "loss"]) {
+                total += answer.loop_ledger[name]?.stepped ?? 0;
+            }
+        } else if (answer.ok && typeof answer.ticks === "number") total += answer.ticks;
         if (answer.phase_crossings?.length) total += answer.phase_crossings.at(-1).tick;
         return text;
     }

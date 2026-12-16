@@ -9,9 +9,10 @@ import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEv
 import { generatedWithMakerLog, makerLogFolder, makerLogLines, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
 import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
 import { windowsHashOf } from '../../../src/crafting/maker-log-events';
+import { openNativeSession } from '../../../src/core-node';
 import { watchNativeTicks } from '../../core/core-backend';
 import { timedMaker, withMakerLog } from '../../../src/crafting/maker-log';
-import { tickLedgerOn } from '../../../src/crafting/tick-ledger';
+import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn } from '../../../src/crafting/tick-ledger';
 import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives';
 
 /** The kinds of event a job gives only where its copies share a lane */
@@ -51,17 +52,24 @@ describe('the maker log of a blast job', () => {
     let simulated_ticks = 0;
     beforeAll(async () => {
         fs.rmSync(SCRATCH, { recursive: true, force: true });
+        const close = openNativeSession();
         const watch = watchNativeTicks();
         try {
             result = await generated('ACCUMULATOR_320', { BLAST_LOG: '1', BLAST_REPEAT_CHECK: '1' }, out);
         } finally {
             simulated_ticks = watch.ticks();
             watch.close();
+            close();
         }
         events = readLog(out, 'config-ACCUMULATOR_320');
         // the same job again
         const second = path.join(SCRATCH, 'again');
-        await generated('ACCUMULATOR_320', { BLAST_LOG: '1', BLAST_REPEAT_CHECK: '1' }, second);
+        const closeAgain = openNativeSession();
+        try {
+            await generated('ACCUMULATOR_320', { BLAST_LOG: '1', BLAST_REPEAT_CHECK: '1' }, second);
+        } finally {
+            closeAgain();
+        }
         again = readLog(second, 'config-ACCUMULATOR_320');
     }, 240_000);
 
@@ -85,6 +93,12 @@ describe('the maker log of a blast job', () => {
         expect(events.filter(it => it.event === 'windows').map(it => it.id)).toEqual(result.alternatives.map(it => it.id));
         expect(clocks.filter(it => it.selected).map(it => it.listed_index)).toEqual([result.selected_index]);
         for (const clock of clocks) expect(clock).toMatchObject({ verdict: expect.any(String), holds: expect.any(Boolean), maker: expect.any(String) });
+    });
+
+    it('gives a completion time for every listed clock in the final seconds event', () => {
+        const clocks = events.at(-1)!.clocks as { id: string; seconds: number }[];
+        expect(clocks.map(clock => clock.id)).toEqual(result.alternatives.map(clock => clock.id));
+        expect(clocks.every(clock => Number.isFinite(clock.seconds) && clock.seconds >= 0)).toBe(true);
     });
 
     it('gives the reason of each maker that made nothing as a code, and every code is one the schema knows', () => {
@@ -157,7 +171,7 @@ describe('the maker log of a blast job', () => {
         expect(ticks).toHaveLength(1);
         const rows = ticks[0].rows as { maker: string | null; purpose: string; stage: string; loop: string; runs: number; ticks: number }[];
         expect(rows.length).toBeGreaterThan(0);
-        for (const row of rows) expect(Object.keys(row).sort()).toEqual(['loop', 'maker', 'purpose', 'runs', 'stage', 'ticks']);
+        for (const row of rows) expect(Object.keys(row).sort()).toEqual(['left_out', 'loop', 'maker', 'purpose', 'runs', 'stage', 'ticks']);
         expect(rows.reduce((sum, row) => sum + row.ticks, 0)).toBe(simulated_ticks);
         expect(simulated_ticks).toBeGreaterThan(0);
         expect(rows.filter(row => row.purpose === 'no_purpose')).toEqual([]);
@@ -165,7 +179,7 @@ describe('the maker log of a blast job', () => {
         const makers = new Set(rows.map(row => row.maker));
         const timed = Object.keys((events.find(it => it.event === 'seconds')!.makers as Record<string, number>));
         for (const maker of makers) if (maker !== null) expect(timed, String(maker)).toContain(maker);
-        expect(Object.keys(ticks[0]).sort()).toEqual(['event', 'job', 'memo_hits', 'rows']);
+        expect(Object.keys(ticks[0]).sort()).toEqual(['cut_reasons', 'event', 'job', 'memo_hits', 'rows']);
     });
 
     it('has one shadow event, a count by maker, purpose, outcome and cycle that adds up to the runs of the warm-up', () => {
@@ -296,4 +310,40 @@ describe('the switch of the maker log', () => {
             expect(events.find(it => it.event === 'ledger' && it.id === clock.id)!.adds_up, String(clock.id)).toBe(true);
         }
     }, 300_000);
+});
+
+it('times a listed unstable clock and the first holding clock before Done', async () => {
+    const config = await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45);
+    const events: MakerLogEvent[] = [];
+    let started = 0;
+    let done = Infinity;
+    const result = generateClockAlternatives(config, { logger: quiet, maker_log: event => events.push(event),
+        on_progress: progress => {
+            if (!started) started = performance.now();
+            if (progress.step === 'Done') done = (performance.now() - started) / 1000;
+        },
+    });
+    const first = result.alternatives[0];
+    const holding = result.alternatives.find(clock => clock.assessment.holds && clock.verdict !== 'unstable')!;
+    expect(first.verdict).toBe('unstable');
+    expect(holding).toBeDefined();
+    const times = events.at(-1)!.clocks as { id: string; holds: boolean; seconds: number }[];
+    const firstTime = times.find(clock => clock.id === first.id)!;
+    const holdingTime = times.find(clock => clock.id === holding.id)!;
+    expect(firstTime.holds).toBe(false);
+    expect(holdingTime.holds).toBe(true);
+    expect(firstTime.seconds).toBeLessThan(holdingTime.seconds);
+    expect(holdingTime.seconds).toBeLessThan(done);
+}, 240_000);
+
+it('puts stepped and left-out ticks and cut reasons in the job ledger with the maker log off', () => {
+    const work: unknown[] = [];
+    const reason = { ...emptyCutReasons(), jumped: 1 };
+    generatedWithMakerLog({}, SCRATCH, { key: 'config-cut', group: 'config', name: 'cut' }, sink => {
+        expect(sink).toBeUndefined();
+        beginTickLoop('warmup_step', () => 10, 6)?.close();
+        beginTickLoop('loss_trials', () => 20, 80)?.close();
+        countCutReasons(reason);
+    }, ledger => work.push(ledger));
+    expect(work).toEqual([{ stepped: 30, left_out: 86, cut_left_out: 80, cut_reasons: reason }]);
 });

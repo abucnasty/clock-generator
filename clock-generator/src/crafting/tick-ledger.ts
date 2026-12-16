@@ -75,7 +75,18 @@ export interface TickLedgerRow {
     /** Loops that ran: a loop that ran no tick counts a run too */
     runs: number;
     ticks: number;
+    left_out?: number;
 }
+
+export interface CutReasons {
+    not_keyed: number;
+    no_repeat: number;
+    inexact_repeat: number;
+    refused_quiet: number;
+    jumped: number;
+}
+
+export const emptyCutReasons = (): CutReasons => ({ not_keyed: 0, no_repeat: 0, inexact_repeat: 0, refused_quiet: 0, jumped: 0 });
 
 /**
  * What a warm-up gave, read against the judged cycle (the first window cycle of the recorded run that follows it):
@@ -110,6 +121,7 @@ export interface TickShadowRow {
 export interface TickLedgerCount {
     /** By maker (none first, then by name), by purpose, then by loop, in the order of `TICK_PURPOSES` and `TICK_LOOPS`; a row only where a loop ran */
     rows: TickLedgerRow[];
+    cut_reasons: CutReasons;
     /** Runs the run memo handed out again, by the maker and purpose that asked: runs asked with no tick simulated */
     memo_hits: { maker: string | null; purpose: TickPurpose; hits: number }[];
     /** The shadow count: every warm-up run, by maker, purpose and outcome (the runs of a maker and purpose add up to the `warmup_step` rows of it) */
@@ -128,11 +140,14 @@ interface OpenLoop extends OpenTickLoop {
     purpose: TickPurpose;
     loop: TickLoop;
     ticks: () => number;
+    left_out: number;
 }
 
 interface Scope {
     sink: TickLedgerSink;
     rows: Map<string, TickLedgerRow>;
+    cut_reasons: CutReasons;
+    read_shadows: boolean;
     memo_hits: Map<string, { maker: string | null; purpose: TickPurpose; hits: number }>;
     shadows: Map<string, TickShadowRow>;
     /** The shadows begun and not finished */
@@ -198,16 +213,27 @@ export function tickLedgerOn(): boolean {
 }
 
 /** The key of a maker in a row: the null maker has a key no maker's name can have */
+export function tickLedgerReadsShadows(): boolean {
+    return scope?.read_shadows === true;
+}
+
+export function countCutReasons(reasons: CutReasons | undefined): void {
+    if (scope === undefined || reasons === undefined) return;
+    const totals = scope.cut_reasons;
+    for (const reason of Object.keys(totals) as (keyof CutReasons)[]) totals[reason] += reasons[reason];
+}
+
 const makerKey = (maker: string | null): string => maker === null ? "" : `maker:${maker}`;
 
-function count(own: Scope, maker: string | null, purpose: TickPurpose, loop: TickLoop, ticks: number): void {
+function count(own: Scope, maker: string | null, purpose: TickPurpose, loop: TickLoop, ticks: number, left_out: number): void {
     const key = `${makerKey(maker)}/${purpose}/${loop}`;
     const row = own.rows.get(key);
     if (row === undefined) {
-        own.rows.set(key, { maker, purpose, stage: TICK_STAGE_OF_LOOP[loop], loop, runs: 1, ticks });
+        own.rows.set(key, { maker, purpose, stage: TICK_STAGE_OF_LOOP[loop], loop, runs: 1, ticks, ...(left_out > 0 && { left_out }) });
     } else {
         row.runs++;
         row.ticks += ticks;
+        if (left_out > 0) row.left_out = (row.left_out ?? 0) + left_out;
     }
 }
 
@@ -215,9 +241,9 @@ function count(own: Scope, maker: string | null, purpose: TickPurpose, loop: Tic
  * Runs `work` with a ledger open, then gives the sink the count. Without a sink it runs `work` as it is. The ledger is not
  * nested: a generation inside another's `work` counts to the first.
  */
-export function withTickLedger<T>(sink: TickLedgerSink | undefined, work: () => T): T {
+export function withTickLedger<T>(sink: TickLedgerSink | undefined, work: () => T, options: { read_shadows?: boolean } = {}): T {
     if (sink === undefined || scope !== undefined) return work();
-    const own: Scope = { sink, rows: new Map(), memo_hits: new Map(), shadows: new Map(), shadows_open: new Set(), open: new Set(), maker: null, maker_held: false,
+    const own: Scope = { sink, rows: new Map(), cut_reasons: emptyCutReasons(), read_shadows: options.read_shadows !== false, memo_hits: new Map(), shadows: new Map(), shadows_open: new Set(), open: new Set(), maker: null, maker_held: false,
         purpose: "no_purpose", claimed: false };
     scope = own;
     try {
@@ -225,7 +251,7 @@ export function withTickLedger<T>(sink: TickLedgerSink | undefined, work: () => 
     } finally {
         scope = undefined;
         // a loop that an error left open is counted as far as it went
-        for (const open of own.open) count(own, open.maker, open.purpose, open.loop, open.ticks());
+        for (const open of own.open) count(own, open.maker, open.purpose, open.loop, open.ticks(), open.left_out);
         own.open.clear();
         // a warm-up whose run an error ended before its judged cycle is counted as one with none
         for (const finish of [...own.shadows_open]) finish();
@@ -233,6 +259,7 @@ export function withTickLedger<T>(sink: TickLedgerSink | undefined, work: () => 
         // the order does not depend on the order the runs were made in: two counts of one generation are the same
         const makerOrder = (a: string | null, b: string | null) => a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1;
         sink({
+            cut_reasons: own.cut_reasons,
             rows: [...own.rows.values()].sort((a, b) => makerOrder(a.maker, b.maker) || purposeOrder(a.purpose) - purposeOrder(b.purpose)
                 || TICK_LOOPS.indexOf(a.loop) - TICK_LOOPS.indexOf(b.loop)),
             memo_hits: [...own.memo_hits.values()].sort((a, b) => makerOrder(a.maker, b.maker) || purposeOrder(a.purpose) - purposeOrder(b.purpose)),
@@ -303,7 +330,7 @@ function countedUnderPurpose<T>(purpose: TickPurpose, work: () => T, options: { 
  * Begins a loop of ticks where a ledger or sampled work count is open. Call `close` on the returned loop when the
  * loop ends. `ticks` reads the ticks it has run so far. Returns undefined when neither count is open.
  */
-export function beginTickLoop(loop: TickLoop, ticks: () => number): OpenTickLoop | undefined {
+export function beginTickLoop(loop: TickLoop, ticks: () => number, left_out = 0): OpenTickLoop | undefined {
     const own = scope;
     const counted = sampled_run === undefined ? undefined : sampledRunLoop(sampled_run, loop, ticks);
     if (own === undefined) return counted;
@@ -312,9 +339,10 @@ export function beginTickLoop(loop: TickLoop, ticks: () => number): OpenTickLoop
         purpose: own.purpose,
         loop,
         ticks,
+        left_out,
         close: () => {
             counted?.close();
-            if (own.open.delete(open)) count(own, open.maker, open.purpose, open.loop, ticks());
+            if (own.open.delete(open)) count(own, open.maker, open.purpose, open.loop, ticks(), open.left_out);
         },
     };
     own.open.add(open);

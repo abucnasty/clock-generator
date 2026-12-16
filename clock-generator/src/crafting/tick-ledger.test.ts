@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { steelHub } from "../../tests/crafting/container-output.fixture";
 import { runBuild } from "./plan/unclocked-run";
+import { beginPrefetchedRuns, currentRunBackend, installRunBackend } from "./plan/run-backend";
 import { feedTheLoops } from "./plan/core-result";
-import { beginShadow, beginTickLoop, countRunMemoHit, shadowOf, tickLedgerOn, withTickLedger, withTickMaker, withTickPurpose, type TickLedgerCount, type TickPurpose } from "./tick-ledger";
+import { beginShadow, beginTickLoop, countRunMemoHit, emptyCutReasons, shadowOf, tickLedgerOn, withTickLedger, withTickMaker, withTickPurpose, type TickLedgerCount, type TickPurpose } from "./tick-ledger";
 
 const counted = (work: () => void): TickLedgerCount => {
     let count: TickLedgerCount | undefined;
@@ -27,6 +28,27 @@ describe("the tick ledger of a build run by hand", () => {
             { maker: null, purpose: "planning", stage: "warm_up", loop: "warmup_step", runs: 1, ticks: WINDOW_CYCLE },
             { maker: null, purpose: "planning", stage: "judged", loop: "simulate_step", runs: 1, ticks: STOPPED_AFTER },
         ]);
+    });
+
+    it("counts executed and left-out work for an unused prefetched loss answer", () => {
+        const original = currentRunBackend();
+        const text = JSON.stringify({ ok: true, loops: { prepare: 12, loss: 200 },
+            loop_ledger: { prepare: { stepped: 0, left_out: 0, credited: 12 }, loss: { stepped: 20, left_out: 180, proved: true },
+                cut_reasons: { not_keyed: 0, no_repeat: 1, inexact_repeat: 0, refused_quiet: 0, jumped: 2 } } });
+        installRunBackend({ core: { run: () => { throw new Error("expected a batch"); },
+            batch: () => ({ answers: [text], memberMs: [0] }) } });
+        try {
+            const count = counted(() => withTickPurpose("trial_one_copy", () => {
+                const request = beginPrefetchedRuns(() => [[steelHub(), {window_cycle_ticks: 60}]]);
+                expect(request).toBeDefined();
+                request!.end();
+            }));
+            expect(rowOf(count, "trial_one_copy", "loss_trials")).toMatchObject({ticks: 20, left_out: 180});
+            expect(rowOf(count, "trial_one_copy", "prepare_step")?.ticks ?? 0).toBe(0);
+            expect(count).toMatchObject({cut_reasons: {jumped: 2, no_repeat: 1}});
+        } finally {
+            installRunBackend(original);
+        }
     });
 
     it("counts the ticks of a loop that ended with an error, when the ledger closes", () => {
@@ -74,7 +96,7 @@ describe("the purpose of a run", () => {
 
     it("counts a run the memo handed out again to the purpose that asked, with no tick", () => {
         const count = counted(() => withTickPurpose("long_run", countRunMemoHit));
-        expect(count).toEqual({ rows: [], memo_hits: [{ maker: null, purpose: "long_run", hits: 1 }], shadows: [] });
+        expect(count).toEqual({ cut_reasons: emptyCutReasons(), rows: [], memo_hits: [{ maker: null, purpose: "long_run", hits: 1 }], shadows: [] });
     });
 });
 

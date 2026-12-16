@@ -140,16 +140,26 @@ pub struct StateKey {
 
 /// Taking a key advances the belt state to the current tick. The fill ignores control latches, budgets and shared lanes.
 pub fn key_into(world: &mut World, fill: bool, key: &mut StateKey) -> Result<(), String> {
-    project(world, fill, !fill, key)
+    project(world, fill, !fill, key, &mut None)
 }
 
 /// Loss recovery compares belt-fed drill progress at the same precision as machine progress.
 /// Keep the number of working ticks to the next stone exact even near a mining threshold.
 pub(crate) fn loss_key_into(world: &mut World, key: &mut StateKey) -> Result<(), String> {
-    key_into(world, false, key)?;
+    project_loss(world, key, &mut None)
+}
+
+/// The exact part of a loss key, taken from the same projection as its rounded words.
+pub(crate) fn cut_key_into(world: &mut World, key: &mut StateKey, raw: &mut Vec<u64>) -> Result<(), String> {
+    raw.clear();
+    project_loss(world, key, &mut Some(raw))
+}
+
+fn project_loss(world: &mut World, key: &mut StateKey, raw: &mut Option<&mut Vec<u64>>) -> Result<(), String> {
+    project(world, false, true, key, raw)?;
     for (drill, row) in world.drills.iter().zip(&mut key.drills) {
         if let Some(delay) = belt_drill_mining_delay(drill) {
-            row.progress = progress_word(drill.progress / drill.mining_time);
+            row.progress = project_progress(raw, drill.progress, drill.mining_time);
             row.next_mine = Some(delay);
         }
     }
@@ -171,7 +181,15 @@ fn belt_drill_mining_delay(drill: &Drill) -> Option<u8> {
     None
 }
 
-fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) -> Result<(), String> {
+/// Save the original value before normalizing a rounded component of a state key.
+fn project_progress(raw: &mut Option<&mut Vec<u64>>, progress: f64, scale: f64) -> u64 {
+    if let Some(raw) = raw {
+        raw.push(progress.to_bits());
+    }
+    progress_word(progress / scale)
+}
+
+fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, raw: &mut Option<&mut Vec<u64>>) -> Result<(), String> {
     let tick = world.tick;
     key.belts.clear();
     world.belts.key_into(tick, &mut key.belts)?;
@@ -203,7 +221,9 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
                     else { u64::from(world.machines[machine].crafts_started > 0) });
             }
         }
-        key.fluid_stock.extend(casting.pools.iter().flat_map(|pool| [progress_word(pool.available), progress_word(pool.paid)]));
+        key.fluid_stock.extend(casting.pools.iter().flat_map(|pool| [
+            project_progress(raw, pool.available, 1.0), project_progress(raw, pool.paid, 1.0),
+        ]));
     }
     key.machines.clear();
     key.machines.extend(world.machines.iter().map(|m| {
@@ -213,9 +233,9 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
             fuel: inventory_key(&m.fuel_inventory, true),
             status: m.status as u8,
             crafting: m.seconds > 0.0,
-            progress: progress_word(m.seconds / m.recipe_seconds),
+            progress: project_progress(raw, m.seconds, m.recipe_seconds),
             pending_output: word(m.pending_output),
-            bonus: progress_word(m.bonus_progress),
+            bonus: project_progress(raw, m.bonus_progress, 1.0),
             carry: m
                 .carry
                 .iter()
@@ -239,7 +259,13 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
         from: ins.swing_from.map(|phase| phase as u8),
         drop: match ins.drop {
             // A blocked chest drop can count wait ticks forever. They do not affect release.
-            _ if (fill || world.casting.is_some()) && ins.phase == InserterPhase::TargetFull => DropKey::Waiting,
+            _ if (fill || world.casting.is_some()) && ins.phase == InserterPhase::TargetFull => {
+                // Recovery can key the timer once the hand leaves TargetFull.
+                if let Some(raw) = raw {
+                    raw.push(ins.drop_ticks as u64);
+                }
+                DropKey::Waiting
+            }
             Drop::Belt { .. } => DropKey::Belt,
             _ => DropKey::Timed(word(ins.drop_ticks as f64)),
         },
@@ -318,7 +344,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey) ->
 /// Flatten the existing observations only when a caller requests a key on the wire.
 pub(crate) fn observed_words(world: &mut World, controls: bool) -> Result<Vec<u64>, String> {
     let mut key = StateKey::default();
-    project(world, false, controls, &mut key)?;
+    project(world, false, controls, &mut key, &mut None)?;
     let mut words = std::mem::take(&mut key.belts);
     key.entity_words(|part| words.extend_from_slice(part));
     words.extend(key.fluid_stock);
@@ -507,6 +533,30 @@ pub(crate) fn fill_components(world: &mut World) -> Result<Vec<Vec<u64>>, String
 }
 
 #[cfg(test)]
+#[test]
+fn cut_keys_distinguish_wait_ticks_at_a_full_target_with_casting() {
+    let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+    world.casting = Some(crate::fluid::pacing::CastingStock {
+        ports: vec![None],
+        pools: vec![],
+        phase_fixed: vec![false],
+        dry: vec![false],
+        denied_pickups: 0,
+    });
+    world.inserters[0].phase = InserterPhase::TargetFull;
+    world.inserters[0].drop_ticks = 12;
+    let (mut first_key, mut first_raw) = (StateKey::default(), Vec::new());
+    cut_key_into(&mut world, &mut first_key, &mut first_raw).unwrap();
+    assert_eq!(first_key.hands[0].drop, DropKey::Waiting);
+
+    world.inserters[0].drop_ticks += 1;
+    let (mut later_key, mut later_raw) = (StateKey::default(), Vec::new());
+    cut_key_into(&mut world, &mut later_key, &mut later_raw).unwrap();
+    assert_eq!(first_key, later_key);
+    assert_ne!(first_raw, later_raw);
+}
+
+#[cfg(test)]
 mod drill_tests {
     use super::*;
     use crate::world::Control;
@@ -556,6 +606,48 @@ mod drill_tests {
         assert_eq!(belt_drill_mining_delay(&drill), Some(2));
         drill.progress = 0.75;
         assert_eq!(belt_drill_mining_delay(&drill), Some(1));
+    }
+
+    #[test]
+    fn cut_keys_use_raw_machine_and_drill_progress() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.machines[0].seconds = 0.1;
+        world.machines[0].bonus_progress = 0.1;
+        world.drills.push(Drill {
+            item: 0,
+            status: 0,
+            held: Inventory { records: vec![], constant: false, writes: 0 },
+            progress: 0.1,
+            bonus: 0.0,
+            mining_time: 1.0,
+            step: 0.25,
+            bonus_step: 0.0,
+            results_placed: 0.0,
+            target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
+            control: Control::always(),
+            energy: None,
+            attempted_drop: false,
+            last_update_blocked: false,
+            reports_chest_refusal: false,
+        });
+        let key = |world: &mut World| {
+            let (mut rounded, mut raw) = (StateKey::default(), Vec::new());
+            cut_key_into(world, &mut rounded, &mut raw).unwrap();
+            (rounded, raw)
+        };
+        let (rounded, raw) = key(&mut world);
+        let perturbations: [fn(&mut World); 3] = [
+            |w| w.machines[0].seconds += 1e-14,
+            |w| w.machines[0].bonus_progress += 1e-14,
+            |w| w.drills[0].progress += 1e-14,
+        ];
+        for change in perturbations {
+            let mut later = world.clone();
+            change(&mut later);
+            let (next_rounded, next_raw) = key(&mut later);
+            assert_eq!(next_rounded, rounded);
+            assert_ne!(next_raw, raw);
+        }
     }
 
     #[test]

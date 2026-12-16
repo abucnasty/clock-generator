@@ -63,7 +63,7 @@ it("updates the recorded inventory limits when the same recipe data is initializ
     expect(limits()).toEqual([[itemRef("steel-plate"), 180], [itemRef("advanced-circuit"), 90], [itemRef("stone-brick"), 180], [itemRef("electric-furnace"), 18]]);
 });
 
-// Historical public generation at 35a53566, on this cold config, supplied the ordered values and work below.
+// Historical public generation at 35a53566, on this cold config, supplied the ordered clock values below.
 it("runs every public retry on the caller's current recipe data, including after reinitializing the same object", async () => {
     const [dataText, configText] = await Promise.all([
         readFile(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf8"),
@@ -86,8 +86,13 @@ it("runs every public retry on the caller's current recipe data, including after
         shifted = count.rows.filter(row => row.maker === "fractional" && row.purpose === "start_phase")
             .map(({ loop, runs, ticks }) => ({ loop, runs, ticks }));
     }, () => generateClockAlternatives(config));
-    // Crafting before the drills refill adds one prepare tick per shifted start.
-    expect(shifted).toEqual(expected.shifted);
+    // These rows count executed work. The native cache credits 8,360 preparation ticks and reuses
+    // one complete answer with an 8,640-tick warm-up and an 864-tick simulation.
+    expect(shifted).toEqual([
+        { loop: "prepare_step", runs: 48, ticks: 736 },
+        { loop: "warmup_step", runs: 24, ticks: 198_720 },
+        { loop: "simulate_step", runs: 24, ticks: 19_872 },
+    ]);
     // The drills can also finish refilling one tick earlier after a craft starts.
     const expectedAtFive = withElapsedRecovery(expected["5"], {
         takt_batches_observed: 864,

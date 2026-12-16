@@ -144,8 +144,9 @@ test.skipIf(coreMissing() !== undefined)('a run of the hand section gives each i
         const asked = ask({ output_lines: true });
         expect(statusesOf(asked.output_lines).map(it => [it.inserter, it.copy, it.status])).toEqual([[3, 1, 'hand'], [4, 1, 'hand']]);
         expect(asked.output_lines.hands).toEqual([]);
-        const { output_lines: _member, ...rest } = asked;
-        expect(firstDifference(plain, rest)).toBeUndefined();
+        const { output_lines: _member, loop_ledger: _asked_work, ...rest } = asked;
+        const { loop_ledger: _plain_work, ...withoutMember } = plain;
+        expect(firstDifference(withoutMember, rest)).toBeUndefined();
     } finally {
         core.close();
     }

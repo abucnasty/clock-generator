@@ -56,7 +56,7 @@ import { OutputCyclePlan, plannedTerminalSwingCount, plannedWithFractionalSwings
 import { ignoredLcmItemsOf } from "./planner/composition";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
-import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
+import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
 import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
 import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
 import { canTightenSelected, replaceAlternativeInRuns, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, type TightenSelectedInput } from "./tighten-selected-task";
@@ -1380,7 +1380,10 @@ export function runAlternativeOf(
     const check_merged = originally_held && result.stability_check.as_built?.confirmation_cut !== undefined;
     const compare_merged = merged && comparison?.assess_merged(result) === true;
     const list = (alternative: ClockAlternative): ClockAlternativeRun => {
-        if (!merged) return { signature, alternatives: [alternative] };
+        if (!merged) {
+            noteClockCompletion(alternative);
+            return { signature, alternatives: [alternative] };
+        }
         if (compare_merged && comparison) comparison.alternative = alternative;
         return { signature, alternatives: [], merged_away: mergedClockCheck(originally_held, check_merged ? alternative : undefined) };
     };
@@ -2492,7 +2495,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
         // the detection, once, before any clock is planned: the generation and every planner read it
         return withBuildRegions(buildRegionsOf(build), () => generateWithOutputSwingPasses(build, options, owns_options));
     })),
-        { repeat_check: options.maker_log_repeat_check === true }));
+        { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }
 
 function generateWithOutputSwingPasses(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {

@@ -109,6 +109,125 @@ impl WarmupBoundaries {
     }
 }
 
+const CUT_KEY_LIMIT: usize = 128;
+
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct CutReasons {
+    pub not_keyed: u64,
+    pub no_repeat: u64,
+    pub inexact_repeat: u64,
+    pub refused_quiet: u64,
+    pub jumped: u64,
+}
+
+#[derive(Default, Debug, Clone, PartialEq)]
+pub(super) struct CutWork {
+    pub reasons: CutReasons,
+    pub left_out: i64,
+    pub proved: bool,
+}
+
+struct CutSample {
+    elapsed: i64,
+    dropped: f64,
+    raw: Vec<u64>,
+}
+
+struct CutRepeat {
+    first: i64,
+    end: i64,
+    output: f64,
+}
+
+/// The loss wait can omit a repeat inside the cut. Recovery keeps its original repeat test.
+#[derive(Default)]
+pub(super) struct CutBoundaries {
+    seen: HashMap<keys::StateKey, CutSample>,
+    repeat: Option<CutRepeat>,
+    inexact: bool,
+    last_quiet: Option<i64>,
+}
+
+impl CutBoundaries {
+    pub fn stride(world: &World, bin: i64, proof_stride: Option<u64>, enabled: bool) -> Option<i64> {
+        // Recovery keeps executing on the stepped timeline. A span budget depends on
+        // elapsed world time and on its last absolute span, so leave that run intact.
+        let stride = bin.checked_mul(i64::try_from(proof_stride?).ok()?)?;
+        (enabled && stride > 0 && installed(world).all(|control| match &control.kind {
+            ControlKind::Always | ControlKind::Never => true,
+            ControlKind::Clock { window_cycle_ticks, .. } => stride % window_cycle_ticks == 0,
+            ControlKind::Planned(_) | ControlKind::Latch { .. } | ControlKind::FloatClock(_) => false,
+        })).then_some(stride)
+    }
+
+    pub fn should_key(&self, elapsed: i64, stride: Option<i64>) -> bool {
+        self.repeat.is_none() && self.seen.len() < CUT_KEY_LIMIT && stride.is_some_and(|n| elapsed % n == 0)
+    }
+
+    pub fn observe(&mut self, world: &mut World, elapsed: i64, dropped: f64) -> Res<()> {
+        let mut key = keys::StateKey::default();
+        let mut raw = Vec::new();
+        crate::world::repeat_key::cut_key_into(world, &mut key, &mut raw)?;
+        match self.seen.entry(key) {
+            std::collections::hash_map::Entry::Occupied(mut old) => {
+                let first = old.get();
+                if first.raw == raw {
+                    self.repeat = Some(CutRepeat { first: first.elapsed, end: elapsed, output: dropped - first.dropped });
+                    self.seen.clear();
+                } else {
+                    self.inexact = true;
+                    old.insert(CutSample { elapsed, dropped, raw });
+                }
+            }
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(CutSample { elapsed, dropped, raw });
+            }
+        }
+        Ok(())
+    }
+
+    pub fn record_quiet(&mut self, elapsed: i64) {
+        self.last_quiet = Some(elapsed);
+    }
+
+    fn refused_quiet(&self, quiet: i64) -> bool {
+        self.repeat.as_ref().is_some_and(|repeat| self.last_quiet.is_some_and(|last| last >= repeat.first + quiet))
+    }
+
+    pub fn jump(&self, elapsed: i64, end: i64, quiet: i64, dropped: impl FnOnce() -> f64) -> Option<(i64, f64)> {
+        let repeat = self.repeat.as_ref()?;
+        let period = repeat.end - repeat.first;
+        // Observe one quiet horizon past the matching boundary to cover stretches across it.
+        // Leave the loop at the same phase as the end of the original wait.
+        let left = end - elapsed;
+        if elapsed < repeat.end + quiet || self.refused_quiet(quiet) || left <= 0 || left % period != 0 {
+            return None;
+        }
+        let dropped = dropped();
+        let output = (left / period) as f64 * repeat.output;
+        // Integer hand totals can be credited exactly. The bound also covers the live total.
+        (repeat.output >= 0.0 && repeat.output.fract() == 0.0 && dropped.fract() == 0.0
+            && dropped + output < 2f64.powi(53)).then_some((left, output))
+    }
+
+    pub fn finish(self, work: &mut CutWork, stride: Option<i64>, quiet: i64, left_out: i64) {
+        work.proved |= self.repeat.is_some();
+        work.left_out += left_out;
+        let reasons = &mut work.reasons;
+        if stride.is_none() {
+            reasons.not_keyed += 1;
+        } else if left_out != 0 {
+            reasons.jumped += 1;
+        } else if self.refused_quiet(quiet) {
+            reasons.refused_quiet += 1;
+        } else if self.repeat.is_none() && self.inexact {
+            reasons.inexact_repeat += 1;
+        } else {
+            reasons.no_repeat += 1;
+        }
+    }
+}
+
 /// Seek for at most 40 bins (at least four minutes where the budget permits),
 /// with two bins reserved at the end of the horizon.
 pub(super) fn orbit_seek_ticks(bin: i64, horizon: i64) -> i64 {
@@ -308,5 +427,77 @@ mod tests {
         assert_eq!(run(600.0, 60, 0, alternating), (120, Some(120), vec![0,60,120]));
         assert_eq!(run(600.0, 60, 2, alternating), (240, Some(120), vec![60,120,180]));
         assert_eq!(run(600.0, 60, 0, |t| t as u64), (600, None, vec![0,60,120,180,240,300,360,420,480,540]));
+    }
+}
+
+#[cfg(test)]
+mod cut_key_tests {
+    use super::*;
+
+    fn world() -> World {
+        crate::world::tests::belt_machine("iron-gear-wheel", 16)
+    }
+
+    #[test]
+    fn a_rounded_machine_match_with_other_raw_bits_is_inexact() {
+        let mut world = world();
+        world.machines[0].seconds = 0.1;
+        let mut first = keys::StateKey::default();
+        keys::loss_key_into(&mut world, &mut first).unwrap();
+        let mut proof = CutBoundaries::default();
+        proof.observe(&mut world, 0, 0.0).unwrap();
+        world.machines[0].seconds += 1e-14;
+        let mut later = keys::StateKey::default();
+        keys::loss_key_into(&mut world, &mut later).unwrap();
+        assert_eq!(first, later);
+        proof.observe(&mut world, 20, 0.0).unwrap();
+        let mut work = CutWork::default();
+        proof.finish(&mut work, Some(20), 10, 0);
+        assert!(!work.proved);
+        assert_eq!(work.reasons.inexact_repeat, 1);
+    }
+
+    #[test]
+    fn the_cut_key_distinguishes_shared_lane_stacks_and_supply_banks() {
+        let mut world = world();
+        let lane = crate::shared_lane::SharedLane::empty_from_producer(32.0, 4.0, 4096.0);
+        world.belts.shared_lanes.push(lane);
+        let tick = world.tick;
+        let mut proof = CutBoundaries::default();
+        proof.observe(&mut world, 0, 0.0).unwrap();
+        assert!(world.belts.shared_lanes[0].place_produced_stack(tick, 0.0, 4.0));
+        proof.observe(&mut world, 20, 0.0).unwrap();
+        world.belts.shared_lanes[0].supply_bank += 1.0;
+        proof.observe(&mut world, 40, 0.0).unwrap();
+        assert_eq!(proof.seen.len(), 3);
+        assert!(!proof.inexact);
+        assert!(proof.repeat.is_none());
+        proof.observe(&mut world, 60, 0.0).unwrap();
+        assert!(proof.repeat.is_some());
+    }
+
+    #[test]
+    fn a_cut_that_fills_its_key_table_keeps_stepping() {
+        let mut world = world();
+        let mut proof = CutBoundaries::default();
+        for at in 0..CUT_KEY_LIMIT {
+            assert!(proof.should_key(at as i64, Some(1)));
+            world.machines[0].pending_output = at as f64;
+            proof.observe(&mut world, at as i64, 0.0).unwrap();
+        }
+        assert!(!proof.should_key(CUT_KEY_LIMIT as i64, Some(1)));
+        let mut work = CutWork::default();
+        proof.finish(&mut work, Some(1), 10, 0);
+        assert_eq!(work.reasons.no_repeat, 1);
+    }
+
+    #[test]
+    fn a_span_budget_keeps_a_keyed_cut_on_the_world_timeline() {
+        let mut world = world();
+        assert_eq!(CutBoundaries::stride(&world, 20, Some(1), true), Some(20));
+        world.inserters[0].control.kind = ControlKind::Planned(vec![crate::world::Node::SpanBudget {
+            items: 1.0, span_ticks: 20.0, exact_span: None, slack: 0.0, span: Some(0.0), allowed: 1.0, start: 0,
+        }]);
+        assert_eq!(CutBoundaries::stride(&world, 20, Some(1), true), None);
     }
 }

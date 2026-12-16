@@ -10,7 +10,7 @@ bash scripts/blast/blast.sh run .. <out> --repeat-check   # the log, with the re
 
 - The switch is `BLAST_LOG=1`, which `--log` sets. It turns selection off, so every job is generated and has a log.
 - A log has one JSON line for each event. The first key of a line is `job`, the blast's job key.
-- The log is not in the record. It changes no job file, and the key of the run does not hold it. `record check` gives the same result with it on.
+- The record compares the clocks and results with or without the log. The job file reports the generation's loop work in both modes.
 - A file is written whole when its job ends. A job that failed to generate has no log.
 - A generation is given a log by `maker_log` in `GenerateClockOptions`. With none, no event is built and nothing is timed.
 - The log reads what the generation computed. It asks for no check the generation did not run.
@@ -22,8 +22,10 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-8`
+## Format `maker-log-9`
 
+
+`maker-log-9` adds omitted ticks and cut reasons to `ticks` and listed clock completion times to `seconds`.
 
 `maker-log-8` added the events `takt_step` and `takt_listed`. The events of `maker-log-7` are as they were.
 `maker-log-7` keeps the one-copy timetable, lane loads, fills and claimed stacks. The detailed hand-condition observations were retired.
@@ -46,7 +48,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-8","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-9","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -303,10 +305,14 @@ The ticks of all the rows add up to every tick the generation simulated. The row
 | `loop` | the tick loop that made them: `prepare_step`, `warmup_step`, `simulate_step`, `loss_trials` or `phase_proof`. The `stage` follows from the `loop`. `judged` also holds `loss_trials` and `phase_proof`. For the ticks of the recorded run alone, take `simulate_step` |
 | `runs`, `ticks` | the loops that were run, and their ticks. A warm-up that stops at its repeat counts the ticks it made, not the ticks asked for |
 
+`left_out` counts ticks skipped at a proved repeat. The job file's `loop_ledger` adds up work even
+without the maker log. `cut_reasons` counts unkeyed cuts, cuts without a usable repeat, inexact
+matches, repeats with a quiet stretch and jumps. `no_repeat` includes exact proofs the cut could not jump on.
+
 `memo_hits`: one row for each `maker` and `purpose`, with `hits`: runs the generation used again. Such a run makes no tick.
 
 ```json
-{"job":"config-ACCUMULATOR_320","event":"ticks","rows":[{"maker":null,"purpose":"repeat_check","stage":"warm_up","loop":"warmup_step","runs":21,"ticks":72206},{"maker":"derived","purpose":"planning","stage":"prepare","loop":"prepare_step","runs":1,"ticks":350},{"maker":"derived","purpose":"planning","stage":"warm_up","loop":"warmup_step","runs":1,"ticks":9720},{"maker":"derived","purpose":"planning","stage":"judged","loop":"simulate_step","runs":1,"ticks":972},{"maker":"primary-planning","purpose":"trial_one_copy","stage":"judged","loop":"loss_trials","runs":2,"ticks":39098}],"memo_hits":[]}
+{"job":"config-ACCUMULATOR_320","event":"ticks","rows":[{"maker":"derived","purpose":"long_run","stage":"judged","loop":"simulate_step","runs":4,"ticks":22357,"left_out":32076},{"maker":"derived","purpose":"trial_one_copy","stage":"judged","loop":"loss_trials","runs":2,"ticks":153454,"left_out":0},{"maker":"even-hands","purpose":"trial_one_copy","stage":"judged","loop":"loss_trials","runs":2,"ticks":108731,"left_out":0}],"cut_reasons":{"not_keyed":0,"no_repeat":128,"inexact_repeat":0,"refused_quiet":0,"jumped":0},"memo_hits":[]}
 ```
 
 The example is shortened: five rows.
@@ -337,12 +343,16 @@ The example is shortened: four rows.
 
 ### `seconds`: the seconds of the job
 
+`clocks` lists the final clocks in listing order, with their ID, whether each holds and the seconds
+from the start of generation to completion of the run that made it. A holding clock has a holding
+assessment and a stable or no-recovery verdict. Discarded swing passes contribute no clock timing.
+
 `makers`: the seconds each maker took (the key is `maker`). `primary-planning`: the planning of the primary clock and its checks, which is made before every maker. It is no clock's `maker`. The key of the primary clock holds its own run, as before. `region-layer`: the clocks of one repeated group of machines, the generation of that group alone included; the makers of that generation have no key of their own. The other fields are the seconds of the checks: with the copies (`shared_lane_check_seconds`, `copies_trial_seconds`) and the loss trials on one copy (`loss_trials_one_copy_seconds`). The seconds of a check a maker asked for are also in the maker's seconds.
 `timetable_seconds`: the reading of the timetable and the ledger of each run of one copy, after the run. The record of a run is made while it runs. Its seconds are in the seconds of the check that runs it. `repeat_check_seconds`: the repeat checks, 0 without the switch.
-A check that makers share is counted where it was first made. The figures are wall-clock seconds, and they change from run to run.
+A check that makers share is counted where it was first made. The figures are wall-clock seconds. The example shows three clock rows.
 
 ```json
-{"job":"config-ACCUMULATOR_320","event":"seconds","makers":{"primary-planning":0.691,"planned-belt-slack":0.639,"fractional":0.666,"even-hands":0.809,"swings-2":0.179,"swings-3":0.036,"swings-4":0.098,"derived":3.779,"shifted-swings":1.082,"per-branch":6.25},"shared_lane_check_seconds":0,"copies_trial_seconds":0,"loss_trials_one_copy_seconds":0.83,"timetable_seconds":0.202,"repeat_check_seconds":0.711}
+{"job":"config-ACCUMULATOR_320","event":"seconds","clocks":[{"id":"round_robin_polling","holds":true,"seconds":0.696},{"id":"round_robin_polling_per_hand","holds":true,"seconds":0.842},{"id":"time_division_windows","holds":true,"seconds":2.047}],"makers":{"primary-planning":0.658,"planned-belt-slack":0.472,"fractional":0.521,"even-hands":0.364,"swings-2":0.094,"swings-3":0.035,"swings-4":0.065,"lcm-18":0.012,"lcm-27":0.018,"derived":0.678,"shifted-swings":0.27,"per-branch":4.568,"tighten-selected":11.318},"shared_lane_check_seconds":0.001,"copies_trial_seconds":0,"loss_trials_one_copy_seconds":0.296,"timetable_seconds":0.833,"repeat_check_seconds":1.077}
 ```
 
 The example is of a run with the repeat check.

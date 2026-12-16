@@ -6,6 +6,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
+
 - planning: balance ingredient transfers across imported splitter routes
 
 - contracts: add narrow hand-items and hand-inputs stock detail modes, span-only run-length timetables and first-cycle stability checks

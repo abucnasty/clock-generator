@@ -133,6 +133,8 @@ struct Answer<'a> {
     copies_at_ends: Option<&'a [Value]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     output_lines: Option<&'a Value>,
+    // Keep this last so a cached answer can replace just the small ledger.
+    loop_ledger: &'a crate::execution::outcome::LoopLedger,
 }
 
 /// One complete run answer. Optional members are written only when the recording produced them.
@@ -171,8 +173,18 @@ pub fn outcome_text(o: &run::RunOutcome, members: run::Members) -> String {
         drops: o.drops.as_ref(),
         copies_at_ends: o.copies_at_ends.as_deref(),
         output_lines: o.output_lines.as_ref(),
+        loop_ledger: &o.loop_ledger,
     };
     serde_json::to_string(&answer).expect("an answer serializes")
+}
+
+/// A cached answer has no work of its own. Replace the trailing ledger without parsing its histories.
+pub(crate) fn reused_outcome_text(text: &str) -> String {
+    let Some((answer, work)) = text.rsplit_once(",\"loop_ledger\":") else { return text.to_string() };
+    let mut work: crate::execution::outcome::LoopLedger =
+        serde_json::from_str(work.strip_suffix('}').expect("run answer")).expect("run ledger");
+    work.reuse();
+    format!("{answer},\"loop_ledger\":{}}}", serde_json::to_string(&work).expect("run ledger serializes"))
 }
 
 /// The core's fill report as `observeFills` gives it (backpressure-fill-step.ts 159-168)

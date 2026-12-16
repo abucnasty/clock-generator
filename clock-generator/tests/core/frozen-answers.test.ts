@@ -35,27 +35,47 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
     expect(frozenKeys).toHaveLength(597);
     expect(new Set(requestKeys).size).toBe(597);
     expect(new Set(frozenKeys)).toEqual(new Set(requestKeys));
-    const core = openCoreJob(loadCore(coreAddonFile()));
+    const binding = loadCore(coreAddonFile());
+    const core = openCoreJob(binding);
+    const noJump = openCoreJob(binding);
     const lines_dir = process.env.CLOCK_FROZEN_LINES;
     if (lines_dir !== undefined) fs.mkdirSync(lines_dir);
     const now_lines: string[] = [];
     const differ: string[] = [];
+    const differentWithJump: string[] = [];
+    const withoutLedger = (text: string) => {
+        const answer = decodeCorpus(text) as Record<string, unknown>;
+        delete answer.loop_ledger;
+        return answer;
+    };
+    let losses = 0;
     try {
         requests.forEach((request, index) => {
             const [job, seq, frozen_text] = frozen[index].split('\t');
             expect(`${job}\t${seq}`).toBe(`${request.job}\t${request.seq}`);
-            const text = core.call.run(JSON.stringify({ config: configs.get(request.config)!, options: request.options }));
+            const config = configs.get(request.config)!;
+            const text = core.call.run(JSON.stringify({ config, options: request.options }));
+            const options = JSON.parse(request.options);
+            if (options.disturbance_trial && options.disturbance_trial["~"] !== "u") {
+                losses++;
+                const off = noJump.call.run(JSON.stringify({ config, options: JSON.stringify({ ...options, cut_wait_jump: false }) }));
+                const change = firstDifference(withoutLedger(off), withoutLedger(text));
+                if (change !== undefined) differentWithJump.push(`${job} seq ${seq}: ${change}`);
+            }
             now_lines.push(`${job}\t${seq}\t${text}`);
             const found = firstDifference(decodeCorpus(frozen_text), decodeCorpus(text));
             if (found !== undefined) differ.push(`${job} seq ${seq}: ${found}`);
         });
     } finally {
         core.close();
+        noJump.close();
     }
     if (lines_dir !== undefined) {
         fs.writeFileSync(path.join(lines_dir, 'frozen.txt'), frozen.join('\n') + '\n');
         fs.writeFileSync(path.join(lines_dir, 'now.txt'), now_lines.join('\n') + '\n');
     }
+    expect(differentWithJump.slice(0, 5)).toEqual([]);
+    expect(losses).toBeGreaterThan(0);
     expect(differ.slice(0, 5)).toEqual([]);
     expect(requests.length).toBeGreaterThan(0);
 });

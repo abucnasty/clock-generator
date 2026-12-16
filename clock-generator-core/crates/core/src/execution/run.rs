@@ -16,7 +16,7 @@ use super::prepare::{
     tracks_prepare_states,
 };
 use super::outcome::{
-    ClockResult, Fields, FillReport, Loops, RunOutcome, Stability, StateRepeat, TransferPlan,
+    ClockResult, Fields, FillReport, LoopLedger, LoopWork, Loops, RunOutcome, Stability, StateRepeat, TransferPlan,
     full_output_chests, late_output_hands_check_of,
 };
 use super::history::TransferHistory;
@@ -468,6 +468,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         .any(|c| !matches!(c.mode.as_str(), "AUTO" | "ALWAYS" | "CLOCKED")) {
         return Err("a planning run with an unsupported configured drill control (ConfigurableEnableControlFactory)".into());
     }
+    let has_reader = read.is_some();
     let mut tell = |at: &str, w: &World| {
         if let Some(r) = read.as_mut() {
             r(at, w);
@@ -1326,7 +1327,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             // the switch reads the context's inserters: in a run of the copies, every copy's (the cold build's)
             let cold_plan_build = copies.map(|_| cold_build.plan_build());
             let switch_build = cold_plan_build.as_ref().unwrap_or(&plan_build);
-            let (outcome, series) = crate::loss::loss_trials(&mut world, &labels, switch_build, &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell)?;
+            let jump = o.cut_wait_jump != Some(false) && !reads_after_loss(input, &world, has_reader, lines_asked);
+            let (outcome, series) = super::loss::loss_trials_with_jump(&mut world, &labels, switch_build,
+                &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell, jump)?;
             (Some(outcome), Some(args), series, pickups)
         }
     };
@@ -1339,6 +1342,24 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
     });
     let loss_ticks = disturbance_trial.as_ref().map(|t: &crate::loss::Outcome| t.ticks as u64);
+    let cut_work = disturbance_trial.as_ref().map(|trial| trial.cut_work.clone()).unwrap_or_default();
+    let executed_prepare = input.prepared.is_none();
+    let loop_ledger = LoopLedger {
+        prepare: prepare_ticks.map(|ticks| LoopWork::preparation(ticks, executed_prepare)),
+        backpressure_prepare: prep.backpressure_ticks.map(|ticks| LoopWork::preparation(ticks, executed_prepare)),
+        fill: fill_ticks.map(|ticks| LoopWork {
+            proved: matches!(fill_report.as_ref().and_then(|report| report.fill.as_ref()), Some(super::outcome::BackpressureFill::Repeat { .. })),
+            ..LoopWork::stepped(ticks)
+        }),
+        warm_up: LoopWork { stepped: warm_up_ran, left_out: if repeat_ticks.is_some() { (full as u64).saturating_sub(warm_up_ran) } else { 0 },
+            proved: repeat_ticks.is_some(), ..LoopWork::default() },
+        span: LoopWork { stepped: span_ran, left_out: if state_repeat.is_some() { (ticks_until(span_start as f64, span_end) as u64).saturating_sub(span_ran) } else { 0 },
+            proved: state_repeat.is_some(), ..LoopWork::default() },
+        extra_span: extra_span.map(LoopWork::stepped),
+        loss: loss_ticks.map(|ticks| LoopWork { stepped: ticks - cut_work.left_out as u64, left_out: cut_work.left_out as u64,
+            proved: cut_work.proved, ..LoopWork::default() }),
+        cut_reasons: cut_work.reasons,
+    };
     let fields = Fields {
         disturbance_trial,
         stability_check,
@@ -1414,7 +1435,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
     let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
         .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
-    Ok(ClockResult::Run(RunOutcome { final_hand_drops, timetable: span_table.or_else(|| world.timetable.take()), first_cycle_stability, output_block_rows, fields, loops, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    Ok(ClockResult::Run(RunOutcome { final_hand_drops, timetable: span_table.or_else(|| world.timetable.take()), first_cycle_stability, output_block_rows, fields, loops, loop_ledger, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {
@@ -1429,6 +1450,15 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         drops,
         copies_at_ends,
         output_lines: lines_member }))
+}
+
+/// Keep this list in sync with the live reads after `loss_trials` in `run_clock`.
+fn reads_after_loss(input: &RunInput<'_>, world: &World, has_reader: bool, lines_asked: bool) -> bool {
+    let o = input.options;
+    // The copies member also owns its output key, lane observations and trace.
+    has_reader || lines_asked || (input.members.copies && input.copies.is_some())
+        || world.drops_record.is_some() || world.timetable.is_some()
+        || o.output_block_trace.is_some() || o.final_hand_drops.is_some()
 }
 
 /// Where the relative ticks count from moves (`relative_tick.start`): the transfer tracker reads its ticks from there

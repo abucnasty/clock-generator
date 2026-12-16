@@ -10,12 +10,13 @@
  * own and is not changed by the log.
  */
 
+import type { ClockAlternative } from "./alternatives";
 import type { ClockRunForLog, OneCopyForLog } from "./one-copy-log";
 import type { SharedLanesForLog } from "./shared-lane-log";
 import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledger";
 
 /** The format of the log, on the `job` event: a field's name and meaning do not change, a new field, a field less or a changed meaning is a new number */
-export const MAKER_LOG_FORMAT = "maker-log-8";
+export const MAKER_LOG_FORMAT = "maker-log-9";
 
 /** A reason as a code with numbers: the fields a code has are those `MAKER_REASON_CODES` lists for it */
 export interface MakerReason {
@@ -115,7 +116,8 @@ export type MakerLogSink = (event: MakerLogEvent) => void;
  * One event a job, with a row for each maker, purpose and loop that ran, never a line for a tick or a run.
  */
 export function ticksEventOf(count: TickLedgerCount): MakerLogEvent {
-    return { event: "ticks", rows: count.rows.map(row => ({ maker: row.maker, purpose: row.purpose, stage: row.stage, loop: row.loop, runs: row.runs, ticks: row.ticks })),
+    return { event: "ticks", rows: count.rows.map(row => ({ maker: row.maker, purpose: row.purpose, stage: row.stage,
+        loop: row.loop, runs: row.runs, ticks: row.ticks, left_out: row.left_out ?? 0 })), cut_reasons: count.cut_reasons,
         memo_hits: count.memo_hits.map(hit => ({ maker: hit.maker, purpose: hit.purpose, hits: hit.hits })) };
 }
 
@@ -134,6 +136,8 @@ const SECONDS_KINDS: readonly MakerSecondsKind[] = ["shared_lane_check", "copies
 
 interface Scope {
     sink: MakerLogSink;
+    started: number;
+    completed_clocks: WeakMap<object, number>;
     /** Seconds each maker took, by its slot (`ClockAlternative.maker`) */
     makers: Map<string, number>;
     checks: Map<MakerSecondsKind, number>;
@@ -198,20 +202,37 @@ const now = (): number => (typeof performance === "undefined" ? Date.now() : per
  * Runs `work` with the sink, then gives it the `seconds` event. Without a sink it runs `work` as it is. The log is not
  * nested: a generation inside another's `work` writes to the first.
  */
-export function withMakerLog<T>(sink: MakerLogSink | undefined, work: () => T, options: MakerLogOptions = {}): T {
+export function withMakerLog<T>(sink: MakerLogSink | undefined, work: () => T, options: MakerLogOptions = {},
+    listedClocks?: (result: T) => readonly ClockAlternative[]): T {
     if (sink === undefined || scope !== undefined) return work();
-    const own: Scope = { sink, makers: new Map(), checks: new Map(), lanes: new WeakMap(), one_copy: new WeakMap(), runs: new WeakMap(), takt: new WeakMap(),
+    const own: Scope = { sink, started: now(), completed_clocks: new WeakMap(), makers: new Map(), checks: new Map(), lanes: new WeakMap(), one_copy: new WeakMap(), runs: new WeakMap(), takt: new WeakMap(),
         repeat_check: options.repeat_check === true };
     scope = own;
+    let listed: readonly ClockAlternative[] = [];
     try {
-        // the ledger of the ticks is open as long as the log is, and gives its events before the seconds
-        return withTickLedger(count => { sink(ticksEventOf(count)); sink(shadowEventOf(count)); }, work);
+        // The final result selects the swing pass and removes duplicate clocks.
+        const result = withTickLedger(count => { sink(ticksEventOf(count)); sink(shadowEventOf(count)); }, work);
+        listed = listedClocks?.(result) ?? [];
+        return result;
     } finally {
         scope = undefined;
         const round = (seconds: number) => Math.round(seconds * 1000) / 1000;
-        sink({ event: "seconds", makers: Object.fromEntries([...own.makers].map(([maker, seconds]) => [maker, round(seconds)])),
+        const clocks = listed.map(clock => {
+            const seconds = own.completed_clocks.get(clock.result) ?? own.completed_clocks.get(clock.result.clock_windows);
+            return { id: clock.id, holds: clock.assessment.holds && clock.verdict !== "unstable",
+                seconds: seconds === undefined ? null : round(seconds) };
+        });
+        sink({ event: "seconds", clocks, makers: Object.fromEntries([...own.makers].map(([maker, seconds]) => [maker, round(seconds)])),
             ...Object.fromEntries(SECONDS_KINDS.map(kind => [`${kind}_seconds`, round(own.checks.get(kind) ?? 0)])) });
     }
+}
+
+/** The run has finished making and checking a clock that can be listed. */
+export function noteClockCompletion(clock: ClockAlternative): void {
+    if (scope === undefined) return;
+    const seconds = (now() - scope.started) / 1000;
+    scope.completed_clocks.set(clock.result, seconds);
+    scope.completed_clocks.set(clock.result.clock_windows, seconds);
 }
 
 /** Gives the sink an event, made only where there is one */
