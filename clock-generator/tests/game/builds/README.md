@@ -20,6 +20,7 @@ uses it. Setup, selective execution and artifact retention are in the [game veri
 - `inserter-crafting-240-shared-signal-clock.game.test.ts`: the inserter build on three copies, once with the hand-made clock and once with the generated clock, and the sample's scaffold of one copy under the generator's Round-Robin Polling clock with 6 output swings for the config with backpressure on its belts (a dead end on each lane; `round_robin_polling_swings_6`, 72 ticks), with the ore and the circuits cut and the output blocked (#442).
 - `logistic-science-240-direct-insert-clock.game.test.ts`: the logistic science build with direct insertion, the sample's scaffold of one copy, under the generated clock for the config as it is (fractional swings, 96 ticks), with the inserters cut from the belts and the output blocked (#442). The scaffold's inserter belts end closed, so in the game their lanes have backpressure. The config states those lanes as dead ends, so the clock is made for belts with backpressure.
 - `grenade-clock.game.test.ts`: the grenade build on one copy and on its full build of seven, each with the hand-made clock and with the generated clock.
+- [`lpd-short-period-clock.game.test.ts`](lpd-short-period-clock.game.test.ts) checks the two-stage circuit chain on its 528-tick clock. It compares the output in each window and the held-back pickups per repeat with the simulator. [Fixture provenance and offline replay](#short-period-circuit-chain).
 - `processing-unit-80-circuit-export-clock.game.test.ts`: the circuit export build (processing units from two circuit machines and two advanced circuit machines, an export belt) on its throttled scaffold with the generated clock, as it is and with the belts backed up.
 - `utility-science-480-lds-foundry-chain-clock.game.test.ts`: the utility science 480 build (a chain of machines with a coal inserter that moves 15/8 hands a cycle) with the generated clock.
 - `productivity-module-80-chest-chain-clock.game.test.ts`: the productivity module chain (nine machines and three chests, 80 a second over 6 copies) with the generated clock.
@@ -89,6 +90,24 @@ the config. Two cases in the scaffold recordings, each recorded twice on 2026-11
   the west (#725). That machine moved 464 of 704 over the recording, and its copy, the second, 224, 192 and 224 of its 256 in turn;
   every other copy, and the partial copy, made its target. The case expects that copy short and no other: it shows that the check of
   each copy sees a copy the others starve, where the build's total (1,376 or 1,344 of 1,408) only says the build is short.
+
+## Short-period circuit chain
+
+The fixtures in [`fixtures/lpd-short-period`](fixtures/lpd-short-period) contain the handoff config, clock and wiring schedule,
+the Factorio 2.1.24 recording from `run-8YWKne`, and the simulator's stock and individual drops from a 47-window cold replay.
+The simulator run used the native add-on at `566cdba6` with an ingredient-limit diagnostic patch. Its capture command was
+`CLOCK_ORBIT_JUDGING=0 node heldback-drops-replay.cjs drops.json stock.json full cold` with `CLOCK_CORE_ADDON` set to that binary.
+
+To refresh the simulator fixtures, run the pinned clock windows from `simulator-drops.json.zst` on the fixture config through
+`runClockOnBuild` with the exported wiring. Start empty at tick 0 with no warm-up. Request 47 windows with `machine_stock: true`,
+`stock_detail: "full"`, `detect_repeat: false`, `factorio_states: false`, `record_histories: false` and `without_output_lines: true`.
+Keep `machine_stock` and request the native `drops` response member. Build `output_per_window` by summing inserter 8's drops in each
+window, including the final tick of that window. Compress both JSON files. The replay finds the repeat from sampled machine stocks,
+crafting and productivity progress, and inserter hands and states. It uses the next three repeats to derive the expected output and holds.
+
+Refresh `game-held-back-updates.json.zst` with the game recording. It stores the zero-based game update indices from an independent
+recount of the enabled empty hands at the pickup that stayed empty while the source had stock, the output was clear and the ingredient
+was at or above its insertion limit. Its measured indices let the offline replay detect a change even when both sides share the same counter.
 
 ## How a clock run is timed
 
