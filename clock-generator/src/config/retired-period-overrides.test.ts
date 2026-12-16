@@ -54,6 +54,14 @@ describe("the retired period settings of the overrides", () => {
         expect(error?.message).toBe("This build uses the LCM Override and Exclude from LCM settings, which this version removed. Remove them from the file to load the build.");
     });
 
+    it("says the sentence without a path among other errors", async () => {
+        const text = JSON.stringify({ format: 2, ...base, setpoint: { ...base.setpoint, items_per_second: "fast" }, overrides: { lcm: 3 } });
+        const lines = (await fileError(text))?.message.split("\n") ?? [];
+        expect(lines[0]).toBe("Configuration check failed with 2 errors:");
+        expect(lines).toContain("  - This build uses the LCM Override setting, which this version removed. Remove it from the file to load the build.");
+        expect(lines.some(line => line.startsWith("  - setpoint.items_per_second: "))).toBe(true);
+    });
+
     it("loads a configuration of this format that states neither, as before", async () => {
         const error = await fileError(configWith({ kick_start_items: 0 }));
         expect(error).toBeNull();
