@@ -21,7 +21,8 @@ Each side is a folder of job files (blast.sh run <out>) or a cache entry (<cache
 Files whose name starts with "_" (the job list) are not jobs. A refusal check (group refusal: a job with `refused`)
 compares by whether it was refused and its errors; the after side's checks are listed.
 """
-import importlib.util, json, os, sys
+import importlib.util, json, math, os, sys
+from collections import deque
 
 # Isolated Python does not search the script directory for sibling modules.
 sys.dont_write_bytecode = True
@@ -78,6 +79,24 @@ def load_map(path):
 
 def is_check(j):
     return 'refused' in j
+
+def first_holding(folder, job):
+    log_file = os.path.join(folder, f"{job['group']}-{job['name']}.jsonl")
+    with open(log_file, encoding='utf-8') as log:
+        last = deque(log, maxlen=1)
+    event = json.loads(last[0]) if last else {}
+    if event.get('event') != 'seconds':
+        sys.exit(f"compare.py: no completion times in {log_file}")
+    holding = []
+    for clock in event['clocks']:
+        seconds = clock.get('seconds')
+        if (clock['holds'] or seconds is not None) and not clock.get('id'):
+            sys.exit(f"compare.py: clock time has no id in {log_file}")
+        if clock['holds']:
+            if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
+                sys.exit(f"compare.py: holding clock {clock['id']} has no valid time in {log_file}")
+            holding.append({'id': clock['id'], 'seconds': seconds})
+    return min(holding, key=lambda clock: clock['seconds'], default=None)
 
 def field_of(alternative, name):
     """a field of an alternative; a job file written before the window cycle was named has it as `period`"""
@@ -167,6 +186,8 @@ if map_file:
         summary.append(f"config hashes of renamed jobs: {len(renamed) - len(bad)} of {len(renamed)} equal")
         summary += [f"  - {b}" for b in bad]
 rows = []
+maker_logs = [os.path.join(folder, 'maker-log') for folder in args[:2]]
+compare_time = all(os.path.isdir(folder) for folder in maker_logs)
 only_after = sorted(set(after) - set(before))
 for key in sorted(before):
     b, a = before[key], after.get(key)
@@ -199,6 +220,8 @@ for key in sorted(before):
         'fluid_verdict_changes': fluid_verdicts_moved(b, a),
         'alternatives_text_only_changed': text_only,
     })
+    if compare_time:
+        rows[-1]['first_holding_clock'] = [first_holding(folder, job) for folder, job in zip(maker_logs, (b, a))]
 
 hash_changed = [r for r in rows if r.get('selected_hash_changed')]
 verdict_only = [r for r in rows if r['status'] == 'ok' and not r['selected_hash_changed'] and r['selected_fields_changed']]
@@ -222,6 +245,15 @@ for r in rows:
               f"{change['before'] or 'missing'} -> {change['after'] or 'missing'}")
 if undigested:
     print(f"results digest not compared (a side has none): {len(undigested)} jobs")
+if compare_time:
+    print('\n## Time to first holding clock')
+    print('| Job | Before clock | Seconds | After clock | Seconds |')
+    print('| --- | --- | ---: | --- | ---: |')
+    for row in rows:
+        if 'first_holding_clock' in row:
+            values = [value for clock in row['first_holding_clock']
+                      for value in ((clock['id'], clock['seconds']) if clock else ('—', '—'))]
+            print('| ' + ' | '.join(map(str, [row['key'], *values])) + ' |')
 checks = [j for j in after.values() if is_check(j)]
 if checks:
     failed = sorted(f"{j['group']}:{j['name']}" for j in checks if not j['refused'])

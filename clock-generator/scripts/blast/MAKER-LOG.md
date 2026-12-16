@@ -346,6 +346,7 @@ The example is shortened: four rows.
 `clocks` lists the final clocks in listing order, with their ID, whether each holds and the seconds
 from the start of generation to completion of the run that made it. A holding clock has a holding
 assessment and a stable or no-recovery verdict. Discarded swing passes contribute no clock timing.
+When both sides of a comparison were made with `--log`, `blast.sh compare` reports each job's earliest holding clock and its completion time.
 
 `makers`: the seconds each maker took (the key is `maker`). `primary-planning`: the planning of the primary clock and its checks, which is made before every maker. It is no clock's `maker`. The key of the primary clock holds its own run, as before. `region-layer`: the clocks of one repeated group of machines, the generation of that group alone included; the makers of that generation have no key of their own. The other fields are the seconds of the checks: with the copies (`shared_lane_check_seconds`, `copies_trial_seconds`) and the loss trials on one copy (`loss_trials_one_copy_seconds`). The seconds of a check a maker asked for are also in the maker's seconds.
 `timetable_seconds`: the reading of the timetable and the ledger of each run of one copy, after the run. The record of a run is made while it runs. Its seconds are in the seconds of the check that runs it. `repeat_check_seconds`: the repeat checks, 0 without the switch.
