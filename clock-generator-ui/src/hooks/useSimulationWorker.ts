@@ -185,6 +185,7 @@ interface Generation {
     planner: Worker;
     findPass: number;
     findConfirmed: Set<string>;
+    findConfirmedListed: boolean;
     findPreviews: FindPreviewTracker;
     findPromotions: Map<Worker, Extract<FindPreviewEvent, { type: 'promoted' }>[]>;
     config: Config;
@@ -288,8 +289,8 @@ function withdrawFindPreviews(generation: Generation, reason: FindWithdrawal): v
     }
 }
 
-function visibleFindPreviews(generation: Generation, listed: readonly ClockAlternativeView[]): FindPreviewEntry[] {
-    return generation.findPreviews.visible(!listed.some(clock => generation.findConfirmed.has(clock.id)));
+function visibleFindPreviews(generation: Generation): FindPreviewEntry[] {
+    return generation.findPreviews.visible(!generation.findConfirmedListed);
 }
 
 function finishFindPreview(generation: Generation, worker: Worker, run: ClockAlternativeRunView | null): void {
@@ -501,7 +502,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         }));
         const legacy = withOtherClocksOf(alternatives, combined.selected_index);
         const listed = generation.shortPeriodClock === undefined ? legacy : [...legacy, generation.shortPeriodClock];
-        setFindPreviews(visibleFindPreviews(generation, listed));
+        generation.findConfirmedListed ||= listed.some(clock => generation.findConfirmed.has(clock.id));
+        setFindPreviews(visibleFindPreviews(generation));
         const recommended = alternatives.length === 0 ? recommendedIndexOf(listed) : combined.selected_index;
         const selection = selectionAfterRun(listed, userSelectionRef.current, recommended);
         const not_started = [...generation.waiting, ...generation.skipped];
@@ -699,7 +701,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                             generation.incumbent = undefined;
                             generation.planner = worker;
                             withdrawFindPreviews(generation, 'replaced');
-                            setFindPreviews(visibleFindPreviews(generation, resultsViewRef.current.alternatives));
+                            setFindPreviews(visibleFindPreviews(generation));
                             worker.postMessage({ type: 'plan', runId: generation.runId, config: generation.config,
                                 streamLogs: generation.streamLogs, outputSwingWait: next, outputSwingListing: listing,
                                 findPreviewPass: ++generation.findPass } satisfies WorkerRequest);
@@ -851,7 +853,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                     generation.findPromotions.set(worker, promotions);
                 } else if (preview.type !== 'issued' || generation.findConfirmed.size === 0) {
                     generation.findPreviews.accept(preview);
-                    setFindPreviews(visibleFindPreviews(generation, resultsViewRef.current.alternatives));
+                    setFindPreviews(visibleFindPreviews(generation));
                 }
                 break;
             }
@@ -1097,7 +1099,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const runId = ++runIdRef.current;
         setFindPreviews([]);
         generationRef.current = {
-            runId, planner: worker, findPass: 0, findConfirmed: new Set(), findPreviews: new FindPreviewTracker(), findPromotions: new Map(),
+            runId, planner: worker, findPass: 0, findConfirmed: new Set(), findConfirmedListed: false,
+            findPreviews: new FindPreviewTracker(), findPromotions: new Map(),
             config: engineConfig, streamLogs, context: null, outputSwingWaits: new Set(), outputSwingSkipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], compositionParts: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, shortPeriodStarted: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
