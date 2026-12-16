@@ -5,19 +5,13 @@ import {type FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {Direction} from "../../../src/blueprints/components";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {loadConfigFromFile} from "../../../src/config/loader";
-import {OverloadMultiplier} from "../../../src/entities/machine/traits/overload-multiplier";
-import {RecipeMetadata} from "../../../src/entities/machine/recipe/recipe-metadata";
 import {type GeneratedClock, type HarnessOptions, recordInFactorio} from "../../../src/harness/factorio-harness";
-import {AutomatedInsertionLimit, OutputBlock} from "../../../src/rules-of-the-game";
 import {writeCommitted} from "../../committed-data.cjs";
 import {composeProbeSource} from "../helpers/probe-source";
 import {type ClockSample, judgeShortClock} from "./lpd-short-period-judgement";
+import {period, recordTicks, shortClockFixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
 
-const fixture = path.join(__dirname, "fixtures", "lpd-short-period", "two-stage-short-clock");
-const period = 528;
-const windowsPerRepeat = 11;
-const repeats = 3;
-const recordTicks = period * windowsPerRepeat * repeats;
+const fixture = path.join(shortClockFixture, "two-stage-short-clock");
 const minute = 3600;
 const steadyBound = 10 * minute;
 const cap = steadyBound + period + recordTicks;
@@ -98,24 +92,10 @@ test("short-period circuit chain matches one settled repeat", async context => {
         schedule: JSON.parse(fs.readFileSync(fixture + ".schedule.json", "utf8")),
     };
     expect(clock.schedule.counted_ticks).toBe(period);
-    const input = (id: 1 | 4 | 7, heldBackPerRepeat: number) => {
-        const arm = config.inserters.find(candidate => candidate.id === id)!;
-        if (arm.sink.type !== "machine") throw new Error(`Inserter ${id} must feed a machine`);
-        const machine = config.machines.find(candidate => candidate.id === arm.sink.id)!;
-        const recipe = RecipeMetadata.fromRecipeName(machine.recipe);
-        const item = arm.filters![0];
-        const ingredient = recipe.inputsPerCraft.get(item);
-        if (!ingredient) throw new Error(`Inserter ${id} feeds ${item.name}, which is not an ingredient of ${recipe.name}`);
-        const overload = OverloadMultiplier.fromCraftingSpeed(machine.crafting_speed!, recipe.energy_required);
-        return {
-            id, machine: machine.id, item: item.name, product: recipe.output.name.name, heldBackPerRepeat,
-            ingredientLimit: AutomatedInsertionLimit.fromIngredient(ingredient, overload).quantity,
-            outputBlock: OutputBlock.forMachine(recipe, overload).ingredients_blocked_at,
-        };
-    };
-    const iron = input(1, 58), plastic = input(4, 22), circuits = input(7, 22);
+    const feeds = shortClockInputs(config);
+    const reference = shortClockReference(config, feeds);
     const lua = composeProbeSource(path.join(__dirname, "lpd-short-period-probe.lua"), {
-        inputs: [iron, plastic, circuits], period, minute, expected: 1200, steady_bound: steadyBound, cap, record_ticks: recordTicks,
+        inputs: Object.values(feeds), period, minute, expected: 1200, steady_bound: steadyBound, cap, record_ticks: recordTicks,
     });
     const captureRoot = path.resolve(process.env.LPD_SHORT_CLOCK_CAPTURE_DIR ?? ".scratch/lpd-short-period-clock");
     fs.mkdirSync(captureRoot, {recursive: true});
@@ -154,14 +134,7 @@ test("short-period circuit chain matches one settled repeat", async context => {
     expect(trace.firstTick).toBeGreaterThan(trace.protocol.steady!);
     expect(trace.samples).toHaveLength(recordTicks + 1);
 
-    const rule = {
-        period, windowsPerRepeat, dropsPerWindow: 176,
-        inputs: {
-            1: {...iron, pickup: trace.pickup[1]},
-            4: {...plastic, pickup: trace.pickup[4]},
-            7: {...circuits, pickup: trace.pickup[7]},
-        },
-    };
+    const rule = shortClockRule(feeds, trace.pickup, reference.expected);
     const verdict = judgeShortClock(trace.samples, rule);
     fs.writeFileSync(path.join(directory, "judgement.json"), JSON.stringify({rule, ...verdict}, null, 2) + "\n");
     expect(verdict.passes, JSON.stringify({directory, repeats: verdict.repeats})).toBe(true);

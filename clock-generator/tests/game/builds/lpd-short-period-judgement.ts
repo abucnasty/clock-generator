@@ -1,7 +1,7 @@
 export const watchedInputs = [1, 4, 7] as const;
-type InputId = typeof watchedInputs[number];
+export type InputId = typeof watchedInputs[number];
 
-interface Position {
+export interface Position {
     x: number;
     y: number;
 }
@@ -22,10 +22,13 @@ export interface ClockSample {
     inputs: Record<InputId, InputSample>;
 }
 
-interface InputRule {
-    pickup: Position;
+export interface InputLimits {
     ingredientLimit: number;
     outputBlock: number;
+}
+
+interface InputRule extends InputLimits {
+    pickup: Position;
     heldBackPerRepeat: number;
 }
 
@@ -34,6 +37,19 @@ interface ClockRule {
     windowsPerRepeat: number;
     dropsPerWindow: number;
     inputs: Record<InputId, InputRule>;
+}
+
+export type HeldBackSample = Omit<InputSample, "position"> & {atPickup: boolean};
+
+export function gamePickupSample(sample: InputSample, pickup: Position): HeldBackSample {
+    const atPickup = Math.hypot(sample.position.x - pickup.x, sample.position.y - pickup.y) <= 1 / 256;
+    return {...sample, atPickup};
+}
+
+/** Count the update from its starting state. A returning hand is counted only once it starts an update at the pickup. */
+export function heldBackPickup(before: HeldBackSample, nextHand: number, limits: InputLimits): boolean {
+    return before.enabled && before.atPickup && before.hand === 0 && nextHand === 0 && before.source > 0
+        && before.output < limits.outputBlock && before.ingredient >= limits.ingredientLimit;
 }
 
 export function judgeShortClock(samples: readonly ClockSample[], rule: ClockRule) {
@@ -53,15 +69,8 @@ export function judgeShortClock(samples: readonly ClockSample[], rule: ClockRule
         // Inserter 8 handles only advanced circuits and puts them into an always-available void chest.
         drops += Math.max(0, before.terminalHand - after.terminalHand);
         for (const id of watchedInputs) {
-            const arm = before.inputs[id];
             const input = rule.inputs[id];
-            const atPickup = Math.hypot(arm.position.x - input.pickup.x, arm.position.y - input.pickup.y) <= 1 / 256;
-            // The enabled flag and stocks from the preceding sample are the state offered to the next update.
-            // Count each eligible tick the empty hand stays empty, including consecutive ticks of one enable window.
-            if (arm.enabled && atPickup && arm.hand === 0 && after.inputs[id].hand === 0 && arm.source > 0
-                && arm.output < input.outputBlock && arm.ingredient >= input.ingredientLimit) {
-                heldBack[id]++;
-            }
+            if (heldBackPickup(gamePickupSample(before.inputs[id], input.pickup), after.inputs[id].hand, input)) heldBack[id]++;
         }
 
         if (after.phase !== 1) continue;
