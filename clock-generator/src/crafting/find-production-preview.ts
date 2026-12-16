@@ -8,7 +8,7 @@ import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
 import { shiftRangesForCircuitLatency, type SerializableClockWindows } from "./clock";
 import { findTopologyOf } from "./find-topology";
 import type { OutputSwingPass } from "./output-swing-pass";
-import { canRecommendClock, qualifiesForFind, TARGET_RATE_TOLERANCE } from "./rank";
+import { canRecommendClock, findJudgementOf, TARGET_RATE_TOLERANCE, type FindLanePolicy, type FindTopology } from "./rank";
 import { ticksSoFar } from "./tick-ledger";
 import type { AsBuiltStabilityCheck } from "./trial";
 
@@ -18,10 +18,13 @@ export interface FindPreviewObserver {
     run: string;
     pass?: number;
     task?: string;
+    lane_policy?: FindLanePolicy;
     on_preview?: (event: FindPreviewEvent) => void;
     on_confirmed?: (clock: FindConfirmation) => void;
-    on_examined?: (clock: { id: string; qualifies: boolean; copies_not_judged?: number[] }) => void;
+    on_examined?: (clock: ReturnType<typeof findJudgementOf> & { id: string; qualifies: boolean; copies_not_judged?: number[] }) => void;
 }
+
+type OwnedPreview = { maker: string; event: FindPreviewIssued };
 
 interface PreviewScope {
     observer: FindPreviewObserver;
@@ -30,9 +33,9 @@ interface PreviewScope {
     maker?: string;
     find_done: boolean;
     trial: boolean;
-    previews: Map<string, FindPreviewIssued>;
-    checks: WeakMap<AsBuiltStabilityCheck, FindPreviewIssued>;
-    judged: WeakMap<SerializableClockWindows, { config: Config; pass?: OutputSwingPass }>;
+    previews: Map<string, OwnedPreview>;
+    checks: WeakMap<AsBuiltStabilityCheck, OwnedPreview>;
+    judged: WeakMap<SerializableClockWindows, { topology: () => FindTopology; pass?: OutputSwingPass }>;
 }
 
 let scope: PreviewScope | undefined;
@@ -121,15 +124,17 @@ export function observeFindProduction(
             || JSON.stringify(control.ranges) !== JSON.stringify(shiftRangesForCircuitLatency(ranges, windowCycleTicks(cycle)))
             : control?.mode !== "ALWAYS";
     })) return;
-    const task = scope.observer.task ?? scope.maker;
+    const maker = scope.maker;
+    const task = scope.observer.task ?? maker;
     const controls = Object.fromEntries(Array.from(windows, ([entity, ranges]) => [entity,
         ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))]));
     const id = { run: scope.observer.run, pass: scope.pass, task, attempt: ++scope.next, windows: windowKey(controls, cycle) };
-    withdrawFindPreview(scope.previews.get(task), "replaced");
-    const preview: FindPreviewIssued = { type: "issued", id, copies, items_per_second: rate, ticks: ticksSoFar() };
-    scope.previews.set(task, preview);
+    withdrawFindPreview(scope.previews.get(maker), "replaced");
+    const event: FindPreviewIssued = { type: "issued", id, copies, items_per_second: rate, ticks: ticksSoFar() };
+    const preview = { maker, event };
+    scope.previews.set(maker, preview);
     scope.checks.set(check, preview);
-    scope.observer.on_preview(preview);
+    scope.observer.on_preview(event);
 }
 
 export function carryFindPreview(from: AsBuiltStabilityCheck, to: AsBuiltStabilityCheck): void {
@@ -142,21 +147,27 @@ export function withdrawFindCheck(check: AsBuiltStabilityCheck, reason: FindWith
 }
 
 export function withdrawFindMaker(maker: string, reason: FindWithdrawal): void {
-    withdrawFindPreview(scope?.previews.get(scope?.observer.task ?? maker), reason);
+    withdrawFindPreview(scope?.previews.get(maker), reason);
 }
 
 function withdrawFindPreviews(reason: FindWithdrawal): void {
     scope?.previews.forEach(preview => withdrawFindPreview(preview, reason));
 }
 
-function withdrawFindPreview(preview: FindPreviewIssued | undefined, reason: FindWithdrawal): void {
-    if (scope === undefined || preview === undefined || scope.previews.get(preview.id.task) !== preview) return;
-    scope.previews.delete(preview.id.task);
-    scope.observer.on_preview?.({ type: "withdrawn", id: preview.id, reason });
+function withdrawFindPreview(preview: OwnedPreview | undefined, reason: FindWithdrawal): void {
+    if (scope === undefined || preview === undefined || scope.previews.get(preview.maker) !== preview) return;
+    scope.previews.delete(preview.maker);
+    scope.observer.on_preview?.({ type: "withdrawn", id: preview.event.id, reason });
 }
 
 export function noteFindJudgement(result: ClockAlternative["result"], config: () => Config, pass?: OutputSwingPass): void {
-    if (scope !== undefined) scope.judged.set(result.clock_windows, { config: config(), pass });
+    scope?.judged.set(result.clock_windows, { pass, topology: () => {
+        try {
+            return findTopologyOf(config());
+        } catch {
+            return "unknown";
+        }
+    } });
 }
 
 export function publishFindRun(run: ClockAlternativeRun | null): void {
@@ -166,20 +177,24 @@ export function publishFindRun(run: ClockAlternativeRun | null): void {
         if (judged === undefined) continue;
         const check = clock.result.stability_check.as_built;
         const preview = check === undefined ? undefined : scope.checks.get(check);
-        const qualifies = qualifiesForFind(clock, findTopologyOf(judged.config), judged.pass);
-        scope.observer.on_examined?.({ id: clock.id, qualifies, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged });
+        const judgement = findJudgementOf(clock, judged.topology, judged.pass, scope.observer.lane_policy);
+        const qualifies = judgement.failed_clause === undefined;
+        scope.observer.on_examined?.({ id: clock.id, qualifies, ...judgement, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged });
         const cycle = clock.result.simulation_duration;
         const key = () => windowKey(clock.result.clock_windows, cycle.exact_ticks ?? cycle.ticks);
         if (qualifies && !scope.find_done) {
             scope.find_done = true;
             scope.observer.on_confirmed?.({ clock: clock.id, windows: key(), ticks: ticksSoFar() });
         }
-        if (preview === undefined || scope.previews.get(preview.id.task) !== preview) continue;
-        if (preview.id.windows !== key()) {
+        if (preview === undefined || scope.previews.get(preview.maker) !== preview) continue;
+        if (preview.event.id.windows !== key()) {
             withdrawFindPreview(preview, "export changed");
         } else if (qualifies) {
-            scope.previews.delete(preview.id.task);
-            scope.observer.on_preview?.({ type: "promoted", id: preview.id, clock: clock.id, ticks: ticksSoFar() });
+            scope.previews.delete(preview.maker);
+            if (judgement.coverage_warning !== undefined) {
+                scope.observer.on_preview?.({ type: "coverage", id: preview.event.id, coverage_warning: judgement.coverage_warning });
+            }
+            scope.observer.on_preview?.({ type: "promoted", id: preview.event.id, clock: clock.id, ticks: ticksSoFar() });
         } else {
             const reason = clock.assessment.shared_lane_losses?.length ? "shared losses"
                 : clock.verdict === "no recovery" ? "no recovery"

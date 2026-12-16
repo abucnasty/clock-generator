@@ -184,9 +184,9 @@ interface Generation {
     runId: number;
     planner: Worker;
     findPass: number;
-    findConfirmed: boolean;
+    findConfirmed: Set<string>;
     findPreviews: FindPreviewTracker;
-    findPromotions: Map<Worker, Extract<FindPreviewEvent, { type: 'promoted' }>>;
+    findPromotions: Map<Worker, Extract<FindPreviewEvent, { type: 'promoted' }>[]>;
     config: Config;
     streamLogs: boolean;
     context: ClockAlternativeContext | null;
@@ -282,21 +282,26 @@ const emptyResults = (): ResultsView => ({
     skippedSearches: [], notMade: [], searchedDeeper: false, pickRule: null, generatedFor: null, stoppedEarly: false, pickGone: null,
 });
 
-function withdrawFindPreviews(generation: Generation, reason: FindWithdrawal): FindPreviewEntry[] {
+function withdrawFindPreviews(generation: Generation, reason: FindWithdrawal): void {
     for (const preview of generation.findPreviews.entries()) {
         if (preview.reason === undefined) generation.findPreviews.accept({ type: 'withdrawn', id: preview.id, reason });
     }
-    return generation.findPreviews.entries();
+}
+
+function visibleFindPreviews(generation: Generation, listed: readonly ClockAlternativeView[]): FindPreviewEntry[] {
+    return generation.findPreviews.visible(!listed.some(clock => generation.findConfirmed.has(clock.id)));
 }
 
 function finishFindPreview(generation: Generation, worker: Worker, run: ClockAlternativeRunView | null): void {
-    const promotion = generation.findPromotions.get(worker);
-    if (promotion === undefined) return;
+    const promotions = generation.findPromotions.get(worker);
+    if (promotions === undefined) return;
     generation.findPromotions.delete(worker);
     const listed = rankedGeneration(generation).alternatives;
-    const kept = (attempt: ClockAlternativeRunView | null): boolean => attempt !== null
-        && (attempt.alternatives.some(clock => clock.id === promotion.clock && listed.includes(clock)) || (attempt.also?.some(kept) ?? false));
-    generation.findPreviews.accept(kept(run) ? promotion : { type: 'withdrawn', id: promotion.id, reason: 'deduplicated' });
+    for (const promotion of promotions) {
+        const kept = (attempt: ClockAlternativeRunView | null): boolean => attempt !== null
+            && (attempt.alternatives.some(clock => clock.id === promotion.clock && listed.includes(clock)) || (attempt.also?.some(kept) ?? false));
+        generation.findPreviews.accept(kept(run) ? promotion : { type: 'withdrawn', id: promotion.id, reason: 'deduplicated' });
+    }
 }
 
 /**
@@ -496,6 +501,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         }));
         const legacy = withOtherClocksOf(alternatives, combined.selected_index);
         const listed = generation.shortPeriodClock === undefined ? legacy : [...legacy, generation.shortPeriodClock];
+        setFindPreviews(visibleFindPreviews(generation, listed));
         const recommended = alternatives.length === 0 ? recommendedIndexOf(listed) : combined.selected_index;
         const selection = selectionAfterRun(listed, userSelectionRef.current, recommended);
         const not_started = [...generation.waiting, ...generation.skipped];
@@ -535,6 +541,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
 
     /** Puts results on screen as a run would leave them, the pick selected when they have it */
     const showResults = useCallback((shown: ShownResults) => {
+        setFindPreviews([]);
         const { results } = shown;
         const { index, pickGone: lost } = selectionAfterRun(results.alternatives, shown.pick, recommendedIndexOf(results.alternatives));
         const pick = lost ? null : shown.pick;
@@ -567,7 +574,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
 
     /** Ends the generation where it stands: its workers are replaced, and the screen is what `afterCancel` says */
     const stopGeneration = useCallback((generation: Generation): RunStop['kept'] => {
-        setFindPreviews(withdrawFindPreviews(generation, 'stopped'));
+        withdrawFindPreviews(generation, 'stopped');
+        setFindPreviews([]);
         replace(busyWorkersFor(generation));
         generationRef.current = null;
         endCore(generation, workersRef.current, 'stopped');
@@ -596,7 +604,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         if (!generation) {
             return;
         }
-        setFindPreviews(withdrawFindPreviews(generation, reason));
+        withdrawFindPreviews(generation, reason);
+        setFindPreviews([]);
         replace(busyWorkersFor(generation).filter(worker => worker !== except));
         generationRef.current = null;
         endCore(generation, workersRef.current, 'failed');
@@ -689,7 +698,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                             generation.skipped = [];
                             generation.incumbent = undefined;
                             generation.planner = worker;
-                            setFindPreviews(withdrawFindPreviews(generation, 'replaced'));
+                            withdrawFindPreviews(generation, 'replaced');
+                            setFindPreviews(visibleFindPreviews(generation, resultsViewRef.current.alternatives));
                             worker.postMessage({ type: 'plan', runId: generation.runId, config: generation.config,
                                 streamLogs: generation.streamLogs, outputSwingWait: next, outputSwingListing: listing,
                                 findPreviewPass: ++generation.findPass } satisfies WorkerRequest);
@@ -720,7 +730,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             generation.running.set(worker, task);
             if (task.id === TAKT_WITNESS_MAKER) {
                 worker.postMessage({ type: 'takt-witness', runId: generation.runId, config: generation.config,
-                    streamLogs: generation.streamLogs, ...(!generation.findConfirmed && { findPreviewPass: generation.findPass }),
+                    streamLogs: generation.streamLogs, ...(generation.findConfirmed.size === 0 && { findPreviewPass: generation.findPass }),
                     assessedSignatures: [...new Set([...generation.assessedSignatures,
                         ...generation.runs.flatMap(run => run === null ? [] : signaturesOf(run))])] } satisfies WorkerRequest);
                 continue;
@@ -733,7 +743,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 streamLogs: generation.streamLogs,
                 context: generation.context!,
                 taskId: task.id,
-                ...(!generation.findConfirmed && { findPreviewPass: generation.findPass }),
+                ...(generation.findConfirmed.size === 0 && { findPreviewPass: generation.findPass }),
                 // Only an earlier display entry may replace this task. A faster later task must not hide an
                 // earlier alias with an empty run, regardless of worker completion order.
                 assessedSignatures: [...new Set([...generation.assessedSignatures,
@@ -760,6 +770,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         }
         // A completed generation always opens its new recommendation, including after inspecting a clock mid-run.
         publishAlternatives(generation, true);
+        setFindPreviews([]);
         const made = resultsViewRef.current.alternatives;
         userSelectionRef.current = null;
         const legacy = pass === undefined ? undefined : rankedGeneration(generation, true);
@@ -835,15 +846,17 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 const expected = generation.running.get(worker)?.id ?? (worker === generation.planner ? 'primary' : undefined);
                 if (preview.id.pass !== generation.findPass || preview.id.task !== expected) break;
                 if (preview.type === 'promoted') {
-                    generation.findPromotions.set(worker, preview);
-                } else if (preview.type !== 'issued' || !generation.findConfirmed) {
+                    const promotions = generation.findPromotions.get(worker) ?? [];
+                    promotions.push(preview);
+                    generation.findPromotions.set(worker, promotions);
+                } else if (preview.type !== 'issued' || generation.findConfirmed.size === 0) {
                     generation.findPreviews.accept(preview);
-                    setFindPreviews(generation.findPreviews.entries());
+                    setFindPreviews(visibleFindPreviews(generation, resultsViewRef.current.alternatives));
                 }
                 break;
             }
             case 'find-confirmed':
-                generation.findConfirmed = true;
+                generation.findConfirmed.add(response.confirmation.clock);
                 break;
             case 'log':
                 setLogs(previous => [...previous, ...response.messages]);
@@ -886,7 +899,6 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 withRequestStats(response.primary, takeCounts(generation, worker), { planning: true });
                 generation.runs[0] = response.primary;
                 finishFindPreview(generation, worker, response.primary);
-                setFindPreviews(generation.findPreviews.entries());
                 generation.compositionParts[0] = response.compositionParts;
                 generation.notMade[0] = response.notMade ?? [];
                 generation.primaryPending = false;
@@ -914,7 +926,6 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                     const index = 1 + generation.tasks.findIndex(task => task.id === response.taskId);
                     generation.runs[index] = response.run;
                     finishFindPreview(generation, worker, response.run);
-                    setFindPreviews(generation.findPreviews.entries());
                     generation.compositionParts[index] = response.compositionParts;
                     generation.notMade[index] = response.notMade ?? [];
                 }
@@ -1086,7 +1097,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const runId = ++runIdRef.current;
         setFindPreviews([]);
         generationRef.current = {
-            runId, planner: worker, findPass: 0, findConfirmed: false, findPreviews: new FindPreviewTracker(), findPromotions: new Map(),
+            runId, planner: worker, findPass: 0, findConfirmed: new Set(), findPreviews: new FindPreviewTracker(), findPromotions: new Map(),
             config: engineConfig, streamLogs, context: null, outputSwingWaits: new Set(), outputSwingSkipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], compositionParts: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, shortPeriodStarted: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,

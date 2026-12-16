@@ -342,9 +342,13 @@ export interface PricedProofRequest {
     identity: ProofIdentity;
 }
 
-export interface PlanRequest {
-    type: 'plan';
+interface FindObservationRequest {
     findPreviewPass?: number;
+    findConfirmationOnly?: true;
+}
+
+export interface PlanRequest extends FindObservationRequest {
+    type: 'plan';
     runId: number;
     config: Config;
     /** Null requests the ordinary unpruned fallback. */
@@ -370,18 +374,16 @@ export interface TightenSelectedRequest {
     input: TightenSelectedInput;
 }
 
-export interface TaktWitnessRequest {
+export interface TaktWitnessRequest extends FindObservationRequest {
     type: 'takt-witness';
-    findPreviewPass?: number;
     runId: number;
     config: Config;
     streamLogs: boolean;
     assessedSignatures: string[];
 }
 
-export interface TaskRequest {
+export interface TaskRequest extends FindObservationRequest {
     type: 'task';
-    findPreviewPass?: number;
     runId: number;
     config: Config;
     streamLogs: boolean;

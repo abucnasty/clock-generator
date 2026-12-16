@@ -497,11 +497,38 @@ describe('selection after generation', () => {
         planSelection(clocks);
         call(hook => hook.selectAlternative(1));
         generate();
+        const { runId } = workers[0].requests('plan').at(-1)!;
+        const id = { run: String(runId), task: 'primary', pass: 0, attempt: 1, windows: 'test windows' };
+        workers[0].send({ type: 'find-preview', runId, preview: { type: 'issued', id, copies: 1, items_per_second: 2, ticks: 10 } });
+        expect(latest().findPreviews).toHaveLength(1);
         planSelection(clocks, true);
         call(hook => hook.cancel());
         expect(latest().selectedAlternativeIndex).toBe(1);
         expect(latest().alternatives[1].id).toBe('other');
         expect(latest().lastStop?.kept).toBe('previous');
+        expect(latest().findPreviews).toEqual([]);
+    });
+
+    it('shows the current preview or the last withdrawal until a confirmed clock is listed', async () => {
+        await initialize();
+        generate();
+        const worker = workers[0];
+        const { runId } = worker.requests('plan').at(-1)!;
+        const first = { run: String(runId), task: 'primary', pass: 0, attempt: 1, windows: 'first' };
+        const second = { ...first, attempt: 2, windows: 'second' };
+        const issuePreview = (id: typeof first) => worker.send({ type: 'find-preview', runId,
+            preview: { type: 'issued', id, copies: 1, items_per_second: 2, ticks: 10 } });
+        issuePreview(first);
+        issuePreview(second);
+        expect(latest().findPreviews.map(preview => preview.id)).toEqual([second]);
+        worker.send({ type: 'find-preview', runId, preview: { type: 'withdrawn', id: second, reason: 'no recovery' } });
+        expect(latest().findPreviews.map(preview => preview.id)).toEqual([first]);
+        worker.send({ type: 'find-preview', runId, preview: { type: 'withdrawn', id: first, reason: 'start failed' } });
+        expect(latest().findPreviews).toMatchObject([{ id: first, reason: 'start failed' }]);
+        worker.send({ type: 'find-confirmed', runId, confirmation: { clock: 'qualifying', windows: 'confirmed', ticks: 500 } });
+        answerPlan(twoTasks, { signature: 'qualifying', alternatives: [selectionClock('qualifying', 1)] });
+        expect(latest().isRunning).toBe(true);
+        expect(latest().findPreviews).toEqual([]);
     });
 });
 

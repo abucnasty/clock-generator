@@ -6,6 +6,7 @@ import type { ClockAssessment } from "./trial";
 import { SerializableClockWindows } from "./clock";
 import { BlueprintGenerationResult } from "./plan/unclocked-run";
 import { qualifiesAtOutputWait, type OutputSwingPass } from "./output-swing-pass";
+import type { CheckedLaneRow, CheckedLaneState, LaneNotCheckedReason } from "./checked-lanes";
 
 /**
  * What the selection compares between two alternatives, in this order (see `combineClockAlternativeRuns`), worked out
@@ -167,32 +168,83 @@ export function selectableAsStable(ranking: ClockRanking): boolean {
 }
 
 type FindLane = { belt_id: number; lane: number };
-export type FindTopology = { modelled: FindLane[]; shared: FindLane[]; copies_trials_enabled: boolean } | "unknown";
+export type FindTopology = { modelled: FindLane[]; shared: FindLane[]; unchecked_build_facts: FindLaneCoverageWarning[];
+    copies_trials_enabled: boolean } | "unknown";
+type FindCandidate = Pick<ClockAlternative, "id" | "ranking" | "verdict" | "assessment" | "checked_lanes" | "judged_output_wait">;
+
+export type FindLanePolicy = "strict" | "allow_unshared_build_facts";
+const DEFAULT_FIND_LANE_POLICY: FindLanePolicy = "allow_unshared_build_facts";
+export type FindLaneCoverageWarning = FindLane & { reason: "taker_spacing_unknown" | "build_drops_onto_belt" };
+
+export type FindFailedClause = "eligible_maker" | "enable_windows" | "target_rate" | "shared_lane_losses" | "stability"
+    | "one_copy_recovery" | "output_wait" | "topology_unknown" | "checked_lane_missing" | "copies_recovery"
+    | `checked_lane:${CheckedLaneState["kind"] | LaneNotCheckedReason["code"]}`;
+
+type FindJudgement = { failed_clause?: FindFailedClause; coverage_warning?: FindLaneCoverageWarning[] };
+
+function judgeFindLaneRows(rows: CheckedLaneRow[], topology: Exclude<FindTopology, "unknown">, policy: FindLanePolicy): FindJudgement {
+    const sameLane = (a: FindLane, b: FindLane) => a.belt_id === b.belt_id && a.lane === b.lane;
+    const warnings: FindLaneCoverageWarning[] = [];
+    for (const row of rows) {
+        const { belt_id, lane, state } = row;
+        if (state.kind === "holds" || state.kind === "rate_fits") continue;
+        if (policy === "allow_unshared_build_facts" && state.kind === "not_checked"
+            && !topology.modelled.some(modelled => sameLane(modelled, row))) {
+            const reason = state.reason.code;
+            const proof = topology.unchecked_build_facts.find(fact => fact.reason === reason && sameLane(fact, { belt_id, lane }));
+            if (proof !== undefined) {
+                warnings.push(proof);
+                continue;
+            }
+        }
+        return { failed_clause: `checked_lane:${"reason" in state ? state.reason.code : state.kind}` };
+    }
+    return { coverage_warning: warnings.length > 0 ? warnings : undefined };
+}
 
 /** Whether this candidate has completed all Find checks on its judged configuration. */
 export function qualifiesForFind(
-    clock: Pick<ClockAlternative, "id" | "ranking" | "verdict" | "assessment" | "checked_lanes" | "judged_output_wait">,
+    clock: FindCandidate,
     topology: FindTopology,
     pass?: Pick<OutputSwingPass, "wait">,
+    policy?: FindLanePolicy,
 ): boolean {
-    const { ranking, assessment } = clock;
-    const recovery = assessment.disturbance_trial;
-    if (!canRecommendClock(clock.id) || ranking.no_enable_windows || !ranking.meets_target_rate || ranking.runs_fast !== undefined
-        || clock.verdict !== "stable" || !assessment.holds || recovery?.survives !== true
-        || recovery.not_tried !== undefined || assessment.disturbance_trial_not_tried !== undefined
-        || (assessment.shared_lane_losses?.length ?? 0) > 0
-        || (pass !== undefined && !qualifiesAtOutputWait(clock, pass.wait))) return false;
+    return findJudgementOf(clock, topology, pass, policy).failed_clause === undefined;
+}
 
-    if (topology === "unknown") return false;
+export function findJudgementOf(
+    clock: FindCandidate,
+    topologyOf: FindTopology | (() => FindTopology),
+    pass?: Pick<OutputSwingPass, "wait">,
+    policy = DEFAULT_FIND_LANE_POLICY,
+): FindJudgement {
+    const { ranking, assessment } = clock;
+    if (!canRecommendClock(clock.id)) return { failed_clause: "eligible_maker" };
+    if (ranking.no_enable_windows) return { failed_clause: "enable_windows" };
+    if (!ranking.meets_target_rate || ranking.runs_fast !== undefined) return { failed_clause: "target_rate" };
+    if ((assessment.shared_lane_losses?.length ?? 0) > 0) return { failed_clause: "shared_lane_losses" };
+    if (!assessment.holds || clock.verdict === "unstable") return { failed_clause: "stability" };
+    const recovery = assessment.disturbance_trial;
+    if (clock.verdict !== "stable" || recovery?.survives !== true
+        || recovery.not_tried !== undefined || assessment.disturbance_trial_not_tried !== undefined) return { failed_clause: "one_copy_recovery" };
+    if (pass !== undefined && !qualifiesAtOutputWait(clock, pass.wait)) return { failed_clause: "output_wait" };
+    const topology = typeof topologyOf === "function" ? topologyOf() : topologyOf;
+    if (topology === "unknown") return { failed_clause: "topology_unknown" };
     const rows = clock.checked_lanes?.rows ?? [];
-    if (rows.some(row => row.state.kind !== "holds" && row.state.kind !== "rate_fits")) return false;
-    if (!topology.shared.every(lane => rows.some(row => row.belt_id === lane.belt_id && row.lane === lane.lane))) return false;
-    if (topology.modelled.length === 0) return true;
+    const laneJudgement = judgeFindLaneRows(rows, topology, policy);
+    if (laneJudgement.failed_clause !== undefined) return laneJudgement;
+    if (!topology.shared.every(lane => rows.some(row => row.belt_id === lane.belt_id && row.lane === lane.lane))) {
+        return { ...laneJudgement, failed_clause: "checked_lane_missing" };
+    }
+    if (topology.modelled.length === 0) return laneJudgement;
 
     const copies = recovery.on_copies;
-    return topology.copies_trials_enabled
-        && copies?.survives === true && copies.not_tried === undefined && (copies.copies_not_judged?.length ?? 0) === 0
-        && topology.modelled.every(lane => copies.lanes.includes(`${lane.belt_id}/${lane.lane}`));
+    if (!topology.copies_trials_enabled
+        || copies?.survives !== true || copies.not_tried !== undefined || (copies.copies_not_judged?.length ?? 0) > 0
+        || !topology.modelled.every(lane => copies.lanes.includes(`${lane.belt_id}/${lane.lane}`))) {
+        return { ...laneJudgement, failed_clause: "copies_recovery" };
+    }
+    return laneJudgement;
 }
 
 /**

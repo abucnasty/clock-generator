@@ -657,6 +657,7 @@ const EVEN_HANDS_DESCRIPTION = "One enable window for each hand an inserter move
 type RepeatWindows = Pick<BlueprintGenerationResult, "clock_windows" | "unplanned_inserter_clocks">;
 
 const TILED_LCM_REPEAT = Symbol("tiled LCM repeat");
+class SkippedWindowVariant extends Error {}
 
 /** Compare enable windows and separate fuel clocks. Ignore only the specified entity windows. */
 function tilesPrimary(primary: RepeatWindows, repeat: RepeatWindows, ticks: number, multiplier: number,
@@ -1196,7 +1197,7 @@ function perHandRun(
         ...definition,
         run: () => {
             const made = perHandWindowsClock(varied.result);
-            if (made === null) throw new Error("no per-hand enable windows");
+            if (made === null) throw new SkippedWindowVariant("no per-hand enable windows");
             return made;
         },
         id: `${definition.id}-per-hand`,
@@ -1247,7 +1248,7 @@ function sharedRun(
         // a clock that is not the grouped hands' with shared windows is not an alternative, and not worth assessing
         run: () => {
             const made = shared_run();
-            if (made.round_robin_polling?.shared_windows !== true) throw new Error("no shared enable windows hold");
+            if (made.round_robin_polling?.shared_windows !== true) throw new SkippedWindowVariant("no shared enable windows hold");
             return made;
         },
         id: `${definition.id}-shared`,
@@ -1362,8 +1363,11 @@ export function runAlternativeOf(
     try {
         result = inFindMaker(definition.id, () => definition.run());
     } catch (error) {
-        withdrawFindMaker(definition.id, "exception");
-        if (error === TILED_LCM_REPEAT || error instanceof NoAllowedOutputSwingCount) return null;
+        if (error === TILED_LCM_REPEAT || error instanceof NoAllowedOutputSwingCount) {
+            withdrawFindMaker(definition.id, "skipped");
+            return null;
+        }
+        withdrawFindMaker(definition.id, error instanceof SkippedWindowVariant ? "skipped" : "exception");
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         logger.log(`Clock "${definition.label}" could not be generated: ${reason}`);
@@ -2361,7 +2365,7 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
             }
             witness = inFindMaker(TAKT_WITNESS_MAKER, () => outputWitnessClock(unclockedRun(config, options), options));
         } catch (error) {
-            withdrawFindMaker(TAKT_WITNESS_MAKER, "exception");
+            withdrawFindMaker(TAKT_WITNESS_MAKER, error instanceof NoAllowedOutputSwingCount ? "skipped" : "exception");
             return refuseRunError(error);
         }
         const sharedRecoveryNeeded = modelLanesOf(config).some(lane => lane.shared);
@@ -2370,7 +2374,7 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
             try {
                 result = inFindMaker(TAKT_WITNESS_MAKER, make);
             } catch (error) {
-                withdrawFindMaker(TAKT_WITNESS_MAKER, "exception");
+                withdrawFindMaker(TAKT_WITNESS_MAKER, error instanceof NoAllowedOutputSwingCount ? "skipped" : "exception");
                 return refuseRunError(error);
             }
             if (result === undefined) continue;
@@ -2692,6 +2696,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
     const log = options.maker_log;
     const preview: FindPreviewObserver | undefined = options.find_preview ?? (log === undefined || (logPreview !== "0" && logPreview !== "1") ? undefined : {
         run: `log-${++nextFindLogRun}`,
+        ...(process.env.CLOCK_FIND_LANE_POLICY === "strict" && { lane_policy: "strict" }),
         ...(logPreview === "1" && { on_preview: preview => log({ event: "find_preview", preview }) }),
         on_confirmed: confirmed => log({ event: "find_confirmed", ...confirmed }),
         on_examined: examined => log({ event: "find_examined", ...examined }),

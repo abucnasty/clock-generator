@@ -791,16 +791,17 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
     }
 }
 
-function withWorkerFind<T>(runId: number, pass: number | undefined, task: string, work: () => T): T {
-    return clockGenerator.withFindPreview(pass === undefined ? undefined : {
-        run: String(runId), pass, task,
-        on_preview: preview => postResponse({ type: 'find-preview', runId, preview }),
+function withWorkerFind<T>({ runId, findPreviewPass, findConfirmationOnly }: Pick<TaskRequest, 'runId' | 'findPreviewPass' | 'findConfirmationOnly'>, task: string, work: () => T): T {
+    return clockGenerator.withFindPreview(findPreviewPass === undefined ? undefined : {
+        run: String(runId), pass: findPreviewPass, task,
+        on_preview: findConfirmationOnly ? undefined : preview => postResponse({ type: 'find-preview', runId, preview }),
         on_confirmed: confirmation => postResponse({ type: 'find-confirmed', runId, confirmation }),
     }, work);
 }
 
-function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing, findPreviewPass }: Extract<WorkerRequest, { type: 'plan' }>): Promise<void> {
-    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => withWorkerFind(runId, findPreviewPass, 'primary', () => {
+function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<void> {
+    const { runId, config: asked, streamLogs, outputSwingWait, outputSwingListing } = request;
+    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => withWorkerFind(request, 'primary', () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
@@ -830,20 +831,9 @@ function handleShortPeriod({ runId, config: asked, streamLogs }: Extract<WorkerR
     }));
 }
 
-function handleTask(
-    runId: number,
-    asked: Config,
-    streamLogs: boolean,
-    context: import('clock-generator/browser').ClockAlternativeContext,
-    taskId: string,
-    assessedSignatures: string[] = [],
-    coordinatedSources?: import('clock-generator/browser').CoordinatedSourcesInput,
-    regionLayer?: import('clock-generator/browser').RegionLayerInput,
-    confirmationCut?: TaskRequest['confirmationCut'],
-    reportCuts?: true,
-    findPreviewPass?: number,
-): Promise<void> {
-    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => withWorkerFind(runId, findPreviewPass, taskId, () => {
+function handleTask(request: TaskRequest): Promise<void> {
+    const { runId, config: asked, streamLogs, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, reportCuts } = request;
+    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => withWorkerFind(request, taskId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
@@ -867,7 +857,7 @@ function handleTask(
 
 function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness' }>): Promise<void> {
     const { runId, streamLogs, assessedSignatures } = request;
-    return runStreaming(runId, streamLogs, options => withCore(runId, () => withWorkerFind(runId, request.findPreviewPass, clockGenerator.TAKT_WITNESS_MAKER, () => {
+    return runStreaming(runId, streamLogs, options => withCore(runId, () => withWorkerFind(request, clockGenerator.TAKT_WITNESS_MAKER, () => {
         const config = requireValidConfig(engineBuildOf(request.config));
         const notMade: NotMadeClock[] = [];
         const run = clockGenerator.isFluidSetpoint(config) ? null : clockGenerator.runTaktWitnessTask(config,
@@ -953,8 +943,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             await handleShortPeriod(request);
             break;
         case 'task':
-            await handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer,
-                request.confirmationCut, request.reportCuts, request.findPreviewPass);
+            await handleTask(request);
             break;
         case 'tighten-selected':
             await handleTightenSelected(request);
