@@ -1385,8 +1385,14 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
     start_phases?: number, report?: (checked: number, total: number) => void, long_run_ticks?: number,
     passed?: { run: AsBuiltRun; long_run_ticks: number }, pickup_phase_cycles?: boolean, stock_detail?: StockDetail, swings?: FractionalSwings];
 
-export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, discard_after_long_run: (wakeups: number) => boolean]): AsBuiltRun | null;
-export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts"]): AsBuiltRun;
+// Placement and margin use the verdict alone. A sampled candidate reads the full check and stock only on success.
+// Full confirmation, proof, published diagnostics and choices by output amount use the original order.
+type LoopScreen = "loop-placement" | "loop-margin" | "loop-candidate";
+type LongRunDiscard = (wakeups: number) => boolean;
+type CheckThrough = "long-run" | "starts" | LoopScreen | LongRunDiscard;
+
+export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through: LongRunDiscard]): AsBuiltRun | null;
+export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts" | LoopScreen]): AsBuiltRun;
 export function runAsBuiltCheck(
     config: Config,
     decider_windows: Map<string, OpenRange[]>,
@@ -1414,8 +1420,9 @@ export function runAsBuiltCheck(
     /**
      * "long-run" stops after the long run, before the other taker orders and the start phases: a check that holds there is
      * finished by `completedAsBuiltCheck`, with the same result as this check run through. "starts" (the default) runs it all.
+     * A named loop screen defers local taker orders until the sampled starts hold.
      */
-    through: "long-run" | "starts" | ((wakeups: number) => boolean) = "starts",
+    through: CheckThrough = "starts",
 ): AsBuiltRun | null {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     if (typeof window_cycle !== "number") swings = { ...swings, exact_window_cycle: window_cycle };
@@ -1548,8 +1555,10 @@ export function runAsBuiltCheck(
         if (long_run_ticks === 0 && start_phases === AS_BUILT_START_PHASES && passed === undefined) sampled_start_owner = result;
         if (long_run_ticks > 0 && start_phases === FULL_CHECK_START_PHASES && passed_ticks === 0) sampled_start_owner = result;
     }
+    const screen = through !== "starts" && through !== "long-run" && typeof through !== "function";
     return afterTheLongRun(config, decider_windows, window_cycle_ticks, logger, start_phases, report, long_run_ticks,
-        { result, check, stock }, passed !== undefined && passed_ticks === long_run_ticks ? passed.run.check : undefined, swings, sampled_start_owner);
+        { result, check, stock }, passed !== undefined && passed_ticks === long_run_ticks ? passed.run.check : undefined, swings,
+        sampled_start_owner, screen);
 }
 
 /** The count of the start phases a check reports its progress against (see runAsBuiltCheck) */
@@ -1619,21 +1628,35 @@ function afterTheLongRun(
     orders_passed: AsBuiltStabilityCheck | undefined,
     swings: FractionalSwings,
     sampled_start_owner?: TrialRun,
+    screen = false,
 ): AsBuiltRun {
     const counter = wholeCounterOf(window_cycle_ticks, swings.exact_window_cycle);
     const start_shifts = startShiftsOf(window_cycle_ticks, counter, start_phases);
     const total = startPhaseTotalOf(window_cycle_ticks, counter, start_phases);
     const strict = long_run_ticks > 0;
-    if (check.holds) {
-        heldUnderOtherTakerOrders(config, decider_windows, window_cycle_ticks, logger, check, result.stability_check.expected_output_items, long_run_ticks,
-            orders_passed, swings);
+    const prove_phases = startPhaseProofOn() || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1");
+    const orders = check.holds && strict ? otherTakerOrdersOf(config, decider_windows, window_cycle_ticks) : [];
+    const judge = (orders: readonly TakerOrder[]) => judgeOtherTakerOrders(config, decider_windows, window_cycle_ticks, logger, check,
+        result.stability_check.expected_output_items, long_run_ticks, swings, orders);
+    let local_start = -1;
+    if (orders.length > 0) {
+        if (orders_passed !== undefined) {
+            check.taker_orders_checked = orders_passed.taker_orders_checked;
+            check.competing_takers = orders_passed.competing_takers;
+        } else {
+            check.taker_orders_checked = 1;
+            check.competing_takers = competingTakersOf(config);
+            if (screen && !prove_phases) {
+                local_start = orders.findIndex(order => typeof order === "object" && "source_orders" in order);
+            }
+            judge(local_start < 0 ? orders : orders.slice(0, local_start));
+        }
     }
     if (!check.holds) {
         check.failed_start_offset = 0;
         return { result, check, stock };
     }
 
-    const prove_phases = startPhaseProofOn() || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1");
     if (prove_phases) {
         const exhaustive = withTickPurpose("start_phase", () => exhaustiveStartPhases(config, decider_windows, window_cycle_ticks, logger, report, swings));
         if (exhaustive !== null) {
@@ -1681,6 +1704,14 @@ function afterTheLongRun(
                 fluid_balance: shifted.fluid_balance, full_output_chests: shifted.full_output_chests, export_shortfalls: shifted.export_shortfalls,
             });
             break;
+        }
+    }
+    if (check.holds && local_start >= 0) {
+        judge(orders.slice(local_start));
+        if (!check.holds) {
+            // A taker-order failure reports the unshifted clock.
+            check.failed_start_offset = 0;
+            check.start_phases_checked = 1;
         }
     }
     return { result, check, stock };
@@ -1761,14 +1792,10 @@ function recordFailure(
 }
 
 /**
- * The unshifted clock and its long run (where the check makes one) under each order of the inserters that take one
- * product from one machine besides the default one (`otherTakerOrdersOf`), after the check held under the default: the
- * check holds only where they all do too. The other sampled starts (clock offsets, lane phases) are run under the default
- * order alone, as each kind of start is varied on its own. A check handed over (`passed`, with a long run as long as this
- * one's) made these runs already. A quick trial of a search (no long run) runs none: it only picks the candidates whose
- * confirmation, with its long run, judges them under every order.
+ * The unshifted clock and its long run under the supplied taker orders. The caller counts the default order before this
+ * and may ask for the global and local orders separately. Other sampled starts still use the default order alone.
  */
-function heldUnderOtherTakerOrders(
+function judgeOtherTakerOrders(
     config: Config,
     decider_windows: Map<string, OpenRange[]>,
     window_cycle_ticks: number,
@@ -1776,19 +1803,9 @@ function heldUnderOtherTakerOrders(
     check: AsBuiltStabilityCheck,
     expected_output_items: number,
     long_run_ticks: number,
-    passed: AsBuiltStabilityCheck | undefined,
     swings: FractionalSwings,
+    orders: readonly TakerOrder[],
 ): void {
-    if (long_run_ticks === 0) return;
-    const orders = otherTakerOrdersOf(config, decider_windows, window_cycle_ticks);
-    if (orders.length === 0) return;
-    if (passed !== undefined) {
-        check.taker_orders_checked = passed.taker_orders_checked;
-        check.competing_takers = passed.competing_takers;
-        return;
-    }
-    check.taker_orders_checked = 1;
-    check.competing_takers = competingTakersOf(config);
     // the runs of an order, its long run too, are counted to the order
     const underOrder = <T>(work: () => T): T => withTickPurpose("taker_order", work, { claim: true });
     // with the core's batch call (run-backend.ts), every order's runs are made at once ahead of the loop, which takes their
@@ -1796,7 +1813,7 @@ function heldUnderOtherTakerOrders(
     const prefetched = beginPrefetchedRuns(() => takerOrderSeamInputs(config, decider_windows, window_cycle_ticks, logger, long_run_ticks, swings, orders));
     try {
     for (const order of orders) {
-        check.taker_orders_checked++;
+        check.taker_orders_checked = (check.taker_orders_checked ?? 0) + 1;
         // only its stability check is read (below): made with no final history and no transitions where the run backend can leave them out
         const run = underOrder(() => withMembersUnread(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger,
             { ...swings, factorio_states: false, competing_takers_order: order, without_output_lines: true })));
@@ -1833,7 +1850,7 @@ function heldUnderOtherTakerOrders(
 }
 
 /**
- * The seam inputs of the runs `heldUnderOtherTakerOrders` makes for each order, for the batch call (run-backend.ts
+ * The seam inputs of the runs `judgeOtherTakerOrders` makes for each order, for the batch call (run-backend.ts
  * `beginPrefetchedRuns`): its span, built as `firstClockSpan` builds it (a whole counter's options) through
  * `runClockOnBuild`, and its long run where the check makes one, built as `longRunOfFreeRunningBuild` builds its first run
  * (`longRunWindowCyclesOf`, no run for one window cycle or less; the options of its `runOf`); both through `clockBuildInputs`
@@ -1903,7 +1920,7 @@ function placedOutOfLoopWindows(
             candidate.set(id, it.windows);
         }
         const check = runAsBuiltCheck(config, candidate, window_cycle_ticks, logger, start_phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined,
-            pickup_phase_cycles, "hands", swings).check;
+            pickup_phase_cycles, "hands", swings, "loop-placement").check;
         return check.holds && check.failed_start_offset === undefined;
     };
     // in order, until OUT_OF_LOOP_PHASE_RUN places in a row pass: the middle one is the pick
@@ -1973,7 +1990,8 @@ export function trialWithLoopWindows(
     const passesAsBefore = (check: AsBuiltStabilityCheck) => check.holds && check.failed_start_offset === undefined
         && (!run.check.holds || check.start_phases_checked === run.check.start_phases_checked);
     const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => runAsBuiltCheck(config, candidate, window_cycle, logger, start_phases,
-        (n, total) => report?.(`Checking the enable windows ${what}, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined, pickup_phase_cycles, "wake-ups", swings);
+        (n, total) => report?.(`Checking the enable windows ${what}, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
+        pickup_phase_cycles, "wake-ups", swings, start_phases === FULL_CHECK_START_PHASES ? "starts" : "loop-candidate");
     let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, ItemRef[]>; in_loop_ids: string[] }) | null = null;
     const out_of_loop = placedOutOfLoopWindows(config, windows, loopInserterWindows(config, window_cycle_ticks, run.stock, logger),
         window_cycle_ticks, Math.min(start_phases, AS_BUILT_START_PHASES), logger, pickup_phase_cycles, swings);
@@ -2088,7 +2106,8 @@ function marginOfLoopWindows(
                     return last < span ? [OpenRange.from(first, last)] : [OpenRange.from(first, span - 1), OpenRange.from(0, last - span)];
                 })));
             }
-            const check = runAsBuiltCheck(config, moved, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, undefined, pickup_phase_cycles, "hands", swings).check;
+            const check = runAsBuiltCheck(config, moved, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS,
+                undefined, pickup_phase_cycles, "hands", swings, "loop-margin").check;
             if (!check.holds || check.failed_start_offset !== undefined) {
                 return `the enable windows of ${ids.join(", ")} do not hold moved ${ticks > 0 ? "+" : ""}${ticks} tick`;
             }
