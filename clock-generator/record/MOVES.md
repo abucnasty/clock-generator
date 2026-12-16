@@ -8,6 +8,16 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: narrow enable windows by late openings and carry backoff
+
+- config-ELECTRIC_FURNACE_20 — The selected clock `takt_batches_observed` adjusts enable windows on `inserter:6`. Wake-ups fall from 37.500 to 4.167 per minute per copy.
+- config-ELECTRONIC_CIRCUIT_2_BELT_CHEST — The selected clock `coordinated_sources` adjusts enable windows on `inserter:4`. Wake-ups fall from 74.457 to 59.211 per minute per copy.
+- config-LDS_240 — The selected clock `takt_batches_observed_swings_6` adjusts enable windows on `inserter:1`, `inserter:10`, `inserter:2`, `inserter:9`. Wake-ups fall from 125.000 to 87.500 per minute per copy.
+- config-LOGISTIC_SCIENCE_240_DIRECT_INSERT — The selected clock `coordinated_sources` adjusts enable windows on `inserter:1`, `inserter:7`. Wake-ups fall from 75.000 to 37.500 per minute per copy.
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT — The selected clock `coordinated_sources` adjusts enable windows on `inserter:11`, `inserter:12`, `inserter:2`, `inserter:21`, `inserter:22`, `inserter:9`. Wake-ups fall from 2422.500 to 1777.500 per minute per copy.
+- config-ROCKET_FUEL_60 — The selected clock `takt_batches_observed` adjusts enable windows on `inserter:2`, `inserter:3`, `inserter:4`. Wake-ups fall from 730.195 to 507.656 per minute per copy.
+- variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP — The selected clock `coordinated_sources` adjusts enable windows on `inserter:11`, `inserter:12`, `inserter:2`, `inserter:21`, `inserter:22`, `inserter:9`. Wake-ups fall from 2422.500 to 1777.500 per minute per copy.
+
 ## feature: distinguish proved and sampled clock results
 
 - All 106 jobs: each listed clock's results digest includes the proof ledger. The original digest components, clocks, windows, verdicts, rates, wake-ups and selections match the base.

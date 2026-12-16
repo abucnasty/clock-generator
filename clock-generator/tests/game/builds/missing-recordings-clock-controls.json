@@ -848,10 +848,10 @@
   "electric-furnace-20": {
    "recorded": {
     "pr": 0,
-    "commit": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "frozen_head": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
+    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "69bb6b2abc2b896240bf20c5d079887ecce8c4dbe02f0afc11a4a1a9b7dad47c",
+    "clock_sha256": "5e66c3eca0d5b7ac27e11ff01fec6a75801ee3646b14521770643701b68b0565",
     "clock_basis": "capture"
    },
    "native": {
@@ -920,7 +920,7 @@
      "rate": 20,
      "supply": "backed_up"
     },
-    "clock_sha256": "69bb6b2abc2b896240bf20c5d079887ecce8c4dbe02f0afc11a4a1a9b7dad47c"
+    "clock_sha256": "5e66c3eca0d5b7ac27e11ff01fec6a75801ee3646b14521770643701b68b0565"
    }
   },
   "electromagnetic-science-240-recycler-belt-fed": {
@@ -1145,12 +1145,12 @@
   },
   "electronic-circuit-2-belt-chest": {
    "recorded": {
-    "pr": 1071,
-    "commit": "9c63903b8be72affe44cd6ca6789de16434068fe",
-    "frozen_head": "9c63903b8be72affe44cd6ca6789de16434068fe",
-    "clock_sha256": "5f67ad0bd63c1789b7c6d99e0cfec61c957a6db775247c259006160f0ab66914",
-    "clock_basis": "capture",
-    "note": "Recorded from the backpressure start in Factorio 2.1.24, with four slots in the steel chest."
+    "pr": 0,
+    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+    "clock_sha256": "29b64e0c2f74a3e19571ddf561a5e598be27747f5be8540c6200755f42e8f9e8",
+    "clock_basis": "capture"
    },
    "native": {
     "protocol": "trailing-minute",
@@ -1172,8 +1172,8 @@
       "ticks": 2880,
       "items": 96,
       "expected": 96,
-      "stock_start": 1,
-      "stock_end": 1,
+      "stock_start": 4,
+      "stock_end": 4,
       "net": 96
      }
     },
@@ -1218,7 +1218,7 @@
      "rate": 2,
      "supply": "backed_up"
     },
-    "clock_sha256": "5f67ad0bd63c1789b7c6d99e0cfec61c957a6db775247c259006160f0ab66914"
+    "clock_sha256": "29b64e0c2f74a3e19571ddf561a5e598be27747f5be8540c6200755f42e8f9e8"
    }
   },
   "flying-robot-frame-80": {
@@ -1494,10 +1494,10 @@
   "lds-240": {
    "recorded": {
     "pr": 0,
-    "commit": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "frozen_head": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
+    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "e97d1ba95ce8e9e6ed79ae4deb66a61f506f7e8cab56ee155912992b8368578d",
+    "clock_sha256": "efa746ba8342a9172484bd2e5c22c1c30af374c50e8da704402c39f6cab0a31d",
     "clock_basis": "capture"
    },
    "native": {
@@ -1536,8 +1536,8 @@
      {
       "kind": "block output",
       "start": 14804,
-      "drop": 14952,
-      "release": 14952,
+      "drop": 14938,
+      "release": 14938,
       "recovered": 18740
      }
     ],
@@ -1559,7 +1559,7 @@
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "e97d1ba95ce8e9e6ed79ae4deb66a61f506f7e8cab56ee155912992b8368578d"
+    "clock_sha256": "efa746ba8342a9172484bd2e5c22c1c30af374c50e8da704402c39f6cab0a31d"
    }
   },
   "logistic-science-240": {
@@ -1642,12 +1642,12 @@
   },
   "logistic-science-240-direct-insert": {
    "recorded": {
-    "pr": 1071,
-    "commit": "9c63903b8be72affe44cd6ca6789de16434068fe",
-    "frozen_head": "9c63903b8be72affe44cd6ca6789de16434068fe",
-    "clock_sha256": "c1ea0113db018960e92f188d167435fa30aa9f68f2f7649628d7fc6fb8c1f2a1",
-    "clock_basis": "capture",
-    "note": "Recorded from the backpressure start in Factorio 2.1.24, on one of the six copies."
+    "pr": 0,
+    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+    "clock_sha256": "98995bfbfc80fde5908a6da3ac2bb3e7761c5eda32dbcc2a63bc121bc1431dc2",
+    "clock_basis": "capture"
    },
    "native": {
     "protocol": "trailing-minute",
@@ -1692,7 +1692,7 @@
     ],
     "stock": {
      "lowest": 0,
-     "end": 64,
+     "end": 96,
      "holds": true
     },
     "result": "holds",
@@ -1708,7 +1708,7 @@
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "c1ea0113db018960e92f188d167435fa30aa9f68f2f7649628d7fc6fb8c1f2a1"
+    "clock_sha256": "98995bfbfc80fde5908a6da3ac2bb3e7761c5eda32dbcc2a63bc121bc1431dc2"
    }
   },
   "metallurgic-science-45": {
@@ -2182,10 +2182,10 @@
   "rocket-fuel-60": {
    "recorded": {
     "pr": 0,
-    "commit": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
-    "frozen_head": "bd4cd91c182de9e0719e9fc1be34c9e2ed9f6d5f",
+    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "71f6b5c619094ea164a84e2224622a2dc973718e1b076891a45dfda352e48724",
+    "clock_sha256": "7d65e7d6ccea2cc73b1588aef14dc8a1d772c812329b32a398ee82539fe60798",
     "clock_basis": "capture"
    },
    "native": {
@@ -2208,8 +2208,8 @@
       "ticks": 3584,
       "items": 3584,
       "expected": 3584,
-      "stock_start": 12,
-      "stock_end": 12,
+      "stock_start": 16,
+      "stock_end": 16,
       "net": 3584
      }
     },
@@ -2219,30 +2219,30 @@
       "start": 10793,
       "drop": 10865,
       "release": 10865,
-      "recovered": 14569
+      "recovered": 15422
      },
      {
       "kind": "block output",
-      "start": 14569,
-      "drop": 14857,
-      "release": 14857,
-      "recovered": 18534
+      "start": 15422,
+      "drop": 15613,
+      "release": 15613,
+      "recovered": 19646
      },
      {
       "kind": "cut nutrients",
-      "start": 18534,
-      "drop": 18722,
-      "release": 18722,
-      "recovered": 22687
+      "start": 19646,
+      "drop": 19911,
+      "release": 19911,
+      "recovered": 24510
      }
     ],
     "stock": {
      "lowest": 0,
-     "end": 14,
+     "end": 12,
      "holds": true
     },
     "result": "holds",
-    "ended": 22687
+    "ended": 24510
    },
    "generation": {
     "period": 128,
@@ -2254,7 +2254,7 @@
      "rate": 60,
      "supply": "moving"
     },
-    "clock_sha256": "71f6b5c619094ea164a84e2224622a2dc973718e1b076891a45dfda352e48724"
+    "clock_sha256": "7d65e7d6ccea2cc73b1588aef14dc8a1d772c812329b32a398ee82539fe60798"
    }
   },
   "rocket-fuel-60-jelly-hands-15-backed-up": {

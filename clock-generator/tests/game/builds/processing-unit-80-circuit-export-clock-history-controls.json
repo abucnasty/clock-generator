@@ -285,6 +285,77 @@
           },
           "clock_sha256": "609f4000112ede6d35fecfed7b085bef1ac322f63c85b86c0cb4f68106fb0d73"
         }
+      },
+      {
+        "recorded": {
+          "pr": 0,
+          "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+          "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+          "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+          "clock_sha256": "ed5c8ee5b4748bd06564987f8ba19048f5b5d25edb1f0b90cc390b0167453022",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 80,
+          "period": 24,
+          "window": 3600,
+          "expected": 4800,
+          "steady": 7204,
+          "baseline": {
+            "ticks": 3600,
+            "total": 4800,
+            "expected": 4800,
+            "min": 4792,
+            "max": 4808,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3600,
+              "items": 4800,
+              "expected": 4800,
+              "stock_start": 40,
+              "stock_end": 40,
+              "net": 4800
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut plastic-bar",
+              "start": 10804,
+              "drop": 11052,
+              "release": 11052,
+              "recovered": 14804
+            },
+            {
+              "kind": "block output and export",
+              "start": 14804,
+              "drop": 14853,
+              "release": 14853,
+              "recovered": 18473
+            }
+          ],
+          "stock": {
+            "lowest": 2,
+            "end": 24,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 18473
+        },
+        "generation": {
+          "period": 24,
+          "expected": 32,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 80,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "ed5c8ee5b4748bd06564987f8ba19048f5b5d25edb1f0b90cc390b0167453022"
+        }
       }
     ],
     "generated-backed-up": [
@@ -570,6 +641,77 @@
             "supply": "backed_up"
           },
           "clock_sha256": "609f4000112ede6d35fecfed7b085bef1ac322f63c85b86c0cb4f68106fb0d73"
+        }
+      },
+      {
+        "recorded": {
+          "pr": 0,
+          "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+          "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+          "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+          "clock_sha256": "ed5c8ee5b4748bd06564987f8ba19048f5b5d25edb1f0b90cc390b0167453022",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 80,
+          "period": 24,
+          "window": 3600,
+          "expected": 4800,
+          "steady": 7204,
+          "baseline": {
+            "ticks": 3600,
+            "total": 4800,
+            "expected": 4800,
+            "min": 4792,
+            "max": 4808,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3600,
+              "items": 4800,
+              "expected": 4800,
+              "stock_start": 40,
+              "stock_end": 40,
+              "net": 4800
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut plastic-bar",
+              "start": 10804,
+              "drop": 11052,
+              "release": 11052,
+              "recovered": 14804
+            },
+            {
+              "kind": "block output and export",
+              "start": 14804,
+              "drop": 14853,
+              "release": 14853,
+              "recovered": 18473
+            }
+          ],
+          "stock": {
+            "lowest": 2,
+            "end": 24,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 18473
+        },
+        "generation": {
+          "period": 24,
+          "expected": 32,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 80,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "ed5c8ee5b4748bd06564987f8ba19048f5b5d25edb1f0b90cc390b0167453022"
         }
       }
     ]
