@@ -17,6 +17,8 @@ interface DataTableProps<Row> {
     label: string;
     /** The table's title, above it */
     caption?: ReactNode;
+    /** Omit the column headings when row headers name every value. */
+    hideColumnHeaders?: boolean;
     /** A column that is `false` is left out */
     columns: (DataColumn<Row> | false)[];
     rows: readonly Row[];
@@ -30,16 +32,16 @@ interface DataTableProps<Row> {
 }
 
 /** A small table of numbers, one row per thing, in a box that scrolls sideways on a narrow screen */
-export function DataTable<Row>({ label, caption, columns, rows, rowKey, empty, minWidth, rowSx, sx }: DataTableProps<Row>) {
+export function DataTable<Row>({ label, caption, hideColumnHeaders, columns, rows, rowKey, empty, minWidth, rowSx, sx }: DataTableProps<Row>) {
     const shown = columns.filter((column): column is DataColumn<Row> => column !== false);
     return <ScrollX label={label} minWidth={minWidth} sx={sx}>
-        <Table size="small" sx={caption ? { '& caption': { captionSide: 'top', textAlign: 'left', px: 0, pt: 0, pb: 1, color: 'text.primary', fontWeight: 600 } } : undefined}>
+        <Table size="small" aria-label={hideColumnHeaders && !caption ? label : undefined} sx={caption ? { '& caption': { captionSide: 'top', textAlign: 'left', px: 0, pt: 0, pb: 1, color: 'text.primary', fontWeight: 600 } } : undefined}>
             {caption && <caption>{caption}</caption>}
-            <TableHead>
+            {!hideColumnHeaders && <TableHead>
                 <TableRow>
                     {shown.map((column, index) => <TableCell key={index} scope="col" align={column.align}>{column.header}</TableCell>)}
                 </TableRow>
-            </TableHead>
+            </TableHead>}
             <TableBody>
                 {rows.length === 0 && empty && <TableRow><TableCell colSpan={shown.length}>{empty}</TableCell></TableRow>}
                 {rows.map((row, rowIndex) => <TableRow key={rowKey(row, rowIndex)} sx={rowSx?.(row)}>

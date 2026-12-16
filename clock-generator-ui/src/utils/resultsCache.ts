@@ -6,12 +6,13 @@
 
 import type { NotMadeClock } from 'clock-generator/browser';
 import type { ClockAlternativeView, GenerationAssumptions } from '../worker/types';
+import type { RunStats } from './nerdStats';
 import type { PickRule } from './recommendedClock';
 import type { GeneratedFor } from './resultsStaleness';
 
 /**
- * The shape of what is kept. Bump it whenever `KeptResults` or `ClockAlternativeView` changes shape (a field added,
- * removed or changed): kept results of another version are thrown away when the page opens, never shown.
+ * The shape of what is kept. Bump it for incompatible changes to `KeptResults` or `ClockAlternativeView`.
+ * Kept results of another version are thrown away when the page opens.
  */
 export const RESULTS_SCHEMA_VERSION = 8;
 
@@ -38,7 +39,9 @@ export type KeptPick = { id: string; label: string } | null;
 export interface KeptResults {
     generatedFor: GeneratedFor;
     generationAssumptions: GenerationAssumptions | null;
-    alternatives: ClockAlternativeView[];
+    /** The old cache stored the generation total on each ordinary clock. */
+    alternatives: (ClockAlternativeView & { runStats?: RunStats })[];
+    runStats?: RunStats;
     pickRule: PickRule | null;
     skippedSearches: string[];
     /** The alternatives that could not be made, with the generator's reasons; missing from results kept before they were */

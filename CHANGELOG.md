@@ -29,6 +29,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Changed
 - generation: clocks appear sooner for some builds with a drill feeding a belt
+- ui: show generation stats under the clock list and each clock’s stats in its details
 - blueprint: some inserters share a decider without increasing wake-ups
 - generation: clocks appear sooner for builds with long loss trials
 - generation: clocks appear sooner when output belts are under backpressure

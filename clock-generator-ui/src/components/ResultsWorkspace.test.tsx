@@ -19,7 +19,7 @@ const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 
     'accumulator': 'Accumulator', 'supercapacitor': 'Supercapacitor', 'military-science-pack': 'Military science pack' });
 
 type Props = ComponentProps<typeof ResultsWorkspace>;
-type FixtureProps = Partial<Pick<Props, 'generatedFor' | 'fuelView' | 'shiftOptions' | 'pending' | 'skippedSearches' | 'isRunning' | 'searchedDeeper' | 'onSearchDeeper'>>;
+type FixtureProps = Partial<Pick<Props, 'runStats' | 'generatedFor' | 'fuelView' | 'shiftOptions' | 'pending' | 'skippedSearches' | 'isRunning' | 'searchedDeeper' | 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
 function Results({ alternatives, recommendedIndex, initialIndex, swingBackoffReport = null, isRunning = false, judgedStart, fixture }: {
@@ -105,6 +105,35 @@ describe('the shared timing workspace', () => {
         expect(header().getByText('Held in 1 sampled window cycle. Not proved for longer.')).toBeTruthy();
         await user.click(rowOf('from-cache'));
         expect(header().queryByText(/Proved to repeat|Not proved for longer/)).toBeNull();
+    });
+
+    it('shows the current generation total once under the clock list, outside clock details', async () => {
+        const clocks = [
+            { ...views[index], madeBy: [{ ticks: { prepare: 2, warm_up: 40, judged: 370 }, ms: 1000, clocks: 1 }] },
+            { ...views[index], id: 'short_period', label: 'Short-period clock',
+                madeBy: [{ ticks: { prepare: 0, warm_up: 0, judged: 50 }, ms: 100, clocks: 1 }] },
+        ];
+        const { user } = results(clocks, 0, 0, null, undefined, {
+            runStats: { ticks: { prepare: 9000, warm_up: 200_000, judged: 3_000_000 }, elapsed_ms: 2500, requests: 9 },
+        });
+        const line = 'Generation · 3,209,000 ticks in 2.5 s (≈ 1,280,000 UPS)';
+        const rail = screen.getByRole('listbox', { name: 'Clocks' });
+        expect(rail.nextElementSibling?.textContent).toBe(line);
+
+        await user.click(rowOf('short_period'));
+        expect(screen.getAllByText(line)).toHaveLength(1);
+        const dialog = await diagnostics(user);
+        await user.click(within(dialog).getByText('Stats for nerds'));
+        expect(within(dialog).getByRole('table', { name: 'Clock statistics' }).textContent).toContain('Checking50');
+        expect(within(dialog).queryByText(/3,209,000/)).toBeNull();
+    });
+
+    it('shows the generation total when counted work made no clocks', () => {
+        results([], null, 0, null, undefined, {
+            runStats: { ticks: { prepare: 10, warm_up: 0, judged: 0 }, elapsed_ms: 100, requests: 1 },
+        });
+        expect(screen.getByRole('listbox', { name: 'Clocks' }).nextElementSibling?.textContent)
+            .toBe('Generation · 10 ticks in 0.10 s (≈ 100 UPS)');
     });
 
     it('starts on enable windows', () => {
