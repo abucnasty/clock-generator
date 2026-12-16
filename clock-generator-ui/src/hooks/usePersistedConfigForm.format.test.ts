@@ -106,40 +106,51 @@ describe('a saved build of this format', () => {
 
 describe('a saved build of this format that states a retired period setting', () => {
     const retiredText = (overrides: object) => serializeConfig({ ...gears, overrides } as typeof gears);
-    /** The worker's answer to such a build: the field's message (simulation.worker.test.ts checks the worker itself) */
-    const refusing = (message: string) => async (query: { kind: string; config?: unknown }) =>
-        query.kind === 'saved-config' ? { problem: message, form: unmarked(query.config), retired: message } : null;
-    const lcmMessage = '`overrides.lcm` (LCM Override) was retired.';
 
-    it('at startup shows the field\'s message and where the original text is kept', async () => {
+    it('is read as refused before the worker is asked', () => {
+        expect(savedFormatProblem(retiredText({ lcm: 3 }))).toBe('retired');
+        expect(savedFormatProblem(retiredText({ ignored_lcm_ingredients: [] }))).toBe('retired');
+        expect(savedFormatProblem(JSON.stringify({ ...gears, overrides: { lcm: 3 } }))).toBe('old');
+    });
+
+    it('opening first, opens a new build, keeps it listed with Download and Remove, and says so in plain sentences', async () => {
         const text = retiredText({ lcm: 3 });
-        ask.mockImplementation(refusing(lcmMessage));
         localStorage.setItem(LIBRARY_KEY, index(['pinned']));
         localStorage.setItem(buildKey('pinned'), text);
         const { result } = renderHook(usePersistedConfigForm);
         await tick();
-        expect(result.current.loadNotice).toContain(lcmMessage);
-        expect(result.current.loadNotice).toContain(backupKey('pinned'));
-        expect(localStorage.getItem(backupKey('pinned'))).toBe(text);
+        const hook = result.current;
+        expect(hook.library.currentId).not.toBe('pinned');
+        expect(hook.loadNotice).toBe('A new build is open. Your last build uses the LCM Override setting, which this version removed. '
+            + 'Your configurations lets you download it to edit its file, or remove it.');
+        expect(hook.library.refused.get('pinned')).toEqual({ problem: 'retired', text });
+        expect(REFUSED_BUILD_LABELS.retired).toBe('uses a setting this version removed');
+        // not loaded, not overwritten, not backed up
+        expect(localStorage.getItem(buildKey('pinned'))).toBe(text);
+        expect(localStorage.getItem(backupKey('pinned'))).toBeNull();
+        expect(ask).not.toHaveBeenCalled();
     });
 
-    it('opened from the library shows the field\'s message and where the original text is kept', async () => {
+    it('opened from the library, is not opened, names the setting, and can be removed', async () => {
         const text = retiredText({ ignored_lcm_ingredients: [fixtureItem('coal')] });
-        const message = '`overrides.ignored_lcm_ingredients` (Exclude from LCM) was retired.';
         localStorage.setItem(LIBRARY_KEY, index(['excluded', 'new']));
         localStorage.setItem(buildKey('excluded'), text);
         localStorage.setItem(buildKey('new'), serializeConfig(gears));
         const { result } = renderHook(usePersistedConfigForm);
         await tick();
         expect(result.current.library.currentId).toBe('new');
-        ask.mockImplementation(refusing(message));
         let opened: boolean | undefined;
         await act(async () => { opened = await result.current.library.openBuild('excluded'); });
         expect(opened).toBe(false);
         expect(result.current.library.currentId).toBe('new');
-        expect(result.current.loadNotice).toContain(message);
-        expect(result.current.loadNotice).toContain(backupKey('excluded'));
-        expect(localStorage.getItem(backupKey('excluded'))).toBe(text);
+        expect(result.current.loadNotice).toBe(refusedOpenNotice('retired', text));
+        expect(result.current.loadNotice).toBe('This build uses the Exclude from LCM setting, which this version removed. '
+            + 'Your configurations lets you download it to edit its file, or remove it.');
         expect(localStorage.getItem(buildKey('excluded'))).toBe(text);
+        expect(localStorage.getItem(backupKey('excluded'))).toBeNull();
+
+        act(() => result.current.library.removeRefused('excluded'));
+        expect(localStorage.getItem(buildKey('excluded'))).toBeNull();
+        expect(result.current.library.builds.map(build => build.id)).toEqual(['new']);
     });
 });

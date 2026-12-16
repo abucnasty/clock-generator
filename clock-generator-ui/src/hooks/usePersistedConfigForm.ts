@@ -1,5 +1,5 @@
 import { isItemRef, sameItem } from 'clock-generator/light';
-import { canonicalRate, configFormatProblem, isRatePair, withConfigFormat, type ConfigFormatProblem } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChestType } from 'clock-generator/light';
 import { askEngine } from '../worker/engineClient';
@@ -16,6 +16,7 @@ import {
     openLibrary,
     refusedOpenNotice,
     refusedStartNotice,
+    type SavedBuildProblem,
     otherTabProblemMessage,
     readIndex,
     removeBuild,
@@ -69,17 +70,19 @@ export function readConfigFile(content: string): unknown {
 }
 
 /**
- * Why a saved build is not read for its format (made before this format, or by a newer version of the site), before
- * any other test of it; null when it is of this format, or is not a JSON object at all (then it is not a build)
+ * Why a saved build is not read (made before this format, or by a newer version of the site, or stating a setting this
+ * version removed), before any other test of it; null when it can be read, or is not a JSON object at all (then it is
+ * not a build). A build that is not read stays listed as it is, to download or remove.
  */
-export function savedFormatProblem(stored: string): ConfigFormatProblem | null {
+export function savedFormatProblem(stored: string): SavedBuildProblem | null {
     let parsed: unknown;
     try {
         parsed = JSON.parse(stored);
     } catch {
         return null;
     }
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? configFormatProblem(parsed) : null;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    return configFormatProblem(parsed) ?? (retiredPeriodSettingsOf(parsed).length > 0 ? 'retired' : null);
 }
 
 function isSavedGroundInserter(value: unknown): value is GroundInserterNote {
@@ -158,7 +161,7 @@ interface StoredConfig {
     /** Null when it cannot be read as the form state, or is refused */
     config: Record<string, unknown> | null;
     /** Not read for its format: kept as it is, listed, and never loaded or saved over */
-    refused: ConfigFormatProblem | null;
+    refused: SavedBuildProblem | null;
 }
 
 /** `form`, read from the saved `text`, as the worker's 'saved-config' check takes it: with the `format` the text holds */
@@ -174,7 +177,7 @@ export function withSavedFormat(text: string, form: object): unknown {
 
 /** A saved build that is not read for its format, as Your configurations lists it */
 export interface RefusedBuild {
-    problem: ConfigFormatProblem;
+    problem: SavedBuildProblem;
     /** As saved, for Download */
     text: string;
 }
@@ -214,11 +217,10 @@ function readConfigFromStorage(key: string): StoredConfig | null {
 
 /**
  * Copies a saved build that cannot be loaded to `key` (its backup key), as the defaults are saved over it next; gives
- * the message that tells the user so. `reason`, where given (a retired setting the build states), is said in the message
- * in place of the console.
+ * the message that tells the user so
  */
-export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: string, key: string, reason?: string): string {
-    const failed = reason === undefined ? 'Your saved build could not be loaded.' : `Your saved build could not be loaded: ${reason}`;
+export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: string, key: string): string {
+    const failed = 'Your saved build could not be loaded.';
     try {
         storage.setItem(key, text);
     } catch (e) {
@@ -226,9 +228,8 @@ export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: strin
         console.warn('Failed to back up the saved config, which was:', text, e);
         return `${failed} A copy of it could not be kept, so the browser console shows it.`;
     }
-    return reason === undefined
-        ? `${failed} A copy of it is kept in this browser's localStorage under the key "${key}"; the browser console says what is wrong with it.`
-        : `${failed} A copy of it is kept in this browser's localStorage under the key "${key}".`;
+    return `${failed} A copy of it is kept in this browser's localStorage under the key "${key}"; `
+        + 'the browser console says what is wrong with it.';
 }
 
 /** The form state as saved in localStorage, its `format` first */
@@ -343,7 +344,7 @@ export function usePersistedConfigForm() {
     const [loadError, setLoadError] = useState<string | null>(null);
     // one that cannot be read at all is backed up at once, before the first save (doing it twice does no harm)
     const [loadNotice, setLoadNotice] = useState(() => {
-        if (stored?.refused) return refusedStartNotice(stored.refused);
+        if (stored?.refused) return refusedStartNotice(stored.refused, stored.text);
         if (stored?.config !== null) return null;
         console.warn('Saved config in localStorage is not the form state, using defaults');
         return backUpSavedConfig(pageLocal, stored.text, backupKey(opened.activeId));
@@ -469,13 +470,13 @@ export function usePersistedConfigForm() {
             else finish();
         };
         askEngine({ kind: 'saved-config', config: withSavedFormat(stored.text, savedConfig) }).then(
-            ({ problem, form, retired }) => complete(() => {
+            ({ problem, form }) => complete(() => {
                 if (problem === null && isPreparedForm(form)) {
                     // unless the config was replaced (imported or reset) in the meantime
                     if (load.owner.form === defaultConfig) commitBuildReplacement(load.owner, form, () => {});
                 } else {
                     console.warn('Saved config in localStorage is invalid, using defaults:', problem);
-                    setLoadNotice(backUpSavedConfig(pageLocal, stored.text, backupKey(opened.activeId), retired));
+                    setLoadNotice(backUpSavedConfig(pageLocal, stored.text, backupKey(opened.activeId)));
                 }
                 setIsLoaded(true);
             }),
@@ -597,16 +598,15 @@ export function usePersistedConfigForm() {
             // listed but never saved: a new build is saved on its first change
             return { form: createDefaultConfig(), text: null };
         }
-        // not read for its format: kept as it is, never backed up or saved over
+        // not read for its format or a removed setting: kept as it is, never backed up or saved over
         const format = savedFormatProblem(text);
         if (format !== null) {
-            if (current()) setLoadNotice(refusedOpenNotice(format));
+            if (current()) setLoadNotice(refusedOpenNotice(format, text));
             return null;
         }
         const prepared = prepareSavedConfig(text);
         let form: ConfigFormData | null = null;
         let problem: string | null = 'not the form state';
-        let retired: string | undefined;
         if (prepared !== null) {
             try {
                 const checked = await askEngine({ kind: 'saved-config', config: withSavedFormat(text, prepared) });
@@ -615,7 +615,6 @@ export function usePersistedConfigForm() {
                     return null;
                 }
                 problem = checked.problem;
-                retired = checked.retired;
                 form = problem === null && isPreparedForm(checked.form) ? checked.form : null;
             } catch (e) {
                 problem = e instanceof Error ? e.message : 'the check failed';
@@ -624,7 +623,7 @@ export function usePersistedConfigForm() {
         if (!current()) return null;
         if (problem !== null || form === null) {
             console.warn('A saved build cannot be loaded:', problem);
-            setLoadNotice(backUpSavedConfig(pageLocal, text, backupKey(id), retired));
+            setLoadNotice(backUpSavedConfig(pageLocal, text, backupKey(id)));
             return null;
         }
         return { form, text };

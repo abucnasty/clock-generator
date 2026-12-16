@@ -353,11 +353,9 @@ pub struct PlanOverrides {
     pub backed_up_belts: Option<bool>,
 }
 
-/// retiredPeriodSettingMessage("ignored_lcm_ingredients") (config/format.ts)
-pub(crate) const RETIRED_EXCLUSION: &str = concat!(
-    "`overrides.ignored_lcm_ingredients` (Exclude from LCM) was retired: every item now counts for the window cycle. ",
-    "Remove the field to open the build. Inserters it set to Always on stay Always on until you change them.",
-);
+/// retiredPeriodSettingMessage(["ignored_lcm_ingredients"]) (config/format.ts)
+pub(crate) const RETIRED_EXCLUSION: &str =
+    "This build uses the Exclude from LCM setting, which this version removed. Remove it from the file to load the build.";
 
 /// The setpoint and overrides of a config; what the plan does not make is refused by name
 pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(Setpoint, PlanOverrides)> {

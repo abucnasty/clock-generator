@@ -775,8 +775,7 @@ export interface EngineAnswers {
      * The saved form state, to load in its place, and why it cannot be loaded, or null when it can; `refused` when its
      * format is not read, and then nothing else is checked
      */
-    /** `retired`: the message naming the retired period setting the build states, which the site shows in its notice */
-    'saved-config': { problem: string | null; form: unknown; refused?: ConfigFormatProblem; retired?: string };
+    'saved-config': { problem: string | null; form: unknown; refused?: ConfigFormatProblem };
     /** The checked build of a file or share link; one whose format is not read fails with `REFUSED_CONFIG_ERRORS`' message */
     'config-file': Config;
     'pasted-blueprint': { kind: 'problem'; problem: ImportProblem } | ({ kind: 'build' } & PastedBlueprint);

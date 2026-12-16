@@ -1,4 +1,4 @@
-import { configFormatProblem, isItemRef, itemLabel as labelItem, sameItem, type ItemRef } from 'clock-generator/light';
+import { configFormatProblem, isItemRef, itemLabel as labelItem, retiredPeriodSettingsOf, retiredPeriodSettingsSentence, sameItem, type ItemRef } from 'clock-generator/light';
 import { sentenceStart } from './entityLabel';
 
 /**
@@ -359,16 +359,26 @@ export const STORAGE_FULL_MESSAGE = "This browser's storage is full, so your lat
 export const NEW_BUILD_ANNOUNCEMENT = 'New build made.';
 const OLD_BUILD_CUTOFF = 'before 0.34.0';
 
-/** A saved build the site does not read for its format, as Your configurations lists it */
+/** A saved build the site does not read, for its format or for a setting it removed, as Your configurations lists it */
 export const REFUSED_BUILD_LABELS = {
     old: `no longer supported (made ${OLD_BUILD_CUTOFF})`,
     newer: 'made by a newer version of the site',
+    retired: 'uses a setting this version removed',
 } as const;
+
+/** Why a saved build is not read: its format, or a setting this version removed (`retired`) */
+export type SavedBuildProblem = keyof typeof REFUSED_BUILD_LABELS;
+
+/** What the user can do with a saved build that states a removed setting: it is listed, not opened */
+const RETIRED_BUILD_ACTIONS = `${BUILDS_HEADING} lets you download it to edit its file, or remove it.`;
 export const REFUSED_BUILD_DOWNLOAD = 'Download';
 export const REFUSED_BUILD_REMOVE = 'Remove';
 
 /** The one notice when the build the page would open first is not read: a new build is open in its place */
-export function refusedStartNotice(problem: keyof typeof REFUSED_BUILD_LABELS): string {
+export function refusedStartNotice(problem: SavedBuildProblem, text = ''): string {
+    if (problem === 'retired') {
+        return `A new build is open. ${retiredSentenceOf(text).replace(/^This build/, 'Your last build')} ${RETIRED_BUILD_ACTIONS}`;
+    }
     const why = problem === 'old'
         ? `was made by a version of the clock generator ${OLD_BUILD_CUTOFF} and is no longer supported, so a new build is open`
         : 'was made by a newer version of the site, so this page cannot open it. A new build is open';
@@ -376,7 +386,8 @@ export function refusedStartNotice(problem: keyof typeof REFUSED_BUILD_LABELS): 
 }
 
 /** The notice when a listed build that is not read is asked to open */
-export function refusedOpenNotice(problem: keyof typeof REFUSED_BUILD_LABELS): string {
+export function refusedOpenNotice(problem: SavedBuildProblem, text = ''): string {
+    if (problem === 'retired') return `${retiredSentenceOf(text)} ${RETIRED_BUILD_ACTIONS}`;
     return problem === 'old'
         ? `That build was made ${OLD_BUILD_CUTOFF} and is no longer supported. ${BUILDS_HEADING} lets you download or remove it.`
         : `That build was made by a newer version of the site. Reload the page to open it, or download it from ${BUILDS_HEADING}.`;
@@ -405,4 +416,11 @@ export function renamedAnnouncement(name: string): string {
 /** "Gear test (copy)", cut to the longest name kept */
 export function copyName(name: string): string {
     return cleanName(`${Array.from(name).slice(0, NAME_MAX_LENGTH - ' (copy)'.length).join('')} (copy)`) ?? name;
+}
+
+/** The sentence that names the removed settings a saved build states */
+function retiredSentenceOf(text: string): string {
+    let parsed: unknown = null;
+    try { parsed = JSON.parse(text); } catch { /* listed as retired only when it parsed */ }
+    return retiredPeriodSettingsSentence(retiredPeriodSettingsOf(parsed));
 }

@@ -181,6 +181,11 @@ export function shareInvalidMessage(engineMessage: string): string {
     return `The build in this share link has a problem, so nothing was opened: ${engineMessage}`;
 }
 
+/** A link whose build states a removed setting: retiredPeriodSettingsSentence of the engine, said of the link */
+export function shareRetiredMessage(sentence: string): string {
+    return `This share link was not opened. ${sentence.replace(/^This build/, 'Its build')}`;
+}
+
 export function sharedOpenedMessage(name: string): string {
     return `Shared build opened: ${name}.`;
 }

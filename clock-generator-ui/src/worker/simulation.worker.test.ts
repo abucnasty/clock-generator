@@ -2146,36 +2146,38 @@ describe("the format key at the site's doors", () => {
         }
     });
 
-    it('refuses a build file or share link of this format that states a retired period setting, and names the field', async () => {
-        for (const overrides of [{ lcm: 3 }, { ignored_lcm_ingredients: [fixtureItem('coal')] }, { ignored_lcm_ingredients: [] }]) {
-            const key = Object.keys(overrides)[0];
+    const retiredOverrides = [
+        [{ lcm: 3 }, 'LCM Override'],
+        [{ ignored_lcm_ingredients: [fixtureItem('coal')] }, 'Exclude from LCM'],
+        [{ ignored_lcm_ingredients: [] }, 'Exclude from LCM'],
+    ] as const;
+    const retiredMessage = (name: string) => `This build uses the ${name} setting, which this version removed. Remove it from the file to load the build.`;
+
+    it('refuses a build file of this format that states a retired period setting, in one sentence naming the setting', async () => {
+        for (const [overrides, name] of retiredOverrides) {
             const response = await send({ type: 'query', requestId: 93, query: { kind: 'config-file', config: { format: 2, ...build, overrides } } });
-            expect(response.type, key).toBe('query-failed');
-            expect((response as { message: string }).message, key).toContain(`\`overrides.${key}\``);
-            expect((response as { message: string }).message, key).toContain('was retired');
+            expect(response.type, name).toBe('query-failed');
+            expect((response as { message: string }).message, name).toBe(retiredMessage(name));
         }
     });
 
     it('refuses Check and Generate of a build that carries a retired period setting: no hidden field reaches the planner', async () => {
-        for (const overrides of [{ lcm: 3 }, { ignored_lcm_ingredients: [fixtureItem('coal')] }]) {
-            const key = Object.keys(overrides)[0];
+        for (const [overrides, name] of retiredOverrides.slice(0, 2)) {
             const config = { ...build, overrides } as unknown as Config;
             const checked = await send({ type: 'validate', requestId: 94, config });
-            expect(checked.type, key).not.toBe('validated');
-            expect(JSON.stringify(checked), key).toContain(`overrides.${key}`);
+            expect(checked.type, name).not.toBe('validated');
+            expect(JSON.stringify(checked), name).toContain(retiredMessage(name));
             const planned = await send({ type: 'plan', runId: 95, config, streamLogs: false });
-            expect(planned.type, key).toBe('error');
-            expect((planned as { message: string }).message, key).toContain(`overrides.${key}`);
+            expect(planned.type, name).toBe('error');
+            expect((planned as { message: string }).message, name).toContain(retiredMessage(name));
         }
     });
 
-    it('answers a saved build of this format that states a retired period setting with the field\'s message', async () => {
-        for (const overrides of [{ lcm: 3 }, { ignored_lcm_ingredients: [fixtureItem('coal')] }]) {
-            const key = Object.keys(overrides)[0];
+    it('answers a saved build of this format that states a retired period setting with the setting\'s message', async () => {
+        for (const [overrides, name] of retiredOverrides.slice(0, 2)) {
             const answer = await ask({ kind: 'saved-config', config: { format: 2, ...build, overrides } });
-            expect(answer.problem, key).toContain(`\`overrides.${key}\``);
-            expect(answer.retired, key).toContain(`\`overrides.${key}\``);
-            expect(answer.retired, key).toContain('was retired');
+            // the site refuses it before it asks (savedFormatProblem); the worker refuses it too
+            expect(answer.problem, name).toContain(retiredMessage(name));
         }
     });
 

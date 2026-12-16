@@ -3805,12 +3805,12 @@ describe('a configuration of another format', () => {
         expect(screen.queryByRole('dialog', { name: 'This configuration is no longer supported' })).toBeNull();
     });
 
-    it.each([['lcm', 3], ['ignored_lcm_ingredients', [{ name: 'coal', quality: 'normal' }]]] as const)(
-        'pasted with this format and the retired overrides.%s, names the field, not the Open instruction', async (key, value) => {
+    it.each([['lcm', 3, 'LCM Override'], ['ignored_lcm_ingredients', [{ name: 'coal', quality: 'normal' }], 'Exclude from LCM']] as const)(
+        'pasted with this format and the retired overrides.%s, names the setting, not the Open instruction', async (key, value, name) => {
             Render();
             await navigator.clipboard.writeText(JSON.stringify({ format: 2, ...old, overrides: { [key]: value } }));
             act(() => entry.current!.pasteFromFactorio());
-            expect(await screen.findByText(new RegExp(`\`overrides\\.${key}\` .*was retired`))).toBeDefined();
+            expect(await screen.findByText(new RegExp(`This build uses the ${name} setting, which this version removed\\. Remove it from the file to load the build\\.`))).toBeDefined();
             expect(screen.queryByText(PASTE_PROMPTS['build-file'].text)).toBeNull();
         });
 });

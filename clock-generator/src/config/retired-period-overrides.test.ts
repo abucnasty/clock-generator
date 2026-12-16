@@ -9,7 +9,8 @@ import { loadConfigFromFile, parseConfig } from "./loader";
 /**
  * The two period settings of the overrides that were retired: "LCM Override" (`overrides.lcm`) and "Exclude from LCM"
  * (`overrides.ignored_lcm_ingredients`). A configuration of this format that states either is refused at the door with a
- * message that names the field and says it was retired; it is never read, and never silently dropped.
+ * message of one plain sentence naming the setting by its name on the site, then what to do; it is never read, and never
+ * silently dropped.
  */
 describe("the retired period settings of the overrides", () => {
     const base = {
@@ -19,10 +20,10 @@ describe("the retired period settings of the overrides", () => {
     };
     const configWith = (overrides: Record<string, unknown>, format: number | null = 2) =>
         JSON.stringify({ ...(format !== null && { format }), ...base, overrides });
-    const retired: [string, unknown][] = [
-        ["lcm", 3],
-        ["ignored_lcm_ingredients", [{ name: "coal", quality: "normal" }]],
-        ["ignored_lcm_ingredients", []],
+    const retired: [string, unknown, string][] = [
+        ["lcm", 3, "LCM Override"],
+        ["ignored_lcm_ingredients", [{ name: "coal", quality: "normal" }], "Exclude from LCM"],
+        ["ignored_lcm_ingredients", [], "Exclude from LCM"],
     ];
 
     async function fileError(text: string): Promise<Error | null> {
@@ -40,13 +41,17 @@ describe("the retired period settings of the overrides", () => {
         expect(CONFIG_FORMAT).toBe(2);
     });
 
-    it.each(retired)("refuses overrides.%s (%j) at the command line's door, and names the field as retired", async (key, value) => {
+    it.each(retired)("refuses overrides.%s (%j) at the command line's door, with one sentence naming the setting", async (key, value, name) => {
         const text = configWith({ [key]: value });
+        const message = `This build uses the ${name} setting, which this version removed. Remove it from the file to load the build.`;
         expect(ConfigOverridesSchema.safeParse({ [key]: value }).success).toBe(false);
-        await expect(parseConfig(text)).rejects.toThrow(`\`overrides.${key}\``);
-        const error = await fileError(text);
-        expect(error?.message).toContain(`Configuration check failed at 'overrides.${key}': \`overrides.${key}\``);
-        expect(error?.message).toContain("was retired");
+        await expect(parseConfig(text)).rejects.toThrow(message);
+        expect((await fileError(text))?.message).toBe(message);
+    });
+
+    it("names both settings once, in one sentence, when a configuration states both", async () => {
+        const error = await fileError(configWith({ lcm: 3, ignored_lcm_ingredients: [] }));
+        expect(error?.message).toBe("This build uses the LCM Override and Exclude from LCM settings, which this version removed. Remove them from the file to load the build.");
     });
 
     it("loads a configuration of this format that states neither, as before", async () => {

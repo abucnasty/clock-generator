@@ -598,9 +598,6 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
     // the format is of the saved text; the form state loaded has none
     const { format: _format, ...form } = config as Record<string, unknown>;
     void _format;
-    // a retired period setting is named in its own message, which the site shows (the schema refuses it the same way)
-    const retired = clockGenerator.retiredPeriodSettingsProblem(form);
-    if (retired !== null) return { problem: retired, form, retired };
     const editable = withoutDestroyedFluidSetpoint(form);
     const result = parseFormConfig(clockGenerator.ConfigSchema, editable);
     return result.success ? { problem: null, form: canonicalRate(withFormItemQualities(editable)) } : { problem: result.error.message, form };

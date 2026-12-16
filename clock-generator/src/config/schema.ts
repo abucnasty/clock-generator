@@ -905,12 +905,12 @@ function refuseRetiredBeltSettings(value: unknown, context: z.RefinementCtx): vo
 
 /**
  * The retired period settings of the overrides (`lcm`, `ignored_lcm_ingredients`; config/format.ts): a config that states
- * one, with any value, is refused with the field's message. The raw keys are read here, before the object below drops them.
+ * either, with any value, is refused with one message that names each. The raw keys are read here, before the object below
+ * drops them. The message stands alone (`standalone`): it names the setting itself, so no field path is put before it.
  */
 function refuseRetiredPeriodSettings(value: unknown, context: z.RefinementCtx): void {
-    for (const key of retiredPeriodSettingsIn(value)) {
-        context.addIssue({ code: "custom", path: [key], message: retiredPeriodSettingMessage(key) });
-    }
+    const retired = retiredPeriodSettingsIn(value);
+    if (retired.length > 0) context.addIssue({ code: "custom", message: retiredPeriodSettingMessage(retired), params: { standalone: true } });
 }
 
 export const ConfigOverridesSchema = z.unknown().superRefine(refuseRetiredBeltSettings).superRefine(refuseRetiredPeriodSettings).pipe(z.object({

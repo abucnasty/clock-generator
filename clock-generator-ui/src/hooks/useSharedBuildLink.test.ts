@@ -46,13 +46,11 @@ describe('a share link', () => {
         await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
     });
 
-    it.each([['lcm', 3], ['ignored_lcm_ingredients', [{ name: 'coal', quality: 'normal' }]]] as const)(
-        'that states the retired overrides.%s reaches the door with it and shows the door\'s message naming the field', async (key, value) => {
-            const message = `Configuration check failed at 'overrides.${key}': \`overrides.${key}\` was retired.`;
-            ask.mockRejectedValue(new Error(message));
+    it.each([['lcm', 3, 'LCM Override'], ['ignored_lcm_ingredients', [{ name: 'coal', quality: 'normal' }], 'Exclude from LCM']] as const)(
+        'that states the retired overrides.%s opens nothing and says so in one sentence naming the setting', async (key, value, name) => {
             await openWith(await encodeShareLink({ name: 'Gears', config: { ...build, overrides: { [key]: value } } as never }, 'https://example.test/'));
             await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
-            expect(ask.mock.calls[0][0].config.overrides[key]).toEqual(value);
-            expect(notify.mock.calls[0][0].text).toContain(`\`overrides.${key}\` was retired`);
+            expect(ask).not.toHaveBeenCalled();
+            expect(notify.mock.calls[0][0].text).toBe(`This share link was not opened. Its build uses the ${name} setting, which this version removed.`);
         });
 });
