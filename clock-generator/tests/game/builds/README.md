@@ -729,7 +729,7 @@ ORE_VOIDER_CAPTURE_DIR=.scratch/judged-start-7-voider npm run test:game -- tests
 
 ## A cargo wagon as the hub of a steel build
 
-`steel-plate-26-wagon-chest-clock.game.test.ts` enumerates 3 controls ([steel-plate-26-wagon-chest-clock-fixtures.ts](steel-plate-26-wagon-chest-clock-fixtures.ts)) on
+`steel-plate-26-wagon-chest-clock.game.test.ts` enumerates 2 controls ([steel-plate-26-wagon-chest-clock-fixtures.ts](steel-plate-26-wagon-chest-clock-fixtures.ts)) on
 the steel build (`STEEL_PLATE_26_WAGON_CHEST`, its README in the sample's folder): one cargo wagon is a hub that a big
 mining drill fills with iron ore, a furnace takes the ore from and puts plates back into, a second takes the plates from
 and puts steel back into, and one inserter empties of steel onto the output belt, 26 steel a second. The harness puts the
@@ -744,8 +744,8 @@ output blocked for 4, the drill stopped again, each followed for 40 window cycle
 drill is no supply that stops in the generator's checks; here it is stopped as the supply cut. Do not compare these
 recordings window cycle for window cycle with the 2-window-cycle families.
 
-[steel-plate-26-wagon-chest-clock-controls.json](steel-plate-26-wagon-chest-clock-controls.json) holds the 3 native summaries, recorded on Factorio
-2.1.21 at commit `1571a1be`. **All 3 meet exact baseline output (63 window cycles), drop in every disturbance (to 0 with the
+[steel-plate-26-wagon-chest-clock-controls.json](steel-plate-26-wagon-chest-clock-controls.json) holds the 2 native summaries, recorded on Factorio
+2.1.21 at commit `1571a1be`. **Both meet exact baseline output (63 window cycles), drop in every disturbance (to 0 with the
 drill stopped) and are exact in all 33 judged window cycles after each; the two build orders are equal in every window cycle.** A
 full plate or steel filter stops a furnace a few ticks a window cycle in some states, with no steel lost (the sample's README).
 `clock-controls.test.ts` pins each clock against the record and checks it against its native summary.
@@ -1039,7 +1039,7 @@ BELT_SPEED_CAPTURE_DIR=.scratch/judged-start-6 npm run test:game -- tests/game/b
 
 ## Container and drill builds: the record's picks from the staged start
 
-The car, silo and wagon families above recorded clocks the record no longer selects, from a warm-up and a settle. Five more cases record the
+The car, silo and wagon families above recorded clocks the record no longer selects, from a warm-up and a settle. Four more cases record the
 clock the record selects for each job, from the harness's staged start (every inserter of the build placed with the clock in one tick, the car,
 silo and wagon empty at the start), under the family's own probe and protocol: `car-selected-staged` (`IRON_PLATE_80_CAR_CHEST`, Coordinated
 Sources, 144 ticks), `lithium-silo-selected-staged` (`LITHIUM_PLATE_80_SILO_CHEST`, Coordinated Sources, 2,160 ticks),
@@ -1051,12 +1051,11 @@ sample's scaffold: it is the same clock and the same run as the sample's).
 - **How it runs.** `staged: true` in the scenario (`pickup-clock-capture.ts`). The run is the settle, as in the other families, and the recording of
   the audit follows it: the recorder does not start on machines with no recipe, and a furnace takes its recipe from its first ingredient, so it
   cannot start at the placement on these builds (the harness's `settle_ticks` is allowed in a staged start for this). The probes count the run from the first tick
-  every final machine has a recipe (`steady.after_finals`: 27 ticks for the car, 340 for the silo, 133 for the sample's wagon, 61 for the wagon with iron ore out of
-  the window cycle); the probes' own check of the inserters' ends is left to the host's audit, as the inserters do not know their ends in the placement tick.
-- **Result, Factorio 2.1.24, all five hold:** steady state at tick 7,201 (car), 5,760 (silo), 15,120 (wagon, hub) and 7,440 (iron ore out of the window cycle);
+  every final machine has a recipe (`steady.after_finals`: 27 ticks for the car, 340 for the silo, 133 for the sample's wagon); the probes' own check of the inserters' ends is left to the host's audit, as the inserters do not know their ends in the placement tick.
+- **Result, Factorio 2.1.24, all four hold:** steady state at tick 7,201 (car), 5,760 (silo) and 15,120 (wagon, hub);
   the baseline's net output is the target over whole clock cycles; the three losses (the drill stopped or the holmium plates cut, the output blocked, the same again)
-  each reduce the output and are recovered, the last at tick 14,513, 23,033, 36,728 and 15,778. As in the families above the second and third loss of the car and
-  wagon builds last one tick each, the drill having emptied the container already. The stock guard holds in all five; for the car it is read after the last recovery has
+  each reduce the output and are recovered, the last at tick 14,513, 23,033 and 36,728. As in the families above the second and third loss of the car and
+  wagon builds last one tick each, the drill having emptied the container already. The stock guard holds in all four; for the car it is read after the last recovery has
   settled (#587, #803): lowest 98 in the baseline, 168 once settled, 196 at the end. The 72-tick car clock and its waiver are not involved: the record selects 144 ticks.
 - **Stone brick** (the figures here are of the plain staged start; the controls now hold the run from ruling 60's start, in "Seven of these picks again" above): the generic test of the missing recordings records `STONE_BRICK_120_DRILL_DIRECT_INSERT` (Batched Swings observed, 144 ticks): steady state at
   8,207, 2,400 over the baseline's 3,600 ticks, the output block recovered at 12,097, 25 whole clock cycles judged before and after the loss with none short. Its final
