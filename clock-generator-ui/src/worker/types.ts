@@ -347,46 +347,39 @@ interface FindObservationRequest {
     findConfirmationOnly?: true;
 }
 
-export interface PlanRequest extends FindObservationRequest {
-    type: 'plan';
+interface GenerationRequest {
     runId: number;
     config: Config;
+    /** Post generator log messages back; off unless the user turns on the log */
+    streamLogs: boolean;
+    /** Forward fill observations only while the page has a subscriber. */
+    streamFills?: true;
+}
+
+export interface PlanRequest extends GenerationRequest, FindObservationRequest {
+    type: 'plan';
     /** Null requests the ordinary unpruned fallback. */
     outputSwingWait?: number | null;
     outputSwingListing?: import("clock-generator/browser").OutputSwingListing;
-    /** Post generator log messages back; off unless the user turns on the log */
-    streamLogs: boolean;
 }
 
-export interface ShortPeriodRequest {
+export interface ShortPeriodRequest extends GenerationRequest {
     type: 'short-period';
-    runId: number;
-    config: Config;
-    streamLogs: boolean;
 }
 
 /** The final whole-build task, sent after the ordinary tasks have settled without a hold. */
-export interface TightenSelectedRequest {
+export interface TightenSelectedRequest extends GenerationRequest {
     type: 'tighten-selected';
-    runId: number;
-    config: TaktWitnessRequest['config'];
-    streamLogs: TaktWitnessRequest['streamLogs'];
     input: TightenSelectedInput;
 }
 
-export interface TaktWitnessRequest extends FindObservationRequest {
+export interface TaktWitnessRequest extends GenerationRequest, FindObservationRequest {
     type: 'takt-witness';
-    runId: number;
-    config: Config;
-    streamLogs: boolean;
     assessedSignatures: string[];
 }
 
-export interface TaskRequest extends FindObservationRequest {
+export interface TaskRequest extends GenerationRequest, FindObservationRequest {
     type: 'task';
-    runId: number;
-    config: Config;
-    streamLogs: boolean;
     context: ClockAlternativeContext;
     taskId: string;
     /** Signatures of clocks other runs assess (see PlannedResponse.primarySignature) */
@@ -414,6 +407,7 @@ export type WorkerResponse =
     | ValidationFailedResponse
     | LogResponse
     | ProgressResponse
+    | FillReportResponse
     | PlannedResponse
     | PrimaryCompletedResponse
     | ShortPeriodCompletedResponse
@@ -432,6 +426,12 @@ export interface PricedProofCompletedResponse {
     identity: ProofIdentity;
     proof?: NonNullable<ReturnType<typeof import('clock-generator/browser').priceClockLedger>>;
     elapsed_ms?: number;
+}
+
+interface FillReportResponse {
+    type: 'fill-report';
+    runId: number;
+    report: import('clock-generator/light').FillReport;
 }
 
 /** What the Rust core did in a plan or task, posted just before its result by a worker that was given the core */

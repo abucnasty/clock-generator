@@ -276,10 +276,10 @@ function pendingProofIdentitiesOf(run: ClockAlternativeRunView | null): Promise<
 
 /** Runs one plan or task with streamed logs and progress; errors are posted instead of thrown */
 async function runStreaming(
-    runId: number,
-    streamLogs: boolean,
+    { runId, streamLogs, streamFills }: Pick<TaskRequest, 'runId' | 'streamLogs' | 'streamFills'>,
     work: (options: import('clock-generator/browser').GenerateClockOptions) => WorkerResponse,
 ): Promise<void> {
+    const stopFills = streamFills && clockGenerator.observeFills(report => postResponse({ type: 'fill-report', runId, report }));
     try {
         if (proofRunId !== runId) {
             proofRunId = runId;
@@ -323,6 +323,8 @@ async function runStreaming(
             runId,
             ...failure,
         });
+    } finally {
+        stopFills?.();
     }
 }
 
@@ -800,8 +802,8 @@ function withWorkerFind<T>({ runId, findPreviewPass, findConfirmationOnly }: Pic
 }
 
 function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<void> {
-    const { runId, config: asked, streamLogs, outputSwingWait, outputSwingListing } = request;
-    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => withWorkerFind(request, 'primary', () => {
+    const { runId, config: asked, outputSwingWait, outputSwingListing } = request;
+    return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, 'primary', () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
@@ -821,8 +823,9 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
     })));
 }
 
-function handleShortPeriod({ runId, config: asked, streamLogs }: Extract<WorkerRequest, { type: 'short-period' }>): Promise<void> {
-    return runStreaming(runId, streamLogs, options => withCore(runId, () => {
+function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period' }>): Promise<void> {
+    const { runId, config: asked } = request;
+    return runStreaming(request, options => withCore(runId, () => {
         const config = clockGenerator.withoutOutsideSupply(requireValidConfig(engineBuildOf(asked)));
         let arrival: ClockAlternativeRunView | null = null;
         clockGenerator.runShortPeriodClock(config, {
@@ -834,8 +837,8 @@ function handleShortPeriod({ runId, config: asked, streamLogs }: Extract<WorkerR
 }
 
 function handleTask(request: TaskRequest): Promise<void> {
-    const { runId, config: asked, streamLogs, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, reportCuts } = request;
-    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => withWorkerFind(request, taskId, () => {
+    const { runId, config: asked, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, reportCuts } = request;
+    return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, taskId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
@@ -858,8 +861,8 @@ function handleTask(request: TaskRequest): Promise<void> {
 }
 
 function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness' }>): Promise<void> {
-    const { runId, streamLogs, assessedSignatures } = request;
-    return runStreaming(runId, streamLogs, options => withCore(runId, () => withWorkerFind(request, clockGenerator.TAKT_WITNESS_MAKER, () => {
+    const { runId, assessedSignatures } = request;
+    return runStreaming(request, options => withCore(runId, () => withWorkerFind(request, clockGenerator.TAKT_WITNESS_MAKER, () => {
         const config = requireValidConfig(engineBuildOf(request.config));
         const notMade: NotMadeClock[] = [];
         const run = clockGenerator.isFluidSetpoint(config) ? null : clockGenerator.runTaktWitnessTask(config,
@@ -871,8 +874,8 @@ function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness
 }
 
 function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): Promise<void> {
-    const { runId, streamLogs, input } = request;
-    return runStreaming(runId, streamLogs, options => withCore(runId, () => {
+    const { runId, input } = request;
+    return runStreaming(request, options => withCore(runId, () => {
         const config = requireValidConfig(engineBuildOf(request.config));
         const run = clockGenerator.runTightenSelectedTask(config, input, options);
         return { type: 'task-completed', runId, taskId: clockGenerator.TIGHTEN_SELECTED_MAKER,
