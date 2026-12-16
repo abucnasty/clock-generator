@@ -8,6 +8,7 @@ import {loadConfigFromFile} from "../../../src/config/loader";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {PickupClockScenario} from "./pickup-clock-capture";
 
@@ -84,7 +85,7 @@ export function lithiumSiloScaffold(order: LithiumSiloCase["order"]): string {
 
 /** The native build is the config's: 8 machines at their speeds, the silo a chest between 2 inserters and 6 */
 export function assertLithiumSiloHardware(recording: Recording, config: Config): void {
-    expect(recording.config.machines).toMatchObject(config.machines.map(({recipe, crafting_speed, productivity}) => ({recipe: { name: recipe, quality: 'normal' as const }, crafting_speed, productivity})));
+    expect(recordedMachines(recording)).toMatchObject(config.machines.map(({recipe, crafting_speed, productivity}) => ({recipe, crafting_speed, productivity})));
     const silos = ((recording.config.chests ?? []) as {type: string}[]).filter(chest => chest.type === "rocket-silo");
     expect(silos).toHaveLength(1);
     expect(recording.inserters.filter(inserter => inserter.sink.type === "chest" && inserter.source.type === "machine")).toHaveLength(2);

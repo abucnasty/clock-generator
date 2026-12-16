@@ -14,7 +14,7 @@ function luaOptions(value) {
 
 /** Compose host-side files into the single chunk accepted by the existing harness/--lua interface.
  * @param {string} scenario Absolute scenario file path.
- * @param {Record<string, unknown>} [options] Explicit scenario parameters; no Lua placeholder replacement.
+ * @param {Record<string, unknown> & { item?: string }} [options] Explicit scenario parameters; no Lua placeholder replacement.
  * @param {string} [prelude] Absolute path of a Lua file placed after the options and before the scenario, for a scenario run with a
  *   test-only addition; without it the composed text is what it was, so no recording's key moves.
  */

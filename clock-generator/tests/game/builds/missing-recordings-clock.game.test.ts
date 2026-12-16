@@ -109,7 +109,7 @@ describe.sequential("the selected clock of a record job from the staged start, w
             }
             const probe = composeProbeSource(path.join(__dirname, "missing-recordings-clock-probe.lua"), {
                 window: RUN_PROTOCOL.window, expected: Math.round(target * RUN_PROTOCOL.window / 60 * 1e6) / 1e6, baseline: item.baseline?.ticks ?? RUN_PROTOCOL.baseline,
-                cap: RUN_PROTOCOL.cap, recipes, item: config.setpoint.item, ticks: RUN_PROTOCOL.cap + tailTicks, losses: item.losses, tail: tailTicks,
+                cap: RUN_PROTOCOL.cap, recipes, item: config.setpoint.item.name, ticks: RUN_PROTOCOL.cap + tailTicks, losses: item.losses, tail: tailTicks,
                 finals: finalsPerCopy * item.copies, late: item.late_recording !== undefined,
                 ...(item.block_sinks !== undefined && {block_sinks: true}),
             });

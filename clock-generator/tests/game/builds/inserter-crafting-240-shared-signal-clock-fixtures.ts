@@ -5,9 +5,11 @@ import {expect} from "vitest";
 import {Config} from "../../../src/config";
 import {ConfigPaths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
+import {recipeLabel} from "../../../src/data/item-ref";
 import {withUnstatedLaneEnds} from "../../../src/entities/traits/lane-ends";
 import {BuiltClock, builtClockIdentity} from "../../../src/harness/built-clock";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {assertFeedBacksUp, PickupClockScenario} from "./pickup-clock-capture";
 
@@ -88,7 +90,7 @@ export const BACKED_UP_ALTERNATIVE = "round_robin_polling_swings_6";
  * where the other two have 86.1655 as machine 5. All three make 80 a second unclocked.
  */
 function machinesOfCopies(config: Config): string[] {
-    const row = (machine: Config["machines"][number], speed = machine.crafting_speed) => `${machine.recipe} ${speed.toFixed(4)} ${machine.productivity}`;
+    const row = (machine: Config["machines"][number], speed = machine.crafting_speed) => `${recipeLabel(machine.recipe)} ${speed.toFixed(4)} ${machine.productivity}`;
     const copy = (gear_speed: number | null, fifth_speed: number | null) => config.machines.map(machine =>
         machine.recipe.name === "iron-gear-wheel" && gear_speed !== null ? row(machine, gear_speed)
             : machine.id === 5 && fifth_speed !== null ? row(machine, fifth_speed) : row(machine));
@@ -129,20 +131,20 @@ function inserterPairs(inserters: {source: {type: string; id: number}; sink: {ty
  * the config's, three times over, and the foundry part's
  */
 export function assertOwnClockHardware(recording: Recording, config: Config): void {
-    const recorded_machines = recording.config.machines as {id: number; recipe: string; crafting_speed: number; productivity: number}[];
-    const machines = recorded_machines.map(({recipe, crafting_speed, productivity}) => `${recipe} ${crafting_speed.toFixed(4)} ${productivity}`).sort();
+    const recorded_machines = recordedMachines(recording);
+    const machines = recorded_machines.map(({recipe, crafting_speed, productivity}) => `${recipeLabel(recipe)} ${crafting_speed.toFixed(4)} ${productivity}`).sort();
     expect(machines).toEqual([...machinesOfCopies(config), ...FOUNDRY_PART_MACHINES].sort());
     const per_copy = inserterPairs(config.inserters, new Map(config.machines.map(machine => [machine.id, machine.recipe.name])));
     const expected: Record<string, number> = {...FOUNDRY_PART_INSERTERS};
     for (const [pair, count] of Object.entries(per_copy)) expected[pair] = (expected[pair] ?? 0) + count * COPIES;
-    expect(inserterPairs(recording.inserters, new Map(recorded_machines.map(machine => [machine.id, machine.recipe])))).toEqual(expected);
+    expect(inserterPairs(recording.inserters, new Map(recorded_machines.map(machine => [machine.id, machine.recipe.name])))).toEqual(expected);
 }
 
 /** The machines of the one copy are the config's, and so are the inserters between machines and belts */
 export function assertOneCopyHardware(recording: Recording, config: Config): void {
-    const machines = (list: {recipe: string; crafting_speed: number; productivity: number}[]) =>
-        list.map(({recipe, crafting_speed, productivity}) => `${recipe} ${crafting_speed.toFixed(4)} ${productivity}`).sort();
-    expect(machines(recording.config.machines as {recipe: string; crafting_speed: number; productivity: number}[])).toEqual(machines(config.machines.map(machine => ({ ...machine, recipe: machine.recipe.name }))));
+    const machines = (list: Pick<Config["machines"][number], "recipe" | "crafting_speed" | "productivity">[]) =>
+        list.map(({recipe, crafting_speed, productivity}) => `${recipeLabel(recipe)} ${crafting_speed.toFixed(4)} ${productivity}`).sort();
+    expect(machines(recordedMachines(recording))).toEqual(machines(config.machines));
     const pairs = (inserters: {source: {type: string}; sink: {type: string}}[]) => {
         const counts: Record<string, number> = {};
         for (const {source, sink} of inserters) {

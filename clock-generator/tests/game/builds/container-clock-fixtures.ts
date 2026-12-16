@@ -7,6 +7,7 @@ import {FactorioDataService} from "../../../src/data";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {PickupClockScenario} from "./pickup-clock-capture";
 
@@ -141,7 +142,7 @@ export function containerClockScaffold(variant: ContainerClockCase): string {
 /** The native build is the config's: one machine at its speed, the container between its supplies and the machine */
 export function assertContainerHardware(recording: Recording, config: Config, variant: ContainerClockCase): void {
     expect(recording.machines).toHaveLength(1);
-    expect(recording.config.machines).toMatchObject([{recipe: { name: config.machines[0].recipe, quality: 'normal' as const }, crafting_speed: CONTAINER_CRAFTING_SPEED, productivity: 0}]);
+    expect(recordedMachines(recording)).toMatchObject([{recipe: config.machines[0].recipe, crafting_speed: CONTAINER_CRAFTING_SPEED, productivity: 0}]);
     const chests = (recording.config.chests ?? []) as {type: string; quality?: string; slot_filters?: unknown[]}[];
     const container = chests.filter(chest => chest.type === variant.container.type);
     expect(container).toHaveLength(1);

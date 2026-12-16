@@ -5,6 +5,7 @@ import {Config} from "../../../src/config";
 import {ConfigPaths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 import {matchRecordingToConfig} from "../../../src/verification/entity-matching";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {assertFeedDrains, PickupClockScenario} from "./pickup-clock-capture";
@@ -45,7 +46,7 @@ export function assertDrainedEndHardware(recording: Recording, config: Config): 
     expect(match.unmatched_config_inserters, "config inserters with no recorded inserter").toEqual([]);
     expect(match.unmatched_recorded_inserters, "the scaffold's chest inserters").toHaveLength(SCAFFOLD_INSERTERS);
     expect(recording.inserters).toHaveLength(config.inserters.length + SCAFFOLD_INSERTERS);
-    const [plant] = recording.config.machines as {recipe: string; crafting_speed: number; productivity: number}[];
+    const [plant] = recordedMachines(recording);
     const [expected] = config.machines;
     expect([plant.recipe, plant.crafting_speed.toFixed(4), plant.productivity]).toEqual([expected.recipe, expected.crafting_speed.toFixed(4), expected.productivity]);
 }

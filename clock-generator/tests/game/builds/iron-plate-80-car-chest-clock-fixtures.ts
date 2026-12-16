@@ -8,6 +8,7 @@ import {loadConfigFromFile} from "../../../src/config/loader";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {PickupClockScenario} from "./pickup-clock-capture";
 
@@ -81,7 +82,7 @@ export function carScaffold(order: CarCase["order"]): string {
 
 /** The native build is the config's: 2 furnaces at their speeds, the drill into the car, 2 inserters from it and 2 onto the belt */
 export function assertCarHardware(recording: Recording, config: Config): void {
-    expect(recording.config.machines).toMatchObject(config.machines.map(({recipe, crafting_speed, productivity}) => ({recipe: { name: recipe, quality: 'normal' as const }, crafting_speed, productivity})));
+    expect(recordedMachines(recording)).toMatchObject(config.machines.map(({recipe, crafting_speed, productivity}) => ({recipe, crafting_speed, productivity})));
     const cars = ((recording.config.chests ?? []) as {type: string}[]).filter(chest => chest.type === "car");
     expect(cars).toHaveLength(1);
     expect(recording.inserters.filter(inserter => inserter.source.type === "chest" && inserter.sink.type === "machine")).toHaveLength(2);

@@ -56,7 +56,7 @@ for (const backed of [false, true]) {
         const blueprint = fs.readFileSync(path.join(path.dirname(ConfigPaths.UTILITY_SCIENCE_120), "utility-120.scaffold"), "utf8").trim();
         const probe = composeProbeSource(path.join(__dirname, "utility-science-120-selected-clock-probe.lua"), {
             window: WINDOW, expected: Math.round(target * WINDOW / 60 * 1e6) / 1e6, baseline: BASELINE, cap: CAP, recover_bound: RECOVER_BOUND, period,
-            recipes, item: config.setpoint.item, ticks: CAP,
+            recipes, item: config.setpoint.item.name, ticks: CAP,
         });
         const {recording} = await recordInFactorio({
             factorio: factorio!, save: save!, config, blueprint,
