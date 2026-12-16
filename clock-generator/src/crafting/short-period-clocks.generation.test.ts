@@ -85,9 +85,10 @@ it("keeps a fractional chest drop on the full-period path", async () => {
     const sample = await loadConfigFromFile(circuitChainPath);
     const config: Config = {
         ...sample,
+        overrides: { terminal_swing_count: 3 },
         inserters: sample.inserters.map(arm => arm.id === 6 ? { ...arm, stack_size: 11 } : arm),
     };
-    expect(coreShortPeriodPlan(config)).toEqual({ swings: 1, divisor: null });
+    expect(coreShortPeriodPlan(config)).toEqual({ swings: 3, divisor: null });
     const result = generateClockAlternatives(config, { logger: quiet });
     expect(result.alternatives.length).toBeGreaterThan(0);
     expect(result.alternatives.some(clock => clock.id === "short_period")).toBe(false);

@@ -277,10 +277,14 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
             // A blocked chest drop can count wait ticks forever. They do not affect release.
             _ if (fill || world.casting.is_some()) && ins.phase == InserterPhase::TargetFull => {
                 // Recovery can key the timer once the hand leaves TargetFull.
-                if let Some(raw) = raw {
-                    raw.push(ins.drop_ticks as u64);
+                match raw {
+                    ProgressProjection::Rounded => DropKey::Waiting,
+                    ProgressProjection::RoundedWithRaw(raw) => {
+                        raw.push(ins.drop_ticks as u64);
+                        DropKey::Waiting
+                    }
+                    ProgressProjection::Tolerant(_) => DropKey::Timed(ins.drop_ticks as u64),
                 }
-                DropKey::Waiting
             }
             Drop::Belt { .. } => DropKey::Belt,
             _ => DropKey::Timed(word(ins.drop_ticks as f64)),
@@ -593,6 +597,22 @@ mod drill_tests {
         assert_ne!(first_rounded, later_rounded);
         assert_eq!(first, later);
         assert_ne!(first_values, later_values);
+    }
+
+    #[test]
+    fn a_casting_target_at_capacity_keeps_its_drop_wait_in_the_certificate_key() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.casting = Some(crate::fluid::pacing::CastingStock {
+            ports: vec![None], pools: vec![], phase_fixed: vec![false], dry: vec![false], denied_pickups: 0,
+        });
+        world.inserters[0].phase = InserterPhase::TargetFull;
+        let mut values = Vec::new();
+        let mut first = StateKey::default();
+        certificate_key_into(&mut world, &mut first, &mut values).unwrap();
+        world.inserters[0].drop_ticks += 1;
+        let mut later = StateKey::default();
+        certificate_key_into(&mut world, &mut later, &mut values).unwrap();
+        assert_ne!(first, later);
     }
 
     #[test]
