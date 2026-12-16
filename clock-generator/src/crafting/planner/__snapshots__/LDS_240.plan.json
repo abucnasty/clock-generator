@@ -49,13 +49,13 @@
         "inserter:15/1"
       ],
       "window_cycles": [
-        {"swings":3,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":48,"denominator":1},"cycles":3,"window_cycle_ticks":144,"kept":true},
-        {"swings":4,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":64,"denominator":1},"cycles":3,"window_cycle_ticks":192,"kept":true},
-        {"swings":5,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":80,"denominator":1},"cycles":3,"window_cycle_ticks":240,"kept":true},
-        {"swings":6,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":96,"denominator":1},"cycles":3,"window_cycle_ticks":288,"kept":true},
-        {"swings":2,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":32,"denominator":1},"cycles":3,"window_cycle_ticks":96,"kept":true},
-        {"swings":1,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":16,"denominator":1},"cycles":3,"window_cycle_ticks":48,"kept":true},
-        {"swings":3,"fractional":true,"listed_as":"fractional","cycle_ticks":{"numerator":48,"denominator":1},"cycles":3,"window_cycle_ticks":144,"kept":true}
+        {"swings":3,"fractional":false,"listed_as":"main","cycle_ticks":{"numerator":48,"denominator":1},"cycles":8,"window_cycle_ticks":384,"kept":true},
+        {"swings":4,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":64,"denominator":1},"cycles":6,"window_cycle_ticks":384,"kept":true},
+        {"swings":5,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":80,"denominator":1},"cycles":24,"window_cycle_ticks":1920,"kept":true},
+        {"swings":6,"fractional":false,"listed_as":"higher","cycle_ticks":{"numerator":96,"denominator":1},"cycles":4,"window_cycle_ticks":384,"kept":true},
+        {"swings":2,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":32,"denominator":1},"cycles":12,"window_cycle_ticks":384,"kept":true},
+        {"swings":1,"fractional":false,"listed_as":"lower","cycle_ticks":{"numerator":16,"denominator":1},"cycles":24,"window_cycle_ticks":384,"kept":true},
+        {"swings":3,"fractional":true,"listed_as":"fractional","cycle_ticks":{"numerator":48,"denominator":1},"cycles":8,"window_cycle_ticks":384,"kept":true}
       ],
       "utilization": [
         {
@@ -109,9 +109,9 @@
       "higher_up_to_ticks": 2400
     },
     "main_window_cycle": {
-      "ticks": 144,
+      "ticks": 384,
       "exact": {
-        "numerator": 144,
+        "numerator": 384,
         "denominator": 1
       }
     },
@@ -128,8 +128,8 @@
       ],
       "ignored_items": [],
       "computed_lcm": 8,
-      "override_lcm": 3,
-      "effective_lcm": 3
+      "override_lcm": null,
+      "effective_lcm": 8
     },
     "over_limit_action": {
       "action": "none"
