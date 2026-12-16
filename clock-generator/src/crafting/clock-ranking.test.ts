@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { combineClockAlternativeRuns, rankingOf, searchesAreNeeded, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
 import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
-import { nearerWithoutWindows, noSearchCanBeat, searchesToRun, type RoundedClock } from "./rank";
+import { nearerWithoutWindows, noSearchCanBeat, qualifiesForFind, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
 import type { Config } from "../config";
+import { automationRow } from "../../tests/configs/automation-row";
+import { checkedLanesOf } from "./checked-lanes";
+import type { DisturbanceTrialVerdict } from "./disturbance-trial";
 
 type Ranked = ClockRanking & { id: string };
 const result = { simulation_duration: { ticks: 240 } };
@@ -23,6 +26,48 @@ const selectedOf = (clocks: Ranked[], signatures: Record<string, string> = {}): 
     const { alternatives, selected_index } = combineClockAlternativeRuns(runs, it => it);
     return alternatives[selected_index].id;
 };
+
+describe("qualifiesForFind", () => {
+    const shared = automationRow({ machines: 9, pitch: 9 });
+    const independent = { ...shared, belts: [], inserters: [], setpoint: { ...shared.setpoint, copies: 3 } };
+    const recovery: DisturbanceTrialVerdict = { survives: true, broken_by: [], recovered_after_window_cycles: 2 };
+    const copies = { survives: true, lanes: ["1/1", "1/2"], expected_output_items: 288, recovered_after_window_cycles: 2 };
+    const lanes = checkedLanesOf({ config: shared, holds: true, window_cycle_ticks: 72, copies_trial: copies,
+        judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: copies.lanes } });
+    const candidate = (disturbance_trial: DisturbanceTrialVerdict): Pick<ClockAlternative, "id" | "ranking" | "verdict" | "assessment" | "checked_lanes"> => ({
+        id: "takt_batches_observed",
+        ranking: clock("takt_batches_observed", { wake_ups_per_minute: null }),
+        verdict: disturbance_trial.survives ? "stable" : "no recovery",
+        assessment: { holds: true, items_per_second: 2, wake_ups_per_minute: null, disturbance_trial, start_dependence: null },
+        ...(lanes !== null && { checked_lanes: lanes }),
+    });
+
+    it("rejects Utility 120's no-recovery case even when legacy ranking accepts it", () => {
+        const utility = candidate({ ...recovery, survives: false, on_copies: { ...copies, survives: false } });
+        expect(selectableAsStable(utility.ranking)).toBe(true);
+        expect(qualifiesForFind(utility, shared)).toBe(false);
+    });
+
+    it("rejects the copies trial fallback that preserves a stable verdict", () => {
+        const fallback = candidate({ ...recovery, on_copies: { ...copies, lanes: [], not_tried: "no run" } });
+        expect(qualifiesForFind(fallback, shared)).toBe(false);
+        expect(qualifiesForFind(candidate({ ...recovery, on_copies: { ...copies, not_tried: "" } }), shared)).toBe(false);
+        expect(qualifiesForFind(candidate({ ...recovery, on_copies: { ...copies, copies_not_judged: [2] } }), shared)).toBe(false);
+    });
+
+    it("requires copies recovery for a shared lane even on one copy", () => {
+        expect(shared.setpoint.copies).toBe(1);
+        expect(qualifiesForFind(candidate(recovery), shared)).toBe(false);
+        expect(qualifiesForFind(candidate({ ...recovery, on_copies: copies }), shared)).toBe(true);
+    });
+
+    it("accepts independent copies after complete one-copy recovery", () => {
+        const withoutLanes = { ...candidate(recovery), checked_lanes: undefined };
+        expect(qualifiesForFind(withoutLanes, independent)).toBe(true);
+        expect(qualifiesForFind({ ...withoutLanes, assessment: { ...withoutLanes.assessment,
+            disturbance_trial: { ...recovery, not_tried: ["supply interruption"] } } }, independent)).toBe(false);
+    });
+});
 
 describe("combineClockAlternativeRuns", () => {
     it("lists the runs made with shared windows after the run, once, and ranks them with the rest", () => {
