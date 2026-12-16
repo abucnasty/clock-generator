@@ -307,7 +307,7 @@ The ticks of all the rows add up to every tick the generation simulated. The row
 
 `left_out` counts ticks skipped at a proved repeat. The job file's `loop_ledger` adds up work even
 without the maker log. `cut_reasons` counts unkeyed cuts, cuts without a usable repeat, inexact
-matches, repeats with a quiet stretch and jumps.
+matches, repeats with a quiet stretch and jumps. `no_repeat` includes exact proofs the cut could not jump on.
 
 `memo_hits`: one row for each `maker` and `purpose`, with `hits`: runs the generation used again. Such a run makes no tick.
 

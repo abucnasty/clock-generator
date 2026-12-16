@@ -259,7 +259,13 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
         from: ins.swing_from.map(|phase| phase as u8),
         drop: match ins.drop {
             // A blocked chest drop can count wait ticks forever. They do not affect release.
-            _ if (fill || world.casting.is_some()) && ins.phase == InserterPhase::TargetFull => DropKey::Waiting,
+            _ if (fill || world.casting.is_some()) && ins.phase == InserterPhase::TargetFull => {
+                // Recovery can key the timer once the hand leaves TargetFull.
+                if let Some(raw) = raw {
+                    raw.push(ins.drop_ticks as u64);
+                }
+                DropKey::Waiting
+            }
             Drop::Belt { .. } => DropKey::Belt,
             _ => DropKey::Timed(word(ins.drop_ticks as f64)),
         },
@@ -524,6 +530,30 @@ pub(crate) fn fill_components(world: &mut World) -> Result<Vec<Vec<u64>>, String
     let mut parts = belt_keys(world)?;
     key.entity_words(|words| parts.push(words.to_vec()));
     Ok(parts)
+}
+
+#[cfg(test)]
+#[test]
+fn cut_keys_distinguish_wait_ticks_at_a_full_target_with_casting() {
+    let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+    world.casting = Some(crate::fluid::pacing::CastingStock {
+        ports: vec![None],
+        pools: vec![],
+        phase_fixed: vec![false],
+        dry: vec![false],
+        denied_pickups: 0,
+    });
+    world.inserters[0].phase = InserterPhase::TargetFull;
+    world.inserters[0].drop_ticks = 12;
+    let (mut first_key, mut first_raw) = (StateKey::default(), Vec::new());
+    cut_key_into(&mut world, &mut first_key, &mut first_raw).unwrap();
+    assert_eq!(first_key.hands[0].drop, DropKey::Waiting);
+
+    world.inserters[0].drop_ticks += 1;
+    let (mut later_key, mut later_raw) = (StateKey::default(), Vec::new());
+    cut_key_into(&mut world, &mut later_key, &mut later_raw).unwrap();
+    assert_eq!(first_key, later_key);
+    assert_ne!(first_raw, later_raw);
 }
 
 #[cfg(test)]

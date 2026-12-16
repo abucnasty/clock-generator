@@ -1327,11 +1327,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             // the switch reads the context's inserters: in a run of the copies, every copy's (the cold build's)
             let cold_plan_build = copies.map(|_| cold_build.plan_build());
             let switch_build = cold_plan_build.as_ref().unwrap_or(&plan_build);
-            // These readers are live after recovery and need the real timeline and cumulative counters.
-            // The copies member also owns its output key, lane observations and trace.
-            let jump = o.cut_wait_jump != Some(false) && !has_reader && !lines_asked
-                && !(input.members.copies && copies.is_some()) && world.drops_record.is_none()
-                && world.timetable.is_none() && o.output_block_trace.is_none() && o.final_hand_drops.is_none();
+            let jump = o.cut_wait_jump != Some(false) && !reads_after_loss(input, &world, has_reader, lines_asked);
             let (outcome, series) = super::loss::loss_trials_with_jump(&mut world, &labels, switch_build,
                 &in_context_order, &trial, &args, lanes.as_deref(), orbit_judging, input.loss_series, &mut tell, jump)?;
             (Some(outcome), Some(args), series, pickups)
@@ -1357,7 +1353,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }),
         warm_up: LoopWork { stepped: warm_up_ran, left_out: if repeat_ticks.is_some() { (full as u64).saturating_sub(warm_up_ran) } else { 0 },
             proved: repeat_ticks.is_some(), ..LoopWork::default() },
-        span: LoopWork { stepped: span_ran, left_out: if state_repeat.is_some() { ticks_until(span_start as f64, span_end) as u64 - span_ran } else { 0 },
+        span: LoopWork { stepped: span_ran, left_out: if state_repeat.is_some() { (ticks_until(span_start as f64, span_end) as u64).saturating_sub(span_ran) } else { 0 },
             proved: state_repeat.is_some(), ..LoopWork::default() },
         extra_span: extra_span.map(LoopWork::stepped),
         loss: loss_ticks.map(|ticks| LoopWork { stepped: ticks - cut_work.left_out as u64, left_out: cut_work.left_out as u64,
@@ -1454,6 +1450,15 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         drops,
         copies_at_ends,
         output_lines: lines_member }))
+}
+
+/// Keep this list in sync with the live reads after `loss_trials` in `run_clock`.
+fn reads_after_loss(input: &RunInput<'_>, world: &World, has_reader: bool, lines_asked: bool) -> bool {
+    let o = input.options;
+    // The copies member also owns its output key, lane observations and trace.
+    has_reader || lines_asked || (input.members.copies && input.copies.is_some())
+        || world.drops_record.is_some() || world.timetable.is_some()
+        || o.output_block_trace.is_some() || o.final_hand_drops.is_some()
 }
 
 /// Where the relative ticks count from moves (`relative_tick.start`): the transfer tracker reads its ticks from there
