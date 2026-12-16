@@ -241,11 +241,15 @@ pub fn fields_as_codec(f: &Fields) -> Value {
             json!({"kind": c.kind, "modulus": number(c.modulus), "own_clock": c.own_clock, "window": {"start": number(c.start), "end": number(c.end)}}),
         );
     }
-    json!({
+    let mut value = json!({
         "stability_check": stability_as_codec(&f.stability_check),
         "state_repeat": f.state_repeat.as_ref().map_or_else(undefined, |r| {
-            json!({"bin_ticks": number(r.bin_ticks), "window_cycles_per_bin": number(r.window_cycles_per_bin),
-                "from_bin": number(r.from_bin), "cycle_bins": number(r.cycle_bins)})
+            let mut repeat = json!({"bin_ticks": number(r.bin_ticks), "window_cycles_per_bin": number(r.window_cycles_per_bin),
+                "from_bin": number(r.from_bin), "cycle_bins": number(r.cycle_bins)});
+            if let Some(certificate) = r.certification {
+                repeat["certification"] = json!(certificate);
+            }
+            repeat
         }),
         "disturbance_trial": f.disturbance_trial.as_ref().map_or_else(undefined, |loss| json!(loss)),
         "ticks_simulated": number(f.ticks_simulated),
@@ -257,7 +261,11 @@ pub fn fields_as_codec(f: &Fields) -> Value {
         "pickups_from_the_take": number(f.pickups_from_the_take),
         "inserter_clocks": if clocks.is_empty() { undefined() } else { Value::Object(clocks) },
         "output_dropped_at_first_tick": f.output_dropped_at_first_tick.map_or_else(undefined, number),
-    })
+    });
+    if let Some(observation) = f.repeat_certificate_observation {
+        value["repeat_certificate_observation"] = json!(observation);
+    }
+    value
 }
 
 /// Two decoded values equal: numbers by the bit pattern of their double, arrays by position, objects by key in any order

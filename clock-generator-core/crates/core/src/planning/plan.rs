@@ -13,7 +13,7 @@ use crate::{ItemRef, RecipeRef};
 use serde_json::Value;
 
 #[path = "output_shares.rs"]
-mod output_shares;
+pub(crate) mod output_shares;
 
 type Res<T> = Result<T, String>;
 
@@ -34,6 +34,7 @@ pub struct PlanMachine {
     pub key: String,
     pub recipe: RecipeRef,
     pub productivity: f64,
+    pub short_period_ingredients: bool,
     pub crafting_speed: f64,
     pub energy_required: f64,
     /// Item ingredients (name, amount) in the recipe's order
@@ -345,6 +346,7 @@ pub struct PlanOverrides {
     pub lcm: Option<f64>,
     pub ignored_lcm_ingredients: Vec<ItemRef>,
     pub(crate) equal_output_shares: bool,
+    pub(crate) short_period: bool,
     pub(crate) internal_terminal_swing_count: bool,
     pub(crate) output_swing_limit: Option<(crate::build::output_belt::swing_limit::OutputSwingLimit, u64)>,
     /// The config's switch of the lane ends, where it states it
@@ -378,6 +380,7 @@ pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(
             ignored_lcm_ingredients: ignored.map(|items| serde_json::from_value(items.clone())).transpose()
                 .map_err(|error| format!("ignored_lcm_ingredients: {error}"))?.unwrap_or_default(),
             equal_output_shares: false,
+            short_period: false,
             internal_terminal_swing_count: false,
             output_swing_limit: None,
             backed_up_belts: overrides.and_then(|o| o.get("backed_up_belts")).and_then(Value::as_bool),
@@ -1244,12 +1247,21 @@ pub fn plan_of(
     let balance = |shares: &std::collections::HashMap<&str, Fraction>| {
         balance_made(&view, item, &seeds, &swings, stack, total_duration_ticks.to_decimal(), shares)
     };
+    let all_output_inserters = all.iter().map(|a| a.key.clone()).collect::<Vec<_>>();
+    let short = if o.short_period {
+        if o.lcm.is_none() || o.equal_output_shares || fractional_swings || !o.ignored_lcm_ingredients.is_empty() {
+            return Err("A short period needs whole output swings and a checked divisor.".into());
+        }
+        Some(output_shares::ShortPeriod { build: b, output: &all_output_inserters, exact: s.exact })
+    } else {
+        None
+    };
     let transfers = if o.equal_output_shares && !groups.is_empty() {
         let equal = balance(&std::collections::HashMap::new())?;
         output_shares::check_equal_transfers(b, &groups, &swings, &total_duration_ticks, stack, s.exact, o, &equal)?;
         equal.transfers
     } else {
-        output_shares::allocate_output_transfers(&groups, &swings, &total_duration_ticks, stack, s.exact, o, fractional_swings,
+        output_shares::allocate_output_transfers(&groups, &swings, &total_duration_ticks, stack, s.exact, o, fractional_swings, short,
             |shares| Ok(balance(shares)?.transfers))?
     };
     // the swing distributions of fractional swings over `cycle_multiplier` sub-cycles (read by the planner's controls),
@@ -1287,7 +1299,7 @@ pub fn plan_of(
         exact: s.exact,
         output_machines: targets.iter().map(|m| m.key.clone()).collect(),
         output_inserters: output_inserters.iter().map(|a| a.key.clone()).collect(),
-        all_output_inserters: all.iter().map(|a| a.key.clone()).collect(),
+        all_output_inserters,
         transfers,
         fluid_per_cycle: None,
         total_duration_ticks,

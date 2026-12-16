@@ -8,6 +8,7 @@ pub(crate) mod control;
 mod drill;
 pub(crate) mod inserter;
 mod machine;
+pub(crate) use machine::PROGRESS_EPSILON;
 
 pub use container::{Container, ContainerKind, SlotCell, SlotFilter};
 pub use control::{

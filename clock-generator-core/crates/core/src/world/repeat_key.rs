@@ -140,22 +140,28 @@ pub struct StateKey {
 
 /// Taking a key advances the belt state to the current tick. The fill ignores control latches, budgets and shared lanes.
 pub fn key_into(world: &mut World, fill: bool, key: &mut StateKey) -> Result<(), String> {
-    project(world, fill, !fill, key, &mut None)
+    project(world, fill, !fill, key, &mut ProgressProjection::Rounded)
+}
+
+/// Keep the non-progress state exact and read the compared progress values alongside it.
+pub(crate) fn certificate_key_into(world: &mut World, key: &mut StateKey, values: &mut Vec<f64>) -> Result<(), String> {
+    values.clear();
+    project(world, false, true, key, &mut ProgressProjection::Tolerant(values))
 }
 
 /// Loss recovery compares belt-fed drill progress at the same precision as machine progress.
 /// Keep the number of working ticks to the next stone exact even near a mining threshold.
 pub(crate) fn loss_key_into(world: &mut World, key: &mut StateKey) -> Result<(), String> {
-    project_loss(world, key, &mut None)
+    project_loss(world, key, &mut ProgressProjection::Rounded)
 }
 
 /// The exact part of a loss key, taken from the same projection as its rounded words.
 pub(crate) fn cut_key_into(world: &mut World, key: &mut StateKey, raw: &mut Vec<u64>) -> Result<(), String> {
     raw.clear();
-    project_loss(world, key, &mut Some(raw))
+    project_loss(world, key, &mut ProgressProjection::RoundedWithRaw(raw))
 }
 
-fn project_loss(world: &mut World, key: &mut StateKey, raw: &mut Option<&mut Vec<u64>>) -> Result<(), String> {
+fn project_loss(world: &mut World, key: &mut StateKey, raw: &mut ProgressProjection<'_>) -> Result<(), String> {
     project(world, false, true, key, raw)?;
     for (drill, row) in world.drills.iter().zip(&mut key.drills) {
         if let Some(delay) = belt_drill_mining_delay(drill) {
@@ -181,15 +187,25 @@ fn belt_drill_mining_delay(drill: &Drill) -> Option<u8> {
     None
 }
 
-/// Save the original value before normalizing a rounded component of a state key.
-fn project_progress(raw: &mut Option<&mut Vec<u64>>, progress: f64, scale: f64) -> u64 {
-    if let Some(raw) = raw {
-        raw.push(progress.to_bits());
+enum ProgressProjection<'a> {
+    Rounded,
+    RoundedWithRaw(&'a mut Vec<u64>),
+    Tolerant(&'a mut Vec<f64>),
+}
+
+fn project_progress(projection: &mut ProgressProjection<'_>, progress: f64, scale: f64) -> u64 {
+    match projection {
+        ProgressProjection::Rounded => {}
+        ProgressProjection::RoundedWithRaw(raw) => raw.push(progress.to_bits()),
+        ProgressProjection::Tolerant(values) => {
+            values.push(progress);
+            return 0;
+        }
     }
     progress_word(progress / scale)
 }
 
-fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, raw: &mut Option<&mut Vec<u64>>) -> Result<(), String> {
+fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, raw: &mut ProgressProjection<'_>) -> Result<(), String> {
     let tick = world.tick;
     key.belts.clear();
     world.belts.key_into(tick, &mut key.belts)?;
@@ -344,7 +360,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
 /// Flatten the existing observations only when a caller requests a key on the wire.
 pub(crate) fn observed_words(world: &mut World, controls: bool) -> Result<Vec<u64>, String> {
     let mut key = StateKey::default();
-    project(world, false, controls, &mut key, &mut None)?;
+    project(world, false, controls, &mut key, &mut ProgressProjection::Rounded)?;
     let mut words = std::mem::take(&mut key.belts);
     key.entity_words(|part| words.extend_from_slice(part));
     words.extend(key.fluid_stock);
@@ -560,6 +576,71 @@ fn cut_keys_distinguish_wait_ticks_at_a_full_target_with_casting() {
 mod drill_tests {
     use super::*;
     use crate::world::Control;
+
+    #[test]
+    fn certificate_projection_keeps_values_across_a_bucket_edge() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.machines[0].bonus_progress = 0.5e-9 - 1e-14;
+        let mut first_rounded = StateKey::default();
+        key_into(&mut world, false, &mut first_rounded).unwrap();
+        let (mut first, mut first_values) = (StateKey::default(), Vec::new());
+        certificate_key_into(&mut world, &mut first, &mut first_values).unwrap();
+        world.machines[0].bonus_progress += 2e-14;
+        let mut later_rounded = StateKey::default();
+        key_into(&mut world, false, &mut later_rounded).unwrap();
+        let (mut later, mut later_values) = (StateKey::default(), Vec::new());
+        certificate_key_into(&mut world, &mut later, &mut later_values).unwrap();
+        assert_ne!(first_rounded, later_rounded);
+        assert_eq!(first, later);
+        assert_ne!(first_values, later_values);
+    }
+
+    #[test]
+    fn judging_repeat_rejects_live_changes_to_a_drill_fed_shared_lane() {
+        use crate::shared_lane::{Feeder, SharedLane};
+
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.drills.push(Drill {
+            item: 0,
+            status: 0,
+            held: Inventory { records: vec![], constant: false, writes: 0 },
+            progress: 0.0,
+            bonus: 0.0,
+            mining_time: 1.0,
+            step: 0.25,
+            bonus_step: 0.0,
+            results_placed: 0.0,
+            target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
+            control: Control::always(),
+            energy: None,
+            attempted_drop: false,
+            last_update_blocked: false,
+            reports_chest_refusal: false,
+        });
+        let mut lane = SharedLane::empty_from_producer(32.0, 4.0, 4096.0);
+        assert!(lane.place_produced_stack(world.tick, 0.0, 4.0));
+        lane.feeders.push(Feeder { spot: 0.0, hand_items: 4.0, rotation_ticks: 4.0, away_ticks: 8.0, hand: 0.0, away: 0.0 });
+        world.belts.shared_lanes.push(lane);
+        let project = |world: &mut World| {
+            let (mut key, mut raw) = (StateKey::default(), Vec::new());
+            certificate_key_into(world, &mut key, &mut raw).unwrap();
+            (key, raw)
+        };
+        let (first, first_raw) = project(&mut world);
+        let changes: [fn(&mut SharedLane); 4] = [
+            |lane| lane.stacks[0].1 -= 1.0,
+            |lane| lane.feeders[0].away += 1.0,
+            |lane| lane.supply_bank += 1.0,
+            |lane| lane.infinite_end_bank += 1.0,
+        ];
+        for change in changes {
+            let mut later = world.clone();
+            change(&mut later.belts.shared_lanes[0]);
+            let (key, raw) = project(&mut later);
+            assert_eq!(first_raw, raw);
+            assert_ne!(first, key);
+        }
+    }
 
     #[test]
     fn pending_disturbances_are_relative_and_keep_application_order() {

@@ -929,9 +929,20 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         (bin <= cap).then_some((bin, cycles, cap / bin))
     });
     let mut boundary_by_key: HashMap<keys::StateKey, i64> = HashMap::new();
-    if stop_bin.is_some() {
-        keys::key_into(&mut world, false, &mut key)?;
-        boundary_by_key.insert(std::mem::take(&mut key), 0);
+    let mut repeat_observations = None;
+    let mut margin_tracking = None;
+    if let Some((bin, _, _)) = stop_bin {
+        if o.certify_repeat == Some(true) {
+            let mut tracker = super::repeat_certificate::RepeatObservations::default();
+            let mut values = Vec::new();
+            keys::certificate_key_into(&mut world, &mut key, &mut values)?;
+            tracker.observe(std::mem::take(&mut key), values, 0, bin, f64::INFINITY);
+            repeat_observations = Some(tracker);
+            margin_tracking = Some(super::repeat_certificate::MarginTracking::start());
+        } else {
+            keys::key_into(&mut world, false, &mut key)?;
+            boundary_by_key.insert(std::mem::take(&mut key), 0);
+        }
     }
     let held = |world: &World| -> Vec<f64> { world.inserters.iter().map(|a| a.held.map_or(0.0, |(_, q)| q)).collect() };
     let mut held_before = held(&world);
@@ -1088,21 +1099,34 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
         observe_first_repeat(&world);
         if let Some((bin, window_cycles, last_bin)) = stop_bin.filter(|&(b, _, last)| ticks % b == 0 && ticks / b <= last) {
-            keys::key_into(&mut world, false, &mut key)?;
             let boundary = ticks / bin;
-            if let Some(&earlier) = boundary_by_key.get(&key) {
+            let repeated = if let Some(tracker) = repeat_observations.as_mut() {
+                let mut values = Vec::new();
+                keys::certificate_key_into(&mut world, &mut key, &mut values)?;
+                let margin = margin_tracking.as_ref().expect("certificate tracks the comparisons").take();
+                tracker.observe(std::mem::take(&mut key), values, boundary, bin, margin)
+                    .map(|evidence| (boundary - evidence.repeat_ticks / bin, Some(evidence)))
+            } else {
+                keys::key_into(&mut world, false, &mut key)?;
+                let earlier = boundary_by_key.get(&key).copied();
+                if earlier.is_none() {
+                    if boundary < last_bin {
+                        boundary_by_key.insert(std::mem::take(&mut key), boundary);
+                    } else {
+                        boundary_by_key.clear();
+                    }
+                }
+                earlier.map(|earlier| (earlier, None))
+            };
+            if let Some((earlier, certification)) = repeated {
                 state_repeat = Some(StateRepeat {
                     bin_ticks: bin as f64,
                     window_cycles_per_bin: window_cycles,
                     from_bin: earlier as f64,
                     cycle_bins: (boundary - earlier) as f64,
+                    certification,
                 });
                 break;
-            }
-            if boundary < last_bin {
-                boundary_by_key.insert(std::mem::take(&mut key), boundary);
-            } else {
-                boundary_by_key.clear();
             }
         }
         // the go-on stop, after the repeat stop (`repeat() || go_on_stop()`): at the first end reached and not yet asked,
@@ -1123,6 +1147,8 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
     }
     drop(boundary_by_key);
+    drop(margin_tracking);
+    let repeat_certificate_observation = repeat_observations.and_then(|observations| observations.best.or(observations.first_match));
     // nobody observes after the span
     world.sched.events = None;
     // the last tick of the span, which a run of one copy judges up to
@@ -1364,6 +1390,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         disturbance_trial,
         stability_check,
         state_repeat,
+        repeat_certificate_observation,
         output_dropped_at_first_tick,
         ticks_simulated: warm_up_ticks + recorded,
         recorded_ticks: recorded,
