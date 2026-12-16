@@ -76,7 +76,8 @@ import type { SourceControl } from "../strategy-catalog";
 import { AlwaysOnReason, AlwaysOnReasons, alwaysOnReasonsOf, classifyEntities } from "../enable-control-router";
 import { canonicalKey, RUN_MEMO_MIN_TICKS, RunMemo, currentRunMemo, shortSampledStart } from "./run-memo";
 import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart } from "./sampled-start-memo";
-import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from "../tick-ledger";
+import { shortStartKey, type ShortStartMemo } from "./short-start-memo";
+import { countRunMemoHit, runsThatMakeWindows, tickLedgerReadsShadows, withSampledRunWork, withTickPurpose } from "../tick-ledger";
 import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, completedAsBuiltCheck, laneHandRoomTrial, runAsBuiltCheck, runClockOnBuild, trialWithLoopWindows, withTrialWiring } from "../trial";
 
 export { SIMULATION_BUDGET_TICKS };
@@ -873,6 +874,49 @@ const RUN_DERIVATIONS = {
 
 const sampled_options = new Set(["cold_start", "fill_start", "output_belt", "window_cycle_ticks", "factorio_states", "fractional_swings", "orbit_judging"]);
 
+type RunStart = (cycles?: number) => BuildRun;
+
+function runStart(configuration: Config, options: RunOptions, cycles?: number): BuildRun {
+    return runBuildFrom(configuration, cycles === undefined ? options : { ...options, simulate_window_cycles: cycles });
+}
+
+function measureStartWork<T>(configuration: Config, options: RunOptions, logger: Logger, check: (run: RunStart) => T) {
+    let error_logged = false;
+    let requested = 0;
+    const logged: Logger = {
+        log: logger.log.bind(logger), warn: logger.warn.bind(logger), debug: logger.debug.bind(logger),
+        error(message) { error_logged = true; logger.error(message); },
+    };
+    const { result, ticks } = withSampledRunWork(() => check(cycles => {
+        const answer = runStart(configuration, { ...options, logger: logged }, cycles);
+        requested += answer.ticks_simulated;
+        return answer;
+    }));
+    return { result, ticks, requested, error_logged };
+}
+
+/** Keep the answer a caller actually reads, after its complete cold-start check has run. */
+export function measureShortStart<T extends number | SimulationStabilityCheck>(memo: ShortStartMemo<T>,
+    configuration: Config, options: RunOptions, audit: unknown, check: (run: RunStart) => T,
+    hit: () => void = countRunMemoHit): T {
+    const eager = () => check(cycles => runStart(configuration, options, cycles));
+    const { logger, ...read } = options;
+    if (options.cold_start !== true || logger === undefined || fillsAreObserved() || makerLogOn() || tickLedgerReadsShadows()) return eager();
+    const key = shortStartKey(configuration, read, audit, FactorioDataService.dataRevision);
+    if (key === null) return eager();
+    const saved = memo.get(key);
+    if (saved !== undefined) {
+        hit();
+        return saved;
+    }
+    const { result, ticks, requested, error_logged } = measureStartWork(configuration, options, logger, check);
+    // The native cache may already have answered this check without stepping. Its completed answer is still eligible.
+    if (!error_logged && shortSampledStart(requested, ticks, true)) {
+        memo.save(key, result);
+    }
+    return result;
+}
+
 /** The output-only answer of a sampled main-counter start. Its caller has already quieted the trial logger. */
 export function measureSampledStart(configuration: Config, asked: RunOptions, start: SampledStart): SimulationStabilityCheck {
     const options = seamOptionsOf(configuration, asked);
@@ -887,17 +931,13 @@ export function measureSampledStart(configuration: Config, asked: RunOptions, st
     if (key === null || key.length > MAX_SAMPLED_START_KEY_CHARACTERS) return eager();
     if (!start.save) return memo.sampled_starts.get(start.owner, key) ?? eager();
 
-    let error_logged = false;
-    const logged = { ...logger, error(message: string) { error_logged = true; logger.error(message); } };
     const prior_hits = memo.hits;
-    const { result, ticks } = withSampledRunWork(() => {
-        const run = runBuildFrom(configuration, { ...options, logger: logged });
-        return { answer: trialRunOf(run).stability_check, requested: run.ticks_simulated };
-    });
-    if (!error_logged && prior_hits === memo.hits && shortSampledStart(result.requested, ticks)) {
-        memo.sampled_starts.save(start.owner, key, result.answer);
+    const { result, ticks, requested, error_logged } = measureStartWork(configuration, options, logger,
+        run => trialRunOf(run()).stability_check);
+    if (!error_logged && prior_hits === memo.hits && shortSampledStart(requested, ticks)) {
+        memo.sampled_starts.save(start.owner, key, result);
     }
-    return result.answer;
+    return result;
 }
 
 /**

@@ -10,6 +10,7 @@ import * as exportWindows from "./chest-drill-windows";
 import { generateClockForConfig } from "./generate-clock";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import type { NotMadeClock } from "./why-not-stable";
+import { currentRunMemo, withQuietSampledStarts } from "./plan/run-memo";
 import { checkTaktPlanningHands, checkTaktRecordedAllowance, checkTaktReplayHands } from "./plan/takt-output-hands";
 import * as taktHands from "./plan/takt-output-hands";
 import { checkedClock, clockOfPlan, unclockedRun } from "./plan/unclocked-run";
@@ -278,6 +279,18 @@ describe("the Takt allowance of a stocked output arm", () => {
             reason: expect.objectContaining({ stage: "replay", inserter: first, item: item.name, allowed_hands: 1, allowed_items: 2,
                 started: 2, picked: 4, dropped: 4, first_excess_tick: 20 }),
         }));
+    });
+
+    it("reuses a complete short shifted hand audit and reruns a different shift", () => {
+        let ledger: tickLedger.TickLedgerCount | undefined;
+        const windows = emitted(single, [short]);
+        const check = (shift: number) => checkTaktReplayHands(single, windows, undefined, { main_clock_shift: shift });
+        const expected = [check(0), check(1)];
+        tickLedger.withTickLedger(count => { ledger = count; }, () => withQuietSampledStarts(() => {
+            expect([check(0), check(0), check(1)]).toEqual([expected[0], ...expected]);
+            expect(currentRunMemo()!.hits).toBe(0);
+        }), { read_shadows: false });
+        expect(ledger?.memo_hits).toContainEqual({ maker: null, purpose: "start_phase", hits: 1 });
     });
 
     it("allows a different arm split that delivers the same target item total", () => {

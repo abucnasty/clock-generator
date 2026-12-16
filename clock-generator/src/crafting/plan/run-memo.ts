@@ -1,9 +1,10 @@
-import type { BuildRun, RunOptions } from "./unclocked-run";
+import type { BuildRun, RunOptions, SimulationStabilityCheck } from "./unclocked-run";
 import type { Config } from "../../config";
 import type { DisturbanceTrialAssessment } from "../trial";
 import type { CopiesTrialVerdict } from "../shared-lane-trial";
 import type { SharedLaneJudgement } from "../shared-lane-verdict";
 import { SampledStartMemo } from "./sampled-start-memo";
+import { ShortStartMemo } from "./short-start-memo";
 
 /**
  * A run shorter than this is simulated again rather than kept. A run of 100,000 ticks takes seconds; a shorter one
@@ -12,9 +13,10 @@ import { SampledStartMemo } from "./sampled-start-memo";
 export const RUN_MEMO_MIN_TICKS = 100_000;
 
 /** A stage is below the raw memo's floor on both measures, after the observed simulator miss completed. */
-export function shortSampledStart(requested: number, executed: number | undefined): boolean {
+export function shortSampledStart(requested: number, executed: number | undefined, allow_native_hit = false): boolean {
     return Number.isFinite(requested) && requested > 0 && requested < RUN_MEMO_MIN_TICKS
-        && executed !== undefined && Number.isSafeInteger(executed) && executed > 0 && executed < RUN_MEMO_MIN_TICKS;
+        && executed !== undefined && Number.isSafeInteger(executed) && executed >= (allow_native_hit ? 0 : 1)
+        && executed < RUN_MEMO_MIN_TICKS;
 }
 
 /**
@@ -116,9 +118,14 @@ export class RunMemo {
     private kept_ticks = 0;
     /** Measurements reused between a quick check and its own strict confirmation. */
     readonly sampled_starts: SampledStartMemo | undefined;
+    readonly short_starts?: { shifts: ShortStartMemo<SimulationStabilityCheck>; hands: ShortStartMemo<number> };
+    reuse_short_starts = true;
 
     constructor(readonly min_ticks: number = RUN_MEMO_MIN_TICKS, readonly max_ticks: number = RUN_MEMO_MAX_TICKS, reuse_sampled_starts = false) {
-        if (reuse_sampled_starts) this.sampled_starts = new SampledStartMemo();
+        if (reuse_sampled_starts) {
+            this.sampled_starts = new SampledStartMemo();
+            this.short_starts = { shifts: new ShortStartMemo(), hands: new ShortStartMemo() };
+        }
     }
 
     /** Runs kept so far */
@@ -275,6 +282,19 @@ let open: RunMemo | undefined;
 /** The memo of the generation that is running, if one is */
 export function currentRunMemo(): RunMemo | undefined {
     return open;
+}
+
+export function currentReusableShortStarts(): RunMemo["short_starts"] {
+    return open?.reuse_short_starts ? open.short_starts : undefined;
+}
+
+/** Tightening keeps its own physical checks across its passes. */
+export function withoutShortStartMemo<T>(work: () => T): T {
+    const memo = open;
+    if (memo === undefined || !memo.reuse_short_starts) return work();
+    memo.reuse_short_starts = false;
+    try { return work(); }
+    finally { memo.reuse_short_starts = true; }
 }
 
 /**

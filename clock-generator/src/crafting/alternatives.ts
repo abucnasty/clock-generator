@@ -57,7 +57,7 @@ import { BlueprintGenerationResult, checkShortPeriodPreflight, clockedByConfig, 
 import { OutputCyclePlan, plannedTerminalSwingCount, plannedWithFractionalSwings, usesMachineOutputShares } from "./sequence/cycle/output-cycle";
 import { ignoredLcmItemsOf } from "./planner/composition";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
-import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
+import { currentRunMemo, withoutShortStartMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-memo";
 import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
 import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
 import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
@@ -2501,7 +2501,7 @@ function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative
 
 function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
     export_count?: number): ClockAlternativeRun | null {
-    return timedMaker(TIGHTEN_SELECTED_MAKER, () => {
+    return timedMaker(TIGHTEN_SELECTED_MAKER, () => withoutShortStartMemo(() => {
         const logger = options.logger ?? defaultLogger;
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
         const takt_step = taktStepOf(selected.clock_windows);
@@ -2539,7 +2539,7 @@ function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, 
             if (error instanceof EntityRouteError) return null;
             throw error;
         }
-    });
+    }));
 }
 
 /** A stateless worker runs just the selected whole-build clock. */

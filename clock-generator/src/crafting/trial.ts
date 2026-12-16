@@ -20,14 +20,14 @@ import { judgeCounterSpan, judgeLongRun, judgeProvenCycle, LONG_RUN_MAX_TICKS, L
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, DisturbanceTrialVerdict, disturbanceTrialsOf, ExcessLoss, LATE_AFTER_WINDOW_CYCLES, LossOutcome, lossLimitOf, MAX_RECOVERY_WINDOW_CYCLES, reportOf, type SkippedTrial, verdictOf, withEveryTrialCounted, recoveryProofRows } from "./disturbance-trial";
 import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCircuitLatency, subtickClockForWindowCycle, withWindowsLengthened } from "./clock";
 import { withoutInternalTerminalSwingCount } from "./output-swing-pass";
-import { canonicalKey, currentRunMemo, withOwnStabilityCheck } from "./plan/run-memo";
+import { canonicalKey, currentReusableShortStarts, currentRunMemo, withOwnStabilityCheck } from "./plan/run-memo";
 import { ConfirmationCut, confirmationCutOf } from "./confirmation-cut";
 import { beginPrefetchedRuns, historiesAskedAtOnce, orbitJudgingOn, withMembersUnread } from "./plan/run-backend";
 import { wholeCounterOf } from "./plan/clock-window-cycle-limit";
 import { SimulatorExecutionError } from "./plan/core-check";
 import { assessTargetProduction, TargetProduction } from "./target-production";
 import { TARGET_RATE_TOLERANCE } from "./rank";
-import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, measureSampledStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
+import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, measureSampledStart, measureShortStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
 import type { RepeatCertificate } from "./plan/unclocked-run";
 import type { ClockRunProof, ProofLedgerRow, RecoveryProof } from "./proof-ledger";
 import { clockProofOf, type ClockProof } from "./proof-ledger";
@@ -348,15 +348,15 @@ export function runClockOnBuild(
 }
 
 /**
- * The config and options a run of `runClockOnBuild` (without fuel clocks) enters the run seam with: its own steps before the
+ * The config and options a run of `runClockOnBuild` enters the run seam with: its own steps before the
  * seam (`exact_window_cycle` where the window cycle is a ratio, `clockBuildInputs`, then `runBuild`'s start rule), composed of
  * the same functions. For a hook above the seam that asks another simulator for the run (run-backend.ts `copiesLossRun`).
  */
 export function clockSeamInputs(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, logger: Logger,
-    options: ClockTrialOptions = {}): [Config, RunOptions] {
+    options: ClockTrialOptions = {}, fuel_clocks?: ReadonlyMap<string, InserterClock>): [Config, RunOptions] {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     if (typeof window_cycle !== "number") options = { ...options, exact_window_cycle: window_cycle };
-    const [as_built, entered] = clockBuildInputs(config, windows, window_cycle_ticks, logger, options);
+    const [as_built, entered] = clockBuildInputs(config, windows, window_cycle_ticks, logger, options, fuel_clocks);
     return [as_built, seamOptionsOf(as_built, entered)];
 }
 
@@ -1690,6 +1690,12 @@ function afterTheLongRun(
             const options = { ...swings, factorio_states: false, main_clock_shift: offset };
             if (sampled_start_owner === undefined || prove_phases || !Number.isInteger(window_cycle_ticks)
                 || !Reflect.ownKeys(options).every(key => key === "fractional_swings" || key === "factorio_states" || key === "main_clock_shift")) {
+                const short_checks = currentReusableShortStarts()?.shifts;
+                if (short_checks !== undefined && !prove_phases && counter === null && Number.isInteger(window_cycle_ticks)) {
+                    const [built, asked] = clockSeamInputs(config, decider_windows, window_cycle_ticks, logger, { ...options, without_output_lines: true });
+                    return withMembersUnread(() => measureShortStart(short_checks, built, asked, offset,
+                        run => trialRunOf(run()).stability_check));
+                }
                 return withMembersUnread(() => firstClockSpan(config, decider_windows, window_cycle_ticks, logger,
                     { ...options, without_output_lines: true })).stability_check;
             }
