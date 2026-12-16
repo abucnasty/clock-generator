@@ -41,7 +41,8 @@ function tieWakeUps(baseline: ReturnType<typeof clockWithOffset>) {
     const runAsBuiltCheck = trial.runAsBuiltCheck;
     vi.spyOn(trial, "runAsBuiltCheck").mockImplementationOnce((...args) => {
         const run = runAsBuiltCheck(...args);
-        return run === null ? null : { ...run, check: { ...run.check, wake_ups } };
+        if (run === null) throw new Error("Expected the merged clock to finish its as-built check");
+        return { ...run, check: { ...run.check, wake_ups } };
     });
 }
 
