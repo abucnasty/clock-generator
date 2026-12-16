@@ -1386,6 +1386,7 @@ export function runAlternativeOf(
     const list = (alternative: ClockAlternative, merged_windows?: ClockAlternative): ClockAlternativeRun => {
         if (!merged) {
             noteClockCompletion(alternative);
+            if (merged_windows !== undefined) noteClockCompletion(merged_windows);
             return { signature, alternatives: [alternative], ...(merged_windows !== undefined && { merged_windows: { 0: merged_windows } }) };
         }
         if (compare_merged && comparison) comparison.alternative = alternative;

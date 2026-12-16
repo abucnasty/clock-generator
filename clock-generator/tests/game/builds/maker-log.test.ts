@@ -336,6 +336,16 @@ it('times a listed unstable clock and the first holding clock before Done', asyn
     expect(holdingTime.seconds).toBeLessThan(done);
 }, 240_000);
 
+it('records a completion time for a holding clock that ships with merged windows', async () => {
+    const config = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST);
+    const events: MakerLogEvent[] = [];
+    const result = generateClockAlternatives(config, { logger: quiet, maker_log: event => events.push(event) });
+    const times = events.find(event => event.event === 'seconds')!.clocks as { id: string; holds: boolean; seconds: number | null }[];
+    expect(result.alternatives.some(clock => clock.id === 'takt_batches_observed')).toBe(true);
+    expect(times.find(clock => clock.id === 'takt_batches_observed'))
+        .toMatchObject({ holds: true, seconds: expect.any(Number) });
+});
+
 it('puts stepped and left-out ticks and cut reasons in the job ledger with the maker log off', () => {
     const work: unknown[] = [];
     const reason = { ...emptyCutReasons(), jumped: 1 };
