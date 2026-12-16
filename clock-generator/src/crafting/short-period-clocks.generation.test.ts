@@ -8,6 +8,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { clockFromWindows, withRepeatCertificate } from "./trial";
 import { generateClockAlternatives, type ClockAlternative, type ClockAlternativeRun } from "./alternatives";
 import type { MakerLogEvent } from "./maker-log";
+import { ordinaryClockHolds } from "./rank";
 import { coreShortPeriodPlan } from "./plan/core-check";
 
 const circuitChainPath = path.join(__dirname, "fixtures/short-period-circuit-chain.json");
@@ -100,7 +101,7 @@ it("offers an early certified short clock on the two-stage circuit build", async
         && config.inserters.find(inserter => inserter.id === entity.entity_number)?.sink.type === "machine")).toBe(true);
     expect(generated.alternatives[generated.selected_index]).not.toBe(short);
     const shortArrivals = arrivals.filter(({ clock }) => clock.id === "short_period");
-    const ordinaryArrival = arrivals.find(({ clock }) => clock.id !== "short_period");
+    const ordinaryArrival = arrivals.find(({ clock }) => ordinaryClockHolds(clock));
     expect(shortArrivals).toHaveLength(1);
     expect(shortArrivals[0].clock).toBe(short);
     expect(ordinaryArrival).toBeDefined();
