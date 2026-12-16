@@ -6,6 +6,7 @@ import {searchPicks} from "../../tests/game/builds/filled-start-search-clock-fix
 import {SEARCH_CONTROLS_FILE} from "../../tests/game/builds/missing-recordings-clock-fixtures";
 import {withSearchFromEveryStart} from "../../tests/game/helpers/search-switch";
 import {generateClockAlternatives} from "./generate-blueprint";
+import {withSearches} from "./generate-blueprint-test-helpers";
 
 // docs/clock-candidates.md, "Coordinated Sources": CLOCK_SEARCH_FROM_EVERY_START=1 starts the local choice of Coordinated Sources from every
 // stable clock, alongside the ordinary search. The Processing Unit 80 circuit export record holds the ordinary pick.
@@ -17,7 +18,7 @@ const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 
 async function selectedOfProcessingUnit80(on: boolean) {
     const config = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
-    const generated = withSearchFromEveryStart(on, () => generateClockAlternatives(config, {logger: quiet}));
+    const generated = withSearchFromEveryStart(on, () => generateClockAlternatives(on ? withSearches(config) : config, {logger: quiet}));
     const selected = generated.alternatives[generated.selected_index];
     return {id: selected.id, hash: clockHash(selected.result.subtick ?? selected.result).slice(0, 8), verdict: selected.verdict};
 }
@@ -47,7 +48,8 @@ for (const pick of searchPicks().filter(it => it.name !== "processing-unit-80-fr
         expect(entry, `${pick.name} has an entry in ${SEARCH_CONTROLS_FILE}`).toBeDefined();
         const loaded = await loadConfigFromFile(ConfigPaths[pick.config]);
         const config = pick.variant ? pick.variant(loaded) : loaded;
-        const generated = withSearchFromEveryStart(true, () => generateClockAlternatives(config, {logger: quiet}));
+        const searched = pick.name === 'processing-unit-80-backed-up-from-every-start' ? withSearches(config) : config;
+        const generated = withSearchFromEveryStart(true, () => generateClockAlternatives(searched, {logger: quiet}));
         const selected = generated.alternatives[generated.selected_index];
         expect({id: selected.id, hash: clockHash(selected.result.subtick ?? selected.result), verdict: selected.verdict})
             .toEqual({id: entry.generation!.selection.id, hash: entry.generation!.clock_sha256, verdict: entry.generation!.verdict});

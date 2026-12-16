@@ -810,10 +810,12 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
         const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
         // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
         // where the build has repeated groups of machines, the region step is the last task
-        const plan = clockGenerator.planClockAlternatives(config, { ...options, on_not_made: clock => notMade.push(clock) }, (context, tasks, primarySignature) => postResponse({
-            type: 'planned', runId, context, tasks: [...tasks, ...[clockGenerator.regionLayerTaskOf(context) ?? []].flat()], primarySignature,
-            assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true },
-        }), pass);
+        const plan = clockGenerator.planClockAlternatives(config, { ...options, on_not_made: clock => notMade.push(clock) }, (context, tasks, primarySignature) => {
+            const region = clockGenerator.regionLayerTaskOf(context);
+            const canCut = region !== null && !clockGenerator.isFluidSetpoint(config) && clockGenerator.regionCutOf(config, context.regions!) !== null;
+            postResponse({ type: 'planned', runId, context, tasks: canCut ? [...tasks, region] : tasks, primarySignature,
+                assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
+        }, pass);
         return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId), notMade: notMade.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
     })));

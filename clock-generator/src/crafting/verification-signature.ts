@@ -3,3 +3,12 @@ export function canonicalVerificationJson(value: unknown): string {
     return JSON.stringify(value, (_key, entry) => entry !== null && typeof entry === "object" && !Array.isArray(entry)
         ? Object.fromEntries(Object.keys(entry).sort().map(key => [key, entry[key]])) : entry);
 }
+
+/** The signature of the same verified clock with the one-run deeper-search request in its config. */
+export function deeperVerificationSignature(signature: string): string {
+    if (!signature.startsWith("{")) return signature;
+    const data = JSON.parse(signature) as { config?: { overrides?: Record<string, unknown> } };
+    if (data.config === undefined) return signature;
+    data.config.overrides = { ...data.config.overrides, search_for_fewer_wake_ups: true };
+    return canonicalVerificationJson(data);
+}

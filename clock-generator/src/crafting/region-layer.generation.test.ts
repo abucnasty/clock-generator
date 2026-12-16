@@ -6,7 +6,8 @@ import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import type { MakerLogEvent } from "./maker-log";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { quiet, withSearches } from "./generate-blueprint-test-helpers";
+import { decidersOf } from "./candidates/region-copies";
 import type { BuildRegions } from "./graph/build-regions";
 import type { RegionOrbit } from "./graph/regions";
 
@@ -36,7 +37,7 @@ describe("the repeated groups of machines of a build", () => {
         finder = vi.spyOn(regions, "regionOrbitsOfConfig");
         planClockAlternatives(utility, { logger: quiet }, given => { found_at_tasks = wholeCalls(); context = given; });
         finder.mockClear();
-        generated = generateClockAlternatives(utility, { logger: quiet, maker_log: event => { events.push(event); } });
+        generated = generateClockAlternatives(withSearches(utility), { logger: quiet, maker_log: event => { events.push(event); } });
         found_in_generation = wholeCalls();
         finder.mockRestore();
     });
@@ -51,6 +52,23 @@ describe("the repeated groups of machines of a build", () => {
     it("give one group's clock on every group, recommended", () => {
         const selected = generated.alternatives[generated.selected_index];
         expect([selected.maker, selected.verdict]).toEqual(["region-layer", "stable"]);
+        const clock = selected.result;
+        expect([selected.id, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
+            .toEqual(["coordinated_sources_region", "320.00", 324]);
+        const wakeUps = clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
+        expect(wakeUps).toBeDefined();
+        expect(Number(wakeUps!.toFixed(2))).toBeLessThanOrEqual(500);
+        expect(selected.deciders).toBe(clock.schedule.inserter_combinators.length);
+        expect(decidersOf(clock.clock_windows, clock.simulation_duration.ticks)).toBe(selected.deciders);
+        expect(selected.deciders).toBeLessThanOrEqual(11);
+        for (const [first, second] of [[1, 11], [2, 12], [3, 20], [4, 18], [5, 14], [6, 16], [9, 17], [10, 21], [13, 19]]) {
+            expect(clock.clock_windows[`inserter:${first}`], `inserter ${first} and ${second}`).toEqual(clock.clock_windows[`inserter:${second}`]);
+        }
+        expect(clock.region_layer).toEqual({ region: "machine:4/region:1", strategy: "coordinated_sources",
+            lifted: [11, 12, 20, 18, 14, 16, 17, 21, 19, 15].map(id => `inserter:${id}`) });
+        expect(clock.region_copies).toBeUndefined();
+        expect([clock.metered_output_windows, clock.metered_input_windows, clock.staggered_input_windows]).toEqual([undefined, undefined, undefined]);
+        expect(generated.alternatives.some(it => it.id === "coordinated_sources")).toBe(true);
         expect(Number(selected.assessment.wake_ups_per_minute!.toFixed(2))).toBeLessThanOrEqual(500);
         expect(selected.result.schedule.inserter_combinators.length).toBeLessThanOrEqual(11);
         expect(selected.assessment.disturbance_trial?.recovered_after_window_cycles).toBeLessThanOrEqual(16);

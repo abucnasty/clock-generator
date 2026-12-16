@@ -1,6 +1,6 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import scaffold from '../test/supercapacitor-paste.scaffold?raw';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, taktWitnessTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, regionSearchIsNeeded, searchesAreNeeded, searchesToRun, stableClockOnOffer, taktWitnessTaskOf } from 'clock-generator/light';
 import type { CheckedGroupedPart, ClockAlternativeTask } from 'clock-generator/browser';
 import { afterEach, expect, it, vi } from 'vitest';
 import { coreModule } from '../test/coreWasm';
@@ -107,7 +107,11 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         if (stableClockOnOffer(runs, clock => clock.ranking) === undefined) {
             for (const task of orderAlternativeTasks(waiting.filter(task => task.wake_less_fallback))) await runTask(task);
         }
-        for (const task of plan.tasks.filter(task => task.coordinated_sources || task.region_layer)) await runTask(task);
+        for (const task of plan.tasks.filter(task => task.coordinated_sources)) await runTask(task);
+        expect(regionSearchIsNeeded(runs, clock => clock.ranking, false)).toBe(true);
+        const region = plan.tasks.find(task => task.region_layer);
+        expect(region).toBeDefined();
+        await runTask(region!);
 
         expect(taktWitnessTaskOf(config, rank().alternatives)?.id).toBe('takt-witness');
         // takt-output-witness.generation.test.ts checks all 240 recovery trials natively.
