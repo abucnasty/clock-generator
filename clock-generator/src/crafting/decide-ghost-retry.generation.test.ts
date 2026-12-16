@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { openNativeSession } from "../core-node";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives } from "../index";
@@ -18,11 +19,16 @@ it("keeps the better ghost wakeup retry in the quiet listing without repeating t
     const generate = () => {
         const events: MakerLogEvent[] = [];
         let ledger: TickLedgerCount | undefined;
-        const result = withTickLedger(count => { ledger = count; }, () => withMakerLog(
-            event => { if (event.event !== "seconds") events.push(event); },
-            () => generateQuietClockAlternatives(config),
-        ));
-        return { result, events, ledger: ledger! };
+        const close = openNativeSession();
+        try {
+            const result = withTickLedger(count => { ledger = count; }, () => withMakerLog(
+                event => { if (event.event !== "seconds") events.push(event); },
+                () => generateQuietClockAlternatives(config),
+            ));
+            return { result, events, ledger: ledger! };
+        } finally {
+            close();
+        }
     };
 
     // The fill observer is the ordinary way to request every fill, including a losing attempt's.
@@ -41,15 +47,15 @@ it("keeps the better ghost wakeup retry in the quiet listing without repeating t
     expect(unobserved.events).toEqual(observed.events);
     expect(unobserved.ledger.memo_hits).toEqual(observed.ledger.memo_hits);
     expect(shiftedWorkOf(observed.ledger)).toEqual([
-        // Crafting before the drills refill adds one prepare tick per shifted start.
-        { loop: "prepare_step", runs: 48, ticks: 9096 },
-        { loop: "warmup_step", runs: 24, ticks: 207360 },
-        { loop: "simulate_step", runs: 24, ticks: 20736 },
+        { loop: "prepare_step", runs: 48, ticks: 736 },
+        { loop: "warmup_step", runs: 24, ticks: 198_720 },
+        { loop: "simulate_step", runs: 24, ticks: 19_872 },
     ]);
+    // The fill observer causes one extra request, which reuses a completed native answer.
     expect(shiftedWorkOf(unobserved.ledger)).toEqual([
-        { loop: "prepare_step", runs: 46, ticks: 8717 },
-        { loop: "warmup_step", runs: 23, ticks: 198720 },
-        { loop: "simulate_step", runs: 23, ticks: 19872 },
+        { loop: "prepare_step", runs: 46, ticks: 736 },
+        { loop: "warmup_step", runs: 23, ticks: 198_720 },
+        { loop: "simulate_step", runs: 23, ticks: 19_872 },
     ]);
 });
 
