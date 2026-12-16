@@ -22,7 +22,7 @@ import { beltNameInText, theName } from "./entity-name";
 const WHOLE_TICK_SLACK = 1e-6;
 
 /**
- * The ticks one output hand takes at the target rate (times `overrides.lcm` where the config sets it), down to whole ticks and
+ * The ticks one output hand takes at the target rate (times the planner's period where it set one), down to whole ticks and
  * at least one swing of the output inserter. None where it cannot be told: the machines making the target differ in rate or
  * hand, one of them has not exactly one inserter taking its product out, or the config is refused.
  */

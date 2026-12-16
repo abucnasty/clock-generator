@@ -2617,7 +2617,7 @@ function withoutOutputReason(check: AsBuiltStabilityCheck | undefined): AsBuiltS
  * `copiesTrialKey`), the config the clock is verified on, its windows and window cycle, and the items it is expected to move a window
  * cycle. The trials run on nothing else, so two clocks with this key have the same verdict. The config is the one built as the
  * blueprint builds the clock (`buildAsBuiltConfig`), so it holds the order its window deciders are built in. The cycles
- * of the clock (`overrides.lcm`) are left out where they set nothing: they set the window cycle of a run that is not given one, which
+ * of the clock (the planner's period, `planningPeriodOf`) are left out where they set nothing: they set the window cycle of a run that is not given one, which
  * a whole window cycle is, and the clocks of the inserters outside the plan, which a build without any has none of.
  */
 export function disturbanceTrialKey(planned_on: Config, result: BlueprintGenerationResult): string {
