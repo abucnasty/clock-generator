@@ -20,6 +20,7 @@ export interface FindPreviewObserver {
     task?: string;
     on_preview?: (event: FindPreviewEvent) => void;
     on_confirmed?: (clock: FindConfirmation) => void;
+    on_examined?: (clock: { id: string; qualifies: boolean; copies_not_judged?: number[] }) => void;
 }
 
 interface PreviewScope {
@@ -57,6 +58,17 @@ export function nextFindPreviewPass(): void {
     if (scope === undefined) return;
     withdrawFindPreviews("replaced");
     scope.pass++;
+}
+
+/** Keep the ordinary arrival callback while the Find observer is outside the current stage. */
+export function withoutFindPreview<T>(work: () => T): T {
+    const previous = scope;
+    scope = undefined;
+    try {
+        return work();
+    } finally {
+        scope = previous;
+    }
 }
 
 /** Only the makers' clock checks issue previews. Quick probes and nested checks use their regular paths. */
@@ -154,6 +166,7 @@ export function publishFindRun(run: ClockAlternativeRun | null): void {
         const check = clock.result.stability_check.as_built;
         const preview = check === undefined ? undefined : scope.checks.get(check);
         const qualifies = qualifiesForFind(clock, findTopologyOf(judged.config), judged.pass);
+        scope.observer.on_examined?.({ id: clock.id, qualifies, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged });
         const cycle = clock.result.simulation_duration;
         const key = () => windowKey(clock.result.clock_windows, cycle.exact_ticks ?? cycle.ticks);
         if (qualifies && !scope.find_done) {

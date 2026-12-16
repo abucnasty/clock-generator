@@ -99,7 +99,7 @@ import { beltBufferChestIdsOf } from "../config/belt-buffer";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
 import { CopiesTrialVerdict } from "./shared-lane-trial";
 import { modelLanesOf } from "./shared-lane-lanes";
-import { inFindMaker, nextFindPreviewPass, noteFindJudgement, publishFindRun, withFindPreview, withdrawFindCheck, withdrawFindMaker } from "./find-production-preview";
+import { inFindMaker, nextFindPreviewPass, noteFindJudgement, publishFindRun, withFindPreview, withdrawFindCheck, withdrawFindMaker, withoutFindPreview, type FindPreviewObserver } from "./find-production-preview";
 import { fillsAreObserved } from "./fill-report";
 import { mergeCloseWindows } from "./merge-close-windows";
 
@@ -2684,10 +2684,12 @@ let nextFindLogRun = 0;
 
 function generateAlternativesWithOptions(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
     const logPreview = typeof process === "undefined" ? undefined : process.env.CLOCK_FIND_PREVIEW;
-    const preview = options.find_preview ?? (options.maker_log === undefined || (logPreview !== "0" && logPreview !== "1") ? undefined : {
+    const log = options.maker_log;
+    const preview: FindPreviewObserver | undefined = options.find_preview ?? (log === undefined || (logPreview !== "0" && logPreview !== "1") ? undefined : {
         run: `log-${++nextFindLogRun}`,
-        ...(logPreview === "1" && { on_preview: (event: import("./find-preview-events").FindPreviewEvent) => emitMakerLog(() => ({ event: "find_preview", preview: event })) }),
-        on_confirmed: (confirmed: import("./find-preview-events").FindConfirmation) => emitMakerLog(() => ({ event: "find_confirmed", ...confirmed })),
+        ...(logPreview === "1" && { on_preview: preview => log({ event: "find_preview", preview }) }),
+        on_confirmed: confirmed => log({ event: "find_confirmed", ...confirmed }),
+        on_examined: examined => log({ event: "find_examined", ...examined }),
     });
     // the makers and searches below make their options again: each check reads the switch instead (startPhaseProofOn)
     return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withFindPreview(preview, () => withRunMemo(() => withBuildFeeders(config, () => {
@@ -2921,10 +2923,10 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         if (task !== null) {
             const original = selected.result;
             const count = (original.modulo_blueprint ?? original.blueprint).entities.length;
-            const tightened = tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined }, count);
+            const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined }, count));
             if (tightened !== null) {
                 const replaced = replaceAlternativeInRuns(runs, tightened, selected);
-                if (replaced !== runs) reportClockArrival(tightened, on_arrival);
+                if (replaced !== runs) withoutFindPreview(() => reportClockArrival(tightened, on_arrival));
                 runs = replaced;
             }
         }
