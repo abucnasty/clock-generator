@@ -221,14 +221,18 @@ export function repeatCheckEvent(alternative: ClockAlternative, logger: Logger):
  * The events a finished generation gives: the job, then each listed clock with its windows, its timetable and its ledger; for a
  * job whose copies share a lane, the facts of the lanes too; where the generation asks for it, each clock's repeat check
  */
-export function resultEvents(config: Config, result: Pick<ClockAlternativesResult, "alternatives" | "selected_index">, logger: Logger): MakerLogEvent[] {
+export function resultEvents(config: Config, result: Pick<ClockAlternativesResult, "alternatives" | "selected_index">, logger: Logger,
+    appended_from?: number): MakerLogEvent[] {
     const shared = hasSharedLane(config);
     const repeat = repeatCheckOn();
-    return [jobEvent(config), ...(shared ? [jobLanesEvent(config)] : []), ...result.alternatives.flatMap((alternative, index) =>
-        [clockEvent(config, alternative, index, index === result.selected_index), windowsEvent(alternative),
+    const from = appended_from ?? 0;
+    const listed = result.alternatives.slice(from);
+    const job = appended_from === undefined ? [jobEvent(config), ...(shared ? [jobLanesEvent(config)] : [])] : [];
+    return [...job, ...listed.flatMap((alternative, index) =>
+        [clockEvent(config, alternative, from + index, from + index === result.selected_index), windowsEvent(alternative),
             ...(shared ? [laneFactsEvent(alternative)] : []),
             timetableEvent(alternative), ledgerEvent(alternative), ...(repeat ? [repeatCheckEvent(alternative, logger)] : [])]),
-        ...result.alternatives.filter(alternative => alternative.id.startsWith("takt_batches")).map(taktListedEvent)];
+        ...listed.filter(alternative => alternative.id.startsWith("takt_batches")).map(taktListedEvent)];
 }
 
 /**

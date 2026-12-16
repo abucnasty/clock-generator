@@ -2606,6 +2606,9 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             const ranking = canRecommendClock(SHORT_PERIOD_CLOCK_ID)
                 ? combineClockAlternativeRuns([{ signature: "final", alternatives }], clock => clock.ranking)
                 : { alternatives, selected_index: index === 0 ? -1 : legacy.selected_index, order: [...legacy.order, index] };
+            if (makerLogOn()) {
+                for (const event of resultEvents(build, ranking, options.logger ?? defaultLogger, index)) emitMakerLog(() => event);
+            }
             return { ...legacy, ...ranking };
         });
     })),
