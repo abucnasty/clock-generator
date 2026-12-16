@@ -114,6 +114,17 @@ describe("advisories when output lines are stated", () => {
         expect(warned).not.toContain(sideLoadedDropWarning(gears(MARK)));
     });
 
+    it("warns once per marked inserter with an unmapped drop", () => {
+        const unmapped = (inserter: number, copy: number) =>
+            ({ inserter, copy, entity: null, rule: "graph-refused" as const, cause: "unmapped-drop" as const, reason: "" });
+        const build = config({ fallbacks: [unmapped(2, 3), unmapped(1, 1), unmapped(2, 1)] });
+        expect(sideLoadedDrops(build)).toEqual([{ inserter_id: 2, tiles: 3, unmapped: true }]);
+        expect(sideLoadedDropWarning(build)).toContain("Side loads not simulated.");
+        expect(sideLoadedDropInsights(build)).toEqual([expect.objectContaining({
+            title: "Side loads not simulated", inserters: [2], explanation: "Check the clock in Factorio.",
+        })]);
+    });
+
     it("keeps actionable refusals and missed swings and omits waits alone", () => {
         const reason = "Inserter 2 of copy 1 has a local drop position.";
         const run = { statuses: [{ inserter: 2, copy: 1, status: "fallback" as const, rule: "runtime-refused", reason }], window: [10, 90] as [number, number],

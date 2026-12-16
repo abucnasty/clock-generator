@@ -29,7 +29,7 @@ import { joinedRegionsOfConfig } from "./graph/regions";
 import { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, lanesInSentence, listedInText, NO_BUILD, textWords, theName, type BuildToName } from "./entity-name";
 import { carriedItemsOf } from "../entities/traits/build-traits";
 import type { OutputLinesEvidence } from "./plan/core-result";
-import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
+import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
 import { outputLineDropKey } from "../entities/belt/join/output-line";
 
 export { outputSwingLimitInsights } from "./output-swing-pass";
@@ -539,13 +539,15 @@ export function sideLoadedDropInsights(config: Config): ClockInsight[] {
     if (drops.length === 0) {
         return [];
     }
+    const unmapped = drops[0].unmapped === true;
     return [{
         id: "side-loaded-drop",
         scope: "build",
-        title: SIDE_LOADED_DROP_TITLE,
+        title: unmapped ? UNMAPPED_SIDE_LOAD_TITLE : SIDE_LOADED_DROP_TITLE,
         what: drops.map(drop => describeSideLoadedDrop(drop, { build: buildToNameOf(config), numbered: false })).join(" "),
         why: "",
-        explanation: SIDE_LOADED_DROP_ADVICE,
+        explanation: unmapped ? UNMAPPED_SIDE_LOAD_ADVICE : SIDE_LOADED_DROP_ADVICE,
+        ...(unmapped && { inserters: drops.map(drop => drop.inserter_id) }),
     }];
 }
 

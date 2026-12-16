@@ -1,5 +1,6 @@
 import type { Logger } from "../common/logger";
 import type { Config } from "./schema";
+import { UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE } from "./output-line-advisories";
 import { buildToNameOf } from "../crafting/build-names";
 import { capitalized, inserterNameInText, NO_BUILD, theName, type BuildToName } from "../crafting/entity-name";
 
@@ -8,6 +9,7 @@ export interface SideLoadedDrop {
     inserter_id: number;
     /** The belt tiles from the drop tile to the belt its stream side-loads onto */
     tiles: number;
+    unmapped?: true;
 }
 
 export const SIDE_LOADED_DROP_TITLE = "Known limit: a drop onto a belt that side-loads onto another";
@@ -16,12 +18,15 @@ export const SIDE_LOADED_DROP_ADVICE = "The clock may make less in the game than
     + "switched on at the same time as others that drop onto the belt. Give each of these drops a belt of its own, or check the clock "
     + "in the game.";
 
-/** The marked drops that still use the legacy side-load advisory, in inserter order. */
+/** The marked drops without a mapped side load, once per inserter. */
 export function sideLoadedDrops(config: Config): SideLoadedDrop[] {
-    if (config.output_lines !== undefined) return [];
-    return config.inserters.flatMap((inserter, index) =>
-        inserter.sink.type === "belt" && inserter.sink.drop_capture !== undefined
-            ? [{ inserter_id: inserter.id ?? index + 1, tiles: inserter.sink.drop_capture.tiles }] : []);
+    const unmapped = new Set(config.output_lines?.fallbacks.filter(row => row.cause === "unmapped-drop").map(row => row.inserter));
+    return config.inserters.flatMap((inserter, index) => {
+        const id = inserter.id ?? index + 1;
+        if (inserter.sink.type !== "belt" || inserter.sink.drop_capture === undefined) return [];
+        if (config.output_lines !== undefined && !unmapped.has(id)) return [];
+        return [{ inserter_id: id, tiles: inserter.sink.drop_capture.tiles, ...(unmapped.has(id) && { unmapped: true as const }) }];
+    });
 }
 
 /** "The inserter that drops lithium plate drops onto a 3 tile belt buffer ...": by its items, with its number where `numbered` (a note of the form) */
@@ -34,7 +39,8 @@ export function sideLoadedDropNote(drops: readonly SideLoadedDrop[], build: Buil
     if (drops.length === 0) {
         return null;
     }
-    return `${drops.map(drop => describeSideLoadedDrop(drop, { build, numbered: true })).join(" ")} ${SIDE_LOADED_DROP_ADVICE}`;
+    const detail = drops.map(drop => describeSideLoadedDrop(drop, { build, numbered: true })).join(" ");
+    return drops[0].unmapped ? `${UNMAPPED_SIDE_LOAD_TITLE}. ${detail} ${UNMAPPED_SIDE_LOAD_ADVICE}` : `${detail} ${SIDE_LOADED_DROP_ADVICE}`;
 }
 
 /** The note for a config, the same in the log and in the live editor; null when no drop is marked */

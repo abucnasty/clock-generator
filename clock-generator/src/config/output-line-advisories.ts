@@ -7,6 +7,9 @@ export const OUTPUT_LINE_FALLBACK_CAUSES = [
 ] as const;
 export type OutputLineFallbackCause = (typeof OUTPUT_LINE_FALLBACK_CAUSES)[number];
 
+export const UNMAPPED_SIDE_LOAD_TITLE = "Side loads not simulated";
+export const UNMAPPED_SIDE_LOAD_ADVICE = "Check the clock in Factorio.";
+
 export const OUTPUT_LINE_ADVISORY_COPY = {
     "item-mismatch": {
         title: "Output belts were read for a different item",

@@ -1,3 +1,4 @@
+import { UNMAPPED_SIDE_LOAD_ADVICE } from 'clock-generator/light';
 import type { GroundInserterNote } from '../utils/configForm/formData';
 import { alpha, Box, Typography, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
@@ -71,10 +72,12 @@ function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters
         }
         case 'side-loaded-drop': {
             const words = ADVISORY_COPY.sideLoadedDrop;
+            const unmapped = advisory.drops.some(drop => drop.unmapped);
             return <Box sx={{ display: 'grid', gap: 2 }}>
                 {dropsByTiles(advisory.drops).map(group => <SideLoadDrawing key={group.tiles} tiles={group.tiles} inserters={group.inserters}
                     kinds={kindsOf(group.inserters.map(id => inserters.find(row => row.id === id)))} />)}
-                <Facts rows={[[ADVISORY_COPY.labels.why, words.why], [ADVISORY_COPY.labels.cost, words.cost], [ADVISORY_COPY.labels.fix, words.fix]]} />
+                <Facts rows={unmapped ? [[ADVISORY_COPY.labels.fix, UNMAPPED_SIDE_LOAD_ADVICE]]
+                    : [[ADVISORY_COPY.labels.why, words.why], [ADVISORY_COPY.labels.cost, words.cost], [ADVISORY_COPY.labels.fix, words.fix]]} />
             </Box>;
         }
         case 'pickup-not-tested': {
