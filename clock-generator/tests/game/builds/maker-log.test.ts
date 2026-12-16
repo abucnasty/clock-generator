@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { generateClockAlternatives } from '../../../src/crafting/generate-blueprint';
 import { loadConfigFromFile } from '../../../src/config/loader';
 import { ConfigPaths } from '../../../src/config/config-paths';
+import { withPlanningPeriod } from '../../../src/config/planning-period';
 import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
 import { generatedWithMakerLog, makerLogFolder, makerLogLines, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
 import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
@@ -319,7 +320,8 @@ describe('the switch of the maker log', () => {
 });
 
 it('times a listed unstable clock and the first holding clock before Done', async () => {
-    const config = await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45);
+    // the planner's period of five cycles, which the sample pinned before the pin was retired: its first clock is unstable
+    const config = withPlanningPeriod(await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45), 5);
     const events: MakerLogEvent[] = [];
     let started = 0;
     let done = Infinity;
