@@ -208,10 +208,11 @@ function readConfigFromStorage(key: string): StoredConfig | null {
 
 /**
  * Copies a saved build that cannot be loaded to `key` (its backup key), as the defaults are saved over it next; gives
- * the message that tells the user so
+ * the message that tells the user so. `reason`, where given (a retired setting the build states), is said in the message
+ * in place of the console.
  */
-export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: string, key: string): string {
-    const failed = 'Your saved build could not be loaded.';
+export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: string, key: string, reason?: string): string {
+    const failed = reason === undefined ? 'Your saved build could not be loaded.' : `Your saved build could not be loaded: ${reason}`;
     try {
         storage.setItem(key, text);
     } catch (e) {
@@ -219,8 +220,9 @@ export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: strin
         console.warn('Failed to back up the saved config, which was:', text, e);
         return `${failed} A copy of it could not be kept, so the browser console shows it.`;
     }
-    return `${failed} A copy of it is kept in this browser's localStorage under the key "${key}"; `
-        + 'the browser console says what is wrong with it.';
+    return reason === undefined
+        ? `${failed} A copy of it is kept in this browser's localStorage under the key "${key}"; the browser console says what is wrong with it.`
+        : `${failed} A copy of it is kept in this browser's localStorage under the key "${key}".`;
 }
 
 /** The form state as saved in localStorage, its `format` first */
@@ -461,13 +463,13 @@ export function usePersistedConfigForm() {
             else finish();
         };
         askEngine({ kind: 'saved-config', config: withSavedFormat(stored.text, savedConfig) }).then(
-            ({ problem, form }) => complete(() => {
+            ({ problem, form, retired }) => complete(() => {
                 if (problem === null && isPreparedForm(form)) {
                     // unless the config was replaced (imported or reset) in the meantime
                     if (load.owner.form === defaultConfig) commitBuildReplacement(load.owner, form, () => {});
                 } else {
                     console.warn('Saved config in localStorage is invalid, using defaults:', problem);
-                    setLoadNotice(backUpSavedConfig(pageLocal, stored.text, backupKey(opened.activeId)));
+                    setLoadNotice(backUpSavedConfig(pageLocal, stored.text, backupKey(opened.activeId), retired));
                 }
                 setIsLoaded(true);
             }),
@@ -598,6 +600,7 @@ export function usePersistedConfigForm() {
         const prepared = prepareSavedConfig(text);
         let form: ConfigFormData | null = null;
         let problem: string | null = 'not the form state';
+        let retired: string | undefined;
         if (prepared !== null) {
             try {
                 const checked = await askEngine({ kind: 'saved-config', config: withSavedFormat(text, prepared) });
@@ -606,6 +609,7 @@ export function usePersistedConfigForm() {
                     return null;
                 }
                 problem = checked.problem;
+                retired = checked.retired;
                 form = problem === null && isPreparedForm(checked.form) ? checked.form : null;
             } catch (e) {
                 problem = e instanceof Error ? e.message : 'the check failed';
@@ -614,7 +618,7 @@ export function usePersistedConfigForm() {
         if (!current()) return null;
         if (problem !== null || form === null) {
             console.warn('A saved build cannot be loaded:', problem);
-            setLoadNotice(backUpSavedConfig(pageLocal, text, backupKey(id)));
+            setLoadNotice(backUpSavedConfig(pageLocal, text, backupKey(id), retired));
             return null;
         }
         return { form, text };

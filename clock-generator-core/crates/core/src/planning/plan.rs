@@ -343,8 +343,8 @@ pub fn exact_period((n, d): (f64, f64), numerators: &[f64], denominators: &[f64]
 /// The overrides the plan reads
 pub struct PlanOverrides {
     pub terminal_swing_count: Option<f64>,
+    /// The planner's period where one of the generator's searches set it (never a user setting: the schema refuses it)
     pub lcm: Option<f64>,
-    pub ignored_lcm_ingredients: Vec<ItemRef>,
     pub(crate) equal_output_shares: bool,
     pub(crate) short_period: bool,
     pub(crate) internal_terminal_swing_count: bool,
@@ -371,14 +371,11 @@ pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(
     };
     let copies = setpoint.copies.ok_or("a setpoint without copies")?;
     let number = |key: &str| overrides.and_then(|o| o.get(key)).and_then(Value::as_f64);
-    let ignored = overrides.and_then(|o| o.get("ignored_lcm_ingredients"));
     Ok((
         Setpoint { item, items_per_second, copies, destroyed, exact },
         PlanOverrides {
             terminal_swing_count: number("terminal_swing_count"),
             lcm: number("lcm"),
-            ignored_lcm_ingredients: ignored.map(|items| serde_json::from_value(items.clone())).transpose()
-                .map_err(|error| format!("ignored_lcm_ingredients: {error}"))?.unwrap_or_default(),
             equal_output_shares: false,
             short_period: false,
             internal_terminal_swing_count: false,
@@ -1034,9 +1031,9 @@ fn finish_made_balance(view: &View, mut listing: Listing, mut direct: Asked, cyc
     Ok(MadeBalance { transfers: listing.0, made })
 }
 
-/// computeLCM: the lcm of the hands' denominators, as doubles, the ignored items left out; under a rate pair by
+/// computeLCM: the lcm of the hands' denominators, as doubles; under a rate pair by
 /// `exactCycleLcm` (setpoint-rate.ts 84-89: operands safe positive integers, the lcm refused past safe integers)
-fn lcm_of(transfers: &[Transfer], ignored: &[ItemRef], exact: Option<(f64, f64)>) -> Res<f64> {
+fn lcm_of(transfers: &[Transfer], exact: Option<(f64, f64)>) -> Res<f64> {
     fn gcd(a: f64, b: f64) -> f64 {
         if b == 0.0 {
             a
@@ -1045,10 +1042,7 @@ fn lcm_of(transfers: &[Transfer], ignored: &[ItemRef], exact: Option<(f64, f64)>
         }
     }
     let mut lcm = 1.0;
-    for (item, hands) in transfers.iter().flat_map(|t| &t.items) {
-        if ignored.contains(item) {
-            continue;
-        }
+    for (_, hands) in transfers.iter().flat_map(|t| &t.items) {
         let d = hands.denominator();
         lcm = match exact {
             Some(rate) => exact_cycle_lcm(lcm, d, rate)?,
@@ -1249,7 +1243,7 @@ pub fn plan_of(
     };
     let all_output_inserters = all.iter().map(|a| a.key.clone()).collect::<Vec<_>>();
     let short = if o.short_period {
-        if o.lcm.is_none() || o.equal_output_shares || fractional_swings || !o.ignored_lcm_ingredients.is_empty() {
+        if o.lcm.is_none() || o.equal_output_shares || fractional_swings {
             return Err("A short period needs whole output swings and a checked divisor.".into());
         }
         Some(output_shares::ShortPeriod { build: b, output: &all_output_inserters, exact: s.exact })
@@ -1269,7 +1263,7 @@ pub fn plan_of(
     let mut cycle_multiplier = None;
     let mut swing_distribution = Vec::new();
     if fractional_swings {
-        let multiplier = lcm_of(&transfers, &[], s.exact)?;
+        let multiplier = lcm_of(&transfers, s.exact)?;
         if multiplier > 1.0 {
             for t in &transfers {
                 // a refusal of the insertion limits names the output swings a cycle the plan was made at, which
@@ -1292,7 +1286,7 @@ pub fn plan_of(
             return Err(format!("{} puts items onto {}, but nothing in the configuration takes it off", a.key, a.sink));
         }
     }
-    let computed_lcm = lcm_of(&transfers, &o.ignored_lcm_ingredients, s.exact)?;
+    let computed_lcm = lcm_of(&transfers, s.exact)?;
     let recipe_lcm = o.lcm.unwrap_or(computed_lcm);
     let mut plan = Plan {
         fluid_pacing: None,
@@ -1376,7 +1370,7 @@ fn fluid_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides, targets: &[&Pla
         }
     }
     let transfers = transfers.0;
-    let hand_cycles = lcm_of(&transfers, &o.ignored_lcm_ingredients, s.exact)?;
+    let hand_cycles = lcm_of(&transfers, s.exact)?;
     let precision = s.exact.unwrap_or((s.items_per_second, 1.0));
     let computed_lcm = exact_cycle_lcm(hand_cycles, payout_cycles, precision)?;
     let recipe_lcm = exact_cycle_lcm(o.lcm.unwrap_or(computed_lcm), payout_cycles, precision)?;
@@ -1674,7 +1668,7 @@ pub fn destroyed_plan_of(b: &PlanBuild, s: &Setpoint, o: &PlanOverrides) -> Res<
             return Err(format!("{} puts items onto {}, but nothing in the configuration takes it off", a.key, a.sink));
         }
     }
-    let computed_lcm = lcm_of(&transfers, &o.ignored_lcm_ingredients, None)?;
+    let computed_lcm = lcm_of(&transfers, None)?;
     let recipe_lcm = o.lcm.unwrap_or(computed_lcm);
     let mut plan = Plan {
         fluid_pacing: None,

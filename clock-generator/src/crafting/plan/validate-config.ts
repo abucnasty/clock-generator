@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../../config/planning-period";
 import { assertOutputTransferGenerationSupported } from "../../config/output-transfer-generation";
 import { Config } from "../../config";
 import type { TargetCounts } from "../../config/schema";
@@ -66,7 +67,7 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     const { entity_registry, crafts } = preparedBuildOf(config);
 
     const fractional = options.fractional_swings === true;
-    const can_lower_output_shares = !fractional && config.overrides?.terminal_swing_count === undefined && config.overrides?.lcm === undefined;
+    const can_lower_output_shares = !fractional && config.overrides?.terminal_swing_count === undefined && planningPeriodOf(config) === undefined;
     const { output_cycle_plan, output_inserters, all_output_inserters } = withTickPurpose("config_check", () => {
         let candidate = config;
         let first_refusal: OutputShareAllocationError | undefined;

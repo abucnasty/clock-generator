@@ -2146,6 +2146,26 @@ describe("the format key at the site's doors", () => {
         }
     });
 
+    it('refuses a build file or share link of this format that states a retired period setting, and names the field', async () => {
+        for (const overrides of [{ lcm: 3 }, { ignored_lcm_ingredients: [fixtureItem('coal')] }, { ignored_lcm_ingredients: [] }]) {
+            const key = Object.keys(overrides)[0];
+            const response = await send({ type: 'query', requestId: 93, query: { kind: 'config-file', config: { format: 2, ...build, overrides } } });
+            expect(response.type, key).toBe('query-failed');
+            expect((response as { message: string }).message, key).toContain(`\`overrides.${key}\``);
+            expect((response as { message: string }).message, key).toContain('was retired');
+        }
+    });
+
+    it('answers a saved build of this format that states a retired period setting with the field\'s message', async () => {
+        for (const overrides of [{ lcm: 3 }, { ignored_lcm_ingredients: [fixtureItem('coal')] }]) {
+            const key = Object.keys(overrides)[0];
+            const answer = await ask({ kind: 'saved-config', config: { format: 2, ...build, overrides } });
+            expect(answer.problem, key).toContain(`\`overrides.${key}\``);
+            expect(answer.retired, key).toContain(`\`overrides.${key}\``);
+            expect(answer.retired, key).toContain('was retired');
+        }
+    });
+
     it('loads a saved build of this format, and refuses one without the key or of a newer format', async () => {
         expect(await ask({ kind: 'saved-config', config: { format: 2, ...build } })).toMatchObject({ problem: null });
         expect(await ask({ kind: 'saved-config', config: build })).toMatchObject({ refused: 'old', form: build });

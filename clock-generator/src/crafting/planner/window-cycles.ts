@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../../config/planning-period";
 import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, withOutputSwingPass, type OutputSwingPass } from "../output-swing-pass";
 import { composedPeriod, periodAtLimit } from "../../config/setpoint-rate";
 /**
@@ -217,7 +218,7 @@ function listWindowCycles(
         try {
             return make();
         } catch (error) {
-            if (!can_back_off || overrides.lcm !== undefined || !(error instanceof OutputShareAllocationError)) throw error;
+            if (!can_back_off || planningPeriodOf(config) !== undefined || !(error instanceof OutputShareAllocationError)) throw error;
             first_refusal ??= error;
             return { swings: error.terminal_swing_count, listed_as, fractional: false, refused: error.message };
         }

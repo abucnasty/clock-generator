@@ -41,3 +41,33 @@ export class ConfigFormatError extends Error {
         this.name = "ConfigFormatError";
     }
 }
+
+/**
+ * The period settings of the overrides that were retired with this format: "LCM Override" (`lcm`) and "Exclude from LCM"
+ * (`ignored_lcm_ingredients`). The generator now chooses every window cycle itself. A configuration that states either,
+ * with any value, is refused at every door with the field's message: it is never read and never dropped without a word.
+ */
+export const RETIRED_PERIOD_SETTINGS = ["lcm", "ignored_lcm_ingredients"] as const;
+
+export type RetiredPeriodSetting = typeof RETIRED_PERIOD_SETTINGS[number];
+
+/** The one message for a configuration that states a retired period setting: names the field and says it was retired */
+export function retiredPeriodSettingMessage(key: RetiredPeriodSetting): string {
+    return key === "lcm"
+        ? "`overrides.lcm` (LCM Override) was retired: the generator chooses the window cycle. Remove the field to open the build."
+        : "`overrides.ignored_lcm_ingredients` (Exclude from LCM) was retired: every item now counts for the window cycle. "
+            + "Remove the field to open the build. Inserters it set to Always keep that setting until you change them.";
+}
+
+/** The retired period settings `overrides` states (its raw keys, before any schema), in their order */
+export function retiredPeriodSettingsIn(overrides: unknown): RetiredPeriodSetting[] {
+    if (typeof overrides !== "object" || overrides === null || Array.isArray(overrides)) return [];
+    return RETIRED_PERIOD_SETTINGS.filter(key => key in overrides);
+}
+
+/** The message for a configuration whose overrides state a retired period setting; null when it states none */
+export function retiredPeriodSettingsProblem(config: unknown): string | null {
+    const overrides = typeof config === "object" && config !== null ? (config as Record<string, unknown>).overrides : undefined;
+    const retired = retiredPeriodSettingsIn(overrides);
+    return retired.length === 0 ? null : retired.map(retiredPeriodSettingMessage).join(" ");
+}

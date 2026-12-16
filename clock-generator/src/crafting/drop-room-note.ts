@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../config/planning-period";
 import { sameItem } from "../data/item-ref";
 import { Config } from "../config";
 import { crowdedText, DROP_SPACING_COPIES_ALIKE, DROP_SPACING_UNCHECKED, dropLines, dropRoom, dropSpacing, partUncheckedText, uncheckedDrops, uncheckedPartDrops, type DropRoom } from "../config/drop-spacing";
@@ -41,7 +42,7 @@ export function estimatedWindowCycle(config: Config): number | null {
         if (ticks.some(it => it === null)) return null;
         const first = ticks[0]!;
         if (ticks.some(it => Math.abs(it!.ticks - first.ticks) > WHOLE_TICK_SLACK * first.ticks)) return null;
-        const window_cycle_ticks = Math.floor(first.ticks * (config.overrides?.lcm ?? 1) + WHOLE_TICK_SLACK);
+        const window_cycle_ticks = Math.floor(first.ticks * (planningPeriodOf(config) ?? 1) + WHOLE_TICK_SLACK);
         return Math.max(window_cycle_ticks, first.swing);
     } catch {
         return null;

@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../../config/planning-period";
 import { ItemMap, sameItem, type ItemRef } from "../../data/item-ref";
 import { composedPeriod, exactCycleLcm, periodAtLimit } from "../../config/setpoint-rate";
 /**
@@ -17,12 +18,11 @@ import type { GroupShape } from "./groups";
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, type PlannedWindowCycles } from "./window-cycles";
 
 /**
- * The items whose hands are left out of a cycle's lcm: the config's (`overrides.ignored_lcm_ingredients`), and the
- * results whose hands their windows carry from one window cycle to the next, which are whole in no window cycle (exhaust.ts)
+ * The items whose hands are left out of a cycle's lcm: the results whose hands their windows carry from one window cycle to
+ * the next, which are whole in no window cycle (exhaust.ts). A config names none: "Exclude from LCM" was retired.
  */
-export function ignoredLcmItemsOf(config: Config, cycle: OutputCyclePlan): ItemRef[] {
-    const carried = cycle.exhaust === undefined ? [] : carriedItemsOf(cycle.exhaust);
-    return [...(config.overrides?.ignored_lcm_ingredients ?? []), ...carried];
+export function ignoredLcmItemsOf(cycle: OutputCyclePlan): ItemRef[] {
+    return cycle.exhaust === undefined ? [] : carriedItemsOf(cycle.exhaust);
 }
 
 /** Transfer groups indexed by entity and item. */
@@ -47,7 +47,7 @@ const lcm = (a: number, b: number): number => a / gcdNumberSigned(a, b) * b;
  * An edge in no group contributes only to the build's lcm.
  */
 export function cycleMeasureOf(config: Config, cycle: OutputCyclePlan, groups: readonly GroupShape[], group_of: TransferGroups): CycleMeasure {
-    const ignored = ignoredLcmItemsOf(config, cycle);
+    const ignored = ignoredLcmItemsOf(cycle);
     const exact = cycle.production_rate.exact_setpoint;
     const computed_lcm = EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, exact);
     const group_cycles = groups.map(() => 1);
@@ -59,7 +59,7 @@ export function cycleMeasureOf(config: Config, cycle: OutputCyclePlan, groups: r
                 : lcm(group_cycles[group], item.transfer_count.getDenominator);
         }
     });
-    const override_lcm = config.overrides?.lcm ?? null;
+    const override_lcm = planningPeriodOf(config) ?? null;
     const effective_lcm = override_lcm ?? computed_lcm;
     // Validate each exposed group period while an alternative can still be listed as refused.
     if (exact) for (const cycles of group_cycles) composedPeriod(cycle.total_duration_ticks, override_lcm ?? cycles, exact);

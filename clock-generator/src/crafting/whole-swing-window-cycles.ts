@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../config/planning-period";
 import { composedPeriod, periodAtLimit } from '../config/setpoint-rate';
 import assert from '../common/assert';
 import type { Config } from '../config/schema';
@@ -32,11 +33,11 @@ export function* wholeSwingWindowCyclesBelow(
         try {
             plan = OutputCyclePlan.create(target, registry, config, fraction(count), withInternalTerminalSwingCount(config, count).overrides);
         } catch (error) {
-            if (config.overrides?.lcm === undefined && error instanceof OutputShareAllocationError) continue;
+            if (planningPeriodOf(config) === undefined && error instanceof OutputShareAllocationError) continue;
             throw error;
         }
-        const computed_lcm = EntityTransferCountMap.lcm(plan.entity_transfer_map, config.overrides?.ignored_lcm_ingredients, target.exact_setpoint);
-        const effective_lcm = config.overrides?.lcm ?? computed_lcm;
+        const computed_lcm = EntityTransferCountMap.lcm(plan.entity_transfer_map, undefined, target.exact_setpoint);
+        const effective_lcm = planningPeriodOf(config) ?? computed_lcm;
         const period = target.exact_setpoint && composedPeriod(plan.total_duration_ticks, effective_lcm, target.exact_setpoint);
         const window_cycle_ticks = period?.toDecimal() ?? OutputCyclePlan.ticksOfCycles(plan, effective_lcm);
         assert(Number.isFinite(window_cycle_ticks) && window_cycle_ticks > 0,

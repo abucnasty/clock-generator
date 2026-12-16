@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../../config/planning-period";
 import { itemLabel } from "../../data/item-ref";
 import type { Config } from "../../config";
 import { defaultLogger, Logger } from "../../common/logger";
@@ -251,7 +252,7 @@ function sharedPlan(config: Config, recommended: CoordinatedSourcesPart): Uncloc
         ...(lcm !== undefined && { lcm }) } }, { logger: quiet, fractional_swings: plan.fractional_swings, equal_output_shares: plan.equal_output_shares });
     let made = planned(plan.lcm);
     const window_cycle_ticks = recommended.window_cycle_ticks;
-    if (made.run.duration.ticks !== window_cycle_ticks && config.overrides?.lcm === undefined) {
+    if (made.run.duration.ticks !== window_cycle_ticks && planningPeriodOf(config) === undefined) {
         const cycles = window_cycle_ticks / (made.run.duration.ticks / made.run.recipe_lcm);
         if (Number.isInteger(cycles) && cycles >= 1) made = planned(cycles);
     }

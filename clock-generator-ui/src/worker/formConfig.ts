@@ -3,7 +3,7 @@ import { COPIES_DECIMAL_ERROR } from 'clock-generator/light';
 import type { z } from 'zod';
 
 const DRAFT_ITEM_FIELDS = new Set<PropertyKey>(['item', 'mined_item_name', 'item_filter', 'item_name']);
-const ITEM_FIELDS = new Set([...DRAFT_ITEM_FIELDS, 'ingredient', 'fuel', 'filters', 'ignored_lcm_ingredients']);
+const ITEM_FIELDS = new Set([...DRAFT_ITEM_FIELDS, 'ingredient', 'fuel', 'filters']);
 
 /** Applies the config schema's quality default to item references in editable drafts. */
 export function withFormItemQualities(value: unknown, atItem = false, path: readonly PropertyKey[] = []): unknown {

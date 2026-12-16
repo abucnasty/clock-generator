@@ -31,7 +31,6 @@ const MORE_RANGES = (count: number) => ` +${count} more`;
 const CONDITION_COUNT_JOINER = ': ';
 const CONDITION_COUNT = (count: number) => (count === 0 ? 'no conditions' : `${count} ${count === 1 ? 'condition' : 'conditions'}`);
 const LATCHED = ', latched';
-const FORCED_ALWAYS_NOTE = ' (set by Exclude from LCM)';
 const ELLIPSIS = '…';
 
 interface EnableRuleDescription {
@@ -75,7 +74,6 @@ function clockedChip(ranges: Range[], window_cycle: string): string {
 /** What the enable rule of an inserter or a drill is, as the short text for its chip and the whole text for its tooltip */
 export function describeEnableRule(
     override: EnableControlOverride | undefined,
-    options?: { forcedAlways?: boolean },
 ): EnableRuleDescription {
     const mode = override?.mode ?? EnableControlMode.AUTO;
     const quiet = mode === EnableControlMode.AUTO;
@@ -84,7 +82,7 @@ export function describeEnableRule(
     });
     switch (override?.mode) {
         case EnableControlMode.ALWAYS:
-            return named(MODE_ALWAYS, options?.forcedAlways ? `${MODE_ALWAYS}${FORCED_ALWAYS_NOTE}` : MODE_ALWAYS);
+            return named(MODE_ALWAYS);
         case EnableControlMode.CLOCKED: {
             if (override.ranges.length === 0) {
                 const text = `${MODE_CLOCKED}${NO_RANGES}`;

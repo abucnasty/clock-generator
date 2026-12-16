@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../../config/planning-period";
 /**
  * A clock of one repeated group of machines, planned alone on its cut config (graph/region-config.ts), lifted onto the whole build:
  *
@@ -227,7 +228,7 @@ export function wholePlanOn(whole: Config, cut_plan_overrides: { terminal_swing_
         ...(lcm !== undefined && { lcm }) } }, { logger: quiet, ...swings });
     try {
         let plan = planned(cut_plan_overrides.lcm);
-        if (plan.run.duration.ticks !== window_cycle_ticks && whole.overrides?.lcm === undefined) {
+        if (plan.run.duration.ticks !== window_cycle_ticks && planningPeriodOf(whole) === undefined) {
             const cycles = window_cycle_ticks / (plan.run.duration.ticks / plan.run.recipe_lcm);
             if (Number.isInteger(cycles) && cycles >= 1) plan = planned(cycles);
         }
@@ -291,7 +292,7 @@ export function regionJudgeOf(region: RegionScope, cut_plan: UnclockedRun, left_
     const period = cut_plan.run.duration.ticks;
     const overrides = cut_plan.config.overrides ?? {};
     const swings = fractionalSwingsOf(cut_plan.run.output_cycle_plan);
-    const made = withLaneFeeders(region.feeders, () => wholePlanOn(region.whole, { terminal_swing_count: overrides.terminal_swing_count, lcm: overrides.lcm }, period, swings));
+    const made = withLaneFeeders(region.feeders, () => wholePlanOn(region.whole, { terminal_swing_count: overrides.terminal_swing_count, lcm: planningPeriodOf(cut_plan.config) }, period, swings));
     if (made === null) return null;
     const lean = { logger: quiet, verify_as_built: true, loop_windows: false as const, modulo_blueprint: false, fuel_consumption_view: false };
     type Trial = { map: Map<string, OpenRange[]>; result: BlueprintGenerationResult; long_run: boolean; wake_ups: number | null;

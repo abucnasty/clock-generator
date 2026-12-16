@@ -1,5 +1,4 @@
-import { sameItem, type ItemRef } from "clock-generator/light";
-import type { SerializableTransferPlan } from 'clock-generator/browser';
+import { sameItem } from "clock-generator/light";
 import { ChestType, drillStopMarginForResearch, remapSplitterFeeds } from 'clock-generator/light';
 import { beltGeometryEditProblem, endpointEditProblem } from '../inserterMetadata';
 import { INSERTER_HANDS } from '../researchProfiles';
@@ -219,14 +218,12 @@ function dropStaleFilterMode(next: InserterFormData, updates: Partial<InserterFo
     if ('filters' in updates && !updates.filters?.length) delete next.filter_mode;
 }
 
-/** An update with `overrides` replaces the rule, so it is no longer one forced by Exclude from LCM. */
 export function updateInserter(prev: ConfigFormData, index: number, updates: Partial<InserterFormData>): ConfigFormData {
     return {
         ...prev,
         inserters: prev.inserters.map((ins, i) => {
             if (i !== index) return ins;
             const next = withPreservedEndpoints(ins, updates);
-            if ('overrides' in updates) delete next._forced_always;
             dropStaleFilterMode(next, updates);
             return next;
         }),
@@ -242,10 +239,7 @@ export function updateInserters(prev: ConfigFormData, uuids: readonly string[], 
         inserters: prev.inserters.map(ins => {
             if (!selected.has(ins._uuid)) return ins;
             const next = withPreservedEndpoints(ins, updates);
-            if ('overrides' in updates) {
-                delete next._forced_always;
-                next.overrides = { ...ins.overrides, ...updates.overrides };
-            }
+            if ('overrides' in updates) next.overrides = { ...ins.overrides, ...updates.overrides };
             if ('filters' in updates && updates.filters === undefined) delete next.filters;
             dropStaleFilterMode(next, updates);
             if ('stack_size' in updates && updates.stack_size === undefined) delete next.stack_size;
@@ -483,74 +477,6 @@ export function updateOverrides(
     }
     return {
         ...prev,
-        overrides: newOverrides,
-    };
-}
-
-/**
- * Sets the ingredients left out of the LCM. An inserter whose items are now all excluded and that has no rule of its
- * own (AUTO) is forced to ALWAYS, and flagged so; including one of its items again takes away only that forced ALWAYS.
- * A rule the player set (ALWAYS, CLOCKED or CONDITIONAL) is never replaced or removed.
- */
-export function updateIgnoredIngredients(
-    prev: ConfigFormData,
-    items: ItemRef[],
-    transferPlan: SerializableTransferPlan,
-): ConfigFormData {
-    const updatedInserters = prev.inserters.map((ins) => {
-        const planEntry = transferPlan.entities.find(
-            (e) => e.entity_type === 'inserter' && e.entity_number === ins.id
-        );
-        if (!planEntry || planEntry.item_transfers.length === 0) return ins;
-
-        const allNowIgnored = planEntry.item_transfers.every((t) => items.some(item => sameItem(item, t.item_name)));
-        const mode = ins.overrides?.enable_control?.mode ?? 'AUTO';
-
-        if (allNowIgnored) {
-            // a rule of the player's own stays; an inserter already forced stays forced
-            if (mode !== 'AUTO') return ins;
-            return {
-                ...ins,
-                overrides: {
-                    ...ins.overrides,
-                    enable_control: { mode: 'ALWAYS' as const },
-                },
-                _forced_always: true as const,
-            };
-        }
-        if (ins._forced_always) {
-            const { _forced_always: _f, overrides, ...unflagged } = ins;
-            void _f;
-            // any rule other than the forced ALWAYS stays (replacing the rule unflags the inserter, so this is only
-            // a safeguard)
-            if (mode !== 'ALWAYS') return overrides ? { ...unflagged, overrides } : unflagged;
-            // the ALWAYS was put there by Exclude, so it goes, and the overrides with it once none is left
-            const { enable_control: _ec, ...restOverrides } = overrides ?? {};
-            void _ec;
-            return Object.keys(restOverrides).length > 0 ? { ...unflagged, overrides: restOverrides } : unflagged;
-        }
-
-        return ins;
-    });
-
-    const newOverrides = {
-        ...prev.overrides,
-        ignored_lcm_ingredients: items.length > 0 ? items : undefined,
-    };
-    if (newOverrides.ignored_lcm_ingredients === undefined) {
-        delete newOverrides.ignored_lcm_ingredients;
-    }
-
-    // Use the same pattern as updateOverrides: remove the overrides key entirely when empty
-    if (Object.keys(newOverrides).length === 0) {
-        const { overrides: _o, ...rest } = prev;
-        void _o;
-        return { ...rest, inserters: updatedInserters } as ConfigFormData;
-    }
-
-    return {
-        ...prev,
-        inserters: updatedInserters,
         overrides: newOverrides,
     };
 }

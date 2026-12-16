@@ -107,7 +107,7 @@ export function InserterConfigPanel({
 
     // the tab's chip shows the saved rule, in the words of the List row's chip
     const currentOverride = inserter.overrides?.enable_control;
-    const savedRule = describeEnableRule(currentOverride, { forcedAlways: inserter._forced_always });
+    const savedRule = describeEnableRule(currentOverride);
 
     const craftingMachines = useCraftingMachines();
     const availableItems = useMemo(() => itemsAround(draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills), [draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills]);

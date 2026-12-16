@@ -1,4 +1,3 @@
-import type { ItemRef } from "clock-generator/light";
 import { Alert, Box, Button, CircularProgress, Tooltip, Typography } from '@mui/material';
 import { ticksText } from '../utils/ruleTiming';
 import type { ConfigValidation } from 'clock-generator/browser';
@@ -18,13 +17,11 @@ interface CheckPlanSectionProps {
     onCheckOnly: () => void;
     /** The workflow bar's note: where Check only goes instead of checking; null when it checks */
     note: Problem | null;
-    excludedIngredients: ItemRef[];
-    onExcludeChange: (items: ItemRef[]) => void;
 }
 
 /**
- * The swing plan of the last check, in Advanced: how many swings each inserter makes each output cycle, and
- * which ingredients are left out of the LCM. Any check makes it, Generate's or Check only's; an edit since makes it read-only.
+ * The swing plan of the last check, in Advanced: how many swings each inserter makes each output cycle. Any check makes
+ * it, Generate's or Check only's; an edit since marks it out of date.
  */
 export function CheckPlanSection({
     validation,
@@ -32,23 +29,14 @@ export function CheckPlanSection({
     busy,
     onCheckOnly,
     note,
-    excludedIngredients,
-    onExcludeChange,
 }: CheckPlanSectionProps) {
-    // the plan last shown, kept on screen while a check runs again (an Exclude chip's): the page does not jump and the chip
-    // keeps the focus. A replaced build has none
+    // the plan last shown, kept on screen while a check runs again: the page does not jump. A replaced build has none
     const current = validation.status === 'valid' ? validation.validation : validation.status === 'none' ? null : undefined;
     const [lastPlan, setLastPlan] = useState<ConfigValidation | null>(current ?? null);
     if (current !== undefined && current !== lastPlan) {
         setLastPlan(current);
     }
-    // An Exclude edit reaches the worker through App's effect. Keep the same guarded chip through that gap.
-    const [pendingValidation, setPendingValidation] = useState<ValidationState | null>(null);
-    if (pendingValidation && (pendingValidation !== validation || checkStatus === 'valid')) {
-        setPendingValidation(null);
-    }
-    const running = checkStatus === 'running'
-        || (pendingValidation === validation && checkStatus === 'out-of-date');
+    const running = checkStatus === 'running';
     const checkingRow = (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
             <CircularProgress size={16} color="inherit" aria-hidden />
@@ -112,17 +100,7 @@ export function CheckPlanSection({
                         if this count does not hold the rate.
                     </Alert>
                 )}
-                <TransferPlanPanel
-                    interaction={running ? 'checking' : isOutOfDate ? 'read-only' : 'editable'}
-                    transferPlan={plan.transfer_plan}
-                    usedLcm={plan.used_lcm}
-                    excludedIngredients={excludedIngredients}
-                    onExcludeChange={items => {
-                        if (checkStatus !== 'valid' || validation.status !== 'valid') return;
-                        setPendingValidation(validation);
-                        onExcludeChange(items);
-                    }}
-                />
+                <TransferPlanPanel transferPlan={plan.transfer_plan} />
             </Box>
         </>
     );

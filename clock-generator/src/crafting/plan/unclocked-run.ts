@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../../config/planning-period";
 import { itemLabel } from "../../data/item-ref";
 import { FactorioDataService } from "../../data/factorio-data-service";
 import { ItemSet, compareItems, sameItem } from "../../data/item-ref";
@@ -1913,13 +1914,13 @@ export function transferPlanOf(config: Config, output_cycle_plan: OutputCyclePla
     const swing_counts = output_cycle_plan.entity_transfer_map;
     assertBeltFillersPlanned(entity_registry, swing_counts);
 
-    const ignored = ignoredLcmItemsOf(config, output_cycle_plan);
+    const ignored = ignoredLcmItemsOf(output_cycle_plan);
     const ignored_ingredients = ignored.length > 0 ? ignored : undefined;
     const serializable_transfer_plan = EntityTransferCountMap.serialize(swing_counts, ignored_ingredients, output_cycle_plan.production_rate.exact_setpoint);
     const { computed_lcm } = serializable_transfer_plan;
     return {
         computed_lcm,
-        recipe_lcm: config.overrides?.lcm ?? computed_lcm,
+        recipe_lcm: planningPeriodOf(config) ?? computed_lcm,
         serializable_transfer_plan,
     };
 }

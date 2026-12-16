@@ -3,6 +3,7 @@ import { BeltPickupCaptureSchema, FrontEndSupplySchema, normalizePickupCaptureCo
 import { sideLoadedPickupRefusal } from "./errors";
 import { exactRateUnits, isRatePair, RATE_PRECISION_ERROR } from "./setpoint-rate";
 import { z } from "zod";
+import { retiredPeriodSettingMessage, retiredPeriodSettingsIn } from "./format";
 import { MiningDrillType, BeltType, BeltStrategy, ChestType } from "../common/entity-types";
 import {
     EnableControlMode,
@@ -902,8 +903,17 @@ function refuseRetiredBeltSettings(value: unknown, context: z.RefinementCtx): vo
     }
 }
 
-export const ConfigOverridesSchema = z.unknown().superRefine(refuseRetiredBeltSettings).pipe(z.object({
-    lcm: z.number().int().positive().optional().describe("The number of output cycles in one window cycle; without it, the generator calculates the number."),
+/**
+ * The retired period settings of the overrides (`lcm`, `ignored_lcm_ingredients`; config/format.ts): a config that states
+ * one, with any value, is refused with the field's message. The raw keys are read here, before the object below drops them.
+ */
+function refuseRetiredPeriodSettings(value: unknown, context: z.RefinementCtx): void {
+    for (const key of retiredPeriodSettingsIn(value)) {
+        context.addIssue({ code: "custom", path: [key], message: retiredPeriodSettingMessage(key) });
+    }
+}
+
+export const ConfigOverridesSchema = z.unknown().superRefine(refuseRetiredBeltSettings).superRefine(refuseRetiredPeriodSettings).pipe(z.object({
     /**
      * Forces the number of output swings per crafting cycle. Without it the generator picks the count and lowers it
      * until the output is stable.
@@ -966,15 +976,6 @@ export const ConfigOverridesSchema = z.unknown().superRefine(refuseRetiredBeltSe
      * @default false
      */
     derive_clock_windows: z.boolean().optional().describe("Whether the generator finds the enable windows of other inserters from a run in which only the output inserters have a clock."),
-    /**
-     * Item names to exclude from the LCM calculation.
-     * 
-     * Inserters that exclusively transfer items in this list will not contribute
-     * their transfer fractions to the LCM computation, reducing the overall LCM.
-     * Any such inserter should be set to ALWAYS enabled so it runs every cycle
-     * regardless of the window cycle.
-     */
-    ignored_lcm_ingredients: z.array(ItemRefSchema).optional().describe("The items that do not change the window cycle time; set each inserter that moves only these items to ALWAYS.")
 }));
 
 export type ConfigOverrides = z.infer<typeof ConfigOverridesSchema>;

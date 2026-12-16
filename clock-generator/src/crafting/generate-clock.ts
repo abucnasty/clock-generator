@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../config/planning-period";
 import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, userForcedTerminalSwingCount, withInternalTerminalSwingCount } from "./output-swing-pass";
 import { ClockWindowCycleLimitError, type SwingWindowCycleRejection } from "./plan/clock-window-cycle-limit";
 import { wholeSwingWindowCyclesBelow } from "./whole-swing-window-cycles";
@@ -563,7 +564,7 @@ export function generateClockWithSwingBackoff(
     };
     const can_prune_window_cycles = !swing_count_forced && options.fractional_swings !== true
         && config.setpoint.counts !== "destroyed";
-    const can_lower_output_shares = can_prune_window_cycles && config.overrides?.lcm === undefined;
+    const can_lower_output_shares = can_prune_window_cycles && planningPeriodOf(config) === undefined;
     const window_cycle_rejections: SwingWindowCycleRejection[] = [];
     let requested_initial_count: number | undefined;
     let first_window_cycle_refusal: ClockWindowCycleLimitError | undefined;

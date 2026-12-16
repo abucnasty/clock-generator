@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../../config/planning-period";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { compareRateToCapacity, composedPeriod, periodAtLimit, rateText } from "../../config/setpoint-rate";
@@ -69,7 +70,7 @@ export function assertAcyclicGroupedDependencies(registry: Pick<ReadableEntityRe
 /** Whether a config leaves the made item's counts and every control to the generator, as primitive construction needs */
 export function primitiveRoundRobinPollingConfigSupported(config: Config): boolean {
     return !(config.setpoint.counts === "destroyed" || config.overrides?.terminal_swing_count !== undefined
-        || config.overrides?.lcm !== undefined
+        || planningPeriodOf(config) !== undefined
         || config.inserters.some(it => it.overrides?.enable_control !== undefined && it.overrides.enable_control.mode !== "AUTO")
         || (config.drills?.configs ?? []).some(it => it.overrides?.enable_control !== undefined && it.overrides.enable_control.mode !== "AUTO"));
 }

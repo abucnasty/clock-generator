@@ -512,7 +512,7 @@ function shortening(config: Config, count: number) {
     const registry = createEntityRegistryFromConfig(candidate);
     const target = TargetProductionRate.fromConfig(candidate.setpoint);
     const cycle = OutputCyclePlan.create(target, registry, candidate, fraction(count), candidate.overrides);
-    const ignored = ignoredLcmItemsOf(candidate, cycle);
+    const ignored = ignoredLcmItemsOf(cycle);
     const effective_lcm = candidate.overrides?.lcm
         ?? EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
     return [candidate, registry, cycle, effective_lcm] as const;

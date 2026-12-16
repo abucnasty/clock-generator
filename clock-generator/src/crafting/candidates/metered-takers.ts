@@ -1,3 +1,4 @@
+import { planningPeriodOf, type PlanningConfig } from "../../config/planning-period";
 import { itemLabel } from "../../data/item-ref";
 import { sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
@@ -152,14 +153,14 @@ export function meteredTakersClock(configuration: Config, logger: Logger): Bluep
     let margin_refusals = 0;
     let first_unproved: CodedError | undefined;
     const forced = configuration.overrides?.terminal_swing_count;
-    const lcm = configuration.overrides?.lcm ?? 1;
+    const lcm = planningPeriodOf(configuration) ?? 1;
     if (lcm !== 1 || (forced !== undefined && (!Number.isInteger(forced) || forced < 1 || forced > MAX_SWINGS))) {
         throw new CodedError(`metered takers cannot use the requested output swing count ${forced ?? "AUTO"} and recipe LCM ${lcm}`,
             reasonOf("metered_plan_override", { terminal_swing_count: forced ?? null, lcm }));
     }
     const last = forced ?? MAX_SWINGS;
     for (let swings = forced ?? 1; swings <= last; swings++) {
-        const planned_on: Config = { ...configuration, overrides: { ...configuration.overrides, derive_clock_windows: false, terminal_swing_count: swings, lcm: 1 } };
+        const planned_on: PlanningConfig = { ...configuration, overrides: { ...configuration.overrides, derive_clock_windows: false, terminal_swing_count: swings, lcm: 1 } };
         const plan = unclockedRun(planned_on, { logger });
         const { takers, target_machines } = takersOf(plan);
         if (takers.length === 0) {

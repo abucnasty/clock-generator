@@ -1,11 +1,9 @@
-import type { ItemRef } from "clock-generator/light";
 import { useCallback, useMemo } from 'react';
 import type {
     ChestType,
     Config,
     InserterCoverageIssue,
     InserterFixOption,
-    SerializableTransferPlan,
 } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import * as formEdits from '../utils/configForm/edits';
@@ -106,7 +104,6 @@ interface UseConfigFormResult {
     
     // Overrides
     updateOverrides: (field: Parameters<typeof formEdits.updateOverrides>[1], value: Parameters<typeof formEdits.updateOverrides>[2]) => void;
-    updateIgnoredIngredients: (items: ItemRef[], transferPlan: SerializableTransferPlan) => void;
     
     // Import/Export
     importConfig: (config: Config, prototypeSource?: MachineFormData['_prototype_source']) => void;
@@ -158,7 +155,6 @@ export function useConfigForm(): UseConfigFormResult {
             removeDrill: edit(formEdits.removeDrill),
             reorderDrills: edit(formEdits.reorderDrills),
             updateOverrides: edit(formEdits.updateOverrides),
-            updateIgnoredIngredients: edit(formEdits.updateIgnoredIngredients),
             applyInserterFix: edit(applyInserterFix),
         };
     }, [setConfig]);
