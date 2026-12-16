@@ -2,16 +2,17 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import { clockFromWindows, clockVerdictOf, type BlueprintGenerationResult, type SerializableClockWindows } from "./generate-blueprint";
-import { disturbanceTrialOf } from "./trial";
+import { clockVerdictOf, type SerializableClockWindows } from "./generate-blueprint";
+import { disturbanceTrialOf, runAsBuiltCheck, type AsBuiltStabilityCheck } from "./trial";
+import { OpenRange } from "../data-types";
 import { verdictOf } from "./disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // the utility science 480 build has a coal inserter that moves 15/8 hands a cycle, which stretches the window cycle of every clock made from
-// the plan to eight cycles (1,344 ticks); no clock for it is stable at 480 a second. Without the coal in the window cycle (the
-// config's `ignored_lcm_ingredients`) it is two cycles (336 ticks), the coal inserter staying clocked. The observed-windows
-// search finds a clock for that window cycle in about ten minutes, which a test does not wait for: these are the windows it
-// found on 2026-10-16, saved, and judged here as the generator judges its own.
+// the plan to eight cycles (1,344 ticks); no clock for it is stable at 480 a second. With the coal out of the window cycle (a
+// setting since retired) it was two cycles (336 ticks), the coal inserter staying clocked. The observed-windows search found
+// a clock for that window cycle on 2026-10-16: these are its windows, saved, and run here on their own window cycle of
+// 336 ticks, which the plan no longer gives, so the check is given the window cycle and the windows directly.
 const COAL_OUT_OF_WINDOW_CYCLE_WINDOWS: Record<string, string> = {
     "inserter:3": "1-35,57-91,113-147,169-203,225-259,281-315",
     "inserter:4": "1-35,57-91,113-147,169-203,225-259,281-315",
@@ -54,30 +55,28 @@ const windowsOf = (text: string) => text.split(",").map(range => {
 
 describe("a saved clock for a shorter period, on the utility science 480 sample", () => {
     let config: Config;
-    let result: BlueprintGenerationResult;
+    let as_built: AsBuiltStabilityCheck;
     const windows: SerializableClockWindows = Object.fromEntries(Object.entries(COAL_OUT_OF_WINDOW_CYCLE_WINDOWS).map(([id, text]) => [id, windowsOf(text)]));
 
     beforeAll(async () => {
         const sample = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
-        // the config the clock was planned on: the coal is out of the window cycle, and the output swings each output cycle are those of the clock
-        config = { ...sample, overrides: { ...sample.overrides, ignored_lcm_ingredients: [{ name: "coal", quality: "normal" }], terminal_swing_count: 3 } };
-        result = clockFromWindows(config, windows, WINDOW_CYCLE, quiet);
+        // the output swings each output cycle are those of the clock
+        config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 3 } };
+        const decider_windows = new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
+        as_built = runAsBuiltCheck(config, decider_windows, WINDOW_CYCLE, quiet).check;
     });
 
     it("holds the target, from every start phase and over the long run, in a period of 336 ticks", () => {
-        expect(result.simulation_duration.ticks).toBe(WINDOW_CYCLE);
-        const as_built = result.stability_check.as_built!;
         expect(as_built.holds).toBe(true);
-        expect(as_built.actual_output_items).toBe(result.stability_check.expected_output_items);
-        expect(result.stability_check.expected_output_items).toBe(768);
+        expect(as_built.actual_output_items).toBe(768);
         // 768 items in 336 ticks over all the copies is the target rate, 480 a second
-        const per_second = result.stability_check.expected_output_items * 60 / WINDOW_CYCLE * (config.setpoint.copies ?? 1);
+        const per_second = as_built.actual_output_items * 60 / WINDOW_CYCLE * (config.setpoint.copies ?? 1);
         expect(config.setpoint.items_per_second).toBe(480);
         expect(per_second).toBeCloseTo(480, 6);
     });
 
     it("gets back from the coal loss whose bins read 792 and 744: every window cycle on the clock holds 768", () => {
-        const report = disturbanceTrialOf(config, result.clock_windows, WINDOW_CYCLE, result.stability_check.expected_output_items, quiet);
+        const report = disturbanceTrialOf(config, windows, WINDOW_CYCLE, 768, quiet);
         const coal = report.losses.find(outcome => outcome.loss.kind === "supply" && outcome.loss.item.name === "coal" && outcome.loss.item.quality === "normal")!;
         // The bins start at the tick the coal is back, which is not where the clock counts 1: a hand drops on one side of a
         // bin's edge or the other. The takers of one machine take in the order the game serves them (docs/simulator.md),

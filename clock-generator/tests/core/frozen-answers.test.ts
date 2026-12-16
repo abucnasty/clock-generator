@@ -31,9 +31,9 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
     const frozen = linesOf(unpacked('answers.txt.zst'));
     const requestKeys = requests.map(row => `${row.job}\t${row.seq}`);
     const frozenKeys = frozen.map(line => line.split('\t', 2).join('\t'));
-    expect(requestKeys).toHaveLength(597);
-    expect(frozenKeys).toHaveLength(597);
-    expect(new Set(requestKeys).size).toBe(597);
+    expect(requestKeys).toHaveLength(587);
+    expect(frozenKeys).toHaveLength(587);
+    expect(new Set(requestKeys).size).toBe(587);
     expect(new Set(frozenKeys)).toEqual(new Set(requestKeys));
     const binding = loadCore(coreAddonFile());
     const core = openCoreJob(binding);
@@ -78,4 +78,12 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
     expect(losses).toBeGreaterThan(0);
     expect(differ.slice(0, 5)).toEqual([]);
     expect(requests.length).toBeGreaterThan(0);
+});
+
+// "Exclude from LCM" was retired: its job left the record, and its requests and answers left the corpus with it. A period
+// set in a request's config text (`lcm`) is the core's own input, set by the planner, and stays.
+test('no frozen request carries the retired exclusion from the window cycle', () => {
+    const excluded = linesOf(unpacked('requests.jsonl.zst')).map(line => JSON.parse(line))
+        .filter(record => record.sha256 !== undefined && JSON.parse(record.text).overrides?.ignored_lcm_ingredients !== undefined);
+    expect(excluded).toEqual([]);
 });

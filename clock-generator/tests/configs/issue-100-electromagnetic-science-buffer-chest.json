@@ -257,12 +257,5 @@
         }
       ]
     }
-  ],
-  "overrides": {
-    "ignored_lcm_ingredients": [
-      { "name": "electronic-circuit", "quality": "normal" },
-      { "name": "supercapacitor", "quality": "normal" },
-      { "name": "electromagnetic-science-pack", "quality": "normal" }
-    ]
-  }
+  ]
 }

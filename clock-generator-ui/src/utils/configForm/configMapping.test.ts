@@ -53,7 +53,7 @@ const imported = {
             overrides: { enable_control: { mode: 'ALWAYS' } },
         }],
     },
-    overrides: { lcm: 60 },
+    overrides: { terminal_swing_count: 6 },
 } as unknown as Config;
 
 /** `imported` with these fields in place of its own */

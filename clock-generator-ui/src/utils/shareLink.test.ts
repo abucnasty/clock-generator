@@ -56,7 +56,7 @@ const bigBuild = (): Config => ({
         { type: 'buffer-chest', id: 1, storage_size: 2, item_filter: { name: "electronic-circuit", quality: "normal" } },
         { type: 'infinity-chest', id: 2, item_filter: [{ item_name: { name: "copper-plate", quality: "normal" }, request_count: 100 }] },
     ],
-    overrides: { lcm: 4, ignored_lcm_ingredients: [{ name: "copper-cable", quality: "normal" }] },
+    overrides: { terminal_swing_count: 4 },
 } as unknown as Config);
 
 /** A build of `inserters` inserters, each with its own numbers, so it compresses as a real one does */
