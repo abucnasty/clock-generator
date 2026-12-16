@@ -732,7 +732,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setIsRunning(false);
     }, [busyWorkersFor, progressStore, replace, setShown, updateResults]);
 
-    const dispatchTasks = useCallback((generation: Generation) => {
+    const dispatchTasks = useCallback(function dispatch(generation: Generation) {
         const startShortPeriod = () => {
             if (generation.shortPeriodStarted) return;
             const kept = generation.resume?.shortPeriod;
@@ -832,7 +832,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                             if (reusePlan(generation)) {
                                 generation.idle.push(worker);
                                 publishAlternatives(generation);
-                                dispatchTasks(generation);
+                                dispatch(generation);
                                 return;
                             }
                             generation.planner = worker;
@@ -893,7 +893,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 generation.completed++;
                 publishAlternatives(generation);
                 if (generation.queue.length === 0) {
-                    dispatchTasks(generation);
+                    dispatch(generation);
                     return;
                 }
                 continue;
