@@ -64,7 +64,7 @@ import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups, tightenInPasses
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
-import { clockCost, ClockRanking, combineClockAlternativeRuns, costKey, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
+import { byRank, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput, withStartPhaseProof } from "./trial";
@@ -1771,7 +1771,7 @@ export function runAlternativeOf(
     }));
 }
 
-/** Accept a saving only with the same output, no more wake-ups and all applicable checks still passing. */
+/** Accept a saving only with the same output, no more wake-ups, no lower rank and all checks still passing. */
 function acceptsWindowMerge(before: ClockAlternative, after: ClockAlternative): boolean {
     const previous = before.assessment;
     const next = after.assessment;
@@ -1785,6 +1785,7 @@ function acceptsWindowMerge(before: ClockAlternative, after: ClockAlternative): 
         && next.wake_ups_per_minute !== null && Number.isFinite(next.wake_ups_per_minute)
         && previous.wake_ups_per_minute !== null && next.wake_ups_per_minute <= previous.wake_ups_per_minute
         && prior_wakes !== undefined && wakes !== undefined && wakes <= prior_wakes
+        && byRank(after.ranking, before.ranking) <= 0
         && (previous.wake_ups_from_starts === undefined || next.wake_ups_from_starts !== undefined)
         && (prior_copies === undefined || copies?.survives === true) && copies?.not_tried === undefined
         && (copies?.copies_not_judged ?? []).every(copy => prior_copies?.copies_not_judged?.includes(copy))
@@ -2726,7 +2727,8 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
 
     current_step = "Done";
     report();
-    const ranked = preferOutputSwingClock(combineClockAlternativeRuns(runs, searchRanking, currentRegionScope() === undefined), pass);
+    const ranked = combineClockAlternativeRuns(runs, searchRanking, currentRegionScope() === undefined,
+        pass === undefined ? undefined : clock => qualifiesAtOutputWait(clock, pass.wait));
     // each clock's "what changes it" names another clock of this result that holds with all the copies (checked-lanes.ts)
     const combined = { ...ranked, alternatives: withOtherClocks(ranked.alternatives, ranked.selected_index, config.setpoint.copies) };
     if (makerLogOn()) for (const event of resultEvents(config, combined, logger)) emitMakerLog(() => event);

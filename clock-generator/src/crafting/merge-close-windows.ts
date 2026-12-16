@@ -15,7 +15,7 @@ function sameRanges(a: readonly WindowRange[], b: readonly WindowRange[]): boole
     return a.length === b.length && a.every(({ start, end }, i) => start === b[i].start && end === b[i].end);
 }
 
-/** Intersect matching windows in counter order. A different split at the cycle boundary does not match. */
+/** Intersect corresponding ranges in counter order. Cycle-boundary splits must have the same range count, even if stored in a different order. */
 function commonWindows(a: readonly WindowRange[], b: readonly WindowRange[]): WindowRange[] | null {
     if (a.length === 0 || a.length !== b.length) return null;
     const common = [];

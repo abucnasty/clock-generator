@@ -3,6 +3,7 @@ import { automationRow } from "../../tests/configs/automation-row";
 import { runAlternativeOf, windowDeciderCount } from "./alternatives";
 import { combineClockAlternativeRuns } from "./rank";
 import { quiet } from "./generate-blueprint-test-helpers";
+import * as signals from "./clock-signals";
 import * as copies from "./copies-verdict";
 import * as trial from "./trial";
 
@@ -17,10 +18,11 @@ const period = 216;
 const inputs = [1, 73, 145].map(start => ({ start, end: start + 23 }));
 const outputs = [0, 36, 72, 108, 144, 180].map(start => ({ start, end: start + 3 }));
 
-function clockWithOffset(offset: number) {
+function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing") {
+    const shared = edge === "opening" ? outputs.map(({ start, end }) => ({ start, end: end + 2 })) : outputs;
+    const shifted = shared.map(({ start, end }) => edge === "opening" ? { start: start + offset, end } : { start, end: end + offset });
     return trial.clockFromWindows(config, {
-        "inserter:1": inputs, "inserter:3": inputs,
-        "inserter:2": outputs, "inserter:6": outputs, "inserter:4": outputs.map(({ start, end }) => ({ start, end: end + offset })),
+        "inserter:1": inputs, "inserter:3": inputs, "inserter:2": shared, "inserter:6": shared, "inserter:4": shifted,
     }, period, quiet);
 }
 
@@ -31,6 +33,16 @@ function listedRun(result: ReturnType<typeof clockWithOffset>) {
 
 function list(result: ReturnType<typeof clockWithOffset>) {
     return combineClockAlternativeRuns([listedRun(result)], clock => clock.ranking, true).alternatives[0];
+}
+
+function tieWakeUps(baseline: ReturnType<typeof clockWithOffset>) {
+    const wake_ups = baseline.stability_check.as_built!.wake_ups!;
+    vi.spyOn(trial, "wakeUpsFromStartsOf").mockReturnValue(null);
+    const runAsBuiltCheck = trial.runAsBuiltCheck;
+    vi.spyOn(trial, "runAsBuiltCheck").mockImplementationOnce((...args) => {
+        const run = runAsBuiltCheck(...args);
+        return run === null ? null : { ...run, check: { ...run.check, wake_ups } };
+    });
 }
 
 describe("merging close enable windows", () => {
@@ -50,6 +62,52 @@ describe("merging close enable windows", () => {
         expect(merged.assessment.items_per_second).toBe(160);
         expect(merged.assessment.disturbance_trial?.on_copies).toMatchObject({ survives: true });
         expect(merged.assessment.wake_ups_per_minute).toBeLessThanOrEqual(baseline.stability_check.as_built!.wake_ups!.wake_ups_per_minute);
+    });
+
+    it("intersects windows whose opening edges are two ticks apart", () => {
+        const baseline = clockWithOffset(2, "opening");
+        expect(windowDeciderCount(baseline.blueprint)).toBe(3);
+
+        const merged = list(baseline);
+
+        expect(merged.deciders).toBe(2);
+        expect(merged.result.clock_windows["inserter:2"]).toEqual(baseline.clock_windows["inserter:4"]);
+        expect(merged.result.clock_windows["inserter:4"]).toEqual(baseline.clock_windows["inserter:4"]);
+    });
+
+    it("rejects a merge with more signals at equal wake-ups", () => {
+        const baseline = clockWithOffset(2);
+        tieWakeUps(baseline);
+        const counted = vi.spyOn(signals, "signalsPerMinuteOf")
+            .mockImplementation((_, blueprint) => windowDeciderCount(blueprint) === 2 ? 101 : 100);
+
+        const listed = list(baseline);
+
+        expect(counted.mock.results.map(result => result.value)).toEqual([100, 101]);
+        expect(listed.deciders).toBe(3);
+        expect(listed.ranking.signals_per_minute).toBe(100);
+    });
+
+    it("rejects a merge with slower recovery at equal wake-ups and signals", () => {
+        const baseline = clockWithOffset(2);
+        tieWakeUps(baseline);
+        const verdictOf = trial.disturbanceTrialVerdictOf;
+        vi.spyOn(signals, "signalsPerMinuteOf").mockReturnValue(100);
+        const recoveries: number[] = [];
+        vi.spyOn(trial, "disturbanceTrialVerdictOf").mockImplementation((...args) => {
+            const verdict = verdictOf(...args);
+            const loss = verdict.disturbance_trial;
+            if (loss?.survives !== true) return verdict;
+            const recovered_after_ticks = windowDeciderCount(args[1].blueprint) === 2 ? 2 * period : period;
+            recoveries.push(recovered_after_ticks);
+            return { ...verdict, disturbance_trial: { ...loss, recovered_after_ticks } };
+        });
+
+        const listed = list(baseline);
+
+        expect(recoveries).toEqual([period, 2 * period]);
+        expect(listed.deciders).toBe(3);
+        expect(listed.ranking.recovery_ticks).toBe(period);
     });
 
     it("keeps separate deciders at three ticks", () => {

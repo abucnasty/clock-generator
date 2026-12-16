@@ -5,7 +5,7 @@ import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, Se
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
-import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from 'clock-generator/light';
+import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, qualifiesAtOutputWait } from 'clock-generator/light';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
 import { generationCore } from '../worker/coreClient';
 import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally } from '../worker/coreTally';
@@ -255,7 +255,8 @@ const emptyResults = (): ResultsView => ({
  */
 function rankedGeneration(generation: Generation, useMergedWindows = false) {
     const pass = generation.context?.output_swing_pass;
-    return preferOutputSwingClock(combineClockAlternativeRuns(generation.runs, clock => outputSwingRanking(clock, pass), useMergedWindows), pass);
+    return combineClockAlternativeRuns(generation.runs, clock => outputSwingRanking(clock, pass), useMergedWindows,
+        pass === undefined ? undefined : clock => qualifiesAtOutputWait(clock, pass.wait));
 }
 
 function regionInputOf(generation: Generation): RegionLayerInput | null {
