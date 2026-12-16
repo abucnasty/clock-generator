@@ -1427,12 +1427,13 @@ export function runAlternativeOf(
         if (cached !== undefined || !remake.applies(result) || (held && loss.disturbance_trial?.survives !== false)) {
             continue;
         }
-        const without = remake.made?.();
+        const without = inFindMaker(definition.id, () => remake.made?.());
         try {
             if (without !== undefined) {
-                const made = without.run();
+                const made = inFindMaker(definition.id, without.run);
                 // a remake that moved nothing is refused like one that could not be made: the clock before it stays
                 if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
+                if (result.stability_check.as_built !== undefined) withdrawFindCheck(result.stability_check.as_built, "loop changed");
                 result = made;
                 used = without;
                 held = holds(result);
@@ -1450,11 +1451,11 @@ export function runAlternativeOf(
         ? definition.chest_drill_fallbacks ?? [] : [];
     let chest_drill_fallback: ChestDrillFallbackKind | undefined;
     for (const [index, fallbackOf] of fallbacks.entries()) {
-        const fallback = fallbackOf();
+        const fallback = inFindMaker(definition.id, fallbackOf);
         let made: BlueprintGenerationResult;
         try {
             if (fallback === undefined) continue;
-            made = fallback.run();
+            made = inFindMaker(definition.id, fallback.run);
             // a fallback that moved nothing is refused like one that could not be made: the clock before it stays
             if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
         } catch (error) {
@@ -1462,6 +1463,7 @@ export function runAlternativeOf(
             logger.log(`Clock "${definition.label}" with its drill enable windows ${index === 0 ? "a tick longer" : "always enabled"} could not be generated: ${error instanceof Error ? error.message : String(error)}`);
             continue;
         }
+        if (result.stability_check.as_built !== undefined) withdrawFindCheck(result.stability_check.as_built, "export changed");
         result = made;
         used = fallback;
         chest_drill_fallback = index === 0 ? "tick-longer" : "always-on";
@@ -2258,10 +2260,10 @@ function regionLayerRunOf(config: Config, input: RegionLayerInput, options: Gene
         const cut_options: GenerateClockOptions = { ...options, logger: silent, on_progress: undefined, on_clock_arrival: undefined, on_progress_detail: undefined, on_not_made: undefined,
             maker_log: undefined };
         // the cut group's generation, with the cut config's own detection, never the whole build's
-        const cut = withRegionScope(region, () => withBuildFeeders(made.cut, () => {
+        const cut = withoutFindPreview(() => withRegionScope(region, () => withBuildFeeders(made.cut, () => {
             const build = withoutOutsideSupply(made.cut);
             return withBuildRegions(buildRegionsOf(build), () => generateAllAlternatives(build, cut_options, false));
-        }));
+        })));
         const besides = cut.order.map(index => cut.alternatives[index].strategy).find(it => it.id !== null && it.tuning_method !== null);
         const clocks: CutClock[] = cut.alternatives.map(it => ({ id: it.id, label: it.label, verdict: it.verdict, wake_ups: it.assessment.wake_ups_per_minute,
             strategy: it.strategy, result: it.result }));
@@ -2269,7 +2271,7 @@ function regionLayerRunOf(config: Config, input: RegionLayerInput, options: Gene
         const runs: ClockAlternativeRun[] = [];
         for (const clock of clocksToLift(clocks, cut.selected_index, input.recommended.wake_ups)) {
             options.on_progress_detail?.(clock.label);
-            const lifted = liftedClockOf(config, made.lift, made.region, clock, input.recommended, { logger: silent, verify_as_built: true });
+            const lifted = inFindMaker(REGION_LAYER_MAKER, () => liftedClockOf(config, made.lift, made.region, clock, input.recommended, { logger: silent, verify_as_built: true }));
             if (lifted === null) continue;
             const run = listedLiftedClock(config, clock, lifted.result, besides, silent, assessed);
             if (run === null) continue;
@@ -2357,16 +2359,18 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
                 || config.drills?.configs.some(drill => drill.overrides?.enable_control?.mode === "CLOCKED")) {
                 witnessRefusal("The build has a configured enable rule that the output clock cannot preserve.");
             }
-            witness = outputWitnessClock(unclockedRun(config, options), options);
+            witness = inFindMaker(TAKT_WITNESS_MAKER, () => outputWitnessClock(unclockedRun(config, options), options));
         } catch (error) {
+            withdrawFindMaker(TAKT_WITNESS_MAKER, "exception");
             return refuseRunError(error);
         }
         const sharedRecoveryNeeded = modelLanesOf(config).some(lane => lane.shared);
         for (const make of [() => witness.compiled, witness.qualifyOutputOnly]) {
             let result: BlueprintGenerationResult | undefined;
             try {
-                result = make();
+                result = inFindMaker(TAKT_WITNESS_MAKER, make);
             } catch (error) {
+                withdrawFindMaker(TAKT_WITNESS_MAKER, "exception");
                 return refuseRunError(error);
             }
             if (result === undefined) continue;
@@ -2934,8 +2938,9 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     }
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only
-    const explored = options.explore_strategies !== true ? undefined : exploredRuns({ config, logger, report, definitions: all_definitions.filter(it => isExplored(it.strategy)),
-        shipped: runs, refused_parts, ranked_ids, verification_cache, settle_unstable: !plan.context.primary_stable, options });
+    const explored = options.explore_strategies !== true ? undefined : withoutFindPreview(() => exploredRuns({ config, logger, report,
+        definitions: all_definitions.filter(it => isExplored(it.strategy)), shipped: runs, refused_parts, ranked_ids, verification_cache,
+        settle_unstable: !plan.context.primary_stable, options }));
 
     current_step = "Done";
     report();

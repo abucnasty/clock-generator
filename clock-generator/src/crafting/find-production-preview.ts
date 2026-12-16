@@ -113,6 +113,7 @@ export function observeFindProduction(
         ...measured.built.inserters.map((entity, index) => [EntityId.forInserter(entity.id ?? index + 1).id, entity.overrides?.enable_control] as const),
         ...(measured.built.drills?.configs ?? []).map(entity => [EntityId.forDrill(entity.id).id, entity.overrides?.enable_control] as const),
     ];
+    if (!actual.some(([, control]) => control?.mode === "CLOCKED")) return;
     // Own clocks and export wiring can give an arm controls absent from the candidate's windows.
     if (actual.some(([entity, control]) => {
         const ranges = windows.get(entity);
