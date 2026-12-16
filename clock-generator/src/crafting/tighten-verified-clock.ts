@@ -874,7 +874,8 @@ type AcceptTightening<T> = (result: BlueprintGenerationResult, selected: Tighten
  */
 export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
     acceptOf: AcceptTightening<T>,
-    nextOf: (accepted: T) => TightenSelectedInput | undefined): T | null {
+    nextOf: (accepted: T) => TightenSelectedInput | undefined,
+    shippedWakeUpsOf?: (accepted: T) => number | undefined): T | null {
     let late = false;
     let captured: RecordedCapture | undefined;
     const without = passesOf(input, acceptOf, nextOf, { late_openings: false, onLateOpenings: () => { late = true; },
@@ -887,7 +888,7 @@ export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recor
         if (!(error instanceof EntityRouteError)) throw error;
     }
     if (without === null || with_late === null) return (without ?? with_late)?.value ?? null;
-    const wakeUpsOf = ({ value, wake_ups }: { value: T; wake_ups?: number }) => nextOf(value)?.wake_ups ?? wake_ups ?? 0;
+    const wakeUpsOf = ({ value, wake_ups }: { value: T; wake_ups?: number }) => shippedWakeUpsOf?.(value) ?? nextOf(value)?.wake_ups ?? wake_ups ?? 0;
     return wakeUpsOf(with_late) < wakeUpsOf(without) ? with_late.value : without.value;
 }
 

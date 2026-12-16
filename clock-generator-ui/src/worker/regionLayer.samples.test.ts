@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-    generateClockAlternatives, planClockAlternatives, regionLayerTaskOf, runClockAlternativeTask, runCoordinatedSourcesTask, runRegionLayerTask, runTightenSelectedTask, tightenSelectedInputOf, withoutOutsideSupply,
+    generateClockAlternatives, planClockAlternatives, regionLayerTaskOf, runClockAlternativeTask, runCoordinatedSourcesTask, runRegionLayerTask, runTightenSelectedTask, tightenSelectedInputOf, windowMergeCostOf, withoutOutsideSupply,
     type ClockAlternative, type ClockAlternativeRun,
 } from 'clock-generator';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, replaceAlternativeInRuns, searchesAreNeeded, searchesToRun, stableClockOnOffer, tightenSelectedTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, replaceAlternativeInRuns, searchesAreNeeded, searchesToRun, stableClockOnOffer, tightenSelectedTaskOf } from 'clock-generator/light';
 import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 
@@ -46,7 +46,9 @@ async function pageAndEngine(file: string) {
     runs.push(runRegionLayerTask(config, posted(input), { logger: quiet }, signaturesOfAll(runs)));
     const shipped = combineClockAlternativeRuns(runs, rank);
     const selected = shipped.alternatives[shipped.selected_index];
-    const tighten = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) });
+    const merged = mergedWindowReplacementOf(runs, selected);
+    const tighten = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) },
+        merged === undefined ? undefined : windowMergeCostOf(merged));
     const tightened = tighten === null ? null : runTightenSelectedTask(config, posted(tighten.input), { logger: quiet });
     const page = combineClockAlternativeRuns(tightened === null ? runs : replaceAlternativeInRuns(runs, tightened, selected), rank, true);
     const engine = generateClockAlternatives(config, { logger: quiet });

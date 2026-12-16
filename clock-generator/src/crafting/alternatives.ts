@@ -61,7 +61,8 @@ import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-
 import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
 import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
 import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
-import { canTightenSelected, replaceAlternativeInRuns, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, type TightenSelectedInput } from "./tighten-selected-task";
+import { canTightenSelected, mergedWindowReplacementOf, replaceAlternativeInRuns, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf,
+    type TightenSelectedInput, type WindowMergeCost } from "./tighten-selected-task";
 import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups, tightenInPasses } from "./tighten-verified-clock";
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
@@ -1727,7 +1728,7 @@ export function runAlternativeOf(
             const trial = { ...exact_trial, result: candidate, loss, start_dependence };
             const listed = alternativeOf(trial, { id, label, description_suffix: "", result: candidate });
             if (!acceptsWindowMerge(kept, listed)) return null;
-            if (definition.keep_merge_cost && !keepsWindowMergeCost(kept, listed)) return null;
+            if (definition.keep_merge_cost && !keepsWindowMergeCost(windowMergeCostOf(kept), windowMergeCostOf(listed))) return null;
             kept = listed;
             const step = taktStepOf(result.clock_windows);
             if (step !== undefined) noteTaktStep(candidate.clock_windows, step);
@@ -2460,14 +2461,31 @@ function keepsExportCount({ blueprint, modulo_blueprint }: BlueprintGenerationRe
     return limit === undefined ? modulo_blueprint === undefined : (modulo_blueprint ?? blueprint).entities.length <= limit;
 }
 
-function keepsWindowMergeCost(before: ClockAlternative, after: ClockAlternative): boolean {
-    const previous = before.assessment.signals_per_minute;
-    const next = after.assessment.signals_per_minute;
-    const exported = before.result.modulo_blueprint ?? before.result.blueprint;
-    // The merge's wiring check already keeps shared deciders together, and the listing requires fewer window deciders.
-    return after.result.blueprint.entities.length <= before.result.blueprint.entities.length
-        && keepsExportCount(after.result, exported.entities.length)
-        && previous != null && next != null && next <= previous + 1e-9 * Math.max(1, previous);
+/** Circuit counts and wake-ups of a verified listing, small enough to send with the worker task. */
+export function windowMergeCostOf({ result, ranking, assessment, deciders }: ClockAlternative): WindowMergeCost {
+    const groups = result.schedule.inserter_combinators.map(decider => decider.inserter_ids.map(id => `inserter:${id}`));
+    const planned = groups.map(group => group.filter(id => result.clock_windows[id] !== undefined
+        && result.unplanned_inserter_clocks?.[id] === undefined));
+    const counters = result.stability_check.as_built?.counters;
+    return {
+        deciders, groups, plain_count: result.blueprint.entities.length,
+        export_count: (result.modulo_blueprint ?? result.blueprint).entities.length,
+        wake_ups_per_minute: ranking.wake_ups_per_minute,
+        signals_per_minute: assessment.signals_per_minute ?? null,
+        inserter_signals_per_minute: counters === undefined ? null : inserterSignalsOf(planned, counters),
+    };
+}
+
+function signalsWithin(after: number | null, before: number | null): boolean {
+    // Sums of the same per-minute figures in another order may differ in the last bit.
+    return before != null && after != null && after <= before + 1e-9 * Math.max(1, before);
+}
+
+function keepsWindowMergeCost(before: WindowMergeCost, after: WindowMergeCost): boolean {
+    return after.deciders <= before.deciders && keepsDeciderGroups(before.groups, after.groups)
+        && after.plain_count <= before.plain_count && after.export_count <= before.export_count
+        && signalsWithin(after.signals_per_minute, before.signals_per_minute)
+        && signalsWithin(after.inserter_signals_per_minute, before.inserter_signals_per_minute);
 }
 
 function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative, counted_before: InserterCounters | undefined): boolean {
@@ -2478,9 +2496,7 @@ function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative
         .filter(ids => ids.length > 0);
     const counted_after = clock.result.stability_check.as_built?.counters;
     if (!keepsDeciderGroups(before, after) || counted_before === undefined || counted_after === undefined) return false;
-    // sums of the same per-minute figures in another order may differ in the last bit
-    const signals = inserterSignalsOf(before, counted_before);
-    return inserterSignalsOf(after, counted_after) <= signals + 1e-9 * Math.max(1, signals);
+    return signalsWithin(inserterSignalsOf(after, counted_after), inserterSignalsOf(before, counted_before));
 }
 
 function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
@@ -2508,9 +2524,16 @@ function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, 
                 }
                 if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before,
                     uses_slice_three ? export_baseline : undefined)) return null;
+                const baseline = selected.merged_baseline;
+                if (uses_slice_three && baseline !== undefined) {
+                    // Check the version that will replace the original run's verified merge.
+                    const shipped = windowMergeCostOf(run?.merged_windows?.[0] ?? clock);
+                    if (!keepsWindowMergeCost(baseline, shipped) || costKey(shipped) >= costKey(baseline)) return null;
+                }
                 if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
                 return run;
-            }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait));
+            }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait),
+            run => clockCost((run.merged_windows?.[0] ?? run.alternatives[0]).ranking) ?? undefined);
         } catch (error) {
             if (error instanceof EntityRouteError) return null;
             throw error;
@@ -2872,7 +2895,9 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     if (currentRegionScope() === undefined) {
         const combined = witness === null ? shipped : preferOutputSwingClock(combineClockAlternativeRuns(runs, searchRanking), pass);
         const selected = combined.alternatives[combined.selected_index];
-        const task = selected === undefined ? null : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected, pass?.wait) });
+        const merged = selected === undefined ? undefined : mergedWindowReplacementOf(runs, selected);
+        const task = selected === undefined ? null : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected, pass?.wait) },
+            merged === undefined ? undefined : windowMergeCostOf(merged));
         if (task !== null) {
             const original = selected.result;
             const count = (original.modulo_blueprint ?? original.blueprint).entities.length;

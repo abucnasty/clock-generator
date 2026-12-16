@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
-import { runAlternativeOf, windowDeciderCount } from "./alternatives";
+import { runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf, windowDeciderCount, windowMergeCostOf } from "./alternatives";
 import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "./rank";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import * as signals from "./clock-signals";
 import * as copies from "./copies-verdict";
 import * as trial from "./trial";
+import * as tightener from "./tighten-verified-clock";
+import { blueprintFileFor } from "./blueprint-export";
+import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
+import * as unclocked from "./plan/unclocked-run";
 
 const base = automationRow({ machines: 3, pitch: 9, copies: 2, copy_offset: { x: 27, y: 0 }, items_per_second: 160 });
 const config = {
@@ -36,14 +40,18 @@ function list(result: ReturnType<typeof clockWithOffset>) {
     return combineClockAlternativeRuns([listedRun(result)], clock => clock.ranking, true).alternatives[0];
 }
 
-function countMergedWakeUps(baseline: ReturnType<typeof clockWithOffset>, delta = 0) {
+function countMergedWakeUps(baseline: ReturnType<typeof clockWithOffset>, delta = 0, raise_inserter_signals = false) {
     const wake_ups = baseline.stability_check.as_built!.wake_ups!;
     vi.spyOn(trial, "wakeUpsFromStartsOf").mockReturnValue(null);
     const runAsBuiltCheck = trial.runAsBuiltCheck;
     vi.spyOn(trial, "runAsBuiltCheck").mockImplementationOnce((...args) => {
         const run = runAsBuiltCheck(...args);
         if (run === null) throw new Error("Expected the merged clock to finish its as-built check");
-        return { ...run, check: { ...run.check, wake_ups: { ...wake_ups, wake_ups_per_minute: wake_ups.wake_ups_per_minute + delta } } };
+        const counters = run.check.counters;
+        return { ...run, check: { ...run.check, wake_ups: { ...wake_ups, wake_ups_per_minute: wake_ups.wake_ups_per_minute + delta },
+            ...(raise_inserter_signals && counters && { counters: { ...counters, inserters: counters.inserters.map(inserter =>
+                inserter.inserter_id === "inserter:4" ? { ...inserter, switch_ons_per_minute: inserter.switch_ons_per_minute + 1000 } : inserter) } }),
+        } };
     });
 }
 
@@ -119,6 +127,74 @@ describe("merging close enable windows", () => {
 
         countMergedWakeUps(baseline, -1);
         expect(listedRun(baseline, "merge-test", true).merged_windows).toBeUndefined();
+    });
+
+    it("keeps the base merge when a four-tick opening delay separates two close groups", () => {
+        const original = clockWithOffset(2);
+        countMergedWakeUps(original);
+        const run = listedRun(original);
+        const merged = run.merged_windows?.[0];
+        expect(merged?.deciders).toBe(2);
+        const windows = original.clock_windows;
+        const shifted = windows["inserter:4"];
+        const edited = [{ ...shifted[0], start: shifted[0].start + 4 }, ...shifted.slice(1)];
+        const result = trial.clockFromWindows(config, { ...windows, "inserter:4": edited }, period, quiet);
+        expect(listedRun(result).merged_windows).toBeUndefined();
+
+        const input = tightenSelectedInputOf(run.alternatives[0])!;
+        const counters = original.stability_check.as_built!.counters!;
+        const as_built = result.stability_check.as_built!;
+        const tightened = { ...result, stability_check: { ...result.stability_check, as_built: {
+            ...as_built, wake_ups: { ...as_built.wake_ups!, wake_ups_per_minute: input.wake_ups - 1 },
+        } } };
+        const merged_baseline = windowMergeCostOf(merged!);
+        const task = { ...input, merged_baseline, baseline_blueprint: encodeBlueprintFileBrowser(blueprintFileFor(original)) };
+        const runTightening = (uses_slice_three: boolean) => {
+            vi.spyOn(tightener, "tightenInPasses").mockImplementationOnce((_input, accept) =>
+                accept(tightened, input, counters, uses_slice_three));
+            return runTightenSelectedTask(config, task, { logger: quiet });
+        };
+        expect(runTightening(false)?.alternatives[0].deciders).toBe(3);
+        expect(runTightening(true)).toBeNull();
+    });
+
+    it.each([
+        "total signals", "planned inserter signals", "plain count", "export count",
+    ])("applies the %s bound only to merges of Slice 3 clocks", metric => {
+        const result = clockWithOffset(2);
+        const original = listedRun(result).alternatives[0];
+        const input = { ...tightenSelectedInputOf(original)!, wake_ups: original.assessment.wake_ups_per_minute! + 2,
+            baseline_blueprint: encodeBlueprintFileBrowser(blueprintFileFor(result)) };
+        const counters = result.stability_check.as_built!.counters!;
+        vi.spyOn(trial, "wakeUpsFromStartsOf").mockReturnValue(null);
+        vi.spyOn(signals, "signalsPerMinuteOf").mockImplementation((_, blueprint) =>
+            metric === "total signals" && windowDeciderCount(blueprint) === 2 ? 101 : 100);
+        if (metric === "plain count" || metric === "export count") {
+            const rebuild = unclocked.rebuildWindowBlueprints;
+            vi.spyOn(unclocked, "rebuildWindowBlueprints").mockImplementation((...args) => {
+                const merged = rebuild(...args);
+                if (merged === undefined) return undefined;
+                const addCombinators = (blueprint: typeof merged.blueprint, limit: number) => ({
+                    ...blueprint, entities: [...blueprint.entities, ...Array.from({ length: limit + 1 - blueprint.entities.length }, (_, i) => ({
+                        name: "arithmetic-combinator" as const, entity_number: 1000 + i, position: { x: i, y: -10 },
+                    }))],
+                });
+                const exported = merged.modulo_blueprint ?? merged.blueprint;
+                return metric === "plain count"
+                    ? { ...merged, modulo_blueprint: exported, blueprint: addCombinators(merged.blueprint, result.blueprint.entities.length) }
+                    : { ...merged, modulo_blueprint: addCombinators(exported, (result.modulo_blueprint ?? result.blueprint).entities.length) };
+            });
+        }
+        const runTightening = (uses_slice_three: boolean) => {
+            countMergedWakeUps(result, -1, metric === "planned inserter signals");
+            vi.spyOn(tightener, "tightenInPasses").mockImplementationOnce((_input, accept) =>
+                accept(result, input, counters, uses_slice_three));
+            return runTightenSelectedTask(config, input, { logger: quiet });
+        };
+        expect(runTightening(false)?.merged_windows?.[0].deciders).toBe(2);
+        const refined = runTightening(true);
+        expect(refined?.alternatives[0].deciders).toBe(3);
+        expect(refined!.merged_windows).toBeUndefined();
     });
 
     it("rejects a merge with slower recovery at equal wake-ups and signals", () => {

@@ -861,6 +861,23 @@ describe('the selected clock tightening task', () => {
         expect(owner.requests('tighten-selected')).toHaveLength(1);
     });
 
+    it('sends the unmerged winner and its verified merge to tightening, then ships the merge if tightening finds nothing', async () => {
+        const windowMergeCost = { deciders: 1, plain_count: 8, export_count: 9, groups: [['inserter:1', 'inserter:2']],
+            wake_ups_per_minute: 6, signals_per_minute: 50, inserter_signals_per_minute: 50 };
+        const merged = { ...selectionClock(winner.id, 6), windowMergeCost };
+        await initialize();
+        generate();
+        const runId = answerPlan([remaining], { signature: 'primary', alternatives: [selectionClock('primary', 20)] });
+        finishTask(runId, remaining.id, { signature: 'other', alternatives: [selectionClock('other', 40)],
+            also: [{ signature: 'winner-before', alternatives: [winner], merged_windows: { 0: merged } }] });
+        const owner = ownerOf(runId)!;
+        expect(owner.requests('tighten-selected')).toMatchObject([{ runId, input: {
+            id: winner.id, wake_ups: 10, merged_baseline: windowMergeCost,
+        } }]);
+        owner.send({ type: 'task-completed', runId, taskId: 'tighten-selected', run: null });
+        expect(latest().alternatives[latest().selectedAlternativeIndex].assessment.wake_ups_per_minute).toBe(6);
+    });
+
     const counts = (judged: number, task_ms: number): CoreTaskCounts => ({ session: true, answered: 0, answered_by: {}, panics: 0, core_ms: 0,
         task_ms, open_ms: 0, memory_bytes: 0, ticks: { prepare: 1, warm_up: 0, judged } });
     /** A generation whose plan and one task post their counts; the task makes `other` and, listed after it, the winner */

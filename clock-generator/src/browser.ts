@@ -133,6 +133,7 @@ export {
     runTaktWitnessTask,
     runTightenSelectedTask,
     tightenSelectedInputOf,
+    windowMergeCostOf,
     TIGHTEN_SELECTED_MAKER,
     TAKT_WITNESS_MAKER,
     REGION_LAYER_MAKER,

@@ -1113,9 +1113,10 @@ describe("late openings in the passes", () => {
     const original: SerializableClockWindows = { "inserter:6": [{ start: 1, end: 13 }], "inserter:8": [{ start: 17, end: 29 }] };
 
     it.each([
-        { outcome: "keeps the usual branch on a tie", late_cost: 50 },
-        { outcome: "keeps the late branch when it saves more wake-ups", late_cost: 25 },
-    ])("runs both branches from the same capture and $outcome", async ({ late_cost }) => {
+        { outcome: "keeps the usual branch on a tie", late_cost: 50, usual_shipped: 50 },
+        { outcome: "keeps the late branch when it saves more wake-ups", late_cost: 25, usual_shipped: 50 },
+        { outcome: "keeps the usual branch when its merge saves more wake-ups", late_cost: 25, usual_shipped: 20 },
+    ])("runs both branches from the same capture and $outcome", async ({ late_cost, usual_shipped }) => {
         const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const ids = Object.keys(original);
         const stockFor = (windows: SerializableClockWindows): StockRecording => ({ ticks: 3 * period, machines: [], inserters: ids.map(id => {
@@ -1162,13 +1163,14 @@ describe("late openings in the passes", () => {
         const exported = vi.spyOn(unclocked, "exportClock").mockImplementation((_plan, _clock, windows) => ({
             clock_windows: windowRangesOf(windows), schedule: { inserter_combinators: [{ inserter_ids: [6] }, { inserter_ids: [8] }] },
         }) as unknown as ReturnType<typeof unclocked.exportClock>);
-        const accepted = new Map<boolean, { clock_windows: SerializableClockWindows }>();
+        const accepted = new Map<boolean, { clock_windows: SerializableClockWindows; shipped_wake_ups: number }>();
         try {
             const result = tightenInPasses({ config, selected: selectedOf(original), options: {}, logger: quiet }, made => {
-                const value = { clock_windows: made.clock_windows };
-                accepted.set(ledger.mock.calls.length > 2, value);
+                const late = ledger.mock.calls.length > 2;
+                const value = { clock_windows: made.clock_windows, shipped_wake_ups: late ? late_cost : usual_shipped };
+                accepted.set(late, value);
                 return value;
-            }, value => selectedOf(value.clock_windows));
+            }, value => selectedOf(value.clock_windows), (value: { shipped_wake_ups: number }) => value.shipped_wake_ups);
             expect(replay.mock.calls.filter(args => args.at(-1) === "long-run")).toHaveLength(1);
             // two passes without the late openings, two with them
             expect(ledger.mock.calls).toHaveLength(4);
@@ -1178,7 +1180,7 @@ describe("late openings in the passes", () => {
             expect(late).toBeDefined();
             expect(costOf(usual.clock_windows)).toBe(50);
             expect(costOf(late.clock_windows)).toBe(late_cost);
-            expect(result).toBe(late_cost < 50 ? late : usual);
+            expect(result).toBe(late_cost < usual_shipped ? late : usual);
         } finally {
             for (const spy of [replay, margin, plan, clock, exported, ledger]) spy.mockRestore();
         }

@@ -3,7 +3,7 @@ import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
 import type { RequestStats } from '../utils/nerdStats';
 import type { z } from 'zod';
-import type { ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput } from 'clock-generator/light';
+import type { ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput, WindowMergeCost } from 'clock-generator/light';
 import type {
     CheckedGroupedPart,
     CoordinatedSourcesInput,
@@ -155,6 +155,8 @@ export interface ClockAlternativeView {
     /** What the requests that made the clock simulated, for "Stats for nerds"; set on the page, never by the worker */
     madeBy?: RequestStats[];
     tightenInput?: TightenSelectedInput;
+    /** Sent by the worker for verified merges so tightening can compare against the clock that would ship. */
+    windowMergeCost?: WindowMergeCost;
     outputWitness?: import('clock-generator/browser').WitnessSummary;
     id: string;
     label: string;
