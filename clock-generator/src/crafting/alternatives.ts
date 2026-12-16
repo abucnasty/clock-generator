@@ -81,6 +81,11 @@ import { buildFeeders, currentLaneFeeders, isInternalError, SharedLaneCheck, ver
     withBuildFeeders, type CopiesChecks } from "./copies-verdict";
 import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { withTickPurpose } from "./tick-ledger";
+import { coreShortPeriodPlan } from "./plan/core-check";
+import { withShortPeriodPlan } from "./plan/unclocked-run";
+import { canRecommendClock, SHORT_PERIOD_CLOCK_ID } from "./rank";
+import { withRepeatCertificate } from "./trial";
+import { assertPickupCaptureSupported } from "../config/pickup-capture";
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
 import { currentRegionScope, withRegionScope, type RegionScope } from "./candidates/region-lift";
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from "./region-layer";
@@ -1654,7 +1659,9 @@ export function runAlternativeOf(
             ...loopStockBoundOf(config, row.result, trial.clock_window_cycle) };
         const listed_strategy = definition.tightened_listing?.strategy ?? strategyListedAs(strategy, row.listing ?? {});
         const checked_lanes = lanes_run;
-        const clock = { id: definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition), maker: row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
+        const id = definition.id === SHORT_PERIOD_CLOCK_ID ? SHORT_PERIOD_CLOCK_ID
+            : definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition);
+        const clock = { id, maker: row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
             ...(checked_lanes !== null && { checked_lanes }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), ...(judged_output_wait !== undefined && { judged_output_wait }), deadlock_risks, belt, insights,
             strategy: listed_strategy, ...(definition.beside_sources !== undefined && { beside_sources: definition.beside_sources }) };
@@ -2535,12 +2542,75 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     return withQuietSampledStarts(generate);
 }
 
+export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
+    return withRunMemo(() => currentLaneFeeders() === undefined
+        ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options));
+}
+
+function shortPeriodClockOf(given: Config, options: GenerateClockOptions): ClockAlternativeRun | null {
+    if (given.setpoint.counts === "destroyed" || isFluidSetpoint(given) || options.fractional_swings === true
+        || given.overrides?.lcm !== undefined || given.overrides?.ignored_lcm_ingredients?.length
+        || currentRegionScope() !== undefined) return null;
+    const config = withoutOutsideSupply(given);
+    config.inserters.forEach((arm, index) => assertPickupCaptureSupported(arm.id ?? index + 1, arm.source));
+    const logger = options.logger ?? defaultLogger;
+    const selectPlan = (build: Config) => {
+        try {
+            return coreShortPeriodPlan(build);
+        } catch (error) {
+            if (isInternalError(error)) throw error;
+            return null;
+        }
+    };
+    const initial = selectPlan(config);
+    if (initial === null) return null;
+    for (let swings = initial.swings; swings > 0; swings--) {
+        const atCount = { ...config, overrides: { ...config.overrides, terminal_swing_count: swings } };
+        const plan = swings === initial.swings ? initial : selectPlan(atCount);
+        const divisor = plan?.divisor;
+        if (divisor === undefined || divisor === null) continue;
+        const candidate = { ...atCount, overrides: { ...atCount.overrides, lcm: divisor, derive_clock_windows: false } };
+        const short = withShortPeriodPlan(() => withRepeatCertificate(() => {
+            const definition: AlternativeDefinition = {
+                id: SHORT_PERIOD_CLOCK_ID,
+                label: "Short-period clock (simulator only)",
+                description: "This clock has a shorter window cycle.",
+                strategy: "batched_swings",
+                planned_on: candidate,
+                run: () => {
+                    const result = generateClockForConfig(candidate, { logger, verify_as_built: true,
+                        lane_hand_room: "always", prove_start_phases: options.prove_start_phases });
+                    if (result.stability_check.as_built?.repeat_certification === undefined) {
+                        throw new Error("The short window cycle did not earn a repeat certificate.");
+                    }
+                    return result;
+                },
+            };
+            return runAlternativeOf(definition, candidate, logger);
+        }));
+        const clock = short?.alternatives[0];
+        if (clock?.assessment.holds && clock.verdict === "stable" && clock.assessment.disturbance_trial?.survives === true
+            && clock.result.stability_check.as_built?.repeat_certification !== undefined) return short;
+    }
+    return null;
+}
+
 function generateAlternativesWithOptions(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
     // the makers and searches below make their options again: each check reads the switch instead (startPhaseProofOn)
     return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
-        return withBuildRegions(buildRegionsOf(build), () => generateWithOutputSwingPasses(build, options, owns_options));
+        return withBuildRegions(buildRegionsOf(build), () => {
+            const short = timedMaker(SHORT_PERIOD_CLOCK_ID, () => runShortPeriodClock(build, options));
+            const legacy = generateWithOutputSwingPasses(build, options, owns_options);
+            if (short === null) return legacy;
+            const index = legacy.alternatives.length;
+            const alternatives = [...legacy.alternatives, ...short.alternatives];
+            const ranking = canRecommendClock(SHORT_PERIOD_CLOCK_ID)
+                ? combineClockAlternativeRuns([{ signature: "final", alternatives }], clock => clock.ranking)
+                : { alternatives, selected_index: index === 0 ? -1 : legacy.selected_index, order: [...legacy.order, index] };
+            return { ...legacy, ...ranking };
+        });
     })),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }

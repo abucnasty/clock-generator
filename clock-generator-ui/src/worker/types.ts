@@ -324,6 +324,7 @@ export interface CoreEndRequest {
 
 export interface PlanRequest {
     type: 'plan';
+    includeShortPeriod?: true;
     runId: number;
     config: Config;
     /** Null requests the ordinary unpruned fallback. */
@@ -384,6 +385,7 @@ export type WorkerResponse =
     | ProgressResponse
     | PlannedResponse
     | PrimaryCompletedResponse
+    | ShortPeriodCompletedResponse
     | TaskCompletedResponse
     | AnswerResponse
     | QueryFailedResponse
@@ -454,6 +456,12 @@ export interface PrimaryCompletedResponse {
     compositionParts?: CheckedGroupedPart[];
     /** The primary alternative, when it could not be made, with the generator's reason; none when absent */
     notMade?: NotMadeClock[];
+}
+
+export interface ShortPeriodCompletedResponse {
+    type: 'short-period-completed';
+    runId: number;
+    clock: ClockAlternativeView;
 }
 
 export interface TaskCompletedResponse {

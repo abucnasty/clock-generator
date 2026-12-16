@@ -213,6 +213,7 @@ interface Generation {
     completed: number;
     /** The planning worker is still assessing the primary alternative, after it sent the tasks */
     primaryPending: boolean;
+    shortPeriodClock?: ClockAlternativeView;
     /** Clocks the primary alternative assesses, which a task that makes one again need not assess */
     assessedSignatures: string[];
     /** The stable clock on offer when the stage of searches started, which each of its searches is cut against; none before it */
@@ -424,7 +425,6 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
 
     const publishAlternatives = useCallback((generation: Generation, useMergedWindows = false) => {
         const combined = rankedGeneration(generation, useMergedWindows);
-        const user_index = combined.alternatives.findIndex(it => it.id === userSelectionRef.current?.id);
         const insight = generation.outputSwingReport === undefined ? [] : outputSwingLimitInsights(generation.outputSwingReport);
         const wait = generation.outputSwingReport?.wait;
         const alternatives = combined.alternatives.map((clock, index) => ({
@@ -432,11 +432,14 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             ...(typeof wait === "number" && { outputSwingQualified: qualifiesAtOutputWait(clock, wait) }),
             ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
         }));
+        const listed = withOtherClocksOf(alternatives, combined.selected_index);
+        if (generation.shortPeriodClock !== undefined) listed.push(generation.shortPeriodClock);
+        const user_index = listed.findIndex(it => it.id === userSelectionRef.current?.id);
         const not_started = [...generation.waiting, ...generation.skipped];
         updateResults({
             generationAssumptions: generation.assumptions,
             // a cause's "what changes it" names another clock of the generation, as the engine's result does
-            alternatives: withOtherClocksOf(alternatives, combined.selected_index),
+            alternatives: listed,
             selectedAlternativeIndex: user_index >= 0 ? user_index : combined.selected_index,
             pendingAlternatives: generation.tasks.filter(task => !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skippedSearches: skippedSearchesOf(generation),
@@ -735,6 +738,10 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 dispatchTasks(generation);
                 break;
             }
+            case 'short-period-completed':
+                generation.shortPeriodClock = response.clock;
+                publishAlternatives(generation);
+                break;
             case 'primary-completed':
                 generation.runs[0] = response.primary;
                 generation.compositionParts[0] = response.compositionParts;
@@ -928,7 +935,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
             core: newCoreTally(performance.now()),
         };
-        worker.postMessage({ type: 'plan', runId, config: engineConfig, streamLogs } satisfies WorkerRequest);
+        worker.postMessage({ type: 'plan', runId, config: engineConfig, streamLogs, includeShortPeriod: true } satisfies WorkerRequest);
     }, [progressStore, replace, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {

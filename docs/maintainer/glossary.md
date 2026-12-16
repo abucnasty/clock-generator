@@ -375,6 +375,9 @@ _Avoid_: periodicity, clock period, period (bare), cycle (bare)
 
 **Output cycle**:
 Each output machine’s output inserters share a set number of swings in this time. A window cycle is a whole number of output cycles.
+
+**Repeat certificate**:
+Evidence that a simulated short clock's repeating state is safe for at least 10 hours at 60 UPS (2,160,000 ticks). The certificate uses an absolute tolerance of `1e-9` in each numeric progress field, the same scale as the simulator's payout threshold tolerance, while comparing the rest of the judging key exactly. It requires the same signed drift in each field across three successive repeats. It sets `d` to the largest absolute drift and `m` to the smallest observed distance to a step threshold, reserves the full tolerance, and allows `max(0, (m - 1e-9) / d)` repeats when `d` is positive. Zero drift places no limit on the repeat length supported by this calculation. The [repeat check](repeat-certificate.md) describes the recorded evidence and its scope.
 _Avoid_: crafting cycle
 
 **Window cycle time**:

@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- generation: offer short-period clocks checked in the simulator for some builds
 - ui: copy configuration files from More options
 - ui: choose a recipe’s quality in the picker and see its pip on the icon
 - ui: scrub Flow replay by tick, compare two clocks on shared timelines, edit beside the layout

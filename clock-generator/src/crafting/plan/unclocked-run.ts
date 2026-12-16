@@ -691,6 +691,8 @@ export interface RunOptions {
      * `provenRepeatBin`); any other run is never cut short.
      */
     detect_repeat?: boolean;
+    certify_repeat?: true;
+    short_period?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
      * recorded span at that boundary. The stability check then observes the remaining repeat.
@@ -875,8 +877,20 @@ function withTheStartOf(config: Config, options: RunOptions): RunOptions {
 }
 
 /** Apply run policy before memoization, including for callers that prefetch at the seam. */
+let shortPeriodPlan = false;
+
+export function withShortPeriodPlan<T>(run: () => T): T {
+    const prior = shortPeriodPlan;
+    shortPeriodPlan = true;
+    try {
+        return run();
+    } finally {
+        shortPeriodPlan = prior;
+    }
+}
+
 export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
-    const options = withTheStartOf(config, asked);
+    const options = withTheStartOf(config, shortPeriodPlan ? { ...asked, short_period: true } : asked);
     if (!(options.orbit_judging ?? orbitJudgingOn())) return options;
     return { ...options, orbit_judging: true, ...(runsThatMakeWindows(true) && { warmup_window_cycles: DEFAULT_WARMUP_WINDOW_CYCLES }) };
 }
@@ -897,6 +911,19 @@ export interface StateRepeat {
     from_bin: number;
     /** Bins from `from_bin` to where its state came up again: the run repeats these bins forever */
     cycle_bins: number;
+    /** Numeric margin and observed drift supporting this repeat, where a certificate was requested. */
+    certification?: RepeatCertificate;
+}
+
+export interface RepeatCertificate {
+    first_bin: number;
+    closing_bin: number;
+    repeat_ticks: number;
+    observed_repeats: number;
+    epsilon: number;
+    drift_per_repeat: number;
+    margin: number;
+    safe_repeats: number | null;
 }
 
 /** What a planning run with its late output hands filled moved over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */

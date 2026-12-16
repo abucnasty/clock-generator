@@ -1,5 +1,5 @@
 import type { Config } from 'clock-generator/browser';
-import { combineClockAlternativeRuns } from 'clock-generator/light';
+import { canRecommendClock, combineClockAlternativeRuns } from 'clock-generator/light';
 import type { ClockAlternativeView } from '../worker/types';
 import type { TargetCounts } from './targetCounts';
 
@@ -33,12 +33,14 @@ export function pickRuleOf(config: Config): PickRule {
  * Index of the clock the selection rule picks from `alternatives`: what the engine selects for the same clocks, worked
  * out with its own function over one run. Null when there are none.
  */
-export function recommendedIndexOf(alternatives: Pick<PickableClock, 'ranking' | 'outputSwingQualified'>[]): number | null {
-    if (alternatives.length === 0) {
+export function recommendedIndexOf(alternatives: (Pick<PickableClock, 'ranking' | 'outputSwingQualified'> & { id?: string })[]): number | null {
+    const eligible = alternatives.flatMap((clock, index) => canRecommendClock(clock.id) ? [{ ...clock, index }] : []);
+    if (eligible.length === 0) {
         return null;
     }
-    const ranked = combineClockAlternativeRuns([{ signature: 'recommended', alternatives }], it => it.ranking);
-    return ranked.order.find(index => alternatives[index].outputSwingQualified === true) ?? ranked.selected_index;
+    const ranked = combineClockAlternativeRuns([{ signature: 'recommended', alternatives: eligible }], it => it.ranking);
+    const index = ranked.order.find(index => eligible[index].outputSwingQualified === true) ?? ranked.selected_index;
+    return eligible[index].index;
 }
 
 /**

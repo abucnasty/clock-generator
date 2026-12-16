@@ -6,6 +6,7 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import automationSample from '../../../clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import grenadeSample from '../../../clock-generator/resources/config-samples/intermediates/grenade/grenade-240-fills-belt-exactly.json?raw';
 import advancedCircuitSample from '../../../clock-generator/resources/config-samples/intermediates/advanced-circuit/advanced-circuit-240.json?raw';
+import shortCircuitChain from '../../../clock-generator/src/crafting/fixtures/short-period-circuit-chain.json?raw';
 import accumulatorSample from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
 import utilityMeteredSample from '../../../clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
 import utilityMeteredRecord from '../../../clock-generator/record/config-UTILITY_SCIENCE_320_METERED_TAKERS.json';
@@ -47,6 +48,15 @@ let posted: WorkerResponse[];
 /** Hands the worker a request and gives the last response it posted */
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
 const SHARED_PLAN = 'the five-copy military plan';
+
+it('completes the short clock before the full-period primary', async () => {
+    const config = ConfigSchema.parse(JSON.parse(shortCircuitChain));
+    await send({ type: 'plan', config, runId: 298, streamLogs: false, includeShortPeriod: true });
+    const early = posted.findIndex(response => response.type === 'short-period-completed' && response.clock.id === 'short_period');
+    const primary = posted.findIndex(response => response.type === 'primary-completed');
+    expect(early).toBeGreaterThanOrEqual(0);
+    expect(primary).toBeGreaterThan(early);
+});
 
 // The pasted supercapacitor blueprint, split into lines for the source file.
 const supercapacitorPaste =
