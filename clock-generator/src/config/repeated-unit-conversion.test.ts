@@ -308,7 +308,7 @@ describe('complete repeated-unit conversion', () => {
                 { id: i * 3 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'chest' as const, id: i + 1 }, filters: [{ name: "iron-plate", quality: "normal" }] },
                 { id: i * 3 + 3, source: { type: 'chest' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 1 }, filters: [{ name: "iron-plate", quality: "normal" }], overrides: { animation: { pickup_duration_ticks: 10 },
                     enable_control: { mode: 'CLOCKED' as const, ranges: [{ start: 0, end: 10 }, { start: 20, end: 30 }], window_cycle_ticks: 40 } } },
-            ]).flat(), overrides: { ignored_lcm_ingredients: [{ name: "coal", quality: "normal" }], kick_start_items: 0 },
+            ]).flat(), overrides: { kick_start_items: 0 },
         } as Config;
         const plan = planRepeatedUnitConversion(source);
         expect(plan.kind).toBe('available');

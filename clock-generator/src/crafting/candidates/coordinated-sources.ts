@@ -1,4 +1,4 @@
-import { planningPeriodOf } from "../../config/planning-period";
+import { planningPeriodOf, type PlanningOverrides } from "../../config/planning-period";
 import { itemLabel } from "../../data/item-ref";
 import type { Config } from "../../config";
 import { defaultLogger, Logger } from "../../common/logger";
@@ -247,9 +247,12 @@ function notHeldFields(trial: Trial): { check: string; items: number | null; exp
  */
 function sharedPlan(config: Config, recommended: CoordinatedSourcesPart): UnclockedRun {
     const plan = recommended.plan ?? {};
-    const planned = (lcm?: number) => unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false,
-        ...(plan.terminal_swing_count !== undefined && { terminal_swing_count: plan.terminal_swing_count }),
-        ...(lcm !== undefined && { lcm }) } }, { logger: quiet, fractional_swings: plan.fractional_swings, equal_output_shares: plan.equal_output_shares });
+    const planned = (lcm?: number) => {
+        const overrides: PlanningOverrides = { ...config.overrides, derive_clock_windows: false,
+            ...(plan.terminal_swing_count !== undefined && { terminal_swing_count: plan.terminal_swing_count }),
+            ...(lcm !== undefined && { lcm }) };
+        return unclockedRun({ ...config, overrides }, { logger: quiet, fractional_swings: plan.fractional_swings, equal_output_shares: plan.equal_output_shares });
+    };
     let made = planned(plan.lcm);
     const window_cycle_ticks = recommended.window_cycle_ticks;
     if (made.run.duration.ticks !== window_cycle_ticks && planningPeriodOf(config) === undefined) {

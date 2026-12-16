@@ -23,7 +23,7 @@ export function planningPeriodOf(config: PlanningConfig): number | undefined {
     return config.overrides?.lcm;
 }
 
-/** `config` planned on `period` output cycles a window cycle; `undefined` takes the period away again */
-export function withPlanningPeriod(config: PlanningConfig, period: number | undefined): PlanningConfig {
+/** `config` planned on `period` output cycles a window cycle, the period last among the overrides */
+export function withPlanningPeriod(config: PlanningConfig, period: number): PlanningConfig {
     return { ...config, overrides: { ...config.overrides, lcm: period } };
 }

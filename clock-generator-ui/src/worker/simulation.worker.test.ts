@@ -2156,6 +2156,19 @@ describe("the format key at the site's doors", () => {
         }
     });
 
+    it('refuses Check and Generate of a build that carries a retired period setting: no hidden field reaches the planner', async () => {
+        for (const overrides of [{ lcm: 3 }, { ignored_lcm_ingredients: [fixtureItem('coal')] }]) {
+            const key = Object.keys(overrides)[0];
+            const config = { ...build, overrides } as unknown as Config;
+            const checked = await send({ type: 'validate', requestId: 94, config });
+            expect(checked.type, key).not.toBe('validated');
+            expect(JSON.stringify(checked), key).toContain(`overrides.${key}`);
+            const planned = await send({ type: 'plan', runId: 95, config, streamLogs: false });
+            expect(planned.type, key).toBe('error');
+            expect((planned as { message: string }).message, key).toContain(`overrides.${key}`);
+        }
+    });
+
     it('answers a saved build of this format that states a retired period setting with the field\'s message', async () => {
         for (const overrides of [{ lcm: 3 }, { ignored_lcm_ingredients: [fixtureItem('coal')] }]) {
             const key = Object.keys(overrides)[0];
