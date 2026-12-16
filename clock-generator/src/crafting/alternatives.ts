@@ -2696,7 +2696,6 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
     const log = options.maker_log;
     const preview: FindPreviewObserver | undefined = options.find_preview ?? (log === undefined || (logPreview !== "0" && logPreview !== "1") ? undefined : {
         run: `log-${++nextFindLogRun}`,
-        ...(process.env.CLOCK_FIND_LANE_POLICY === "strict" && { lane_policy: "strict" }),
         ...(logPreview === "1" && { on_preview: preview => log({ event: "find_preview", preview }) }),
         on_confirmed: confirmed => log({ event: "find_confirmed", ...confirmed }),
         on_examined: examined => log({ event: "find_examined", ...examined }),

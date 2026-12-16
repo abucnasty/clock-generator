@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { combineClockAlternativeRuns, rankingOf, searchesAreNeeded, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
 import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
-import { findJudgementOf, nearerWithoutWindows, noSearchCanBeat, qualifiesForFind as qualifies, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
+import { findFailedClause, nearerWithoutWindows, noSearchCanBeat, qualifiesForFind as qualifies, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
 import { ConfigPaths, loadConfigFromFile, type Config } from "../config";
 import * as laneCapacity from "../config/lane-capacity-validator";
 import { automationRow } from "../../tests/configs/automation-row";
@@ -78,7 +78,7 @@ describe("qualifiesForFind", () => {
         expect(qualifiesForFind(holding, { ...shared, overrides: { ...shared.overrides, disturbance_trials_on_copies: false } })).toBe(false);
     });
 
-    it("accepts build-fact skips only on unshared lanes and rejects pending or failed checks anywhere", () => {
+    it("rejects build-fact skips and other incomplete checks on any lane", () => {
         if (lanes === null) throw new Error("Expected checked lanes");
         const holding = candidate({ ...recovery, on_copies: copies });
         const topology = findTopologyOf(shared);
@@ -86,10 +86,7 @@ describe("qualifiesForFind", () => {
         const withRow = (belt_id: number, state: typeof lanes.rows[number]["state"]) => ({ ...holding,
             checked_lanes: { ...lanes, rows: [{ ...lanes.rows[0], belt_id, state }, ...lanes.rows] } });
         const buildFact = { kind: "not_checked", reason: { code: "taker_spacing_unknown" } } as const;
-        const proven = { ...topology, unchecked_build_facts: [{ belt_id: 99, lane: lanes.rows[0].lane, reason: buildFact.reason.code }] };
-        expect(findJudgementOf(withRow(99, buildFact), proven)).toEqual({ coverage_warning: proven.unchecked_build_facts });
-        expect(qualifies(withRow(99, buildFact), proven, undefined, "strict")).toBe(false);
-        expect(qualifies(withRow(99, buildFact), topology)).toBe(false);
+        expect(findFailedClause(withRow(99, buildFact), topology)).toBe("checked_lane:taker_spacing_unknown");
         expect(qualifies(withRow(topology.modelled[0].belt_id, buildFact), topology)).toBe(false);
         expect(qualifies(withRow(99, { kind: "not_checked", reason: { code: "lane_not_in_model" } }), topology)).toBe(false);
         expect(qualifies(withRow(99, { kind: "not_checked", reason: { code: "drops_more_than_lane_carries", data: { copies: 2 } } }), topology)).toBe(false);
@@ -109,28 +106,25 @@ describe("qualifiesForFind", () => {
     it.each([
         [ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, 1, (config: Config) => config],
         [ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS, 2, productionScienceSharedPickup],
-    ] as const)("warns on a proven unchecked drop at %s without output routing", async (path, belt, configure) => {
+    ] as const)("rejects an unchecked drop at %s without output routing", async (path, belt, configure) => {
         const config = configure(await loadConfigFromFile(path));
         const { clock, topology } = judgedCandidate(config);
-        expect(findJudgementOf(clock, topology).coverage_warning)
-            .toContainEqual(expect.objectContaining({ belt_id: belt, reason: "build_drops_onto_belt" }));
-        expect(qualifies(clock, topology)).toBe(true);
-        expect(qualifies(clock, topology, undefined, "strict")).toBe(false);
-        const routed = judgedCandidate({ ...config, output_lines: { fallbacks: [] } });
-        expect(findJudgementOf(routed.clock, routed.topology).failed_clause).toBe("checked_lane:build_drops_onto_belt");
+        expect(clock.checked_lanes.rows).toContainEqual(expect.objectContaining({ belt_id: belt,
+            state: { kind: "not_checked", reason: { code: "build_drops_onto_belt" } } }));
+        expect(findFailedClause(clock, topology)).toBe("checked_lane:build_drops_onto_belt");
     });
 
     it("rejects Utility 320 if calculating output load fails even when all six shared pickup lanes held", async () => {
         const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
         const normal = judgedCandidate(config);
-        expect(findJudgementOf(normal.clock, normal.topology).failed_clause).toBe("checked_lane:drops_more_than_lane_carries");
+        expect(findFailedClause(normal.clock, normal.topology)).toBe("checked_lane:drops_more_than_lane_carries");
         const load = vi.spyOn(laneCapacity, "laneLoadsWithSides").mockImplementationOnce(() => { throw new Error("load calculation failed"); });
         try {
             const { clock, topology } = judgedCandidate(config);
             expect(load).toHaveBeenCalled();
             expect(topology.modelled).toHaveLength(6);
             expect(clock.checked_lanes.rows.filter(row => row.state.kind === "holds")).toHaveLength(6);
-            expect(findJudgementOf(clock, topology).failed_clause).toBe("checked_lane:drop_rate_unknown");
+            expect(findFailedClause(clock, topology)).toBe("checked_lane:drop_rate_unknown");
         } finally {
             load.mockRestore();
         }
@@ -139,7 +133,7 @@ describe("qualifiesForFind", () => {
     it("rejects EM 240 when the judged lanes hold and the normal load calculation gives no output rate", async () => {
         const { clock, topology } = judgedCandidate(await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
         expect(clock.checked_lanes.rows.some(row => row.state.kind === "holds")).toBe(true);
-        expect(findJudgementOf(clock, topology).failed_clause).toBe("checked_lane:drop_rate_unknown");
+        expect(findFailedClause(clock, topology)).toBe("checked_lane:drop_rate_unknown");
     });
 });
 

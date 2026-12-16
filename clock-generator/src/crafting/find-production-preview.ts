@@ -8,7 +8,7 @@ import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
 import { shiftRangesForCircuitLatency, type SerializableClockWindows } from "./clock";
 import { findTopologyOf } from "./find-topology";
 import type { OutputSwingPass } from "./output-swing-pass";
-import { canRecommendClock, findJudgementOf, TARGET_RATE_TOLERANCE, type FindLanePolicy, type FindTopology } from "./rank";
+import { canRecommendClock, findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "./rank";
 import { ticksSoFar } from "./tick-ledger";
 import type { AsBuiltStabilityCheck } from "./trial";
 
@@ -18,10 +18,9 @@ export interface FindPreviewObserver {
     run: string;
     pass?: number;
     task?: string;
-    lane_policy?: FindLanePolicy;
     on_preview?: (event: FindPreviewEvent) => void;
     on_confirmed?: (clock: FindConfirmation) => void;
-    on_examined?: (clock: ReturnType<typeof findJudgementOf> & { id: string; qualifies: boolean; copies_not_judged?: number[] }) => void;
+    on_examined?: (clock: { id: string; qualifies: boolean; failed_clause?: FindFailedClause; copies_not_judged?: number[] }) => void;
 }
 
 type OwnedPreview = { maker: string; event: FindPreviewIssued };
@@ -177,9 +176,9 @@ export function publishFindRun(run: ClockAlternativeRun | null): void {
         if (judged === undefined) continue;
         const check = clock.result.stability_check.as_built;
         const preview = check === undefined ? undefined : scope.checks.get(check);
-        const judgement = findJudgementOf(clock, judged.topology, judged.pass, scope.observer.lane_policy);
-        const qualifies = judgement.failed_clause === undefined;
-        scope.observer.on_examined?.({ id: clock.id, qualifies, ...judgement, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged });
+        const failed_clause = findFailedClause(clock, judged.topology, judged.pass);
+        const qualifies = failed_clause === undefined;
+        scope.observer.on_examined?.({ id: clock.id, qualifies, failed_clause, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged });
         const cycle = clock.result.simulation_duration;
         const key = () => windowKey(clock.result.clock_windows, cycle.exact_ticks ?? cycle.ticks);
         if (qualifies && !scope.find_done) {
@@ -191,9 +190,6 @@ export function publishFindRun(run: ClockAlternativeRun | null): void {
             withdrawFindPreview(preview, "export changed");
         } else if (qualifies) {
             scope.previews.delete(preview.maker);
-            if (judgement.coverage_warning !== undefined) {
-                scope.observer.on_preview?.({ type: "coverage", id: preview.event.id, coverage_warning: judgement.coverage_warning });
-            }
             scope.observer.on_preview?.({ type: "promoted", id: preview.event.id, clock: clock.id, ticks: ticksSoFar() });
         } else {
             const reason = clock.assessment.shared_lane_losses?.length ? "shared losses"
