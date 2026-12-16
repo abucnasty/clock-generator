@@ -415,15 +415,15 @@ function signatureForDeeperSearch(generation: Generation, original: string): str
 }
 
 /** Updates worker metadata on a cloned slot to match how a fresh deeper worker reports the same verified clock. */
-function useDeeperOverrides(clock: ClockAlternativeView): void {
+function setDeeperOverrides(clock: ClockAlternativeView): void {
     clock.assumptions.overrides = { ...clock.assumptions.overrides, search_for_fewer_wake_ups: true };
 }
 
 function rebaseReusedRun(generation: Generation, run: ClockAlternativeRunView | null): void {
     if (run === null) return;
     run.signature = signatureForDeeperSearch(generation, run.signature);
-    run.alternatives.forEach(useDeeperOverrides);
-    Object.values(run.merged_windows ?? {}).forEach(useDeeperOverrides);
+    run.alternatives.forEach(setDeeperOverrides);
+    Object.values(run.merged_windows ?? {}).forEach(setDeeperOverrides);
     if (run.wider_composition !== undefined) {
         run.wider_composition = { ...run.wider_composition, signature: signatureForDeeperSearch(generation, run.wider_composition.signature) };
     }
@@ -739,7 +739,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             if (kept !== undefined) {
                 generation.shortPeriodStarted = true;
                 generation.shortPeriodClock = structuredClone(kept.run?.alternatives[0]);
-                if (generation.shortPeriodClock !== undefined) useDeeperOverrides(generation.shortPeriodClock);
+                if (generation.shortPeriodClock !== undefined) setDeeperOverrides(generation.shortPeriodClock);
                 publishAlternatives(generation);
                 return;
             }
