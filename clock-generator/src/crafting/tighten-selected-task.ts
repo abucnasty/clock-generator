@@ -50,7 +50,11 @@ export function replaceAlternativeInRuns<T extends { id: string }>(
             ? run.alternatives.findIndex(it => selected === undefined ? it.id === clock.id : it === selected) : -1;
         if (index >= 0) {
             replaced_signature = run.signature;
-            return { ...run, signature: replacement.signature,
+            const { merged_windows, ...original } = run;
+            const merged = { ...merged_windows };
+            delete merged[index];
+            if (replacement.merged_windows?.[0] !== undefined) merged[index] = replacement.merged_windows[0];
+            return { ...original, signature: replacement.signature, ...(Object.keys(merged).length > 0 && { merged_windows: merged }),
                 alternatives: run.alternatives.map((it, i) => i === index ? clock : it) };
         }
         if (run.also === undefined) return run;

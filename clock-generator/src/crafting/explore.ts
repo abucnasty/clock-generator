@@ -58,7 +58,7 @@ export function exploredClocksOf(
     runs: (ClockAlternativeRun | null)[],
     same_as_shipped: string[],
 ): ExploredClocks {
-    const { alternatives, selected_index } = combineClockAlternativeRuns(runs, it => it.ranking);
+    const { alternatives, selected_index } = combineClockAlternativeRuns(runs, it => it.ranking, true);
     if (alternatives.length === 0) {
         return { alternatives, best_index: null, beats_selection: false, same_as_shipped };
     }

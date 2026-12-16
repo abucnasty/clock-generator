@@ -52,6 +52,29 @@ describe("combineClockAlternativeRuns", () => {
         expect(pair({ wake_ups_per_minute: 40, meets_target_rate: false }, { wake_ups_per_minute: 70 })).toBe("a-shared");
     });
 
+    it("keeps the clock chosen for tightening when a different clock saves enough wake-ups to win", () => {
+        const selected = clock("selected", { wake_ups_per_minute: 40 });
+        const challenger = clock("challenger", { wake_ups_per_minute: 50 });
+        const third = clock("third", { wake_ups_per_minute: 100 });
+        const selected_merged = { ...selected, wake_ups_per_minute: 30 };
+        const third_merged = { ...third, wake_ups_per_minute: 35 };
+        const run = {
+            signature: "clocks",
+            alternatives: [challenger, selected, third],
+            merged_windows: {
+                0: { ...challenger, wake_ups_per_minute: 30 },
+                1: selected_merged,
+                2: third_merged,
+            },
+        };
+
+        const final = combineClockAlternativeRuns([run], clock => clock, true);
+
+        expect(final.alternatives).toEqual([challenger, selected_merged, third_merged]);
+        expect(final.order).toEqual([1, 2, 0]);
+        expect(final.selected_index).toBe(1);
+    });
+
     it("selects the clock with the fewest wake-ups among those that meet the target rate", () => {
         expect(selectedOf([
             clock("first", { wake_ups_per_minute: 80 }),

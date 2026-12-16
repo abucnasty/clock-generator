@@ -315,26 +315,53 @@ export function rankingWindowCount(
  *
  * `order` is every alternative in that order, as indexes into `alternatives`: the selected one first, then the one it
  * would select from the rest, and so on, of equals the first listed first. It is an order and not a score: the keys are
- * compared one after the other and never added.
+ * compared one after the other and never added. Preferred clocks come first, when a caller supplies a preference.
  */
 export function combineClockAlternativeRuns<T>(
     runs: (ClockAlternativeRun<T> | null)[],
     rankingOf: (alternative: T) => ClockRanking,
+    use_merged_windows = false,
+    preferred?: (alternative: T) => boolean,
 ): { alternatives: T[]; selected_index: number; order: number[] } {
     const seen = new Set<string>();
     const alternatives: T[] = [];
+    const merged = use_merged_windows ? new Map<number, T>() : undefined;
     const list = (run: ClockAlternativeRun<T> | null): void => {
         if (run && !seen.has(run.signature)) {
             seen.add(run.signature);
+            const offset = alternatives.length;
             alternatives.push(...run.alternatives);
+            if (merged !== undefined && run.merged_windows !== undefined) {
+                const replacements = run.merged_windows;
+                run.alternatives.forEach((_, index) => {
+                    const replacement = replacements[index];
+                    if (replacement !== undefined) merged.set(offset + index, replacement);
+                });
+            }
             // the same clock with shared windows follows it
             run.also?.forEach(list);
         }
     };
     runs.forEach(list);
-    const rankings = alternatives.map(rankingOf);
-    // a stable sort: of equals the first listed comes first
-    const order = alternatives.map((_, index) => index).sort((a, b) => byRank(rankings[a], rankings[b]));
+    const rank = (clock: T, index: number) => ({ index, ranking: rankingOf(clock), preference: preferred?.(clock) ? 0 : 1 });
+    const compare = (a: ReturnType<typeof rank>, b: ReturnType<typeof rank>) =>
+        a.preference - b.preference || byRank(a.ranking, b.ranking) || a.index - b.index;
+    const ranked = alternatives.map(rank).sort(compare);
+    if (merged !== undefined && merged.size > 0) {
+        // Tightening has already chosen the winner. Keep other merges only when they leave that choice first.
+        const first = ranked[0];
+        const winner = rank(merged.get(first.index) ?? alternatives[first.index], first.index);
+        for (const [place, original] of ranked.entries()) {
+            const replacement = merged.get(original.index);
+            if (replacement === undefined) continue;
+            const candidate = rank(replacement, original.index);
+            if (candidate.index !== winner.index && compare(candidate, winner) < 0) continue;
+            alternatives[original.index] = replacement;
+            ranked[place] = candidate;
+        }
+        ranked.sort(compare);
+    }
+    const order = ranked.map(row => row.index);
     return { alternatives, selected_index: order[0] ?? 0, order };
 }
 
@@ -394,7 +421,7 @@ export function windowsKey(ranking: ClockRanking): number {
  * windows. The keys are compared one after the other and never added.
  */
 const afterTier = [distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, legacyRecoveryKey, periodKey, windowsKey];
-const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, ...afterTier);
+export const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, ...afterTier);
 
 /** The same order without `windowsFirstKey`: what the selection would be if a clock with no enable windows were not put last */
 const byRankWithoutWindowsFirst = compareBy<ClockRanking>(tierKey, ...afterTier);
