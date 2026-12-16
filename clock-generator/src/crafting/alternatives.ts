@@ -1845,7 +1845,7 @@ export function planClockAlternatives(
         const regions = currentBuildRegions() ?? buildRegionsOf(build);
         return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(build, options, regions, on_tasks)));
     }));
-    reportClockArrival(options, plan.primary);
+    reportClockArrival(plan.primary, options.on_clock_arrival);
     return plan;
 }
 
@@ -2549,14 +2549,16 @@ function listsEnabledClock(run: ClockAlternativeRun): boolean {
     return run.alternatives.some(clock => !clock.ranking.no_enable_windows) || (run.also?.some(listsEnabledClock) ?? false);
 }
 
-function reportClockArrival(options: GenerateClockOptions, run: ClockAlternativeRun | null): void {
-    if (run !== null && (run.alternatives.length > 0 || (run.also?.length ?? 0) > 0)) options.on_clock_arrival?.(run);
+type ClockArrival = NonNullable<GenerateClockOptions["on_clock_arrival"]>;
+
+function reportClockArrival(run: ClockAlternativeRun | null, on_arrival?: ClockArrival): void {
+    if (run !== null && (run.alternatives.length > 0 || (run.also?.length ?? 0) > 0)) on_arrival?.(run);
 }
 
 export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
     const short = withRunMemo(() => currentLaneFeeders() === undefined
         ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options));
-    reportClockArrival(options, short);
+    reportClockArrival(short, options.on_clock_arrival);
     return short;
 }
 
@@ -2623,13 +2625,11 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
                 }
                 return attempted;
             };
-            const legacy = generateWithOutputSwingPasses(build, {
-                ...options,
-                on_clock_arrival: run => {
-                    options.on_clock_arrival?.(run);
-                    if (attempted === undefined && listsEnabledClock(run)) tryShortClock();
-                },
-            }, owns_options);
+            // Keep progress reads on the caller's options, including callbacks installed during generation.
+            const legacy = generateWithOutputSwingPasses(build, options, owns_options, run => {
+                options.on_clock_arrival?.(run);
+                if (attempted === undefined && listsEnabledClock(run)) tryShortClock();
+            });
             // Keep the short attempt available when the ordinary search found nothing to publish.
             const short = tryShortClock();
             if (short === null) return legacy;
@@ -2647,9 +2647,10 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }
 
-function generateWithOutputSwingPasses(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
+function generateWithOutputSwingPasses(config: Config, options: GenerateClockOptions, owns_options: boolean,
+    on_arrival: ClockArrival): ClockAlternativesResult {
     const limit = outputSwingLimitOf(config);
-    if (limit === undefined || options.fractional_swings === true) return generateAllAlternatives(config, options, owns_options);
+    if (limit === undefined || options.fractional_swings === true) return generateAllAlternatives(config, options, owns_options, on_arrival);
     const seen = new Set<number>();
     const skipped = new Set<number>();
     let wait: number | null = 0;
@@ -2657,14 +2658,14 @@ function generateWithOutputSwingPasses(config: Config, options: GenerateClockOpt
     while (wait !== null) {
         const pass: OutputSwingPass = { limit, wait, listing };
         const result = withOutputSwingPass(config, pass,
-            () => generateAllAlternatives(config, options, owns_options, context => { listing ??= outputSwingListingOf(context); }));
+            () => generateAllAlternatives(config, options, owns_options, on_arrival, context => { listing ??= outputSwingListingOf(context); }));
         for (const count of result.output_swing_skipped ?? []) skipped.add(count);
         if (result.alternatives.some(clock => qualifiesAtOutputWait(clock, pass.wait))) {
             return withOutputSwingReport(result, { wait, skipped: [...skipped].sort((a, b) => a - b), placement: limit.placement });
         }
         wait = nextOutputSwingPass(pass, result.alternatives, seen);
     }
-    const result = generateAllAlternatives(config, options, owns_options);
+    const result = generateAllAlternatives(config, options, owns_options, on_arrival);
     return withOutputSwingReport(result, { wait: null, skipped: [], placement: limit.placement });
 }
 
@@ -2674,7 +2675,7 @@ function withOutputSwingReport(result: ClockAlternativesResult, report: OutputSw
 }
 
 function generateAllAlternatives(config: Config, options: GenerateClockOptions, owns_options: boolean,
-    freeze?: (context: ClockAlternativeContext) => void,
+    on_arrival?: ClockArrival, freeze?: (context: ClockAlternativeContext) => void,
 ): ClockAlternativesResult {
     const logger = options.logger ?? defaultLogger;
     let current_step = TAKT_BATCHES;
@@ -2690,7 +2691,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
 
     report();
     const pass = activeOutputSwingPass(config);
-    const plan = planClockAlternatives(config, { ...options, on_progress_detail: report, on_not_made });
+    const plan = planClockAlternatives(config, { ...options, on_clock_arrival: on_arrival, on_progress_detail: report, on_not_made });
     freeze?.(plan.context);
     completed++;
 
@@ -2742,7 +2743,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
             });
             completed++;
             runs[index] = run;
-            reportClockArrival(options, run);
+            reportClockArrival(run, on_arrival);
         }
     };
 
@@ -2790,7 +2791,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
             runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(runs, ranked_ids, refused_parts), { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs),
                 plan.context.regions));
         runs.push(run);
-        reportClockArrival(options, run);
+        reportClockArrival(run, on_arrival);
         completed++;
     }
     // then, where the build has repeated groups of machines, one group's clocks on every group (region-layer.ts), beside the clocks above;
@@ -2802,7 +2803,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         report();
         const run = runRegionLayerTask(config, region_input, { ...options, on_progress_detail: report }, signaturesOf(runs));
         runs.push(run);
-        reportClockArrival(options, run);
+        reportClockArrival(run, on_arrival);
         completed++;
     }
 
@@ -2816,7 +2817,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         report();
         const run = runTaktWitnessOnBuild(config, { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs));
         runs.push(run);
-        reportClockArrival(options, run);
+        reportClockArrival(run, on_arrival);
         completed++;
     }
 
@@ -2828,7 +2829,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
             const tightened = tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined });
             if (tightened !== null) {
                 const replaced = replaceAlternativeInRuns(runs, tightened, selected);
-                if (replaced !== runs) reportClockArrival(options, tightened);
+                if (replaced !== runs) reportClockArrival(tightened, on_arrival);
                 runs = replaced;
             }
         }
