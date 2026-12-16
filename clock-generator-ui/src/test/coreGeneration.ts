@@ -1,7 +1,7 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, replaceAlternativeInRuns, taktWitnessTaskOf, tightenSelectedTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, replaceAlternativeInRuns, taktWitnessTaskOf, tightenSelectedTaskOf } from 'clock-generator/light';
 import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import type { CoreTaskCounts } from '../worker/coreTally';
 import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
@@ -164,7 +164,8 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             ranked = combined();
         }
         const selected = ranked.alternatives[ranked.selected_index];
-        const tighten = tightenSelectedTaskOf(selected);
+        const merged = selected === undefined ? undefined : mergedWindowReplacementOf(runs, selected);
+        const tighten = tightenSelectedTaskOf(selected, merged?.windowMergeCost);
         if (tighten !== null) {
             const answer = await send({ type: 'tighten-selected', runId, config, streamLogs: false, input: tighten.input });
             take(answer);

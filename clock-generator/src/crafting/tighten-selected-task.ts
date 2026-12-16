@@ -5,10 +5,21 @@ import type { StrategyRef } from "./clock-strategy";
 export const TIGHTEN_SELECTED_MAKER = "tighten-selected";
 const LABEL = "Tighten enable windows";
 
+export interface WindowMergeCost {
+    deciders: number;
+    plain_count: number;
+    export_count: number;
+    groups: string[][];
+    wake_ups_per_minute: number | null;
+    signals_per_minute: number | null;
+    inserter_signals_per_minute: number | null;
+}
+
 export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "maker" | "label" | "description" | "verdict" | "strategy" | "belt">,
     Pick<BlueprintGenerationResult, "clock_windows" | "used_terminal_swing_count" | "used_lcm" | "always_on_reasons" | "coordinated_sources"
         | "region_layer" | "search" | "fuel_hand_room_ticks" | "chest_drills" | "unplanned_inserter_clocks" | "derived_clock_windows"
-        | "metered_takers" | "round_robin_polling" | "window_maker" | "pickups_from_entry">, FractionalSwings {
+        | "metered_takers" | "metered_input_windows" | "metered_output_windows" | "staggered_input_windows" | "region_copies"
+        | "round_robin_polling" | "window_maker" | "pickups_from_entry">, FractionalSwings {
     period: number;
     wake_ups: number;
     output_swing_wait?: number;
@@ -17,6 +28,10 @@ export interface TightenSelectedInput extends Pick<ClockAlternative, "id" | "mak
     as_built_holds: boolean;
     beside_sources?: StrategyRef;
     wired_inserters: number[];
+    /** The listed clock's export, sent back with the worker task for the combinator check. */
+    baseline_blueprint?: string;
+    /** The verified merge that would ship if the selected clock were left alone. */
+    merged_baseline?: WindowMergeCost;
 }
 
 /** Protocols with their own clock controls keep the windows their maker checked. */
@@ -30,9 +45,35 @@ export function canTightenSelected({ result, assessment, rounded }: Pick<ClockAl
 }
 
 /** The worker view carries this only for clocks that can be tightened. */
-export function tightenSelectedTaskOf(clock: { tightenInput?: TightenSelectedInput } | undefined) {
+export function tightenSelectedTaskOf(clock: { tightenInput?: TightenSelectedInput; blueprintString?: string } | undefined,
+    merged_baseline?: WindowMergeCost) {
     const input = clock?.tightenInput;
-    return input === undefined || !input.as_built_holds || !(input.wake_ups > 0) || !Number.isInteger(input.period) ? null : { id: TIGHTEN_SELECTED_MAKER, label: LABEL, only_when_needed: false as const, input };
+    if (input === undefined || !input.as_built_holds || !(input.wake_ups > 0) || !Number.isInteger(input.period)) return null;
+    const blueprint = clock?.blueprintString;
+    return { id: TIGHTEN_SELECTED_MAKER, label: LABEL, only_when_needed: false as const,
+        input: { ...input, ...(blueprint === undefined ? {} : { baseline_blueprint: blueprint }),
+            ...(merged_baseline === undefined ? {} : { merged_baseline }) } };
+}
+
+/** Find the verified merge of the unmerged winner, including in a child run. */
+export function mergedWindowReplacementOf<T>(runs: readonly (ClockAlternativeRun<T> | null)[], selected: T): T | undefined {
+    const seen = new Set<string>();
+    const find = (run: ClockAlternativeRun<T> | null): { merged: T | undefined } | undefined => {
+        if (run === null || seen.has(run.signature)) return undefined;
+        seen.add(run.signature);
+        const index = run.alternatives.indexOf(selected);
+        if (index >= 0) return { merged: run.merged_windows?.[index] };
+        for (const child of run.also ?? []) {
+            const match = find(child);
+            if (match !== undefined) return match;
+        }
+        return undefined;
+    };
+    for (const run of runs) {
+        const match = find(run);
+        if (match !== undefined) return match.merged;
+    }
+    return undefined;
 }
 
 /** Replace the listed winner in its original run, including when it was listed by a child run. */

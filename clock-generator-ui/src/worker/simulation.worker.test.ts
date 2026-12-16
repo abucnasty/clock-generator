@@ -21,7 +21,7 @@ import allResearchJson from '../../../clock-generator/src/import/fixtures/parts/
 import chestChainScaffold from '../../../clock-generator/resources/config-samples/intermediates/productivity-module/productivity-module-80-chest-chain.scaffold?raw';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
-    type Config, type FactorioData, type ImportInputs } from 'clock-generator/browser';
+    type Config, type FactorioData, type ImportInputs, type SerializableClockWindows } from 'clock-generator/browser';
 import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { readSavedBuild } from '../test/savedBuild';
@@ -38,9 +38,10 @@ import { timelineRequestFor } from '../utils/timelineRequest';
 import { templateOf } from '../utils/researchProfiles';
 import { furnaceBuild } from '../test/furnaceBuild';
 import { generate } from '../test/coreGeneration';
+import { mergeTestEngine } from '../test/mergeTestEngine.cjs';
 import regionLayerTightenInput from '../test/region-layer-tighten-input.json?raw';
 import { straightTurboPickup } from '../test/straightTurboPickup';
-import { Option, type TightenSelectedInput } from 'clock-generator/light';
+import { Option, tightenSelectedTaskOf, type TightenSelectedInput } from 'clock-generator/light';
 import type { ClockAlternativeRunView, ClockAlternativeView, PlannedResponse, TaskCompletedResponse } from './types';
 
 /** Every response the worker posted in this test, in order */
@@ -386,6 +387,70 @@ it.each(selectedClockSamples)('rebuilds the CLI selection in a fresh worker for 
     }
     await fresh({ type: 'core-end' });
 }, 240_000);
+
+it('posts the verified merge cost and refuses a Slice 3 cut through the worker task', async () => {
+    // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
+    const { trial, generator, tightener } = mergeTestEngine();
+    // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
+    const [fixture] = Object.values(import.meta.glob<{
+        mergeableAutomationRow: Config;
+        mergeableAutomationPeriod: number;
+        mergeableAutomationWindows(offset: number): SerializableClockWindows;
+        separatedAutomationWindows(): SerializableClockWindows;
+    }>('../../../clock-generator/tests/configs/mergeable-automation-row.ts'));
+    const { mergeableAutomationRow, mergeableAutomationPeriod, mergeableAutomationWindows, separatedAutomationWindows } = await fixture();
+    const config = mergeableAutomationRow;
+    const quiet = { log() {}, warn() {}, error() {}, debug() {} };
+    const engine = await import('clock-generator/browser');
+    const job = openCoreJob(coreAssets.module, factorioData);
+    engine.installRunBackend({ core: job, periodicStock: true });
+    const [original, edited] = (() => {
+        try {
+            return [mergeableAutomationWindows(2), separatedAutomationWindows()].map(windows =>
+                trial.clockFromWindows(config, windows, mergeableAutomationPeriod, quiet));
+        } finally {
+            engine.installRunBackend(undefined);
+            job.close();
+        }
+    })();
+    const baseline = original.stability_check.as_built!;
+    const wake_ups = baseline.wake_ups!;
+    const tightened = { ...edited, stability_check: { ...edited.stability_check, as_built: {
+        ...edited.stability_check.as_built!, wake_ups: { ...wake_ups, wake_ups_per_minute: wake_ups.wake_ups_per_minute - 1 },
+    } } };
+    const runAsBuiltCheck = trial.runAsBuiltCheck;
+    const primary = vi.spyOn(generator, 'generateClockWithSwingBackoff').mockReturnValueOnce(original);
+    const starts = vi.spyOn(trial, 'wakeUpsFromStartsOf').mockReturnValue(null);
+    const mergeCheck = vi.spyOn(trial, 'runAsBuiltCheck').mockImplementationOnce((...args) => {
+        const checked = runAsBuiltCheck(...args);
+        if (checked === null) throw new Error('Expected a verified merge');
+        return { ...checked, check: { ...checked.check, wake_ups } };
+    });
+    const passes = vi.spyOn(tightener, 'tightenInPasses').mockImplementation(({ selected }, accept) =>
+        accept(tightened, selected, baseline.counters, true));
+    try {
+        const { primary: run } = await primaryOf(config);
+        const listed = run!.alternatives[0];
+        const merged = run!.merged_windows?.[0];
+        expect(merged?.deciders).toBe(2);
+        const tighten = async (input: TightenSelectedInput) => {
+            const response = await send({ type: 'tighten-selected', runId: 1, config, streamLogs: false, input: structuredClone(input) });
+            expect(response.type).toBe('task-completed');
+            return (response as TaskCompletedResponse).run;
+        };
+        expect((await tighten(tightenSelectedTaskOf(listed)!.input))?.alternatives[0].deciders).toBe(3);
+        expect(await tighten(tightenSelectedTaskOf(listed, merged?.windowMergeCost)!.input)).toBeNull();
+        expect(merged?.windowMergeCost).toMatchObject({
+            deciders: 2, plain_count: expect.any(Number), export_count: expect.any(Number),
+            wake_ups_per_minute: merged?.assessment.wake_ups_per_minute, signals_per_minute: merged?.assessment.signals_per_minute,
+            inserter_signals_per_minute: expect.any(Number), groups: expect.arrayContaining([expect.arrayContaining(['inserter:2', 'inserter:4', 'inserter:6'])]),
+        });
+        expect(listed.windowMergeCost).toBeUndefined();
+    } finally {
+        for (const mock of [passes, mergeCheck, starts, primary]) mock.mockRestore();
+        await send({ type: 'core-end' });
+    }
+});
 
 it('rebuilds the CLI selection in a fresh worker for Region Layer', async () => {
     // The full sample test verifies this message before tightening. The CLI record supplies the final clock.

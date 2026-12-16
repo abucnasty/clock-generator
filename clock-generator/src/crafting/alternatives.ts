@@ -22,6 +22,7 @@ import { warnSideLoadedDrops } from "../config/side-loaded-drop";
 import { warnMachinePrototypes } from "../config/machine-prototype";
 import { Entity, EntityId } from "../entities";
 import { FactorioBlueprint } from "../blueprints/blueprint";
+import { decodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { withNetwork, type InserterCounters } from "./inserter-counters";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { decimalOf } from "../entities/traits/ratio";
@@ -60,7 +61,8 @@ import { currentRunMemo, withQuietSampledStarts, withRunMemo } from "./plan/run-
 import { CodedError, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck, timedMaker, withMakerLog, type MakerLogEvent } from "./maker-log";
 import { ClockWindowCycleLimitError } from "./plan/clock-window-cycle-limit";
 import { outputWitnessClock, witnessRefusal } from "./plan/takt-output-witness";
-import { canTightenSelected, replaceAlternativeInRuns, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, type TightenSelectedInput } from "./tighten-selected-task";
+import { canTightenSelected, mergedWindowReplacementOf, replaceAlternativeInRuns, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf,
+    type TightenSelectedInput, type WindowMergeCost } from "./tighten-selected-task";
 import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups, tightenInPasses } from "./tighten-verified-clock";
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
@@ -306,6 +308,8 @@ export interface AlternativeDefinition {
     repeat_lcm?: number;
     /** An existing listing being rechecked with tighter windows. */
     tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "description" | "strategy">;
+    /** An edit outside the ordinary tightening proposals must also keep its circuit cost when windows merge. */
+    keep_merge_cost?: true;
     run: () => BlueprintGenerationResult;
     run_wider?: () => BlueprintGenerationResult;
     /** The config its clock is planned on, where that is not the one the alternatives are made for */
@@ -1724,6 +1728,7 @@ export function runAlternativeOf(
             const trial = { ...exact_trial, result: candidate, loss, start_dependence };
             const listed = alternativeOf(trial, { id, label, description_suffix: "", result: candidate });
             if (!acceptsWindowMerge(kept, listed)) return null;
+            if (definition.keep_merge_cost && !keepsWindowMergeCost(windowMergeCostOf(kept), windowMergeCostOf(listed))) return null;
             kept = listed;
             const step = taktStepOf(result.clock_windows);
             if (step !== undefined) noteTaktStep(candidate.clock_windows, step);
@@ -2409,10 +2414,13 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
     const { ticks: period, exact_ticks } = result.simulation_duration;
     const { clock_windows, used_terminal_swing_count, used_lcm, always_on_reasons, coordinated_sources, region_layer,
         search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks, derived_clock_windows, metered_takers,
-        round_robin_polling, window_maker, pickups_from_entry } = result;
+        round_robin_polling, window_maker, pickups_from_entry, metered_input_windows, metered_output_windows, staggered_input_windows,
+        region_copies } = result;
     return { id, maker, label, description, verdict, strategy, belt, period, wake_ups, clock_windows, used_terminal_swing_count,
         used_lcm, always_on_reasons, coordinated_sources, region_layer, search, fuel_hand_room_ticks, chest_drills, unplanned_inserter_clocks,
         derived_clock_windows, metered_takers, round_robin_polling, window_maker, pickups_from_entry, as_built_holds: true,
+        ...(metered_input_windows && { metered_input_windows }), ...(metered_output_windows && { metered_output_windows }),
+        ...(staggered_input_windows && { staggered_input_windows }), ...(region_copies && { region_copies }),
         ...fractionalSwingsOf(result.output_cycle_plan, exact_ticks),
         disturbance_trial: assessment.disturbance_trial, shared_lane_losses: assessment.shared_lane_losses,
         beside_sources: alternative.beside_sources,
@@ -2423,10 +2431,11 @@ export function tightenSelectedInputOf(alternative: ClockAlternative, output_swi
 /**
  * A tightened clock is taken only when it is no worse than the clock it was tightened from on any count, and keeps that clock's
  * window deciders: inserters that shared one still share one, with no more deciders and no more signals a minute from them.
+ * When the clock uses a Slice 3 edit, its first exported blueprint also fits the untightened clock's combinator count.
  * `counted_before` are the counters of the clock it was tightened from, on the same kind of run as the clock's own.
  */
 export function acceptsTightenedClock(selected: TightenSelectedInput, clock: ClockAlternative, needs_sampled_starts: boolean,
-    counted_before: InserterCounters | undefined): boolean {
+    counted_before: InserterCounters | undefined, export_baseline?: { combinators: number | undefined }): boolean {
     const { assessment } = clock;
     const loss = assessment.disturbance_trial;
     const baseline = selected.disturbance_trial;
@@ -2444,7 +2453,39 @@ export function acceptsTightenedClock(selected: TightenSelectedInput, clock: Clo
         && (copies?.not_tried === undefined || copies.not_tried === baseline_copies?.not_tried)
         && recoversAsBefore(baseline_copies?.recovered_after_window_cycles, copies?.recovered_after_window_cycles)
         && (assessment.shared_lane_losses?.length ?? 0) <= (selected.shared_lane_losses?.length ?? 0)
-        && keepsDecidersOf(selected, clock, counted_before);
+        && keepsDecidersOf(selected, clock, counted_before)
+        && (export_baseline === undefined || keepsExportCount(clock.result, export_baseline.combinators));
+}
+
+function keepsExportCount({ blueprint, modulo_blueprint }: BlueprintGenerationResult, limit: number | undefined): boolean {
+    return limit === undefined ? modulo_blueprint === undefined : (modulo_blueprint ?? blueprint).entities.length <= limit;
+}
+
+/** Circuit counts and wake-ups of a verified listing, small enough to send with the worker task. */
+export function windowMergeCostOf({ result, ranking, assessment, deciders }: ClockAlternative): WindowMergeCost {
+    const groups = result.schedule.inserter_combinators.map(decider => decider.inserter_ids.map(id => `inserter:${id}`));
+    const planned = groups.map(group => group.filter(id => result.clock_windows[id] !== undefined
+        && result.unplanned_inserter_clocks?.[id] === undefined));
+    const counters = result.stability_check.as_built?.counters;
+    return {
+        deciders, groups, plain_count: result.blueprint.entities.length,
+        export_count: (result.modulo_blueprint ?? result.blueprint).entities.length,
+        wake_ups_per_minute: ranking.wake_ups_per_minute,
+        signals_per_minute: assessment.signals_per_minute ?? null,
+        inserter_signals_per_minute: counters === undefined ? null : inserterSignalsOf(planned, counters),
+    };
+}
+
+function signalsWithin(after: number | null, before: number | null): boolean {
+    // Sums of the same per-minute figures in another order may differ in the last bit.
+    return before != null && after != null && after <= before + 1e-9 * Math.max(1, before);
+}
+
+function keepsWindowMergeCost(before: WindowMergeCost, after: WindowMergeCost): boolean {
+    return after.deciders <= before.deciders && keepsDeciderGroups(before.groups, after.groups)
+        && after.plain_count <= before.plain_count && after.export_count <= before.export_count
+        && signalsWithin(after.signals_per_minute, before.signals_per_minute)
+        && signalsWithin(after.inserter_signals_per_minute, before.inserter_signals_per_minute);
 }
 
 function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative, counted_before: InserterCounters | undefined): boolean {
@@ -2455,29 +2496,45 @@ function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative
         .filter(ids => ids.length > 0);
     const counted_after = clock.result.stability_check.as_built?.counters;
     if (!keepsDeciderGroups(before, after) || counted_before === undefined || counted_after === undefined) return false;
-    // sums of the same per-minute figures in another order may differ in the last bit
-    const signals = inserterSignalsOf(before, counted_before);
-    return inserterSignalsOf(after, counted_after) <= signals + 1e-9 * Math.max(1, signals);
+    return signalsWithin(inserterSignalsOf(after, counted_after), inserterSignalsOf(before, counted_before));
 }
 
-function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions): ClockAlternativeRun | null {
+function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
+    export_count?: number): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => {
         const logger = options.logger ?? defaultLogger;
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
         const takt_step = taktStepOf(selected.clock_windows);
+        const export_baseline = { combinators: export_count };
+        let baseline_blueprint = selected.baseline_blueprint;
         try {
             // each pass is held to the clock it started from, so the second is no worse than the first on any count
-            return tightenInPasses({ config, selected, options, logger }, (result, from, counted_before) => {
+            const legacy_export = export_count === undefined && baseline_blueprint === undefined ? export_baseline : undefined;
+            return tightenInPasses({ config, selected, options, logger, legacy_export }, (result, from, counted_before, uses_slice_three) => {
                 const run = runAlternativeOf({
                     id: selected.maker, label: selected.label, description: selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
-                    tightened_listing: selected, run: () => result,
+                    tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), run: () => result,
                 }, config, logger, options.on_progress_detail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
-                if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before)) return null;
+                if (uses_slice_three && baseline_blueprint !== undefined) {
+                    const { blueprint, blueprint_book } = decodeBlueprintFileBrowser(baseline_blueprint);
+                    export_baseline.combinators = (blueprint_book?.blueprints[0]?.blueprint ?? blueprint)?.entities.length;
+                    baseline_blueprint = undefined;
+                }
+                if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before,
+                    uses_slice_three ? export_baseline : undefined)) return null;
+                const baseline = selected.merged_baseline;
+                if (uses_slice_three && baseline !== undefined) {
+                    // Check the version that will replace the original run's verified merge.
+                    // Without M0's as-built counters there is no measured inserter signal limit, so the cost check refuses the edit.
+                    const shipped = windowMergeCostOf(run?.merged_windows?.[0] ?? clock);
+                    if (!keepsWindowMergeCost(baseline, shipped) || costKey(shipped) >= costKey(baseline)) return null;
+                }
                 if (takt_step !== undefined) noteTaktStep(clock.result.clock_windows, takt_step);
                 return run;
-            }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait));
+            }, run => tightenSelectedInputOf(run.alternatives[0], selected.output_swing_wait),
+            run => clockCost((run.merged_windows?.[0] ?? run.alternatives[0]).ranking) ?? undefined);
         } catch (error) {
             if (error instanceof EntityRouteError) return null;
             throw error;
@@ -2839,9 +2896,13 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     if (currentRegionScope() === undefined) {
         const combined = witness === null ? shipped : preferOutputSwingClock(combineClockAlternativeRuns(runs, searchRanking), pass);
         const selected = combined.alternatives[combined.selected_index];
-        const task = selected === undefined ? null : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected, pass?.wait) });
+        const merged = selected === undefined ? undefined : mergedWindowReplacementOf(runs, selected);
+        const task = selected === undefined ? null : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected, pass?.wait) },
+            merged === undefined ? undefined : windowMergeCostOf(merged));
         if (task !== null) {
-            const tightened = tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined });
+            const original = selected.result;
+            const count = (original.modulo_blueprint ?? original.blueprint).entities.length;
+            const tightened = tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined }, count);
             if (tightened !== null) {
                 const replaced = replaceAlternativeInRuns(runs, tightened, selected);
                 if (replaced !== runs) reportClockArrival(tightened, on_arrival);

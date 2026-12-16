@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, ordinaryClockHolds, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, ordinaryClockHolds, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
 import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, qualifiesAtOutputWait } from 'clock-generator/light';
@@ -648,7 +648,9 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                     }
                 }
                 generation.done.add(TIGHTEN_SELECTED_MAKER);
-                const task = tightenSelectedTaskOf(shipped.alternatives[shipped.selected_index]);
+                const selected = shipped.alternatives[shipped.selected_index];
+                const merged = selected === undefined ? undefined : mergedWindowReplacementOf(generation.runs, selected);
+                const task = tightenSelectedTaskOf(selected, merged?.windowMergeCost);
                 const worker = task === null ? undefined : generation.idle.pop();
                 if (task !== null && worker !== undefined) {
                     generation.tasks = [...generation.tasks, task];

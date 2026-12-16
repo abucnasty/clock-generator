@@ -341,6 +341,10 @@ function wrapRangesIntoWindowCycle(ranges: OpenRange[], window_cycle_ticks: numb
         : [OpenRange.from(range.start_inclusive, window_cycle_ticks - 1), OpenRange.from(0, range.end_inclusive - window_cycle_ticks)]));
 }
 
+export function splitClockWindows(ranges: OpenRange[], period: number): ModuloRanges | null {
+    return splitRepeatingRanges(wrapRangesIntoWindowCycle(wholeRanges(ranges), period), period);
+}
+
 /**
  * Windows in ticks of the p/q window cycle, as 0-based positions of the subtick clock shifted back by the extra combinator
  * latency. The count is its position plus the first value, a tick ahead, which makes up for one tick of the latency.
@@ -472,9 +476,8 @@ export function createSignalPerInserterBlueprint(
 
     // a window that runs past the end of the window cycle carries on at its start
     const wholeRangesInWindowCycle = (ranges: OpenRange[]) => wrapRangesIntoWindowCycle(wholeRanges(ranges), total_duration.ticks);
-    const splits = new Map(sortedEntityIds.map(entityId => [entityId, subtick_clock || !use_modulo ? null : splitRepeatingRanges(
-        wholeRangesInWindowCycle(inventory_transfers.get(entityId)!.map(transfer => transfer.tick_range)),
-        total_duration.ticks,
+    const splits = new Map(sortedEntityIds.map(entityId => [entityId, subtick_clock || !use_modulo ? null : splitClockWindows(
+        inventory_transfers.get(entityId)!.map(transfer => transfer.tick_range), total_duration.ticks,
     )] as const));
     const split_moduli = Array.from(splits.values()).flatMap(split => split ? [split.modulus] : []);
     const merged_moduli = merged_clock_ticks === null ? [] : fuel_moduli.concat(window_cycle_modulus ?? []);

@@ -28,6 +28,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: Stats for nerds in each clock's details: simulated ticks, time and updates per second
 
 ### Changed
+- generation: clocks on more builds wake inserters less often
 - generation: clocks appear sooner for some builds with a drill feeding a belt
 - ui: show generation stats under the clock list and each clock’s stats in its details
 - blueprint: some inserters share a decider without increasing wake-ups

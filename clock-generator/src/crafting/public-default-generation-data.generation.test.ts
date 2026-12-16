@@ -100,11 +100,16 @@ it("runs every public retry on the caller's current recipe data, including after
         euclidean_swings: 864,
     });
     expectedAtFive.alternatives.push(repeats["5"]);
-    // In the selected Takt clock, inserter 2 closes one tick earlier on six of its nine swings.
+    // In the selected Takt clock, inserter 2 closes one tick earlier on six swings and inserter 6 opens eight ticks later on eight swings.
     const selectedAtFive = expectedAtFive.alternatives[expectedAtFive.selected_index];
-    selectedAtFive.assessment.wake_ups_per_minute = 37.5;
+    selectedAtFive.assessment.wake_ups_per_minute = 25 / 6;
     selectedAtFive.windows = {
         ...selectedAtFive.windows,
+        "inserter:6": [
+            { start: 9, end: 12 }, { start: 105, end: 108 }, { start: 201, end: 204 }, { start: 297, end: 300 },
+            { start: 393, end: 396 }, { start: 489, end: 492 }, { start: 585, end: 588 }, { start: 681, end: 684 },
+            { start: 769, end: 780 },
+        ],
         "inserter:2": [
             { start: 16, end: 95 }, { start: 112, end: 191 }, { start: 208, end: 287 }, { start: 304, end: 383 },
             { start: 400, end: 479 }, { start: 496, end: 575 }, { start: 592, end: 671 }, { start: 688, end: 767 },

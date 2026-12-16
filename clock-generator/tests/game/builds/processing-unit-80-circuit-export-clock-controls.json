@@ -4,10 +4,10 @@
   "generated-as-is": {
    "recorded": {
     "pr": 0,
-    "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
-    "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "ed5c8ee5b4748bd06564987f8ba19048f5b5d25edb1f0b90cc390b0167453022",
+    "clock_sha256": "dc380f28f09885469913e0a4d775ff96765f3df64b453a5132e9a5e228c110cd",
     "clock_basis": "capture"
    },
    "native": {
@@ -41,14 +41,14 @@
       "start": 10804,
       "drop": 11052,
       "release": 11052,
-      "recovered": 14804
+      "recovered": 15209
      },
      {
       "kind": "block output and export",
-      "start": 14804,
-      "drop": 14853,
-      "release": 14853,
-      "recovered": 18473
+      "start": 15209,
+      "drop": 15260,
+      "release": 15260,
+      "recovered": 18881
      }
     ],
     "stock": {
@@ -57,7 +57,7 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 18473
+    "ended": 18881
    },
    "generation": {
     "period": 24,
@@ -69,16 +69,16 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "ed5c8ee5b4748bd06564987f8ba19048f5b5d25edb1f0b90cc390b0167453022"
+    "clock_sha256": "dc380f28f09885469913e0a4d775ff96765f3df64b453a5132e9a5e228c110cd"
    }
   },
   "generated-backed-up": {
    "recorded": {
     "pr": 0,
-    "commit": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
-    "frozen_head": "c40336dcae639899d06b48cc317907bd5d0ce9e2",
+    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
     "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "ed5c8ee5b4748bd06564987f8ba19048f5b5d25edb1f0b90cc390b0167453022",
+    "clock_sha256": "dc380f28f09885469913e0a4d775ff96765f3df64b453a5132e9a5e228c110cd",
     "clock_basis": "capture"
    },
    "native": {
@@ -112,14 +112,14 @@
       "start": 10804,
       "drop": 11052,
       "release": 11052,
-      "recovered": 14804
+      "recovered": 15209
      },
      {
       "kind": "block output and export",
-      "start": 14804,
-      "drop": 14853,
-      "release": 14853,
-      "recovered": 18473
+      "start": 15209,
+      "drop": 15260,
+      "release": 15260,
+      "recovered": 18881
      }
     ],
     "stock": {
@@ -128,7 +128,7 @@
      "holds": true
     },
     "result": "holds",
-    "ended": 18473
+    "ended": 18881
    },
    "generation": {
     "period": 24,
@@ -140,7 +140,7 @@
      "rate": 80,
      "supply": "backed_up"
     },
-    "clock_sha256": "ed5c8ee5b4748bd06564987f8ba19048f5b5d25edb1f0b90cc390b0167453022"
+    "clock_sha256": "dc380f28f09885469913e0a4d775ff96765f3df64b453a5132e9a5e228c110cd"
    }
   },
   "per-hand-as-is": {

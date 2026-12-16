@@ -119,6 +119,8 @@ interface Group {
     belt: boolean;
     room: number;
     allowOpen: boolean;
+    /** Every member takes from a machine and puts into a machine */
+    machine_to_machine: boolean;
 }
 
 export interface TighteningGroupProposal {
@@ -126,6 +128,32 @@ export interface TighteningGroupProposal {
     cands: WindowRange[][];
     fallback?: TighteningGroupProposal[];
     replace?: WindowRange[];
+    /** Opens a whole repeat only after the ordinary per-window cuts were tried. */
+    after_usual?: true;
+    /** Later openings of a one-window group from a machine into a machine, screened after the usual sweep */
+    late_open_cands?: WindowRange[][];
+}
+
+/** Whether late openings can change what the groups screen: late openings on two or more groups (the late sweep needs two). */
+export function hasLateOpenings(groups: readonly TighteningGroupProposal[]): boolean {
+    return groups.filter(group => (group.late_open_cands?.length ?? 0) > 0).length >= 2;
+}
+
+function lateOpeningsOf({ late_open_cands, fallback, ...group }: TighteningGroupProposal, use: boolean): TighteningGroupProposal {
+    return {
+        ...group,
+        ...(fallback !== undefined && { fallback: fallback.map(it => lateOpeningsOf(it, use)) }),
+        ...(use && late_open_cands !== undefined && { late_open_cands }),
+    };
+}
+
+/**
+ * The groups with their late openings kept, or without them. Without them, a group left with nothing to screen is dropped, as
+ * `proposeTightenedWindows` drops one.
+ */
+export function withLateOpenings(groups: readonly TighteningGroupProposal[], use: boolean): TighteningGroupProposal[] {
+    const edited = groups.map(group => lateOpeningsOf(group, use));
+    return use ? edited : edited.filter(group => group.cands.length > 0 || (group.fallback?.length ?? 0) > 0);
 }
 
 interface ProposeTightenedWindowsInput {
@@ -137,10 +165,15 @@ interface ProposeTightenedWindowsInput {
 
 const enabledTicks = (ranges: readonly WindowRange[]): number =>
     ranges.reduce((sum, range) => sum + range.end - range.start + 1, 0);
+const BASE_WINDOW_CUTS = 4;
 const closeSlack = ({ carry, after_pickup, sleep }: ReturnType<typeof closingCut>) => Math.max(carry, after_pickup, sleep);
 const minOrZero = (values: (number | undefined)[]): number => {
     const observed = values.filter(value => value !== undefined);
     return observed.length === 0 ? 0 : Math.min(...observed);
+};
+const maxOrZero = (values: (number | undefined)[]): number => {
+    const observed = values.filter(value => value !== undefined);
+    return observed.length === 0 ? 0 : Math.max(...observed);
 };
 
 function slackSignature(member: Member, group: Group): string {
@@ -152,9 +185,60 @@ function slackSignature(member: Member, group: Group): string {
     }));
 }
 
-function proposalsOf(group: Group, period: number, ghost_windows: SerializableClockWindows, per_window: boolean): TighteningGroupProposal {
+/** Shortest shift that maps each window to one of the same length, including across the cycle boundary. */
+function repeatPeriodOf(windows: readonly ClockWindow[], period: number): number {
+    const repeatsAt = repeatsAtOf(windows, period);
+    const count = windows.length;
+    for (let intervals = count; intervals >= 2; intervals--) {
+        if (count % intervals !== 0 || period % intervals !== 0) continue;
+        const shift = period / intervals;
+        if (repeatsAt(shift)) return shift;
+    }
+    return period;
+}
+
+function repeatsAtOf(windows: readonly ClockWindow[], period: number): (shift: number) => boolean {
+    const by_start = new Map(windows.map(window => [window.start, window.ticks]));
+    return shift => windows.every(window => by_start.get(mod(window.start + shift, period)) === window.ticks);
+}
+
+/** The indices in the same position of each repeat, or each index on its own for a whole-cycle repeat. */
+export function repeatClassesOf(windows: readonly ClockWindow[], period: number, repeat = repeatPeriodOf(windows, period)): number[][] {
+    const by_phase = new Map<number, number[]>();
+    windows.forEach(({ start }, index) => {
+        const phase = start % repeat;
+        const members = by_phase.get(phase) ?? [];
+        members.push(index);
+        by_phase.set(phase, members);
+    });
+    return windows.map(({ start }) => by_phase.get(start % repeat)!);
+}
+
+/** The service periods still recorded for an inserter after a metering or staggering step took its proposal. */
+function recordedServicePeriods(selected: TightenSelectedInput, id: string): number[] {
+    const input = selected.metered_input_windows?.[id];
+    const output = selected.metered_output_windows?.[id];
+    const staggered = selected.staggered_input_windows?.[id];
+    return [input?.kind === "bounded" ? input.service_ticks : selected.period,
+        output?.kind === "bounded" ? output.service_ticks : selected.period,
+        staggered?.kind === "staggered" ? staggered.service_ticks : selected.period].filter(ticks => ticks !== selected.period);
+}
+
+function proposalsOf(group: Group, period: number, ghost_windows: SerializableClockWindows,
+    slice_three: WeakSet<WindowRange>,
+    per_window?: { uniform: boolean; must_repeat: boolean; service_periods: readonly number[] }): TighteningGroupProposal {
     const ids = group.members.map(it => it.id);
     const windows = clockWindowsOf(group.windows, period);
+    const can_edit_windows = per_window !== undefined && windows.length > 1 && windows.length <= 24;
+    const repeat = can_edit_windows && (per_window.uniform || per_window.must_repeat)
+        ? repeatPeriodOf(windows, period) : period;
+    const separate = can_edit_windows ? windows.map(() => new Map<string, WindowRange[]>()) : [];
+    const classes = can_edit_windows ? repeatClassesOf(windows, period, per_window.uniform ? repeat : period) : [];
+    // Lifted windows stay together. If they have no common repeat, there is no repeat class for a uniform opening delay.
+    const can_delay = can_edit_windows && (!per_window.must_repeat || (repeat < period
+        && per_window.service_periods.every(service => service > 0 && period % service === 0 && service % repeat === 0)));
+    const delayed_repeat = can_delay && per_window.must_repeat && !per_window.uniform;
+    const delay_classes = delayed_repeat ? repeatClassesOf(windows, period, repeat) : classes;
     const occurrences = windows.map(window => group.members.flatMap(member => member.occurrences.get(endsAt(window, period)) ?? []));
     const opening = occurrences.map(list => list.map(openingCut));
     const closing = occurrences.map(list => list.map(it => closingCut(it, group.room)));
@@ -163,6 +247,8 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
     const min_open = opening.map((list, index) => {
         return group.allowOpen ? Math.min(windows[index].ticks - 1, Math.max(min_sleep[index], minOrZero(list.map(it => it.pickup)))) : 0;
     });
+    const max_open = opening.map((list, index) => group.allowOpen
+        ? Math.min(windows[index].ticks - 1, Math.max(min_open[index], maxOrZero(list.map(it => it.pickup)))) : 0);
     const starts = [min_open, min_open.map(cut => Math.max(0, cut - 1)), min_open.map(cut => Math.floor(cut / 2)),
         min_open.map(cut => Math.floor(cut / 4)), min_sleep.map((cut, index) => Math.min(cut, min_open[index])),
         min_open.map((cut, index) => min_sleep[index] > 0 ? Math.min(cut, 1) : 0)];
@@ -182,33 +268,61 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
     const half_close = max_close.map(cut => Math.floor(cut / 2));
     const plus_one = closing.map(list => list.length === 0 ? 0 : Math.max(single_hand ? 1 : 0,
         ...list.map(it => closeSlack({ ...it, carry: it.carry > 0 ? it.carry + 1 : 0 }))));
-    const seen = new Set([JSON.stringify(rangesOf(windows, period))]);
+    // a long carried hand: back the closing cut off in steps, in case the full cut fails
+    const has_carry = closing.map(list => list.some(it => it.carry > 0));
+    const carry_backoffs = [64, 48, 32, 16].map(step => max_close.map((cut, index) => has_carry[index] && cut > step ? step : 0));
+    const original_ranges = rangesOf(windows, period);
+    const seen = new Map([[JSON.stringify(original_ranges), original_ranges]]);
     const cands: WindowRange[][] = [];
-    const separate = per_window && windows.length > 1 && windows.length <= 24
-        ? windows.map(() => new Map<string, WindowRange[]>()) : [];
+    // the opening delays of each window, screened after its usual per-window cuts so they never push one of those out
+    const delays = separate.map(() => new Map<string, WindowRange[]>());
     const sleep_first = new Set<WindowRange[]>();
+    const remember = (options: Map<string, WindowRange[]>, key: string, ranges: WindowRange[], gentle: boolean) => {
+        if (options.has(key)) return false;
+        options.set(key, ranges);
+        if (gentle) sleep_first.add(ranges);
+        return true;
+    };
     const add = (edited: ClockWindow[], collect = true, gentle = false) => {
         if (edited.some(window => window.ticks <= 0)) return;
         const ranges = rangesOf(edited, period);
         if (ranges.length === 0 || clockWindowsOf(ranges, period).length !== windows.length) return;
         const key = JSON.stringify(ranges);
-        if (!seen.has(key)) {
-            seen.add(key);
+        if (remember(seen, key, ranges, gentle)) {
             cands.push(ranges);
-            if (gentle) sleep_first.add(ranges);
         }
         if (!collect) return;
         separate.forEach((options, index) => {
             if (edited[index].start === windows[index].start && edited[index].ticks === windows[index].ticks) return;
+            if (classes[index].length > 1) {
+                if (classes[index][0] !== index) return;
+                // the same opening and the deepest closing cut that every window of the class can take
+                const open = mod(edited[index].start - windows[index].start, period);
+                const proposed = windows[index].ticks - open - edited[index].ticks;
+                if (open >= windows[index].ticks || proposed < 0) return;
+                const cut = Math.min(...classes[index].map(other => safeClose(other, open, proposed)));
+                addAlike(index, classes[index], open, cut, gentle, separate);
+                return;
+            }
             const one = rangesOf(windows.map((window, i) => i === index ? edited[i] : window), period);
             if (clockWindowsOf(one, period).length === windows.length) {
                 const part = rangesOf([edited[index]], period);
                 const key = JSON.stringify(part);
-                if (options.has(key)) return;
-                options.set(key, part);
-                if (gentle) sleep_first.add(part);
+                remember(options, key, part, gentle);
             }
         });
+    };
+    /** One per-window edit made alike on every window of the class of `index` */
+    const addAlike = (index: number, indices: readonly number[], open: number, cut: number,
+        gentle: boolean, into: Map<string, WindowRange[]>[]) => {
+        if (open === 0 && cut === 0) return;
+        const members = new Set(indices);
+        const edited = windows.map((window, i) => members.has(i) ? { start: mod(window.start + open, period), ticks: window.ticks - open - cut } : window);
+        if (edited.some(window => window.ticks <= 0)) return;
+        if (clockWindowsOf(rangesOf(edited, period), period).length !== windows.length) return;
+        const part = rangesOf(indices.map(i => edited[i]), period);
+        const key = JSON.stringify(part);
+        remember(into[index], key, part, gentle);
     };
     const edit = (opens: number[], closes: number[]) => windows.map((window, index) => ({
         start: mod(window.start + opens[index], period),
@@ -234,7 +348,9 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         add(edit(opens, min_close));
         add(edit(opens, zero));
     }
-    for (const closes of [max_close, plus_one, min_close, half_close, max_close.map(cut => Math.min(cut, 1))]) add(edit(zero, closes));
+    for (const closes of [max_close, plus_one, min_close, half_close]) add(edit(zero, closes));
+    const carry_position = cands.length;
+    add(edit(zero, max_close.map(cut => Math.min(cut, 1))));
     if (shared_ghost && !ghost_first) add(ghost);
 
     // Leaving one window alone can improve a clock whose fully tightened version fails the zero-wake proof.
@@ -244,16 +360,104 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
             add(edited.map((window, index) => index === windows.length - 1 ? windows[index] : window), false);
         }
     }
+
     const byTicks = (a: WindowRange[], b: WindowRange[]) =>
         Number(b === preferred) - Number(a === preferred)
         || Number(sleep_first.has(b)) - Number(sleep_first.has(a)) || enabledTicks(a) - enabledTicks(b);
-    const fallback = separate.flatMap((options, index) => options.size === 0 ? [] : [{
-        ids, cands: [...options.values()].sort(byTicks).slice(0, 4), replace: rangesOf([windows[index]], period),
-    }]);
-    return { ids, cands: cands.sort(byTicks), ...(fallback.length > 0 && { fallback }) };
+    // The same generator has now emitted all of base's cuts with the extra steps off. Base allows four
+    // per-window cuts on one-cycle orbits only. Reserve those slots before adding any new candidates.
+    const base_window_cuts = !per_window?.uniform
+        ? separate.map(options => [...options.values()].sort(byTicks).slice(0, BASE_WINDOW_CUTS)) : [];
+    const base_cuts = new Set([...cands, ...base_window_cuts.flat()]);
+    const base_whole_count = cands.length;
+    for (const closes of carry_backoffs) if (closes.some(Boolean)) add(edit(zero, closes));
+    // Retain the order of distinct whole-group carry steps when two cuts leave the same number of ticks.
+    cands.splice(carry_position, 0, ...cands.splice(base_whole_count));
+
+    // A one-window group from a machine into a machine can open as late as its last tick: screened after the usual sweep.
+    const late_open_seen = new Set([JSON.stringify(original_ranges)]);
+    const late_open_cands: WindowRange[][] = [];
+    const addLate = (edited: ClockWindow[]) => {
+        if (edited.some(window => window.ticks <= 0)) return;
+        const ranges = rangesOf(edited, period);
+        if (ranges.length === 0 || clockWindowsOf(ranges, period).length !== 1) return;
+        const key = JSON.stringify(ranges);
+        if (late_open_seen.has(key)) return;
+        late_open_seen.add(key);
+        late_open_cands.push(seen.get(key) ?? ranges);
+    };
+    if (group.allowOpen && group.machine_to_machine && windows.length === 1) {
+        const W = windows[0].ticks;
+        for (const delay of [W - 1, W - 2, W - 3, W - 4, max_open[0] + 1, max_open[0], Math.floor(W / 2)]) {
+            if (delay <= 0 || delay >= W) continue;
+            addLate(edit([delay], [0]));
+            if (min_close[0] > 0 && delay + min_close[0] < W) addLate(edit([delay], min_close));
+        }
+        late_open_cands.sort((a, b) => enabledTicks(a) - enabledTicks(b));
+    }
+
+    // Each window alone opened later by a few ticks, the same for every inserter of the group.
+    if (group.allowOpen && can_delay) {
+        windows.forEach((window, index) => {
+            for (const step of [16, 8, 4, 2, 1]) {
+                if (step >= window.ticks) continue;
+                if (delay_classes[index].length > 1) {
+                    if (delay_classes[index][0] === index) addAlike(index, delay_classes[index], step, 0, false, delays);
+                    continue;
+                }
+                const edited = { start: mod(window.start + step, period), ticks: window.ticks - step };
+                const one = rangesOf(windows.map((it, i) => i === index ? edited : it), period);
+                if (clockWindowsOf(one, period).length !== windows.length) continue;
+                const part = rangesOf([edited], period);
+                const key = JSON.stringify(part);
+                delays[index].set(key, part);
+            }
+        });
+    }
+
+    const sorted = cands.sort(byTicks);
+
+    const original_ticks = new Map(windows.map(window => [window.start, window.ticks]));
+    const tagExtras = (candidates: readonly WindowRange[][]) => {
+        for (const ranges of candidates) {
+            if (base_cuts.has(ranges)) continue;
+            // Cutting a wrapped window can leave a range identical to one of its original pieces.
+            // Compare whole windows, then tag the range objects that screening will actually copy.
+            const changed_starts = new Set(clockWindowsOf(ranges, period)
+                .filter(window => original_ticks.get(window.start) !== window.ticks)
+                .flatMap(window => rangesOfWindowPart(window, 0, window.ticks - 1, period).map(range => range.start)));
+            for (const range of ranges) {
+                if (changed_starts.has(range.start)) slice_three.add(range);
+            }
+        }
+    };
+    tagExtras(sorted);
+    tagExtras(late_open_cands);
+
+    // A carried hand longer than 16 ticks keeps more per-window cuts, so the stepped backoffs are screened.
+    const cap = closing.some(list => list.some(it => it.carry > 16)) ? 8 : BASE_WINDOW_CUTS;
+    const fallback = separate.flatMap<TighteningGroupProposal>((options, index) => {
+        const base = base_window_cuts[index] ?? [];
+        const extras = base.length === cap ? [] : [...options.values()].filter(part => !base_cuts.has(part))
+            .sort(byTicks).slice(0, cap - base.length);
+        const usual = [...base, ...extras];
+        const screened = new Set(usual.map(part => JSON.stringify(part)));
+        const later = [...delays[index].entries()].filter(([key]) => !screened.has(key)).map(([, part]) => part).sort(byTicks);
+        tagExtras(extras);
+        tagExtras(later);
+        if (delayed_repeat) return [
+            ...(usual.length === 0 ? [] : [{ ids, cands: usual, replace: rangesOf(classes[index].map(i => windows[i]), period) }]),
+            ...(later.length === 0 ? [] : [{ ids, cands: later, replace: rangesOf(delay_classes[index].map(i => windows[i]), period), after_usual: true as const }]),
+        ];
+        return usual.length + later.length === 0 ? []
+            : [{ ids, cands: [...usual, ...later], replace: rangesOf(classes[index].map(i => windows[i]), period) }];
+    });
+    return { ids, cands: sorted, ...(fallback.length > 0 && { fallback }),
+        ...(late_open_cands.length > 0 && { late_open_cands }) };
 }
 
-export function proposeTightenedWindows({ config, selected, stock, check }: ProposeTightenedWindowsInput): TighteningGroupProposal[] {
+export function proposeTightenedWindows({ config, selected, stock, check }: ProposeTightenedWindowsInput,
+    slice_three = new WeakSet<WindowRange>()): TighteningGroupProposal[] {
     const { period, clock_windows } = selected;
     const ends = inserterEnds(config);
     const records = new Map(stock.inserters.map(series => [series.inserter_id, series]));
@@ -264,12 +468,14 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
     const planned_drill_chests = new Set(selected.chest_drills?.filter(drill => drill.planned && drill.enabled_ticks !== null)
         .map(drill => drill.chest_id));
     const drill_takers = new Set<string>();
+    const machine_to_machines = new Set<string>();
     const fixed = new Set([...fuelRoomTicks(registry).keys(), ...Object.keys(selected.fuel_hand_room_ticks),
         ...Object.keys(selected.always_on_reasons ?? {}), ...Object.keys(selected.unplanned_inserter_clocks ?? {})]);
     config.inserters.forEach((inserter, index) => {
         const id = `inserter:${inserter.id ?? index + 1}`;
         if (inserter.overrides?.enable_control?.mode === EnableControlMode.ALWAYS) fixed.add(id);
         if (inserter.source.type === "chest" && planned_drill_chests.has(inserter.source.id)) drill_takers.add(id);
+        if (inserter.source.type === "machine" && inserter.sink.type === "machine") machine_to_machines.add(id);
     });
     const belts = beltInputs(config);
     const lifted = new Set(selected.region_layer?.lifted);
@@ -284,12 +490,14 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
         const belt = belts.has(id);
         const hand_room = room.get(id) ?? 0;
         const allowOpen = !drill_takers.has(id);
+        const machine_to_machine = machine_to_machines.has(id);
         const key = shared ? JSON.stringify(windows) : JSON.stringify([belt, hand_room, allowOpen, windows]);
-        const group = groups.get(key) ?? { members: [], windows, belt, room: hand_room, allowOpen };
+        const group = groups.get(key) ?? { members: [], windows, belt, room: hand_room, allowOpen, machine_to_machine };
         groups.set(key, group);
         group.belt ||= belt;
         group.room = Math.max(group.room, hand_room);
         group.allowOpen &&= allowOpen;
+        group.machine_to_machine &&= machine_to_machine;
         group.members.push({ id, wakes, ghost_wakes: ghost.input + ghost.output,
             occurrences: closingOccurrences(series, clockWindowsOf(windows, period), period, check) });
     }
@@ -300,6 +508,7 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
         first - (check.clock_tick_at_first_judged ?? first));
     const ghost_windows = windowRangesOf(shaped?.windows ?? original);
     const can_ungroup = (check.long_run_cycle_window_cycles ?? 1) <= 1;
+    const metered_takers = new Set(selected.metered_takers);
     const split = [...groups.values()].flatMap(group => {
         const shared = lifted_windows.has(JSON.stringify(group.windows));
         if (shared && [...lifted].some(id => JSON.stringify(clock_windows[id]) === JSON.stringify(group.windows)
@@ -317,13 +526,18 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
     });
     const wakesOf = ({ members }: Group) => members.reduce((total, member) => total + member.wakes, 0);
     return split.sort((a, b) => wakesOf(b) - wakesOf(a)).flatMap(group => {
-        const proposal = proposalsOf(group, period, ghost_windows, can_ungroup);
-        if (can_ungroup && proposal.ids.length > 1 && !lifted_windows.has(JSON.stringify(group.windows))) {
+        const shared = lifted_windows.has(JSON.stringify(group.windows));
+        const service_periods = [...new Set(group.members.flatMap(({ id }) => recordedServicePeriods(selected, id)))];
+        const must_repeat = shared || service_periods.length > 0 || group.members.some(({ id }) => metered_takers.has(id));
+        const proposal = proposalsOf(group, period, ghost_windows, slice_three, {
+            uniform: !can_ungroup, must_repeat, service_periods,
+        });
+        if (can_ungroup && proposal.ids.length > 1 && !shared) {
             const individuals = group.members.map(member =>
-                proposalsOf({ ...group, members: [member] }, period, ghost_windows, false));
+                proposalsOf({ ...group, members: [member] }, period, ghost_windows, slice_three));
             proposal.fallback = [...(proposal.fallback ?? []), ...individuals];
         }
-        return proposal.cands.length > 0 || proposal.fallback?.length ? [proposal] : [];
+        return proposal.cands.length > 0 || proposal.fallback?.length || proposal.late_open_cands?.length ? [proposal] : [];
     });
 }
 
@@ -332,64 +546,91 @@ function beltInputs(config: Config): Set<string> {
         inserter.source.type === "belt" ? [`inserter:${inserter.id ?? index + 1}`] : []));
 }
 
-/** Try whole-clock and whole-group edits before ungrouping the groups that did not improve. */
+/**
+ * Try whole-clock and whole-group edits before ungrouping the groups that did not improve. When that leaves wake-ups and two or
+ * more groups have late openings, sweep again from the selected clock with the late openings first.
+ */
 export function screenTightening(baseline: SerializableClockWindows, groups: readonly TighteningGroupProposal[],
     baseline_cost: number, screen: (windows: SerializableClockWindows, below: number) => number | null): SerializableClockWindows[] {
-    let best = baseline;
-    let cost = baseline_cost;
-    const checkpoints: { windows: SerializableClockWindows; cost: number }[] = [];
-    let first_single: SerializableClockWindows | undefined;
-    const seen = new Set<string>();
-    const tryGroups = (edits: readonly TighteningGroupProposal[], depth: number): boolean => {
-        const candidate = { ...best };
-        for (const { ids, cands, replace } of edits) for (const id of ids) {
-            const ranges = cands[depth];
-            candidate[id] = replace === undefined ? ranges : [
-                ...candidate[id].filter(range => !replace.some(it => range.start === it.start && range.end === it.end)), ...ranges,
-            ].sort((a, b) => a.start - b.start);
-        }
-        const key = JSON.stringify(candidate);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        const found = screen(candidate, cost);
-        if (found === null || found >= cost) return false;
-        best = candidate;
-        cost = found;
-        checkpoints.push({ windows: candidate, cost });
-        if (edits.length === 1) first_single ??= candidate;
-        return true;
-    };
-    const sweep = (batch: readonly TighteningGroupProposal[], continue_after_improvement: boolean) => {
-        const improved = new Set<TighteningGroupProposal>();
-        const depths = Math.max(0, ...batch.map(group => group.cands.length));
-        for (let depth = 0; depth < depths && cost > 0; depth++) {
-            for (const group of batch) {
-                if (cost === 0) break;
-                if (group.cands.length > depth && (continue_after_improvement || !improved.has(group)) && tryGroups([group], depth)) {
-                    improved.add(group);
+    const branch = (batch: readonly TighteningGroupProposal[], usual: boolean) => {
+        let best = baseline;
+        let cost = baseline_cost;
+        const checkpoints: { windows: SerializableClockWindows; cost: number }[] = [];
+        let first_single: SerializableClockWindows | undefined;
+        const seen = new Set<string>();
+        const tryGroups = (edits: readonly TighteningGroupProposal[], depth: number): boolean => {
+            const candidate = { ...best };
+            for (const { ids, cands, replace } of edits) for (const id of ids) {
+                const ranges = cands[depth];
+                candidate[id] = replace === undefined ? ranges : [
+                    ...candidate[id].filter(range => !replace.some(it => range.start === it.start && range.end === it.end)), ...ranges,
+                ].sort((a, b) => a.start - b.start);
+            }
+            const key = JSON.stringify(candidate);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            const found = screen(candidate, cost);
+            if (found === null || found >= cost) return false;
+            best = candidate;
+            cost = found;
+            checkpoints.push({ windows: candidate, cost });
+            if (edits.length === 1) first_single ??= candidate;
+            return true;
+        };
+        const sweep = (edits: readonly TighteningGroupProposal[], continue_after_improvement: boolean) => {
+            const improved = new Set<TighteningGroupProposal>();
+            const depths = Math.max(0, ...edits.map(group => group.cands.length));
+            for (let depth = 0; depth < depths && cost > 0; depth++) {
+                for (const group of edits) {
+                    if (cost === 0) break;
+                    if (group.cands.length > depth && (continue_after_improvement || !improved.has(group)) && tryGroups([group], depth)) {
+                        improved.add(group);
+                    }
                 }
             }
+            return improved;
+        };
+        let joint: (typeof checkpoints)[number] | undefined;
+        if (usual && batch.length > 1 && batch.every(group => group.cands.length > 0) && tryGroups(batch, 0)) {
+            // Keep independent edits available for confirmation even when the combined edit screens well.
+            joint = checkpoints.pop();
+            best = baseline;
+            cost = baseline_cost;
         }
-        return improved;
+        const improved = sweep(batch, true);
+        if (usual) {
+            // Per-window edits first; a group's per-inserter edits only where neither its whole-group nor a per-window edit improved.
+            const pending = batch.filter(group => !improved.has(group));
+            const window_wins = sweep(pending.flatMap(group =>
+                group.fallback?.filter(it => it.replace !== undefined && !it.after_usual) ?? []), false);
+            const remaining = pending.filter(group => !group.fallback?.some(it => window_wins.has(it)));
+            const repeat_wins = sweep(remaining.flatMap(group => group.fallback?.filter(it => it.after_usual) ?? []), false);
+            sweep(remaining.flatMap(group => group.fallback?.some(it => repeat_wins.has(it))
+                ? [] : group.fallback?.filter(it => it.replace === undefined) ?? []), false);
+        }
+        return { cost, checkpoints, first_single, joint };
     };
-    let joint: (typeof checkpoints)[number] | undefined;
-    if (groups.length > 1 && groups.every(group => group.cands.length > 0) && tryGroups(groups, 0)) {
-        // Keep independent edits available for confirmation even when the combined edit screens well.
-        joint = checkpoints.pop();
-        best = baseline;
-        cost = baseline_cost;
+    const usual = branch(groups, true);
+    const late = groups.filter(group => group.late_open_cands !== undefined && group.late_open_cands.length > 0);
+    if (usual.cost === 0 || late.length < 2) {
+        const ranked = usual.checkpoints.slice(-2).reverse();
+        if (usual.joint !== undefined) ranked.push(usual.joint);
+        ranked.sort((a, b) => a.cost - b.cost);
+        return [...new Set([ranked[0]?.windows, ranked[1]?.windows, usual.first_single ?? usual.joint?.windows])]
+            .filter(checkpoint => checkpoint !== undefined);
     }
-    const improved = sweep(groups, true);
-    // Per-window edits first; a group's per-inserter edits only where neither its whole-group nor a per-window edit improved.
-    const pending = groups.filter(group => !improved.has(group));
-    const window_wins = sweep(pending.flatMap(group => group.fallback?.filter(it => it.replace !== undefined) ?? []), false);
-    sweep(pending.flatMap(group => group.fallback?.some(it => window_wins.has(it))
-        ? [] : group.fallback?.filter(it => it.replace === undefined) ?? []), false);
-    const ranked = checkpoints.slice(-2).reverse();
-    if (joint !== undefined) ranked.push(joint);
-    ranked.sort((a, b) => a.cost - b.cost);
-    return [...new Set([ranked[0]?.windows, ranked[1]?.windows, first_single ?? joint?.windows])]
-        .filter(checkpoint => checkpoint !== undefined);
+    const found = [...usual.checkpoints, ...(usual.joint === undefined ? [] : [usual.joint]),
+        ...branch([...late.map(group => ({ ids: group.ids, cands: group.late_open_cands! })),
+            ...groups.map(group => ({ ids: group.ids, cands: group.cands }))], false).checkpoints];
+    const cheapest = new Map<string, (typeof found)[number]>();
+    for (const checkpoint of found) {
+        const key = JSON.stringify(checkpoint.windows);
+        const known = cheapest.get(key);
+        if (known === undefined || checkpoint.cost < known.cost) cheapest.set(key, checkpoint);
+    }
+    const ranked = [...cheapest.values()].sort((a, b) => a.cost - b.cost);
+    return [...new Set([ranked[0]?.windows, ranked[1]?.windows, usual.first_single ?? usual.joint?.windows, ranked[2]?.windows])]
+        .filter(checkpoint => checkpoint !== undefined).slice(0, MAX_TIGHTEN_CONFIRMS);
 }
 
 interface TightenVerifiedClockInput {
@@ -400,8 +641,17 @@ interface TightenVerifiedClockInput {
     recorded?: RecordedCapture;
     /** The windows the first pass started from: every edge moved since is proven against them (default: the selected windows) */
     original?: SerializableClockWindows;
+    /** Cache for older requests that supply the untightened windows without their exported blueprint. */
+    legacy_export?: { combinators: number | undefined };
     /** Takes or refuses a confirmed clock; `counted_before` are the counters of the clock the pass started from */
-    accept?: (result: BlueprintGenerationResult, confirmed?: RecordedCapture, counted_before?: InserterCounters) => boolean;
+    accept?: (result: BlueprintGenerationResult, confirmed: RecordedCapture | undefined,
+        counted_before: InserterCounters | undefined, uses_slice_three: boolean) => boolean;
+    /** Screen late openings (default: yes) */
+    late_openings?: boolean;
+    /** Told when the proposals hold late openings that could change what is screened */
+    onLateOpenings?: () => void;
+    /** Told of the run of the clock as built that this pass captured, when it captured one */
+    onCapture?: (captured: RecordedCapture) => void;
 }
 
 /**
@@ -493,7 +743,8 @@ export function editedGroupsHoldMargin(config: Config, windows: SerializableCloc
 }
 
 /** Rebuild a clock only after the narrower windows pass their own full confirmation. */
-export function tightenVerifiedClock({ config, selected, options, logger, recorded, original, accept }: TightenVerifiedClockInput): BlueprintGenerationResult | null {
+export function tightenVerifiedClock({ config, selected, options, logger, recorded, original, legacy_export, accept, late_openings = true, onLateOpenings,
+    onCapture }: TightenVerifiedClockInput): BlueprintGenerationResult | null {
     const { period, clock_windows } = selected;
     const proven = original ?? clock_windows;
     const screen_phases = screenPhasesOf(period);
@@ -509,9 +760,14 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
         [build, toMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
     const capture = recorded ?? runAsBuiltCheck(...input(clock_windows, 1), "long-run");
     if (capture.stock === undefined || !capture.check.holds) return null;
+    if (recorded === undefined) onCapture?.({ stock: capture.stock, check: capture.check });
     // a narrower clock keeps the deciders of the clock it starts from: two inserters that share one get the same windows
     const deciders = deciderGroupsOf(clock_windows, selected.wired_inserters, selected.unplanned_inserter_clocks);
-    const groups = proposeTightenedWindows({ config: planned, selected, stock: capture.stock, check: capture.check });
+    // Screening copies range references, so replacing an edit also drops its origin. Only confirmations need to read it.
+    const slice_three = new WeakSet<WindowRange>();
+    const proposed = proposeTightenedWindows({ config: planned, selected, stock: capture.stock, check: capture.check }, slice_three);
+    if (hasLateOpenings(proposed)) onLateOpenings?.();
+    const groups = withLateOpenings(proposed, late_openings);
     const baseline_cost = costKey(capture.check.wake_ups ?? { wake_ups_per_minute: selected.wake_ups });
     const belt = beltInputs(config);
     const room = laneHandRoomTicks(createEntityRegistryFromConfig(config));
@@ -565,12 +821,18 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
             const verified = { ...plan, run: { ...plan.run, stability_check: {
                 ...plan.run.stability_check, as_built: check, holds: check.holds,
             } } };
+            const uses_slice_three = accept !== undefined
+                && Object.values(windows).some(ranges => ranges.some(range => slice_three.has(range)));
+            let countBaseline: (() => number) | undefined;
             const made = exportClock(verified, clock, toMap(windows), options, {
                 histories: confirmation.result,
                 left_open: new Map(Object.entries(selected.always_on_reasons ?? {})),
                 fuel_hand_room_ticks: selected.fuel_hand_room_ticks,
                 search: selected.search,
                 derived_clock_windows: selected.derived_clock_windows,
+                ...(uses_slice_three && legacy_export !== undefined && legacy_export.combinators === undefined && {
+                    count_baseline: { windows: () => toMap(proven), receive: count => { countBaseline = count; } },
+                }),
             });
             const exported_wiring = new Set(made.schedule.inserter_combinators.flatMap(it => it.inserter_ids));
             if (JSON.stringify(made.chest_drills ?? []) !== JSON.stringify(selected.chest_drills ?? [])
@@ -582,9 +844,15 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
                 coordinated_sources: selected.coordinated_sources, region_layer: selected.region_layer,
                 metered_takers: selected.metered_takers, round_robin_polling: selected.round_robin_polling,
                 window_maker: selected.window_maker, pickups_from_entry: selected.pickups_from_entry,
-                chest_drills: selected.chest_drills, always_on_reasons: selected.always_on_reasons };
+                chest_drills: selected.chest_drills, always_on_reasons: selected.always_on_reasons,
+                // the decisions of the steps that made the windows: the tightened clock keeps their shape (see `repeatClassesOf`)
+                ...(selected.metered_input_windows && { metered_input_windows: selected.metered_input_windows }),
+                ...(selected.metered_output_windows && { metered_output_windows: selected.metered_output_windows }),
+                ...(selected.staggered_input_windows && { staggered_input_windows: selected.staggered_input_windows }),
+                ...(selected.region_copies && { region_copies: selected.region_copies }) };
             const confirmed = confirmation.stock === undefined ? undefined : { stock: confirmation.stock, check };
-            if (accept?.(result, confirmed, capture.check.counters) !== false) return result;
+            if (legacy_export !== undefined && countBaseline !== undefined) legacy_export.combinators = countBaseline();
+            if (accept?.(result, confirmed, capture.check.counters, uses_slice_three) !== false) return result;
         } catch (error) {
             if (!(error instanceof EntityRouteError)) throw error;
         }
@@ -592,25 +860,57 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
     return null;
 }
 
+type AcceptTightening<T> = (result: BlueprintGenerationResult, selected: TightenSelectedInput,
+    counted_before: InserterCounters | undefined, uses_slice_three: boolean) => T | null;
+
 /**
  * Tightens the selected clock, then once more from the clock the first pass accepted, reading the stock its confirmation
  * recorded. `acceptOf` takes or refuses each confirmed clock against the clock that pass started from; `nextOf` gives the
  * input of the next pass from an accepted clock (undefined: none). A pass that finds nothing keeps the clock before it.
+ *
+ * Late openings can win a first pass that the second can then only narrow, ending above the clock the passes reach without
+ * them. So the passes run without late openings first; where some pass proposed late openings, they run again with them, from
+ * the same capture, and the clock with fewer wake-ups is kept (on a tie, the one without).
  */
 export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
-    acceptOf: (result: BlueprintGenerationResult, selected: TightenSelectedInput, counted_before?: InserterCounters) => T | null,
-    nextOf: (accepted: T) => TightenSelectedInput | undefined): T | null {
+    acceptOf: AcceptTightening<T>,
+    nextOf: (accepted: T) => TightenSelectedInput | undefined,
+    shippedWakeUpsOf?: (accepted: T) => number | undefined): T | null {
+    let late = false;
+    let captured: RecordedCapture | undefined;
+    const without = passesOf(input, acceptOf, nextOf, { late_openings: false, onLateOpenings: () => { late = true; },
+        onCapture: capture => { captured ??= capture; } });
+    if (!late) return without?.value ?? null;
+    let with_late: { value: T; wake_ups?: number } | null = null;
+    try {
+        with_late = passesOf(input, acceptOf, nextOf, { late_openings: true }, captured);
+    } catch (error) {
+        if (!(error instanceof EntityRouteError)) throw error;
+    }
+    if (without === null || with_late === null) return (without ?? with_late)?.value ?? null;
+    const wakeUpsOf = ({ value, wake_ups }: { value: T; wake_ups?: number }) => shippedWakeUpsOf?.(value) ?? nextOf(value)?.wake_ups ?? wake_ups ?? 0;
+    return wakeUpsOf(with_late) < wakeUpsOf(without) ? with_late.value : without.value;
+}
+
+/** The passes of `tightenInPasses` with these late-opening settings: the clock accepted last and its confirmed wake-ups */
+function passesOf<T>(input: Omit<TightenVerifiedClockInput, "recorded" | "original" | "accept">,
+    acceptOf: AcceptTightening<T>,
+    nextOf: (accepted: T) => TightenSelectedInput | undefined,
+    late: Pick<TightenVerifiedClockInput, "late_openings" | "onLateOpenings" | "onCapture">,
+    first?: RecordedCapture): { value: T; wake_ups?: number } | null {
     const original = input.selected.clock_windows;
     let selected = input.selected;
-    let recorded: RecordedCapture | undefined;
-    let accepted: T | null = null;
+    let recorded = first;
+    let inherited_origin = false;
+    let accepted: { value: T; wake_ups?: number } | null = null;
     for (let pass = 0; pass < MAX_TIGHTEN_PASSES; pass++) {
         let found: { value: T; confirmed?: RecordedCapture } | undefined;
         const from = selected;
         try {
-            tightenVerifiedClock({ ...input, selected: from, recorded, original, accept: (result, confirmed, counted_before) => {
-                const value = acceptOf(result, from, counted_before);
+            tightenVerifiedClock({ ...input, ...late, selected: from, recorded, original, accept: (result, confirmed, counted_before, uses_slice_three) => {
+                const value = acceptOf(result, from, counted_before, inherited_origin || uses_slice_three);
                 if (value === null) return false;
+                inherited_origin ||= uses_slice_three;
                 found = { value, confirmed };
                 return true;
             } });
@@ -618,7 +918,7 @@ export function tightenInPasses<T>(input: Omit<TightenVerifiedClockInput, "recor
             if (pass === 0 || !(error instanceof EntityRouteError)) throw error;
         }
         if (found === undefined) break;
-        accepted = found.value;
+        accepted = { value: found.value, wake_ups: found.confirmed?.check.wake_ups?.wake_ups_per_minute };
         if (pass + 1 >= MAX_TIGHTEN_PASSES || found.confirmed === undefined) break;
         const next = nextOf(found.value);
         if (next === undefined) break;

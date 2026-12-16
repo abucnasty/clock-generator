@@ -23,9 +23,9 @@ it("keeps the holding 80/s clock without attempting a witness", () => {
         const generated = generateClockAlternatives(config, { logger: quiet });
         const selected = generated.alternatives[generated.selected_index];
         // The ordinary 80/s clock passes tightening before export.
-        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(871.4101239669421, 9);
+        expect(selected.assessment.wake_ups_per_minute).toBeCloseTo(859.323347107438, 9);
         expect(createHash("sha256").update(JSON.stringify(clockIdentity(selected.result.subtick ?? selected.result))).digest("hex"))
-            .toBe("23e2e56a7cbfa3c7940d18dbddfac1fc26bc7012ea262a9b3ccdbb6f3e0ec712");
+            .toBe("da5e3005108e557aaf33e88df28e5cf7f47afff0998c7e97e1326a34db11eba5");
         expect(maker).not.toHaveBeenCalled();
     } finally {
         maker.mockRestore();
