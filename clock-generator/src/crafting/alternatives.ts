@@ -99,7 +99,7 @@ import { beltBufferChestIdsOf } from "../config/belt-buffer";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
 import { CopiesTrialVerdict } from "./shared-lane-trial";
 import { modelLanesOf } from "./shared-lane-lanes";
-import { inFindMaker, nextFindPreviewPass, noteFindJudgement, publishFindRun, withFindPreview, withdrawFindCheck, withdrawFindMaker, withoutFindPreview, type FindPreviewObserver } from "./find-production-preview";
+import { carryFindPreview, inFindMaker, nextFindPreviewPass, noteFindJudgement, publishFindRun, withFindPreview, withdrawFindCheck, withdrawFindMaker, withoutFindPreview, type FindPreviewObserver } from "./find-production-preview";
 import { fillsAreObserved } from "./fill-report";
 import { mergeCloseWindows } from "./merge-close-windows";
 
@@ -1613,16 +1613,17 @@ export function runAlternativeOf(
         const judged_output_wait = judged_listing && readsOutputWait(config) ? maximumOutputWait(output_lines) : undefined;
         const shared_lane_losses = sharedLaneLosses(trial).filter(loss =>
             judged_listing || isNotChecked(loss) || loss.output_line === undefined);
-        noteFindJudgement(row.result, () => withExportedWiring(withInternalTerminalSwingCount(used.planned_on ?? config,
-            trial.result.used_terminal_swing_count), trial.result, trial === rounded_trial), activeOutputSwingPass(config));
         const copies_trial = copiesTrial(trial);
         // a clock that fails its first check is listed by the mean of its long run, not the one window cycle measured
         const settled_check = (settle_unstable ?? !held) ? settledStability(trial) : trial.result.stability_check;
         // the counters of its inserters learn which decider switches each from the blueprint it is listed with
         const settled = settled_check.as_built?.counters === undefined ? settled_check : { ...settled_check,
             as_built: { ...settled_check.as_built, counters: withNetwork(settled_check.as_built.counters, row.result.blueprint, windowDeciderCount(row.result.blueprint)) } };
+        if (settled_check.as_built !== undefined && settled.as_built !== undefined) carryFindPreview(settled_check.as_built, settled.as_built);
         trial = { ...trial, result: { ...trial.result, stability_check: settled } };
         row = { ...row, result: { ...row.result, stability_check: settled } };
+        noteFindJudgement(row.result, () => withExportedWiring(withInternalTerminalSwingCount(used.planned_on ?? config,
+            tried_as.result.used_terminal_swing_count), tried_as.result, tried_as === rounded_trial), activeOutputSwingPass(config));
         const { as_built } = trial.result.stability_check;
         const { disturbance_trial_not_tried } = trial.loss;
         const disturbance_trial = withCopiesTrial(trial.loss.disturbance_trial, copies_trial);

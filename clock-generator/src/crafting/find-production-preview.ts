@@ -32,7 +32,7 @@ interface PreviewScope {
     trial: boolean;
     previews: Map<string, FindPreviewIssued>;
     checks: WeakMap<AsBuiltStabilityCheck, FindPreviewIssued>;
-    judged: WeakMap<ClockAlternative["result"], { config: Config; pass?: OutputSwingPass }>;
+    judged: WeakMap<SerializableClockWindows, { config: Config; pass?: OutputSwingPass }>;
 }
 
 let scope: PreviewScope | undefined;
@@ -155,13 +155,13 @@ function withdrawFindPreview(preview: FindPreviewIssued | undefined, reason: Fin
 }
 
 export function noteFindJudgement(result: ClockAlternative["result"], config: () => Config, pass?: OutputSwingPass): void {
-    if (scope !== undefined) scope.judged.set(result, { config: config(), pass });
+    if (scope !== undefined) scope.judged.set(result.clock_windows, { config: config(), pass });
 }
 
 export function publishFindRun(run: ClockAlternativeRun | null): void {
     if (scope === undefined || run === null) return;
     for (const clock of run.alternatives) {
-        const judged = scope.judged.get(clock.result);
+        const judged = scope.judged.get(clock.result.clock_windows);
         if (judged === undefined) continue;
         const check = clock.result.stability_check.as_built;
         const preview = check === undefined ? undefined : scope.checks.get(check);
