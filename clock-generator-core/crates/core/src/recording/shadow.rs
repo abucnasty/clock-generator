@@ -65,6 +65,16 @@ impl Shadow {
         self.warm_up.push(totals);
     }
 
+    pub(crate) fn replay_last_cycle(&mut self, cycles: usize) {
+        if let [.., before, after] = self.warm_up.as_slice() {
+            let amounts: Vec<_> = after.iter().zip(before).map(|(a, b)| a - b).collect();
+            for _ in 0..cycles {
+                let last = self.warm_up.last().unwrap();
+                self.warm_up.push(last.iter().zip(&amounts).map(|(n, amount)| n + amount).collect());
+            }
+        }
+    }
+
     /// `judged`: the recorded run starts
     pub fn judged_starts(&mut self, world: &World) {
         if self.fixed.is_none() {

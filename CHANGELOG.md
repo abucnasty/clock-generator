@@ -27,6 +27,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: Stats for nerds in each clock's details: simulated ticks, time and updates per second
 
 ### Changed
+- generation: clocks appear sooner for some builds with a drill feeding a belt
 - blueprint: some inserters share a decider without increasing wake-ups
 - generation: clocks appear sooner for builds with long loss trials
 - generation: clocks appear sooner when output belts are under backpressure

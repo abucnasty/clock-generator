@@ -634,6 +634,29 @@ impl Belts {
         Ok(())
     }
 
+    /// The ordinary lane and reach timestamps describe positions already advanced to the old boundary.
+    pub(crate) fn skip_warmup_ticks(&mut self, ticks: i64) {
+        for traffic in &mut self.traffics {
+            traffic.tick += ticks;
+        }
+        for lane in &mut self.shared_lanes {
+            lane.tick += ticks;
+        }
+        for lane in &mut self.lanes {
+            lane.motion.at += ticks;
+        }
+        for stock in &mut self.stocks {
+            match stock {
+                Stock::Reach { last_take_tick, .. } => *last_take_tick += ticks as f64,
+                Stock::Backpressure { tick, last_take_tick, .. } | Stock::Fed { tick, last_take_tick, .. } => {
+                    *tick += ticks;
+                    *last_take_tick += ticks as f64;
+                }
+                Stock::Moving { .. } => unreachable!("a moving stock cannot replay a warm-up"),
+            }
+        }
+    }
+
     /// The lanes' part of `stateKeyWithLanes` (crafting/runner/shared-lanes-key.ts): each shared lane in the rows' order,
     /// brought up to the tick and keyed (`SharedLane.key`); nothing in a world without them
     pub fn lanes_key_into(&mut self, tick: i64, out: &mut Vec<u64>) {
