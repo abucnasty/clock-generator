@@ -293,7 +293,7 @@ describe('Enable rule chips', () => {
         expect(shortened.chip).toHaveLength(ENABLE_CHIP_MAX_CHARS);
         expect(shortened.chip).toMatch(/…$/);
         expect(shortened.summary).toBe('Clocked 1234567890–12345678901234, 1–2 ticks');
-        expect(describeEnableRule({ mode: 'ALWAYS' }, { forcedAlways: true }).summary).toBe('Always on (set by Exclude from LCM)');
+        expect(describeEnableRule({ mode: 'ALWAYS' }).summary).toBe('Always on');
         expect(describeEnableRule(undefined).chip).toBe('Enable: Auto');
     });
 });

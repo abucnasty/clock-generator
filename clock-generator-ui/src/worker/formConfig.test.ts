@@ -39,7 +39,7 @@ describe('parseFormConfig', () => {
         form = edits.addInserter(form);
         form.inserters[0].sink = { type: 'belt', id: 1, drop: { lane: 1, position: 0.125 } };
         form.inserters[1].sink = { type: 'belt', id: 1, drop: { lane: 2, position: 0.5 } };
-        form.overrides = { check_start_dependence: false, kick_start_items: 0, lcm: 3 };
+        form.overrides = { check_start_dependence: false, kick_start_items: 0, terminal_swing_count: 3 };
         const original = formDataToConfig(form);
         const imported = exportAndImport(form);
         expect(imported.success).toBe(true);

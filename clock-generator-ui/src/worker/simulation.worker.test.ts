@@ -1895,7 +1895,7 @@ it('checks and plans the exact entered rate after a structured-clone handoff', a
         ], belts: [],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }] },
             { id: 2, type: 'buffer-chest', prototype: 'steel-chest', item_filter: fixtureItem("iron-gear-wheel"), storage_size: 4800 }],
-        overrides: { terminal_swing_count: 1, lcm: 1 },
+        overrides: { terminal_swing_count: 1 },
     } satisfies Config);
     expect(await send({ type: 'validate', requestId: 323, config })).toMatchObject({ type: 'validated' });
     const { primary } = await primaryOf(config);

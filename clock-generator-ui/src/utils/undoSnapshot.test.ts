@@ -1,6 +1,6 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
-import type { Config, InserterCoverageIssue, SerializableTransferPlan } from 'clock-generator/browser';
+import type { Config, InserterCoverageIssue } from 'clock-generator/browser';
 import { ChestType, Option } from 'clock-generator/light';
 import { readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { build, inserter } from '../test/fixtures';
@@ -34,7 +34,7 @@ function form(): ConfigFormData {
             inserter(1, { source: { type: 'belt', id: 1, near_lane: 1 }, sink: { type: 'machine', id: 3 }, stack_size: 16,
                 overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }], window_cycle_ticks: 60 } } }),
             inserter(2, { source: { type: 'machine', id: 3 }, sink: { type: 'chest', id: 2 }, stack_size: 16 }),
-            inserter(3, { source: { type: 'machine', id: 1 }, sink: { type: 'machine', id: 2 }, stack_size: 16, overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true }),
+            inserter(3, { source: { type: 'machine', id: 1 }, sink: { type: 'machine', id: 2 }, stack_size: 16, overrides: { enable_control: { mode: 'ALWAYS' } } }),
         ],
     };
 }
@@ -123,10 +123,10 @@ describe('Undo', () => {
         const reloaded = readSavedConfig(serializeConfig(restored))!;
         expect(withoutUuids(reloaded)).toEqual(withoutUuids(original));
         expect(reloaded.inserters[0].overrides?.enable_control).toEqual(original.inserters[0].overrides?.enable_control);
-        expect(reloaded.inserters[2]._forced_always).toBe(true);
+        expect(reloaded.inserters[2].overrides?.enable_control).toEqual({ mode: 'ALWAYS' });
     });
 
-    it('restores the exact serialized bulk snapshot, including omitted stack and forced rules', () => {
+    it('restores the exact serialized bulk snapshot, including omitted stack and Always rules', () => {
         const before = form();
         delete before.inserters[0].stack_size;
         before.inserters[0].prototype = 'fast-inserter';
@@ -146,7 +146,6 @@ describe('Undo', () => {
     it('keeps the form object itself as the snapshot, since no edit ever changes it', () => {
         const original = deepFreeze(form());
         const text = JSON.stringify(original);
-        const plan = { computed_lcm: 1, entities: [] } as unknown as SerializableTransferPlan;
         const issue: InserterCoverageIssue = { kind: 'missing_input_inserter', machine_id: 2, recipe: { name: 'electronic-circuit', quality: 'normal' as const }, item_name: { name: "copper-cable", quality: "normal" }, fix_options: [] };
         const all: ((config: ConfigFormData) => unknown)[] = [
             (c) => edits.updateSetpoint(c, 'items_per_second', 3),
@@ -162,7 +161,7 @@ describe('Undo', () => {
             (c) => edits.updateDrill(c, 1, { productivity: 10 }),
             (c) => edits.addDrill(c), (c) => edits.updateDrill(c, 0, { speed_bonus: 1 }), (c) => edits.removeDrill(c, 0),
             (c) => edits.reorderDrills(c, 0, 1),
-            (c) => edits.updateOverrides(c, 'lcm', 60), (c) => edits.updateIgnoredIngredients(c, [{ name: "iron-plate", quality: "normal" }], plan),
+            (c) => edits.updateOverrides(c, 'terminal_swing_count', 2),
             (c) => applyInserterFix(c, issue, { type: 'machine_to_machine', source_machine_id: 1, item_name: { name: "copper-cable", quality: "normal" } }),
             (c) => formDataToConfig(c),
         ];

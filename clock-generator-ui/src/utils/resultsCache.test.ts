@@ -220,7 +220,7 @@ describe('isStale', () => {
             ['the recipe changes', (config) => edits.updateSetpoint(config, 'item', itemRef('automation-science-pack'))],
             ['a machine is added', (config) => edits.addMachine(config)],
             ['the inserters are reordered', (config) => edits.reorderInserters(config, 0, 1)],
-            ['an override changes', (config) => edits.updateOverrides(config, 'lcm', 120)],
+            ['an override changes', (config) => edits.updateOverrides(config, 'terminal_swing_count', 3)],
         ];
         for (const [, edit] of cases) {
             expect(isStale(generatedOf(form()), keyOf(edit(form())))).toBe(true);

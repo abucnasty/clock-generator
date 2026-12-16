@@ -125,13 +125,13 @@ describe('readSavedConfig', () => {
 });
 
 describe('serializeConfig', () => {
-    it('keeps the forced flag of an inserter through a save and a reload, and leaves out the uuids', () => {
+    it('keeps the Always rule of an inserter through a save and a reload, and leaves out the uuids', () => {
         const form: ConfigFormData = {
             ...createDefaultConfig(),
             inserters: [
                 {
                     id: 1, _uuid: 'inserter-1', source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16,
-                    overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true,
+                    overrides: { enable_control: { mode: 'ALWAYS' } },
                 },
                 { id: 2, _uuid: 'inserter-2', source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 16 },
             ],
@@ -139,8 +139,8 @@ describe('serializeConfig', () => {
         const text = serializeConfig(form);
         expect(text).not.toContain('_uuid');
         const reloaded = readSavedConfig(text);
-        expect(reloaded?.inserters[0]._forced_always).toBe(true);
-        expect('_forced_always' in reloaded!.inserters[1]).toBe(false);
+        expect(reloaded?.inserters[0].overrides?.enable_control).toEqual({ mode: 'ALWAYS' });
+        expect(reloaded?.inserters[1].overrides).toBeUndefined();
     });
 });
 

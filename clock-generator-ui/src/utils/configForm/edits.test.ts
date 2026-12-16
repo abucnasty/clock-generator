@@ -1,6 +1,5 @@
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { describe, expect, it } from 'vitest';
-import type { SerializableTransferPlan } from 'clock-generator/browser';
 import { ChestType } from 'clock-generator/light';
 import { belt, bufferChest, build, inserter, machine } from '../../test/fixtures';
 import { formDataToConfig } from './configMapping';
@@ -46,18 +45,6 @@ function form(changed: Record<number, Partial<InserterFormData>> = {}): ConfigFo
         ].map((ins, i) => ({ ...ins, ...changed[i] })),
     };
 }
-
-/** A transfer plan in which each inserter (by id) moves the given items */
-const plan = (transfers: Record<number, string[]>): SerializableTransferPlan => ({
-    computed_lcm: 1,
-    entities: Object.entries(transfers).map(([id, items]) => ({
-        entity_id: `inserter:${id}`,
-        entity_type: 'inserter',
-        entity_number: Number(id),
-        stack_size: 1,
-        item_transfers: items.map(name => ({ item_name: fixtureItem(name), numerator: 1, denominator: 1 })),
-    })),
-});
 
 describe('nextId', () => {
     it('allocates the next ID after the highest existing one', () => {
@@ -184,13 +171,12 @@ describe('inserters', () => {
         });
     });
 
-    it('keeps the uuid, rule and forced flag on an inserter it renumbers', () => {
+    it('keeps the uuid and rule on an inserter it renumbers', () => {
         const rule: EnableControlOverride = { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }], window_cycle_ticks: 60 };
-        const config = edits.removeInserter(form({ 2: { overrides: { enable_control: rule }, _forced_always: true } }), 0);
+        const config = edits.removeInserter(form({ 2: { overrides: { enable_control: rule } } }), 0);
         expect(ids(config.inserters)).toEqual([1, 2]);
         expect(config.inserters.map((ins) => ins._uuid)).toEqual(['inserter-2', 'inserter-3']);
-        expect(config.inserters[1]).toMatchObject({ id: 2, _forced_always: true, overrides: { enable_control: rule } });
-        expect('_forced_always' in config.inserters[0]).toBe(false);
+        expect(config.inserters[1]).toMatchObject({ id: 2, overrides: { enable_control: rule } });
     });
 });
 
@@ -333,9 +319,9 @@ describe('renumbering', () => {
 
 describe('overrides', () => {
     it('sets an override and drops the overrides once none is left', () => {
-        const config = edits.updateOverrides(createDefaultConfig(), 'lcm', 120);
-        expect(config.overrides).toEqual({ lcm: 120 });
-        expect('overrides' in edits.updateOverrides(config, 'lcm', undefined)).toBe(false);
+        const config = edits.updateOverrides(createDefaultConfig(), 'terminal_swing_count', 3);
+        expect(config.overrides).toEqual({ terminal_swing_count: 3 });
+        expect('overrides' in edits.updateOverrides(config, 'terminal_swing_count', undefined)).toBe(false);
     });
 
     it('carries the start a build is judged from into the config the engine reads, and takes it out again', () => {
@@ -344,108 +330,12 @@ describe('overrides', () => {
         const back = edits.updateOverrides(cold, 'judged_start', undefined);
         expect(formDataToConfig(back).overrides).toBeUndefined();
     });
-
-    const ironPlan = plan({ 1: ['iron-plate'] });
-
-    /** Forced to ALWAYS by Exclude from LCM, and flagged so */
-    function expectForced(ins: InserterFormData, overrides: InserterFormData['overrides'] = { enable_control: { mode: 'ALWAYS' } }) {
-        expect(ins.overrides).toEqual(overrides);
-        expect(ins._forced_always).toBe(true);
-    }
-
-    /** Not flagged, with the overrides given or none at all */
-    function expectUnforced(ins: InserterFormData, overrides?: InserterFormData['overrides']) {
-        expect('_forced_always' in ins).toBe(false);
-        if (overrides) expect(ins.overrides).toEqual(overrides);
-        else expect('overrides' in ins).toBe(false);
-    }
-
-    it('sets and clears only the automatic Always rule for fully excluded items', () => {
-        const cases: [string, Partial<InserterFormData>, InserterFormData['overrides']][] = [
-            ['no rule', {}, undefined],
-            ['an explicit AUTO rule', { overrides: { enable_control: { mode: 'AUTO' } } }, undefined],
-            ['other overrides', { overrides: { animation: { pickup_duration_ticks: 12 } } }, { animation: { pickup_duration_ticks: 12 } }],
-        ];
-        for (const [, fields, kept] of cases) {
-            const config = form({ 0: fields });
-            const ignored = edits.updateIgnoredIngredients(config, [fixtureItem("iron-plate")], ironPlan);
-            expect(ignored.overrides).toEqual({ ignored_lcm_ingredients: [fixtureItem("iron-plate")] });
-            expectForced(ignored.inserters[0], { ...kept, enable_control: { mode: 'ALWAYS' } });
-            expect(ignored.inserters[1]).toBe(config.inserters[1]);
-            const reverted = edits.updateIgnoredIngredients(ignored, [], ironPlan);
-            expect('overrides' in reverted).toBe(false);
-            expectUnforced(reverted.inserters[0], kept);
-        }
-    });
-
-    it('retains explicit Enable rules when items are excluded and restored', () => {
-        const cases: EnableControlOverride[] = [
-            { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }], window_cycle_ticks: 60 },
-            { mode: 'CONDITIONAL', rule_set: { operator: 'AND', rules: [] } },
-            { mode: 'ALWAYS' },
-        ];
-        for (const rule of cases) {
-            const config = form({ 0: { overrides: { enable_control: rule } } });
-            const ignored = edits.updateIgnoredIngredients(config, [fixtureItem("iron-plate")], ironPlan);
-            expect(ignored.inserters[0]).toBe(config.inserters[0]);
-            expect('_forced_always' in ignored.inserters[0]).toBe(false);
-            expect(edits.updateIgnoredIngredients(ignored, [], ironPlan).inserters[0]).toBe(config.inserters[0]);
-        }
-    });
-
-    it('forces an inserter with two items only once both are excluded, and reverts it when one is included', () => {
-        const twoItems = plan({ 1: ['iron-plate', 'copper-plate'] });
-        const config = form();
-        const one = edits.updateIgnoredIngredients(config, [fixtureItem("iron-plate")], twoItems);
-        expect(one.inserters[0]).toBe(config.inserters[0]);
-        const both = edits.updateIgnoredIngredients(one, [fixtureItem("iron-plate"), fixtureItem("copper-plate")], twoItems);
-        expectForced(both.inserters[0]);
-        expectUnforced(edits.updateIgnoredIngredients(both, [fixtureItem("copper-plate")], twoItems).inserters[0]);
-    });
-
-    it('leaves a forced inserter forced when run again with the same items', () => {
-        const ignored = edits.updateIgnoredIngredients(form(), [fixtureItem("iron-plate")], ironPlan);
-        const again = edits.updateIgnoredIngredients(ignored, [fixtureItem("iron-plate")], ironPlan);
-        expect(again.inserters[0]).toBe(ignored.inserters[0]);
-        expect(again.inserters[0]._forced_always).toBe(true);
-    });
-
-    it('drops the flag but keeps the rule of a flagged inserter whose rule is not ALWAYS', () => {
-        const config = form({ 0: { overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } }, _forced_always: true } });
-        expectUnforced(edits.updateIgnoredIngredients(config, [], ironPlan).inserters[0], { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } });
-    });
-
-    it('unflags an inserter whose rule is replaced, and keeps the flag through other edits', () => {
-        const forced = edits.updateIgnoredIngredients(form(), [fixtureItem("iron-plate")], ironPlan);
-        const replaced = edits.updateInserter(forced, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } });
-        expectUnforced(replaced.inserters[0], { enable_control: { mode: 'ALWAYS' } });
-        expect(edits.updateInserter(forced, 0, { stack_size: 12 }).inserters[0]).toMatchObject({ _forced_always: true, stack_size: 12 });
-    });
-
-    it('keeps the flag on the inserter, not its id, through a reorder', () => {
-        const forced = edits.updateIgnoredIngredients(form(), [fixtureItem("iron-plate")], ironPlan);
-        const reordered = edits.reorderInserters(forced, 0, 2);
-        expect(reordered.inserters.map((ins) => [ins._uuid, ins.id, ins._forced_always])).toEqual([
-            ['inserter-2', 1, undefined],
-            ['inserter-3', 2, undefined],
-            ['inserter-1', 3, true],
-        ]);
-    });
-
-    it('finds the inserters by their ids as they are now, after a remove', () => {
-        const config = edits.addInserter(edits.removeInserter(edits.addInserter(form()), 0));
-        expect(ids(config.inserters)).toEqual([1, 2, 3, 4]);
-        const ignored = edits.updateIgnoredIngredients(config, [fixtureItem("iron-plate")], plan({ 3: ['iron-plate'] }));
-        expect(ignored.inserters.map((ins) => ins._forced_always ?? false)).toEqual([false, false, true, false]);
-        // the inserter now numbered 3 was inserter 4 before the remove
-        expect(ignored.inserters[2]._uuid).toBe(config.inserters[2]._uuid);
-    });
 });
 
 describe('duplicateEntity', () => {
     /** The form with an inserter that has every optional field but a stack size, which it leaves to its prototype */
     function full() {
-        const config = form({ 0: { prototype: 'bulk-inserter', quality: 'epic', overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true, filters: [fixtureItem("iron-plate")] } });
+        const config = form({ 0: { prototype: 'bulk-inserter', quality: 'epic', overrides: { enable_control: { mode: 'ALWAYS' } }, filters: [fixtureItem("iron-plate")] } });
         delete config.inserters[0].stack_size;
         return config;
     }
@@ -494,29 +384,28 @@ describe('duplicateEntity', () => {
 
 describe('updateInserters', () => {
     it('changes only selected rows and preserves untouched metadata and rules', () => {
-        const before = form({ 0: { overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true, prototype: 'fast-inserter', quality: 'legendary' } });
+        const before = form({ 0: { overrides: { enable_control: { mode: 'ALWAYS' } }, prototype: 'fast-inserter', quality: 'legendary' } });
         const after = edits.updateInserters(before, [before.inserters[0]._uuid, before.inserters[2]._uuid], { stack_size: 12 });
         expect(after.inserters.map(row => row.stack_size)).toEqual([12, 16, 12]);
         expect(after.inserters[1]).toBe(before.inserters[1]);
         expect(after.inserters[0].source).toBe(before.inserters[0].source);
-        expect(after.inserters[0]).toMatchObject({ prototype: 'fast-inserter', quality: 'legendary', _forced_always: true });
+        expect(after.inserters[0]).toMatchObject({ prototype: 'fast-inserter', quality: 'legendary' });
         expect(after.inserters[0].overrides).toBe(before.inserters[0].overrides);
         expect(edits.updateInserters(before, [], { stack_size: 3 })).toBe(before);
     });
-    it('merges rules with each row’s own other overrides and removes the forced flag', () => {
-        const before = form({ 0: { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'ALWAYS' } }, _forced_always: true },
+    it('merges rules with each row’s own other overrides', () => {
+        const before = form({ 0: { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'ALWAYS' } } },
             2: { overrides: { animation: { pickup_duration_ticks: 8 } } } });
         const after = edits.updateInserters(before, before.inserters.map(row => row._uuid), { overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } } });
         expect(after.inserters[0].overrides).toEqual({ animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } });
         expect(after.inserters[2].overrides).toEqual({ animation: { pickup_duration_ticks: 8 }, enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } });
-        expect(after.inserters[0]).not.toHaveProperty('_forced_always');
-        expect(before.inserters[0]._forced_always).toBe(true);
+        expect(before.inserters[0].overrides?.enable_control).toEqual({ mode: 'ALWAYS' });
     });
-    it('applies Auto to mixed rules and clears only selected forced flags', () => {
-        const before = form({ 0: { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'ALWAYS' } }, _forced_always: true },
-            1: { overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } } }, 2: { overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true } });
+    it('applies Auto to mixed rules of the selected rows only', () => {
+        const before = form({ 0: { overrides: { animation: { pickup_duration_ticks: 4 }, enable_control: { mode: 'ALWAYS' } } },
+            1: { overrides: { enable_control: { mode: 'CLOCKED', ranges: [{ start: 0, end: 10 }] } } }, 2: { overrides: { enable_control: { mode: 'ALWAYS' } } } });
         const after = edits.updateInserters(before, before.inserters.slice(0, 2).map(row => row._uuid), { overrides: { enable_control: undefined } });
-        expect(after.inserters.slice(0, 2).every(row => row.overrides?.enable_control === undefined && row._forced_always === undefined)).toBe(true);
+        expect(after.inserters.slice(0, 2).every(row => row.overrides?.enable_control === undefined)).toBe(true);
         expect(after.inserters[0].overrides?.animation).toEqual({ pickup_duration_ticks: 4 });
         expect(after.inserters[2]).toBe(before.inserters[2]);
     });

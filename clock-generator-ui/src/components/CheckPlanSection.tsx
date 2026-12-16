@@ -73,7 +73,7 @@ export function CheckPlanSection({
         );
     }
     const isOutOfDate = checkStatus === 'out-of-date';
-    // The last plan stays readable while checking; the same chip keeps focus and cannot change the plan.
+    // The last plan stays readable while checking.
     const plan = running ? lastPlan : validation.status === 'valid' ? validation.validation : null;
     if (!plan) {
         return null;
@@ -84,7 +84,7 @@ export function CheckPlanSection({
                 // not an alert: it follows every edit, and is not news to read out
                 <Alert severity="warning" role="none" sx={{ mb: 1 }}>{CHECK_TEXT.planOutOfDate}</Alert>
             ) : null}
-            {/* Old values remain available to read and scroll; only planning mutations are blocked. */}
+            {/* Old values remain available to read and scroll. */}
             <Box aria-busy={running || undefined}>
                 {!isOutOfDate && (
                     // not an alert: the check's result is read out once, from the workflow bar

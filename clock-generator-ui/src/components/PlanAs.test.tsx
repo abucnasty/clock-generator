@@ -99,7 +99,7 @@ it('preserves distinct research values through real contiguous composite maps an
             { id: i * 3 + 1, source: { type: 'chest' as const, id: 7 }, sink: { type: 'machine' as const, id: i + 1 }, filters: [fixtureItem("coal")] },
             { id: i * 3 + 2, source: { type: 'machine' as const, id: i + 1 }, sink: { type: 'chest' as const, id: i + 1 }, filters: [fixtureItem("iron-plate")] },
             { id: i * 3 + 3, source: { type: 'chest' as const, id: i + 1 }, sink: { type: 'belt' as const, id: 1 }, filters: [fixtureItem("iron-plate")] },
-        ]).flat(), overrides: { ignored_lcm_ingredients: [fixtureItem("coal")], kick_start_items: 0 },
+        ]).flat(), overrides: { kick_start_items: 0 },
     };
     const plan = planRepeatedUnitConversion(config);
     if (plan.kind !== 'available') throw new Error(plan.reason.message);

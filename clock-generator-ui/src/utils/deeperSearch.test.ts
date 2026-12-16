@@ -29,10 +29,10 @@ describe('withDeeperSearch', () => {
         expect(withDeeperSearch(plain).overrides).toEqual({ search_for_fewer_wake_ups: true });
         expect(plain.overrides).toBeUndefined();
 
-        const withOthers = formDataToConfig({ ...form(), overrides: { lcm: 12, ignored_lcm_ingredients: [{ name: "copper-cable", quality: "normal" }] } });
+        const withOthers = formDataToConfig({ ...form(), overrides: { terminal_swing_count: 3, judged_start: 'cold' } });
         expect(withDeeperSearch(withOthers).overrides).toEqual({
-            lcm: 12,
-            ignored_lcm_ingredients: [{ name: "copper-cable", quality: "normal" }],
+            terminal_swing_count: 3,
+            judged_start: 'cold',
             search_for_fewer_wake_ups: true,
         });
 
@@ -67,7 +67,7 @@ describe('planGenerationRun', () => {
     it('keeps the key aligned with the form when deeper search stays on', () => {
         const cases: [string, () => ConfigFormData][] = [
             ['no overrides', form],
-            ['the LCM set', () => edits.updateOverrides(form(), 'lcm', 12)],
+            ['the output swings set', () => edits.updateOverrides(form(), 'terminal_swing_count', 3)],
             ['the switch saved as off', () => ({ ...form(), overrides: { search_for_fewer_wake_ups: false } })],
         ];
         for (const [, make] of cases) {
