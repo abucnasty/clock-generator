@@ -352,7 +352,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
     key.controls.clear();
     key.probe = None;
     if controls {
-        world.belts.lanes_key_into(tick, &mut key.controls, word);
+        world.belts.lanes_key_into_with(tick, &mut key.controls, word);
         if exact {
             // The first machine pickup after a window opens can affect the machine's visit order.
             key.controls.extend(world.inserters.iter().map(|arm|

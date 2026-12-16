@@ -636,7 +636,11 @@ impl Belts {
 
     /// The lanes' part of `stateKeyWithLanes` (crafting/runner/shared-lanes-key.ts): each shared lane in the rows' order,
     /// brought up to the tick and keyed (`SharedLane.key`); nothing in a world without them
-    pub(crate) fn lanes_key_into(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
+    pub fn lanes_key_into(&mut self, tick: i64, out: &mut Vec<u64>) {
+        self.lanes_key_into_with(tick, out, word);
+    }
+
+    pub(crate) fn lanes_key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
         out.push(self.shared_lanes.len() as u64);
         for lane in &mut self.shared_lanes {
             lane.key_into_with(tick, out, word);
