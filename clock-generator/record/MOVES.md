@@ -8,6 +8,10 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: distinguish proved and sampled clock results
+
+- All 106 jobs: each alternative's results digest includes the proof ledger. The original digest components, clocks, windows, verdicts, rates, wake-ups and selections match the base.
+
 ## feature: merge close clock windows onto one decider
 - config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: the shorter-cycle Round-Robin Polling clock shares a decider (9 → 8, 2,065.5 → 1,924.875 wake-ups/min).
 - config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK: selected Coordinated Sources shares a decider (7 → 6, 0 wake-ups/min); two Round-Robin Polling clocks also share deciders (7 → 5 and 7 → 6, both 450 wake-ups/min).
