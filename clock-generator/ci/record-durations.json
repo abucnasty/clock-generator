@@ -92,6 +92,7 @@
  "pickup-same-item-turbo-underground-exit-backed": 0.8,
  "pickup-same-item-turbo-underground-exit-moving": 0.9,
  "variants-ADVANCED_CIRCUIT_240_BACKED_UP": 21.4,
+ "variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN": 245,
  "variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING": 42.3,
  "variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP": 21.7,
  "variants-COPPER_CABLE_FAST_PROOF_PHASES": 0.6,
