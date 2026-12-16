@@ -618,7 +618,7 @@ const mixedQualityGears = (targetQuality: 'normal' | 'uncommon') => ConfigSchema
                 prototype: 'fast-inserter', stack_size: 1, ...control },
         ];
     }),
-    overrides: { terminal_swing_count: 1, lcm: 1 },
+    overrides: { terminal_swing_count: 1 },
 });
 
 it('counts each selected gear quality and writes its game signal', async () => {
