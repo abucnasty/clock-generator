@@ -2,7 +2,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfigSchema, type ClockInsight } from 'clock-generator/browser';
-import { outputLinesInsights } from '../../../clock-generator/dist/crafting/insights.js';
+import { outputLinesInsights, sideLoadedDropInsights } from '../../../clock-generator/dist/crafting/insights.js';
 import type { ShiftOptionsView } from '../worker/types';
 import { names, show } from '../test/fixtures';
 import { DetailsPanel } from './DetailsPanel';
@@ -43,6 +43,23 @@ it('marks output-line fallback notes as cautions because the result uses a less 
         what: 'Inserter 2 drops onto the output line.', why: '', explanation: 'Check the output rate with your belts in Factorio.',
     }]} />);
     expect(within(screen.getByRole('group', { name: 'Output route uses belts other than turbo belts' })).getByTitle('Caution')).toBeTruthy();
+});
+
+it('shows the unmapped side-load caution independently of the note ID', async () => {
+    const item = { name: 'iron-plate', quality: 'normal' };
+    const config = ConfigSchema.parse({
+        setpoint: { item, items_per_second: 1, copies: 2 },
+        machines: [],
+        inserters: [{ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1, drop_capture: { status: 'side-loaded', tiles: 4 } } }],
+        belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ ingredient: item, stack_size: 4 }, { ingredient: null, stack_size: 4 }] }],
+        chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: item, request_count: 50 }] }],
+        output_lines: { fallbacks: [{ inserter: 1, copy: 2, entity: null, rule: 'graph-refused', cause: 'unmapped-drop', reason: '' }] },
+    });
+    const [insight] = sideLoadedDropInsights(config);
+    const { user } = show(<InsightsPanel insights={[{ ...insight, id: 'renamed-advisory' }]} />);
+    await user.click(screen.getByRole('button', { name: /About this build/ }));
+    const note = within(screen.getByRole('group', { name: 'Side loads not simulated' }));
+    expect(note.getByTitle('Caution')).toBeTruthy();
 });
 
 it('merges inserter notes of any kind by reason, including in the build section', async () => {

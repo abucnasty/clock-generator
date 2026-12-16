@@ -1,6 +1,6 @@
 import type { ItemRef } from "clock-generator/light";
 import type { MachinePrototypeIssue, UncalibratedBeltPickup } from 'clock-generator/browser';
-import { OUTPUT_LINE_ADVISORY_COPY, outputDropName, type OutputLineAdvisoryGroup, type OutputLineFallbackFact } from 'clock-generator/light';
+import { OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_TITLE, outputDropName, type OutputLineAdvisoryGroup, type OutputLineFallbackFact, type SideLoadedDrop } from 'clock-generator/light';
 import { groundInsertersHeading } from './blueprintPaste';
 import type { GroundInserterNote } from './configForm/formData';
 import { entityLabel, nameInSentence } from './entityLabel';
@@ -11,11 +11,7 @@ import { entityLabel, nameInSentence } from './entityLabel';
  * a window with the rest. Nothing on the line is said again in the window.
  */
 
-/** A drop the Sidecar marked as side-loading: the inserter, and the belt tiles from its drop to the belt it side-loads onto */
-export interface SideLoadedDropFact {
-    inserter_id: number;
-    tiles: number;
-}
+export type SideLoadedDropFact = SideLoadedDrop;
 
 export type Advisory =
     | { kind: 'ground-inserters'; inserters: readonly GroundInserterNote[] }
@@ -89,6 +85,7 @@ const inOrder = (ids: readonly number[]) => [...new Set(ids)].sort((a, b) => a -
 /** The line of an advisory: what it is, at a glance */
 export function advisoryLine(advisory: Advisory): string {
     if (advisory.kind === 'ground-inserters') return groundInsertersHeading(advisory.inserters);
+    if (advisory.kind === 'side-loaded-drop' && advisory.drops.some(drop => drop.unmapped_copies !== undefined)) return UNMAPPED_SIDE_LOAD_TITLE;
     return ADVISORY_COPY.lines[advisory.kind === 'machine-prototype' ? advisory.problem : advisory.kind];
 }
 

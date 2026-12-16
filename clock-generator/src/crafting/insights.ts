@@ -29,7 +29,7 @@ import { joinedRegionsOfConfig } from "./graph/regions";
 import { beltNameInText, capitalized, chestNameInText, drillNameInText, entityNameOf, lanesInSentence, listedInText, NO_BUILD, textWords, theName, type BuildToName } from "./entity-name";
 import { carriedItemsOf } from "../entities/traits/build-traits";
 import type { OutputLinesEvidence } from "./plan/core-result";
-import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
+import { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
 import { outputLineDropKey } from "../entities/belt/join/output-line";
 
 export { outputSwingLimitInsights } from "./output-swing-pass";
@@ -50,6 +50,8 @@ export interface ClockInsight {
     /** "build" holds for every potential clock of the configuration, "clock" for the one it is listed under */
     scope: "build" | "clock";
     title: string;
+    /** The display mark where this finding sets one explicitly. */
+    mark?: "caution" | "info";
     /** What the simulation found, with this build's numbers */
     what: string;
     /** Why the game behaves that way; empty where the insight gives no reason, and the page then shows no Why part */
@@ -532,20 +534,22 @@ export function beltPickupNotTestedInsights(config: Config): ClockInsight[] {
 
 /**
  * That drops of the build are marked as side-loading onto a belt downstream (Sidecar 0.13.0): a known limit, as the config
- * describes the belts as one belt. There is no separate why: the advice is the explanation. None when no drop is marked.
+ * describes the belts as one belt or leaves out the routes of some copies. None when no drop is marked.
  */
 export function sideLoadedDropInsights(config: Config): ClockInsight[] {
     const drops = sideLoadedDrops(config);
     if (drops.length === 0) {
         return [];
     }
+    const unmapped = drops.some(drop => drop.unmapped_copies !== undefined);
     return [{
-        id: "side-loaded-drop",
+        id: unmapped ? "output-line-fallback-unmapped-drop" : "side-loaded-drop",
         scope: "build",
-        title: SIDE_LOADED_DROP_TITLE,
+        title: unmapped ? UNMAPPED_SIDE_LOAD_TITLE : SIDE_LOADED_DROP_TITLE,
         what: drops.map(drop => describeSideLoadedDrop(drop, { build: buildToNameOf(config), numbered: false })).join(" "),
-        why: "",
-        explanation: SIDE_LOADED_DROP_ADVICE,
+        why: unmapped ? UNMAPPED_SIDE_LOAD_WHY : "",
+        explanation: unmapped ? UNMAPPED_SIDE_LOAD_ADVICE : SIDE_LOADED_DROP_ADVICE,
+        ...(unmapped && { mark: "caution" as const, inserters: drops.map(drop => drop.inserter_id) }),
     }];
 }
 

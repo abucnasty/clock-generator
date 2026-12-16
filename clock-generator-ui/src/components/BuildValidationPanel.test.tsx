@@ -242,6 +242,20 @@ describe('an advisory as one line with a detail window', () => {
         expect(body).not.toContain('belt buffer');
     });
 
+    it('names only the unmapped copies for each inserter in Details', async () => {
+        const { user, panel } = advisories({
+            sideLoadedDrops: [{ inserter_id: 2, tiles: 4, unmapped_copies: [2, 3] }, { inserter_id: 5, tiles: 4, unmapped_copies: [1] }],
+        });
+        const line = within(panel).getByRole('group', { name: 'Side loads not simulated' });
+        expect(within(line).getAllByRole('listitem').map(chip => chip.textContent)).toEqual(['2', '5']);
+        await user.click(within(line).getByRole('button', { name: 'Details' }));
+        const window = within(screen.getByRole('dialog', { name: 'Side loads not simulated' }));
+        expect(window.getAllByRole('listitem').map(row => row.textContent)).toEqual(['Inserter 2, copies 2, 3', 'Inserter 5, copy 1']);
+        expect(window.getAllByRole('term').map(term => term.textContent)).toEqual(['Why', 'What to do']);
+        expect(window.getByText('The saved build leaves out these belt routes.')).toBeDefined();
+        expect(window.getByText('Check the clock in Factorio.')).toBeDefined();
+    });
+
     it('closes the window on Escape and gives the focus back to Details', async () => {
         const { user } = advisories({ sideLoadedDrops: sideLoaded });
         const details = screen.getByRole('button', { name: 'Details' });

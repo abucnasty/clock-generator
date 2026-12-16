@@ -1,5 +1,6 @@
 import type { Logger } from "../common/logger";
 import type { Config } from "./schema";
+import { UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, unmappedSideLoadCopies } from "./output-line-advisories";
 import { buildToNameOf } from "../crafting/build-names";
 import { capitalized, inserterNameInText, NO_BUILD, theName, type BuildToName } from "../crafting/entity-name";
 
@@ -8,6 +9,8 @@ export interface SideLoadedDrop {
     inserter_id: number;
     /** The belt tiles from the drop tile to the belt its stream side-loads onto */
     tiles: number;
+    /** Copies whose drop is unmapped. Absent for the legacy advisory. */
+    unmapped_copies?: number[];
 }
 
 export const SIDE_LOADED_DROP_TITLE = "Known limit: a drop onto a belt that side-loads onto another";
@@ -16,17 +19,30 @@ export const SIDE_LOADED_DROP_ADVICE = "The clock may make less in the game than
     + "switched on at the same time as others that drop onto the belt. Give each of these drops a belt of its own, or check the clock "
     + "in the game.";
 
-/** The marked drops that still use the legacy side-load advisory, in inserter order. */
+/** The marked drops without a mapped side load, once per inserter. */
 export function sideLoadedDrops(config: Config): SideLoadedDrop[] {
-    if (config.output_lines !== undefined) return [];
-    return config.inserters.flatMap((inserter, index) =>
-        inserter.sink.type === "belt" && inserter.sink.drop_capture !== undefined
-            ? [{ inserter_id: inserter.id ?? index + 1, tiles: inserter.sink.drop_capture.tiles }] : []);
+    const unmapped = new Map<number, number[]>();
+    for (const row of config.output_lines?.fallbacks ?? []) {
+        if (row.cause !== "unmapped-drop") continue;
+        const copies = unmapped.get(row.inserter);
+        if (copies === undefined) unmapped.set(row.inserter, [row.copy]);
+        else copies.push(row.copy);
+    }
+    return config.inserters.flatMap((inserter, index) => {
+        const id = inserter.id ?? index + 1;
+        if (inserter.sink.type !== "belt" || inserter.sink.drop_capture === undefined) return [];
+        const copies = unmapped.get(id);
+        if (config.output_lines !== undefined && copies === undefined) return [];
+        return [{ inserter_id: id, tiles: inserter.sink.drop_capture.tiles,
+            ...(copies !== undefined && { unmapped_copies: copies.sort((a, b) => a - b) }) }];
+    });
 }
 
 /** "The inserter that drops lithium plate drops onto a 3 tile belt buffer ...": by its items, with its number where `numbered` (a note of the form) */
 export function describeSideLoadedDrop(drop: SideLoadedDrop, names: { build: BuildToName; numbered: boolean } = { build: NO_BUILD, numbered: false }): string {
-    return `${capitalized(theName(inserterNameInText(drop.inserter_id, names.build, { numbered: names.numbered })))} drops onto a ${drop.tiles} tile belt buffer that side-loads onto another belt.`;
+    const name = capitalized(theName(inserterNameInText(drop.inserter_id, names.build, { numbered: names.numbered })));
+    const scope = drop.unmapped_copies === undefined ? "" : ` (${unmappedSideLoadCopies(drop.unmapped_copies)})`;
+    return `${name}${scope} drops onto a ${drop.tiles} tile belt buffer that side-loads onto another belt.`;
 }
 
 /** What the result says about the marked drops: one sentence for each, then the advice; null when there are none */
@@ -34,7 +50,8 @@ export function sideLoadedDropNote(drops: readonly SideLoadedDrop[], build: Buil
     if (drops.length === 0) {
         return null;
     }
-    return `${drops.map(drop => describeSideLoadedDrop(drop, { build, numbered: true })).join(" ")} ${SIDE_LOADED_DROP_ADVICE}`;
+    const detail = drops.map(drop => describeSideLoadedDrop(drop, { build, numbered: true })).join(" ");
+    return drops.some(drop => drop.unmapped_copies !== undefined) ? `${UNMAPPED_SIDE_LOAD_TITLE}. ${detail} ${UNMAPPED_SIDE_LOAD_ADVICE}` : `${detail} ${SIDE_LOADED_DROP_ADVICE}`;
 }
 
 /** The note for a config, the same in the log and in the live editor; null when no drop is marked */

@@ -1,3 +1,4 @@
+import { UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_WHY, entityLabel, unmappedSideLoadCopies } from 'clock-generator/light';
 import type { GroundInserterNote } from '../utils/configForm/formData';
 import { alpha, Box, Typography, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
@@ -71,6 +72,16 @@ function AdvisoryDetail({ advisory, inserters }: { advisory: Advisory; inserters
         }
         case 'side-loaded-drop': {
             const words = ADVISORY_COPY.sideLoadedDrop;
+            const unmapped = advisory.drops.flatMap(({ inserter_id, unmapped_copies }) =>
+                unmapped_copies === undefined ? [] : [{ inserter_id, copies: unmapped_copies }]);
+            if (unmapped.length > 0) return <Box sx={{ display: 'grid', gap: 2 }}>
+                <Box component="ul" sx={{ my: 0, pl: 2.5 }}>
+                    {unmapped.map(drop => <Typography component="li" variant="body2" key={drop.inserter_id}>
+                        {entityLabel('inserter', drop.inserter_id)}, {unmappedSideLoadCopies(drop.copies)}
+                    </Typography>)}
+                </Box>
+                <Facts rows={[[ADVISORY_COPY.labels.why, UNMAPPED_SIDE_LOAD_WHY], [ADVISORY_COPY.labels.fix, UNMAPPED_SIDE_LOAD_ADVICE]]} />
+            </Box>;
             return <Box sx={{ display: 'grid', gap: 2 }}>
                 {dropsByTiles(advisory.drops).map(group => <SideLoadDrawing key={group.tiles} tiles={group.tiles} inserters={group.inserters}
                     kinds={kindsOf(group.inserters.map(id => inserters.find(row => row.id === id)))} />)}

@@ -90,6 +90,7 @@ const MARKS: Record<string, (insight: ClockInsight) => Mark> = {
 };
 
 export function clockNoteMark(insight: ClockInsight): Mark {
+    if (insight.mark !== undefined) return insight.mark;
     if (insight.id.startsWith('output-line-fallback-')) return 'caution';
     return MARKS[insight.id]?.(insight) ?? 'info';
 }

@@ -91,6 +91,7 @@ it('collects field problems before coverage, retaining engine order, game names 
 });
 
 const pickup = { inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [2], hand_size: null, item_stack_size: null };
+const unmappedDrops = [{ inserter_id: 2, tiles: 4, unmapped_copies: [2] }];
 const drops = [{ inserter_id: 11, tiles: 2 }, { inserter_id: 12, tiles: 2 }];
 
 // each advisory is the engine's data, or its words with the inserters they are about; the line is the site's words for its kind
@@ -100,6 +101,8 @@ it('lists each nonblocking advisory on one line', () => {
             'Belt pickup not tested', { kind: 'pickup-not-tested', pickups: [pickup] }],
         ['lanes the copies would share over capacity', { laneSharedByCopies: 'Over', laneSharedByCopiesInserters: [2, 5] }, 'lanes-shared-by-copies', 'warning', 'lanes',
             'Copies drop more than a shared lane carries', { kind: 'lanes-shared-by-copies', inserters: [2, 5], text: 'Over' }],
+        ['an unmapped side load', { sideLoadedDrops: unmappedDrops }, 'side-loaded-drop', 'warning', 'drop',
+            'Side loads not simulated', { kind: 'side-loaded-drop', drops: unmappedDrops }],
         ['a drop that side-loads onto another belt', { sideLoadedDrops: drops }, 'side-loaded-drop', 'warning', 'drop',
             'Drops onto a belt that side-loads', { kind: 'side-loaded-drop', drops }],
         ['lanes the drops fill exactly', { lanesExactlyFull: 'Full', lanesExactlyFullInserters: [3] }, 'lanes-exactly-full', 'info', 'lanes',
