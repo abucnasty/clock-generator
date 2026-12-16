@@ -688,7 +688,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
             } satisfies WorkerRequest);
         }
-        // Try the short clock at the end if the ordinary search found no clock with enable windows.
+        // Start the short attempt at the end if it hasn't started yet. No clock with enable windows may have
+        // arrived, or all workers may have been busy when one arrived.
         if (generation.running.size === 0 && generation.queue.length === 0 && !generation.primaryPending) startShortPeriod();
         if (generation.running.size > 0 || generation.queue.length > 0 || generation.primaryPending) {
             reportProgress(generation);

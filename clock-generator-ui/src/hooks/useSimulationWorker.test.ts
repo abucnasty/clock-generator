@@ -203,6 +203,7 @@ describe('selection after generation', () => {
         expect(workers.flatMap(worker => worker.requests('short-period'))).toHaveLength(1);
         finishShortPeriod(runId, selectionClock('short_period', 0));
         expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary', 'short_period']);
+        expect(latest().alternatives[latest().recommendedIndex!]?.id).toBe('ordinary');
         finishTask(runId, remaining.id, { signature: 'next', alternatives: [selectionClock('holding', 4)] });
         expect(workers.flatMap(worker => worker.requests('short-period'))).toHaveLength(1);
         expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary', 'holding', 'short_period']);
