@@ -375,10 +375,10 @@ _Avoid_: periodicity, clock period, period (bare), cycle (bare)
 
 **Output cycle**:
 Each output machine’s output inserters share a set number of swings in this time. A window cycle is a whole number of output cycles.
+_Avoid_: crafting cycle
 
 **Repeat certificate**:
 Evidence that a simulated short clock's repeating state is safe for at least 10 hours at 60 UPS (2,160,000 ticks). Bit-equal state certifies at the first match. Only bonus bars on builds without modelled casting can differ, by at most `1e-10`, one tenth of the waiting bar's gap to payout. The signed drift readings across three repeats must span at most `2^-50`. With largest drift magnitude `d` and nearest payout threshold in its direction `m`, the bound is `max(0, (m - 1e-10) / d)` repeats. A drift without a steady sign uses the smaller margin. The certificate also records the two-sided bound and a rounding bound based on the last-place units of bonus additions. [Repeat certificate](repeat-certificate.md)
-_Avoid_: crafting cycle
 
 **Window cycle time**:
 The time of one window cycle, in ticks: a whole number of output cycles, which can be a fraction of a tick. The
