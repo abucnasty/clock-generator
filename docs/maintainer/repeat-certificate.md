@@ -6,6 +6,8 @@ A bit-equal repeat certifies at its first match with no safety limit. For a buil
 
 Four equally spaced boundaries give three drift readings per bonus bar. Their signed values must span at most `2^-50`. Let `d` be the largest absolute reading. The simulator measures the distance below and above each bonus payout test inside the tick. It checks again after deducting a payout. A clamp at zero can shrink an offset without changing a payout decision. Use the margin on the side a steady drift approaches. When the readings have no steady sign, use the smaller of the two margins. Bars with zero drift spend no margin.
 
+The sleep check also compares the bonus bar before and after a machine visit. Bonus additions happen during work, which prevents the machine from sleeping. Bonus payouts increment the finished-products count, which also keeps the machine awake for that visit.
+
 For a repeat of `P` ticks, record three bounds.
 
 - Directional safe ticks are `max(0, (m - epsilon) / d) * P`, using the smallest margin in the drift's direction. This bound gates the clock.
