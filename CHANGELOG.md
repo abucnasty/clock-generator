@@ -59,6 +59,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
+- generation: show the first ordinary clock before trying a short-period clock
 - ui: warn when the simulator leaves out an output belt side load
 - ui: pasted sections explain supply omissions caused by unused items or unsupported splitters
 - ui: keep the timeline controls in place during playback

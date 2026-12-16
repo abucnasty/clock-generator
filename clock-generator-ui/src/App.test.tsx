@@ -59,10 +59,13 @@ vi.mock('./worker/engineClient', () => ({
                 const send = (data: WorkerResponse) => queueMicrotask(() => port.onmessage?.({ data }));
                 if (message.type === 'initialize') send({ type: 'initialized' });
                 if (message.type === 'validate') void Promise.resolve(validate(message)).then(send);
+                if (message.type === 'short-period') {
+                    send({ type: 'short-period-completed', runId: message.runId,
+                        run: plannedShortView ? { signature: 'short', alternatives: [plannedShortView] } : null });
+                }
                 if (message.type === 'plan') {
                     planBuild(message);
                     if (plannedShortView) {
-                        send({ type: 'short-period-completed', runId: message.runId, clock: plannedShortView });
                         publishOrdinary = () => {
                             const ordinary = { ...clock(false), id: 'ordinary', blueprintString: 'ordinary-blueprint' };
                             send({ type: 'planned', runId: message.runId, primarySignature: 'primary',
@@ -193,11 +196,11 @@ it('copies the best ordinary clock from the bar while the short clock is open', 
     const header = within(page.container.querySelector('header')!);
     await act(async () => {});
     await act(async () => { fireEvent.click(header.getByRole('button', { name: 'Generate' })); });
-    await act(async () => { fireEvent.click(screen.getByRole('option', { name: /Short-period clock/ })); });
     const best = () => header.getByRole<HTMLButtonElement>('button', { name: 'Copy current best' });
-    expect(best().disabled).toBe(true);
+    expect(screen.queryByRole('option', { name: /Short-period clock/ })).toBeNull();
 
     await act(async () => { publishOrdinary?.(); });
+    await act(async () => { fireEvent.click(screen.getByRole('option', { name: /Short-period clock/ })); });
     expect(best().disabled).toBe(false);
     await act(async () => { fireEvent.click(best()); });
     expect(write).toHaveBeenCalledExactlyOnceWith('ordinary-blueprint');

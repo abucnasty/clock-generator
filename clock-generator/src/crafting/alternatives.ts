@@ -2542,8 +2542,12 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     return withQuietSampledStarts(generate);
 }
 
-// This search runs before the ordinary clocks. Try the initial count and at most one backoff.
+// Try the initial count and at most one backoff.
 const SHORT_PERIOD_SWING_ATTEMPTS = 2;
+
+function listsEnabledClock(run: ClockAlternativeRun): boolean {
+    return run.alternatives.some(clock => !clock.ranking.no_enable_windows) || (run.also?.some(listsEnabledClock) ?? false);
+}
 
 function reportClockArrival(options: GenerateClockOptions, run: ClockAlternativeRun | null): void {
     if (run !== null && (run.alternatives.length > 0 || (run.also?.length ?? 0) > 0)) options.on_clock_arrival?.(run);
@@ -2611,8 +2615,23 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
         return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => {
-            const short = timedMaker(SHORT_PERIOD_CLOCK_ID, () => runShortPeriodClock(build, options));
-            const legacy = generateWithOutputSwingPasses(build, options, owns_options);
+            let attempted: ClockAlternativeRun | null | undefined;
+            const tryShortClock = () => {
+                if (attempted === undefined) {
+                    attempted = timedMaker(SHORT_PERIOD_CLOCK_ID, () =>
+                        withOutputSwingPass(build, undefined, () => runShortPeriodClock(build, options)));
+                }
+                return attempted;
+            };
+            const legacy = generateWithOutputSwingPasses(build, {
+                ...options,
+                on_clock_arrival: run => {
+                    options.on_clock_arrival?.(run);
+                    if (attempted === undefined && listsEnabledClock(run)) tryShortClock();
+                },
+            }, owns_options);
+            // Keep the short attempt available when the ordinary search found nothing to publish.
+            const short = tryShortClock();
             if (short === null) return legacy;
             const index = legacy.alternatives.length;
             const alternatives = [...legacy.alternatives, ...short.alternatives];

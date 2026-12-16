@@ -49,18 +49,21 @@ let posted: WorkerResponse[];
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
 const SHARED_PLAN = 'the five-copy military plan';
 
-it('completes the short clock before the full-period primary', async () => {
+it('assesses the short clock on a separate request after the primary', async () => {
     const sample = ConfigSchema.parse(JSON.parse(shortCircuitChain));
     // Start one swing above the certified plan so the worker can reach it within two attempts.
     const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
-    await send({ type: 'plan', config, runId: 298, streamLogs: false, includeShortPeriod: true });
+    const runId = 298;
+    expect((await send({ type: 'plan', config, runId, streamLogs: false })).type).toBe('primary-completed');
+    expect(posted.some(response => response.type === 'short-period-completed')).toBe(false);
+    await send({ type: 'short-period', config, runId, streamLogs: false });
     const arrivals = posted.filter(response => response.type === 'short-period-completed');
     const primary = posted.findIndex(response => response.type === 'primary-completed');
     expect(arrivals).toHaveLength(1);
-    expect(arrivals[0].clock).toMatchObject({
+    expect(arrivals[0].run?.alternatives[0]).toMatchObject({
         id: 'short_period', label: expect.stringContaining('(simulator only)'), verdict: 'stable', simulationDurationTicks: 528,
     });
-    expect(primary).toBeGreaterThan(posted.indexOf(arrivals[0]));
+    expect(primary).toBeLessThan(posted.indexOf(arrivals[0]));
 });
 
 // The pasted supercapacitor blueprint, split into lines for the source file.

@@ -296,6 +296,7 @@ export type WorkerRequest =
     | InitializeRequest
     | ValidateRequest
     | PlanRequest
+    | ShortPeriodRequest
     | TaskRequest
     | TightenSelectedRequest
     | TaktWitnessRequest
@@ -329,13 +330,19 @@ export interface CoreEndRequest {
 
 export interface PlanRequest {
     type: 'plan';
-    includeShortPeriod?: true;
     runId: number;
     config: Config;
     /** Null requests the ordinary unpruned fallback. */
     outputSwingWait?: number | null;
     outputSwingListing?: import("clock-generator/browser").OutputSwingListing;
     /** Post generator log messages back; off unless the user turns on the log */
+    streamLogs: boolean;
+}
+
+export interface ShortPeriodRequest {
+    type: 'short-period';
+    runId: number;
+    config: Config;
     streamLogs: boolean;
 }
 
@@ -466,7 +473,7 @@ export interface PrimaryCompletedResponse {
 export interface ShortPeriodCompletedResponse {
     type: 'short-period-completed';
     runId: number;
-    clock: ClockAlternativeView;
+    run: ClockAlternativeRunView | null;
 }
 
 export interface TaskCompletedResponse {

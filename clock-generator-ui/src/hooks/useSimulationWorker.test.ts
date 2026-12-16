@@ -24,20 +24,31 @@ vi.mock('../utils/resultsStore', () => ({
 
 class WorkerTransport {
     messages: WorkerRequest[] = [];
+    private shortPeriodReplies = new Set<number>();
     onmessage: ((event: MessageEvent<WorkerResponse>) => void) | null = null;
     onerror: ((event: ErrorEvent) => void) | null = null;
     terminate = vi.fn();
     postMessage(message: WorkerRequest) { this.messages.push(message); }
     // each message and crash reaches the page as its own event
-    send(data: WorkerResponse) { act(() => { this.onmessage?.({ data } as MessageEvent<WorkerResponse>); }); }
+    send(data: WorkerResponse) {
+        if (data.type === 'short-period-completed') this.shortPeriodReplies.add(data.runId);
+        act(() => { this.onmessage?.({ data } as MessageEvent<WorkerResponse>); });
+        if (autoFinishShortPeriod) workers.forEach(worker => worker.finishEmptyShortPeriod());
+    }
+    finishEmptyShortPeriod() {
+        const pending = this.requests('short-period').find(request => !this.shortPeriodReplies.has(request.runId));
+        if (pending !== undefined) this.send({ type: 'short-period-completed', runId: pending.runId, run: null });
+    }
     crash() { act(() => { this.onerror?.({ message: 'module script failed to load' } as ErrorEvent); }); }
     requests<T extends WorkerRequest['type']>(type: T) { return this.messages.filter((m): m is Extract<WorkerRequest, { type: T }> => m.type === type); }
 }
 /** Every worker the hook made, in the order made */
 let workers: WorkerTransport[];
+let autoFinishShortPeriod: boolean;
 const cores = (count: number) => vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(count);
 beforeEach(() => {
     workers = [];
+    autoFinishShortPeriod = true;
     createWorker.mockImplementation(() => {
         const worker = new WorkerTransport(); workers.push(worker); return worker as unknown as Worker;
     });
@@ -105,6 +116,11 @@ function finishWitness(runId: number, run: ClockAlternativeRunView | null = null
     witnessWorker(runId)!.send({ type: 'task-completed', runId, taskId: 'takt-witness', run });
 }
 
+function finishShortPeriod(runId: number, clock: ClockAlternativeView) {
+    const worker = workers.find(worker => worker.requests('short-period').some(request => request.runId === runId))!;
+    worker.send({ type: 'short-period-completed', runId, run: { signature: 'short', alternatives: [clock] } });
+}
+
 /** The planner plans twoTasks, which two workers run side by side and finish: the generation ends without an error */
 function finishGeneration(planner: WorkerTransport) {
     const runId = answerPlan(twoTasks, null, { planner });
@@ -148,46 +164,60 @@ describe('the start', () => {
 });
 
 describe('selection after generation', () => {
-    it('publishes a copyable short clock before the primary completes and keeps the legacy recommendation', async () => {
+    it('publishes the ordinary clock before requesting a copyable short clock', async () => {
         await initialize();
+        autoFinishShortPeriod = false;
         generate();
-        const planner = workers[0];
-        const request = planner.requests('plan').at(-1)!;
-        expect(request.includeShortPeriod).toBe(true);
-        planner.send({ type: 'short-period-completed', runId: request.runId,
-            clock: { ...selectionClock('short_period', 0), blueprintString: 'short-blueprint' } });
-        expect(latest().alternatives.map(clock => clock.id)).toEqual(['short_period']);
-        expect(latest().recommendedIndex).toBeNull();
-        expect(latest().selectedAlternativeIndex).toBe(-1);
-        call(hook => hook.selectAlternative(0));
+        expect(workers.flatMap(worker => worker.requests('short-period'))).toHaveLength(0);
+        const runId = answerPlan([remaining], { signature: 'primary', alternatives: [selectionClock('ordinary', 10)] });
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary']);
+        expect(workers.flatMap(worker => worker.requests('short-period'))).toHaveLength(1);
+        finishShortPeriod(runId, { ...selectionClock('short_period', 0), blueprintString: 'short-blueprint' });
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary', 'short_period']);
+        expect(latest().isRunning).toBe(true);
+        call(hook => hook.selectAlternative(1));
         expect(latest().blueprintString).toBe('short-blueprint');
-        answerPlan([], { signature: 'primary', alternatives: [selectionClock('ordinary', 10)] });
         expect(latest().alternatives[latest().recommendedIndex!]?.id).toBe('ordinary');
     });
 
     it('leaves the only clock unselected when the run completes with just a short clock', async () => {
         await initialize();
+        autoFinishShortPeriod = false;
         generate();
-        const planner = workers[0];
-        const { runId } = planner.requests('plan').at(-1)!;
-        planner.send({ type: 'short-period-completed', runId, clock: selectionClock('short_period', 0) });
-        answerPlan([]);
+        const runId = answerPlan([]);
         finishWitness(runId);
+        finishShortPeriod(runId, selectionClock('short_period', 0));
         expect(latest().isRunning).toBe(false);
         expect(latest().selectedAlternativeIndex).toBe(-1);
     });
 
-    it.each([false, true])('takes the same conditional search with a short row present=%s', async present => {
+    it('requests the short clock after a task publishes the first clock while the primary is pending', async () => {
         await initialize();
+        autoFinishShortPeriod = false;
         generate();
         const planner = workers[0];
         const { runId } = planner.requests('plan').at(-1)!;
-        if (present) planner.send({ type: 'short-period-completed', runId, clock: selectionClock('short_period', 0) });
+        planner.send({ type: 'planned', runId, primarySignature: 'primary', context: {} as ClockAlternativeContext,
+            assumptions: { startDependenceRequested: false }, tasks: [remaining] });
+        expect(workers.flatMap(worker => worker.requests('short-period'))).toHaveLength(0);
+        finishTask(runId, remaining.id, { signature: 'first', alternatives: [selectionClock('ordinary', 10)] });
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary']);
+        expect(workers.flatMap(worker => worker.requests('short-period'))).toHaveLength(1);
+        finishShortPeriod(runId, selectionClock('short_period', 0));
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary', 'short_period']);
+        expect(latest().isRunning).toBe(true);
+    });
+
+    it.each([false, true])('takes the same conditional search with a short row present=%s', async present => {
+        await initialize();
+        autoFinishShortPeriod = !present;
+        generate();
         const primary = selectionClock('ordinary', 10);
-        answerPlan([task('conditional', 'Conditional', { only_when_needed: true })], {
+        const runId = answerPlan([task('conditional', 'Conditional', { only_when_needed: true })], {
             signature: 'primary',
             alternatives: [{ ...primary, verdict: 'unstable', ranking: { ...primary.ranking, meets_target_rate: false } }],
         });
+        if (present) finishShortPeriod(runId, selectionClock('short_period', 0));
         expect(workers.flatMap(worker => worker.requests('task')).map(request => request.taskId)).toEqual(['conditional']);
         finishTask(runId, 'conditional', { signature: 'found', alternatives: [selectionClock('found', 4)] });
         expect(latest().alternatives.filter(clock => clock.id !== 'short_period').map(({ id, verdict }) => ({ id, verdict })))
@@ -196,21 +226,17 @@ describe('selection after generation', () => {
 
     it.each([false, true])('retries the same output wait with a qualifying short row present=%s', async present => {
         await initialize();
+        autoFinishShortPeriod = !present;
         generate();
-        const planner = workers[0];
-        const { runId } = planner.requests('plan').at(-1)!;
-        if (present) {
-            planner.send({ type: 'short-period-completed', runId,
-                clock: { ...selectionClock('short_period', 0), judged_output_wait: 0 } });
-        }
         const pass = { limit: { through_count: 4, wait: 900, swing_ticks: 1200, placement: 'after' }, wait: 0 };
         const legacy = { ...selectionClock('ordinary', 10), judged_output_wait: 300 };
-        answerPlan([], { signature: 'primary', alternatives: [legacy] }, {
+        const runId = answerPlan([], { signature: 'primary', alternatives: [legacy] }, {
             context: { output_swing_pass: pass, swings: 1, window_cycle_ticks: 60 } as unknown as ClockAlternativeContext,
         });
+        if (present) finishShortPeriod(runId, { ...selectionClock('short_period', 0), judged_output_wait: 0 });
         const retry = workers.flatMap(worker => worker.requests('plan')).find(request => request.outputSwingWait === 300);
         expect(retry).toMatchObject({ runId, outputSwingWait: 300 });
-        expect(retry?.includeShortPeriod).toBeUndefined();
+        expect(workers.flatMap(worker => worker.requests('short-period'))).toHaveLength(1);
     });
 
     it('keeps the clocks that could not be made in the order of their tasks, whichever finishes first', async () => {

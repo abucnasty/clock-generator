@@ -788,9 +788,9 @@ export function runBuild(config: Config, asked: RunOptions): BuildRun {
     return runBuildFrom(config, seamOptionsOf(config, asked));
 }
 
-let shared_preflight: { checked?: string } | undefined;
+let shared_preflight: { checked?: string | null } | undefined;
 
-/** Share the short planner's warm preflight with the first ordinary run of the same build. */
+/** Share the first ordinary run's warm preflight with the short planner for the same build. */
 export function withSharedRunPreflight<T>(run: () => T): T {
     const previous = shared_preflight;
     shared_preflight = {};
@@ -808,9 +808,9 @@ function warmPreflightKey(config: Config): string | null {
 }
 
 export function checkShortPeriodPreflight(config: Config, logger: Logger): void {
+    const checked = shared_preflight?.checked;
+    if (typeof checked === "string" && checked === warmPreflightKey(config)) return;
     assertTheRunChecks(config, { logger });
-    const checked = shared_preflight === undefined ? null : warmPreflightKey(config);
-    if (shared_preflight !== undefined && checked !== null) shared_preflight.checked = checked;
 }
 
 function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
@@ -821,10 +821,10 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     // are asked at once (run-backend.ts `historiesAskedAtOnce`); a kept unread run asks them when a later caller reads them
     const made = () => {
         // Preflight retains the generator's validation order before sending the request.
-        const checked = options.short_period !== true ? shared_preflight?.checked : undefined;
-        if (checked !== undefined) shared_preflight!.checked = undefined;
-        if (checked === undefined || options.cold_start === true || checked !== warmPreflightKey(configuration)) {
-            assertTheRunChecks(configuration, options);
+        assertTheRunChecks(configuration, options);
+        if (shared_preflight !== undefined && shared_preflight.checked === undefined
+            && options.cold_start !== true && options.short_period !== true) {
+            shared_preflight.checked = warmPreflightKey(configuration);
         }
         return backendRun(configuration, options, RUN_DERIVATIONS,
             kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
