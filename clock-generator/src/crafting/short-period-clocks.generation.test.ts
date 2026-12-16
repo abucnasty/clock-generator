@@ -6,7 +6,7 @@ import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { clockFromWindows, withRepeatCertificate } from "./trial";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives, type ClockAlternative, type ClockAlternativeRun } from "./alternatives";
 import type { MakerLogEvent } from "./maker-log";
 import { coreShortPeriodPlan } from "./plan/core-check";
 
@@ -61,7 +61,25 @@ it("offers an early certified short clock on the two-stage circuit build", async
     // Start one count above the handoff clock so its one-swing plan is inside the two-count search.
     const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
     const events: MakerLogEvent[] = [];
-    const generated = generateClockAlternatives(config, { logger: quiet, maker_log: event => events.push(event) });
+    const arrivals: { clock: ClockAlternative; at: number }[] = [];
+    let shortStarted = Infinity;
+    let done = Infinity;
+    const generated = askingMembers({}, () => {}, () => generateClockAlternatives(config, {
+        logger: quiet,
+        maker_log: event => events.push(event),
+        on_clock_arrival: (run: ClockAlternativeRun) => {
+            const at = performance.now();
+            arrivals.push(...run.alternatives.map(clock => ({ clock, at })));
+        },
+        on_progress: progress => {
+            if (progress.step === "Done") done = performance.now();
+        },
+    }), request => {
+        if (request.options !== undefined && JSON.parse(request.options).short_period === true) {
+            shortStarted = Math.min(shortStarted, performance.now());
+        }
+        return false;
+    });
     const short = generated.alternatives.find(clock => clock.id === "short_period");
     expect(short).toMatchObject({
         verdict: "stable",
@@ -81,6 +99,15 @@ it("offers an early certified short clock on the two-stage circuit build", async
     expect(fractionalFeeders.every(entity => entity.entity_type === "inserter"
         && config.inserters.find(inserter => inserter.id === entity.entity_number)?.sink.type === "machine")).toBe(true);
     expect(generated.alternatives[generated.selected_index]).not.toBe(short);
+    const shortArrivals = arrivals.filter(({ clock }) => clock.id === "short_period");
+    const ordinaryArrival = arrivals.find(({ clock }) => clock.id !== "short_period");
+    expect(shortArrivals).toHaveLength(1);
+    expect(shortArrivals[0].clock).toBe(short);
+    expect(ordinaryArrival).toBeDefined();
+    expect(done).toBeLessThan(Infinity);
+    expect(ordinaryArrival!.at).toBeLessThanOrEqual(shortStarted);
+    expect(shortStarted).toBeLessThan(shortArrivals[0].at);
+    expect(shortArrivals[0].at).toBeLessThan(done);
     expect(events.find(event => event.event === "clock" && event.id === short!.id))
         .toMatchObject({ selected: false, listed_index: generated.alternatives.indexOf(short!), used_terminal_swing_count: 1 });
     expect(events.some(event => event.event === "windows" && event.id === short!.id)).toBe(true);
@@ -89,15 +116,20 @@ it("offers an early certified short clock on the two-stage circuit build", async
     const firstPrimary = clocks.find(clock => clock.id !== short!.id);
     expect(firstShort).toMatchObject({ holds: true, seconds: expect.any(Number) });
     expect(firstPrimary?.seconds).toEqual(expect.any(Number));
-    expect(firstShort!.seconds).toBeLessThan(firstPrimary!.seconds!);
+    expect(firstPrimary!.seconds).toBeLessThanOrEqual(firstShort!.seconds!);
 });
 
 it("lists no short clock from the circuit chain's default three-swing plan", async () => {
     const config = await loadConfigFromFile(circuitChainPath);
     expect(coreShortPeriodPlan(config)).toMatchObject({ swings: 3 });
-    const generated = generateClockAlternatives(config, { logger: quiet });
+    const arrived: string[] = [];
+    const generated = generateClockAlternatives(config, { logger: quiet,
+        on_clock_arrival: run => arrived.push(...run.alternatives.map(clock => clock.id)),
+    });
     expect(generated.alternatives.length).toBeGreaterThan(0);
     expect(generated.alternatives.some(clock => clock.id === "short_period")).toBe(false);
+    expect(arrived.length).toBeGreaterThan(0);
+    expect(arrived).not.toContain("short_period");
 });
 
 it("keeps a fractional chest drop on the full-period path", async () => {

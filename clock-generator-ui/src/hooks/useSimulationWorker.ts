@@ -214,6 +214,7 @@ interface Generation {
     completed: number;
     /** The planning worker is still assessing the primary alternative, after it sent the tasks */
     primaryPending: boolean;
+    shortPeriodStarted: boolean;
     shortPeriodClock?: ClockAlternativeView;
     /** Clocks the primary alternative assesses, which a task that makes one again need not assess */
     assessedSignatures: string[];
@@ -555,6 +556,18 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     }, [busyWorkersFor, progressStore, replace, setShown, updateResults]);
 
     const dispatchTasks = useCallback((generation: Generation) => {
+        const startShortPeriod = () => {
+            if (generation.shortPeriodStarted) return;
+            const worker = generation.idle.pop();
+            if (worker === undefined) return;
+            generation.shortPeriodStarted = true;
+            generation.running.set(worker, { id: 'short_period', label: 'Short-period clock', only_when_needed: false });
+            worker.postMessage({ type: 'short-period', runId: generation.runId, config: generation.config,
+                streamLogs: generation.streamLogs } satisfies WorkerRequest);
+        };
+        if (!generation.shortPeriodStarted && resultsViewRef.current.alternatives.some(clock => !clock.ranking.no_enable_windows)) {
+            startShortPeriod();
+        }
         const pass = generation.context?.output_swing_pass;
         const ranking = (clock: ClockAlternativeView) => outputSwingRanking(clock, pass);
         while (generation.waiting.length > 0 && generation.queue.length === 0 && generation.running.size === 0 && !generation.primaryPending) {
@@ -670,6 +683,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
             } satisfies WorkerRequest);
         }
+        // A build with no ordinary clock can still get a short clock after the ordinary search finishes.
+        if (generation.running.size === 0 && generation.queue.length === 0 && !generation.primaryPending) startShortPeriod();
         if (generation.running.size > 0 || generation.queue.length > 0 || generation.primaryPending) {
             reportProgress(generation);
             return;
@@ -757,8 +772,12 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 break;
             }
             case 'short-period-completed':
-                generation.shortPeriodClock = response.clock;
+                withRequestStats(response.run, takeCounts(generation, worker));
+                generation.shortPeriodClock = response.run?.alternatives[0];
+                generation.running.delete(worker);
+                generation.idle.push(worker);
                 publishAlternatives(generation);
+                dispatchTasks(generation);
                 break;
             case 'primary-completed':
                 withRequestStats(response.primary, takeCounts(generation, worker), { planning: true });
@@ -958,12 +977,12 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const runId = ++runIdRef.current;
         generationRef.current = {
             runId, config: engineConfig, streamLogs, context: null, outputSwingWaits: new Set(), outputSwingSkipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], compositionParts: [], notMade: [], assumptions: null,
-            running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, assessedSignatures: [],
+            running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, shortPeriodStarted: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
             core: newCoreTally(performance.now()),
             counted: new Map(),
         };
-        worker.postMessage({ type: 'plan', runId, config: engineConfig, streamLogs, includeShortPeriod: true } satisfies WorkerRequest);
+        worker.postMessage({ type: 'plan', runId, config: engineConfig, streamLogs } satisfies WorkerRequest);
     }, [progressStore, replace, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {

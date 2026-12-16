@@ -29,20 +29,20 @@ describe("why a build is refused", () => {
         expect(asked).toEqual([]);
     });
 
-    it("reuses the short preflight only for the same warm build", async () => {
+    it("reuses the ordinary warm preflight for the same short plan build", async () => {
         const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
         const checked = vi.spyOn(coverage, "assertInserterCoverage");
         try {
             withSharedRunPreflight(() => {
-                checkShortPeriodPreflight(config, quiet);
                 runBuild({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
+                checkShortPeriodPreflight(config, quiet);
             });
             expect(checked).toHaveBeenCalledTimes(1);
 
             const smallerHands = { ...config, inserters: config.inserters.map(arm => ({ ...arm, stack_size: 2 })) };
             withSharedRunPreflight(() => {
-                checkShortPeriodPreflight(config, quiet);
-                const { error, asked } = capturePreflightRefusal(() => runBuild(smallerHands, { logger: quiet }));
+                runBuild(config, { logger: quiet });
+                const { error, asked } = capturePreflightRefusal(() => checkShortPeriodPreflight(smallerHands, quiet));
                 expect(error).toBeInstanceOf(FeasibilityError);
                 expect(asked).toEqual([]);
             });

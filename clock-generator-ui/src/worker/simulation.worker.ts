@@ -754,15 +754,11 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
     }
 }
 
-function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing, includeShortPeriod }: Extract<WorkerRequest, { type: 'plan' }>): void {
-    runStreaming(runId, streamLogs, (options) => withCore(runId, () => clockGenerator.withSharedRunPreflight(() => {
+function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing }: Extract<WorkerRequest, { type: 'plan' }>): void {
+    runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
-        if (includeShortPeriod) {
-            const short = toRunView(clockGenerator.runShortPeriodClock(config, options), config)?.alternatives[0];
-            if (short !== undefined) postResponse({ type: 'short-period-completed', runId, clock: short });
-        }
         const notMade: NotMadeClock[] = [];
         const limit = outputSwingWait === null ? undefined : clockGenerator.outputSwingLimitOf(config);
         const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
@@ -774,7 +770,19 @@ function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputS
         }), pass);
         return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade: notMade.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
-    })));
+    }));
+}
+
+function handleShortPeriod({ runId, config: asked, streamLogs }: Extract<WorkerRequest, { type: 'short-period' }>): void {
+    runStreaming(runId, streamLogs, options => withCore(runId, () => {
+        const config = clockGenerator.withoutOutsideSupply(requireValidConfig(engineBuildOf(asked)));
+        let arrival: ClockAlternativeRunView | null = null;
+        clockGenerator.runShortPeriodClock(config, {
+            ...options,
+            on_clock_arrival: run => { arrival = toRunView(run, config); },
+        });
+        return { type: 'short-period-completed', runId, run: arrival };
+    }));
 }
 
 function handleTask(
@@ -840,6 +848,7 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
         case 'query':
             return { type: 'query-failed', requestId: request.requestId, message };
         case 'plan':
+        case 'short-period':
         case 'task':
         case 'tighten-selected':
         case 'takt-witness':
@@ -870,6 +879,9 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             break;
         case 'plan':
             handlePlan(request);
+            break;
+        case 'short-period':
+            handleShortPeriod(request);
             break;
         case 'task':
             handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer,
