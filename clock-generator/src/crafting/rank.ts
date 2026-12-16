@@ -443,13 +443,11 @@ export function nearerWithoutWindows(rankings: readonly ClockRanking[], selected
 export const SHORT_PERIOD_CLOCK_ID = "short_period";
 const RECOMMEND_SHORT_PERIOD_CLOCKS = false;
 
-/** Whether this ordinary clock with enable windows holds in the simulator, including with no recovery or an off-target rate. */
-export function ordinaryClockHolds(clock: Pick<ClockAlternative, "id" | "verdict"> & {
+/** A listed ordinary clock has enable windows, regardless of its verdict. */
+export function isListedOrdinaryClock(clock: Pick<ClockAlternative, "id"> & {
     ranking: Pick<ClockRanking, "no_enable_windows">;
-    assessment: Pick<ClockAssessment, "holds">;
 }): boolean {
-    return clock.id !== SHORT_PERIOD_CLOCK_ID && !clock.ranking.no_enable_windows
-        && clock.assessment.holds && clock.verdict !== "unstable";
+    return clock.id !== SHORT_PERIOD_CLOCK_ID && !clock.ranking.no_enable_windows;
 }
 
 export function canRecommendClock(id: string | undefined): boolean {

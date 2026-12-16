@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, ordinaryClockHolds, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, isListedOrdinaryClock, mergedWindowReplacementOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
 import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, qualifiesAtOutputWait } from 'clock-generator/light';
@@ -568,7 +568,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             worker.postMessage({ type: 'short-period', runId: generation.runId, config: generation.config,
                 streamLogs: generation.streamLogs } satisfies WorkerRequest);
         };
-        if (!generation.shortPeriodStarted && resultsViewRef.current.alternatives.some(ordinaryClockHolds)) {
+        if (!generation.shortPeriodStarted && resultsViewRef.current.alternatives.some(isListedOrdinaryClock)) {
             startShortPeriod();
         }
         const pass = generation.context?.output_swing_pass;
@@ -688,7 +688,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
             } satisfies WorkerRequest);
         }
-        // A build with no holding ordinary clock can still get a short clock after the ordinary search finishes.
+        // Try the short clock at the end if the ordinary search found no clock with enable windows.
         if (generation.running.size === 0 && generation.queue.length === 0 && !generation.primaryPending) startShortPeriod();
         if (generation.running.size > 0 || generation.queue.length > 0 || generation.primaryPending) {
             reportProgress(generation);
