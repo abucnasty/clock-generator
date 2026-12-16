@@ -242,7 +242,9 @@ const steelWagon: JobCheck[] = [
 // The utility science 480 build (UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN): windows from the hands and the order of the chain hold in one cycle, so
 // the selected clock needs no search; targeted searches still run past it since #527
 const utility480: JobCheck[] = [
-    { name: 'the targeted searches that run past the short plan are the two skipped', run: ({ generated }) => { expect(generated.skipped_searches).toEqual(['Moved Output Swing', 'Pitch Pickups']); } },
+    { name: 'defers the two other searches and the repeated-group search', run: ({ generated }) => {
+        expect(generated.skipped_searches).toEqual(['Moved Output Swing', 'Pitch Pickups', REGION_LAYER_LABEL]);
+    } },
 ];
 
 // The utility science build at 320 a second over 3 copies (UTILITY_SCIENCE_320_METERED_TAKERS): two foundries each hand low density structure to
