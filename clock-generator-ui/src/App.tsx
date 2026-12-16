@@ -681,7 +681,7 @@ function App() {
     useEffect(() => () => { conversionTokenRef.current++; }, []);
     // both buttons are off while a check or a generation runs
     const busy = isRunning || validation.status === 'running' || checkingFor !== null || conversionPending;
-    // a check the swing plan's Exclude chips start shows on Check only, as one of its own
+    // a running check that Generate did not start shows on Check only
     const checking = conversionPending ? 'generate' : validation.status === 'running' ? (checkingFor ?? 'check-only') : null;
     const note = blankBuild ? barNoteOf({ problems, busy, checkStatus, blank: true, entryRoute: builtByHand ? 'manual' : 'routes' }) : null;
     // the one filled button of the bar and the card: Generate, or the Copy of the clocks it made

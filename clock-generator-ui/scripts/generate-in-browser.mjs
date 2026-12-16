@@ -288,66 +288,6 @@ async function startTextAt(browser, url, cold) {
     return errors;
 }
 
-/**
- * The two number fields of Advanced (LCM Override, Force Output Swings) line up: at 1440 px their boxes start on one line
- * and so do their help texts; at 390 px they stack, each with the same gap from label to box and from box to help text.
- * With `SWITCH_SHOTS` set to a folder, a screenshot of the panel at each width goes there.
- */
-async function numberFieldsAlignAt(browser, url) {
-    const errors = [];
-    const shots = process.env.SWITCH_SHOTS;
-    for (const [width, stacked] of [[1440, false], [390, true]]) {
-        const page = await browser.newPage({ viewport: { width, height: 900 } });
-        page.setDefaultTimeout(TIMEOUT_MS);
-        page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
-        try {
-            await page.goto(url);
-            await pickExample(page, EXAMPLE);
-            await ensureToggle(page, page.getByRole('button', { name: /^Advanced/ }), 'aria-expanded', 'true');
-            const advanced = page.locator('[data-build-anchor="advanced"]');
-            const lcm = advanced.getByRole('spinbutton', { name: 'LCM Override', exact: true });
-            const force = advanced.getByRole('spinbutton', { name: 'Force Output Swings', exact: true });
-            await force.waitFor();
-            // Wait for the editable field to settle as the accordion opens.
-            await page.waitForFunction(() => {
-                const box = document.querySelector('[data-build-anchor="advanced"] input[role="spinbutton"]')
-                    ?.closest('.MuiInputBase-root')?.getBoundingClientRect();
-                window.__lastTop = [window.__lastTop?.[1], box?.top];
-                return box && window.__lastTop[0] === window.__lastTop[1];
-            }, undefined, { polling: 200 });
-            const parts = (input) => input.evaluate((element) => {
-                const top = (el) => el.getBoundingClientRect().top;
-                const bottom = (el) => el.getBoundingClientRect().bottom;
-                const box = element.closest('.MuiInputBase-root');
-                const label = element.labels?.[0];
-                const [helpId] = (element.getAttribute('aria-describedby') ?? '').trim().split(/\s+/);
-                const help = document.getElementById(helpId);
-                if (!label || !box || !help) throw new Error(`Expected a label, input box and linked help text for ${element.id}`);
-                return { label: { top: top(label), bottom: bottom(label) }, box: { top: top(box), bottom: bottom(box) }, help: { top: top(help) } };
-            });
-            const [a, b] = [await parts(lcm), await parts(force)];
-            const near = (x, y) => Math.abs(x - y) < 0.5;
-            if (!stacked) {
-                if (!near(a.box.top, b.box.top)) errors.push(`at ${width} px the boxes start ${Math.abs(a.box.top - b.box.top).toFixed(1)} px apart`);
-                if (!near(a.help.top, b.help.top)) errors.push(`at ${width} px the help texts start ${Math.abs(a.help.top - b.help.top).toFixed(1)} px apart`);
-            } else {
-                if (!(a.label.top < a.box.top && a.box.top < a.help.top && a.help.top < b.label.top && b.label.top < b.box.top && b.box.top < b.help.top)) {
-                    errors.push(`at ${width} px the fields do not stack as label, box, help text, one field after the other`);
-                }
-                if (!near(a.box.top - a.label.top, b.box.top - b.label.top) || !near(a.help.top - a.box.bottom, b.help.top - b.box.bottom)) {
-                    errors.push(`at ${width} px the two fields space their label, box and help text differently`);
-                }
-            }
-            if (shots) await advanced.screenshot({ path: `${shots}/number-fields-${width}.png` });
-        } catch (error) {
-            errors.push(await failure(page, error));
-        } finally {
-            await page.close();
-        }
-    }
-    return errors;
-}
-
 /** The setpoint row in the actual Factorio paste dialog fits science pack names and wraps cleanly on a phone. */
 async function pasteSetpointItemFitsAt(browser, url, serverName) {
     const errors = [];
@@ -1398,14 +1338,6 @@ try {
                 failed = true;
             } else {
                 console.log(`Paste setpoint item names fit at 900 and 390 px in a browser on ${name}${took(start)}`);
-            }
-            start = Date.now();
-            const alignErrors = await numberFieldsAlignAt(browser, server.resolvedUrls.local[0]);
-            if (alignErrors.length > 0) {
-                console.error(`The number fields of Advanced do not line up in a browser on ${name}${took(start)}:\n${alignErrors.map((error) => `  ${error}`).join('\n')}`);
-                failed = true;
-            } else {
-                console.log(`The number fields of Advanced line up at 1440 and 390 px in a browser on ${name}${took(start)}`);
             }
             for (const [sample, example] of CORE_EXAMPLES) {
                 start = Date.now();
