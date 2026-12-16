@@ -25,3 +25,13 @@ The long run and recoveries still stop on their rounded keys. At each boundary t
 A sampled row counts the window cycles it watched. For multi-cycle bins this is the number of bins run times the window cycles per bin. If recovery runs on, its count includes those bins. Recoveries without a proof stride and recoveries judged on sampled counters remain samples. Where the long run did not run, the row counts the first span that was judged.
 
 A stable clock displays a proof line when every row is proved. If any gating row is sampled, its line gives the smallest window-cycle count among those rows. The line is absent when the trials could not run or the answer predates the ledger. Cuts, alternate taker orders, start phases and the shared-lane rate check have no ledger rows. The verdict and ranking use their existing checks.
+
+## Priced proof
+
+After selection, a clock with sampled rows gets a pilot on its undisturbed recovery. The pilot watches up to 640 bins from restoration. If it certifies a repeat, each sampled recovery can use up to five times that many bins from its own restoration. The long run uses the same budget in window cycles, rounded down to whole repeat bins. A clock whose check used only the first span keeps that observation. The browser publishes the selected clock before it sends the proof task.
+
+The proof replays the selected clock's requests. Each ordinary trial keeps its original stop and judgment. The simulator keeps the observations from restoration, or from the long run's first boundary after warm-up, and extends them on a clone of the world. An extension from a partial long-run bin continues its phase and output counts. A trial without a repeat stride keeps its sample.
+
+A bit-equal repeat certifies on its first match. For drift, the proof compares three boundary pairs one repeat apart, ending on three consecutive stride boundaries. Each bar uses the same drift band and direction as the short-clock certificate. The margins cover the whole span of the pairs, and the arithmetic bound uses the largest sum over any repeat-length interval in it. Only the directional bound gates the proof at 2,160,000 ticks. The output checks judge the final repeat and keep the recovery checks from restoration.
+
+A capped or failed extension keeps the original sampled count. If the repeat and the sample disagree, the ledger keeps the sample and the conflicting evidence. Selection and the original verdict still use the ordinary checks.

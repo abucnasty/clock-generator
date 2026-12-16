@@ -4,7 +4,7 @@ import { automationRow } from "../../tests/configs/automation-row";
 import { runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
 import * as copies from "./copies-verdict";
 import { confirmationCutOf, madeUnderConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
-import { needsSampledCounterRecovery, recoveryProofRows, withSampledCounterRecovery, type LossOutcome } from "./disturbance-trial";
+import { exactWitnessTrial, needsSampledCounterRecovery, recoveryProofRows, withSampledCounterRecovery, type LossOutcome } from "./disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog } from "./maker-log";
 import * as backend from "./plan/run-backend";
@@ -117,6 +117,14 @@ const repeatEvidence = {
     ulp_per_repeat: 0, safe_repeats: null, safe_ticks: null, safe_ticks_two_sided: null, safe_ticks_strict: null,
 };
 const proved = { status: "proved", evidence: repeatEvidence } as const;
+
+it("accepts a proved witness copy through its counter bins", () => {
+    const first = { recovers: true, ends_in: [8, 12], ends_in_on_the_clock: [10, 10] };
+    const second = { recovers: true, ends_in: [10, 10], ends_in_on_the_clock: [10, 10] };
+    const together = { recovers: true, ends_in: [18, 22], proven: true };
+    expect(exactWitnessTrial(together, [first, second], 10)).toBe(true);
+    expect(exactWitnessTrial(together, [{ ...first, ends_in_on_the_clock: undefined }, second], 10)).toBe(false);
+});
 
 function buildClock() {
     const runBuild = planning.runBuild;

@@ -33,6 +33,7 @@ export const TICK_PURPOSES = [
     "quick_trial",
     // what a clock is tried on after its check
     "trial_one_copy", "trial_copies", "shared_lane_check",
+    "priced_proof",
     // what only a log asks for: the repeat check runs a clock again on its narrowed windows
     "repeat_check",
     // the checks that a clock is judged by besides the above
@@ -52,7 +53,7 @@ export type TickPurpose = (typeof TICK_PURPOSES)[number];
 export type TickStage = "prepare" | "warm_up" | "judged";
 
 /** The tick loops of the engine, in the order a count lists them */
-export const TICK_LOOPS = ["prepare_step", "warmup_step", "simulate_step", "loss_trials", "phase_proof"] as const;
+export const TICK_LOOPS = ["prepare_step", "warmup_step", "simulate_step", "loss_trials", "phase_proof", "priced_proof_step"] as const;
 
 export type TickLoop = (typeof TICK_LOOPS)[number];
 
@@ -63,6 +64,7 @@ export const TICK_STAGE_OF_LOOP: Record<TickLoop, TickStage> = {
     simulate_step: "judged",
     loss_trials: "judged",
     phase_proof: "judged",
+    priced_proof_step: "judged",
 };
 
 /** The ticks and runs of one maker and purpose in one loop */

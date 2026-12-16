@@ -157,6 +157,7 @@ export interface ClockAlternativeView {
     tightenInput?: TightenSelectedInput;
     /** Sent by the worker for verified merges so tightening can compare against the clock that would ship. */
     windowMergeCost?: WindowMergeCost;
+    proofIdentity?: ProofIdentity;
     outputWitness?: import('clock-generator/browser').WitnessSummary;
     id: string;
     label: string;
@@ -300,6 +301,7 @@ export type WorkerRequest =
     | TaskRequest
     | TightenSelectedRequest
     | TaktWitnessRequest
+    | PricedProofRequest
     | QueryRequest
     | CoreEndRequest;
 
@@ -326,6 +328,18 @@ export interface CoreAssets {
 /** The generation ended: a worker drops its core session, so that the module's memory goes back to the browser */
 export interface CoreEndRequest {
     type: 'core-end';
+    keepProof?: true;
+}
+
+export interface ProofIdentity {
+    id: string;
+    clock_sha256: string;
+}
+
+export interface PricedProofRequest {
+    type: 'priced-proof';
+    runId: number;
+    identity: ProofIdentity;
 }
 
 export interface PlanRequest {
@@ -399,10 +413,19 @@ export type WorkerResponse =
     | PrimaryCompletedResponse
     | ShortPeriodCompletedResponse
     | TaskCompletedResponse
+    | PricedProofCompletedResponse
     | AnswerResponse
     | QueryFailedResponse
     | ErrorResponse
     | CoreCountsResponse;
+
+export interface PricedProofCompletedResponse {
+    type: 'priced-proof-completed';
+    runId: number;
+    identity: ProofIdentity;
+    proof?: NonNullable<ReturnType<typeof import('clock-generator/browser').priceClockLedger>>;
+    elapsed_ms?: number;
+}
 
 /** What the Rust core did in a plan or task, posted just before its result by a worker that was given the core */
 export interface CoreCountsResponse {

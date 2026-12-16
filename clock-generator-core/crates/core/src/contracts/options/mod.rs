@@ -61,6 +61,8 @@ pub struct RunOptions {
     pub detect_repeat: Option<bool>,
     /// Record exact equality at the existing rounded repeat boundaries.
     pub observe_repeat_proof: Option<bool>,
+    /// Certify the span from its ordinary end, up to this many window cycles from its origin.
+    pub prove_repeat_cycles: Option<f64>,
     /// Look for a bounded repeat certificate within the requested span.
     #[serde(skip)]
     pub certify_repeat: Option<bool>,

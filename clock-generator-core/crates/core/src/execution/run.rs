@@ -16,10 +16,12 @@ use super::prepare::{
     tracks_prepare_states,
 };
 use super::outcome::{
-    ClockResult, Fields, FillReport, LoopLedger, LoopWork, Loops, RunOutcome, Stability, StateRepeat, TransferPlan,
+    ClockResult, Fields, FillReport, LoopLedger, LoopWork, Loops, PricedSpan, RunOutcome, Stability, StateRepeat, TransferPlan,
     full_output_chests, late_output_hands_check_of,
 };
 use super::history::TransferHistory;
+use super::repeat_certificate::{MarginTracking, PairObservations, RepeatEvidence};
+use super::repeat_ledger::{check_fork_step, ForkReason, RepeatProof};
 use super::repeat::{
     WarmupBoundaries, installed, orbit_seek_ticks, purely_clocked, repeat_bin_on_period, ticks_until, warm_up_bin,
     whole_ticks_of,
@@ -995,6 +997,28 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     }
     tell("simulate_start", &world);
     let span_start = world.tick;
+    let priced_stop = stop_bin.zip(o.prove_repeat_cycles).filter(|(_, cap)| {
+        cap.is_finite() && *cap > 0.0 && o.certify_repeat != Some(true) && matches!(recording, Some(Ok(_)))
+    }).map(|((bin, cycles, _), cap)| (bin, cycles, (cap / cycles).floor() as i64));
+    let mut priced_observations = priced_stop.map(|(bin, _, _)| PairObservations::new(1, bin));
+    let mut priced_span = None;
+    if let Some(obs) = &mut priced_observations {
+        if obs.capture(&world, false).is_err() {
+            priced_observations = None;
+            priced_span = Some(PricedSpan::Sampled { reason: ForkReason::ForkFailed, ticks_added: 0 });
+        }
+    }
+    let priced_tracking = priced_observations.as_ref().map(|_| MarginTracking::start(world.machines.len()));
+    let earlier_indices = priced_tracking.as_ref().map(|_| MarginTracking::index_machines(&mut world));
+    let priced_cycle = |evidence: RepeatEvidence, stock: crate::stock::Stock, time, items: &[crate::ItemRef]| {
+        let (bin, cycles, _) = priced_stop.expect("the paid span has a stop bin");
+        let cycle_bins = evidence.repeat_ticks / bin;
+        PricedSpan::Proved {
+            repeat: StateRepeat { bin_ticks: bin as f64, window_cycles_per_bin: cycles, from_bin: (evidence.closing_bin - cycle_bins) as f64,
+                cycle_bins: cycle_bins as f64, certification: Some(evidence) },
+            stock: Box::new(stock.named(&labels, items)), ticks_added: time,
+        }
+    };
     let span_end = span_start as f64 + recorded;
     let first_end = (o.first_cycle_stability == Some(true) && w.fract() == 0.0
         && fluid_outputs.is_empty() && plan.fluid_pacing.is_none()
@@ -1161,8 +1185,28 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                     cycle_bins: (boundary - earlier) as f64,
                     certification,
                 });
-                break;
             }
+        }
+        if let Some(((bin, _, cap), obs)) = priced_stop.zip(priced_observations.as_mut())
+            .filter(|((bin, _, cap), _)| ticks % bin == 0 && ticks / bin <= *cap)
+        {
+            debug_assert!(ticks / bin <= cap);
+            obs.push_margin(priced_tracking.as_ref().expect("paid span margins").take());
+            match obs.capture(&world, false) {
+                Ok(Some(evidence)) => {
+                    let stock = recording.as_ref().and_then(|stock| stock.as_ref().ok()).expect("paid span has stock");
+                    priced_span = Some(priced_cycle(evidence, stock.clone(), 0, &world.items));
+                    priced_observations = None;
+                }
+                Ok(None) => (),
+                Err(_) => {
+                    priced_span = Some(PricedSpan::Sampled { reason: ForkReason::ForkFailed, ticks_added: 0 });
+                    priced_observations = None;
+                }
+            }
+        }
+        if state_repeat.is_some() {
+            break;
         }
         // the go-on stop, after the repeat stop (`repeat() || go_on_stop()`): at the first end reached and not yet asked,
         // what the copies made so far and the tick; the answer the request gives
@@ -1182,6 +1226,11 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
     }
     drop(boundary_by_key);
+    let partial_margin = priced_tracking.as_ref().map(MarginTracking::take);
+    drop(priced_tracking);
+    if let Some(earlier) = earlier_indices {
+        MarginTracking::restore_indices(&mut world, earlier);
+    }
     if margin_tracking.is_some() {
         for machine in &mut world.machines {
             machine.bonus_margin_index = None;
@@ -1199,6 +1248,42 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         let closing = (recorded as i64) / bin;
         exact.proof(state_repeat.as_ref().map(|repeat| repeat.from_bin as i64), closing, bin, closing as f64 * cycles)
     });
+    if matches!(repeat_proof, Some(RepeatProof::Proved { .. })) {
+        priced_span = None;
+    } else if let Some(((bin, _, cap), mut obs)) = priced_stop.zip(priced_observations) {
+        let limit = span_start.saturating_add(cap.saturating_mul(bin));
+        if world.tick >= limit {
+            priced_span = Some(PricedSpan::Sampled { reason: ForkReason::Cap, ticks_added: 0 });
+        } else {
+            let mut fork = world.clone();
+            let mut stock = recording.as_ref().and_then(|stock| stock.as_ref().ok()).expect("paid span has stock").clone();
+            let tracking = MarginTracking::resume(partial_margin.expect("paid span has partial margins"));
+            MarginTracking::index_machines(&mut fork);
+            let result = (|| -> Res<PricedSpan> {
+                while fork.tick < limit {
+                    check_fork_step()?;
+                    crate::step(&mut fork)?;
+                    stock.record(&mut fork);
+                    if (fork.tick - span_start) % bin == 0 {
+                        #[cfg(test)]
+                        super::repeat_ledger::FORK_HANDS_AT_NEXT_BOUNDARY.with_borrow_mut(|first| {
+                            if let Some(first) = first.as_mut().filter(|hands| hands.is_empty()) {
+                                first.extend(stock.inserters.iter().map(|inserter| inserter.held.clone()));
+                            }
+                        });
+                        obs.push_margin(tracking.take());
+                        if let Some(evidence) = obs.capture(&fork, false)? {
+                            return Ok(priced_cycle(evidence, stock, fork.tick - span_last_tick, &fork.items));
+                        }
+                    }
+                }
+                Ok(PricedSpan::Sampled { reason: ForkReason::Cap, ticks_added: fork.tick - span_last_tick })
+            })();
+            priced_span = Some(result.unwrap_or_else(|_| PricedSpan::Sampled {
+                reason: ForkReason::ForkFailed, ticks_added: fork.tick - span_last_tick,
+            }));
+        }
+    }
     // the recording: of the ticks recorded, after the warm-up's ticks where it settles (unclocked-run.ts 925-926, 1637-1638)
     let timeline_recording = timeline_recorder.map(|t| {
         let before = if timeline.as_ref().is_some_and(|o| o.settles()) { warm_up_ticks } else { ticks_before_run as f64 };
@@ -1508,7 +1593,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         crate::output_block_trace::record(&mut world.clone(), &labels, &cold_plan_build, request)).transpose()?;
     let final_hand_drops = o.final_hand_drops.as_ref().map(|name| labels.inserters.iter().position(|(id, _)| id == name)
         .map(|index| world.inserters[index].items_dropped).ok_or_else(|| format!("no final hand named {name}"))).transpose()?;
-    Ok(ClockResult::Run(RunOutcome { final_hand_drops, timetable: span_table.or_else(|| world.timetable.take()), first_cycle_stability, output_block_rows, fields, loops, loop_ledger, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))),
+    Ok(ClockResult::Run(RunOutcome { final_hand_drops, timetable: span_table.or_else(|| world.timetable.take()), first_cycle_stability, output_block_rows, fields, loops, loop_ledger, loss_args, fill: fill_report, loss_series, transfers: transfer_history, final_history, transitions, stock: recording.map(|r| r.map(|r| r.named(&labels, &world.items))), priced_span,
         fuel_levels: fuel_levels.map(|f| f.series(&labels.machines)), timeline_recording, shadow, wake_activations,
         copies: copies_made,
         transfer_plan: input.members.transfer_plan.then(|| TransferPlan {

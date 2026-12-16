@@ -31,7 +31,7 @@ import { Logger, defaultLogger } from "../common/logger";
 import {
     disturbanceTrialsOf, DisturbanceTrialVerdict, lossLabel, lossLimitOf, needsSampledCounterRecovery, recoveredOnSampledCounter,
     reportOf, withEveryTrialCounted, withSampledCounterRecovery, type LossOutcome, type SkippedTrial,
-    copiesRecoveryProofRows, recoveryProofRows, rememberCopiesRecovery,
+    copiesRecoveryProofRows, exactWitnessTrial, recoveryProofRows, rememberCopiesRecovery,
 } from "./disturbance-trial";
 import { SharedItemDeadlockRisk, sharedItemDeadlockRisks } from "./deadlock-risk";
 import { disturbanceTrialInsight, regionsJoinedInsights, beltPickupNotTestedInsights, chestDrillInsights, ClockInsight, clockInsights, deadlockRiskInsight, dropSpacingInsights, lanesExactlyFullInsights, onePerCopyFeedInsights, assumedCopySpacingInsights, droppedOntoSharedLaneInsights, outputLineNotJudgedInsights, outputLinesInsights, sideLoadedDropInsights, startDependenceInsight, withWakeUpsFromStarts } from "./insights";
@@ -72,6 +72,7 @@ import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { assessDisturbanceReport, clockRunProofOf, AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withRepeatCertificate, withSettledOutput, withStartPhaseProof } from "./trial";
 import type { ProofLedgerRow, RecoveryProof } from "./proof-ledger";
+import { priceClockLedger } from "./priced-proof";
 import { hasStockTheClockDoesNotSet, type WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { alternativeIdOf, ChestDrillFallbackKind, ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListingSettings, StrategyId, StrategyRef, strategyListedAs, strategyOf } from "./clock-strategy";
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from "./strategy-catalog";
@@ -1272,18 +1273,8 @@ function exactWitnessRecovery(outcome: LossOutcome, period: number): boolean {
     if (!outcome.recovers || outcome.bin_ticks !== period || outcome.window_cycles_per_bin !== 1
         || outcome.trials.length !== outcome.planned_trials) return false;
     const indexes = new Set(outcome.trials.map(trial => trial.plan_index));
-    return outcome.trials.every((trial, i) => {
-        if (!indexes.has(i) || !trial.recovers || trial.copies_not_judged?.length) return false;
-        const copies = trial.copies ?? [trial];
-        return copies.length > 0 && copies.every(copy => {
-            const counter = copy.ends_in_on_the_clock ?? (copies.length === 1 ? trial.ends_in_on_the_clock : undefined);
-            if (copies.length > 1 && counter === undefined) return false;
-            const tail = counter ?? copy.ends_in;
-            const bins = trial.proven ? tail : tail.slice(-8);
-            return copy.recovers && bins.length >= (trial.proven ? 1 : 8)
-                && bins.every(items => items === outcome.expected_per_bin);
-        });
-    });
+    return outcome.trials.every((trial, i) => indexes.has(i) && !trial.copies_not_judged?.length
+        && exactWitnessTrial(trial, trial.copies, outcome.expected_per_bin));
 }
 
 function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationResult, logger: Logger,
@@ -1299,7 +1290,7 @@ function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationRe
             fractionalSwingsOf(result.output_cycle_plan, exact_ticks)), { claim: true }));
         const losses = report.losses.map(outcome => exactWitnessRecovery(outcome, ticks)
             ? outcome : { ...outcome, recovers: false, recovered_after_bins: null });
-        return assessDisturbanceReport(reportOf(ticks, expected, report.undisturbed, losses, report.loss_limit, report.not_tried), report);
+        return assessDisturbanceReport(reportOf(ticks, expected, report.undisturbed, losses, report.loss_limit, report.not_tried), report, true);
     } catch (error) {
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
@@ -1334,7 +1325,7 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
                         ...(skipped !== undefined && { skipped_trials: skipped }),
                     });
                     const outcome = withEveryTrialCounted(run(), skipped => run(skipped));
-                    rows.push(...recoveryProofRows(outcome, copies_run));
+                    rows.push(...recoveryProofRows(outcome, copies_run, true));
                     if (!outcome.recovers || (loss.kind !== "none" && !exactWitnessRecovery(outcome, period))
                         || outcome.trials.some(trial => Boolean(trial.copies_not_judged?.length))) {
                         return rememberCopiesRecovery({ ...base, survives: false, broken_by: lossLabel(loss), recovered_after_window_cycles: null }, rows);
@@ -2703,7 +2694,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             });
             // Try once at the end if the ordinary search listed no clock with enable windows.
             const short = tryShortClock();
-            if (short === null) return legacy;
+            if (short === null) return withSelectedProof(legacy);
             const index = legacy.alternatives.length;
             const alternatives = [...legacy.alternatives, ...short.alternatives];
             const ranking = canRecommendClock(SHORT_PERIOD_CLOCK_ID)
@@ -2712,10 +2703,21 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             if (makerLogOn()) {
                 for (const event of resultEvents(build, ranking, options.logger ?? defaultLogger, index)) emitMakerLog(() => event);
             }
-            return { ...legacy, ...ranking };
+            return withSelectedProof({ ...legacy, ...ranking });
         }));
     })),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
+}
+
+function withSelectedProof(result: ClockAlternativesResult): ClockAlternativesResult {
+    const selected = result.alternatives[result.selected_index];
+    const ledger = selected?.assessment.proof_ledger;
+    if (ledger === undefined || selected.id === SHORT_PERIOD_CLOCK_ID) return result;
+    const proof = priceClockLedger(ledger);
+    if (proof === undefined) return result;
+    const alternatives = [...result.alternatives];
+    alternatives[result.selected_index] = { ...selected, assessment: { ...selected.assessment, ...proof } };
+    return { ...result, alternatives };
 }
 
 function generateWithOutputSwingPasses(config: Config, options: GenerateClockOptions, owns_options: boolean,

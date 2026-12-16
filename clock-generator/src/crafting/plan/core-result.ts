@@ -419,7 +419,7 @@ function memoizeStockGetters<T extends object>(target: T, keys: readonly (keyof 
 }
 
 /** Read only each series the trial asks for, including for the narrower stock details. */
-function verifiedStockOf(value: unknown): StockRecording {
+export function verifiedStockOf(value: unknown): StockRecording {
     const { ticks, detail, machines, inserters } = z.object({
         ticks: z.number(), detail: z.enum(["full", "loop-windows", "wake-ups", "hands", "hand-items", "hand-inputs"]).optional(),
         machines: z.array(z.unknown()), inserters: z.array(z.unknown()),

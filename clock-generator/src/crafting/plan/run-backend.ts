@@ -12,6 +12,7 @@ import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf
     madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
 import { makerLogOn } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
+import { proofRequests } from "../proof-ledger";
 
 /** The core, as its installer binds it: a request text in, a result text out (never a throw for a refusal) */
 export interface CoreCall {
@@ -271,10 +272,12 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
     // the whole request of this ask: its texts with the histories asked, sent if a history is read
     const whole = () => JSON.stringify({ config: first.config_text, options: first.options_text, members: membersAsked(asked_options, false, to.periodicStock) });
     const installed = installs;
+    let answered_request = first.text;
     const wholeAnswer = () => {
         // a later read asks the job that made the run, never one installed since (a Node job reopened on other game data)
         if (installs !== installed) throw new SimulatorExecutionError("The simulator job that made this run is gone.");
-        const answer = ask(to, counted, whole());
+        answered_request = whole();
+        const answer = ask(to, counted, answered_request);
         requireAnswer(answer, inputs);
         return answer;
     };
@@ -302,6 +305,8 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         return complete;
     };
     const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer));
+    if (result.repeat_proof !== undefined) proofRequests.set(result.repeat_proof, answered_request);
+    if (result.disturbance_trial !== undefined) rememberLossProofRequests(result.disturbance_trial, answered_request);
     if (options.orbit_judging === true && answer.fills?.some((report: { fill?: { end?: string } }) => report.fill?.end === "cap")) {
         result.orbit_fill_failed = true;
     }
@@ -329,21 +334,31 @@ function spanPartsOf(answer: any): { made: ReturnType<typeof madeAtEndsOf>; last
     return { made: taken.made as ReturnType<typeof madeAtEndsOf>, last_tick: Number(copies.run_last_tick), output_belt: taken.output_belt, output_lines: answer.output_lines };
 }
 
-function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSeamInput | AloneSeamInput, read: (answer: any) => T): T {
+function hookRun<T>(kind: "copies" | "alone" | "span" | "takes", input: CopiesSeamInput | AloneSeamInput, read: (answer: any, request: string) => T): T {
     const { to, counted } = session();
     const request = "ids" in input ? requestOf(input.config, input.options, { drops: true, shadow: true })
         : copiesRequestOf(input, kind === "copies" ? { shadow: true } : { copies: true, shadow: true });
     if (request.live.length) throw new SimulatorExecutionError(`Cannot send ${request.live.join(", ")} to the simulator.`);
     const answer = ask(to, counted, request.text);
     requireAnswer(answer, () => budgetInputsOf(input.config, input.options));
-    const made = readAnswer(() => read(answer));
+    const made = readAnswer(() => read(answer, request.text));
     feedTheFills(answer.fills);
     counted.answered[kind]++;
     return made;
 }
 
 export function copiesLossRun(input: CopiesSeamInput): LossOutcome {
-    return hookRun("copies", input, lossOutcomeOf);
+    return hookRun("copies", input, (answer, request) => {
+        const outcome = lossOutcomeOf(answer);
+        rememberLossProofRequests(outcome, request);
+        return outcome;
+    });
+}
+
+function rememberLossProofRequests(outcome: LossOutcome, request: string): void {
+    for (const trial of outcome.trials) {
+        if (trial.repeat_proof !== undefined) proofRequests.set(trial, request);
+    }
 }
 
 export function aloneLaneRun(input: AloneSeamInput): ReturnType<typeof aloneReadOf> {

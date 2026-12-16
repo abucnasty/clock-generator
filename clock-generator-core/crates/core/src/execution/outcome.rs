@@ -199,6 +199,7 @@ pub struct RunOutcome {
     pub transitions: Option<Res<crate::states::Sealed>>,
     /// `machine_stock`, where `Members::stock` asked for it and the run records one; an `Err` names what is not ported
     pub stock: Option<Res<crate::stock::Stock>>,
+    pub(crate) priced_span: Option<PricedSpan>,
     /// `fuel_levels`, where `Members::fuel_levels` and the option asked for it (recording/fuel.rs)
     pub fuel_levels: Option<Vec<crate::fuel::Series>>,
     /// `timeline_recording`'s values, where `Members::timeline_recording` and the option asked for it (recording/timeline.rs
@@ -229,6 +230,11 @@ pub struct RunOutcome {
     /// The span's Activations, where `Members::wake_activations` asked for them: `[tick, inserter id, cause]` each in the
     /// order made, `tick` the span's tick it was made in from 0 (the index the stock records that tick at)
     pub wake_activations: Option<Vec<Value>>,
+}
+
+pub(crate) enum PricedSpan {
+    Proved { repeat: StateRepeat, stock: Box<crate::stock::Stock>, ticks_added: i64 },
+    Sampled { reason: super::repeat_ledger::ForkReason, ticks_added: i64 },
 }
 
 /// What the run's plan holds of its transfers (`SerializableTransferPlan`, with the lcm the run used)

@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- generation: check the selected clock for a repeat when its proof line is sampled
 - ui: show whether stable clocks are proved to repeat or held for sampled window cycles
 - generation: offer short-period clocks checked in the simulator for some builds
 - ui: copy configuration files from More options

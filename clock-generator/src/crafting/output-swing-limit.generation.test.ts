@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Config } from "../config";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { parseConfig } from "../config/loader";
 import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternative } from "./alternatives";
 import { qualifiesAtOutputWait, withInternalTerminalSwingCount, withOutputSwingPass, withOutputWaitEvidence, type OutputSwingPass } from "./output-swing-pass";
@@ -9,6 +9,8 @@ import { outputSwingLimitOf } from "./plan/output-swing-limit";
 import { verdictWithCopies } from "./copies-verdict";
 import { currentRunBackend, requestOf } from "./plan/run-backend";
 import { quiet } from "./generate-blueprint-test-helpers";
+import * as pricing from "./priced-proof";
+import * as swing from "./output-swing-pass";
 
 const options = { logger: quiet, factorio_states: false, fuel_consumption_view: false };
 
@@ -92,6 +94,21 @@ it("records a wait when two isolated buffers put full hands at the same phase", 
     const waits = lane_check.judgement?.output_lines?.waits ?? [];
     expect(holds).toBe(true);
     expect(waits.some(wait => wait.copy === 2 && wait.recovery !== "open" && wait.recovery - wait.start >= answer.bound.wait)).toBe(true);
+}, 120_000);
+
+it("prices the selected clock once after discarding an output wait pass", async () => {
+    const config = await isolatedPair();
+    const nextPass = vi.spyOn(swing, "nextOutputSwingPass");
+    const price = vi.spyOn(pricing, "priceClockLedger").mockReturnValue(undefined);
+    try {
+        const made = generateClockAlternatives(config, options);
+        expect(nextPass).toHaveBeenCalled();
+        expect(price).toHaveBeenCalledExactlyOnceWith(made.alternatives[made.selected_index].assessment.proof_ledger);
+        expect(nextPass.mock.invocationCallOrder.at(-1)!).toBeLessThan(price.mock.invocationCallOrder[0]);
+    } finally {
+        price.mockRestore();
+        nextPass.mockRestore();
+    }
 }, 120_000);
 
 it("prunes a clock with the production bound and detects an intentionally false skip", async () => {

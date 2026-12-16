@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, isListedOrdinaryClock, mergedWindowReplacementOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
-import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
+import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, ProofIdentity, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
 import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, qualifiesAtOutputWait } from 'clock-generator/light';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
 import { generationCore } from '../worker/coreClient';
@@ -233,9 +233,21 @@ interface Generation {
 }
 
 /** End the generation and release its worker sessions. */
-function endCore(generation: Generation, workers: Worker[], outcome: 'done' | 'stopped' | 'failed'): void {
-    workers.forEach(worker => worker.postMessage({ type: 'core-end' } satisfies WorkerRequest));
+function endCore(generation: Generation, workers: Worker[], outcome: 'done' | 'stopped' | 'failed', proofWorker?: Worker): void {
+    workers.forEach(worker => worker.postMessage({ type: 'core-end', ...(worker === proofWorker && { keepProof: true }) } satisfies WorkerRequest));
     console.info(`${CORE_LOG_PREFIX} ${JSON.stringify(coreSummaryOf(generation.core, performance.now(), outcome))}`);
+}
+
+function setProofOwners(owners: WeakMap<ProofIdentity, Worker>, worker: Worker, run: ClockAlternativeRunView | null): void {
+    if (run === null) return;
+    for (const clock of [...run.alternatives, ...Object.values(run.merged_windows ?? {})]) {
+        if (clock.proofIdentity !== undefined) owners.set(clock.proofIdentity, worker);
+    }
+    for (const also of run.also ?? []) setProofOwners(owners, worker, also);
+}
+
+function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity): boolean {
+    return a?.id === b.id && a.clock_sha256 === b.clock_sha256;
 }
 
 /** The result fields published together, including the clocks of an in-progress run. */
@@ -348,6 +360,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const unusableWorkersRef = useRef(new Set<Worker>());
     const generationRef = useRef<Generation | null>(null);
     const runIdRef = useRef(0);
+    const proofOwnersRef = useRef(new WeakMap<ProofIdentity, Worker>());
+    const finishedProofRef = useRef<{ runId: number; identity: ProofIdentity } | null>(null);
     const [validation, setValidation] = useState<ValidationState>({ status: 'none' });
     // the check state as rendered, and as it was before the running check, which a Cancel puts back
     const validationStateRef = useRef(validation);
@@ -696,7 +710,6 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             return;
         }
         generationRef.current = null;
-        endCore(generation, workersRef.current, 'done');
         progressStore.set(null);
         setIsRunning(false);
         if (generation.assumptions) {
@@ -709,11 +722,37 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         userSelectionRef.current = null;
         const legacy = pass === undefined ? undefined : rankedGeneration(generation, true);
         const recommended = legacy?.alternatives.length ? legacy.selected_index : recommendedIndexOf(made);
-        updateResults({ pickGone: null, selectedAlternativeIndex: selectionAfterRun(made, null, recommended).index });
+        const picked = selectionAfterRun(made, null, recommended).index;
+        updateResults({ pickGone: null, selectedAlternativeIndex: picked });
         keepShown({ results: keptResultsOf(generation, false), pick: null });
+        const identity = made[picked]?.proofIdentity;
+        const proofWorker = identity === undefined ? undefined : proofOwnersRef.current.get(identity);
+        endCore(generation, workersRef.current, 'done', proofWorker);
+        if (identity !== undefined && proofWorker !== undefined) {
+            finishedProofRef.current = { runId: generation.runId, identity };
+            proofWorker.postMessage({ type: 'priced-proof', runId: generation.runId, identity } satisfies WorkerRequest);
+        }
     }, [keepShown, keptResultsOf, progressStore, publishAlternatives, reportProgress, updateResults]);
 
     const handleResponse = useCallback((worker: Worker, response: WorkerResponse) => {
+        if (response.type === 'priced-proof-completed') {
+            const finished = finishedProofRef.current;
+            const view = resultsViewRef.current;
+            const index = view.selectedAlternativeIndex;
+            const clock = view.alternatives[index];
+            if (finished?.runId !== response.runId || runIdRef.current !== response.runId
+                || !sameProofIdentity(finished.identity, response.identity) || !sameProofIdentity(clock?.proofIdentity, response.identity)) return;
+            finishedProofRef.current = null;
+            if (response.proof === undefined) return;
+            const alternatives = [...view.alternatives];
+            alternatives[index] = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
+            updateResults({ alternatives });
+            const shown = shownRef.current;
+            if (shown?.results.alternatives === view.alternatives) {
+                keepShown({ ...shown, results: { ...shown.results, alternatives } });
+            }
+            return;
+        }
         if (response.type === 'validated' || response.type === 'validation-failed') {
             const requested = validationRef.current;
             if (requested && requested.requestId === response.requestId) {
@@ -786,6 +825,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 dispatchTasks(generation);
                 break;
             case 'primary-completed':
+                setProofOwners(proofOwnersRef.current, worker, response.primary);
                 withRequestStats(response.primary, takeCounts(generation, worker), { planning: true });
                 generation.runs[0] = response.primary;
                 generation.compositionParts[0] = response.compositionParts;
@@ -797,6 +837,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 dispatchTasks(generation);
                 break;
             case 'task-completed': {
+                setProofOwners(proofOwnersRef.current, worker, response.run);
                 const counts = takeCounts(generation, worker);
                 if (response.taskId === TIGHTEN_SELECTED_MAKER) {
                     const combined = rankedGeneration(generation);
@@ -830,7 +871,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 endRunWithError(response.message, worker, response.recovery);
                 break;
         }
-    }, [dispatchTasks, endRunWithError, pendingChecks, publishAlternatives, reportProgress]);
+    }, [dispatchTasks, endRunWithError, keepShown, pendingChecks, publishAlternatives, reportProgress, updateResults]);
 
     /**
      * A worker that stopped unexpectedly: a check it was running ends as failed (and Generate checks again), a
@@ -981,6 +1022,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setErrorRecovery(null);
         setLogs([]);
         const runId = ++runIdRef.current;
+        finishedProofRef.current = null;
         generationRef.current = {
             runId, config: engineConfig, streamLogs, context: null, outputSwingWaits: new Set(), outputSwingSkipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], compositionParts: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, shortPeriodStarted: false, assessedSignatures: [],

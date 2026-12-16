@@ -32,6 +32,8 @@ import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import { textWords } from "./entity-name";
 import type { RecoveryProof, RepeatProof } from "./proof-ledger";
+import { lossProofRecipes, proofRequests } from "./proof-ledger";
+import type { RepeatCertificate } from "./plan/unclocked-run";
 
 export type DisturbanceTrial =
     /** Nothing is cut: the run as it is, counted as the runs with a loss are */
@@ -360,6 +362,7 @@ export interface LossTrial {
     /** Bins run past the recovery window, as a trial short late in it runs on; absent when it did not */
     ran_on_bins?: number;
     repeat_proof?: RepeatProof;
+    priced_repeat?: PricedRecovery;
     /** What the container held of the watched items (DisturbanceTrialOptions.watched_backlog) after each bin; absent where none are watched */
     backlog_per_bin?: number[];
     /**
@@ -374,6 +377,26 @@ export interface LossTrial {
      * is at its expected output and shortchanges an export has not recovered.
      */
     export_shortfalls?: ExportShortfall[];
+}
+
+type TrialCountAtRate = Pick<LossTrial, "recovers" | "ends_in" | "ends_in_on_the_clock">;
+
+export type PricedRecovery = { bins: number; ticks_added: number } & (
+    | { status: "sampled"; reason: "cap" | "fork_failed" }
+    | { status: "proved"; evidence: RepeatCertificate; judgment: TrialCountAtRate & { proven: boolean }; copies: CopyAfterLoss[] | null }
+);
+
+/** A witness promises whole hands in every judged counter bin. */
+export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean }, copies: readonly TrialCountAtRate[] | undefined,
+    expected: number): boolean {
+    const judged = copies ?? [trial];
+    return trial.recovers && judged.length > 0 && judged.every(copy => {
+        const counter = copy.ends_in_on_the_clock ?? (judged.length === 1 ? trial.ends_in_on_the_clock : undefined);
+        if (judged.length > 1 && counter === undefined) return false;
+        const tail = counter ?? copy.ends_in;
+        const bins = trial.proven ? tail : tail.slice(-8);
+        return copy.recovers && bins.length >= (trial.proven ? 1 : 8) && bins.every(items => items === expected);
+    });
 }
 
 export interface LossOutcome {
@@ -514,14 +537,22 @@ export interface DisturbanceTrialVerdict {
 }
 
 /** One observation per planned recovery actually run, including trials counted after the first failure. */
-export function recoveryProofRows(outcome: LossOutcome, copies_run?: number): RecoveryProof[] {
-    return (countedTrials.get(outcome) ?? outcome.trials).map(trial => ({
-        part: "recovery",
-        loss: lossId(outcome.loss),
-        plan_index: trial.plan_index,
-        ...(copies_run !== undefined && { copies_run }),
-        ...(trial.repeat_proof ?? { status: "sampled", window_cycles: trial.output_per_bin.length * outcome.window_cycles_per_bin }),
-    }));
+export function recoveryProofRows(outcome: LossOutcome, copies_run?: number, witness = false): RecoveryProof[] {
+    return (countedTrials.get(outcome) ?? outcome.trials).map(trial => {
+        const row: RecoveryProof = {
+            part: "recovery", loss: lossId(outcome.loss), plan_index: trial.plan_index,
+            ...(copies_run !== undefined && { copies_run }),
+            ...(trial.repeat_proof ?? { status: "sampled", window_cycles: trial.output_per_bin.length * outcome.window_cycles_per_bin }),
+        };
+        const request = proofRequests.get(trial);
+        if (request !== undefined) {
+            const exact = witness && outcome.loss.kind !== "none";
+            const baseline = (!exact || exactWitnessTrial(trial, trial.copies, outcome.expected_per_bin))
+                && trial.recovers && !trial.copies_not_judged?.length;
+            lossProofRecipes.set(row, { request, witness: exact, baseline });
+        }
+        return row;
+    });
 }
 
 /** Copies verdicts are reused by object identity, as in the sampled-counter mark. */

@@ -44,6 +44,14 @@ const WireRepeatProof = z.discriminatedUnion("status", [
     z.object({ status: z.literal("sampled"), window_cycles: z.number(), reason: z.literal("exact_key_failed").optional() }),
 ]);
 
+const WireForkReason = z.enum(["cap", "fork_failed"]);
+const WirePricedRecovery = z.discriminatedUnion("status", [
+    z.object({ status: z.literal("sampled"), bins: z.number(), ticks_added: z.number(), reason: WireForkReason }),
+    z.object({ status: z.literal("proved"), bins: z.number(), ticks_added: z.number(), evidence: WireRepeatCertificate,
+        judgment: z.object({ recovers: z.boolean(), proven: z.boolean(), ends_in: Numbers, ends_in_on_the_clock: Numbers.optional() }),
+        copies: z.array(WireCopyAfterLoss).nullable() }),
+]);
+
 const WireLossTrial = z.object({
     plan_index: WireNumber, cut_at: WireNumber, restore_at: WireNumber, until_stopped: z.boolean(),
     loss_ticks: WireNumber, ended_at_limit: z.literal(true).optional(), output_during_loss: WireNumber,
@@ -51,6 +59,7 @@ const WireLossTrial = z.object({
     recovered_after_bins: WireNumber.nullable(), proven: z.boolean(), ends_in: Numbers,
     ends_in_on_the_clock: Numbers.optional(), ran_on_bins: Count, backlog_per_bin: Numbers.optional(),
     repeat_proof: WireRepeatProof.optional(),
+    priced_repeat: WirePricedRecovery.optional(),
     copies: z.array(WireCopyAfterLoss).optional(), copies_not_judged: Numbers.optional(), export_shortfalls: z.array(WireShortfall).optional(),
 });
 export const WireLossOutcome = z.object({
@@ -87,12 +96,18 @@ export const WireStability = z.object({
     full_output_chests: z.array(z.object({ chest: z.string(), item: WireItem, held: WireNumber, inserters: Ids })).optional(),
     export_shortfalls: z.array(WireShortfall).optional(),
 });
+const WireStateRepeat = z.object({
+    bin_ticks: WireNumber, window_cycles_per_bin: WireNumber, from_bin: WireNumber, cycle_bins: WireNumber,
+    certification: WireRepeatCertificate.optional(),
+});
+export const WirePricedSpan = z.discriminatedUnion("status", [
+    z.object({ status: z.literal("sampled"), ticks_added: z.number(), reason: WireForkReason }),
+    z.object({ status: z.literal("proved"), ticks_added: z.number(), repeat: WireStateRepeat, stock: z.unknown() }),
+]);
+
 export const WireRunFields = z.object({
     stability_check: WireStability,
-    state_repeat: z.object({
-        bin_ticks: WireNumber, window_cycles_per_bin: WireNumber, from_bin: WireNumber, cycle_bins: WireNumber,
-        certification: WireRepeatCertificate.optional(),
-    }).optional(),
+    state_repeat: WireStateRepeat.optional(),
     repeat_proof: WireRepeatProof.optional(),
     disturbance_trial: WireLossOutcome.optional(), ticks_simulated: WireNumber, "recorded_duration.ticks": WireNumber,
     clock_tick_at_start: WireNumber, every_clock_runs_through: z.boolean(), total_expected_output: WireNumber,
