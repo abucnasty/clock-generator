@@ -97,7 +97,7 @@ pub struct Burner {
 #[derive(Debug, Clone)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Machine {
-    pub(crate) index: usize,
+    pub(crate) bonus_margin_index: Option<usize>,
     pub inventory: Inventory,
     pub fuel_inventory: Inventory,
     pub self_inventory: Inventory,
@@ -386,7 +386,9 @@ impl Machine {
     fn bonus_ready(&self) -> bool {
         let threshold = 1.0 - PROGRESS_EPSILON;
         let ready = self.bonus_progress >= threshold;
-        note_bonus_margin(self.index, self.bonus_progress - threshold, ready);
+        if let Some(index) = self.bonus_margin_index {
+            note_bonus_margin(index, self.bonus_progress - threshold, ready);
+        }
         ready
     }
 
@@ -478,7 +480,9 @@ impl Machine {
             return;
         }
         self.bonus_progress += craft_progress * self.bonus_per_craft;
-        note_bonus_add(self.index, self.bonus_progress);
+        if let Some(index) = self.bonus_margin_index {
+            note_bonus_add(index, self.bonus_progress);
+        }
     }
 
     // ---- Crafting ----

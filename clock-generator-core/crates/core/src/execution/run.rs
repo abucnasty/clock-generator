@@ -939,6 +939,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             tracker.observe(std::mem::take(&mut key), values, 0, bin, Default::default());
             repeat_observations = Some(tracker);
             margin_tracking = Some(super::repeat_certificate::MarginTracking::start(world.machines.len()));
+            for (index, machine) in world.machines.iter_mut().enumerate() {
+                machine.bonus_margin_index = Some(index);
+            }
         } else {
             keys::key_into(&mut world, false, &mut key)?;
             boundary_by_key.insert(std::mem::take(&mut key), 0);
@@ -1147,6 +1150,11 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         }
     }
     drop(boundary_by_key);
+    if margin_tracking.is_some() {
+        for machine in &mut world.machines {
+            machine.bonus_margin_index = None;
+        }
+    }
     drop(margin_tracking);
     let repeat_certificate_observation = repeat_observations.and_then(|observations| observations.best.or(observations.first_match));
     // nobody observes after the span

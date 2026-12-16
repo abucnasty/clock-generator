@@ -16,6 +16,11 @@ const clock = (itemsPerSecond: number, offTarget: number, meetsTarget = offTarge
 });
 
 describe('copyBlueprintLabelOf', () => {
+    it('gives the manually opened short clock its own copy label during generation', () => {
+        const short = { ...clock(240, 0), id: 'short_period' };
+        expect(copyBlueprintLabelOf(short, false, true)).toBe('Copy blueprint (simulator only)');
+    });
+
     // a row that leaves out stale or running has it false
     it('labels the Copy action for each result state', () => {
         const cases: { why: string; clock: Clock | undefined; stale?: boolean; running?: boolean; label: string }[] = [

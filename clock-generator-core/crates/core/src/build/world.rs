@@ -681,7 +681,7 @@ pub(crate) fn world_on_period(build: &Build, data: &FactorioGameData, radius: &R
                 }
             }
             machine_states.push(MachineState {
-                index: machine_states.len(),
+                bonus_margin_index: None,
                 inventory: Inventory { records: inventory, constant: false, writes: 0 },
                 fuel_inventory,
                 self_inventory: Inventory { records: self_records, constant: false, writes: 0 },

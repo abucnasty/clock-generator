@@ -124,7 +124,13 @@ fn linear_drift([a, b, c, d]: [&[f64]; 4]) -> Option<Vec<(f64, Direction)>> {
         let low = steps.into_iter().fold(f64::INFINITY, f64::min);
         let high = steps.into_iter().fold(f64::NEG_INFINITY, f64::max);
         let magnitude = low.abs().max(high.abs());
-        let direction = if low > 0.0 { Direction::Rising } else if high < 0.0 { Direction::Falling } else { Direction::Mixed };
+        let direction = if low >= 0.0 && high > 0.0 {
+            Direction::Rising
+        } else if high <= 0.0 && low < 0.0 {
+            Direction::Falling
+        } else {
+            Direction::Mixed
+        };
         (steps.iter().all(|step| step.is_finite()) && magnitude <= REPEAT_EPSILON && high - low <= LINEAR_DRIFT_BAND)
             .then_some((magnitude, direction))
     }).collect()
@@ -290,10 +296,14 @@ mod tests {
     }
 
     #[test]
-    fn rejects_a_change_in_the_signed_drift() {
-        let values = [0.25, 0.25 + 1e-12, 0.25 + 2e-12, 0.25 + 4e-12];
-        let states = values.map(|progress| [progress]);
-        assert!(measure(states.each_ref().map(|state| &state[..]), &[], 1, 528).is_none());
+    fn uses_an_inclusive_band_of_two_to_the_minus_fiftieth() {
+        let ulp = f64::EPSILON / 8.0;
+        let base = 0.125;
+        for (spread, allowed) in [(31.0, true), (32.0, true), (33.0, false)] {
+            let states = [base, base + ulp, base + (2.0 + spread) * ulp, base + (3.0 + spread) * ulp]
+                .map(|progress| [progress]);
+            assert_eq!(linear_drift(states.each_ref().map(|state| &state[..])).is_some(), allowed);
+        }
     }
 
     #[test]
@@ -343,6 +353,36 @@ mod tests {
         let proof = measure(states.each_ref().map(|state| &state[..]), &[margins], 1, 528).unwrap();
         assert_eq!(proof.margin, Some(PROGRESS_EPSILON));
         assert_eq!(proof.safe_ticks, proof.safe_ticks_two_sided);
+    }
+
+    #[test]
+    fn a_zero_between_same_sign_readings_keeps_the_drift_direction() {
+        let step = f64::EPSILON;
+        let mut margins = ThresholdMargins::for_machines(1);
+        margins.note_bonus(0, -0.01, false);
+        margins.note_bonus(0, PROGRESS_EPSILON, true);
+        let margins = [margins];
+        for (sign, expected) in [(1.0, 0.01), (-1.0, PROGRESS_EPSILON)] {
+            let states = [1.0, 1.0 + sign * step, 1.0 + sign * step, 1.0 + sign * 2.0 * step]
+                .map(|progress| [progress]);
+            let proof = measure(states.each_ref().map(|state| &state[..]), &margins, 1, 528).unwrap();
+            assert_eq!(proof.margin, Some(expected));
+        }
+    }
+
+    #[test]
+    fn a_drifting_repeat_needs_four_boundaries() {
+        let drift = 2f64.powi(-49);
+        let mut readings = RepeatObservations::default();
+        let mut observe = |boundary| {
+            let mut margins = ThresholdMargins::for_machines(1);
+            margins.note_bonus(0, -0.25, false);
+            readings.observe(StateKey::default(), vec![0.5 + boundary as f64 * drift], boundary, 528, margins)
+        };
+        for boundary in 0..3 {
+            assert!(observe(boundary).is_none());
+        }
+        assert_eq!(observe(3).unwrap().observed_repeats, 3);
     }
 
     #[test]

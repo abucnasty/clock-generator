@@ -51,7 +51,7 @@ import { secondaryPlanningCountOf, verificationPlanningConfigOf, withSecondaryPl
 import { isFluidSetpoint } from "../config/setpoint-check";
 import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart, type WiderCompositionRun } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
-import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun, withShortPeriodPlan } from "./plan/unclocked-run";
+import { assertTheRunChecks, BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun, withShortPeriodPlan } from "./plan/unclocked-run";
 import { OutputCyclePlan, plannedTerminalSwingCount, plannedWithFractionalSwings, usesMachineOutputShares } from "./sequence/cycle/output-cycle";
 import { ignoredLcmItemsOf } from "./planner/composition";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
@@ -82,7 +82,6 @@ import { buildFeeders, currentLaneFeeders, isInternalError, SharedLaneCheck, ver
 import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { withTickPurpose } from "./tick-ledger";
 import { coreShortPeriodPlan } from "./plan/core-check";
-import { assertPickupCaptureSupported } from "../config/pickup-capture";
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
 import { currentRegionScope, withRegionScope, type RegionScope } from "./candidates/region-lift";
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from "./region-layer";
@@ -2539,6 +2538,9 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     return withQuietSampledStarts(generate);
 }
 
+// This search runs before the ordinary clocks. Try the initial count and at most one backoff.
+const SHORT_PERIOD_SWING_ATTEMPTS = 2;
+
 export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
     return withRunMemo(() => currentLaneFeeders() === undefined
         ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options));
@@ -2549,11 +2551,11 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
         || given.overrides?.lcm !== undefined || given.overrides?.ignored_lcm_ingredients?.length
         || currentRegionScope() !== undefined) return null;
     const config = withoutOutsideSupply(given);
-    config.inserters.forEach((arm, index) => assertPickupCaptureSupported(arm.id ?? index + 1, arm.source));
     const logger = options.logger ?? defaultLogger;
+    assertTheRunChecks(config, { logger });
     const selectPlan = (build: Config) => {
         try {
-            return coreShortPeriodPlan(build);
+            return withTickPurpose("planning", () => coreShortPeriodPlan(build));
         } catch (error) {
             if (isInternalError(error)) throw error;
             return null;
@@ -2561,7 +2563,8 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
     };
     const initial = selectPlan(config);
     if (initial === null) return null;
-    for (let swings = initial.swings; swings > 0; swings--) {
+    const last_swings = Math.max(1, initial.swings - SHORT_PERIOD_SWING_ATTEMPTS + 1);
+    for (let swings = initial.swings; swings >= last_swings; swings--) {
         const atCount = { ...config, overrides: { ...config.overrides, terminal_swing_count: swings } };
         const plan = swings === initial.swings ? initial : selectPlan(atCount);
         const divisor = plan?.divisor;

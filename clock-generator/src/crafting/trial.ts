@@ -591,7 +591,7 @@ export function withRepeatCertificate<T>(run: () => T): T {
 function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
     check_ticks: number, start: LongRunStart, stock_detail: StockDetail, record_timetable: boolean = false) {
     const repeat = subtickClockForWindowCycle(window_cycle_ticks, start.exact_window_cycle);
-    const window_cycles = longRunWindowCyclesOf(window_cycle_ticks, certifyRepeat ? FREE_RUNNING_CHECK_TICKS : check_ticks, start.exact_window_cycle);
+    const window_cycles = longRunWindowCyclesOf(window_cycle_ticks, certifyRepeat ? Math.max(check_ticks, FREE_RUNNING_CHECK_TICKS) : check_ticks, start.exact_window_cycle);
     const enabled = orbitJudgingOn() && !certifyRepeat;
     if (!enabled && window_cycles <= 1) return null;
     const [built, clock_options] = clockBuildInputs(config, windows, window_cycle_ticks, logger, start);

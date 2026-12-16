@@ -1,3 +1,4 @@
+import { SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
 import type { ClockAlternativeView } from '../worker/types';
 import { STALE_COPY_LABEL } from './resultsStaleness';
 import { shownRateOf } from './shownRate';
@@ -12,7 +13,7 @@ const MIN_SHORTFALL = 0.005;
 
 const COPY_BLUEPRINT_LABEL = 'Copy blueprint';
 
-/** Label of every Copy button while a generation is still making clocks */
+/** Label for copying the best ordinary clock while a generation is still making clocks */
 const COPY_CURRENT_BEST_LABEL = 'Copy current best';
 
 /** Tooltip of the Copy buttons while a generation is still making clocks */
@@ -144,12 +145,15 @@ export function isBelowTarget(alternative: Pick<ClockAlternativeView, 'ranking'>
  * "Copy blueprint" otherwise. The other warnings are shown by the button's colour, its icon and its tooltip.
  */
 export function copyBlueprintLabelOf(
-    alternative: Pick<ClockAlternativeView, 'assessment' | 'ranking' | 'checkedLanes'> | undefined,
+    alternative: Pick<ClockAlternativeView, 'assessment' | 'ranking' | 'checkedLanes'> & Partial<Pick<ClockAlternativeView, 'id'>> | undefined,
     stale: boolean,
     running = false,
 ): string {
     if (stale) {
         return STALE_COPY_LABEL;
+    }
+    if (alternative?.id === SHORT_PERIOD_CLOCK_ID) {
+        return 'Copy blueprint (simulator only)';
     }
     const label = running ? COPY_CURRENT_BEST_LABEL : COPY_BLUEPRINT_LABEL;
     if (alternative && isBelowTarget(alternative)) {

@@ -808,7 +808,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
  * Preserve the generator's validation order and user-facing diagnostics before native simulation.
  * Callers can change a config in place, so the target and its outputs are checked each time.
  */
-function assertTheRunChecks(config: Config, options: RunOptions): void {
+export function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);

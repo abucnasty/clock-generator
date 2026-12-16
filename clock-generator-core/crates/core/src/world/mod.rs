@@ -334,7 +334,7 @@ pub(crate) mod tests {
 
     pub(super) fn electric_machine() -> Machine {
         Machine {
-            index: 0,
+            bonus_margin_index: None,
             inventory: Inventory { records: vec![(1, 0.0), (0, 0.0), (2, 0.0)], constant: false, writes: 0 },
             fuel_inventory: Inventory { records: vec![], constant: false, writes: 0 },
             self_inventory: Inventory { records: vec![], constant: false, writes: 0 },

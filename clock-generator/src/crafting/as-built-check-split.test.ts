@@ -4,7 +4,7 @@ import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as planning from "./plan/unclocked-run";
-import { AS_BUILT_START_PHASES, completedAsBuiltCheck, FREE_RUNNING_CHECK_TICKS, runAsBuiltCheck } from "./trial";
+import { AS_BUILT_START_PHASES, completedAsBuiltCheck, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, runAsBuiltCheck, withRepeatCertificate } from "./trial";
 
 // Clocks the per-branch clock composed on the processing unit sample (24 ticks; inserter: windows "start-end"), whose takers of one
 // product compete: one that holds from every start, two that hold up to their long run and fail at a start phase
@@ -57,6 +57,27 @@ async function processingUnit() {
     return { ...loaded, overrides: { ...loaded.overrides, derive_clock_windows: false, terminal_swing_count: 1, lcm: 1 } };
 }
 type ProcessingUnit = Awaited<ReturnType<typeof processingUnit>>;
+it("keeps the longer loop-window horizon when certifying a repeat", async () => {
+    const config = await processingUnit();
+    const windowCycle = 24;
+    const stop = new Error("recorded the certificate request");
+    const run = planning.runBuild;
+    const observed = vi.spyOn(planning, "runBuild").mockImplementation((build, options) => {
+        if (options.certify_repeat === true) {
+            expect(options.simulate_window_cycles).toBe(LOOP_WINDOW_CHECK_TICKS / windowCycle);
+            throw stop;
+        }
+        return run(build, options);
+    });
+    try {
+        expect(() => withRepeatCertificate(() => runAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), windowCycle, quiet,
+            AS_BUILT_START_PHASES, undefined, LOOP_WINDOW_CHECK_TICKS, undefined, false, "loop-windows", {}, "long-run")))
+            .toThrow(stop);
+    } finally {
+        observed.mockRestore();
+    }
+});
+
 /** The check of `CLOCKS[0]` stopped after its long run, or handed `passed` */
 const toLongRun = (config: ProcessingUnit, passed?: Parameters<typeof runAsBuiltCheck>[7]) =>
     runAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), 24, quiet, AS_BUILT_START_PHASES, undefined, FREE_RUNNING_CHECK_TICKS, passed, false,
