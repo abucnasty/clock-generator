@@ -41,6 +41,25 @@ fn assert_equal_except_ledger(mut left: Value, mut right: Value) {
     assert_eq!(left, right);
 }
 
+fn assert_tick_totals(answer: &Value) {
+    let legacy = answer["loops"].as_object().unwrap();
+    let mut total = 0;
+    for (name, ticks) in legacy {
+        let work = &answer["loop_ledger"][name];
+        if ticks.is_null() {
+            assert!(work.is_null(), "unexpected ledger row for {name}");
+            continue;
+        }
+        let mut credited = work["stepped"].as_u64().unwrap() + work["credited"].as_u64().unwrap_or(0);
+        if name == "loss" {
+            credited += work["left_out"].as_u64().unwrap();
+        }
+        assert_eq!(*ticks, credited, "legacy ticks in {name}");
+        total += credited;
+    }
+    assert_eq!(answer["ticks"], total);
+}
+
 #[test]
 fn subtick_cut_jumps_and_keeps_the_restore_tail_and_tick_totals() {
     let mut request = gear_cut();
@@ -59,6 +78,11 @@ fn subtick_cut_jumps_and_keeps_the_restore_tail_and_tick_totals() {
     assert!(ledger(&on, "warm_up", "left_out") > 0);
     assert_eq!(ledger(&on, "loss", "stepped") + skipped, ledger(&off, "loss", "stepped"));
     assert_eq!(on["loops"]["loss"], ledger(&off, "loss", "stepped"));
+    assert_eq!(on["loop_ledger"]["loss"]["proved"], true);
+    assert_eq!(off["loop_ledger"]["loss"]["proved"], false);
+    assert_eq!(on["loop_ledger"]["warm_up"]["proved"], true);
+    assert_tick_totals(&on);
+    assert_tick_totals(&off);
     assert_equal_except_ledger(on, off);
 }
 
@@ -140,6 +164,7 @@ fn a_reused_preparation_is_credited_but_its_ticks_are_stepped_only_once() {
     assert_eq!(reused["loop_ledger"]["prepare"]["stepped"], 0);
     assert_eq!(reused["loop_ledger"]["prepare"]["credited"], credited);
     assert_eq!(cached["loop_ledger"]["span"]["stepped"], 0);
+    for answer in [&first, &cached, &reused] { assert_tick_totals(answer); }
     assert_equal_except_ledger(first, cached);
 }
 
