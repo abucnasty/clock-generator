@@ -10,7 +10,7 @@ request adds to this file.
 
 ## feature: distinguish proved and sampled clock results
 
-- All 106 jobs: each alternative's results digest includes the proof ledger. The original digest components, clocks, windows, verdicts, rates, wake-ups and selections match the base.
+- All 106 jobs: each listed clock's results digest includes the proof ledger. The original digest components, clocks, windows, verdicts, rates, wake-ups and selections match the base.
 
 ## feature: merge close clock windows onto one decider
 - config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED: the shorter-cycle Round-Robin Polling clock shares a decider (9 → 8, 2,065.5 → 1,924.875 wake-ups/min).
