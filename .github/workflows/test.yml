@@ -523,9 +523,9 @@ jobs:
       matrix:
         # the smallest count whose estimated slowest shard is the slowest job. The estimate is that of the dealing, four jobs at a
         # time (`python3 scripts/blast/shard.py plan <_jobs.json> ci/record-durations.json <count>`, the last line); with the durations
-        # of 2026-11-17 two shards give 528.7 s, the slowest job. `update-record-durations.js` prints a larger count because it
-        # adds the seconds of a shard one after another
-        shard: [1, 2]
+        # of 2026-12-15 two shards give 342.9 s and three give 297.7 s, the slowest job (config-ELECTROMAGNETIC_SCIENCE_480).
+        # `update-record-durations.js` prints a larger count because it adds the seconds of a shard one after another
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: clock-generator
