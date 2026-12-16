@@ -127,8 +127,8 @@ describe("proof rows for the retained checks", () => {
         vi.unstubAllEnvs();
     });
 
-    it.each([["one window cycle", 36_000, false], ["orbit bin beyond the end", 216, true]] as const)
-    ("uses the judged first span when there is no long run: %s", (_name, period, orbit) => {
+    it.each([["one window cycle", 36_000, false], ["orbit bin beyond the end", 216, true]] as const)(
+        "uses the judged first span when there is no long run: %s", (_name, period, orbit) => {
         const checkInput = planning.runBuild(...trial.clockSeamInputs(config, asBuiltWindows, 216, quiet));
         expect(checkInput.stability_check.holds).toBe(true);
         vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit ? "1" : "0");
