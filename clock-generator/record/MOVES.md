@@ -8,6 +8,59 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: prove repeats for the selected clock (#1184)
+
+The selected results digests include the priced proof outcome. Each move updates the fields listed below.
+
+- config-ADVANCED_CIRCUIT_230 — `priced_proof` and `proof_ledger`.
+- config-AGRICULTURAL_SCIENCE_250 — `priced_proof` and `proof_ledger`.
+- config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER — `priced_proof` and `proof_ledger`.
+- config-AUTOMATION_SCIENCE_240 — `priced_proof` and `proof_ledger`.
+- config-ELECTRIC_FURNACE_20 — `priced_proof` and `proof_ledger`.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED — `priced_proof` and `proof_ledger`.
+- config-ELECTRONIC_CIRCUIT_2_BELT_CHEST — `priced_proof` and `proof_ledger`.
+- config-GRENADE_240_FILLS_BELT_EXACTLY — `priced_proof` and `proof_ledger`.
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK — `priced_proof` and `proof_ledger`.
+- config-IRON_BACTERIA_380_CULTIVATION — `priced_proof` and `proof_ledger`.
+- config-IRON_PLATE_80_CAR_CHEST — `priced_proof` and `proof_ledger`.
+- config-LITHIUM_PLATE_80_SILO_CHEST — `priced_proof` and `proof_ledger`.
+- config-LOGISTIC_SCIENCE_240_DIRECT_INSERT — `priced_proof` and `proof_ledger`.
+- config-METALLURGIC_SCIENCE_45 — `priced_proof` and `proof_ledger`.
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT — `priced_proof` and `proof_ledger`.
+- config-PRODUCTION_SCIENCE_120_TWO_BELTS — `priced_proof` and `proof_ledger`.
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN — `priced_proof` and `proof_ledger`.
+- config-ROCKET_FUEL_60 — `priced_proof` and `proof_ledger`.
+- config-STEEL_PLATE_26_WAGON_CHEST — `priced_proof` and `proof_ledger`.
+- config-STONE_BRICK_120_DRILL_DIRECT_INSERT — `priced_proof` and `proof_ledger`.
+- config-STONE_BRICK_HALF_DRILL_BELT — `priced_proof` and `proof_ledger`.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS — `priced_proof` and `proof_ledger`.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — `priced_proof` and `proof_ledger`.
+- containers-container-car-mixed — `priced_proof` and `proof_ledger`.
+- containers-container-tank-mixed — `priced_proof` and `proof_ledger`.
+- containers-container-wagon-filtered — `priced_proof` and `proof_ledger`.
+- containers-container-wagon-legendary — `priced_proof` and `proof_ledger`.
+- containers-container-wagon-legendary-mixed — `priced_proof` and `proof_ledger`.
+- containers-container-wagon-normal — `priced_proof` and `proof_ledger`.
+- fluid-copper-fast-ore — `priced_proof` and `proof_ledger`.
+- fluid-copper-recording — `priced_proof` and `proof_ledger`.
+- fluid-iron-recording — `priced_proof` and `proof_ledger`.
+- fluid-iron-sweep-001-plain — `priced_proof` and `proof_ledger`.
+- fluid-iron-sweep-002-plain — `priced_proof` and `proof_ledger`.
+- fluid-iron-sweep-066-fast-ore — `priced_proof` and `proof_ledger`.
+- fluid-iron-sweep-206-calcite — `priced_proof` and `proof_ledger`.
+- fluid-iron-sweep-208-calcite — `priced_proof` and `proof_ledger`.
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN — `priced_proof` and `proof_ledger`.
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING — `priced_proof` and `proof_ledger`.
+- variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS — `priced_proof` and `proof_ledger`.
+- variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP — `priced_proof` and `proof_ledger`.
+- variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS — `priced_proof` and `proof_ledger`.
+- variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP — `priced_proof` and `proof_ledger`.
+- variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP — `priced_proof` and `proof_ledger`.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP — `priced_proof` and `proof_ledger`.
+- variants-STEEL_HUB_26_CONTAINER_OUTPUT — `priced_proof` and `proof_ledger`.
+- variants-STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD — `priced_proof` and `proof_ledger`.
+- variants-SUPERCAPACITOR_960_11_WITNESS — `priced_proof` and `proof_ledger`.
+
 ## feature: narrow enable windows by late openings and carry backoff
 
 - config-ELECTRIC_FURNACE_20 — The selected clock `takt_batches_observed` adjusts enable windows on `inserter:6`. Wake-ups fall from 37.500 to 4.167 per minute per copy.
