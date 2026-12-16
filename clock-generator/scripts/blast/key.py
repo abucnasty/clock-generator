@@ -55,9 +55,9 @@ ENV_KEYED: list[str] = ['CLOCK_EXPLORE', 'CLOCK_SEARCH_FROM_EVERY_START', 'CLOCK
 # changes generation too, but the runner clears it (blast.sh runs every process with `env -u`), so it is never in effect
 ENV_CLEARED = ['CLOCK_PROOF_PHASES']
 # read by the harness or the scripts, not by generation: the game recording store (src/harness) and the sweep scripts' checkout;
-# and by the tests on the Rust core only (tests/core/on-core.setup.ts, frozen-answers.test.ts), never by a blast
+# the core's test harness, and the Find preview switch, which only adds observations to an opted-in maker log
 ENV_IGNORED = ['CLOCK_RECORDING_CACHE', 'CLOCK_RECORDING_CACHE_DIR', 'CLOCK_RECORDING_CACHE_LOG', 'CLOCK_GENERATOR_ROOT',
-               'CLOCK_CORE_REQUIRED', 'CLOCK_CORE_TESTS_OUT', 'CLOCK_FROZEN_LINES']
+               'CLOCK_CORE_REQUIRED', 'CLOCK_CORE_TESTS_OUT', 'CLOCK_FROZEN_LINES', 'CLOCK_FIND_PREVIEW']
 
 # The add-on reads the batch thread count. Test-only inputs do not reach a blast.
 CORE_KEYED = ['CORE_BATCH_THREADS']

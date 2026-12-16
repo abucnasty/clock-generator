@@ -43,4 +43,3 @@ export interface FindConfirmation {
     windows: string;
     ticks: number | null;
 }
-
