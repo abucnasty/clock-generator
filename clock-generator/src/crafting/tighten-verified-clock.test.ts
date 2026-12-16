@@ -11,6 +11,7 @@ import { splitRepeatingRanges } from "./blueprint";
 import { blueprintFileFor } from "./blueprint-export";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import { Duration, OpenRange } from "../data-types";
+import { itemRef, recipeRef } from "../data/item-ref";
 import { FactorioInserterState as State } from "../state/factorio-state-names";
 import * as trials from "./trial";
 import * as wakeLedger from "./wake-ledger";
@@ -883,17 +884,17 @@ it.each([true, false])("refuses an added modulo combinator on pass two through t
     const period = 32;
     const [a, b, c] = ["inserter:1", "inserter:2", "inserter:3"];
     const config = ConfigSchema.parse({
-        setpoint: { item: "electronic-circuit", items_per_second: 2, copies: 1 },
+        setpoint: { item: itemRef("electronic-circuit"), items_per_second: 2, copies: 1 },
         belts: [],
-        machines: [{ id: 1, recipe: "electronic-circuit", prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+        machines: [{ id: 1, recipe: recipeRef("electronic-circuit"), prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
         inserters: [
-            { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1, filters: ["iron-plate"] },
-            { id: 2, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, stack_size: 3, filters: ["copper-cable"] },
-            { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, stack_size: 1, filters: ["electronic-circuit"] },
+            { id: 1, source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1, filters: [itemRef("iron-plate")] },
+            { id: 2, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, stack_size: 3, filters: [itemRef("copper-cable")] },
+            { id: 3, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 3 }, stack_size: 1, filters: [itemRef("electronic-circuit")] },
         ],
         chests: [
-            { id: 1, type: "infinity-chest", item_filter: [{ item_name: "iron-plate", request_count: 192 }] },
-            { id: 2, type: "infinity-chest", item_filter: [{ item_name: "copper-cable", request_count: 192 }] },
+            { id: 1, type: "infinity-chest", item_filter: [{ item_name: itemRef("iron-plate"), request_count: 192 }] },
+            { id: 2, type: "infinity-chest", item_filter: [{ item_name: itemRef("copper-cable"), request_count: 192 }] },
             { id: 3, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
         ],
     });

@@ -1396,7 +1396,7 @@ export function exportClock(
 
     const turns = clock.turns;
     const allow_modulo = options.modulo_blueprint !== false;
-    const historyForWindows = (all_windows: Map<string, OpenRange[]>): InventoryTransferHistory => {
+    const historyForWindows = (all_windows: Map<string, OpenRange[]>): WindowTransferHistory => {
         const clocked = withInserterClocks(all_windows, inserter_clocks, duration.ticks);
         // An unwired arm keeps its windows for the router, but cannot share an exported decider.
         const scheduled = new Map(Array.from(clocked).filter(([key]) => {
@@ -1405,7 +1405,7 @@ export function exportClock(
         }));
         return windowTransferHistory(scheduled, entity_ids, inserter_clocks, item_names);
     };
-    const blueprintForHistory = (history: InventoryTransferHistory, subtick_clock?: SubtickClock, use_modulo = false): SignalPerInserterBlueprint =>
+    const blueprintForHistory = (history: WindowTransferHistory, subtick_clock?: SubtickClock, use_modulo = false): SignalPerInserterBlueprint =>
         createSignalPerInserterBlueprint(
             target_production_rate.machine_production_rate.item,
             output_cycle_plan,
@@ -1418,7 +1418,7 @@ export function exportClock(
             inserter_clocks,
             turns,
         );
-    const moduloBlueprintFor = (history: InventoryTransferHistory) => {
+    const moduloBlueprintFor = (history: WindowTransferHistory) => {
         if (!allow_modulo) {
             return undefined;
         }
@@ -1426,7 +1426,7 @@ export function exportClock(
         // only worth offering when a window repeats within the window cycle: a fuel clock alone is a modulo of the clock too
         return exported.modulo ? exported : undefined;
     };
-    const subtickClockFor = (history: InventoryTransferHistory) => {
+    const subtickClockFor = (history: WindowTransferHistory) => {
         if (!subtick_clock) {
             return undefined;
         }
@@ -1463,7 +1463,7 @@ export function exportClock(
             const transfers = historyForWindows(baseline.windows()).getAllTransfers();
             // The plain export supplies the shared clock, filter, lock and fuel circuitry. The window deciders are counted from the baseline.
             const plain_count = blueprint.entities.length - history.getAllTransfers().size + transfers.size;
-             if (!allow_modulo) return plain_count;
+            if (!allow_modulo) return plain_count;
             const moduli = new Set(blueprint.entities.flatMap(entity => {
                 const arithmetic = entity.control_behavior?.arithmetic_conditions;
                 return arithmetic?.operation === "%" && arithmetic.second_constant !== undefined ? [arithmetic.second_constant] : [];

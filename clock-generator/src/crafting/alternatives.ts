@@ -307,6 +307,8 @@ export interface AlternativeDefinition {
     repeat_lcm?: number;
     /** An existing listing being rechecked with tighter windows. */
     tightened_listing?: Pick<TightenSelectedInput, "id" | "label" | "description" | "strategy">;
+    /** An edit outside the ordinary tightening proposals must also keep its circuit cost when windows merge. */
+    keep_merge_cost?: true;
     run: () => BlueprintGenerationResult;
     run_wider?: () => BlueprintGenerationResult;
     /** The config its clock is planned on, where that is not the one the alternatives are made for */
@@ -1725,6 +1727,7 @@ export function runAlternativeOf(
             const trial = { ...exact_trial, result: candidate, loss, start_dependence };
             const listed = alternativeOf(trial, { id, label, description_suffix: "", result: candidate });
             if (!acceptsWindowMerge(kept, listed)) return null;
+            if (definition.keep_merge_cost && !keepsWindowMergeCost(kept, listed)) return null;
             kept = listed;
             const step = taktStepOf(result.clock_windows);
             if (step !== undefined) noteTaktStep(candidate.clock_windows, step);
@@ -2457,6 +2460,16 @@ function keepsExportCount({ blueprint, modulo_blueprint }: BlueprintGenerationRe
     return limit === undefined ? modulo_blueprint === undefined : (modulo_blueprint ?? blueprint).entities.length <= limit;
 }
 
+function keepsWindowMergeCost(before: ClockAlternative, after: ClockAlternative): boolean {
+    const previous = before.assessment.signals_per_minute;
+    const next = after.assessment.signals_per_minute;
+    const exported = before.result.modulo_blueprint ?? before.result.blueprint;
+    // The merge's wiring check already keeps shared deciders together, and the listing requires fewer window deciders.
+    return after.result.blueprint.entities.length <= before.result.blueprint.entities.length
+        && keepsExportCount(after.result, exported.entities.length)
+        && previous != null && next != null && next <= previous + 1e-9 * Math.max(1, previous);
+}
+
 function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative, counted_before: InserterCounters | undefined): boolean {
     const before = deciderGroupsOf(selected.clock_windows, selected.wired_inserters, selected.unplanned_inserter_clocks);
     const planned = new Set(before.flat());
@@ -2485,7 +2498,7 @@ function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, 
                 const run = runAlternativeOf({
                     id: selected.maker, label: selected.label, description: selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
-                    tightened_listing: selected, run: () => result,
+                    tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), run: () => result,
                 }, config, logger, options.on_progress_detail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
                 if (uses_slice_three && baseline_blueprint !== undefined) {

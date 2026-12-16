@@ -27,8 +27,8 @@ function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing"
     }, period, quiet);
 }
 
-function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test") {
-    return runAlternativeOf({ id, label: "Test clock", description: "", strategy: "time_study_windows", run: () => result },
+function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test", keep_merge_cost?: true) {
+    return runAlternativeOf({ id, label: "Test clock", description: "", strategy: "time_study_windows", keep_merge_cost, run: () => result },
         config, quiet)!;
 }
 
@@ -36,14 +36,14 @@ function list(result: ReturnType<typeof clockWithOffset>) {
     return combineClockAlternativeRuns([listedRun(result)], clock => clock.ranking, true).alternatives[0];
 }
 
-function tieWakeUps(baseline: ReturnType<typeof clockWithOffset>) {
+function countMergedWakeUps(baseline: ReturnType<typeof clockWithOffset>, delta = 0) {
     const wake_ups = baseline.stability_check.as_built!.wake_ups!;
     vi.spyOn(trial, "wakeUpsFromStartsOf").mockReturnValue(null);
     const runAsBuiltCheck = trial.runAsBuiltCheck;
     vi.spyOn(trial, "runAsBuiltCheck").mockImplementationOnce((...args) => {
         const run = runAsBuiltCheck(...args);
         if (run === null) throw new Error("Expected the merged clock to finish its as-built check");
-        return { ...run, check: { ...run.check, wake_ups } };
+        return { ...run, check: { ...run.check, wake_ups: { ...wake_ups, wake_ups_per_minute: wake_ups.wake_ups_per_minute + delta } } };
     });
 }
 
@@ -98,7 +98,7 @@ describe("merging close enable windows", () => {
 
     it("rejects a merge with more signals at equal wake-ups", () => {
         const baseline = clockWithOffset(2);
-        tieWakeUps(baseline);
+        countMergedWakeUps(baseline);
         const counted = vi.spyOn(signals, "signalsPerMinuteOf")
             .mockImplementation((_, blueprint) => windowDeciderCount(blueprint) === 2 ? 101 : 100);
 
@@ -109,9 +109,21 @@ describe("merging close enable windows", () => {
         expect(listed.ranking.signals_per_minute).toBe(100);
     });
 
+    it("refuses more signals on a refined clock even when joining deciders saves wake-ups", () => {
+        const baseline = clockWithOffset(2);
+        vi.spyOn(signals, "signalsPerMinuteOf")
+            .mockImplementation((_, blueprint) => windowDeciderCount(blueprint) === 2 ? 101 : 100);
+
+        countMergedWakeUps(baseline, -1);
+        expect(listedRun(baseline).merged_windows?.[0]).toMatchObject({ deciders: 2 });
+
+        countMergedWakeUps(baseline, -1);
+        expect(listedRun(baseline, "merge-test", true).merged_windows).toBeUndefined();
+    });
+
     it("rejects a merge with slower recovery at equal wake-ups and signals", () => {
         const baseline = clockWithOffset(2);
-        tieWakeUps(baseline);
+        countMergedWakeUps(baseline);
         const verdictOf = trial.disturbanceTrialVerdictOf;
         vi.spyOn(signals, "signalsPerMinuteOf").mockReturnValue(100);
         const recoveries: number[] = [];
