@@ -42,8 +42,9 @@ describe("Find maker observations", () => {
             observe("pitch_pickups");
             withdrawFindMaker("other", "exception");
             observe("other");
+            observe("pitch_pickups");
             expect(events.map(event => [event.type, event.id.task, event.id.attempt])).toEqual([
-                ["issued", "primary", 1], ["issued", "primary", 2],
+                ["issued", "primary", 1], ["issued", "primary", 2], ["withdrawn", "primary", 1], ["issued", "primary", 3],
             ]);
         });
     });
@@ -54,7 +55,7 @@ describe("Find maker observations", () => {
         withFindPreview({ run: "a", on_preview: event => events.push(event) }, () => {
             observe("pitch_pickups");
             const result = { clock_windows: { "inserter:1": [{ start: 0, end: 4 }] },
-                simulation_duration: { ticks: 60 }, stability_check: { as_built: check } } as ClockAlternative["result"];
+                simulation_duration: { ticks: 60 }, stability_check: { as_built: check } } as unknown as ClockAlternative["result"];
             noteFindJudgement(result, () => config);
             const assessment = { holds: true, disturbance_trial: null,
                 ...(reason === "shared losses" && { shared_lane_losses: [{}] }),
