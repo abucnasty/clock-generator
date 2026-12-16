@@ -257,8 +257,11 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
     const also = run.also?.flatMap(it => toRunView(it, config, runId) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
     const merged_windows = run.merged_windows === undefined ? undefined
-        : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) =>
-            [index, { ...viewOf(clock), windowMergeCost: clockGenerator.windowMergeCostOf(clock) }]));
+        : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) => {
+            const view = viewOf(clock);
+            view.windowMergeCost = clockGenerator.windowMergeCostOf(clock);
+            return [index, view];
+        }));
     return { signature: run.signature, alternatives, ...(merged_windows === undefined ? {} : { merged_windows }),
         ...(also?.length ? { also } : {}), ...(run.parts !== undefined && { parts: run.parts }),
         ...(run.wider_composition !== undefined && { wider_composition: run.wider_composition }) };

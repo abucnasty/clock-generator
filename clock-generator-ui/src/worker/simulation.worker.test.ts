@@ -390,7 +390,7 @@ it.each(selectedClockSamples)('rebuilds the CLI selection in a fresh worker for 
 
 it('posts the verified merge cost and refuses a Slice 3 cut through the worker task', async () => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
-    const { trial, generator, tightener } = mergeTestEngine();
+    const { trial, generator, tightener, proof } = mergeTestEngine();
     // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
     const [fixture] = Object.values(import.meta.glob<{
         mergeableAutomationRow: Config;
@@ -428,11 +428,13 @@ it('posts the verified merge cost and refuses a Slice 3 cut through the worker t
     });
     const passes = vi.spyOn(tightener, 'tightenInPasses').mockImplementation(({ selected }, accept) =>
         accept(tightened, selected, baseline.counters, true));
+    const canPrice = vi.spyOn(proof, 'hasPricedProof').mockReturnValue(true);
     try {
         const { primary: run } = await primaryOf(config);
         const listed = run!.alternatives[0];
         const merged = run!.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
+        expect(merged?.proofIdentity).toEqual({ id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
         const tighten = async (input: TightenSelectedInput) => {
             const response = await send({ type: 'tighten-selected', runId: 1, config, streamLogs: false, input: structuredClone(input) });
             expect(response.type).toBe('task-completed');
@@ -447,7 +449,7 @@ it('posts the verified merge cost and refuses a Slice 3 cut through the worker t
         });
         expect(listed.windowMergeCost).toBeUndefined();
     } finally {
-        for (const mock of [passes, mergeCheck, starts, primary]) mock.mockRestore();
+        for (const mock of [canPrice, passes, mergeCheck, starts, primary]) mock.mockRestore();
         await send({ type: 'core-end' });
     }
 });
