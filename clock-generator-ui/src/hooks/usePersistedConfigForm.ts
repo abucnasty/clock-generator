@@ -106,7 +106,13 @@ function prepareSavedConfig(stored: string): Record<string, unknown> | null {
             || (typeof target.items_per_second !== 'number' && !isRatePair(target.items_per_second))) return null;
         parsed.chests = parsed.chests.map(chestRow);
         parsed.machines = parsed.machines.map(withUuid);
-        if (Array.isArray(parsed.inserters)) parsed.inserters = parsed.inserters.map(withUuid);
+        // `_forced_always` marked an Always rule that the retired "Exclude from LCM" wrote: the rule stays, the mark goes
+        if (Array.isArray(parsed.inserters)) parsed.inserters = parsed.inserters.map(row => {
+            const inserter = withUuid(row);
+            const fields = recordOf(inserter);
+            if (fields) delete fields._forced_always;
+            return inserter;
+        });
         if (Array.isArray(parsed.belts)) parsed.belts = parsed.belts.map(withUuid);
         const drills = recordOf(parsed.drills);
         if (drills && Array.isArray(drills.configs)) drills.configs = drills.configs.map(withUuid);
