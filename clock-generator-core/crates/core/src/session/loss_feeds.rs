@@ -140,11 +140,14 @@ mod tests {
         assert_eq!(feed["picked_up"]["inserter:1"].as_f64(), Some(0.0), "{feed}");
         assert!(feed["picked_up"]["inserter:3"].as_f64().unwrap() > 0.0, "{feed}");
         assert!(feed["crafts_in_last_bin"].as_f64().unwrap() > 0.0, "{feed}");
-        // the member observes and changes nothing: the answer without it is the same in every other member
+        // the member observes and changes nothing: the answer without it is the same in every other member but the
+        // loop ledger, which counts work (an observed run proves no repeat of a cut, so it jumps none)
         let mut without = answer(json!({})).unwrap();
         let mut with = with.clone();
-        with.as_object_mut().unwrap().remove("loss_feeds");
-        without.as_object_mut().unwrap().remove("loss_feeds");
+        for member in ["loss_feeds", "loop_ledger"] {
+            with.as_object_mut().unwrap().remove(member);
+            without.as_object_mut().unwrap().remove(member);
+        }
         assert_eq!(with, without);
     }
 
