@@ -934,11 +934,11 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     if let Some((bin, _, _)) = stop_bin {
         if o.certify_repeat == Some(true) {
             let mut tracker = super::repeat_certificate::RepeatObservations::default();
-            let mut values = Vec::new();
+            let mut values = keys::ProgressValues::default();
             keys::certificate_key_into(&mut world, &mut key, &mut values)?;
-            tracker.observe(std::mem::take(&mut key), values, 0, bin, f64::INFINITY);
+            tracker.observe(std::mem::take(&mut key), values, 0, bin, Default::default());
             repeat_observations = Some(tracker);
-            margin_tracking = Some(super::repeat_certificate::MarginTracking::start());
+            margin_tracking = Some(super::repeat_certificate::MarginTracking::start(world.machines.len()));
         } else {
             keys::key_into(&mut world, false, &mut key)?;
             boundary_by_key.insert(std::mem::take(&mut key), 0);
@@ -1101,7 +1101,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         if let Some((bin, window_cycles, last_bin)) = stop_bin.filter(|&(b, _, last)| ticks % b == 0 && ticks / b <= last) {
             let boundary = ticks / bin;
             let repeated = if let Some(tracker) = repeat_observations.as_mut() {
-                let mut values = Vec::new();
+                let mut values = keys::ProgressValues::default();
                 keys::certificate_key_into(&mut world, &mut key, &mut values)?;
                 let margin = margin_tracking.as_ref().expect("certificate tracks the comparisons").take();
                 tracker.observe(std::mem::take(&mut key), values, boundary, bin, margin)

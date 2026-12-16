@@ -1,5 +1,5 @@
 use super::{Inventory, Item, Target};
-use crate::execution::repeat_certificate::note_margin;
+use crate::execution::repeat_certificate::{note_bonus_margin, note_margin};
 use crate::fluid::timeline::EventKind;
 use crate::scheduling::Scheduling;
 use crate::states::Reason;
@@ -97,6 +97,7 @@ pub struct Burner {
 #[derive(Debug, Clone)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Machine {
+    pub(crate) index: usize,
     pub inventory: Inventory,
     pub fuel_inventory: Inventory,
     pub self_inventory: Inventory,
@@ -384,8 +385,9 @@ impl Machine {
 
     fn bonus_ready(&self) -> bool {
         let threshold = 1.0 - PROGRESS_EPSILON;
-        note_margin(self.bonus_progress - threshold);
-        self.bonus_progress >= threshold
+        let ready = self.bonus_progress >= threshold;
+        note_bonus_margin(self.index, self.bonus_progress - threshold, ready);
+        ready
     }
 
     fn craft_progress(&self) -> f64 {
@@ -454,7 +456,7 @@ impl Machine {
                 timeline.craft(EventKind::BonusPayout);
             }
             let remaining = self.bonus_progress - 1.0;
-            note_margin(remaining);
+            note_bonus_margin(self.index, remaining, remaining > 0.0);
             self.bonus_progress = libm::fmaximum(0.0, remaining);
             self.put_held_products_in_output(sched);
         }

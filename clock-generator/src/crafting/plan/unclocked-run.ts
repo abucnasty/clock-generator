@@ -922,7 +922,7 @@ export interface RepeatCertificate {
     observed_repeats: number;
     epsilon: number;
     drift_per_repeat: number;
-    margin: number;
+    margin: number | null;
     safe_repeats: number | null;
 }
 

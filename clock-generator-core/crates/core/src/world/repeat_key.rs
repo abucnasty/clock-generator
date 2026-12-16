@@ -144,8 +144,9 @@ pub fn key_into(world: &mut World, fill: bool, key: &mut StateKey) -> Result<(),
 }
 
 /// Keep the non-progress state exact and read the compared progress values alongside it.
-pub(crate) fn certificate_key_into(world: &mut World, key: &mut StateKey, values: &mut Vec<f64>) -> Result<(), String> {
-    values.clear();
+pub(crate) fn certificate_key_into(world: &mut World, key: &mut StateKey, values: &mut ProgressValues) -> Result<(), String> {
+    values.other.clear();
+    values.bonus.clear();
     project(world, false, true, key, &mut ProgressProjection::Tolerant(values))
 }
 
@@ -187,10 +188,24 @@ fn belt_drill_mining_delay(drill: &Drill) -> Option<u8> {
     None
 }
 
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct ProgressValues {
+    pub other: Vec<f64>,
+    pub bonus: Vec<f64>,
+}
+
 enum ProgressProjection<'a> {
     Rounded,
     RoundedWithRaw(&'a mut Vec<u64>),
-    Tolerant(&'a mut Vec<f64>),
+    Tolerant(&'a mut ProgressValues),
+}
+
+fn project_bonus(projection: &mut ProgressProjection<'_>, progress: f64) -> u64 {
+    if let ProgressProjection::Tolerant(values) = projection {
+        values.bonus.push(progress);
+        return 0;
+    }
+    project_progress(projection, progress, 1.0)
 }
 
 fn project_progress(projection: &mut ProgressProjection<'_>, progress: f64, scale: f64) -> u64 {
@@ -198,7 +213,7 @@ fn project_progress(projection: &mut ProgressProjection<'_>, progress: f64, scal
         ProgressProjection::Rounded => {}
         ProgressProjection::RoundedWithRaw(raw) => raw.push(progress.to_bits()),
         ProgressProjection::Tolerant(values) => {
-            values.push(progress);
+            values.other.push(progress);
             return 0;
         }
     }
@@ -251,7 +266,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
             crafting: m.seconds > 0.0,
             progress: project_progress(raw, m.seconds, m.recipe_seconds),
             pending_output: word(m.pending_output),
-            bonus: project_progress(raw, m.bonus_progress, 1.0),
+            bonus: project_bonus(raw, m.bonus_progress),
             carry: m
                 .carry
                 .iter()
@@ -587,12 +602,12 @@ mod drill_tests {
         world.machines[0].bonus_progress = 0.5e-9 - 1e-14;
         let mut first_rounded = StateKey::default();
         key_into(&mut world, false, &mut first_rounded).unwrap();
-        let (mut first, mut first_values) = (StateKey::default(), Vec::new());
+        let (mut first, mut first_values) = (StateKey::default(), ProgressValues::default());
         certificate_key_into(&mut world, &mut first, &mut first_values).unwrap();
         world.machines[0].bonus_progress += 2e-14;
         let mut later_rounded = StateKey::default();
         key_into(&mut world, false, &mut later_rounded).unwrap();
-        let (mut later, mut later_values) = (StateKey::default(), Vec::new());
+        let (mut later, mut later_values) = (StateKey::default(), ProgressValues::default());
         certificate_key_into(&mut world, &mut later, &mut later_values).unwrap();
         assert_ne!(first_rounded, later_rounded);
         assert_eq!(first, later);
@@ -606,7 +621,7 @@ mod drill_tests {
             ports: vec![None], pools: vec![], phase_fixed: vec![false], dry: vec![false], denied_pickups: 0,
         });
         world.inserters[0].phase = InserterPhase::TargetFull;
-        let mut values = Vec::new();
+        let mut values = ProgressValues::default();
         let mut first = StateKey::default();
         certificate_key_into(&mut world, &mut first, &mut values).unwrap();
         world.inserters[0].drop_ticks += 1;
@@ -642,7 +657,7 @@ mod drill_tests {
         lane.feeders.push(Feeder { spot: 0.0, hand_items: 4.0, rotation_ticks: 4.0, away_ticks: 8.0, hand: 0.0, away: 0.0 });
         world.belts.shared_lanes.push(lane);
         let project = |world: &mut World| {
-            let (mut key, mut raw) = (StateKey::default(), Vec::new());
+            let (mut key, mut raw) = (StateKey::default(), ProgressValues::default());
             certificate_key_into(world, &mut key, &mut raw).unwrap();
             (key, raw)
         };

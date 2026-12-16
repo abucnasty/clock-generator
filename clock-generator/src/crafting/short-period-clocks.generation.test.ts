@@ -12,7 +12,7 @@ import { coreShortPeriodPlan } from "./plan/core-check";
 
 const circuitChainPath = path.join(__dirname, "fixtures/short-period-circuit-chain.json");
 
-it("refuses the rounded repeat of a stage whose bonus progress drifts", async () => {
+it("certifies the one-stage clock with a bonus bar that drifts upward", async () => {
     const sample = await loadConfigFromFile(ConfigPaths.IRON_GEAR_WHEEL_BULK);
     const config: Config = {
         ...sample,
@@ -31,11 +31,9 @@ it("refuses the rounded repeat of a stage whose bonus progress drifts", async ()
     };
     const steps: string[] = [];
     const repeats: unknown[] = [];
-    const rejected: unknown[] = [];
     const result = askingMembers({}, (answer, request) => {
         if (JSON.parse(request.options).certify_repeat !== true) return;
         repeats.push(answer.fields.state_repeat);
-        rejected.push(answer.fields.repeat_certificate_observation);
     }, () => withRepeatCertificate(() => clockFromWindows(config, {
         "inserter:1": [{ start: 0, end: 100 }],
         "inserter:2": [{ start: 90, end: 94 }],
@@ -46,15 +44,14 @@ it("refuses the rounded repeat of a stage whose bonus progress drifts", async ()
     expect(result.stability_check.as_built, steps.slice(-12).join("\n")).toMatchObject({
         holds: true,
         actual_output_items: 4,
-        long_run_proven: false,
+        long_run_proven: true,
+        repeat_certification: { epsilon: 1e-10, drift_per_repeat: 2 ** -49, repeat_ticks: 3960 },
     });
-    expect(repeats).toEqual([{ "~": "u" }]);
-    expect(rejected).toContainEqual({
-        first_bin: 0, closing_bin: 99, epsilon: 1e-9, observed_repeats: 3, margin: 0,
-        drift_per_repeat: 2 ** -49, repeat_ticks: 3960, safe_repeats: 0,
+    expect(repeats[0]).toMatchObject({
+        certification: { first_bin: 0, closing_bin: 99, observed_repeats: 3 },
     });
-    expect(generateClockAlternatives({ ...config, overrides: { terminal_swing_count: 1 } }, { logger: quiet })
-        .alternatives.some(clock => clock.id === "short_period")).toBe(false);
+    const certificate = result.stability_check.as_built?.repeat_certification;
+    expect(certificate!.safe_repeats! * certificate!.repeat_ticks).toBeGreaterThanOrEqual(2_160_000);
 });
 
 it("offers an early certified short clock on the two-stage circuit build", async () => {

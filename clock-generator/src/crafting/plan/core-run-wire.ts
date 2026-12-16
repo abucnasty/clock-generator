@@ -81,7 +81,7 @@ export const WireRunFields = z.object({
         bin_ticks: WireNumber, window_cycles_per_bin: WireNumber, from_bin: WireNumber, cycle_bins: WireNumber,
         certification: z.object({
             first_bin: z.number(), closing_bin: z.number(), repeat_ticks: z.number(), observed_repeats: z.number(),
-            epsilon: z.number(), margin: z.number(), drift_per_repeat: z.number(), safe_repeats: z.number().nullable(),
+            epsilon: z.number(), margin: z.number().nullable(), drift_per_repeat: z.number(), safe_repeats: z.number().nullable(),
         }).optional(),
     }).optional(),
     disturbance_trial: WireLossOutcome.optional(), ticks_simulated: WireNumber, "recorded_duration.ticks": WireNumber,
