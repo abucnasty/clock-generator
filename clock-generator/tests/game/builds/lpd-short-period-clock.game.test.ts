@@ -7,7 +7,7 @@ import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {OverloadMultiplier} from "../../../src/entities/machine/traits/overload-multiplier";
 import {RecipeMetadata} from "../../../src/entities/machine/recipe/recipe-metadata";
-import {type GeneratedClock, recordInFactorio} from "../../../src/harness/factorio-harness";
+import {type GeneratedClock, type HarnessOptions, recordInFactorio} from "../../../src/harness/factorio-harness";
 import {AutomatedInsertionLimit, OutputBlock} from "../../../src/rules-of-the-game";
 import {writeCommitted} from "../../committed-data.cjs";
 import {composeProbeSource} from "../helpers/probe-source";
@@ -92,9 +92,6 @@ interface Capture {
 }
 
 test("short-period circuit chain matches one settled repeat", async context => {
-    const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
-    if (!factorio || !save || !fs.existsSync(save)) return context.skip("Factorio harness is not configured");
-
     const config = await loadConfigFromFile(fixture + ".config.json");
     const clock: GeneratedClock = {
         blueprint: fs.readFileSync(fixture + ".blueprint.txt", "utf8").trim(),
@@ -107,10 +104,12 @@ test("short-period circuit chain matches one settled repeat", async context => {
         const machine = config.machines.find(candidate => candidate.id === arm.sink.id)!;
         const recipe = RecipeMetadata.fromRecipeName(machine.recipe);
         const item = arm.filters![0];
+        const ingredient = recipe.inputsPerCraft.get(item);
+        if (!ingredient) throw new Error(`Inserter ${id} feeds ${item.name}, which is not an ingredient of ${recipe.name}`);
         const overload = OverloadMultiplier.fromCraftingSpeed(machine.crafting_speed!, recipe.energy_required);
         return {
             id, machine: machine.id, item: item.name, product: recipe.output.name.name, heldBackPerRepeat,
-            ingredientLimit: AutomatedInsertionLimit.fromIngredient(recipe.inputsPerCraft.getOrThrow(item), overload).quantity,
+            ingredientLimit: AutomatedInsertionLimit.fromIngredient(ingredient, overload).quantity,
             outputBlock: OutputBlock.forMachine(recipe, overload).ingredients_blocked_at,
         };
     };
@@ -123,12 +122,19 @@ test("short-period circuit chain matches one settled repeat", async context => {
     const directory = fs.mkdtempSync(path.join(captureRoot, "run-"));
     const work = path.join(directory, "game");
     const hands = config.inserters.map(arm => arm.stack_size!);
-    const result = await recordInFactorio({
+    const factorio = process.env.FACTORIO_PATH ?? "", save = process.env.FACTORIO_HARNESS_SAVE ?? "";
+    const options: HarnessOptions = {
         factorio, save, config, clock, lua, blueprint: scaffold(hands),
         warmup_ticks: 1, settle_ticks: cap, ticks: 2, record_at_once: true, seed: [], unclocked: false,
         game_speed: 1000, watch: false, timeout_seconds: 900, cache: false,
         out: path.join(directory, "recording.json"), work_dir: work, log() {},
-    });
+    };
+    // Keep this check at the launch boundary so the case can also check its host setup without Factorio.
+    if (!factorio || !save || !fs.existsSync(save)) {
+        fs.rmdirSync(directory);
+        return context.skip("Host setup completed. Factorio harness is not configured");
+    }
+    const result = await recordInFactorio(options);
 
     const raw = path.join(work, "script-output", "short-period-clock.json");
     const json = fs.readFileSync(raw, "utf8");
