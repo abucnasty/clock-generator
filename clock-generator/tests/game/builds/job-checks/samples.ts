@@ -7,7 +7,7 @@ import type { JobCheck } from '../record-job-checks';
 import { disturbanceTrialOf, clockFromWindows, selectableAsStable, simulateClockOnly, validateConfig } from '../../../../src/crafting/generate-blueprint';
 import type { ClockAlternative, ClockAlternativesResult } from '../../../../src/crafting/generate-blueprint';
 import { windowDeciderCount } from '../../../../src/crafting/alternatives';
-import { decidersOf } from '../../../../src/crafting/candidates/region-copies';
+import { REGION_LAYER_LABEL } from '../../../../src/crafting/region-layer-task';
 import { itemRef, sameItem } from '../../../../src/data/item-ref';
 import { stockSeriesOf } from '../../../../src/crafting/machine-stock';
 import { lossId } from '../../../../src/crafting/disturbance-trial';
@@ -258,33 +258,11 @@ const utility320: JobCheck[] = [
             expect(metered.strategy).toMatchObject({ id: 'round_robin_polling', settings: { shared_windows: 'metered_takers' } });
         },
     },
-    {
-        // The two halves of the build are copies of one another about the cryogenic plant: the clock is made for one half alone and used on
-        // both, each arm of the other half with the window of its turn partner, so the halves share their enable deciders
-        name: 'copied regions share one clock',
-        run: ({ generated }) => {
-            const selected = selectedOf(generated);
-            const clock = selected.result;
-            expect([selected.id, selected.maker, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
-                .toEqual(['coordinated_sources_region', 'region-layer', 'stable', '320.00', 324]);
-            const wake_ups = clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-            expect(wake_ups).toBeDefined();
-            expect(Number(wake_ups!.toFixed(2))).toBeLessThanOrEqual(500);
-            expect(selected.deciders).toBe(clock.schedule.inserter_combinators.length);
-            expect(decidersOf(clock.clock_windows, clock.simulation_duration.ticks), 'the copy step counts the deciders as the blueprint makes them').toBe(selected.deciders);
-            expect(selected.deciders).toBeLessThanOrEqual(11);
-            const PARTNERS: [number, number][] = [[1, 11], [2, 12], [3, 20], [4, 18], [5, 14], [6, 16], [9, 17], [10, 21], [13, 19]];
-            for (const [a, b] of PARTNERS) expect(clock.clock_windows[`inserter:${a}`], `inserter ${a} and ${b}`).toEqual(clock.clock_windows[`inserter:${b}`]);
-            // the region step reports the half the clock was made for and the arms of the other half that take their partner's windows; the
-            // plastic arm 15 takes arm 8's, and the coal arm 7 keeps its own. The copy step does not run on it
-            expect(clock.region_layer).toEqual({ region: 'machine:4/region:1', strategy: 'coordinated_sources',
-                lifted: [11, 12, 20, 18, 14, 16, 17, 21, 19, 15].map(id => `inserter:${id}`) });
-            expect(clock.region_copies).toBeUndefined();
-            expect([clock.metered_output_windows, clock.metered_input_windows, clock.staggered_input_windows]).toEqual([undefined, undefined, undefined]);
-            // the whole build's own clock of the same strategy is listed beside it
-            expect(byId(generated, 'coordinated_sources')).toBeDefined();
-        },
-    },
+    { name: 'defers the repeated-group search with a counted stable clock', run: ({ generated }) => {
+        expect(generated.skipped_searches).toContain(REGION_LAYER_LABEL);
+        expect(generated.alternatives.some(clock => clock.maker === 'region-layer')).toBe(false);
+        expect(selectedOf(generated).verdict).toBe('stable');
+    } },
 ];
 
 // Metallurgic science at the speeds the game gives its scaffold, its packs taken into a chest that removes them

@@ -331,6 +331,13 @@ export function stableClockOnOffer<T extends { id: string; label: string }>(
     return { id: selected.id, label: selected.label, wake_ups_per_minute: cost };
 }
 
+/** Runs an applicable region search when asked, or when the selected clock has no stable, counted cost. */
+export function regionSearchIsNeeded<T extends { id: string; label: string }>(
+    runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking, searchDeeper: boolean,
+): boolean {
+    return searchDeeper || stableClockOnOffer(runs, rankingOf) === undefined;
+}
+
 /**
  * The windows an alternative is ranked by, between clocks equal on the keys before them: those it has without the windows of
  * the inserters of a loop, which only reduce idle checks and must never count against a clock, so its windows rank as
