@@ -234,7 +234,6 @@
     }
   ],
   "overrides": {
-    "terminal_swing_count": 1,
-    "lcm": 11
+    "terminal_swing_count": 1
   }
 }
