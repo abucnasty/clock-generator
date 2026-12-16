@@ -1654,8 +1654,12 @@ export function runAlternativeOf(
         // what the exported clock moved in its clock-only run, not the target, which is the same for every alternative
         const achieved_output_items = as_built?.actual_output_items ?? trial.result.stability_check.actual_output_items;
         const recovery_rows = trial.loss.recovery_proof_rows ?? [];
-        const proof_ledger: ProofLedgerRow[] = [clockRunProofOf(settled), ...recovery_rows, ...copiesRecoveryProofRows(copies_trial)];
-        if (recovery_rows.length === 0 || copies_trial?.not_tried !== undefined) proof_ledger.push({ part: "recovery", status: "not_tried" });
+        const copies_rows = copiesRecoveryProofRows(copies_trial);
+        const proof_ledger: ProofLedgerRow[] = [clockRunProofOf(settled), ...recovery_rows, ...copies_rows];
+        if (!judged_listing || recovery_rows.length === 0
+            || (copies_trial !== null && (copies_trial.not_tried !== undefined || copies_rows.length === 0))) {
+            proof_ledger.push({ part: "recovery", status: "not_tried" });
+        }
         const assessment: ClockAssessment = { holds: trial.held, disturbance_trial, proof_ledger, ...(disturbance_trial_not_tried !== undefined && { disturbance_trial_not_tried }),
             ...(row.result.output_cycle_plan.fluid_per_cycle !== undefined && { product_kind: "fluid" }),
             items_per_second: itemsPerSecondOverCopies(achieved_output_items, trial.clock_window_cycle, copies),

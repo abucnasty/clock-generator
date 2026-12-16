@@ -10,9 +10,10 @@ export type ProofLedgerRow = ClockRunProof | RecoveryProof | { part: "recovery";
 
 export type ClockProof = { status: "proved" | "none" } | { status: "sampled"; window_cycles: number };
 
+/** Summarize simulator evidence. The UI checks the clock verdict before displaying this result. */
 export function clockProofOf({ proof_ledger }: { proof_ledger?: readonly ProofLedgerRow[] }): ClockProof {
     if (proof_ledger === undefined || !proof_ledger.some(row => row.part !== "recovery") || !proof_ledger.some(row => row.part === "recovery")
         || proof_ledger.some(row => row.status === "not_tried")) return { status: "none" };
     const samples = proof_ledger.flatMap(row => row.status === "sampled" ? [row.window_cycles] : []);
-    return samples.length === 0 ? { status: "proved" } : { status: "sampled", window_cycles: Math.min(...samples) };
+    return samples.length === 0 ? { status: "proved" } : { status: "sampled", window_cycles: Math.floor(Math.min(...samples)) };
 }

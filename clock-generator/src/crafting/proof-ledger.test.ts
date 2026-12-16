@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OpenRange } from "../data-types";
+import { Duration, OpenRange } from "../data-types";
 import { automationRow } from "../../tests/configs/automation-row";
 import { runAlternativeOf } from "./alternatives";
+import * as copies from "./copies-verdict";
 import { confirmationCutOf, madeUnderConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
 import { needsSampledCounterRecovery, recoveryProofRows, withSampledCounterRecovery, type LossOutcome } from "./disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -127,6 +128,49 @@ describe("proof rows for the retained checks", () => {
         vi.unstubAllEnvs();
     });
 
+    it("withholds proof for a rounded listing that did not run on its own cycle", () => {
+        const made = buildClock();
+        const verdict = { survives: true, broken_by: [], recovered_after_window_cycles: 0 };
+        vi.spyOn(trial, "disturbanceTrialVerdictOf").mockReturnValue({
+            disturbance_trial: verdict,
+            recovery_proof_rows: [{ part: "recovery", loss: "none", plan_index: 0, ...proved }],
+        });
+        const trialRounded = vi.spyOn(trial, "roundedClockTrial");
+        const list = (result: typeof made) => runAlternativeOf({
+            id: "proof-test", label: "Test clock", description: "", strategy: "time_study_windows", run: () => result,
+        }, config, quiet)!.alternatives[0];
+
+        const checked = list(made);
+        expect(trial.clockProofOf(checked.assessment)).toEqual({ status: "proved" });
+
+        const rounded = list({ ...made, simulation_duration: Duration.ofTicks(215.5, { numerator: 431, denominator: 2 }) });
+        expect(rounded.rounded).toMatchObject({ window_cycle_ticks: 215, tried_on_its_window_cycle: false });
+        expect(trialRounded).not.toHaveBeenCalled();
+        expect(rounded.assessment.disturbance_trial).toBe(verdict);
+        expect(trial.clockProofOf(rounded.assessment)).toEqual({ status: "none" });
+        expect(rounded.assessment.proof_ledger).toContainEqual({ part: "recovery", status: "not_tried" });
+    });
+
+    it("withholds proof when a copies verdict has no recovery rows", () => {
+        const made = buildClock();
+        vi.spyOn(trial, "disturbanceTrialVerdictOf").mockReturnValue({
+            disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 0 },
+            recovery_proof_rows: [{ part: "recovery", loss: "none", plan_index: 0, ...proved }],
+        });
+        vi.spyOn(copies, "verdictWithCopies").mockReturnValue({
+            holds: true, lane_check: { losses: [], judgement: null },
+            copies_trial: { survives: true, lanes: ["1/1"], expected_output_items: 288, recovered_after_window_cycles: 0 },
+        });
+
+        const clock = runAlternativeOf({
+            id: "proof-test", label: "Test clock", description: "", strategy: "time_study_windows", run: () => made,
+        }, config, quiet)!.alternatives[0];
+
+        expect(clock.assessment.disturbance_trial?.on_copies?.survives).toBe(true);
+        expect(trial.clockProofOf(clock.assessment)).toEqual({ status: "none" });
+        expect(clock.assessment.proof_ledger).toContainEqual({ part: "recovery", status: "not_tried" });
+    });
+
     it.each([["one window cycle", 36_000, false], ["orbit bin beyond the end", 216, true]] as const)(
         "uses the judged first span when there is no long run: %s", (_name, period, orbit) => {
         const checkInput = planning.runBuild(...trial.clockSeamInputs(config, asBuiltWindows, 216, quiet));
@@ -157,6 +201,8 @@ describe("proof rows for the retained checks", () => {
         expect(rows).toMatchObject([{ status: "sampled", window_cycles: 8 }, proved, { status: "sampled", window_cycles: 4 }]);
         const firstSpan = { part: "first_span", status: "sampled", window_cycles: 10 } as const;
         expect(trial.clockProofOf({ proof_ledger: [firstSpan, ...rows] })).toEqual({ status: "sampled", window_cycles: 4 });
+        expect(trial.clockProofOf({ proof_ledger: [firstSpan, { ...recovery, window_cycles: 4.5 }] }))
+            .toEqual({ status: "sampled", window_cycles: 4 });
         expect(trial.clockProofOf({ proof_ledger: [firstSpan, { part: "recovery", status: "not_tried" }] })).toEqual({ status: "none" });
         expect(trial.clockProofOf({})).toEqual({ status: "none" });
     });

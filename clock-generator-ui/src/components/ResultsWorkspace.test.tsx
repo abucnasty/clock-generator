@@ -81,6 +81,7 @@ describe('the shared timing workspace', () => {
         const proved = { part: 'recovery', loss: 'none', plan_index: 0, status: 'proved', evidence } as const;
         const sampled = { part: 'recovery', loss: 'none', plan_index: 0, status: 'sampled', window_cycles: 40 } as const;
         const clocks: ClockAlternativeView[] = [
+            { ...stable, assessment: { ...stable.assessment, proof_ledger: [long_run, proved] } },
             { ...stable, id: 'short_period', label: 'Short-period clock (simulator only)',
                 assessment: { ...stable.assessment, proof_ledger: [long_run, proved] } },
             { ...stable, id: 'sampled', assessment: { ...stable.assessment, proof_ledger: [long_run, sampled] } },
@@ -91,6 +92,8 @@ describe('the shared timing workspace', () => {
         const { user } = results(clocks, null, 0);
         const header = () => within(document.querySelector<HTMLElement>('[data-clock-header]')!);
         expect(header().getByText('Proved to repeat. Safe for 10 hours and more.')).toBeTruthy();
+        await user.click(rowOf('short_period'));
+        expect(header().getByText('Proved to repeat. Safe for 10 hours and more. (simulator only)')).toBeTruthy();
         expect(header().getByText('Short-period clock (simulator only)')).toBeTruthy();
         const verdict = () => within(document.querySelector<HTMLElement>('[data-clock-header] [data-fact="verdict"]')!);
         expect(verdict().getByTestId('CheckCircleIcon')).toBeTruthy();
