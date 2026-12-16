@@ -4,7 +4,7 @@ import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/g
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { tightenSelectedTaskOf } from "./tighten-selected-task";
 import { deciderGroupsOf, MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES } from "./tighten-verified-clock";
 import type { AsBuiltRun } from "./trial";
@@ -21,7 +21,7 @@ const blocked = blockedOutputClockCases().find(it => it.name === "blocked-output
 const cases = [
     ["accumulator", () => loadConfigFromFile(ConfigPaths.ACCUMULATOR_320)],
     ["Coordinated Sources", () => loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240)],
-    ["Region Layer", () => loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS)],
+    ["Region Layer", async () => withSearches(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS))],
     ["planned whole tick", () => loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20)],
     ["late opening", () => loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)],
     ["phase-shifted batch", async () => blockedOutputClockConfig(blocked)],
@@ -58,6 +58,7 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
     const before = generateClockAlternatives(config, options);
     suppress.mockRestore();
     const selected = before.alternatives[before.selected_index];
+    if (name === "Region Layer") expect(selected.maker).toBe("region-layer");
     const task = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) })!;
     const checks = vi.spyOn(trials, "runAsBuiltCheck");
     const replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task.input)), options);
