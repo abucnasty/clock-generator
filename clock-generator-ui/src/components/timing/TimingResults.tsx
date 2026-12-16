@@ -87,7 +87,7 @@ function factValues(clock: ClockAlternativeView) {
     const W = windowCycleTicksOf(clock);
     const swings = shortSwingCount(clock.terminalSwingCount, { kind: 'output cycle', ticks: clock.cycleTicks });
     return {
-        verdict: <><ClockStatusMark kind={status.kind} /><span>{status.text}</span>{status.detail && <Box component="span" sx={{ fontWeight: 500, fontSize: 12.5, color: 'var(--studio-label)', ml: 0.25 }}>{status.detail}</Box>}</>,
+        verdict: <><ClockStatusMark kind={status.kind} sampled={status.proof?.status === 'sampled'} /><span>{status.text}</span>{status.detail && <Box component="span" sx={{ fontWeight: 500, fontSize: 12.5, color: 'var(--studio-label)', ml: 0.25 }}>{status.detail}</Box>}</>,
         swings: clock.assessment.product_kind === 'fluid' ? null : <>{swings.count}{' '}
             <Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily, fontWeight: 500, fontSize: 12, color: 'var(--studio-quiet)' }}>{swings.span}</Box>
         </>,
@@ -120,14 +120,19 @@ function ClockHeader({ a, b, showText, onShowText, onInstall, onDiagnostics, dia
     const name = (side: Side, slot: 'A' | 'B', values: ReturnType<typeof factValues>) => {
         const status = statusOf(side.clock);
         const pill = STATUS_PILL[status.kind as keyof typeof STATUS_PILL] ?? { bg: 'color-mix(in srgb, var(--studio-miss) 13%, transparent)', border: 'color-mix(in srgb, var(--studio-miss) 45%, transparent)' };
-        return <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0, flexWrap: 'wrap' }} data-clock-heading={slot}>
-            {side.tag && <Box component="span" sx={{ px: 0.65, py: 0.1, borderRadius: '3px', bgcolor: side.color, color: 'var(--studio-on-accent)', fontFamily: MONO, fontWeight: 800, fontSize: 12, lineHeight: 1.2 }}>{side.tag}</Box>}
-            <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(18px, 1.12vw, 24px)' : 16, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
-            <Box component="span" data-fact={slot === 'A' ? 'verdict' : undefined} data-fact-b={slot === 'B' ? 'verdict' : undefined}
-                sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45, px: 0.75, py: 0.15, borderRadius: '4px', bgcolor: pill.bg, border: `1px solid ${pill.border}`, fontWeight: 700, fontSize: 13.5, lineHeight: 1.2, color: 'var(--studio-overlay)', '& svg': { fontSize: 16 } }}>
-                {values.verdict}
+        return <Box sx={{ minWidth: 0 }}>
+            <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0, flexWrap: 'wrap' }} data-clock-heading={slot}>
+                {side.tag && <Box component="span" sx={{ px: 0.65, py: 0.1, borderRadius: '3px', bgcolor: side.color, color: 'var(--studio-on-accent)', fontFamily: MONO, fontWeight: 800, fontSize: 12, lineHeight: 1.2 }}>{side.tag}</Box>}
+                <Typography component={slot === 'A' ? 'h2' : 'span'} sx={{ fontWeight: 700, fontSize: slot === 'A' ? 'clamp(18px, 1.12vw, 24px)' : 16, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--studio-overlay)' }} data-clock-name="">{strategyNameOf(side.clock)}</Typography>
+                <Box component="span" data-fact={slot === 'A' ? 'verdict' : undefined} data-fact-b={slot === 'B' ? 'verdict' : undefined}
+                    sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.45, px: 0.75, py: 0.15, borderRadius: '4px', bgcolor: pill.bg, border: `1px solid ${pill.border}`, fontWeight: 700, fontSize: 13.5, lineHeight: 1.2, color: 'var(--studio-overlay)', '& svg': { fontSize: 16 } }}>
+                    {values.verdict}
+                </Box>
+                {side.recommended && <Chip size="small" label={running ? '★ Recommended while generating' : '★ Recommended'} variant="outlined" sx={{ color: HOVER, borderColor: 'color-mix(in srgb, var(--studio-accent) 55%, transparent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 10%, transparent)', height: 22, fontWeight: 700, fontSize: 11.5 }} />}
             </Box>
-            {side.recommended && <Chip size="small" label={running ? '★ Recommended while generating' : '★ Recommended'} variant="outlined" sx={{ color: HOVER, borderColor: 'color-mix(in srgb, var(--studio-accent) 55%, transparent)', bgcolor: 'color-mix(in srgb, var(--studio-accent) 10%, transparent)', height: 22, fontWeight: 700, fontSize: 11.5 }} />}
+            {status.proof && <Typography sx={{ fontSize: 12, color: status.proof.status === 'sampled' ? 'var(--studio-warning)' : 'var(--studio-label)' }}>
+                {status.proof.text}
+            </Typography>}
         </Box>;
     };
     const down = useTheme().breakpoints.down('md');

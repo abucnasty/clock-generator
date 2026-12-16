@@ -154,6 +154,8 @@ export {
     ClockAssessment,
     ClockVerdict,
     clockVerdictOf,
+    ClockProof,
+    clockProofOf,
     ClockAlternativeContext,
     ClockAlternativeTask,
     ClockAlternativesPlan,

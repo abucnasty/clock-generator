@@ -59,6 +59,8 @@ pub struct RunOptions {
     pub fuel_levels: Option<bool>,
     /// The span stops at a repeated state at a bin boundary (`provenRepeatBin`), with more than one window cycle
     pub detect_repeat: Option<bool>,
+    /// Record exact equality at the existing rounded repeat boundaries.
+    pub observe_repeat_proof: Option<bool>,
     /// Look for a bounded repeat certificate within the requested span.
     #[serde(skip)]
     pub certify_repeat: Option<bool>,

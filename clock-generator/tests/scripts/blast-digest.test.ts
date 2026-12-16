@@ -84,6 +84,14 @@ describe('the digest of an alternative and of a job', () => {
         expect(digestAlternative(alternative(), expandStateTransitionHistory)).toEqual(base);
     });
 
+    it('attributes the record digest change to the proof ledger alone', () => {
+        const baseline = digestAlternative(alternative(), expandStateTransitionHistory);
+        const ledger = [{ part: 'long_run', status: 'sampled', window_cycles: 40 }];
+        const extended = digestAlternative(alternative({ assessment: { holds: true, proof_ledger: ledger } }), expandStateTransitionHistory);
+        expect(extended.results).toEqual({ ...baseline.results, proof_ledger: shaOf(ledger).sha });
+        expect(extended.results_sha256).not.toBe(baseline.results_sha256);
+    });
+
     it('sees a change in a history, and in the clock-only run', () => {
         const base = digestAlternative(alternative(), expandStateTransitionHistory);
         const shorter = { ...history, total_duration_ticks: 99 };

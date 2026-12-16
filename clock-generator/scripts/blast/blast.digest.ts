@@ -119,12 +119,14 @@ export function digestAlternative(alternative: any, expand: ExpandHistory | unde
     const run = alternative.result;
     const native = run.stability_check?.fluid_balance?.verdict;
     const as_built = run.stability_check?.as_built?.fluid_balance?.verdict;
+    const { proof_ledger, ...assessment } = alternative.assessment ?? {};
     const digest = digestOf({
         label: alternative.label,
         description: alternative.description,
         insights: alternative.insights,
         verdict: alternative.verdict,
-        assessment: alternative.assessment,
+        assessment: proof_ledger === undefined ? alternative.assessment : assessment,
+        ...(proof_ledger !== undefined && { proof_ledger }),
         // absent from a build from before it (undefined hashes the same on both sides of a before and after)
         strategy: alternative.strategy,
         transfer_history: run.serializable_transfer_history,

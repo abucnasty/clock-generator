@@ -262,6 +262,9 @@ pub fn fields_as_codec(f: &Fields) -> Value {
         "inserter_clocks": if clocks.is_empty() { undefined() } else { Value::Object(clocks) },
         "output_dropped_at_first_tick": f.output_dropped_at_first_tick.map_or_else(undefined, number),
     });
+    if let Some(proof) = f.repeat_proof {
+        value["repeat_proof"] = json!(proof);
+    }
     if let Some(observation) = f.repeat_certificate_observation {
         value["repeat_certificate_observation"] = json!(observation);
     }

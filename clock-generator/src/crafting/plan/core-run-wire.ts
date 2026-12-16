@@ -33,12 +33,24 @@ const WireCopyAfterLoss = z.object({
     copy: WireNumber, recovers: z.boolean(), ends_in: Numbers,
     ends_in_on_the_clock: Numbers.optional(), recovered_after_bins: Count,
 });
+const WireRepeatCertificate = z.object({
+    first_bin: z.number(), closing_bin: z.number(), repeat_ticks: z.number(), observed_repeats: z.number(),
+    epsilon: z.number(), margin: z.number().nullable(), drift_per_repeat: z.number(), safe_repeats: z.number().nullable(),
+    margin_below: z.number().nullable(), margin_above: z.number().nullable(), ulp_per_repeat: z.number(),
+    safe_ticks: z.number().nullable(), safe_ticks_two_sided: z.number().nullable(), safe_ticks_strict: z.number().nullable(),
+});
+const WireRepeatProof = z.discriminatedUnion("status", [
+    z.object({ status: z.literal("proved"), evidence: WireRepeatCertificate }),
+    z.object({ status: z.literal("sampled"), window_cycles: z.number(), reason: z.literal("exact_key_failed").optional() }),
+]);
+
 const WireLossTrial = z.object({
     plan_index: WireNumber, cut_at: WireNumber, restore_at: WireNumber, until_stopped: z.boolean(),
     loss_ticks: WireNumber, ended_at_limit: z.literal(true).optional(), output_during_loss: WireNumber,
     stopped_after_ticks: WireNumber.nullable(), output_per_bin: Numbers, recovers: z.boolean(),
     recovered_after_bins: WireNumber.nullable(), proven: z.boolean(), ends_in: Numbers,
     ends_in_on_the_clock: Numbers.optional(), ran_on_bins: Count, backlog_per_bin: Numbers.optional(),
+    repeat_proof: WireRepeatProof.optional(),
     copies: z.array(WireCopyAfterLoss).optional(), copies_not_judged: Numbers.optional(), export_shortfalls: z.array(WireShortfall).optional(),
 });
 export const WireLossOutcome = z.object({
@@ -79,13 +91,9 @@ export const WireRunFields = z.object({
     stability_check: WireStability,
     state_repeat: z.object({
         bin_ticks: WireNumber, window_cycles_per_bin: WireNumber, from_bin: WireNumber, cycle_bins: WireNumber,
-        certification: z.object({
-            first_bin: z.number(), closing_bin: z.number(), repeat_ticks: z.number(), observed_repeats: z.number(),
-            epsilon: z.number(), margin: z.number().nullable(), drift_per_repeat: z.number(), safe_repeats: z.number().nullable(),
-            margin_below: z.number().nullable(), margin_above: z.number().nullable(), ulp_per_repeat: z.number(),
-            safe_ticks: z.number().nullable(), safe_ticks_two_sided: z.number().nullable(), safe_ticks_strict: z.number().nullable(),
-        }).optional(),
+        certification: WireRepeatCertificate.optional(),
     }).optional(),
+    repeat_proof: WireRepeatProof.optional(),
     disturbance_trial: WireLossOutcome.optional(), ticks_simulated: WireNumber, "recorded_duration.ticks": WireNumber,
     clock_tick_at_start: WireNumber, every_clock_runs_through: z.boolean(), total_expected_output: WireNumber,
     used_terminal_swing_count: WireNumber, pickups_from_the_take: WireNumber,

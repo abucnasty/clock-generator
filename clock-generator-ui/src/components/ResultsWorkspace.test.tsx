@@ -72,6 +72,38 @@ describe('the shared timing workspace', () => {
     const views = viewsOf(AUTOMATION_240);
     const index = AUTOMATION_240.selected_index;
 
+    it('shows the proof line and mark beside Stable', async () => {
+        const stable = views[index];
+        const evidence = { first_bin: 2, closing_bin: 7, repeat_ticks: 600, observed_repeats: 1,
+            epsilon: 1e-10, drift_per_repeat: 0, ulp_per_repeat: 0, margin: null, margin_below: null, margin_above: null,
+            safe_repeats: null, safe_ticks: null, safe_ticks_two_sided: null, safe_ticks_strict: null };
+        const long_run = { part: 'long_run', status: 'proved', evidence } as const;
+        const proved = { part: 'recovery', loss: 'none', plan_index: 0, status: 'proved', evidence } as const;
+        const sampled = { part: 'recovery', loss: 'none', plan_index: 0, status: 'sampled', window_cycles: 40 } as const;
+        const clocks: ClockAlternativeView[] = [
+            { ...stable, id: 'short_period', label: 'Short-period clock (simulator only)',
+                assessment: { ...stable.assessment, proof_ledger: [long_run, proved] } },
+            { ...stable, id: 'sampled', assessment: { ...stable.assessment, proof_ledger: [long_run, sampled] } },
+            { ...stable, id: 'one-cycle', assessment: { ...stable.assessment, proof_ledger: [long_run, { ...sampled, window_cycles: 1 }] } },
+            { ...stable, id: 'from-cache', assessment: { ...stable.assessment, proof_ledger: undefined } },
+        ];
+
+        const { user } = results(clocks, null, 0);
+        const header = () => within(document.querySelector<HTMLElement>('[data-clock-header]')!);
+        expect(header().getByText('Proved to repeat. Safe for 10 hours and more.')).toBeTruthy();
+        expect(header().getByText('Short-period clock (simulator only)')).toBeTruthy();
+        const verdict = () => within(document.querySelector<HTMLElement>('[data-clock-header] [data-fact="verdict"]')!);
+        expect(verdict().getByTestId('CheckCircleIcon')).toBeTruthy();
+        await user.click(rowOf('sampled'));
+        expect(header().getByText('Stable')).toBeTruthy();
+        expect(header().getByText('Held in 40 sampled window cycles. Not proved for longer.')).toBeTruthy();
+        expect(verdict().getByTestId('CheckCircleOutlineIcon')).toBeTruthy();
+        await user.click(rowOf('one-cycle'));
+        expect(header().getByText('Held in 1 sampled window cycle. Not proved for longer.')).toBeTruthy();
+        await user.click(rowOf('from-cache'));
+        expect(header().queryByText(/Proved to repeat|Not proved for longer/)).toBeNull();
+    });
+
     it('starts on enable windows', () => {
         results(views, index, index);
         expect(screen.getByRole('button', { name: 'Enable windows' }).getAttribute('aria-pressed')).toBe('true');

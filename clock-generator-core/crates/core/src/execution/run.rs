@@ -930,6 +930,8 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     });
     let mut boundary_by_key: HashMap<keys::StateKey, i64> = HashMap::new();
     let mut repeat_observations = None;
+    let mut exact_boundaries = (o.observe_repeat_proof == Some(true) && o.certify_repeat != Some(true) && stop_bin.is_some())
+        .then(super::repeat_ledger::ExactBoundaries::default);
     let mut margin_tracking = None;
     if let Some((bin, _, _)) = stop_bin {
         if o.certify_repeat == Some(true) {
@@ -944,6 +946,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             }
         } else {
             keys::key_into(&mut world, false, &mut key)?;
+            if let Some(exact) = &mut exact_boundaries {
+                exact.capture(&world, 0, false);
+            }
             boundary_by_key.insert(std::mem::take(&mut key), 0);
         }
     }
@@ -1111,6 +1116,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                     .map(|evidence| (boundary - evidence.repeat_ticks / bin, Some(evidence)))
             } else {
                 keys::key_into(&mut world, false, &mut key)?;
+                if let Some(exact) = &mut exact_boundaries {
+                    exact.capture(&world, boundary, false);
+                }
                 let earlier = boundary_by_key.get(&key).copied();
                 if earlier.is_none() {
                     if boundary < last_bin {
@@ -1163,6 +1171,10 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let span_last_tick = world.tick;
     let span_ran = (world.tick - span_start) as u64;
     let recorded = recorded.min(span_ran as f64);
+    let repeat_proof = exact_boundaries.zip(stop_bin).map(|(exact, (bin, cycles, _))| {
+        let closing = (recorded as i64) / bin;
+        exact.proof(state_repeat.as_ref().map(|repeat| repeat.from_bin as i64), closing, bin, closing as f64 * cycles)
+    });
     // the recording: of the ticks recorded, after the warm-up's ticks where it settles (unclocked-run.ts 925-926, 1637-1638)
     let timeline_recording = timeline_recorder.map(|t| {
         let before = if timeline.as_ref().is_some_and(|o| o.settles()) { warm_up_ticks } else { ticks_before_run as f64 };
@@ -1398,6 +1410,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         disturbance_trial,
         stability_check,
         state_repeat,
+        repeat_proof,
         repeat_certificate_observation,
         output_dropped_at_first_tick,
         ticks_simulated: warm_up_ticks + recorded,

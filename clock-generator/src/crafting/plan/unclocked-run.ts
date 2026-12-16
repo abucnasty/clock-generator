@@ -696,6 +696,7 @@ export interface RunOptions {
      */
     detect_repeat?: boolean;
     certify_repeat?: true;
+    observe_repeat_proof?: true;
     short_period?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
@@ -745,6 +746,7 @@ export interface BuildRun extends RunOutputCycle, TransferPlan {
     ticks_simulated: number;
     /** The repeat that ended the recorded run early, when `detect_repeat` found one */
     state_repeat?: StateRepeat;
+    repeat_proof?: import("../proof-ledger").RepeatProof;
     /** The transfers of the recorded run, as the windows of the plan are read off them */
     final_history: InventoryTransferHistory;
     /** The state transitions of the recorded run, sealed when it ended */
@@ -1006,6 +1008,7 @@ export interface TrialRun {
     disturbance_trial?: LossOutcome;
     /** With the detect_repeat option: the repeat that ended the recorded run early, when one was found */
     state_repeat?: StateRepeat;
+    repeat_proof?: import("../proof-ledger").RepeatProof;
 }
 
 /** The facts of every machine of a context, in its order: each machine's traits are built once, from the configuration it keeps, and projected */
@@ -1024,6 +1027,7 @@ export function trialRunOf(run: BuildRun): TrialRun {
         ...(run.first_cycle_stability !== undefined && { first_cycle_stability: run.first_cycle_stability }),
         timeline_recording: run.timeline_recording,
         state_repeat: run.state_repeat,
+        ...(run.repeat_proof !== undefined && { repeat_proof: run.repeat_proof }),
         stability_check: run.stability_check,
         simulation_duration: run.duration,
         get transfer_history() { return run.final_history; },

@@ -292,6 +292,7 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
             // the cut of the clock's check, where the confirmation cut checked the dozen (never with CLOCK_CONFIRM_CUT=0)
             ...(a.result.stability_check?.as_built?.confirmation_cut !== undefined && { confirmation_cut: a.result.stability_check.as_built.confirmation_cut }),
             ...digestAlternative(a, expand),
+            ...(a.assessment.proof_ledger !== undefined && { proof_ledger: a.assessment.proof_ledger }),
         };
     };
     const alternatives = generated.alternatives.map(summary);

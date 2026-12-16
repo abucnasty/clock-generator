@@ -1,4 +1,4 @@
-import type { OscillationFacts, SharedLaneReasonCode } from 'clock-generator/browser';
+import { clockProofOf, type OscillationFacts, type SharedLaneReasonCode } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../worker/types';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { formatNumberText } from './numberText';
@@ -21,6 +21,8 @@ const MIN_OFF_TARGET = 0.005;
 export const SUMMARY_COPY = {
     // a clock's status (statusOf): the card's chip and the compare tables' Status
     stable: 'Stable',
+    proved: 'Proved to repeat. Safe for 10 hours and more.',
+    sampled: (windowCycles: number) => `Held in ${windowCycles} sampled window cycle${windowCycles === 1 ? '' : 's'}. Not proved for longer.`,
     underproduces: 'Underproduces',
     overproduces: 'Overproduces',
     oscillates: 'Oscillates',
@@ -212,6 +214,7 @@ export interface ClockStatus {
      * Oscillates: its numbers; beside No lane check: why the check gave no result; beside Error: its reason
      */
     detail?: string;
+    proof?: { status: 'proved' | 'sampled'; text: string };
 }
 
 /** The kind of the status each term of outputTermOf reads, but Stable */
@@ -252,7 +255,11 @@ export function statusOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | 'asse
     const recovery = recoversOf(clock).kind;
     if (clock.verdict === 'no recovery' && recovery === 'no') return { kind: 'no-recovery', text: SUMMARY_COPY.noRecovery };
     if (clock.verdict === 'no recovery' || recovery === 'not-tested') return { kind: 'error', text: SUMMARY_COPY.error, detail: errorReasonOf(clock) };
-    return { kind: 'stable', text: SUMMARY_COPY.stable };
+    const proof = clock.verdict === 'stable' ? clockProofOf(clock.assessment) : { status: 'none' } as const;
+    return { kind: 'stable', text: SUMMARY_COPY.stable,
+        ...(proof.status === 'proved' && { proof: { status: 'proved', text: SUMMARY_COPY.proved } }),
+        ...(proof.status === 'sampled' && { proof: { status: 'sampled', text: SUMMARY_COPY.sampled(proof.window_cycles) } }),
+    };
 }
 
 /** Whether the build goes back to its rate by itself after a supply stop or an output blockage: a word, an icon's kind and a sentence */

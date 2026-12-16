@@ -92,6 +92,7 @@ struct HandKey {
     phase: u8,
     saw_sink_blocked: bool,
     window_opens: bool,
+    first_take: bool,
     entered: Option<u64>,
     from: Option<u8>,
     drop: DropKey,
@@ -152,6 +153,13 @@ pub(crate) fn certificate_key_into(world: &mut World, key: &mut StateKey, bonus:
     bonus.clear();
     let tolerate_bonus = world.casting.is_none();
     project(world, false, true, key, &mut ProgressProjection::ShortClock { bonus, tolerate_bonus })
+}
+
+/// Recovery uses the certificate projection, including raw belt-drill progress.
+pub(crate) fn loss_certificate_key_into(world: &mut World, key: &mut StateKey, bonus: &mut Vec<f64>) -> Result<(), String> {
+    bonus.clear();
+    let tolerate_bonus = world.casting.is_none();
+    project_loss(world, key, &mut ProgressProjection::ShortClock { bonus, tolerate_bonus })
 }
 
 /// Loss recovery compares belt-fed drill progress at the same precision as machine progress.
@@ -284,6 +292,8 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
         phase: ins.phase as u8,
         saw_sink_blocked: ins.saw_sink_blocked,
         window_opens: ins.window_opens,
+        // The first machine pickup after a window opens can affect visit order.
+        first_take: exact && matches!(ins.pickup, Pickup::Machine { .. }) && ins.window_opened && ins.ticks_in_pickup == 0,
         entered: ins.swing_entered_tick.map(|t| word((t - tick) as f64)),
         from: ins.swing_from.map(|phase| phase as u8),
         drop: match ins.drop {
@@ -353,11 +363,6 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
     key.probe = None;
     if controls {
         world.belts.lanes_key_into_with(tick, &mut key.controls, word);
-        if exact {
-            // The first machine pickup after a window opens can affect the machine's visit order.
-            key.controls.extend(world.inserters.iter().map(|arm|
-                u64::from(matches!(arm.pickup, Pickup::Machine { .. }) && arm.window_opened && arm.ticks_in_pickup == 0)));
-        }
         let controls = world.inserters.iter().map(|ins| (&ins.control.kind, ins.items_picked_up))
             .chain(world.drills.iter().map(|drill| (&drill.control.kind, 0.0)));
         for (control, picked_up) in controls {
@@ -680,25 +685,36 @@ mod drill_tests {
         assert!(lane.place_produced_stack(world.tick, 0.0, 4.0));
         lane.feeders.push(Feeder { spot: 0.0, hand_items: 4.0, rotation_ticks: 4.0, away_ticks: 8.0, hand: 0.0, away: 0.0 });
         world.belts.shared_lanes.push(lane);
-        let project = |world: &mut World| {
+        let project = |world: &mut World, read: fn(&mut World, &mut StateKey, &mut Vec<f64>) -> Result<(), String>| {
             let (mut key, mut raw) = (StateKey::default(), Vec::new());
-            certificate_key_into(world, &mut key, &mut raw).unwrap();
+            read(world, &mut key, &mut raw).unwrap();
             (key, raw)
         };
-        let (first, first_raw) = project(&mut world);
         let changes: [fn(&mut SharedLane); 4] = [
             |lane| lane.stacks[0].1 -= 1.0,
             |lane| lane.feeders[0].away += 1.0,
             |lane| lane.supply_bank += 1.0,
             |lane| lane.infinite_end_bank += 1.0,
         ];
-        for change in changes {
-            let mut later = world.clone();
-            change(&mut later.belts.shared_lanes[0]);
-            let (key, raw) = project(&mut later);
-            assert_eq!(first_raw, raw);
-            assert_ne!(first, key);
+        for read in [certificate_key_into, loss_certificate_key_into] {
+            let (first, first_raw) = project(&mut world, read);
+            for change in changes {
+                let mut later = world.clone();
+                change(&mut later.belts.shared_lanes[0]);
+                let (key, raw) = project(&mut later, read);
+                assert_eq!(first_raw, raw);
+                assert_ne!(first, key);
+            }
         }
+
+        let (first, _) = project(&mut world, loss_certificate_key_into);
+        let mut rounded = StateKey::default();
+        loss_key_into(&mut world, &mut rounded).unwrap();
+        world.drills[0].progress = world.drills[0].progress.next_up();
+        let mut later_rounded = StateKey::default();
+        loss_key_into(&mut world, &mut later_rounded).unwrap();
+        assert_eq!(rounded, later_rounded);
+        assert_ne!(first, project(&mut world, loss_certificate_key_into).0);
     }
 
     #[test]
@@ -827,6 +843,7 @@ mod turning_arm_tests {
             phase: 0,
             saw_sink_blocked: false,
             window_opens: false,
+            first_take: false,
             entered: None,
             from: None,
             drop: DropKey::Waiting,
@@ -883,5 +900,79 @@ mod turning_arm_tests {
         assert_eq!(turning_key(&arm, true, 30, 200, word), at_limit);
         arm.since_grab = PART_HAND_WAIT - 1;
         assert_ne!(turning_key(&arm, true, 30, 200, word), at_limit);
+    }
+}
+
+#[cfg(test)]
+mod proof_ledger_tests {
+    use super::*;
+    use crate::world::tests::{clearing_a_machine, game_clock, slot_chest};
+
+    #[test]
+    fn wait_counters_are_unread() {
+        let window = 120;
+        for casting in [false, true] {
+            let mut original = clearing_a_machine(false);
+            original.inserters[0].control = game_clock(window, vec![0], vec![window - 1], 0);
+            if casting {
+                original.casting = Some(crate::fluid::pacing::CastingStock {
+                    ports: vec![None; 2],
+                    pools: vec![],
+                    phase_fixed: vec![false; 2],
+                    dry: vec![false; 2],
+                    denied_pickups: 0,
+                });
+                let item = original.inserters[0].items[0];
+                original.containers.push(slot_chest(vec![(Some(item), 50.0)]));
+                let hand = &mut original.inserters[0];
+                hand.phase = InserterPhase::TargetFull;
+                hand.status = InserterPhase::TargetFull;
+                hand.held = Some((item, 16.0));
+                hand.inventory.add(item, 16.0);
+                hand.drop = Drop::Container { container: 0 };
+            }
+            original.sched.events = Some(Vec::new());
+            let mut changed = original.clone();
+            for hand in &mut changed.inserters {
+                hand.drop_ticks += 37;
+                hand.pickup_ticks += 71;
+            }
+            for tick in 0..2 * window {
+                original.run_tick().unwrap();
+                changed.run_tick().unwrap();
+                let mut comparable = changed.clone();
+                for (expected, actual) in original.inserters.iter().zip(&mut comparable.inserters) {
+                    actual.drop_ticks = expected.drop_ticks;
+                    actual.pickup_ticks = expected.pickup_ticks;
+                }
+                assert_eq!(format!("{original:?}"), format!("{comparable:?}"), "casting={casting}, tick={tick}");
+                if casting {
+                    assert_eq!(original.inserters[0].phase, InserterPhase::TargetFull);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn exact_first_take_belongs_to_the_hand() {
+        let mut world = clearing_a_machine(false);
+        let (mut first, mut second) = (StateKey::default(), StateKey::default());
+        let mut bonus = Vec::new();
+        world.inserters[0].ticks_in_pickup = 0;
+        world.inserters[0].window_opened = false;
+        for read in [certificate_key_into, loss_certificate_key_into] {
+            world.inserters[0].window_opened = false;
+            read(&mut world, &mut first, &mut bonus).unwrap();
+            world.inserters[0].window_opened = true;
+            read(&mut world, &mut second, &mut bonus).unwrap();
+            assert_ne!(first, second);
+            assert_ne!(first.hands, second.hands);
+            assert_eq!(first.controls, second.controls);
+        }
+        world.inserters[0].window_opened = false;
+        loss_key_into(&mut world, &mut first).unwrap();
+        world.inserters[0].window_opened = true;
+        loss_key_into(&mut world, &mut second).unwrap();
+        assert_eq!(first, second);
     }
 }

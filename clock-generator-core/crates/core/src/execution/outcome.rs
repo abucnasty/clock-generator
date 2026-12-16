@@ -76,6 +76,7 @@ pub struct Fields {
     pub disturbance_trial: Option<crate::loss::Outcome>,
     pub stability_check: Stability,
     pub state_repeat: Option<StateRepeat>,
+    pub repeat_proof: Option<super::repeat_ledger::RepeatProof>,
     pub repeat_certificate_observation: Option<super::repeat_certificate::RepeatEvidence>,
     /// With `machine_stock`: what the output inserters dropped in the span's first tick
     pub output_dropped_at_first_tick: Option<f64>,

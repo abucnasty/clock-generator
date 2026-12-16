@@ -28,13 +28,14 @@ import { buildToNameOf } from "./build-names";
 import { SerializableClockWindows } from "./clock";
 import { lanesInSentence, NO_BUILD, type BuildToName } from "./entity-name";
 import { DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossLabel, lossLimitOf, recoveredOnSampledCounter, type SkippedTrial, trialCountOf,
-    type TrialCount, withEveryTrialCounted, withSampledCounterRecovery } from "./disturbance-trial";
+    type TrialCount, recoveryProofRows, rememberCopiesRecovery, withEveryTrialCounted, withSampledCounterRecovery } from "./disturbance-trial";
 import { canonicalKey } from "./plan/run-memo";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { LaneFeeders, lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 import { deciderBuildOrderOf } from "./trial";
+import type { RecoveryProof } from "./proof-ledger";
 import { plannedOutputLinesOf } from "../config/output-lines-plan";
 
 /** A copy that is not back at the expected output after a trial on the copies */
@@ -172,21 +173,28 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
     const not_judged = new Set<number>();
     let recovered = 0;
     let needs_sampled_recovery = false;
+    let copies_run = 0;
+    const rows: RecoveryProof[] = [];
     for (const { under, layouts } of readings) {
         for (const layout of layouts) {
+            copies_run++;
             // `runOnSharedLanes(...).disturbance_trial`, through the run backend's hook above the seam where one is installed
             const runOf = (loss: DisturbanceTrial, skipped?: readonly SkippedTrial[]): LossOutcome => lossOutcomeOnSharedLanes(under, windows, window_cycle, layout, 1, logger,
-                { loss, window_cycle_ticks, expected_output_items, loss_limit_ticks: loss_limit?.ticks, ...(skipped !== undefined && { skipped_trials: skipped }) });
+                { loss, window_cycle_ticks, expected_output_items, loss_limit_ticks: loss_limit?.ticks, observe_repeat_proof: true, ...(skipped !== undefined && { skipped_trials: skipped }) });
             // a loss a copy is not back from has every trial of its plan counted (withEveryTrialCounted)
-            const outcomeOf = (loss: DisturbanceTrial): LossOutcome => withEveryTrialCounted(runOf(loss), skipped => runOf(loss, skipped));
+            const outcomeOf = (loss: DisturbanceTrial): LossOutcome => {
+                const outcome = withEveryTrialCounted(runOf(loss), skipped => runOf(loss, skipped));
+                rows.push(...recoveryProofRows(outcome, copies_run));
+                return outcome;
+            };
             // the run with nothing cut, judged as the others: copies that are not at the expected output in every window
             // cycle without a loss cannot be judged after one
             const undisturbed = outcomeOf({ kind: "none" });
             undisturbed.trials.forEach(trial => trial.copies_not_judged?.forEach(copy => not_judged.add(copy)));
             if (!undisturbed.recovers) {
                 const short = (undisturbed.trials[0]?.copies ?? []).filter(it => !it.recovers).map(it => it.copy);
-                return { ...base, recovered_after_window_cycles: null,
-                    not_tried: `with nothing cut, copy ${listed(short)} from the entry is not at the expected output in every window cycle` };
+                return rememberCopiesRecovery({ ...base, recovered_after_window_cycles: null,
+                    not_tried: `with nothing cut, copy ${listed(short)} from the entry is not at the expected output in every window cycle` }, rows);
             }
             for (const loss of losses) {
                 const outcome = outcomeOf(loss);
@@ -200,21 +208,21 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
                         : shared_keys;
                     const copies = under.setpoint.copies;
                     logger.log(`On the ${copies} copies, ${lossLabel(loss)}: copy ${listed(short.map(it => it.copy))} not back`);
-                    return { ...base, survives: false, broken_by: lossLabel(loss), recovered_after_window_cycles: null,
+                    return rememberCopiesRecovery({ ...base, survives: false, broken_by: lossLabel(loss), recovered_after_window_cycles: null,
                         trial: { cut_at: trial.cut_at, loss_ticks: trial.loss_ticks, until_stopped: trial.until_stopped, proven: trial.proven,
                             window_cycles_after: trial.output_per_bin.length * outcome.window_cycles_per_bin }, short,
                         ...(count !== null && { trial_counts: [count] }),
                         ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
                         text: describeCopiesShort(loss, loss_lanes.length > 0 ? loss_lanes : shared_keys, copies, short, expected_output_items,
-                            loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && sameItem(loss.item, under.setpoint.item), buildToNameOf(config)) };
+                            loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && sameItem(loss.item, under.setpoint.item), buildToNameOf(config)) }, rows);
                 }
                 recovered = Math.max(recovered, (outcome.recovered_after_bins ?? 0) * outcome.window_cycles_per_bin);
                 needs_sampled_recovery ||= recoveredOnSampledCounter(outcome);
             }
         }
     }
-    return withSampledCounterRecovery({
+    return rememberCopiesRecovery(withSampledCounterRecovery({
         ...base, recovered_after_window_cycles: recovered,
         ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
-    }, needs_sampled_recovery);
+    }, needs_sampled_recovery), rows);
 }
