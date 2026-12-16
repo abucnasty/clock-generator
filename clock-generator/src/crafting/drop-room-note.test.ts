@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import { describe, expect, it } from "vitest";
 import { Config } from "../config";
 import { ConfigPaths } from "../config/config-paths";
@@ -18,7 +19,7 @@ describe("the period estimated from the settings", () => {
     });
 
     it("is multiplied by the cycles the config sets, and taken down to whole ticks", async () => {
-        expect(estimatedWindowCycle(await grenade(it => { it.overrides = { ...it.overrides, lcm: 3 }; }))).toBe(336);
+        expect(estimatedWindowCycle(await grenade(it => { it.overrides = { ...it.overrides, lcm: 3 } as PlanningOverrides; }))).toBe(336);
         // 16 / (239 / 28) = 112.33 ticks
         expect(estimatedWindowCycle(await grenade(it => { it.setpoint.items_per_second = 239; }))).toBe(112);
     });

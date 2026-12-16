@@ -229,8 +229,5 @@
       "remove_unfiltered_items": true,
       "position": { "x": 5.5, "y": -2.5 }
     }
-  ],
-  "overrides": {
-    "lcm": 5
-  }
+  ]
 }

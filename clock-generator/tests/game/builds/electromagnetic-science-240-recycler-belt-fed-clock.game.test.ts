@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../../../src/config/planning-period";
 import { rateDecimal } from "../../../src/config/setpoint-rate";
 import fs from 'fs';
 import os from 'os';
@@ -80,7 +81,7 @@ for (const run of runs) test(`original electromagnetic science scaffold, automat
 
         // The sample is automatic: nothing fixed, and the selected clock is the one built for it
         expect(config.setpoint).toMatchObject({items_per_second: 240, copies: 5});
-        expect(config.overrides?.lcm).toBeUndefined();
+        expect(planningPeriodOf(config)).toBeUndefined();
         expect(config.overrides?.terminal_swing_count).toBeUndefined();
         const result = selected.result;
         expect(selected.verdict).toBe('stable');

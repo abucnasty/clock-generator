@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadConfigFromFile } from '../config/loader';
 import { ConfigPaths } from '../config/config-paths';
@@ -218,16 +219,15 @@ describe('strict period limits and existing arithmetic policies', () => {
     });
 
     it('uses the configured LCM without rewriting it', () => {
-        const config = plain(); config.overrides = { lcm: 7 };
+        const config = plain(); config.overrides = { lcm: 7 } as PlanningOverrides;
         expect([...wholeSwingWindowCyclesBelow(snapshotOf(config, 3), 1000)]).toMatchObject([
             { terminal_swing_count: 2, computed_lcm: 1, effective_lcm: 7, window_cycle_ticks: 840 },
             { terminal_swing_count: 1, computed_lcm: 1, effective_lcm: 7, window_cycle_ticks: 420 },
         ]);
     });
 
-    it('recomputes rounded burner fuel and honors ignored ingredients instead of scaling a previous period', async () => {
+    it('recomputes rounded burner fuel instead of scaling a previous period', async () => {
         const config = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250);
-        config.overrides = { ignored_lcm_ingredients: [{ name: "nutrients", quality: "normal" }] };
         const registry = createEntityRegistryFromConfig(config), target = TargetProductionRate.fromConfig(config.setpoint);
         const at = (count: number) => OutputCyclePlan.create(target, registry, config, fraction(count));
         const seven = at(7), six = at(6);
@@ -238,12 +238,12 @@ describe('strict period limits and existing arithmetic policies', () => {
         expect(fuelAt(six).multiply(fraction(7, 6)).toString()).not.toBe('3/5');
         const rows = [...wholeSwingWindowCyclesBelow(snapshotOf(config, 8), 500000)];
         expect(rows[0]).toMatchObject({ terminal_swing_count: 7,
-            computed_lcm: EntityTransferCountMap.lcm(seven.entity_transfer_map, [{ name: "nutrients", quality: "normal" }]),
-            window_cycle_ticks: OutputCyclePlan.ticksOfCycles(seven, EntityTransferCountMap.lcm(seven.entity_transfer_map, [{ name: "nutrients", quality: "normal" }])) });
+            computed_lcm: EntityTransferCountMap.lcm(seven.entity_transfer_map),
+            window_cycle_ticks: OutputCyclePlan.ticksOfCycles(seven, EntityTransferCountMap.lcm(seven.entity_transfer_map)) });
         expect(rows[1]).toMatchObject({ terminal_swing_count: 6,
-            computed_lcm: EntityTransferCountMap.lcm(six.entity_transfer_map, [{ name: "nutrients", quality: "normal" }]) });
+            computed_lcm: EntityTransferCountMap.lcm(six.entity_transfer_map) });
         const immutable = snapshotOf(config, 3);
-        config.overrides.lcm = 1000;
+        config.overrides = { lcm: 1000 } as PlanningOverrides;
         expect([...wholeSwingWindowCyclesBelow(immutable, 500000)][0].effective_lcm).not.toBe(1000);
     });
 });

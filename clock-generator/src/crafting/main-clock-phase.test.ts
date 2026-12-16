@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import * as crossing from "./plan/phase-crossings";
 import * as backend from "./plan/run-backend";
 import { SimulatorExecutionError } from "./plan/core-check";
@@ -49,7 +50,7 @@ describe("shared main-clock phase composition", () => {
         if (compact.result.kind !== "constructed") throw new Error(compact.result.reason);
         windows = new Map(Object.entries(compact.result.planned_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
         // Accounting context for actual control-path tests, derived from the pure constructor, never saved into AUTO.
-        derived = { ...auto, overrides: { terminal_swing_count: construction.terminal_swing_count, lcm: construction.grouped_cycles } };
+        derived = { ...auto, overrides: { terminal_swing_count: construction.terminal_swing_count, lcm: construction.grouped_cycles } as PlanningOverrides };
     });
 
     it.each([3, 38, -3, 83])("shifts computed red and every other main predicate together by%s, with one latency and fixed installation order", offset => {

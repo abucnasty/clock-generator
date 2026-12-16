@@ -274,7 +274,7 @@ export function coordinatedSourcesClock(
     if (recommended === undefined) refuse(`the recommended clock ${input.recommended_id} is not among the clocks made for the build`, reasonOf("recommended_not_a_part"));
     const shared_ticks = recommended.window_cycle_ticks;
     // the parts of one fractional window cycle compose as they are, but the selection they make there is not yet
-    // recorded in the game (the steel build with its iron ore out of the window cycle moves to one)
+    // recorded in the game
     if (!Number.isInteger(shared_ticks)) refuse(`not offered on a fractional window cycle (${shared_ticks} ticks)`,
         reasonOf("window_cycle_not_whole", { window_cycle_ticks: shared_ticks }));
     const made = sharedPlan(config, recommended);

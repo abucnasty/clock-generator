@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import { createHash } from "crypto";
 import path from "path";
 import { OpenRange } from "../data-types";
@@ -149,7 +150,7 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
     it("uses the compatible requested count and LCM even with a different primary count", () => {
         const context = { swings: 6, primary_stable: false, window_cycle_ticks: 324,
             secondary_planning: { source: "primitive-primary" as const, terminal_swing_count: 1 } };
-        const result = runClockAlternativeTask({ ...configuration, overrides: { ...configuration.overrides, terminal_swing_count: 6, lcm: 1 } },
+        const result = runClockAlternativeTask({ ...configuration, overrides: { ...configuration.overrides, terminal_swing_count: 6, lcm: 1 } as PlanningOverrides },
             context, "metered-takers", { logger: quiet });
         const clock = result?.alternatives[0]?.result;
         expect([clock?.used_terminal_swing_count, clock?.used_lcm]).toEqual([6, 1]);

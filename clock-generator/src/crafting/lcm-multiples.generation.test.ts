@@ -1,3 +1,4 @@
+import { withPlanningPeriod, type PlanningConfig, type PlanningOverrides } from "../config/planning-period";
 import { itemRef } from "../data/item-ref";
 import { expect, test, vi } from "vitest";
 import { ConfigPaths, ConfigSchema, loadConfigFromFile, type Config } from "../config";
@@ -70,7 +71,7 @@ function expectRepeat(clock: ClockAlternative | undefined, lcm: number): asserts
 }
 
 test.each(twins)("recovers the original repeat with an explicit LCM on $name", ({ arms, lcm, period, output, pinnedWakeups, explicitStartPhases }) => {
-    const config = { ...twin(arms), overrides: { lcm } };
+    const config = withPlanningPeriod(twin(arms), lcm);
     const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
     const control = alternatives[selected_index];
     expectRepeat(control, lcm);
@@ -157,11 +158,11 @@ test("offers multiples of a computed LCM greater than one even if the repeat pla
 
 const base = twin([5]);
 test.each([
-    { mode: "an explicit LCM", config: { ...base, overrides: { lcm: 1 } } },
+    { mode: "an explicit LCM", config: { ...base, overrides: { lcm: 1 } as PlanningOverrides } },
     { mode: "a forced swing count", config: { ...base, overrides: { terminal_swing_count: 1 } } },
     { mode: "a fractional period", config: gearSetpoint() },
     { mode: "fractional swing planning", config: gearSetpoint(), options: { fractional_swings: true } },
-] satisfies { mode: string; config: Config; options?: GenerateClockOptions }[])("adds no repeats for $mode", ({ mode, config, options }) => {
+] satisfies { mode: string; config: PlanningConfig; options?: GenerateClockOptions }[])("adds no repeats for $mode", ({ mode, config, options }) => {
     const { primary, tasks } = planClockAlternatives(config, { ...options, logger: quiet });
     if (mode === "a fractional period") expect(primary?.alternatives[0]?.result.simulation_duration.exact_ticks?.denominator).toBe(4);
     if (mode === "fractional swing planning") expect(plannedWithFractionalSwings(primary!.alternatives[0].result.output_cycle_plan)).toBe(true);

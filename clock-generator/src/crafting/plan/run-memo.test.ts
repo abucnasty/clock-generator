@@ -1,3 +1,4 @@
+import { withPlanningPeriod } from "../../config/planning-period";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Config } from "../../config";
 import { ConfigPaths } from "../../config/config-paths";
@@ -246,7 +247,7 @@ describe("the memo of the backpressure loss verdicts of a generation", () => {
             expect(disturbanceTrialVerdictOf(config, clock, quiet)).toBe(first);
             // the way an alternative reaches the same clock: planned with fractional swings, or with the cycles of its own
             expect(disturbanceTrialVerdictOf(config, plannedFractionally(config, clock), quiet)).toBe(first);
-            expect(disturbanceTrialVerdictOf({ ...config, overrides: { ...config.overrides, lcm: 7 } }, clock, quiet)).toBe(first);
+            expect(disturbanceTrialVerdictOf(withPlanningPeriod(config, 7), clock, quiet)).toBe(first);
             expect(memo.loss_hits).toBe(3);
         });
     });
@@ -276,7 +277,7 @@ describe("the memo of the backpressure loss verdicts of a generation", () => {
         const fuel = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
         const built = generateClockForConfig(fuel, { logger: quiet, verify_as_built: false, fuel_consumption_view: false, modulo_blueprint: false, factorio_states: false });
         expect(Object.keys(built.unplanned_inserter_clocks ?? {})).not.toEqual([]);
-        expect(disturbanceTrialKey({ ...fuel, overrides: { ...fuel.overrides, lcm: 7 } }, built)).not.toBe(disturbanceTrialKey(fuel, built));
+        expect(disturbanceTrialKey(withPlanningPeriod(fuel, 7), built)).not.toBe(disturbanceTrialKey(fuel, built));
     });
 
     it("keeps no verdict for a clock that could not be tried", () => {

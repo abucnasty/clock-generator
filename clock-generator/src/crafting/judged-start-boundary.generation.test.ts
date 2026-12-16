@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import { askingMembers } from "../../tests/core/core-backend";
 import path from "node:path";
 import { beforeAll, expect, test } from "vitest";
@@ -16,7 +17,7 @@ const recorded_start = 3564;
 let config: Config;
 beforeAll(async () => {
     const fixture = await loadConfigFromFile(path.join(__dirname, "fixtures", "utility-science-320-metered-takers.json"));
-    config = { ...fixture, overrides: { ...fixture.overrides, terminal_swing_count: 6, lcm: 1, derive_clock_windows: false } };
+    config = { ...fixture, overrides: { ...fixture.overrides, terminal_swing_count: 6, lcm: 1, derive_clock_windows: false } as PlanningOverrides };
 });
 
 function windowsOf(offset: number): Map<string, OpenRange[]> {

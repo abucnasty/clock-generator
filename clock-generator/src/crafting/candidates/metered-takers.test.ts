@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../../config/planning-period";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
@@ -60,7 +61,7 @@ describe("metered taker enable window bounds", () => {
         { id: 5, stack_size: 1, rate: 270, cause: "return" }, // a last-tick fill needs 8 more ticks, the cadence is 8
     ])("refuses an unproved $cause bound on a changed utility route", async ({ id, stack_size, rate, cause }) => {
         const configuration = await utility();
-        configuration.overrides = { ...configuration.overrides, terminal_swing_count: 6, lcm: 1 };
+        configuration.overrides = { ...configuration.overrides, terminal_swing_count: 6, lcm: 1 } as PlanningOverrides;
         configuration.setpoint.items_per_second = rate;
         configuration.inserters.find(it => it.id === id)!.stack_size = stack_size;
         const error = refusalOf(() => meteredTakersClock(configuration, quiet));

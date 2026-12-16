@@ -259,8 +259,5 @@
       "storage_size": 1,
       "item_filter": { "name": "plastic-bar", "quality": "normal" }
     }
-  ],
-  "overrides": {
-    "lcm": 3
-  }
+  ]
 }

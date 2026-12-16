@@ -359,8 +359,7 @@
 },
 "tests/game/builds/steel-plate-26-wagon-chest-clock.game.test.ts": {
 "steel wagon clock: steel-wagon-belt-slack": 267,
-"steel wagon clock: steel-wagon-belt-slack-fill-last": 286,
-"steel wagon clock: steel-wagon-iron-ore-out-of-period": 172
+"steel wagon clock: steel-wagon-belt-slack-fill-last": 286
 },
 "tests/game/builds/processing-unit-80-circuit-export-clock.game.test.ts": {
 "processing unit circuit export clock: generated-as-is": 51,
