@@ -194,6 +194,7 @@ function App() {
         selectAlternative,
         recommendedIndex,
         pendingAlternatives,
+        findPreviews,
         skippedSearches,
         searchedDeeper,
         validation,
@@ -1641,6 +1642,7 @@ function App() {
                                 onSelect={selectAlternative}
                                 recommendedIndex={recommendedIndex}
                                 pending={pendingAlternatives}
+                                findPreviews={findPreviews}
                                 skippedSearches={skippedSearches}
                                 searchedDeeper={searchedDeeper}
                                 keptOn={config.overrides?.search_for_fewer_wake_ups === true}
