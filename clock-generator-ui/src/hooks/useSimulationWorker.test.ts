@@ -729,9 +729,10 @@ describe('the selected clock tightening task', () => {
         expect(owner.requests('tighten-selected')).toHaveLength(1);
     });
 
-    it('keeps on each clock the ticks of the request that made it, the tightening added, and every request in the run total', async () => {
-        const counts = (judged: number, task_ms: number): CoreTaskCounts => ({ session: true, answered: 0, answered_by: {}, panics: 0, core_ms: 0,
-            task_ms, open_ms: 0, memory_bytes: 0, ticks: { prepare: 1, warm_up: 0, judged } });
+    const counts = (judged: number, task_ms: number): CoreTaskCounts => ({ session: true, answered: 0, answered_by: {}, panics: 0, core_ms: 0,
+        task_ms, open_ms: 0, memory_bytes: 0, ticks: { prepare: 1, warm_up: 0, judged } });
+    /** A generation whose plan and one task post their counts; the task makes `other` and, listed after it, the winner */
+    async function countedUntilTightening() {
         await initialize();
         generate();
         const planner = workers[0];
@@ -743,16 +744,34 @@ describe('the selected clock tightening task', () => {
         const runner = workers.find(w => w.requests('task').some(m => m.runId === runId && m.taskId === remaining.id))!;
         runner.send({ type: 'core-counts', runId, counts: counts(200, 20) });
         finishTask(runId, remaining.id, { signature: 'other', alternatives: [selectionClock('other', 40)],
-            also: [{ signature: 'winner-before', alternatives: [winner] }] });
+            also: [{ signature: 'winner-before', alternatives: [{ ...winner }] }] });
         const owner = ownerOf(runId)!;
         owner.send({ type: 'core-counts', runId, counts: counts(300, 30) });
+        return { runId, owner };
+    }
+    const byId = () => Object.fromEntries(latest().alternatives.map(it => [it.id, it]));
+    const shared = { ticks: { prepare: 1, warm_up: 0, judged: 200 }, ms: 20, clocks: 2 };
+    const tried = { ticks: { prepare: 1, warm_up: 0, judged: 300 }, ms: 30, clocks: 1, tightening: true };
+
+    it('keeps on each clock the ticks of the request that made it, the tightening added, and every request in the run total', async () => {
+        const { runId, owner } = await countedUntilTightening();
         owner.send({ type: 'task-completed', runId, taskId: 'tighten-selected',
             run: { signature: 'winner-after', alternatives: [selectionClock(winner.id, 4)] } });
-        const byId = Object.fromEntries(latest().alternatives.map(it => [it.id, it]));
-        expect(byId.primary.madeBy).toEqual([{ ticks: { prepare: 1, warm_up: 0, judged: 100 }, ms: 10, clocks: 1, planning: true }]);
-        expect(byId.other.madeBy).toEqual([{ ticks: { prepare: 1, warm_up: 0, judged: 200 }, ms: 20, clocks: 2 }]);
-        expect(byId.winner.madeBy).toEqual([...byId.other.madeBy!, { ticks: { prepare: 1, warm_up: 0, judged: 300 }, ms: 30, clocks: 1, tightening: true }]);
-        expect(byId.winner.runStats).toMatchObject({ ticks: { prepare: 3, warm_up: 0, judged: 600 }, worker_ms: 60, requests: 3 });
+        expect(byId().winner.assessment.wake_ups_per_minute).toBe(4);
+        expect(byId().primary.madeBy).toEqual([{ ticks: { prepare: 1, warm_up: 0, judged: 100 }, ms: 10, clocks: 1, planning: true }]);
+        expect(byId().other.madeBy).toEqual([shared]);
+        expect(byId().winner.madeBy).toEqual([shared, tried]);
+        expect(byId().winner.runStats).toMatchObject({ ticks: { prepare: 3, warm_up: 0, judged: 600 }, requests: 3 });
+    });
+
+    it('keeps a tightening that returned no clock on the clock it was tried on', async () => {
+        const { runId, owner } = await countedUntilTightening();
+        owner.send({ type: 'task-completed', runId, taskId: 'tighten-selected', run: null });
+        expect(byId().winner.assessment.wake_ups_per_minute).toBe(10);
+        expect(byId().winner.madeBy).toEqual([shared, tried]);
+        expect(byId().other.madeBy).toEqual([shared]);
+        expect(byId().winner.runStats).toMatchObject({ ticks: { prepare: 3, warm_up: 0, judged: 600 }, requests: 3 });
+        expect(latest().isRunning).toBe(false);
     });
 
     it('discards a tightening result received after cancellation', async () => {

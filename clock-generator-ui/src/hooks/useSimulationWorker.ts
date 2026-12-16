@@ -9,7 +9,7 @@ import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, ou
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
 import { generationCore } from '../worker/coreClient';
 import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally, type CoreTaskCounts } from '../worker/coreTally';
-import { runStatsOf, withRequestStats } from '../utils/nerdStats';
+import { runStatsOf, withRequestStats, withTriedTightening } from '../utils/nerdStats';
 import type { GeneratedFor } from '../utils/resultsStaleness';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '../utils/checkThenGenerate';
 import { pickRuleOf, recommendedIndexOf, type PickRule } from '../utils/recommendedClock';
@@ -763,11 +763,15 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             case 'task-completed': {
                 const counts = takeCounts(generation, worker);
                 if (response.taskId === TIGHTEN_SELECTED_MAKER) {
-                    if (response.run !== null) {
-                        const combined = rankedGeneration(generation);
-                        const selected = combined.alternatives[combined.selected_index];
+                    const combined = rankedGeneration(generation);
+                    const selected = combined.alternatives[combined.selected_index];
+                    const runs = response.run === null ? generation.runs : replaceAlternativeInRuns(generation.runs, response.run, selected);
+                    if (runs !== generation.runs) {
                         withRequestStats(response.run, counts, { tightening: true }, selected?.madeBy);
-                        generation.runs = replaceAlternativeInRuns(generation.runs, response.run, selected);
+                        generation.runs = runs;
+                    } else {
+                        // a tightening that found no change, or one not taken: its work stays on the clock it was tried on
+                        withTriedTightening(selected, counts);
                     }
                 } else {
                     withRequestStats(response.run, counts);
