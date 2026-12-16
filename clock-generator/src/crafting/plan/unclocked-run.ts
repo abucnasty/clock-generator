@@ -71,6 +71,7 @@ import type { TimeStudyWindowsReport } from "../candidates/time-study-windows";
 import type { SearchReport } from "../candidates/search";
 import { ClockBelt, SerializableClockWindows, backpressureHandTicks, fuelHandRoomTicks, fuelRoomTicks, laneHandRoomTicks, subtickClockForWindowCycle, withWindowsAtLeast, withWindowsLengthened } from "../clock";
 import { ChestDrillClock, chestDrillClockLine, chestDrillWindows } from "../chest-drill-windows";
+import { type FindPreviewObserver, withFindProductionTrial, withdrawFindCheck } from "../find-production-preview";
 import type { TurnGroup } from "../turn-groups";
 import type { SourceControl } from "../strategy-catalog";
 import { AlwaysOnReason, AlwaysOnReasons, alwaysOnReasonsOf, classifyEntities } from "../enable-control-router";
@@ -375,6 +376,8 @@ export interface BlueprintGenerationResult {
  * Options for blueprint generation.
  */
 export interface GenerateClockOptions {
+    /** Observes provisional production while the complete generation continues. */
+    find_preview?: FindPreviewObserver;
     /** Logger for output messages (defaults to console) */
     logger?: Logger;
     /** Check the final selected clock for a repeat when its proof is sampled. */
@@ -1710,8 +1713,8 @@ export function checkedClock(
         const witness = extras.witness_program !== undefined;
         // the identical check may have run for the room's trial on exactly these windows (see clockOfPlan)
         const as_built_run = clock.as_built_run !== null && windows === clock.windows ? clock.as_built_run
-            : withWitnessDeciderOrder(witness, () => discard_after_long_run === undefined ? runAsBuiltCheck(...input, extras.through ?? "starts")
-                : runAsBuiltCheck(...input, discard_after_long_run));
+            : withWitnessDeciderOrder(witness, () => withFindProductionTrial(() => discard_after_long_run === undefined ? runAsBuiltCheck(...input, extras.through ?? "starts")
+                : runAsBuiltCheck(...input, discard_after_long_run)));
         if (as_built_run === null) {
             // A discarded retry can still fail to export. Give the caller that error without publishing a partial check.
             exportClock(plan, clock, windows, options);
@@ -1723,6 +1726,7 @@ export function checkedClock(
             const looped = withWitnessDeciderOrder(witness, () => trialWithLoopWindows(config, windows, window_cycle, as_built_run, AS_BUILT_START_PHASES,
                 logger, options.on_progress_detail, false, options.loop_windows !== "out-of-loop", swings));
             if (looped !== null) {
+                withdrawFindCheck(as_built_run.check, "loop changed");
                 kept_run = looped;
                 windows = looped.windows;
                 loop_windows = looped.loop_windows;

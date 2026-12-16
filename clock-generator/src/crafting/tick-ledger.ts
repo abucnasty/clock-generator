@@ -169,6 +169,15 @@ interface Scope {
 /** The ledger being made: set while a generation that asked for one runs, as the maker log's is */
 let scope: Scope | undefined;
 
+/** Actual cumulative simulator work, including a loop whose progress has not yet been posted to the ledger. */
+export function ticksSoFar(): number | null {
+    if (scope === undefined) return null;
+    let ticks = 0;
+    for (const row of scope.rows.values()) ticks += row.ticks;
+    for (const loop of scope.open) ticks += loop.ticks();
+    return ticks;
+}
+
 interface RunWork {
     open: number;
     loops: Set<TickLoop>;

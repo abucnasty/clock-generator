@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { combineClockAlternativeRuns, rankingOf, searchesAreNeeded, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
 import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
-import { nearerWithoutWindows, noSearchCanBeat, qualifiesForFind, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
+import { nearerWithoutWindows, noSearchCanBeat, qualifiesForFind as qualifies, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
 import type { Config } from "../config";
 import { automationRow } from "../../tests/configs/automation-row";
 import { checkedLanesOf } from "./checked-lanes";
 import type { DisturbanceTrialVerdict } from "./disturbance-trial";
+import { findTopologyOf } from "./find-topology";
 
 type Ranked = ClockRanking & { id: string };
 const result = { simulation_duration: { ticks: 240 } };
@@ -28,6 +29,7 @@ const selectedOf = (clocks: Ranked[], signatures: Record<string, string> = {}): 
 };
 
 describe("qualifiesForFind", () => {
+    const qualifiesForFind = (candidate: Parameters<typeof qualifies>[0], config: Config) => qualifies(candidate, findTopologyOf(config));
     const shared = automationRow({ machines: 9, pitch: 9 });
     const independent = { ...shared, belts: [], inserters: [], setpoint: { ...shared.setpoint, copies: 3 } };
     const recovery: DisturbanceTrialVerdict = { survives: true, broken_by: [], recovered_after_window_cycles: 2 };

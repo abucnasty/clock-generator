@@ -18,6 +18,7 @@ export { DEFAULT_DIRECT_MACHINE_STOP_MARGIN, drillStopMarginForResearch } from "
 export { combinatorLetters } from "./crafting/combinator-letters";
 export type { CombinatorGroups, CombinatorLetter } from "./crafting/combinator-letters";
 export { WIRING_DETAILS_OPEN_LIMIT, wiringGroupCount, wiringGroupSummary } from "./crafting/wiring-summary";
+export { FindPreviewTracker, findPreviewKey } from "./crafting/find-preview-events";
 
 export {
     EnableControlMode,

@@ -99,6 +99,7 @@ import { beltBufferChestIdsOf } from "../config/belt-buffer";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
 import { CopiesTrialVerdict } from "./shared-lane-trial";
 import { modelLanesOf } from "./shared-lane-lanes";
+import { inFindMaker, nextFindPreviewPass, noteFindJudgement, publishFindRun, withFindPreview, withdrawFindCheck, withdrawFindMaker } from "./find-production-preview";
 import { fillsAreObserved } from "./fill-report";
 import { mergeCloseWindows } from "./merge-close-windows";
 
@@ -1359,8 +1360,9 @@ export function runAlternativeOf(
     const copies = config.setpoint.copies ?? 1;
     let result: BlueprintGenerationResult;
     try {
-        result = definition.run();
+        result = inFindMaker(definition.id, definition.run);
     } catch (error) {
+        withdrawFindMaker(definition.id, "exception");
         if (error === TILED_LCM_REPEAT || error instanceof NoAllowedOutputSwingCount) return null;
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
@@ -1370,6 +1372,7 @@ export function runAlternativeOf(
         return null;
     }
     if (planningRunMovedNothing(result)) {
+        withdrawFindMaker(definition.id, "dropped");
         // an empty clock is not listed: it goes into the clocks not made, shown only where nothing holds
         const refusal = planningRunMovedNothingError(result);
         logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
@@ -1380,6 +1383,7 @@ export function runAlternativeOf(
     const { id } = definition;
     const signature = clockVerificationSignature(definition.planned_on ?? config, result);
     const merged = assessed?.has(signature) === true;
+    if (merged && result.stability_check.as_built !== undefined) withdrawFindCheck(result.stability_check.as_built, "deduplicated");
     const originally_held = holds(result);
     // A site search still needs recovery evidence for a shortened confirmation, even if it merges away the clock.
     const check_merged = originally_held && result.stability_check.as_built?.confirmation_cut !== undefined;
@@ -1609,6 +1613,8 @@ export function runAlternativeOf(
         const judged_output_wait = judged_listing && readsOutputWait(config) ? maximumOutputWait(output_lines) : undefined;
         const shared_lane_losses = sharedLaneLosses(trial).filter(loss =>
             judged_listing || isNotChecked(loss) || loss.output_line === undefined);
+        noteFindJudgement(row.result, () => withExportedWiring(withInternalTerminalSwingCount(used.planned_on ?? config,
+            trial.result.used_terminal_swing_count), trial.result, trial === rounded_trial), activeOutputSwingPass(config));
         const copies_trial = copiesTrial(trial);
         // a clock that fails its first check is listed by the mean of its long run, not the one window cycle measured
         const settled_check = (settle_unstable ?? !held) ? settledStability(trial) : trial.result.stability_check;
@@ -1871,7 +1877,7 @@ function planPrimaryAndTasks(
     const pass = activeOutputSwingPass(config);
     const makePrimary = () => timedMaker(PRIMARY_PLANNING_MAKER, () => collectingParts(() => {
         try {
-            const definition = primaryDefinition(config, options, options.on_progress_detail);
+            const definition = inFindMaker("primary", () => primaryDefinition(config, options, options.on_progress_detail));
             return { definition, result: definition.run(), hand_refusal: null };
         } catch (error) {
             if (!(error instanceof TaktOutputHandsError)) throw error;
@@ -2614,6 +2620,7 @@ function listsOrdinaryClock(run: ClockAlternativeRun): boolean {
 type ClockArrival = NonNullable<GenerateClockOptions["on_clock_arrival"]>;
 
 function reportClockArrival(run: ClockAlternativeRun | null, on_arrival?: ClockArrival): void {
+    publishFindRun(run);
     if (run !== null && (run.alternatives.length > 0 || (run.also?.length ?? 0) > 0)) on_arrival?.(run);
 }
 
@@ -2673,9 +2680,17 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
     return null;
 }
 
+let nextFindLogRun = 0;
+
 function generateAlternativesWithOptions(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
+    const logPreview = typeof process === "undefined" ? undefined : process.env.CLOCK_FIND_PREVIEW;
+    const preview = options.find_preview ?? (options.maker_log === undefined || (logPreview !== "0" && logPreview !== "1") ? undefined : {
+        run: `log-${++nextFindLogRun}`,
+        ...(logPreview === "1" && { on_preview: (event: import("./find-preview-events").FindPreviewEvent) => emitMakerLog(() => ({ event: "find_preview", preview: event })) }),
+        on_confirmed: (confirmed: import("./find-preview-events").FindConfirmation) => emitMakerLog(() => ({ event: "find_confirmed", ...confirmed })),
+    });
     // the makers and searches below make their options again: each check reads the switch instead (startPhaseProofOn)
-    return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withRunMemo(() => withBuildFeeders(config, () => {
+    return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withFindPreview(preview, () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
         return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => {
@@ -2705,7 +2720,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             }
             return withSelectedProof({ ...legacy, ...ranking }, config, options);
         }));
-    })),
+    }))),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }
 
@@ -2738,6 +2753,7 @@ function generateWithOutputSwingPasses(config: Config, options: GenerateClockOpt
             return withOutputSwingReport(result, { wait, skipped: [...skipped].sort((a, b) => a - b), placement: limit.placement });
         }
         wait = nextOutputSwingPass(pass, result.alternatives, seen);
+        nextFindPreviewPass();
     }
     const result = generateAllAlternatives(config, options, owns_options, on_arrival);
     return withOutputSwingReport(result, { wait: null, skipped: [], placement: limit.placement });

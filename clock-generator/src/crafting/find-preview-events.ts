@@ -1,0 +1,46 @@
+export interface FindPreviewId {
+    run: string;
+    pass: number;
+    task: string;
+    attempt: number;
+    windows: string;
+}
+
+export type FindWithdrawal = "replaced" | "dropped" | "loop changed" | "export changed" | "deduplicated" | "stopped"
+    | "stale worker" | "exception" | "shared losses" | "no recovery" | "start failed" | "checks incomplete";
+
+export type FindPreviewIssued = { type: "issued"; id: FindPreviewId; copies: number; items_per_second: number; ticks: number | null };
+
+export type FindPreviewEvent = FindPreviewIssued
+    | { type: "withdrawn"; id: FindPreviewId; reason: FindWithdrawal }
+    | { type: "promoted"; id: FindPreviewId; clock: string; ticks: number | null };
+
+export type FindPreviewEntry = FindPreviewIssued & { reason?: FindWithdrawal };
+
+export function findPreviewKey(id: FindPreviewId): string {
+    return JSON.stringify([id.run, id.pass, id.task, id.attempt, id.windows]);
+}
+
+export class FindPreviewTracker {
+    private previews = new Map<string, FindPreviewEntry>();
+
+    accept(event: FindPreviewEvent): void {
+        const key = findPreviewKey(event.id);
+        const entry = this.previews.get(key);
+        if (event.type === "issued" && entry === undefined) this.previews.set(key, event);
+        if (entry === undefined || entry.reason !== undefined) return;
+        if (event.type === "withdrawn") this.previews.set(key, { ...entry, reason: event.reason });
+        if (event.type === "promoted") this.previews.delete(key);
+    }
+
+    entries(): FindPreviewEntry[] {
+        return [...this.previews.values()];
+    }
+}
+
+export interface FindConfirmation {
+    clock: string;
+    windows: string;
+    ticks: number | null;
+}
+

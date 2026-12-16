@@ -432,6 +432,8 @@ export type { DropEligibility, OutputLinesPreflight, PlannedOutputLines } from "
 export type { CoreCall, RunBackend, RunCounts } from "./crafting/plan/run-backend";
 // the ticks a request simulated, which the site shows under "Stats for nerds"
 export { withTickLedger } from "./crafting/tick-ledger";
+export { publishFindRun, withFindPreview } from "./crafting/find-production-preview";
+export type { FindConfirmation, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from "./crafting/find-preview-events";
 export type { TickLedgerRow, TickStage } from "./crafting/tick-ledger";
 
 export { outputSwingLimitOf } from "./crafting/plan/output-swing-limit";

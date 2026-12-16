@@ -107,7 +107,7 @@ export interface MakerLogEvent {
 
 /** The events, in the order a log lists them (the order they are made in within a kind) */
 export const MAKER_LOG_EVENTS = ["job", "job_lanes", "clock", "windows", "lane_facts", "timetable", "ledger", "repeat_check", "composition", "part",
-    "region_stagger", "not_made", "takt_step", "takt_listed", "ticks", "shadow", "seconds"] as const;
+    "region_stagger", "not_made", "takt_step", "takt_listed", "find_preview", "find_confirmed", "ticks", "shadow", "seconds"] as const;
 
 export type MakerLogSink = (event: MakerLogEvent) => void;
 

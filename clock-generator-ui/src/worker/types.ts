@@ -344,6 +344,7 @@ export interface PricedProofRequest {
 
 export interface PlanRequest {
     type: 'plan';
+    findPreviewPass?: number;
     runId: number;
     config: Config;
     /** Null requests the ordinary unpruned fallback. */
@@ -371,6 +372,7 @@ export interface TightenSelectedRequest {
 
 export interface TaktWitnessRequest {
     type: 'takt-witness';
+    findPreviewPass?: number;
     runId: number;
     config: Config;
     streamLogs: boolean;
@@ -379,6 +381,7 @@ export interface TaktWitnessRequest {
 
 export interface TaskRequest {
     type: 'task';
+    findPreviewPass?: number;
     runId: number;
     config: Config;
     streamLogs: boolean;
@@ -417,6 +420,8 @@ export type WorkerResponse =
     | AnswerResponse
     | QueryFailedResponse
     | ErrorResponse
+    | { type: 'find-preview'; runId: number; preview: import('clock-generator/browser').FindPreviewEvent }
+    | { type: 'find-confirmed'; runId: number; confirmation: import('clock-generator/browser').FindConfirmation }
     | CoreCountsResponse;
 
 export interface PricedProofCompletedResponse {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FindPreviewTracker, type FindPreviewEvent, type FindPreviewId, type FindWithdrawal } from "./find-production-preview";
+import { FindPreviewTracker, type FindPreviewEvent, type FindPreviewId, type FindWithdrawal } from "./find-preview-events";
 
 const candidate = (task: string, attempt: number, windows = "drill:1@0-4"): FindPreviewId => ({ run: "a", pass: 0, task, attempt, windows });
 const issue = (id: FindPreviewId): FindPreviewEvent => ({ type: "issued", id, copies: 1, items_per_second: 2, ticks: 500 });

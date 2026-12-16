@@ -5,9 +5,7 @@ import { ClockAlternative, ClockAlternativeRun } from "./alternatives";
 import type { ClockAssessment } from "./trial";
 import { SerializableClockWindows } from "./clock";
 import { BlueprintGenerationResult } from "./plan/unclocked-run";
-import { sharedLanesOf } from "./checked-lanes";
 import { qualifiesAtOutputWait, type OutputSwingPass } from "./output-swing-pass";
-import { modelLanesOf } from "./shared-lane-lanes";
 
 /**
  * What the selection compares between two alternatives, in this order (see `combineClockAlternativeRuns`), worked out
@@ -168,21 +166,13 @@ export function selectableAsStable(ranking: ClockRanking): boolean {
     return ranking.meets_target_rate && !ranking.recovery_untried && ranking.runs_fast === undefined;
 }
 
-type FindTopology = { modelled: ReturnType<typeof modelLanesOf>; shared: ReturnType<typeof sharedLanesOf> } | "unknown";
-
-function findTopologyOf(config: Config): FindTopology {
-    try {
-        // The copies trial reads these same modelled lanes before it lays them out with the judging feeders.
-        return { modelled: modelLanesOf(config).filter(lane => lane.shared), shared: sharedLanesOf(config) };
-    } catch {
-        return "unknown";
-    }
-}
+type FindLane = { belt_id: number; lane: number };
+export type FindTopology = { modelled: FindLane[]; shared: FindLane[]; copies_trials_enabled: boolean } | "unknown";
 
 /** Whether this candidate has completed all Find checks on its judged configuration. */
 export function qualifiesForFind(
     clock: Pick<ClockAlternative, "id" | "ranking" | "verdict" | "assessment" | "checked_lanes" | "judged_output_wait">,
-    judged_on: Config,
+    topology: FindTopology,
     pass?: Pick<OutputSwingPass, "wait">,
 ): boolean {
     const { ranking, assessment } = clock;
@@ -193,7 +183,6 @@ export function qualifiesForFind(
         || (assessment.shared_lane_losses?.length ?? 0) > 0
         || (pass !== undefined && !qualifiesAtOutputWait(clock, pass.wait))) return false;
 
-    const topology = findTopologyOf(judged_on);
     if (topology === "unknown") return false;
     const rows = clock.checked_lanes?.rows ?? [];
     if (rows.some(row => row.state.kind !== "holds" && row.state.kind !== "rate_fits")) return false;
@@ -201,7 +190,7 @@ export function qualifiesForFind(
     if (topology.modelled.length === 0) return true;
 
     const copies = recovery.on_copies;
-    return judged_on.overrides?.disturbance_trials_on_copies !== false
+    return topology.copies_trials_enabled
         && copies?.survives === true && copies.not_tried === undefined && (copies.copies_not_judged?.length ?? 0) === 0
         && topology.modelled.every(lane => copies.lanes.includes(`${lane.belt_id}/${lane.lane}`));
 }
