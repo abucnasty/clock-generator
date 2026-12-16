@@ -909,7 +909,7 @@ export interface StateRepeat {
     window_cycles_per_bin: number;
     /** The boundary whose state came up again, in bins from the start of the recorded run */
     from_bin: number;
-    /** Bins from `from_bin` to where its state came up again: the run repeats these bins forever */
+    /** Bins from `from_bin` to the next repeated state. */
     cycle_bins: number;
     /** Numeric margin and observed drift supporting this repeat, where a certificate was requested. */
     certification?: RepeatCertificate;

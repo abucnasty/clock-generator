@@ -647,7 +647,7 @@ function longRunOfFreeRunningBuild(
     stock: StockRecording;
     /** The stock and bounds to read for per-minute counters, independently of the output judgment. */
     rateObservation: (sample_bin_ticks?: number | null) => RateObservation;
-    /** The judged bins repeat forever: the verdict is a proof of the build's eternity, not a sample of 120 window cycles */
+    /** The judged bins have a repeat, with the safety horizon recorded when a drift check was requested. */
     proven: boolean;
     repeat_certification: RepeatCertificate | undefined;
     limit: LongRunLimit | undefined;
