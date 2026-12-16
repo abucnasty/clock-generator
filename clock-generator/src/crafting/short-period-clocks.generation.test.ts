@@ -57,21 +57,29 @@ it("certifies the one-stage clock with a bonus bar that drifts upward", async ()
 });
 
 it("offers an early certified short clock on the two-stage circuit build", async () => {
-    const config = await loadConfigFromFile(circuitChainPath);
+    const sample = await loadConfigFromFile(circuitChainPath);
+    // Start one count above the handoff clock so its one-swing plan is inside the two-count search.
+    const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
     const events: MakerLogEvent[] = [];
     const generated = generateClockAlternatives(config, { logger: quiet, maker_log: event => events.push(event) });
     const short = generated.alternatives.find(clock => clock.id === "short_period");
     expect(short).toMatchObject({
         verdict: "stable",
         result: {
-            used_lcm: 11, computed_lcm: 121, simulation_duration: { ticks: 528 }, schedule: { counted_ticks: 528 },
+            used_lcm: 11, computed_lcm: 121, used_terminal_swing_count: 1, simulation_duration: { ticks: 528 }, schedule: { counted_ticks: 528 },
             stability_check: {
                 expected_output_items: 176,
-                as_built: { repeat_certification: { first_bin: 1, closing_bin: 12, observed_repeats: 1,
+                as_built: { holds: true, actual_output_items: 176, repeat_certification: { first_bin: 1, closing_bin: 12, observed_repeats: 1,
                     repeat_ticks: 5808, drift_per_repeat: 0, safe_ticks: null, safe_ticks_two_sided: null, safe_ticks_strict: null } },
             },
         },
     });
+    const plan = short!.result.serializable_transfer_plan;
+    const fractionalFeeders = plan.entities.filter(entity => entity.item_transfers.some(({ numerator, denominator }) =>
+        (numerator * short!.result.used_lcm) % denominator !== 0));
+    expect(fractionalFeeders.length).toBeGreaterThan(0);
+    expect(fractionalFeeders.every(entity => entity.entity_type === "inserter"
+        && config.inserters.find(inserter => inserter.id === entity.entity_number)?.sink.type === "machine")).toBe(true);
     expect(generated.alternatives[generated.selected_index]).not.toBe(short);
     expect(events.find(event => event.event === "clock" && event.id === short!.id))
         .toMatchObject({ selected: false, listed_index: generated.alternatives.indexOf(short!) });
