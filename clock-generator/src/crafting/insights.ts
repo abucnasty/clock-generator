@@ -541,7 +541,7 @@ export function sideLoadedDropInsights(config: Config): ClockInsight[] {
     }
     const unmapped = drops[0].unmapped === true;
     return [{
-        id: "side-loaded-drop",
+        id: unmapped ? "output-line-fallback-unmapped-drop" : "side-loaded-drop",
         scope: "build",
         title: unmapped ? UNMAPPED_SIDE_LOAD_TITLE : SIDE_LOADED_DROP_TITLE,
         what: drops.map(drop => describeSideLoadedDrop(drop, { build: buildToNameOf(config), numbered: false })).join(" "),

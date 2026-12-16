@@ -121,7 +121,7 @@ describe("advisories when output lines are stated", () => {
         expect(sideLoadedDrops(build)).toEqual([{ inserter_id: 2, tiles: 3, unmapped: true }]);
         expect(sideLoadedDropWarning(build)).toContain("Side loads not simulated.");
         expect(sideLoadedDropInsights(build)).toEqual([expect.objectContaining({
-            title: "Side loads not simulated", inserters: [2], explanation: "Check the clock in Factorio.",
+            id: "output-line-fallback-unmapped-drop", title: "Side loads not simulated", inserters: [2], explanation: "Check the clock in Factorio.",
         })]);
     });
 
