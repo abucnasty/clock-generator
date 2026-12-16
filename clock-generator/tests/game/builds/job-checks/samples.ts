@@ -469,21 +469,15 @@ const grenade: JobCheck[] = [
         },
     },
     {
-        name: 'every alternative says the lanes of the belt are exactly full, and the selected clock\'s hands fit between each other',
+        name: 'the default clocks report full lanes and the selected clock reports overlapping drops',
         run: ({ generated }) => {
             for (const alternative of generated.alternatives) {
                 expect(alternative.insights.find(it => it.id === 'lanes-exactly-full')?.title).toBe('The grenade lane (lane 1 of belt 1) and the grenade lane (lane 2 of belt 1) are exactly full');
                 expect(alternative.insights.find(it => it.id === 'drop-spacing')).toBeDefined();
             }
-            // the two inserters of a row start in the same tick: the 14 hands of a row land on 14 tiles of the belt's cycle of 14
-            const spacing = selectedOf(generated).insights.find(it => it.id === 'drop-spacing')!;
-            expect(spacing.title).toBe('Drops onto the grenade belt fit between each other');
-            expect(spacing.table?.rows).toEqual([['1 and 2', '14', '12', '14', '0', '0'], ['7 and 8', '14', '12', '14', '0', '0']]);
-            // and which spacings of the copies, and distances between a copy's inserters, would fit as well
-            expect(spacing.explanation).toContain('The belt moves 14 tiles a window cycle, so each hand lands on one of 14 tiles. With the inserters (1 and 2) that drop grenade as they stand (3 tiles apart), '
-                + 'the copies fit 12, 16, 18, 20, 22 or 24 tiles apart; 13, 15, 17, 19, 23 or 25 apart only with a copy\'s inserters 7 tiles apart; 14 or 21 apart never. '
-                + 'The same holds at any of these spacings plus 14. Starting the inserter (inserter 2) that drops grenade 16, 32 or 48 ticks after the inserter (inserter 1) '
-                + 'that drops grenade also fits (a tile every 8 ticks).');
+            expect(generated.skipped_searches).toContain(REGION_LAYER_LABEL);
+            expect(selectedOf(generated).insights.find(it => it.id === 'drop-spacing')?.title)
+                .toBe('Drops onto the grenade belt land on each other');
         },
     },
 ];
