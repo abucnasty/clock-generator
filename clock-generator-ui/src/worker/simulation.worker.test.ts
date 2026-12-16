@@ -9,7 +9,7 @@ import advancedCircuitSample from '../../../clock-generator/resources/config-sam
 import shortCircuitChain from '../../../clock-generator/src/crafting/fixtures/short-period-circuit-chain.json?raw';
 import accumulatorSample from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
 import utilityMeteredSample from '../../../clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
-import utilityMeteredRecord from '../../../clock-generator/record/config-UTILITY_SCIENCE_320_METERED_TAKERS.json';
+import utilityRegionSelection from '../test/region-layer-tighten-result.json';
 import electricFurnaceSample from '../../../clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
 import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
@@ -30,6 +30,7 @@ import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '../ut
 import { removeInserter, updateInserter, updateSetpoint } from '../utils/configForm/edits';
 import { applyPaste } from '../utils/pastePreview';
 import { targetToFill } from '../utils/pasteTarget';
+import { withDeeperSearch } from '../utils/deeperSearch';
 import { effectiveInserterStackSize } from '../utils/inserterMetadata';
 import { withPickupType } from '../utils/pickupGeometry';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
@@ -460,12 +461,11 @@ it.each([false, true])('posts the verified merge cost and refuses a Slice 3 cut 
     }
 });
 
-it('rebuilds the CLI selection in a fresh worker for Region Layer', async () => {
-    // The full sample test verifies this message before tightening. The CLI record supplies the final clock.
-    const config = ConfigSchema.parse(JSON.parse(utilityMeteredSample));
+it('rebuilds the deeper Region Layer selection in a fresh worker', async () => {
+    // The full deeper sample verifies the request before tightening. This fixture pins the verified result after tightening.
+    const config = withDeeperSearch(ConfigSchema.parse(JSON.parse(utilityMeteredSample)));
     const input: TightenSelectedInput = JSON.parse(regionLayerTightenInput);
-    const selected = utilityMeteredRecord.alternatives.find(clock => clock.id === utilityMeteredRecord.selected);
-    if (selected?.wake_ups == null) throw new Error('The CLI selection has no recorded wake-up count');
+    const selected = utilityRegionSelection;
     expect(input).toMatchObject({ id: selected.id, maker: 'region-layer' });
 
     try {
@@ -476,7 +476,7 @@ it('rebuilds the CLI selection in a fresh worker for Region Layer', async () => 
         expect(rebuilt).toMatchObject({ id: selected.id, verdict: 'stable', simulationDurationTicks: selected.window_cycle_ticks });
         const windows = Object.fromEntries(Object.entries(rebuilt.clockWindows).map(([id, ranges]) =>
             [id, ranges.map(({ start, end }) => `${start}-${end}`).join(',')]));
-        expect(windows).toEqual(utilityMeteredRecord.selected_windows);
+        expect(windows).toEqual(selected.windows);
         expect(rebuilt.assessment.wake_ups_per_minute!).toBeCloseTo(selected.wake_ups, 3);
         expect(rebuilt.assessment.wake_ups_per_minute!).toBeLessThan(input.wake_ups);
     } finally {
