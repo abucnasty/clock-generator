@@ -1,0 +1,6 @@
+// The built worker engine calls these CommonJS exports directly. Use the same modules for the test spies.
+exports.mergeTestEngine = () => ({
+    trial: require('../../../clock-generator/dist/crafting/trial.js'),
+    generator: require('../../../clock-generator/dist/crafting/generate-clock.js'),
+    tightener: require('../../../clock-generator/dist/crafting/tighten-verified-clock.js'),
+});

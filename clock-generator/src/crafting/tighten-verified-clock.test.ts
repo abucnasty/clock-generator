@@ -1111,6 +1111,19 @@ describe("late openings in the passes", () => {
     // inserters 6 and 8 of the accumulator build take from a machine into a machine; one window each, at different ticks
     const period = 32;
     const original: SerializableClockWindows = { "inserter:6": [{ start: 1, end: 13 }], "inserter:8": [{ start: 17, end: 29 }] };
+    const stockFor = (windows: SerializableClockWindows): StockRecording => ({ ticks: 3 * period, machines: [],
+        inserters: Object.entries(windows).map(([inserter_id, ranges]) => {
+            const series = { ...trace(Array<number>(3 * period).fill(0)), inserter_id };
+            for (let tick = 0; tick < series.held.length; tick++) {
+                const phase = tick % period;
+                const window = ranges.find(it => it.start <= phase && phase <= it.end);
+                series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
+                    : phase < window.start + 2 || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
+                if (window !== undefined && (phase === window.start + 2 || phase === window.start + 3)) series.held[tick] = 1;
+            }
+            return series;
+        }),
+    });
 
     it.each([
         { outcome: "keeps the usual branch on a tie", late_cost: 50, usual_shipped: 50 },
@@ -1119,17 +1132,6 @@ describe("late openings in the passes", () => {
     ])("runs both branches from the same capture and $outcome", async ({ late_cost, usual_shipped }) => {
         const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
         const ids = Object.keys(original);
-        const stockFor = (windows: SerializableClockWindows): StockRecording => ({ ticks: 3 * period, machines: [], inserters: ids.map(id => {
-            const series = { ...trace(Array<number>(3 * period).fill(0)), inserter_id: id };
-            for (let tick = 0; tick < series.held.length; tick++) {
-                const phase = tick % period;
-                const window = windows[id].find(it => it.start <= phase && phase <= it.end);
-                series.factorio_state[tick] = window === undefined ? State.DISABLED_BY_CONTROL_BEHAVIOR
-                    : phase < window.start + 2 || phase === window.end ? State.WAITING_FOR_SOURCE_ITEMS : State.WORKING;
-                if (window !== undefined && (phase === window.start + 2 || phase === window.start + 3)) series.held[tick] = 1;
-            }
-            return series;
-        }) });
         const enabled = (windows: SerializableClockWindows) => ids.reduce((sum, id) => sum + enabledOf(windows[id]), 0);
         const costOf = (windows: SerializableClockWindows) =>
             ids.some(id => windows[id][0].start === original[id][0].end) ? late_cost : Math.max(50, 5 * enabled(windows));
@@ -1183,6 +1185,76 @@ describe("late openings in the passes", () => {
             expect(result).toBe(late_cost < usual_shipped ? late : usual);
         } finally {
             for (const spy of [replay, margin, plan, clock, exported, ledger]) spy.mockRestore();
+        }
+    });
+
+    it("ships the usual pass when its verified merge beats the late-opening pass", async () => {
+        const sample = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+        const config = { ...sample, setpoint: { ...sample.setpoint, copies: 1, items_per_second: 20 },
+            inserters: sample.inserters.map((inserter, i) => [6, 8].includes(inserter.id ?? i + 1) ? inserter
+                : { ...inserter, overrides: { ...inserter.overrides, enable_control: { mode: "ALWAYS" as const } } }),
+        };
+        const options = { logger: quiet, modulo_blueprint: false };
+        const initial: SerializableClockWindows = {
+            "inserter:6": original["inserter:6"], "inserter:8": [{ start: 3, end: 15 }],
+        };
+        const ranges = new Map(Object.entries(initial).map(([id, windows]) =>
+            [id, windows.map(({ start, end }) => OpenRange.from(start, end))] as const));
+        const model = unclocked.unclockedRun(config, options);
+        const plan = { ...model, run: { ...model.run, duration: Duration.ofTicks(period) } };
+        const clock = unclocked.clockOfPlan(model, { lane_hand_room: "never" });
+        const originalExport = unclocked.exportClock(plan, clock, ranges, options);
+        const history = trials.runClockOnBuild(config, ranges, period, quiet);
+        const counters = { ticks: period, wired_inserters: 2, unwired_inserters: 0, copies: 1, deciders: null,
+            inserters: Object.keys(initial).map(inserter_id => ({ inserter_id, switch_ons_per_minute: 100 })),
+        } as InserterCounters;
+        const checkOf = (wake_ups_per_minute: number, holds = true, phases = 1): trials.AsBuiltStabilityCheck => ({
+            holds, actual_output_items: originalExport.stability_check.expected_output_items, start_phases_checked: phases,
+            first_judged_tick: period, counters, wake_ups: { ticks: period, wake_ups_per_minute, uncounted_per_minute: { "arm away": 0 },
+                inserters: [], true_starts_unknown: [] },
+        });
+        const selected: TightenSelectedInput = {
+            id: "takt_batches_observed", maker: "planned-belt-slack", label: "", description: "", verdict: "stable",
+            strategy: { id: "takt_batches", tuning_method: "observed", output_swings: originalExport.used_terminal_swing_count,
+                routing: { router: "direct" }, settings: { output_count: { kind: "output_swings", count: originalExport.used_terminal_swing_count },
+                    window_cycle: [], belt_pickups: [] } },
+            belt: originalExport.belt, period, clock_windows: initial, wake_ups: 100, as_built_holds: true, wired_inserters: [6, 8],
+            used_lcm: originalExport.used_lcm, used_terminal_swing_count: originalExport.used_terminal_swing_count,
+            always_on_reasons: originalExport.always_on_reasons, fuel_hand_room_ticks: originalExport.fuel_hand_room_ticks,
+            disturbance_trial: null, shared_lane_losses: undefined,
+        };
+        const tried: number[] = [];
+        const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_build, windows, _cycle, _logger, phases, ...rest) => {
+            const current = windowRangesOf(windows);
+            const [a] = current["inserter:6"], [b] = current["inserter:8"];
+            const close = Math.abs(a.start - b.start) <= 2 && Math.abs(a.end - b.end) <= 2;
+            if (rest[4] === "loop-windows") return { result: history, check: checkOf(20, true, phases) };
+            if (rest.at(-1) === "long-run") return { result: history, check: checkOf(100), stock: stockFor(initial) };
+            const late = a.start === 13 || b.start === 15;
+            const cost = late ? 25 : 50;
+            const holds = late || (close && (a.start !== b.start || a.end !== b.end));
+            if (phases === trials.FULL_CHECK_START_PHASES) tried.push(cost);
+            return { result: history, check: checkOf(cost, holds, phases) };
+        });
+        const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
+            from_tick: period, to_tick: 3 * period, ticks: 2 * period, wake_ups: 2, wake_ups_per_minute: 100,
+            rows: Object.keys(initial).map(inserter_id => ({ inserter_id, input: { machine: 1, inserter: 0 }, output: { machine: 0, inserter: 0 },
+                ghost: { input: 0, output: 0 }, empty_hand_enabled_ticks: { pickup: 0, rest: 0 } })),
+        });
+        const margin = vi.spyOn(trials, "runClockOnBuild").mockReturnValue({ ...history, stability_check: { ...history.stability_check, holds: true } });
+        const planner = vi.spyOn(unclocked, "unclockedRun").mockReturnValue(plan);
+        const plannedClock = vi.spyOn(unclocked, "clockOfPlan").mockReturnValue(clock);
+        const loss = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({
+            disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 1 },
+        });
+        const means = vi.spyOn(trials, "wakeUpsFromStartsOf").mockReturnValue(null);
+        try {
+            const run = runTightenSelectedTask(config, selected, options);
+            expect(tried).toEqual([50, 25]);
+            expect(run?.alternatives[0].assessment.wake_ups_per_minute).toBe(50);
+            expect(run?.merged_windows?.[0].assessment.wake_ups_per_minute).toBe(20);
+        } finally {
+            for (const spy of [replay, ledger, margin, planner, plannedClock, loss, means]) spy.mockRestore();
         }
     });
 });

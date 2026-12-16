@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { automationRow } from "../../tests/configs/automation-row";
-import { runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf, windowDeciderCount, windowMergeCostOf } from "./alternatives";
+import { automationOutputWindows as outputs, mergeableAutomationPeriod as period, mergeableAutomationRow as config,
+    mergeableAutomationWindows, separatedAutomationWindows } from "../../tests/configs/mergeable-automation-row";
+import { generateClockAlternatives, runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf, windowDeciderCount, windowMergeCostOf } from "./alternatives";
 import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "./rank";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
@@ -11,24 +12,10 @@ import * as tightener from "./tighten-verified-clock";
 import { blueprintFileFor } from "./blueprint-export";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
 import * as unclocked from "./plan/unclocked-run";
-
-const base = automationRow({ machines: 3, pitch: 9, copies: 2, copy_offset: { x: 27, y: 0 }, items_per_second: 160 });
-const config = {
-    ...base,
-    inserters: base.inserters.map((inserter, index) => index === 4
-        ? { ...inserter, overrides: { enable_control: { mode: "ALWAYS" as const } } } : inserter),
-    overrides: { ...base.overrides, terminal_swing_count: 6 },
-};
-const period = 216;
-const inputs = [1, 73, 145].map(start => ({ start, end: start + 23 }));
-const outputs = [0, 36, 72, 108, 144, 180].map(start => ({ start, end: start + 3 }));
+import * as generator from "./generate-clock";
 
 function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing") {
-    const shared = edge === "opening" ? outputs.map(({ start, end }) => ({ start, end: end + 2 })) : outputs;
-    const shifted = shared.map(({ start, end }) => edge === "opening" ? { start: start + offset, end } : { start, end: end + offset });
-    return trial.clockFromWindows(config, {
-        "inserter:1": inputs, "inserter:3": inputs, "inserter:2": shared, "inserter:6": shared, "inserter:4": shifted,
-    }, period, quiet);
+    return trial.clockFromWindows(config, mergeableAutomationWindows(offset, edge), period, quiet);
 }
 
 function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test", keep_merge_cost?: true) {
@@ -135,10 +122,7 @@ describe("merging close enable windows", () => {
         const run = listedRun(original);
         const merged = run.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
-        const windows = original.clock_windows;
-        const shifted = windows["inserter:4"];
-        const edited = [{ ...shifted[0], start: shifted[0].start + 4 }, ...shifted.slice(1)];
-        const result = trial.clockFromWindows(config, { ...windows, "inserter:4": edited }, period, quiet);
+        const result = trial.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
         expect(listedRun(result).merged_windows).toBeUndefined();
 
         const input = tightenSelectedInputOf(run.alternatives[0])!;
@@ -156,6 +140,50 @@ describe("merging close enable windows", () => {
         };
         expect(runTightening(false)?.alternatives[0].deciders).toBe(3);
         expect(runTightening(true)).toBeNull();
+    });
+
+    it("ships the verified merge when generation refuses a Slice 3 cut that separates its deciders", () => {
+        const original = clockWithOffset(2);
+        const edited = trial.clockFromWindows(config, separatedAutomationWindows(), period, quiet);
+        const baseline = original.stability_check.as_built!;
+        const { wake_ups } = baseline;
+        const tightened = { ...edited, stability_check: { ...edited.stability_check, as_built: {
+            ...edited.stability_check.as_built!, wake_ups: { ...wake_ups!, wake_ups_per_minute: wake_ups!.wake_ups_per_minute - 1 },
+        } } };
+        // Substitute the primary maker's windows and the confirmed cut. Generation still lists both, checks the
+        // primary merge and decides which run ships.
+        vi.spyOn(generator, "generateClockWithSwingBackoff").mockReturnValueOnce(original);
+        countMergedWakeUps(original);
+        const passes = vi.spyOn(tightener, "tightenInPasses").mockImplementationOnce(({ selected }, accept) => {
+            expect(selected.clock_windows).toEqual(original.clock_windows);
+            return accept(tightened, selected, baseline.counters, true);
+        });
+        const generated = generateClockAlternatives(config, { logger: quiet });
+        expect(passes).toHaveBeenCalledOnce();
+        expect(generated.alternatives[generated.selected_index]).toMatchObject({
+            deciders: 2, result: { clock_windows: { "inserter:4": outputs } },
+        });
+    });
+
+    it("requires a Slice 3 cut to save wake-ups even when every circuit count matches the base merge", () => {
+        const original = clockWithOffset(2);
+        countMergedWakeUps(original, -2);
+        const run = listedRun(original);
+        const clock = run.alternatives[0];
+        const merged = run.merged_windows![0];
+        const input = tightenSelectedInputOf(clock)!;
+        const merged_baseline = windowMergeCostOf(merged);
+        expect(merged_baseline.wake_ups_per_minute).toBe(input.wake_ups - 2);
+        const task = { ...input, merged_baseline, baseline_blueprint: encodeBlueprintFileBrowser(blueprintFileFor(original)) };
+        const confirmed = (uses_slice_three: boolean) => {
+            vi.spyOn(tightener, "tightenInPasses").mockImplementationOnce(({ selected }, accept) =>
+                accept(merged.result, selected, original.stability_check.as_built!.counters, uses_slice_three));
+            return runTightenSelectedTask(config, task, { logger: quiet });
+        };
+        const without_gate = confirmed(false);
+        expect(without_gate?.alternatives[0]).toBeDefined();
+        expect(windowMergeCostOf(without_gate!.alternatives[0])).toEqual(merged_baseline);
+        expect(confirmed(true)).toBeNull();
     });
 
     it.each([

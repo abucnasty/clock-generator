@@ -2527,6 +2527,7 @@ function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, 
                 const baseline = selected.merged_baseline;
                 if (uses_slice_three && baseline !== undefined) {
                     // Check the version that will replace the original run's verified merge.
+                    // Without M0's as-built counters there is no measured inserter signal limit, so the cost check refuses the edit.
                     const shipped = windowMergeCostOf(run?.merged_windows?.[0] ?? clock);
                     if (!keepsWindowMergeCost(baseline, shipped) || costKey(shipped) >= costKey(baseline)) return null;
                 }
