@@ -9,10 +9,7 @@ import {readCommittedJson} from "../../committed-data.cjs";
 import {heldBackPickup, type InputId, type Position, watchedInputs} from "./lpd-short-period-judgement";
 
 export const shortClockFixture = path.join(__dirname, "fixtures", "lpd-short-period");
-export const period = 528;
-export const windowsPerRepeat = 11;
-export const repeatTicks = period * windowsPerRepeat;
-export const recordTicks = 3 * repeatTicks;
+export const recordedRepeats = 3;
 
 export function shortClockInputs(config: Config) {
     const input = (id: InputId) => {
@@ -39,13 +36,39 @@ interface SimulatorDrop {
     item: ItemRef;
 }
 
+/** Find the shortest whole-window repeat after allowing that much time to settle. */
+function settledRepeat(stock: StockRecording, period: number, availableWindows: number, eventTickOffset: number) {
+    const series = [
+        ...stock.machines.flatMap(machine => [machine.crafting_progress, machine.bonus_progress, machine.status,
+            ...machine.inputs.map(input => input.series), ...machine.outputs.map(output => output.series)]),
+        ...stock.inserters.flatMap(arm => [arm.held, arm.status, arm.factorio_state]),
+    ];
+    for (let windowsPerRepeat = 1; (recordedRepeats + 1) * windowsPerRepeat <= availableWindows; windowsPerRepeat++) {
+        const repeatTicks = period * windowsPerRepeat;
+        const start = repeatTicks + 1 - eventTickOffset;
+        const recordTicks = recordedRepeats * repeatTicks;
+        const end = start + recordTicks;
+        if (start < 0 || end >= stock.ticks) continue;
+        const matches = series.every(rows => {
+            if (rows.length <= end) throw new Error("Simulator stock series is incomplete");
+            for (let index = start + repeatTicks; index <= end; index++) {
+                if (rows[index] !== rows[index - repeatTicks]) return false;
+            }
+            return true;
+        });
+        if (matches) return {windowsPerRepeat, repeatTicks, recordTicks, start, end};
+    }
+    throw new Error("Simulator trace does not enclose three settled repeats");
+}
+
 /** Full stock and native drops from the handoff clock's 47-window cold replay (heldback-cold-start-replay).
  * Leave out the first raw-bit repeat so all three judged repeats come from settled simulator updates. */
 export function shortClockReference(config: Config, feeds = shortClockInputs(config)) {
     const stock: StockRecording = readCommittedJson(path.join(shortClockFixture, "simulator-stock.json.zst"));
-    const native: {period: number; drops: {id: string; hands: SimulatorDrop[]}[]} =
+    const native: {period: number; output_per_window: number[]; drops: {id: string; hands: SimulatorDrop[]}[]} =
         readCommittedJson(path.join(shortClockFixture, "simulator-drops.json.zst"));
-    if (native.period !== period) throw new Error("Simulator trace has the wrong clock period");
+    const period = native.period;
+    if (!Number.isSafeInteger(period) || period <= 0) throw new Error("Simulator trace has an invalid clock period");
     const arm = (id: number) => {
         const trace = stock.inserters.find(entry => entry.inserter_id === `inserter:${id}`);
         if (!trace) throw new Error(`Simulator trace is missing inserter ${id}`);
@@ -63,9 +86,13 @@ export function shortClockReference(config: Config, feeds = shortClockInputs(con
     const firstDrop = arms[1].held.findIndex((hand, k, series) => hand > series[k + 1]);
     if (firstDrop < 0) throw new Error("Simulator hand trace has no drop for inserter 1");
     const eventTickOffset = dropsOf(1)[0].tick - firstDrop;
-    const start = repeatTicks + 1 - eventTickOffset;
-    const end = start + recordTicks;
-    if (start < 0 || end >= stock.ticks) throw new Error("Simulator trace does not enclose three settled repeats");
+    const timeline = settledRepeat(stock, period, native.output_per_window.length, eventTickOffset);
+    const {windowsPerRepeat, repeatTicks, start} = timeline;
+    const outputPerWindow = native.output_per_window.slice(windowsPerRepeat, (recordedRepeats + 1) * windowsPerRepeat);
+    const [dropsPerWindow] = outputPerWindow;
+    if (!Number.isSafeInteger(dropsPerWindow) || dropsPerWindow <= 0 || outputPerWindow.some(count => count !== dropsPerWindow)) {
+        throw new Error("Simulator output must be positive and equal in every settled window");
+    }
     const eventTick = (index: number) => index + eventTickOffset;
 
     const bridgeFeed = arm(6).held;
@@ -117,24 +144,26 @@ export function shortClockReference(config: Config, feeds = shortClockInputs(con
     };
     const expected = {1: count(1, start), 4: count(4, start), 7: count(7, start)};
     for (const id of watchedInputs) {
-        if (expected[id] !== count(id, start + repeatTicks) || expected[id] !== count(id, start + 2 * repeatTicks)) {
-            throw new Error(`Simulator held-back count does not repeat for inserter ${id}`);
+        for (let repeat = 1; repeat < recordedRepeats; repeat++) {
+            if (expected[id] !== count(id, start + repeat * repeatTicks)) {
+                throw new Error(`Simulator held-back count does not repeat for inserter ${id}`);
+            }
         }
     }
-    return {start, end, eventTick, inputAt, dropsOf, expected};
+    return {...timeline, period, dropsPerWindow, outputPerWindow, eventTick, inputAt, dropsOf, expected};
 }
 
 export function shortClockRule(
     feeds: ReturnType<typeof shortClockInputs>,
     pickup: Record<InputId, Position>,
-    heldBack: Record<InputId, number>,
+    reference: Pick<ReturnType<typeof shortClockReference>, "period" | "windowsPerRepeat" | "dropsPerWindow" | "expected">,
 ) {
     return {
-        period, windowsPerRepeat, dropsPerWindow: 176,
+        period: reference.period, windowsPerRepeat: reference.windowsPerRepeat, dropsPerWindow: reference.dropsPerWindow,
         inputs: {
-            1: {...feeds[1], pickup: pickup[1], heldBackPerRepeat: heldBack[1]},
-            4: {...feeds[4], pickup: pickup[4], heldBackPerRepeat: heldBack[4]},
-            7: {...feeds[7], pickup: pickup[7], heldBackPerRepeat: heldBack[7]},
+            1: {...feeds[1], pickup: pickup[1], heldBackPerRepeat: reference.expected[1]},
+            4: {...feeds[4], pickup: pickup[4], heldBackPerRepeat: reference.expected[4]},
+            7: {...feeds[7], pickup: pickup[7], heldBackPerRepeat: reference.expected[7]},
         },
     };
 }

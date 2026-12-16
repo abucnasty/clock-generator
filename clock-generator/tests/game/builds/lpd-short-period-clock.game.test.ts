@@ -5,16 +5,16 @@ import {type FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {Direction} from "../../../src/blueprints/components";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {loadConfigFromFile} from "../../../src/config/loader";
+import {rateDecimal} from "../../../src/config/setpoint-rate";
 import {type GeneratedClock, type HarnessOptions, recordInFactorio} from "../../../src/harness/factorio-harness";
 import {writeCommitted} from "../../committed-data.cjs";
 import {composeProbeSource} from "../helpers/probe-source";
 import {type ClockSample, judgeShortClock} from "./lpd-short-period-judgement";
-import {period, recordTicks, shortClockFixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
+import {shortClockFixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
 
 const fixture = path.join(shortClockFixture, "two-stage-short-clock");
 const minute = 3600;
 const steadyBound = 10 * minute;
-const cap = steadyBound + period + recordTicks;
 
 function scaffold(hands: readonly number[]): string {
     const placed = (name: string, x: number, y: number) => ({name, position: {x, y}});
@@ -91,29 +91,32 @@ test("short-period circuit chain matches one settled repeat", async context => {
         blueprint: fs.readFileSync(fixture + ".blueprint.txt", "utf8").trim(),
         schedule: JSON.parse(fs.readFileSync(fixture + ".schedule.json", "utf8")),
     };
-    expect(clock.schedule.counted_ticks).toBe(period);
     const feeds = shortClockInputs(config);
     const reference = shortClockReference(config, feeds);
+    const {period, recordTicks} = reference;
+    expect(clock.schedule.counted_ticks).toBe(period);
+    const cap = steadyBound + period + recordTicks;
     const lua = composeProbeSource(path.join(__dirname, "lpd-short-period-probe.lua"), {
-        inputs: Object.values(feeds), period, minute, expected: 1200, steady_bound: steadyBound, cap, record_ticks: recordTicks,
+        inputs: Object.values(feeds), period, minute, expected: rateDecimal(config.setpoint.items_per_second) * minute / 60,
+        steady_bound: steadyBound, cap, record_ticks: recordTicks,
     });
+    const hands = config.inserters.map(arm => arm.stack_size!);
+    const blueprint = scaffold(hands);
+    const factorio = process.env.FACTORIO_PATH ?? "", save = process.env.FACTORIO_HARNESS_SAVE ?? "";
+    // Validate the fixture, scaffold and probe before skipping a run without the harness.
+    if (!factorio || !save || !fs.existsSync(save)) {
+        return context.skip("Host setup completed. Factorio harness is not configured");
+    }
     const captureRoot = path.resolve(process.env.LPD_SHORT_CLOCK_CAPTURE_DIR ?? ".scratch/lpd-short-period-clock");
     fs.mkdirSync(captureRoot, {recursive: true});
     const directory = fs.mkdtempSync(path.join(captureRoot, "run-"));
     const work = path.join(directory, "game");
-    const hands = config.inserters.map(arm => arm.stack_size!);
-    const factorio = process.env.FACTORIO_PATH ?? "", save = process.env.FACTORIO_HARNESS_SAVE ?? "";
     const options: HarnessOptions = {
-        factorio, save, config, clock, lua, blueprint: scaffold(hands),
+        factorio, save, config, clock, lua, blueprint,
         warmup_ticks: 1, settle_ticks: cap, ticks: 2, record_at_once: true, seed: [], unclocked: false,
         game_speed: 1000, watch: false, timeout_seconds: 900, cache: false,
         out: path.join(directory, "recording.json"), work_dir: work, log() {},
     };
-    // Keep this check at the launch boundary so the case can also check its host setup without Factorio.
-    if (!factorio || !save || !fs.existsSync(save)) {
-        fs.rmdirSync(directory);
-        return context.skip("Host setup completed. Factorio harness is not configured");
-    }
     const result = await recordInFactorio(options);
 
     const raw = path.join(work, "script-output", "short-period-clock.json");
@@ -134,7 +137,7 @@ test("short-period circuit chain matches one settled repeat", async context => {
     expect(trace.firstTick).toBeGreaterThan(trace.protocol.steady!);
     expect(trace.samples).toHaveLength(recordTicks + 1);
 
-    const rule = shortClockRule(feeds, trace.pickup, reference.expected);
+    const rule = shortClockRule(feeds, trace.pickup, reference);
     const verdict = judgeShortClock(trace.samples, rule);
     fs.writeFileSync(path.join(directory, "judgement.json"), JSON.stringify({rule, ...verdict}, null, 2) + "\n");
     expect(verdict.passes, JSON.stringify({directory, repeats: verdict.repeats})).toBe(true);
