@@ -1445,6 +1445,11 @@ fn build_with_lane_ends(config: &Config, data: &FactorioGameData, every_dead_end
 }
 
 impl Build {
+    /// Each inserter's id in the World's order (the context's, as `world_of_in` labels them)
+    pub(crate) fn inserter_ids(&self) -> Vec<String> {
+        self.inserters.iter().map(|a| a.id.clone()).collect()
+    }
+
     /// The World's inserters (this build's order) in the config's order, the entity registry's
     pub fn inserters_listed(&self) -> Vec<usize> {
         let mut order: Vec<usize> = (0..self.inserters.len()).collect();

@@ -4,13 +4,20 @@ import { expect } from 'vitest';
 import type { JobCheck } from '../record-job-checks';
 import { disturbanceTrialOf, COORDINATED_SOURCES_MAKER, selectableAsStable } from '../../../../src/crafting/generate-blueprint';
 import type { ClockAlternative, ClockAlternativesResult } from '../../../../src/crafting/generate-blueprint';
-import { lossId, verdictOf, type DisturbanceTrialReport } from '../../../../src/crafting/disturbance-trial';
+import { lossId, verdictOf, type DisturbanceTrial, type DisturbanceTrialReport } from '../../../../src/crafting/disturbance-trial';
 import { startDependenceNotChecked } from '../../../../src/crafting/start-dependence';
 import { SEARCH_MAKERS } from '../../../../src/crafting/generate-blueprint-test-helpers';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { withoutOutsideSupply } from '../../../../src/config/outside-supply';
 import { judgeSharedLanes } from '../../../../src/crafting/shared-lane-verdict';
-import { withExportedWiring } from '../../../../src/crafting/trial';
+import { clockSeamInputs, withExportedWiring } from '../../../../src/crafting/trial';
+import { disturbanceTrialsOf } from '../../../../src/crafting/disturbance-trial';
+import { createEntityRegistryFromConfig } from '../../../../src/crafting/sequence/config-registry';
+import { fractionalSwingsOf } from '../../../../src/crafting/plan/unclocked-run';
+import { verificationPlanningConfigOf } from '../../../../src/crafting/round-robin-polling-primitive-policy';
+import { currentRunBackend, requestOf } from '../../../../src/crafting/plan/run-backend';
+import { lossOutcomeOf, membersAsked } from '../../../../src/crafting/plan/core-result';
+import { OpenRange } from '../../../../src/data-types/open-range';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const selectedOf = (generated: ClockAlternativesResult): ClockAlternative => generated.alternatives[generated.selected_index];
@@ -295,6 +302,68 @@ const proofPhases: JobCheck[] = [{
     },
 }];
 
+// The advanced circuit build of one copy whose electronic circuits are made inside it (ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN):
+// two +175% stages in series give the plan's hands denominators of 121, so a full-period clock runs on a window cycle of 121 output
+// cycles; a part of the build that needs no supply works on under a cut, so the cut never goes quiet. The check runs one supply
+// loss of the clock again, one trial that lasts until the build stops, with the loss limit of the trials (no loss_limit_ticks),
+// and reads each feed's pickups and the crafts of the cut's last window cycle from the core's member `loss_feeds`.
+const LOSS_CAP_WINDOW_CYCLES = 200;
+const FULL_PERIOD_LCM = 121;
+/** One until-stopped trial of `loss` on the clock of `alternative`, as the generator runs its trials (triedDisturbanceTrial), with the member loss_feeds */
+const cutWithFeeds = (config: Config, alternative: ClockAlternative, loss: Extract<DisturbanceTrial, { kind: 'supply' }>) => {
+    const result = alternative.result;
+    const built = withExportedWiring(verificationPlanningConfigOf(config, result), result);
+    const checked = { ...built, overrides: { ...built.overrides, derive_clock_windows: false } };
+    const windows = new Map(Object.entries(result.clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    const window_cycle_ticks = result.simulation_duration.ticks;
+    const [seam_config, seam_options] = clockSeamInputs(checked, windows, window_cycle_ticks, quiet, {
+        ...fractionalSwingsOf(result.output_cycle_plan, result.simulation_duration.exact_ticks), factorio_states: false, without_output_lines: true,
+        disturbance_trial: { loss, window_cycle_ticks, expected_output_items: result.stability_check.expected_output_items, places: [0], shares: [1] } });
+    const backend = currentRunBackend();
+    expect(backend, 'the simulator').toBeDefined();
+    const request = requestOf(seam_config, seam_options, { ...membersAsked(seam_options), loss_feeds: true });
+    const answer = JSON.parse(backend!.core.run(request.text));
+    expect(answer.ok, JSON.stringify(answer).slice(0, 400)).toBe(true);
+    return { outcome: lossOutcomeOf(answer), feeds: answer.loss_feeds as { cut_tick: number; restore_tick: number; bin_ticks: number;
+        picked_up: Record<string, number>; crafts_in_last_bin: number }[] };
+};
+const fullPeriodCutWorksOn: JobCheck[] = [{
+    name: 'a full-period clock that holds has a supply cut that runs to the cap: the hands on the cut item take nothing, and a machine finishes a craft in the cut\'s last window cycle',
+    run: ({ config, generated }) => {
+        expect(config.setpoint.items_per_second, 'the setpoint').toBe(240);
+        const full = generated.alternatives.filter(alternative => alternative.assessment.holds
+            && alternative.result.stability_check.used_lcm === FULL_PERIOD_LCM
+            && alternative.result.simulation_duration.ticks === alternative.result.output_cycle_plan.total_duration.ticks * FULL_PERIOD_LCM);
+        expect(full.map(alternative => alternative.id), 'the clocks that hold on a window cycle of 121 output cycles; every clock: ' + JSON.stringify(generated.alternatives.map(alternative => [alternative.id, alternative.assessment.holds,
+            alternative.result.stability_check.used_lcm, alternative.result.simulation_duration.ticks]))).not.toEqual([]);
+        // the 121 comes from two +175% stages in series: a hand from one +175% machine into another
+        const plus175 = new Set(config.machines.filter(machine => machine.productivity === 175).map(machine => machine.id));
+        expect(config.inserters.some(it => it.source.type === 'machine' && plus175.has(it.source.id) && it.sink.type === 'machine' && plus175.has(it.sink.id)),
+            'a hand from a +175% machine into a +175% machine').toBe(true);
+        const clock = full[0];
+        const window_cycle_ticks = clock.result.simulation_duration.ticks;
+        const supplies = disturbanceTrialsOf(createEntityRegistryFromConfig(config), config.setpoint.item).filter(loss => loss.kind === 'supply');
+        expect(supplies, 'the supply losses of the build').not.toEqual([]);
+        const loss = supplies[0] as Extract<DisturbanceTrial, { kind: 'supply' }>;
+        const { outcome, feeds } = cutWithFeeds(config, clock, loss);
+        const [trial] = outcome.trials;
+        // the cut never went quiet: it lasted to the cap, and the build was still doing something as it ended
+        expect({ until_stopped: trial.until_stopped, loss_ticks: trial.loss_ticks, stopped_after_ticks: trial.stopped_after_ticks, of_the_loss: outcome.stopped_after_ticks })
+            .toEqual({ until_stopped: true, loss_ticks: LOSS_CAP_WINDOW_CYCLES * window_cycle_ticks, stopped_after_ticks: null, of_the_loss: null });
+        expect(feeds).toHaveLength(1);
+        const [feed] = feeds;
+        expect(feed.restore_tick - feed.cut_tick).toBe(trial.loss_ticks);
+        expect(feed.bin_ticks).toBe(window_cycle_ticks);
+        // the gate acted: every hand that takes the cut item off a belt took nothing from the cut to the restore
+        const gated = config.inserters.filter(it => it.source.type === 'belt' && (it.filters ?? []).some(filter => filter.name === loss.item.name))
+            .map(it => `inserter:${it.id}`);
+        expect(gated, 'the hands that take the cut item off a belt').not.toEqual([]);
+        expect(Object.fromEntries(gated.map(id => [id, feed.picked_up[id]]))).toEqual(Object.fromEntries(gated.map(id => [id, 0])));
+        // and work went on: a machine finished a craft in the cut's last window cycle
+        expect(feed.crafts_in_last_bin, JSON.stringify(feed)).toBeGreaterThan(0);
+    },
+}];
+
 export const VARIANT_CHECKS: Record<string, JobCheck[]> = {
     'variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP': circuitExportBackedUp,
     'variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP': inserterCraftingBackedUp,
@@ -304,4 +373,5 @@ export const VARIANT_CHECKS: Record<string, JobCheck[]> = {
     'variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS': partCopyLongerRun,
     'variants-COPPER_CABLE_FAST_PROOF_PHASES': proofPhases,
     'variants-SUPERCAPACITOR_960_11_WITNESS': superCapacitorWitness,
+    'variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN': fullPeriodCutWorksOn,
 };
