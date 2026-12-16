@@ -17,6 +17,7 @@ import { productionScienceSharedPickup } from '../../../src/crafting/generate-bl
 import { steelHub } from '../../crafting/container-output.fixture';
 import { withJellyHandsOf15 } from '../../configs/rocket-fuel-hands';
 import { steelWagonCases, steelWagonConfig } from './steel-plate-26-wagon-chest-clock-fixtures';
+import { circuitPlantChain } from './advanced-circuit-240-circuit-plant-chain';
 
 export interface VariantJob {
     /** The job's name (its key is `variants-<name>`): the sample, then what is set on it */
@@ -91,6 +92,10 @@ export function variantJobs(): VariantJob[] {
         // the proof of every start phase (exhaustiveStartPhases, trial.ts), which the blast's cleared CLOCK_PROOF_PHASES leaves off on every other job
         { name: 'COPPER_CABLE_FAST_PROOF_PHASES', config: () => loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST), options: { prove_start_phases: true },
             qualifies: 'per-job checks (job-checks/variants.ts): the selected clock proves every start phase; main-clock-phase.test.ts (the option against CLOCK_PROOF_PHASES=1)' },
+        // a build whose full-period clock holds on a long window cycle and part of which works on under a supply cut, so that its
+        // cuts run to the cap of 200 window cycles (advanced-circuit-240-circuit-plant-chain.ts)
+        { name: 'ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN', config: circuitPlantChain,
+            qualifies: 'per-job checks (job-checks/variants.ts): a full-period clock that holds on a window cycle of 121 output cycles, and a supply cut that runs to the cap while part of the build works on' },
         { name: 'SUPERCAPACITOR_960_11_WITNESS', config: superCapacitorWitness,
             qualifies: 'per-job checks (job-checks/variants.ts) and takt-output-witness.generation.test.ts: the takt output witness and its feed gates, selected and holding' },
     ];
