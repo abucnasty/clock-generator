@@ -1360,7 +1360,7 @@ export function runAlternativeOf(
     const copies = config.setpoint.copies ?? 1;
     let result: BlueprintGenerationResult;
     try {
-        result = inFindMaker(definition.id, definition.run);
+        result = inFindMaker(definition.id, () => definition.run());
     } catch (error) {
         withdrawFindMaker(definition.id, "exception");
         if (error === TILED_LCM_REPEAT || error instanceof NoAllowedOutputSwingCount) return null;
@@ -1430,7 +1430,7 @@ export function runAlternativeOf(
         const without = inFindMaker(definition.id, () => remake.made?.());
         try {
             if (without !== undefined) {
-                const made = inFindMaker(definition.id, without.run);
+                const made = inFindMaker(definition.id, () => without.run());
                 // a remake that moved nothing is refused like one that could not be made: the clock before it stays
                 if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
                 if (result.stability_check.as_built !== undefined) withdrawFindCheck(result.stability_check.as_built, "loop changed");
@@ -1455,7 +1455,7 @@ export function runAlternativeOf(
         let made: BlueprintGenerationResult;
         try {
             if (fallback === undefined) continue;
-            made = inFindMaker(definition.id, fallback.run);
+            made = inFindMaker(definition.id, () => fallback.run());
             // a fallback that moved nothing is refused like one that could not be made: the clock before it stays
             if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
         } catch (error) {

@@ -19,7 +19,7 @@ import { InserterCounters, inserterEnds, wakeUpsAndCountersOfStock } from "./ins
 import { judgeCounterSpan, judgeLongRun, judgeProvenCycle, LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, longRunWindowCycles, OutputReason, outputReasonOf, wholeOutputRepeats } from "./long-run";
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, DisturbanceTrialVerdict, disturbanceTrialsOf, ExcessLoss, LATE_AFTER_WINDOW_CYCLES, LossOutcome, lossLimitOf, MAX_RECOVERY_WINDOW_CYCLES, reportOf, type SkippedTrial, verdictOf, withEveryTrialCounted, recoveryProofRows } from "./disturbance-trial";
 import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCircuitLatency, subtickClockForWindowCycle, withWindowsLengthened } from "./clock";
-import { carryFindPreview, observeFindProduction, withdrawFindCheck } from "./find-production-preview";
+import { carryFindPreview, observeFindProduction, withFindProductionTrial, withdrawFindCheck } from "./find-production-preview";
 import { withoutInternalTerminalSwingCount } from "./output-swing-pass";
 import { canonicalKey, currentReusableShortStarts, currentRunMemo, withOwnStabilityCheck } from "./plan/run-memo";
 import { ConfirmationCut, confirmationCutOf } from "./confirmation-cut";
@@ -2062,9 +2062,9 @@ export function trialWithLoopWindows(
     // `checkedClock`) by the windows' own check holding from every start phase it runs
     const passesAsBefore = (check: AsBuiltStabilityCheck) => check.holds && check.failed_start_offset === undefined
         && (!run.check.holds || check.start_phases_checked === run.check.start_phases_checked);
-    const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => runAsBuiltCheck(config, candidate, window_cycle, logger, start_phases,
+    const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => withFindProductionTrial(() => runAsBuiltCheck(config, candidate, window_cycle, logger, start_phases,
         (n, total) => report?.(`Checking the enable windows ${what}, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
-        pickup_phase_cycles, "wake-ups", swings, start_phases === FULL_CHECK_START_PHASES ? "starts" : "loop-candidate");
+        pickup_phase_cycles, "wake-ups", swings, start_phases === FULL_CHECK_START_PHASES ? "starts" : "loop-candidate"));
     let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, ItemRef[]>; in_loop_ids: string[] }) | null = null;
     const out_of_loop = placedOutOfLoopWindows(config, windows, loopInserterWindows(config, window_cycle_ticks, run.stock, logger),
         window_cycle_ticks, Math.min(start_phases, AS_BUILT_START_PHASES), logger, pickup_phase_cycles, swings);
@@ -2230,8 +2230,8 @@ export function laneHandRoomTrial(
     }
     const base_config: Config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     const with_room_windows = withWindowsLengthened(windows, room, swings.exact_window_cycle ?? window_cycle_ticks);
-    const check = (checked: Map<string, OpenRange[]>) => runAsBuiltCheck(base_config, checked, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined,
-        FREE_RUNNING_CHECK_TICKS, undefined, false, "loop-windows", swings);
+    const check = (checked: Map<string, OpenRange[]>) => withFindProductionTrial(() => runAsBuiltCheck(base_config, checked, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined,
+        FREE_RUNNING_CHECK_TICKS, undefined, false, "loop-windows", swings));
     // on a p/q-tick window cycle the room is added only where the clock does not hold without it: its windows were held
     // without it until the room could be added there, and each tick of it costs wakeups
     if (!Number.isInteger(window_cycle_ticks) && check(windows).check.holds) {
