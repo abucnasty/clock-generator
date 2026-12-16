@@ -1381,9 +1381,8 @@ describe('a pasted blueprint', () => {
                         ...noSuggestion(query), output_lines: original, output_lines_item: fixtureItem('electronic-circuit'),
                     };
                     if (query.kind !== 'repeated-unit-conversion') return worker(query);
-                    const proved = planRepeatedUnitConversion(query.config, { split: 2 });
-                    if (proved.kind !== 'available') throw new Error(proved.reason.message);
-                    const plan = { ...proved, candidate: { ...proved.candidate, output_lines: reduced } };
+                    const plan = planRepeatedUnitConversion(query.config, { split: 2 });
+                    if (plan.kind !== 'available') throw new Error(plan.reason.message);
                     const checked = { kind: 'available', plan, validation: {} };
                     return { ...checked, splits: [{ ...checked, split: 2 }] };
                 });
@@ -1930,9 +1929,13 @@ describe('a pasted blueprint', () => {
             expect(apply().disabled).toBe(true);
             for (const radio of within(dialog).getAllByRole('radio', { name: 'Yes, one belt for all copies' })) fireEvent.click(radio);
         }
-        const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' });
-        expect(whole.checked).toBe(true);
-        if (_name === 'copies') {
+        if (_name === 'profile') {
+            // Four-item stacks allow the importer to walk the shared outlet of the two groups.
+            expect(await within(dialog).findByText('Plan as: whole build only')).toBeDefined();
+            expect(within(dialog).queryByRole('radio', { name: '1 group × 2 copies: 1 machines' })).toBeNull();
+        } else {
+            const whole = await within(dialog).findByRole<HTMLInputElement>('radio', { name: 'Whole build: 2 machines' });
+            expect(whole.checked).toBe(true);
             await user.click(within(dialog).getByRole('radio', { name: '1 group × 6 copies: 1 machines' }));
             expect(dialog.textContent).toContain('Copies 3 → 6. Machines 2 → 1. Inserters 10 → 3.');
         }
@@ -1942,6 +1945,9 @@ describe('a pasted blueprint', () => {
         expect(next.inserters).toHaveLength(_name === 'copies' ? 3 : 10);
         expect(next.chests).toHaveLength(_name === 'copies' ? 0 : 4);
         expect(next.setpoint.copies).toBe(_name === 'copies' ? 6 : lastBlueprintQuery().inputs.setpoint?.copies);
+        if (_name === 'profile') {
+            expect(next.output_lines).toMatchObject({ copies: 1, drops: [{ inserter: 5 }, { inserter: 8 }], fallbacks: [] });
+        }
     });
 
     it('resets a split after an answered lane is changed, even if the worker returns the same entity lists', async () => {

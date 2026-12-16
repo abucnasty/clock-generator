@@ -36,7 +36,7 @@ import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
 import { splitterFeedsOf } from "./splitter-feeds";
 import { throttlesOf } from "./throttles";
 import { admitWorldEntities, prototypeVectorOf, tileOf, turnedVector, worldOf, type BeltPiece, type BuildWorld, type Point, type PrototypeRow, type WorldData, type WorldProblemCode } from "./world";
-import { outputLinesProblems } from "../config/output-lines";
+import { outputLineComponents, outputLinesProblems } from "../config/output-lines";
 import { lanesCapacityOf } from "../config/lane-capacity-validator";
 import { endsOfDrops } from "../config/output-lines-plan";
 import { outputLineDropKey, outputLineOf } from "../entities/belt/join/output-line";
@@ -1467,27 +1467,6 @@ function mergeOrder(graph: OutputLinesWalk): { lines: OutputLinesLine[]; side_lo
     return { lines, side_loads };
 }
 
-/** The lines joined to each line, by feed, side load, splitter and drain: each line's component, named by one of its lines */
-function componentsOf(graph: OutputLinesWalk): (id: string) => string {
-    const parent = new Map(graph.lines.map(line => [line.id, line.id]));
-    const root = (id: string): string => {
-        let at = id;
-        while (parent.get(at) !== undefined && parent.get(at) !== at) at = parent.get(at)!;
-        return at;
-    };
-    const join = (a: string, b: string) => { if (parent.has(a) && parent.has(b)) parent.set(root(a), root(b)); };
-    for (const line of graph.lines) {
-        if (line.feeds !== undefined) join(line.id, line.feeds);
-        if (line.id.startsWith(DRAIN)) join(line.id, sourceKey(line.id));
-    }
-    for (const load of graph.side_loads) join(load.sender, load.receiver);
-    for (const splitter of graph.splitters) {
-        const ids = [...splitter.inputs.left, ...splitter.inputs.right, ...splitter.outputs.left, ...splitter.outputs.right];
-        for (const id of ids) join(ids[0], id);
-    }
-    return root;
-}
-
 /** Why a line with an end cannot have a terminal lane, or null where it can */
 function refusalOf(id: string, source: OutputLineSource): string | null {
     if (source.belt === null) return `Output line "${id}" ends on no belt of the config.`;
@@ -1512,7 +1491,7 @@ export function writeOutputLines(inputs: OutputLinesWriterInputs): OutputLinesWr
         return source;
     };
     const { lines: ordered, side_loads: orderedLoads } = mergeOrder(graph);
-    const component = componentsOf(graph);
+    const component = outputLineComponents(graph);
     const refused = new Map<string, string>();
     for (const line of ordered) {
         if (line.end === undefined) continue;

@@ -2,7 +2,7 @@ import type { MachineFormData } from '../utils/configForm/formData';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune, ContentCopy } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { copiesText, formatRateText } from '../utils/numberText';
-import { canonicalRate, configFormatProblem, isItemRef, modeledFluidProducts, sameItem, withConfigFormat, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, withConfigFormat, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
@@ -363,17 +363,21 @@ export function ConfigImportExport({
                 structureSource = { ...rows, ...settings,
                     ...(pendingImport.output_lines != null && { output_lines: pendingImport.output_lines }) };
                 if (writesTarget && pendingImport.fill && prospectiveTarget.item !== null) {
-                    // A split has its own output lines. The whole paste's graph spans the original rows.
                     simplificationConfig = { ...rows, ...settings, setpoint: { ...prospectiveTarget, item: prospectiveTarget.item } };
                 }
             }
         } else if (pendingImport.fill && prospectiveTarget.item !== null) {
             simplificationConfig = { ...formDataToConfig(currentForm), ...rows, setpoint: { ...prospectiveTarget, item: prospectiveTarget.item } };
         }
-        if (sectionCopies !== undefined && simplificationConfig) {
-            // Prove the split with the section's own output lines and the Copies count of the setpoint it will use.
-            simplificationConfig = { ...simplificationConfig, output_lines: pendingImport.output_lines ?? undefined,
-                fluid_topology: pendingImport.fluid_topology };
+        if (simplificationConfig) {
+            // Prove the split with the output lines of these pasted rows and the setpoint it will use.
+            const lines = pendingImport.output_lines;
+            const outputLines = lines == null ? null
+                : outputLinesAtSetpoint(lines, pendingImport.output_lines_item ?? null, simplificationConfig.setpoint);
+            if (outputLines === null) delete simplificationConfig.output_lines;
+            else simplificationConfig.output_lines = outputLines;
+            delete simplificationConfig.output_belt;
+            if (sectionCopies !== undefined) simplificationConfig.fluid_topology = pendingImport.fluid_topology;
         }
     }
 

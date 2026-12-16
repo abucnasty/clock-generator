@@ -1,0 +1,18 @@
+{
+  "blueprint": {
+    "item": "blueprint",
+    "label": "Mock: four turbo belt tiles into a through belt",
+    "version": 562954250027018,
+    "entities": [
+      { "entity_number": 1, "name": "assembling-machine-3", "recipe": "iron-gear-wheel", "position": { "x": -2.5, "y": 0.5 } },
+      { "entity_number": 2, "name": "stack-inserter", "direction": 12, "position": { "x": -0.5, "y": 0.5 } },
+      { "entity_number": 3, "name": "turbo-transport-belt", "direction": 8, "position": { "x": 0.5, "y": 0.5 } },
+      { "entity_number": 4, "name": "turbo-transport-belt", "direction": 8, "position": { "x": 0.5, "y": 1.5 } },
+      { "entity_number": 5, "name": "turbo-transport-belt", "direction": 8, "position": { "x": 0.5, "y": 2.5 } },
+      { "entity_number": 6, "name": "turbo-transport-belt", "direction": 8, "position": { "x": 0.5, "y": 3.5 } },
+      { "entity_number": 7, "name": "turbo-transport-belt", "direction": 4, "position": { "x": -0.5, "y": 4.5 } },
+      { "entity_number": 8, "name": "turbo-transport-belt", "direction": 4, "position": { "x": 0.5, "y": 4.5 } },
+      { "entity_number": 9, "name": "turbo-transport-belt", "direction": 4, "position": { "x": 1.5, "y": 4.5 } }
+    ]
+  }
+}
