@@ -6,7 +6,7 @@ A bit-equal repeat certifies at its first match with no safety limit. For a buil
 
 Four equally spaced boundaries give three drift readings per bonus bar. Their signed values must span at most `2^-50`. Let `d` be the largest absolute reading. The simulator measures the distance below and above each bonus payout test inside the tick. It checks again after deducting a payout. A clamp at zero can shrink an offset without changing a payout decision. Use the margin on the side a steady drift approaches. When the readings have no steady sign, use the smaller of the two margins. Bars with zero drift spend no margin.
 
-The sleep check also compares the bonus bar before and after a machine visit. Bonus additions happen during work, which prevents the machine from sleeping. Bonus payouts increment the finished-products count, which also keeps the machine awake for that visit.
+The sleep check also compares the bonus bar before and after a machine visit. Bonus additions happen during work, so the machine stays on the update list. A bonus payout changes the finished-products count, which also keeps the machine on the update list for that visit.
 
 For a repeat of `P` ticks, record three bounds.
 
@@ -14,4 +14,4 @@ For a repeat of `P` ticks, record three bounds.
 - Two-sided safe ticks use the same formula with the smaller margin from either side.
 - The arithmetic bound is `max(0, (m_two_sided - max(epsilon, D_ulp)) / (d + D_ulp)) * P`. For each drifting bar, sum the units in the last place of its additions over one repeat. Use the largest sum over these bars and the three observed repeats for `D_ulp`.
 
-The directional and two-sided bounds extrapolate observed drift. The arithmetic bound allows an additional rounding unit per addition along the observed update path. An exact repeat records all three bounds as unbounded. The certificate uses the existing long-run duration. The repeat check for skipping work during a cut compares raw bits.
+The directional and two-sided bounds extrapolate observed drift. The arithmetic bound allows an additional ULP per addition along the observed update path. An exact repeat records all three bounds as unbounded. The certificate uses the existing long-run duration. The repeat check for skipping work during a cut compares raw bits.

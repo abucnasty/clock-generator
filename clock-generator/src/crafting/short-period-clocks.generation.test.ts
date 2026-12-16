@@ -76,7 +76,7 @@ it("offers an early certified short clock on the two-stage circuit build", async
     expect(events.find(event => event.event === "clock" && event.id === short!.id))
         .toMatchObject({ selected: false, listed_index: generated.alternatives.indexOf(short!) });
     expect(events.some(event => event.event === "windows" && event.id === short!.id)).toBe(true);
-    const clocks = events.find(event => event.event === "seconds")!.clocks;
+    const clocks = events.find(event => event.event === "seconds")!.clocks as { id: string; holds: boolean; seconds: number | null }[];
     const firstShort = clocks.find(clock => clock.id === short!.id);
     const firstPrimary = clocks.find(clock => clock.id !== short!.id);
     expect(firstShort).toMatchObject({ holds: true, seconds: expect.any(Number) });
