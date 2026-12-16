@@ -204,6 +204,7 @@ function App() {
         startup,
         runSimulation,
         generatedFor,
+        runStats,
         generationAssumptions,
         clearResults,
         cancel,
@@ -1631,6 +1632,7 @@ function App() {
                                 onInstall={() => setInstallOpen(true)}
                                 copyLabel={copyLabel}
                                 generatedFor={generatedFor}
+                                runStats={runStats}
                                 generationAssumptions={generationAssumptions}
                                 isRunning={isRunning}
                                 error={error}

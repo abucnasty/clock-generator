@@ -27,6 +27,7 @@ import { statusOf } from '../utils/clockSummary';
 import { partitionClockRows } from '../utils/recommendedClock';
 import { useGameNames } from '../hooks/useGameNames';
 import { deeperSearchNoticeOf } from '../utils/deeperSearch';
+import { generationStatsLine, type RunStats } from '../utils/nerdStats';
 import type { Problem } from '../utils/firstProblem';
 
 interface ResultsWorkspaceProps {
@@ -38,6 +39,7 @@ interface ResultsWorkspaceProps {
     onInstall: () => void;
     copyLabel: string;
     generatedFor: GeneratedFor | null;
+    runStats?: RunStats;
     generationAssumptions: GenerationAssumptions | null;
     isRunning: boolean;
     error: string | null;
@@ -113,7 +115,8 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
         recommendedLabel={props.recommendedIndex === null ? null : props.alternatives[props.recommendedIndex]?.label ?? null}
         canSearchDeeper={props.canSearchDeeper} blockedBy={props.searchDeeperBlockedBy} onSearchDeeper={props.onSearchDeeper} />;
     const diagnosticsAttention = Boolean(props.fuelView || (props.swingBackoffReport?.triggered && props.swingBackoffReport.stable_terminal_swing_count === null));
-    const listShown = hasResults || noticeKind === 'searching';
+    const generationStats = generationStatsLine(props.runStats);
+    const listShown = hasResults || generationStats !== null || noticeKind === 'searching';
     // below md (phones and tablets in portrait) Results is one column that scrolls with the page
     const narrow = useTheme().breakpoints.down('md');
     return (
@@ -143,19 +146,19 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
 
             {hasResults && selected && <Box data-results-columns sx={{ flex: 1, minHeight: 0, [narrow]: { flex: 'none' } }}>
                 <TimingResults alternatives={props.alternatives} selectedIndex={props.selectedIndex} onSelect={selectClock} recommendedIndex={props.recommendedIndex}
-                    search={search} pending={props.pending} diagnosticsAttention={diagnosticsAttention}
+                    search={search} pending={props.pending} generationStats={generationStats} diagnosticsAttention={diagnosticsAttention}
                     details={notes && <>
                         <ModelChecks selected={selected} generation={props.generationAssumptions} swingBackoffReport={props.swingBackoffReport}
                             assumptions={saved && <InserterAssumptions inserters={saved.inserters} detailed />} />
                         <DetailsPanel insights={notes.overview} nothing={notes.diagnostics ? DIAGNOSTICS_COPY.overviewNothing : undefined}
                             fuelView={props.fuelView} shiftOptions={props.shiftOptions} swingBackoffReport={props.swingBackoffReport} inserters={saved?.inserters}
-                            madeBy={selected.madeBy} runStats={selected.runStats}
+                            madeBy={selected.madeBy}
                             onReviewInserter={props.staleFor === null ? props.onReviewInserter : undefined} />
                     </>}
                     config={saved} running={props.isRunning} onInstall={props.blueprintString ? props.onInstall : undefined} />
             </Box>}
             {listShown && !selected && <Box sx={{ flex: 1, minHeight: 0, maxWidth: 312 }}>
-                <ClockRail search={search} pending={props.pending}
+                <ClockRail search={search} pending={props.pending} generationStats={generationStats}
                     ranked={partitionClockRows(props.alternatives, { isStable: clock => statusOf(clock).kind === 'stable' })}
                     selectedIndex={-1} compareIndex={null} recommendedIndex={null} onSelect={selectClock}
                     config={saved} styles={new ItemMap()} itemLabel={itemLabel} />

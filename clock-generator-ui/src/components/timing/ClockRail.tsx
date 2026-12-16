@@ -56,10 +56,11 @@ function anchorFor(card: HTMLElement) {
     };
 }
 
-export const ClockRail = memo(function ClockRail({ search, pending, compact = false, ranked, selectedIndex, compareIndex, recommendedIndex, onSelect, onCompare, config, styles, itemLabel, known }: {
+export const ClockRail = memo(function ClockRail({ search, pending, generationStats, compact = false, ranked, selectedIndex, compareIndex, recommendedIndex, onSelect, onCompare, config, styles, itemLabel, known }: {
     ranked: { stable: RankedClock[]; unstable: RankedClock[] };
     search: ReactNode;
     pending: string[];
+    generationStats?: string | null;
     compact?: boolean;
     selectedIndex: number;
     compareIndex: number | null;
@@ -206,15 +207,21 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
             </Box>
             <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 11, display: 'none', '@media (pointer: fine)': { display: 'inline' } }}>↑↓ browse · Shift-click compare</Typography>
         </Box>
-        <Box ref={listRef} role="listbox" aria-label="Clocks" onKeyDown={onKeys} sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }} data-clock-rail="">
-            {groups.map(({ label, clocks }) => <Box key={label} role="group" aria-label={label}>
-                <Box aria-hidden sx={{
-                    px: 1.25, py: 0.45, bgcolor: 'var(--studio-head)', color: 'var(--studio-title)', fontSize: 11, fontWeight: 700,
-                    lineHeight: 1.3, letterSpacing: '0.05em', textTransform: 'uppercase', borderBottom: '1px solid var(--studio-rule)',
-                }}>{label}</Box>
-                {clocks.map(card)}
-            </Box>)}
-            {pending.map(name => <Box key={name} sx={{ p: 1, fontSize: 13 }}>{name} · Computing…</Box>)}
+        <Box sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }}>
+            <Box ref={listRef} role="listbox" aria-label="Clocks" onKeyDown={onKeys} data-clock-rail="">
+                {groups.map(({ label, clocks }) => <Box key={label} role="group" aria-label={label}>
+                    <Box aria-hidden sx={{
+                        px: 1.25, py: 0.45, bgcolor: 'var(--studio-head)', color: 'var(--studio-title)', fontSize: 11, fontWeight: 700,
+                        lineHeight: 1.3, letterSpacing: '0.05em', textTransform: 'uppercase', borderBottom: '1px solid var(--studio-rule)',
+                    }}>{label}</Box>
+                    {clocks.map(card)}
+                </Box>)}
+                {pending.map(name => <Box key={name} sx={{ p: 1, fontSize: 13 }}>{name} · Computing…</Box>)}
+            </Box>
+            {generationStats && <Typography variant="caption" component="p" data-generation-stats=""
+                sx={{ m: 0, px: 1.25, py: 0.75, color: 'var(--studio-label)', fontVariantNumeric: 'tabular-nums' }}>
+                Generation · {generationStats}
+            </Typography>}
         </Box>
         {search && <Box component="details" sx={{ borderTop: '1px solid var(--studio-frame)', maxHeight: '42%', overflowY: 'auto', flexShrink: 0 }}>
             <Box component="summary" sx={{ py: 0.75, px: 1.25, fontWeight: 700, fontSize: 13, color: 'var(--studio-pulse)', cursor: 'pointer' }}>Deeper search</Box>

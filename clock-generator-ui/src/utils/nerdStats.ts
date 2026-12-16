@@ -85,40 +85,53 @@ export function secondsText(ms: number): string {
     return `${seconds < 1 ? seconds.toFixed(2) : seconds < 100 ? seconds.toFixed(1) : whole(seconds)} s`;
 }
 
-/** Simulated ticks a second of wall time, to three figures: "≈ 412,000 UPS"; null where there was no time or no tick */
+/** Simulated ticks a second of wall time, to three figures. Null where there was no time or no tick. */
 export function upsText(ticks: number, ms: number): string | null {
     if (ticks <= 0 || ms <= 0) return null;
     const ups = ticks / (ms / 1000);
     const step = 10 ** Math.max(0, Math.floor(Math.log10(ups)) - 2);
-    return `≈ ${whole(Math.round(ups / step) * step)} UPS`;
+    return `≈ ${whole(Math.round(ups / step) * step)}`;
 }
 
-/** " (≈ 412,000 UPS)", or nothing where there is no rate */
-const rateText = (ticks: StageTicks, ms: number) => {
-    const ups = upsText(totalTicks(ticks), ms);
-    return ups === null ? '' : ` (${ups})`;
-};
+interface NerdStatsRow {
+    label: string;
+    value: string;
+}
 
-/** The lines of "Stats for nerds" for a clock: its own numbers, what they include and share, then the whole run's */
-export function nerdStatsLines(requests: readonly RequestStats[] | undefined, run: RunStats | undefined): string[] {
+/** The simulated ticks and worker time of the requests that made this clock. */
+export function nerdStatsRows(requests: readonly RequestStats[] | undefined): NerdStatsRow[] {
+    if (!requests?.length) return [];
+    const { ticks, ms } = totalOf(requests);
+    const total = totalTicks(ticks);
+    return [
+        { label: 'Preparation', value: whole(ticks.prepare) },
+        { label: 'Warm-up', value: whole(ticks.warm_up) },
+        { label: 'Checking', value: whole(ticks.judged) },
+        { label: 'Total ticks', value: whole(total) },
+        { label: 'Time', value: secondsText(ms) },
+        { label: 'Speed (UPS)', value: upsText(total, ms) ?? '—' },
+    ];
+}
+
+/** Notes on what contributed to this clock's numbers. */
+export function nerdStatsLines(requests: readonly RequestStats[] | undefined): string[] {
+    if (!requests?.length) return [];
     const lines: string[] = [];
-    if (requests !== undefined && requests.length > 0) {
-        const { ticks, ms } = totalOf(requests);
-        lines.push(`${whole(totalTicks(ticks))} simulated ticks (${whole(ticks.prepare)} preparation, ${whole(ticks.warm_up)} warm-up, ${whole(ticks.judged)} checking).`);
-        lines.push(`Made and checked in ${secondsText(ms)}, including setup${rateText(ticks, ms)}.`);
-        const made = requests.find(it => !it.tightening);
-        if (made?.planning) lines.push('Includes the first simulation used to plan the build.');
-        if (made !== undefined && made.clocks > 1) {
-            lines.push(`The original ticks and time were shared by ${made.clocks} clocks. The run total counts that work once.`);
-        }
-        const tried = requests.filter(it => it.tightening);
-        if (tried.length > 0) {
-            const tightening = totalOf(tried);
-            lines.push(`Trying to tighten this clock took ${secondsText(tightening.ms)} and simulated ${whole(totalTicks(tightening.ticks))} ticks.`);
-        }
-    }
-    if (run !== undefined && run.requests > 0) {
-        lines.push(`The whole run simulated ${whole(totalTicks(run.ticks))} ticks in ${secondsText(run.elapsed_ms)}${rateText(run.ticks, run.elapsed_ms)}.`);
+    const made = requests.find(it => !it.tightening);
+    if (made?.planning) lines.push('Includes the planning simulation.');
+    if (made && made.clocks > 1) lines.push(`The original ticks and time were shared by ${made.clocks} clocks.`);
+    const tried = requests.filter(it => it.tightening);
+    if (tried.length > 0) {
+        const { ticks, ms } = totalOf(tried);
+        lines.push(`Tried tightening for ${secondsText(ms)} (${whole(totalTicks(ticks))} ticks).`);
     }
     return lines;
+}
+
+/** A generation's simulated ticks and elapsed time across all workers. */
+export function generationStatsLine(run: RunStats | undefined): string | null {
+    if (!run || run.requests <= 0) return null;
+    const ticks = totalTicks(run.ticks);
+    const ups = upsText(ticks, run.elapsed_ms);
+    return `${whole(ticks)} ticks in ${secondsText(run.elapsed_ms)}${ups === null ? '' : ` (${ups} UPS)`}`;
 }

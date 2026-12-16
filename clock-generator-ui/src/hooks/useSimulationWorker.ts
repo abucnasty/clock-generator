@@ -9,7 +9,7 @@ import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, ou
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
 import { generationCore } from '../worker/coreClient';
 import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally, type CoreTaskCounts } from '../worker/coreTally';
-import { runStatsOf, withRequestStats, withTriedTightening } from '../utils/nerdStats';
+import { runStatsOf, withRequestStats, withTriedTightening, type RunStats } from '../utils/nerdStats';
 import type { GeneratedFor } from '../utils/resultsStaleness';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '../utils/checkThenGenerate';
 import { pickRuleOf, recommendedIndexOf, type PickRule } from '../utils/recommendedClock';
@@ -43,6 +43,7 @@ export type ValidationState =
         internal?: InternalError };
 
 interface UseSimulationWorkerResult {
+    runStats: RunStats | undefined;
     generationAssumptions: GenerationAssumptions | null;
     isInitialized: boolean;
     isRunning: boolean;
@@ -239,7 +240,7 @@ function endCore(generation: Generation, workers: Worker[], outcome: 'done' | 's
 
 /** The result fields published together, including the clocks of an in-progress run. */
 type ResultsView = Pick<UseSimulationWorkerResult,
-    'generationAssumptions' | 'alternatives' | 'selectedAlternativeIndex' | 'pendingAlternatives' |
+    'runStats' | 'generationAssumptions' | 'alternatives' | 'selectedAlternativeIndex' | 'pendingAlternatives' |
     'skippedSearches' | 'notMade' | 'searchedDeeper' | 'pickRule' | 'generatedFor' | 'stoppedEarly' | 'pickGone'>;
 
 /** The counts a worker posted for the request whose result it posts now, taken so that no later result reads them */
@@ -257,7 +258,7 @@ const skippedSearchesOf = (generation: Generation): string[] =>
     generation.skipped.filter(task => !task.fallback && !task.coordinated_sources && !task.region_layer && task.id !== TAKT_WITNESS_MAKER).map(pendingClockName);
 
 const emptyResults = (): ResultsView => ({
-    generationAssumptions: null, alternatives: [], selectedAlternativeIndex: 0, pendingAlternatives: [],
+    runStats: undefined, generationAssumptions: null, alternatives: [], selectedAlternativeIndex: 0, pendingAlternatives: [],
     skippedSearches: [], notMade: [], searchedDeeper: false, pickRule: null, generatedFor: null, stoppedEarly: false, pickGone: null,
 });
 
@@ -332,7 +333,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setResultsView(next);
     }, []);
     const {
-        generationAssumptions, alternatives, selectedAlternativeIndex, pendingAlternatives, skippedSearches, notMade,
+        runStats, generationAssumptions, alternatives, selectedAlternativeIndex, pendingAlternatives, skippedSearches, notMade,
         searchedDeeper, pickRule, generatedFor, stoppedEarly, pickGone,
     } = resultsView;
     const [lastStop, setLastStop] = useState<RunStop | null>(null);
@@ -441,7 +442,6 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const runStats = runStatsOf(generation.core, performance.now());
         const alternatives = combined.alternatives.map((clock, index) => ({
             ...clock,
-            ...(runStats !== undefined && { runStats }),
             ...(typeof wait === "number" && { outputSwingQualified: qualifiesAtOutputWait(clock, wait) }),
             ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
         }));
@@ -451,6 +451,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const selection = selectionAfterRun(listed, userSelectionRef.current, recommended);
         const not_started = [...generation.waiting, ...generation.skipped];
         updateResults({
+            runStats,
             generationAssumptions: generation.assumptions,
             // a cause's "what changes it" names another clock of the generation, as the engine's result does
             alternatives: listed,
@@ -466,6 +467,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         generatedFor: generation.generatedFor,
         generationAssumptions: generation.assumptions === null ? null : { ...generation.assumptions, complete: !stopped },
         alternatives: resultsViewRef.current.alternatives,
+        runStats: resultsViewRef.current.runStats,
         pickRule: generation.pickRule,
         skippedSearches: skippedSearchesOf(generation),
         notMade: generation.notMade.flat(),
@@ -490,6 +492,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         userSelectionRef.current = pick;
         setShown({ results, pick });
         updateResults({
+            runStats: results.runStats ?? results.alternatives.find(clock => clock.runStats !== undefined)?.runStats,
             generationAssumptions: results.generationAssumptions,
             alternatives: results.alternatives,
             selectedAlternativeIndex: index,
@@ -1123,6 +1126,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const selected: ClockAlternativeView | undefined = alternatives[selectedAlternativeIndex];
 
     return {
+        runStats,
         generationAssumptions,
         isInitialized,
         isRunning,

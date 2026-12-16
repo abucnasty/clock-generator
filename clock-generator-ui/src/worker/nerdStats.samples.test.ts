@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Config, TickLedgerRow } from 'clock-generator/browser';
 import { generate } from '../test/coreGeneration';
 import { coreAssets } from '../test/coreWasm';
-import { nerdStatsLines, runStatsOf, withRequestStats } from '../utils/nerdStats';
+import { generationStatsLine, nerdStatsRows, runStatsOf, withRequestStats } from '../utils/nerdStats';
 import { addCoreCounts, newCoreTally } from './coreTally';
 import type { ClockAlternativeRunView } from './types';
 
@@ -58,8 +58,8 @@ describe('Stats for nerds through the worker', () => {
             withRequestStats(run ?? null, counts[0][index], result.type === 'primary-completed' ? { planning: true } : {});
             const { prepare, warm_up, judged } = byStage(ledgers[index]);
             for (const clock of run?.alternatives ?? []) {
-                expect(nerdStatsLines(clock.madeBy, undefined)[0])
-                    .toBe(`${whole(prepare + warm_up + judged)} simulated ticks (${whole(prepare)} preparation, ${whole(warm_up)} warm-up, ${whole(judged)} checking).`);
+                expect(nerdStatsRows(clock.madeBy).slice(0, 4).map(row => row.value))
+                    .toEqual([prepare, warm_up, judged, prepare + warm_up + judged].map(whole));
                 shown++;
             }
         });
@@ -68,8 +68,8 @@ describe('Stats for nerds through the worker', () => {
         // the planning run and the clocks' checks simulate ticks
         expect(all.prepare).toBeGreaterThan(0);
         expect(all.judged).toBeGreaterThan(0);
-        expect(nerdStatsLines(undefined, runStatsOf(tally, 1000))).toEqual([
-            `The whole run simulated ${whole(all.prepare + all.warm_up + all.judged)} ticks in 1.0 s (≈ ${whole(Number((all.prepare + all.warm_up + all.judged).toPrecision(3)))} UPS).`,
-        ]);
+        const total = all.prepare + all.warm_up + all.judged;
+        expect(generationStatsLine(runStatsOf(tally, 1000)))
+            .toBe(`${whole(total)} ticks in 1.0 s (≈ ${whole(Number(total.toPrecision(3)))} UPS)`);
     }, 120_000);
 });

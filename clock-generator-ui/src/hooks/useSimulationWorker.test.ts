@@ -893,7 +893,13 @@ describe('the selected clock tightening task', () => {
         expect(byId().primary.madeBy).toEqual([{ ticks: { prepare: 1, warm_up: 0, judged: 100 }, ms: 10, clocks: 1, planning: true }]);
         expect(byId().other.madeBy).toEqual([shared]);
         expect(byId().winner.madeBy).toEqual([shared, tried]);
-        expect(byId().winner.runStats).toMatchObject({ ticks: { prepare: 3, warm_up: 0, judged: 600 }, requests: 3 });
+        const previous = latest().runStats;
+        expect(previous).toMatchObject({ ticks: { prepare: 3, warm_up: 0, judged: 600 }, requests: 3 });
+
+        generate();
+        expect(latest().runStats).toBeUndefined();
+        call(hook => hook.cancel());
+        expect(latest().runStats).toEqual(previous);
     });
 
     it('keeps a tightening that returned no clock on the clock it was tried on', async () => {
@@ -902,7 +908,7 @@ describe('the selected clock tightening task', () => {
         expect(byId().winner.assessment.wake_ups_per_minute).toBe(10);
         expect(byId().winner.madeBy).toEqual([shared, tried]);
         expect(byId().other.madeBy).toEqual([shared]);
-        expect(byId().winner.runStats).toMatchObject({ ticks: { prepare: 3, warm_up: 0, judged: 600 }, requests: 3 });
+        expect(latest().runStats).toMatchObject({ ticks: { prepare: 3, warm_up: 0, judged: 600 }, requests: 3 });
         expect(latest().isRunning).toBe(false);
     });
 
