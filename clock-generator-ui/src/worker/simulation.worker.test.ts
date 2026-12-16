@@ -54,10 +54,13 @@ it('completes the short clock before the full-period primary', async () => {
     // Start one swing above the certified plan so the worker can reach it within two attempts.
     const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
     await send({ type: 'plan', config, runId: 298, streamLogs: false, includeShortPeriod: true });
-    const early = posted.findIndex(response => response.type === 'short-period-completed' && response.clock.id === 'short_period');
+    const arrivals = posted.filter(response => response.type === 'short-period-completed');
     const primary = posted.findIndex(response => response.type === 'primary-completed');
-    expect(early).toBeGreaterThanOrEqual(0);
-    expect(primary).toBeGreaterThan(early);
+    expect(arrivals).toHaveLength(1);
+    expect(arrivals[0].clock).toMatchObject({
+        id: 'short_period', label: expect.stringContaining('(simulator only)'), verdict: 'stable', simulationDurationTicks: 528,
+    });
+    expect(primary).toBeGreaterThan(posted.indexOf(arrivals[0]));
 });
 
 // The pasted supercapacitor blueprint, split into lines for the source file.

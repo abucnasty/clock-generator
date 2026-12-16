@@ -13,6 +13,7 @@ import { SIMULATION_BUDGET_TICKS, type SwingWindowCyclePruning } from "./clock-w
 import { assertOutputTransferGenerationSupported } from "../../config/output-transfer-generation";
 import assert from "../../common/assert";
 import type { NotMadeClock } from "../why-not-stable";
+import type { ClockAlternativeRun } from "../alternatives";
 import { CodedError, makerLogOn, reasonOf, type MakerLogSink } from "../maker-log";
 import { createWitnessBlueprint } from "../witness-blueprint";
 import type { WitnessProgram } from "./witness-feed-gates";
@@ -405,6 +406,8 @@ export interface GenerateClockOptions {
     modulo_blueprint?: boolean;
     /** Called as generateClockAlternatives moves through its alternatives and their sub-steps */
     on_progress?: (progress: GenerationProgress) => void;
+    /** Called when an assessed run is available. The final listing can replace or leave out an ordinary clock. */
+    on_clock_arrival?: (run: ClockAlternativeRun) => void;
     /** Called with a short description of the current sub-step (clock-only checks, observed window derivation) */
     on_progress_detail?: (detail: string) => void;
     /** Called with each clock alternative that could not be made, and the generator's reason */

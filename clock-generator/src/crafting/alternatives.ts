@@ -1838,13 +1838,15 @@ export function planClockAlternatives(
     on_tasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
     pass?: OutputSwingPass,
 ): ClockAlternativesPlan {
-    return withRunMemo(() => withBuildFeeders(config, () => {
+    const plan = withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned (made here where no generation running has made it): every planner
         // reads it (`currentBuildRegions`, the context)
         const regions = currentBuildRegions() ?? buildRegionsOf(build);
         return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(build, options, regions, on_tasks)));
     }));
+    reportClockArrival(options, plan.primary);
+    return plan;
 }
 
 function planPrimaryAndTasks(
@@ -2236,7 +2238,7 @@ function regionLayerRunOf(config: Config, input: RegionLayerInput, options: Gene
     const silent: Logger = { log: () => { }, warn: () => { }, error: logger.error.bind(logger), debug: () => { } } as Logger;
     const region: RegionScope = { whole: config, feeders: currentLaneFeeders(), lift: made.lift, stagger_log: [] };
     const { value: listed } = heldAsOneMaker(REGION_LAYER_MAKER, () => {
-        const cut_options: GenerateClockOptions = { ...options, logger: silent, on_progress: undefined, on_progress_detail: undefined, on_not_made: undefined,
+        const cut_options: GenerateClockOptions = { ...options, logger: silent, on_progress: undefined, on_clock_arrival: undefined, on_progress_detail: undefined, on_not_made: undefined,
             maker_log: undefined };
         // the cut group's generation, with the cut config's own detection, never the whole build's
         const cut = withRegionScope(region, () => withBuildFeeders(made.cut, () => {
@@ -2535,7 +2537,7 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     const generate = () => generateAlternativesWithOptions(configuration, options, true);
     // The command owns its options. A supplied or inherited observer, or a generation already open, keeps its own path.
     if (currentRunMemo() !== undefined || makerLogOn() || fillsAreObserved()
-        || ["on_progress", "on_progress_detail", "on_not_made", "maker_log"].some(key => key in options)
+        || ["on_progress", "on_clock_arrival", "on_progress_detail", "on_not_made", "maker_log"].some(key => key in options)
         || !isPlainJsonConfiguration(configuration) || !FactorioDataService.hasPlainBundledData()) return generate();
     return withQuietSampledStarts(generate);
 }
@@ -2543,9 +2545,15 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
 // This search runs before the ordinary clocks. Try the initial count and at most one backoff.
 const SHORT_PERIOD_SWING_ATTEMPTS = 2;
 
+function reportClockArrival(options: GenerateClockOptions, run: ClockAlternativeRun | null): void {
+    if (run !== null && (run.alternatives.length > 0 || (run.also?.length ?? 0) > 0)) options.on_clock_arrival?.(run);
+}
+
 export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
-    return withRunMemo(() => currentLaneFeeders() === undefined
+    const short = withRunMemo(() => currentLaneFeeders() === undefined
         ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options));
+    reportClockArrival(options, short);
+    return short;
 }
 
 function shortPeriodClockOf(given: Config, options: GenerateClockOptions): ClockAlternativeRun | null {
@@ -2715,6 +2723,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
             });
             completed++;
             runs[index] = run;
+            reportClockArrival(options, run);
         }
     };
 
@@ -2758,9 +2767,11 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         current_step = COORDINATED_SOURCES_LABEL;
         total++;
         report();
-        runs.push(timedMaker(COORDINATED_SOURCES_MAKER, () =>
+        const run = timedMaker(COORDINATED_SOURCES_MAKER, () =>
             runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(runs, ranked_ids, refused_parts), { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs),
-                plan.context.regions)));
+                plan.context.regions));
+        runs.push(run);
+        reportClockArrival(options, run);
         completed++;
     }
     // then, where the build has repeated groups of machines, one group's clocks on every group (region-layer.ts), beside the clocks above;
@@ -2770,7 +2781,9 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         current_step = REGION_LAYER_LABEL;
         total++;
         report();
-        runs.push(runRegionLayerTask(config, region_input, { ...options, on_progress_detail: report }, signaturesOf(runs)));
+        const run = runRegionLayerTask(config, region_input, { ...options, on_progress_detail: report }, signaturesOf(runs));
+        runs.push(run);
+        reportClockArrival(options, run);
         completed++;
     }
 
@@ -2782,7 +2795,9 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         current_step = witness.label;
         total++;
         report();
-        runs.push(runTaktWitnessOnBuild(config, { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs)));
+        const run = runTaktWitnessOnBuild(config, { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs));
+        runs.push(run);
+        reportClockArrival(options, run);
         completed++;
     }
 
@@ -2792,7 +2807,11 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         const task = selected === undefined ? null : tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected, pass?.wait) });
         if (task !== null) {
             const tightened = tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined });
-            if (tightened !== null) runs = replaceAlternativeInRuns(runs, tightened, selected);
+            if (tightened !== null) {
+                const replaced = replaceAlternativeInRuns(runs, tightened, selected);
+                if (replaced !== runs) reportClockArrival(options, tightened);
+                runs = replaced;
+            }
         }
     }
 
