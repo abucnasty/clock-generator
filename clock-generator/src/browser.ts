@@ -174,7 +174,8 @@ export {
     AlwaysOnReasons,
 } from './crafting/generate-blueprint';
 
-export { runClockAlternativeTaskWithParts } from './crafting/alternatives';
+export { runClockAlternativeTaskWithParts, runShortPeriodClock } from './crafting/alternatives';
+export { withSharedRunPreflight } from './crafting/plan/unclocked-run';
 export type { CheckedGroupedPart } from './crafting/candidates/coordinated-sources-parts';
 export type { ConfirmationCutEvent, TaskConfirmationCut } from './crafting/confirmation-cut';
 export type { StableClockOnOffer } from './crafting/rank';

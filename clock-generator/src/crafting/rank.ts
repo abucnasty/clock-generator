@@ -440,3 +440,9 @@ export function nearerWithoutWindows(rankings: readonly ClockRanking[], selected
     return rankings.some((other, index) => index !== selected_index && other.no_enable_windows === true
         && (byRankWithoutWindowsFirst(other, selected) < 0 || (byRankWithoutWindowsFirst(other, selected) === 0 && index < selected_index)));
 }
+export const SHORT_PERIOD_CLOCK_ID = "short_period";
+const RECOMMEND_SHORT_PERIOD_CLOCKS = false;
+
+export function canRecommendClock(id: string | undefined): boolean {
+    return RECOMMEND_SHORT_PERIOD_CLOCKS || id !== SHORT_PERIOD_CLOCK_ID;
+}

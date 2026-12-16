@@ -60,7 +60,7 @@ pub mod history {
 }
 pub mod keys {
     pub use crate::world::repeat_key::{StateKey, inventory_words, key_into, word};
-    pub(crate) use crate::world::repeat_key::{belt_keys, fill_components, loss_key_into, observed_words};
+    pub(crate) use crate::world::repeat_key::{belt_keys, certificate_key_into, fill_components, loss_key_into, observed_words};
 }
 /// Loss trials and recovery judgments. [`loss_trials`](crate::loss::loss_trials) applies disturbances and checks
 /// subsequent output in `clock-generator-core/crates/core/src/execution/loss.rs`. The TypeScript trial

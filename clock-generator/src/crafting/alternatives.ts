@@ -51,7 +51,7 @@ import { secondaryPlanningCountOf, verificationPlanningConfigOf, withSecondaryPl
 import { isFluidSetpoint } from "../config/setpoint-check";
 import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart, type WiderCompositionRun } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
-import { BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun } from "./plan/unclocked-run";
+import { BlueprintGenerationResult, checkShortPeriodPreflight, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun, withSharedRunPreflight, withShortPeriodPlan } from "./plan/unclocked-run";
 import { OutputCyclePlan, plannedTerminalSwingCount, plannedWithFractionalSwings, usesMachineOutputShares } from "./sequence/cycle/output-cycle";
 import { ignoredLcmItemsOf } from "./planner/composition";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
@@ -64,10 +64,10 @@ import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups, tightenInPasses
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
-import { byRank, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, stableClockOnOffer, type StableClockOnOffer } from "./rank";
+import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
-import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput, withStartPhaseProof } from "./trial";
+import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withRepeatCertificate, withSettledOutput, withStartPhaseProof } from "./trial";
 import { hasStockTheClockDoesNotSet, type WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { alternativeIdOf, ChestDrillFallbackKind, ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListingSettings, StrategyId, StrategyRef, strategyListedAs, strategyOf } from "./clock-strategy";
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from "./strategy-catalog";
@@ -81,6 +81,7 @@ import { buildFeeders, currentLaneFeeders, isInternalError, SharedLaneCheck, ver
     withBuildFeeders, type CopiesChecks } from "./copies-verdict";
 import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { withTickPurpose } from "./tick-ledger";
+import { coreShortPeriodPlan } from "./plan/core-check";
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
 import { currentRegionScope, withRegionScope, type RegionScope } from "./candidates/region-lift";
 import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type CutClock } from "./region-layer";
@@ -1385,6 +1386,7 @@ export function runAlternativeOf(
     const list = (alternative: ClockAlternative, merged_windows?: ClockAlternative): ClockAlternativeRun => {
         if (!merged) {
             noteClockCompletion(alternative);
+            if (merged_windows !== undefined) noteClockCompletion(merged_windows);
             return { signature, alternatives: [alternative], ...(merged_windows !== undefined && { merged_windows: { 0: merged_windows } }) };
         }
         if (compare_merged && comparison) comparison.alternative = alternative;
@@ -1654,7 +1656,9 @@ export function runAlternativeOf(
             ...loopStockBoundOf(config, row.result, trial.clock_window_cycle) };
         const listed_strategy = definition.tightened_listing?.strategy ?? strategyListedAs(strategy, row.listing ?? {});
         const checked_lanes = lanes_run;
-        const clock = { id: definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition), maker: row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
+        const id = definition.id === SHORT_PERIOD_CLOCK_ID ? SHORT_PERIOD_CLOCK_ID
+            : definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition);
+        const clock = { id, maker: row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
             ...(checked_lanes !== null && { checked_lanes }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), ...(judged_output_wait !== undefined && { judged_output_wait }), deadlock_risks, belt, insights,
             strategy: listed_strategy, ...(definition.beside_sources !== undefined && { beside_sources: definition.beside_sources }) };
@@ -1691,7 +1695,8 @@ export function runAlternativeOf(
     logger.log(`Clock "${label}": windows=${inserter_window_count} verdict=${exact.verdict} stable=${disturbance_trial?.survives ?? "not tried"} as-built=${as_built?.actual_output_items}/${expected_output_items} planned=${actual_output_items} belt=${clockBeltLabel(belt) || "none"}`);
     if (result.simulation_duration.exact_ticks ? result.simulation_duration.exact_ticks.denominator === 1 : Number.isInteger(window_cycle_ticks)) {
         // A separate pass after the maker's own checks. A rejected merge never changes its verification cache or listing.
-        if (merged || currentRegionScope() !== undefined || exact.verdict !== "stable"
+        // A short clock is listed with the exported wiring that earned its repeat certificate.
+        if (definition.id === SHORT_PERIOD_CLOCK_ID || merged || currentRegionScope() !== undefined || exact.verdict !== "stable"
             || exact.assessment.disturbance_trial?.survives !== true) return list(exact);
         const on = used.planned_on ?? config;
         let kept = exact;
@@ -2535,12 +2540,82 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     return withQuietSampledStarts(generate);
 }
 
+// This search runs before the ordinary clocks. Try the initial count and at most one backoff.
+const SHORT_PERIOD_SWING_ATTEMPTS = 2;
+
+export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
+    return withRunMemo(() => currentLaneFeeders() === undefined
+        ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options));
+}
+
+function shortPeriodClockOf(given: Config, options: GenerateClockOptions): ClockAlternativeRun | null {
+    if (given.setpoint.counts === "destroyed" || isFluidSetpoint(given) || options.fractional_swings === true
+        || given.overrides?.lcm !== undefined || given.overrides?.ignored_lcm_ingredients?.length
+        || currentRegionScope() !== undefined) return null;
+    const config = withoutOutsideSupply(given);
+    const logger = options.logger ?? defaultLogger;
+    checkShortPeriodPreflight(config, logger);
+    const selectPlan = (build: Config) => {
+        try {
+            return withTickPurpose("planning", () => coreShortPeriodPlan(build));
+        } catch (error) {
+            if (isInternalError(error)) throw error;
+            return null;
+        }
+    };
+    const initial = selectPlan(config);
+    if (initial === null) return null;
+    const last_swings = Math.max(1, initial.swings - SHORT_PERIOD_SWING_ATTEMPTS + 1);
+    for (let swings = initial.swings; swings >= last_swings; swings--) {
+        const atCount = { ...config, overrides: { ...config.overrides, terminal_swing_count: swings } };
+        const plan = swings === initial.swings ? initial : selectPlan(atCount);
+        const divisor = plan?.divisor;
+        if (divisor === undefined || divisor === null) continue;
+        const candidate = { ...atCount, overrides: { ...atCount.overrides, lcm: divisor, derive_clock_windows: false } };
+        const short = withShortPeriodPlan(() => withRepeatCertificate(() => {
+            const definition: AlternativeDefinition = {
+                id: SHORT_PERIOD_CLOCK_ID,
+                label: "Short-period clock (simulator only)",
+                description: "This clock has a shorter window cycle.",
+                strategy: "batched_swings",
+                planned_on: candidate,
+                run: () => {
+                    const result = generateClockForConfig(candidate, { logger, verify_as_built: true,
+                        lane_hand_room: "always", prove_start_phases: options.prove_start_phases });
+                    if (result.stability_check.as_built?.repeat_certification === undefined) {
+                        throw new Error("The short window cycle did not earn a repeat certificate.");
+                    }
+                    return result;
+                },
+            };
+            return runAlternativeOf(definition, candidate, logger);
+        }));
+        const clock = short?.alternatives[0];
+        if (clock?.assessment.holds && clock.verdict === "stable" && clock.assessment.disturbance_trial?.survives === true
+            && clock.result.stability_check.as_built?.repeat_certification !== undefined) return short;
+    }
+    return null;
+}
+
 function generateAlternativesWithOptions(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
     // the makers and searches below make their options again: each check reads the switch instead (startPhaseProofOn)
     return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
-        return withBuildRegions(buildRegionsOf(build), () => generateWithOutputSwingPasses(build, options, owns_options));
+        return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => {
+            const short = timedMaker(SHORT_PERIOD_CLOCK_ID, () => runShortPeriodClock(build, options));
+            const legacy = generateWithOutputSwingPasses(build, options, owns_options);
+            if (short === null) return legacy;
+            const index = legacy.alternatives.length;
+            const alternatives = [...legacy.alternatives, ...short.alternatives];
+            const ranking = canRecommendClock(SHORT_PERIOD_CLOCK_ID)
+                ? combineClockAlternativeRuns([{ signature: "final", alternatives }], clock => clock.ranking)
+                : { alternatives, selected_index: index === 0 ? -1 : legacy.selected_index, order: [...legacy.order, index] };
+            if (makerLogOn()) {
+                for (const event of resultEvents(build, ranking, options.logger ?? defaultLogger, index)) emitMakerLog(() => event);
+            }
+            return { ...legacy, ...ranking };
+        }));
     })),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }

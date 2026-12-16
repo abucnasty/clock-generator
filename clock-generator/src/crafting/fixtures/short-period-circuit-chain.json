@@ -1,0 +1,236 @@
+{
+  "format": 2,
+  "setpoint": {
+    "item": {
+      "name": "advanced-circuit",
+      "quality": "normal"
+    },
+    "items_per_second": 20,
+    "copies": 1
+  },
+  "machines": [
+    {
+      "id": 1,
+      "recipe": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      },
+      "productivity": 175,
+      "crafting_speed": 30,
+      "prototype": "electromagnetic-plant"
+    },
+    {
+      "id": 2,
+      "recipe": {
+        "name": "advanced-circuit",
+        "quality": "normal"
+      },
+      "productivity": 175,
+      "crafting_speed": 60,
+      "prototype": "electromagnetic-plant"
+    }
+  ],
+  "inserters": [
+    {
+      "id": 1,
+      "source": {
+        "type": "chest",
+        "id": 1
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "stack_size": 16,
+      "filters": [
+        {
+          "name": "iron-plate",
+          "quality": "normal"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "source": {
+        "type": "chest",
+        "id": 2
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "stack_size": 16,
+      "filters": [
+        {
+          "name": "copper-cable",
+          "quality": "normal"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "source": {
+        "type": "chest",
+        "id": 2
+      },
+      "sink": {
+        "type": "machine",
+        "id": 2
+      },
+      "stack_size": 16,
+      "filters": [
+        {
+          "name": "copper-cable",
+          "quality": "normal"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "source": {
+        "type": "chest",
+        "id": 3
+      },
+      "sink": {
+        "type": "machine",
+        "id": 2
+      },
+      "stack_size": 16,
+      "filters": [
+        {
+          "name": "plastic-bar",
+          "quality": "normal"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "source": {
+        "type": "chest",
+        "id": 2
+      },
+      "sink": {
+        "type": "machine",
+        "id": 1
+      },
+      "stack_size": 16,
+      "filters": [
+        {
+          "name": "copper-cable",
+          "quality": "normal"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "source": {
+        "type": "machine",
+        "id": 1
+      },
+      "sink": {
+        "type": "chest",
+        "id": 5
+      },
+      "stack_size": 16,
+      "filters": [
+        {
+          "name": "electronic-circuit",
+          "quality": "normal"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "source": {
+        "type": "chest",
+        "id": 5
+      },
+      "sink": {
+        "type": "machine",
+        "id": 2
+      },
+      "stack_size": 16,
+      "filters": [
+        {
+          "name": "electronic-circuit",
+          "quality": "normal"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "source": {
+        "type": "machine",
+        "id": 2
+      },
+      "sink": {
+        "type": "chest",
+        "id": 4
+      },
+      "stack_size": 16,
+      "filters": [
+        {
+          "name": "advanced-circuit",
+          "quality": "normal"
+        }
+      ]
+    }
+  ],
+  "belts": [],
+  "chests": [
+    {
+      "type": "infinity-chest",
+      "id": 1,
+      "item_filter": [
+        {
+          "item_name": {
+            "name": "iron-plate",
+            "quality": "normal"
+          },
+          "request_count": 200
+        }
+      ]
+    },
+    {
+      "type": "infinity-chest",
+      "id": 2,
+      "item_filter": [
+        {
+          "item_name": {
+            "name": "copper-cable",
+            "quality": "normal"
+          },
+          "request_count": 200
+        }
+      ]
+    },
+    {
+      "type": "infinity-chest",
+      "id": 3,
+      "item_filter": [
+        {
+          "item_name": {
+            "name": "plastic-bar",
+            "quality": "normal"
+          },
+          "request_count": 200
+        }
+      ]
+    },
+    {
+      "type": "infinity-chest",
+      "id": 4,
+      "item_filter": [],
+      "remove_unfiltered_items": true
+    },
+    {
+      "type": "buffer-chest",
+      "id": 5,
+      "storage_size": 2,
+      "item_filter": {
+        "name": "electronic-circuit",
+        "quality": "normal"
+      }
+    }
+  ]
+}

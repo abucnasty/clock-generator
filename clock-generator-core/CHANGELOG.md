@@ -6,6 +6,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- contracts: report short-period transfer plans and repeat evidence with `short_period` and `certify_repeat`
 - contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
 
 - planning: balance ingredient transfers across imported splitter routes

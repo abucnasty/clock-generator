@@ -28,6 +28,7 @@ struct Machine {
     recipe_ref: RecipeRef,
     crafting_speed: f64,
     productivity: f64,
+    short_period_ingredients: bool,
     recipe: Recipe,
     blocked_at: f64,
     limits: Vec<f64>,
@@ -138,6 +139,7 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
     }
     let places_results = prototype.is_some_and(|p| p.get("vector_to_place_result").is_some());
     let furnace = prototype.is_some_and(|p| p["type"] == "furnace");
+    let short_period_ingredients = prototype.is_some_and(|p| matches!(p["type"].as_str(), Some("assembling-machine" | "furnace")));
     let (mut target, mut chest_target) = (None, None);
     match &m.result_target {
         None => {}
@@ -192,6 +194,7 @@ fn machine_of(data: &FactorioGameData, m: &MachineConfig, supplied: impl Fn(&Ite
         recipe_ref: m.recipe.clone(),
         crafting_speed: m.crafting_speed,
         productivity: m.productivity,
+        short_period_ingredients,
         recipe,
         blocked_at,
         limits,
@@ -1496,6 +1499,7 @@ impl Build {
                     key: m.id.clone(),
                     recipe: m.recipe_ref.clone(),
                     productivity: m.productivity,
+                    short_period_ingredients: m.short_period_ingredients,
                     crafting_speed: m.crafting_speed,
                     energy_required: m.recipe.energy_required,
                     ingredients: m.recipe.ingredients.clone(),

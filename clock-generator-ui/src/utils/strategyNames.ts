@@ -1,4 +1,4 @@
-import { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from 'clock-generator/light';
+import { catalogRowOf, routerRowOf, settingChipsOf, SHORT_PERIOD_CLOCK_ID, strategyRowOf } from 'clock-generator/light';
 import type {
     ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
@@ -11,8 +11,9 @@ import { swingCountText } from './swingCounts';
  * and adds the line each chip has in its hover and its (i).
  */
 
-/** What a clock needs to be named: the engine's label is the name of a clock kept before its strategy was carried */
+/** What a clock needs to be named */
 export interface NamedClock {
+    id?: string;
     label: string;
     strategy?: ClockStrategy;
     assessment?: Pick<ClockAssessment, 'product_kind'>;
@@ -60,9 +61,9 @@ function settingChip(chip: SettingChip): ClockChip {
     return { id, label: chip.label, line: SETTING_LINES[id] ?? '' };
 }
 
-/** The name of the clock's strategy; the engine's label for a clock kept before the strategy was carried */
+/** The engine label carries the simulator-only qualification for a short clock. */
 export function strategyNameOf(clock: NamedClock): string {
-    return clock.strategy ? strategyRowOf(clock.strategy).name : clock.label;
+    return clock.strategy && clock.id !== SHORT_PERIOD_CLOCK_ID ? strategyRowOf(clock.strategy).name : clock.label;
 }
 
 /** The catalog row of the clock's strategy (name, line, definition, practice); null for a clock kept before the strategy was carried */

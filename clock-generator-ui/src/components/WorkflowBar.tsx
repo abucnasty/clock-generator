@@ -48,8 +48,10 @@ interface WorkflowBarProps {
     checkedForGenerate: boolean;
     /** The result of the last check for this build, as a chip; null when there is none to show */
     chip: { label: string; color: 'success' | 'error' } | null;
-    /** Blueprint of the selected clock, once one is generated */
+    /** Blueprint the workflow bar copies */
     blueprintString: string | null;
+    /** Show the current-best action disabled while only a short clock is available */
+    copyDisabled?: boolean;
     /** Name of the selected clock, its strategy and its chips ("Takt Batches · 2 output swings each output cycle") */
     selectedLabel: string | null;
     /** Where the strategy's name comes from, in a few words; shown when the name is pointed at */
@@ -115,6 +117,7 @@ export function WorkflowBar({
     checkedForGenerate,
     chip,
     blueprintString,
+    copyDisabled = false,
     selectedLabel,
     selectedLine,
     selectedId,
@@ -393,7 +396,7 @@ export function WorkflowBar({
                             </Button>
                         </span>
                     </Tooltip>
-                    {blueprintString && (
+                    {(blueprintString || copyDisabled) && (
                         <>
                             {selectedLabel && !identity && !noteInBar && (
                                 <Typography
@@ -424,6 +427,7 @@ export function WorkflowBar({
                                     onBlur={() => { movedToCopyRef.current = false; }}
                                     variant={copyFilled ? 'contained' : 'outlined'}
                                     size="small"
+                                    disabled={copyDisabled}
                                     onClick={onCopy}
                                     aria-describedby={warns ? copyWarningId : undefined}
                                     // "Copied" keeps the colour it had

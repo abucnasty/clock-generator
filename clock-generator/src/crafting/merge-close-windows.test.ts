@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
 import { runAlternativeOf, windowDeciderCount } from "./alternatives";
-import { combineClockAlternativeRuns } from "./rank";
+import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "./rank";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import * as signals from "./clock-signals";
 import * as copies from "./copies-verdict";
 import * as trial from "./trial";
@@ -26,8 +27,8 @@ function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing"
     }, period, quiet);
 }
 
-function listedRun(result: ReturnType<typeof clockWithOffset>) {
-    return runAlternativeOf({ id: "merge-test", label: "Test clock", description: "", strategy: "time_study_windows", run: () => result },
+function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test") {
+    return runAlternativeOf({ id, label: "Test clock", description: "", strategy: "time_study_windows", run: () => result },
         config, quiet)!;
 }
 
@@ -51,11 +52,19 @@ describe("merging close enable windows", () => {
     it("shares one decider at two ticks and rechecks recovery on the copies", () => {
         const baseline = clockWithOffset(2);
         expect(windowDeciderCount(baseline.blueprint)).toBe(3);
-        const run = listedRun(baseline);
-        const rank = (clock: typeof run.alternatives[number]) => clock.ranking;
-        expect(combineClockAlternativeRuns([run], rank).alternatives[0].result.clock_windows).toEqual(baseline.clock_windows);
-        const merged = combineClockAlternativeRuns([run], rank, true).alternatives[0];
+        const events: MakerLogEvent[] = [];
+        const { original, merged } = withMakerLog(event => events.push(event), () => {
+            const run = listedRun(baseline);
+            const rank = (clock: typeof run.alternatives[number]) => clock.ranking;
+            const original = combineClockAlternativeRuns([run], rank).alternatives[0];
+            const merged = combineClockAlternativeRuns([run], rank, true).alternatives[0];
+            return { original, merged };
+        }, {}, ({ merged }) => [merged]);
+        expect(original.result.clock_windows).toEqual(baseline.clock_windows);
         expect(merged.deciders).toBe(2);
+        expect(events.find(event => event.event === "seconds")).toMatchObject({
+            clocks: [{ id: merged.id, holds: true, seconds: expect.any(Number) }],
+        });
         expect(merged.result.schedule.inserter_combinators.map(group => [...group.inserter_ids].sort())).toContainEqual([2, 4, 6]);
         expect(merged.result.schedule.inserter_combinators.flatMap(group => group.inserter_ids)).not.toContain(5);
         expect(merged.result.always_on_reasons).toEqual(baseline.always_on_reasons);
@@ -63,6 +72,17 @@ describe("merging close enable windows", () => {
         expect(merged.assessment.items_per_second).toBe(160);
         expect(merged.assessment.disturbance_trial?.on_copies).toMatchObject({ survives: true });
         expect(merged.assessment.wake_ups_per_minute).toBeLessThanOrEqual(baseline.stability_check.as_built!.wake_ups!.wake_ups_per_minute);
+    });
+
+    it("keeps the assessed blueprint when a short clock has mergeable windows", () => {
+        const baseline = clockWithOffset(2);
+        expect(listedRun(baseline).merged_windows?.[0].deciders).toBe(2);
+
+        const short = listedRun(baseline, SHORT_PERIOD_CLOCK_ID);
+
+        expect(short.merged_windows).toBeUndefined();
+        expect(short.alternatives[0]).toMatchObject({ id: SHORT_PERIOD_CLOCK_ID, verdict: "stable" });
+        expect(short.alternatives[0].result.blueprint).toBe(baseline.blueprint);
     });
 
     it("intersects windows whose opening edges are two ticks apart", () => {

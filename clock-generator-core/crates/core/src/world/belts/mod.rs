@@ -13,7 +13,8 @@ mod turning_arm;
 pub use pickup_geometry::{PickupRadius, RadiusTable};
 pub use turning_arm::{TurningArm, PART_HAND_WAIT};
 
-use crate::keys::{inventory_words, word};
+use crate::keys::word;
+use crate::world::repeat_key::{inventory_words_with, json_word};
 use crate::output_belt::OutputBelt;
 use crate::shared_lane::{reach_peek, reach_take, SharedLane};
 use crate::world::{Inventory, Item};
@@ -267,7 +268,7 @@ impl Stock {
 
     /// `stateKey(tick)` (backpressure-pickup-lane.ts 58-61, belt-pickup-lane.ts 78-83): a backpressure stock brought up
     /// to the tick, a moving one rid of the stacks that have passed (`forgetPassed`), then their words
-    fn key_into(&mut self, tick: i64, shared: &mut [SharedLane], out: &mut Vec<u64>) -> Result<(), String> {
+    fn key_into(&mut self, tick: i64, shared: &mut [SharedLane], out: &mut Vec<u64>, word: fn(f64) -> u64) -> Result<(), String> {
         let now = tick as f64;
         match self {
             Stock::Moving { remaining, speed, phase, last_take_tick, .. } => {
@@ -594,8 +595,12 @@ impl Belts {
     /// stacks forgotten, every tracked motion brought up to the tick. Each part changes only itself, so the order is free;
     /// the structure is fixed for a run, so this order splits states as the text's does.
     pub fn key_into(&mut self, tick: i64, out: &mut Vec<u64>) -> Result<(), String> {
+        self.key_into_with(tick, out, word, json_word)
+    }
+
+    pub(crate) fn key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64, inventory_word: fn(f64) -> u64) -> Result<(), String> {
         for b in &self.belts {
-            inventory_words(&b.inventory, out);
+            inventory_words_with(&b.inventory, out, inventory_word);
             out.extend(b.withheld.iter().chain(&b.refused).map(|&x| x as u64));
         }
         // an OutputBeltDrop's key is the run's on one drop and "" on the others: the run's
@@ -617,7 +622,7 @@ impl Belts {
             out.extend(values.into_iter().map(word));
         }
         for s in &mut self.stocks {
-            s.key_into(tick, &mut self.shared_lanes, out)?;
+            s.key_into(tick, &mut self.shared_lanes, out, word)?;
         }
         for l in &mut self.lanes {
             // The next pickup adds to the gap in belt units, before rounding it to ticks.
@@ -632,9 +637,13 @@ impl Belts {
     /// The lanes' part of `stateKeyWithLanes` (crafting/runner/shared-lanes-key.ts): each shared lane in the rows' order,
     /// brought up to the tick and keyed (`SharedLane.key`); nothing in a world without them
     pub fn lanes_key_into(&mut self, tick: i64, out: &mut Vec<u64>) {
+        self.lanes_key_into_with(tick, out, word);
+    }
+
+    pub(crate) fn lanes_key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
         out.push(self.shared_lanes.len() as u64);
         for lane in &mut self.shared_lanes {
-            lane.key_into(tick, out);
+            lane.key_into_with(tick, out, word);
         }
     }
 
@@ -1024,7 +1033,7 @@ mod tests {
 
     fn key(stock: &mut Stock, tick: i64) -> Vec<u64> {
         let mut out = vec![];
-        stock.key_into(tick, &mut [], &mut out).unwrap();
+        stock.key_into(tick, &mut [], &mut out, word).unwrap();
         out
     }
 

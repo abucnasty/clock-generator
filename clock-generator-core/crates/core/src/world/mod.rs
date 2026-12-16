@@ -8,6 +8,7 @@ pub(crate) mod control;
 mod drill;
 pub(crate) mod inserter;
 mod machine;
+pub(crate) use machine::PROGRESS_EPSILON;
 
 pub use container::{Container, ContainerKind, SlotCell, SlotFilter};
 pub use control::{
@@ -333,6 +334,7 @@ pub(crate) mod tests {
 
     pub(super) fn electric_machine() -> Machine {
         Machine {
+            bonus_margin_index: None,
             inventory: Inventory { records: vec![(1, 0.0), (0, 0.0), (2, 0.0)], constant: false, writes: 0 },
             fuel_inventory: Inventory { records: vec![], constant: false, writes: 0 },
             self_inventory: Inventory { records: vec![], constant: false, writes: 0 },

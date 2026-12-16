@@ -148,6 +148,71 @@ describe('the start', () => {
 });
 
 describe('selection after generation', () => {
+    it('publishes a copyable short clock before the primary completes and keeps the legacy recommendation', async () => {
+        await initialize();
+        generate();
+        const planner = workers[0];
+        const request = planner.requests('plan').at(-1)!;
+        expect(request.includeShortPeriod).toBe(true);
+        planner.send({ type: 'short-period-completed', runId: request.runId,
+            clock: { ...selectionClock('short_period', 0), blueprintString: 'short-blueprint' } });
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['short_period']);
+        expect(latest().recommendedIndex).toBeNull();
+        expect(latest().selectedAlternativeIndex).toBe(-1);
+        call(hook => hook.selectAlternative(0));
+        expect(latest().blueprintString).toBe('short-blueprint');
+        answerPlan([], { signature: 'primary', alternatives: [selectionClock('ordinary', 10)] });
+        expect(latest().alternatives[latest().recommendedIndex!]?.id).toBe('ordinary');
+    });
+
+    it('leaves the only clock unselected when the run completes with just a short clock', async () => {
+        await initialize();
+        generate();
+        const planner = workers[0];
+        const { runId } = planner.requests('plan').at(-1)!;
+        planner.send({ type: 'short-period-completed', runId, clock: selectionClock('short_period', 0) });
+        answerPlan([]);
+        finishWitness(runId);
+        expect(latest().isRunning).toBe(false);
+        expect(latest().selectedAlternativeIndex).toBe(-1);
+    });
+
+    it.each([false, true])('takes the same conditional search with a short row present=%s', async present => {
+        await initialize();
+        generate();
+        const planner = workers[0];
+        const { runId } = planner.requests('plan').at(-1)!;
+        if (present) planner.send({ type: 'short-period-completed', runId, clock: selectionClock('short_period', 0) });
+        const primary = selectionClock('ordinary', 10);
+        answerPlan([task('conditional', 'Conditional', { only_when_needed: true })], {
+            signature: 'primary',
+            alternatives: [{ ...primary, verdict: 'unstable', ranking: { ...primary.ranking, meets_target_rate: false } }],
+        });
+        expect(workers.flatMap(worker => worker.requests('task')).map(request => request.taskId)).toEqual(['conditional']);
+        finishTask(runId, 'conditional', { signature: 'found', alternatives: [selectionClock('found', 4)] });
+        expect(latest().alternatives.filter(clock => clock.id !== 'short_period').map(({ id, verdict }) => ({ id, verdict })))
+            .toEqual([{ id: 'ordinary', verdict: 'unstable' }, { id: 'found', verdict: 'stable' }]);
+    });
+
+    it.each([false, true])('retries the same output wait with a qualifying short row present=%s', async present => {
+        await initialize();
+        generate();
+        const planner = workers[0];
+        const { runId } = planner.requests('plan').at(-1)!;
+        if (present) {
+            planner.send({ type: 'short-period-completed', runId,
+                clock: { ...selectionClock('short_period', 0), judged_output_wait: 0 } });
+        }
+        const pass = { limit: { through_count: 4, wait: 900, swing_ticks: 1200, placement: 'after' }, wait: 0 };
+        const legacy = { ...selectionClock('ordinary', 10), judged_output_wait: 300 };
+        answerPlan([], { signature: 'primary', alternatives: [legacy] }, {
+            context: { output_swing_pass: pass, swings: 1, window_cycle_ticks: 60 } as unknown as ClockAlternativeContext,
+        });
+        const retry = workers.flatMap(worker => worker.requests('plan')).find(request => request.outputSwingWait === 300);
+        expect(retry).toMatchObject({ runId, outputSwingWait: 300 });
+        expect(retry?.includeShortPeriod).toBeUndefined();
+    });
+
     it('keeps the clocks that could not be made in the order of their tasks, whichever finishes first', async () => {
         await initialize();
         generate();

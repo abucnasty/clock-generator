@@ -754,11 +754,15 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
     }
 }
 
-function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing }: Extract<WorkerRequest, { type: 'plan' }>): void {
-    runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
+function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing, includeShortPeriod }: Extract<WorkerRequest, { type: 'plan' }>): void {
+    runStreaming(runId, streamLogs, (options) => withCore(runId, () => clockGenerator.withSharedRunPreflight(() => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
+        if (includeShortPeriod) {
+            const short = toRunView(clockGenerator.runShortPeriodClock(config, options), config)?.alternatives[0];
+            if (short !== undefined) postResponse({ type: 'short-period-completed', runId, clock: short });
+        }
         const notMade: NotMadeClock[] = [];
         const limit = outputSwingWait === null ? undefined : clockGenerator.outputSwingLimitOf(config);
         const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
@@ -770,7 +774,7 @@ function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputS
         }), pass);
         return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade: notMade.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
-    }));
+    })));
 }
 
 function handleTask(

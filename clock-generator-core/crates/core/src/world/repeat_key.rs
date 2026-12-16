@@ -15,7 +15,7 @@ pub fn word(x: f64) -> u64 {
 }
 
 /// A number formatted inside a JSON array also coalesces every nonfinite value to null.
-fn json_word(x: f64) -> u64 {
+pub(crate) fn json_word(x: f64) -> u64 {
     if x.is_finite() {
         word(x)
     } else {
@@ -29,8 +29,8 @@ fn progress_word(progress: f64) -> u64 {
 
 type InventoryKey = Vec<(Item, u64)>;
 
-fn inventory_key(inventory: &Inventory, sorted: bool) -> InventoryKey {
-    let mut rows: Vec<_> = inventory.records.iter().map(|&(item, n)| (item, json_word(n))).collect();
+fn inventory_key(inventory: &Inventory, sorted: bool, encode: fn(f64) -> u64) -> InventoryKey {
+    let mut rows: Vec<_> = inventory.records.iter().map(|&(item, n)| (item, encode(n))).collect();
     if sorted {
         rows.sort_by_key(|r| r.0);
     }
@@ -39,7 +39,11 @@ fn inventory_key(inventory: &Inventory, sorted: bool) -> InventoryKey {
 
 /// The belt diagnostic exposes the normalized inventory records as length, item and value words.
 pub fn inventory_words(inventory: &Inventory, out: &mut Vec<u64>) {
-    let rows = inventory_key(inventory, true);
+    inventory_words_with(inventory, out, json_word);
+}
+
+pub(crate) fn inventory_words_with(inventory: &Inventory, out: &mut Vec<u64>, encode: fn(f64) -> u64) {
+    let rows = inventory_key(inventory, true, encode);
     out.push(rows.len() as u64);
     out.extend(rows.into_iter().flat_map(|(item, n)| [item as u64, n]));
 }
@@ -140,22 +144,29 @@ pub struct StateKey {
 
 /// Taking a key advances the belt state to the current tick. The fill ignores control latches, budgets and shared lanes.
 pub fn key_into(world: &mut World, fill: bool, key: &mut StateKey) -> Result<(), String> {
-    project(world, fill, !fill, key, &mut None)
+    project(world, fill, !fill, key, &mut ProgressProjection::Rounded)
+}
+
+/// Read bonus bars separately where the simulation can bound their drift.
+pub(crate) fn certificate_key_into(world: &mut World, key: &mut StateKey, bonus: &mut Vec<f64>) -> Result<(), String> {
+    bonus.clear();
+    let tolerate_bonus = world.casting.is_none();
+    project(world, false, true, key, &mut ProgressProjection::ShortClock { bonus, tolerate_bonus })
 }
 
 /// Loss recovery compares belt-fed drill progress at the same precision as machine progress.
 /// Keep the number of working ticks to the next stone exact even near a mining threshold.
 pub(crate) fn loss_key_into(world: &mut World, key: &mut StateKey) -> Result<(), String> {
-    project_loss(world, key, &mut None)
+    project_loss(world, key, &mut ProgressProjection::Rounded)
 }
 
 /// The exact part of a loss key, taken from the same projection as its rounded words.
 pub(crate) fn cut_key_into(world: &mut World, key: &mut StateKey, raw: &mut Vec<u64>) -> Result<(), String> {
     raw.clear();
-    project_loss(world, key, &mut Some(raw))
+    project_loss(world, key, &mut ProgressProjection::RoundedWithRaw(raw))
 }
 
-fn project_loss(world: &mut World, key: &mut StateKey, raw: &mut Option<&mut Vec<u64>>) -> Result<(), String> {
+fn project_loss(world: &mut World, key: &mut StateKey, raw: &mut ProgressProjection<'_>) -> Result<(), String> {
     project(world, false, true, key, raw)?;
     for (drill, row) in world.drills.iter().zip(&mut key.drills) {
         if let Some(delay) = belt_drill_mining_delay(drill) {
@@ -181,18 +192,36 @@ fn belt_drill_mining_delay(drill: &Drill) -> Option<u8> {
     None
 }
 
-/// Save the original value before normalizing a rounded component of a state key.
-fn project_progress(raw: &mut Option<&mut Vec<u64>>, progress: f64, scale: f64) -> u64 {
-    if let Some(raw) = raw {
-        raw.push(progress.to_bits());
+enum ProgressProjection<'a> {
+    Rounded,
+    RoundedWithRaw(&'a mut Vec<u64>),
+    ShortClock { bonus: &'a mut Vec<f64>, tolerate_bonus: bool },
+}
+
+fn project_bonus(projection: &mut ProgressProjection<'_>, progress: f64) -> u64 {
+    if let ProgressProjection::ShortClock { bonus, tolerate_bonus: true } = projection {
+        bonus.push(progress);
+        return 0;
+    }
+    project_progress(projection, progress, 1.0)
+}
+
+fn project_progress(projection: &mut ProgressProjection<'_>, progress: f64, scale: f64) -> u64 {
+    match projection {
+        ProgressProjection::Rounded => {}
+        ProgressProjection::RoundedWithRaw(raw) => raw.push(progress.to_bits()),
+        ProgressProjection::ShortClock { .. } => return progress.to_bits(),
     }
     progress_word(progress / scale)
 }
 
-fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, raw: &mut Option<&mut Vec<u64>>) -> Result<(), String> {
+fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, raw: &mut ProgressProjection<'_>) -> Result<(), String> {
+    let exact = matches!(raw, ProgressProjection::ShortClock { .. });
+    let word: fn(f64) -> u64 = if exact { f64::to_bits } else { word };
+    let json_word: fn(f64) -> u64 = if exact { f64::to_bits } else { json_word };
     let tick = world.tick;
     key.belts.clear();
-    world.belts.key_into(tick, &mut key.belts)?;
+    world.belts.key_into_with(tick, &mut key.belts, word, json_word)?;
     key.containers.clear();
     key.containers.extend(world.containers.iter().map(|c| {
         let sorted = |items: &[Item]| {
@@ -207,7 +236,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
             None => None,
         };
         ContainerKey {
-            inventory: inventory_key(&c.inventory, true),
+            inventory: inventory_key(&c.inventory, true, json_word),
             withheld: sorted(&c.withheld),
             refused: sorted(&c.refused),
             slots,
@@ -228,14 +257,14 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
     key.machines.clear();
     key.machines.extend(world.machines.iter().map(|m| {
         MachineKey {
-            inventory: inventory_key(&m.inventory, true),
-            self_inventory: inventory_key(&m.self_inventory, false),
-            fuel: inventory_key(&m.fuel_inventory, true),
+            inventory: inventory_key(&m.inventory, true, json_word),
+            self_inventory: inventory_key(&m.self_inventory, false, json_word),
+            fuel: inventory_key(&m.fuel_inventory, true, json_word),
             status: m.status as u8,
             crafting: m.seconds > 0.0,
             progress: project_progress(raw, m.seconds, m.recipe_seconds),
             pending_output: word(m.pending_output),
-            bonus: project_progress(raw, m.bonus_progress, 1.0),
+            bonus: project_bonus(raw, m.bonus_progress),
             carry: m
                 .carry
                 .iter()
@@ -251,7 +280,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
     }));
     key.hands.clear();
     key.hands.extend(world.inserters.iter().map(|ins| HandKey {
-        inventory: inventory_key(&ins.inventory, true),
+        inventory: inventory_key(&ins.inventory, true, json_word),
         phase: ins.phase as u8,
         saw_sink_blocked: ins.saw_sink_blocked,
         window_opens: ins.window_opens,
@@ -261,10 +290,14 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
             // A blocked chest drop can count wait ticks forever. They do not affect release.
             _ if (fill || world.casting.is_some()) && ins.phase == InserterPhase::TargetFull => {
                 // Recovery can key the timer once the hand leaves TargetFull.
-                if let Some(raw) = raw {
-                    raw.push(ins.drop_ticks as u64);
+                match raw {
+                    ProgressProjection::Rounded => DropKey::Waiting,
+                    ProgressProjection::RoundedWithRaw(raw) => {
+                        raw.push(ins.drop_ticks as u64);
+                        DropKey::Waiting
+                    }
+                    ProgressProjection::ShortClock { .. } => DropKey::Timed(ins.drop_ticks as u64),
                 }
-                DropKey::Waiting
             }
             Drop::Belt { .. } => DropKey::Belt,
             _ => DropKey::Timed(word(ins.drop_ticks as f64)),
@@ -283,12 +316,12 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
             (Some((i, n)), Some(arm)) if n < ins.hand_size_of[i] => Some((arm.radius.map(word), arm.last_move_tick == tick as f64)),
             _ => None,
         },
-        turning: ins.turning.as_ref().map(|arm| turning_key(arm, ins.held.is_some(), ins.swing_ticks, tick)),
+        turning: ins.turning.as_ref().map(|arm| turning_key(arm, ins.held.is_some(), ins.swing_ticks, tick, word)),
         enabled: ins.enabled,
     }));
     key.drills.clear();
     key.drills.extend(world.drills.iter().map(|d| DrillKey {
-        held: inventory_key(&d.held, true),
+        held: inventory_key(&d.held, true, json_word),
         status: d.status,
         progress: word(d.progress),
         next_mine: None,
@@ -319,7 +352,12 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
     key.controls.clear();
     key.probe = None;
     if controls {
-        world.belts.lanes_key_into(tick, &mut key.controls);
+        world.belts.lanes_key_into_with(tick, &mut key.controls, word);
+        if exact {
+            // The first machine pickup after a window opens can affect the machine's visit order.
+            key.controls.extend(world.inserters.iter().map(|arm|
+                u64::from(matches!(arm.pickup, Pickup::Machine { .. }) && arm.window_opened && arm.ticks_in_pickup == 0)));
+        }
         let controls = world.inserters.iter().map(|ins| (&ins.control.kind, ins.items_picked_up))
             .chain(world.drills.iter().map(|drill| (&drill.control.kind, 0.0)));
         for (control, picked_up) in controls {
@@ -344,7 +382,7 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
 /// Flatten the existing observations only when a caller requests a key on the wire.
 pub(crate) fn observed_words(world: &mut World, controls: bool) -> Result<Vec<u64>, String> {
     let mut key = StateKey::default();
-    project(world, false, controls, &mut key, &mut None)?;
+    project(world, false, controls, &mut key, &mut ProgressProjection::Rounded)?;
     let mut words = std::mem::take(&mut key.belts);
     key.entity_words(|part| words.extend_from_slice(part));
     words.extend(key.fluid_stock);
@@ -505,7 +543,7 @@ pub(crate) fn belt_keys(world: &World) -> Result<Vec<Vec<u64>>, String> {
 /// A turning arm's part of the key. Its counters are read against a limit only, so they stop at it. The updates since
 /// the arm was last brought up move only an empty hand, towards its pickup position, and no more once it is there: they
 /// count up to the update that brings it there. A hand that holds items is the same however long it has stood.
-fn turning_key(arm: &crate::world::belts::TurningArm, holds: bool, swing_ticks: i64, tick: i64) -> [u64; 9] {
+fn turning_key(arm: &crate::world::belts::TurningArm, holds: bool, swing_ticks: i64, tick: i64, word: fn(f64) -> u64) -> [u64; 9] {
     let (lane, position) = arm.lock.map_or((u64::MAX, 0), |(lane, position)| (lane as u64, word(position)));
     let since = match arm.at {
         None => u64::MAX,
@@ -560,6 +598,108 @@ fn cut_keys_distinguish_wait_ticks_at_a_full_target_with_casting() {
 mod drill_tests {
     use super::*;
     use crate::world::Control;
+
+    #[test]
+    fn certificate_projection_keeps_values_across_a_bucket_edge() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.machines[0].bonus_progress = 0.5e-9 - 1e-14;
+        let mut first_rounded = StateKey::default();
+        key_into(&mut world, false, &mut first_rounded).unwrap();
+        let (mut first, mut first_values) = (StateKey::default(), Vec::new());
+        certificate_key_into(&mut world, &mut first, &mut first_values).unwrap();
+        world.machines[0].bonus_progress += 2e-14;
+        let mut later_rounded = StateKey::default();
+        key_into(&mut world, false, &mut later_rounded).unwrap();
+        let (mut later, mut later_values) = (StateKey::default(), Vec::new());
+        certificate_key_into(&mut world, &mut later, &mut later_values).unwrap();
+        assert_ne!(first_rounded, later_rounded);
+        assert_eq!(first, later);
+        assert_ne!(first_values, later_values);
+    }
+
+    #[test]
+    fn a_casting_target_at_capacity_keeps_its_drop_wait_in_the_certificate_key() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.casting = Some(crate::fluid::pacing::CastingStock {
+            ports: vec![None], pools: vec![], phase_fixed: vec![false], dry: vec![false], denied_pickups: 0,
+        });
+        world.inserters[0].phase = InserterPhase::TargetFull;
+        let mut values = Vec::new();
+        let mut first = StateKey::default();
+        certificate_key_into(&mut world, &mut first, &mut values).unwrap();
+        world.inserters[0].drop_ticks += 1;
+        let mut later = StateKey::default();
+        certificate_key_into(&mut world, &mut later, &mut values).unwrap();
+        assert_ne!(first, later);
+    }
+
+    #[test]
+    fn a_short_clock_only_tolerates_bonus_drift_without_casting() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.machines[0].seconds = 0.125;
+        let mut bonus = Vec::new();
+        let (mut first, mut later) = (StateKey::default(), StateKey::default());
+        certificate_key_into(&mut world, &mut first, &mut bonus).unwrap();
+        world.machines[0].seconds = world.machines[0].seconds.next_up();
+        certificate_key_into(&mut world, &mut later, &mut bonus).unwrap();
+        assert_ne!(first, later);
+
+        world.casting = Some(crate::fluid::pacing::CastingStock {
+            ports: vec![None], pools: vec![], phase_fixed: vec![false], dry: vec![false], denied_pickups: 0,
+        });
+        certificate_key_into(&mut world, &mut first, &mut bonus).unwrap();
+        assert!(bonus.is_empty());
+        world.machines[0].bonus_progress += 1e-14;
+        certificate_key_into(&mut world, &mut later, &mut bonus).unwrap();
+        assert_ne!(first, later);
+    }
+
+    #[test]
+    fn judging_repeat_rejects_live_changes_to_a_drill_fed_shared_lane() {
+        use crate::shared_lane::{Feeder, SharedLane};
+
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        world.drills.push(Drill {
+            item: 0,
+            status: 0,
+            held: Inventory { records: vec![], constant: false, writes: 0 },
+            progress: 0.0,
+            bonus: 0.0,
+            mining_time: 1.0,
+            step: 0.25,
+            bonus_step: 0.0,
+            results_placed: 0.0,
+            target: Target::Belt { belt: 0, lane: 0, spot: 0.0, stack: 4.0 },
+            control: Control::always(),
+            energy: None,
+            attempted_drop: false,
+            last_update_blocked: false,
+            reports_chest_refusal: false,
+        });
+        let mut lane = SharedLane::empty_from_producer(32.0, 4.0, 4096.0);
+        assert!(lane.place_produced_stack(world.tick, 0.0, 4.0));
+        lane.feeders.push(Feeder { spot: 0.0, hand_items: 4.0, rotation_ticks: 4.0, away_ticks: 8.0, hand: 0.0, away: 0.0 });
+        world.belts.shared_lanes.push(lane);
+        let project = |world: &mut World| {
+            let (mut key, mut raw) = (StateKey::default(), Vec::new());
+            certificate_key_into(world, &mut key, &mut raw).unwrap();
+            (key, raw)
+        };
+        let (first, first_raw) = project(&mut world);
+        let changes: [fn(&mut SharedLane); 4] = [
+            |lane| lane.stacks[0].1 -= 1.0,
+            |lane| lane.feeders[0].away += 1.0,
+            |lane| lane.supply_bank += 1.0,
+            |lane| lane.infinite_end_bank += 1.0,
+        ];
+        for change in changes {
+            let mut later = world.clone();
+            change(&mut later.belts.shared_lanes[0]);
+            let (key, raw) = project(&mut later);
+            assert_eq!(first_raw, raw);
+            assert_ne!(first, key);
+        }
+    }
 
     #[test]
     fn pending_disturbances_are_relative_and_keep_application_order() {
@@ -683,7 +823,7 @@ mod turning_arm_tests {
 
     fn hand(turning: Option<[u64; 9]>) -> HandKey {
         HandKey {
-            inventory: inventory_key(&crate::world::Inventory { records: vec![], constant: false, writes: 0 }, true),
+            inventory: inventory_key(&crate::world::Inventory { records: vec![], constant: false, writes: 0 }, true, json_word),
             phase: 0,
             saw_sink_blocked: false,
             window_opens: false,
@@ -719,29 +859,29 @@ mod turning_arm_tests {
         let mut arm = TurningArm::new(0.014, 0.03, 1.0, 1.2, 1.0, 128.0, 0);
         (arm.angle, arm.radius, arm.at) = (0.5, 1.2, Some(100));
         // over a full chest with its hand: the updates since it came there do not count
-        assert_eq!(turning_key(&arm, true, 30, 200), turning_key(&arm, true, 30, 90_000));
+        assert_eq!(turning_key(&arm, true, 30, 200, word), turning_key(&arm, true, 30, 90_000, word));
         // an empty hand on its way back is moved by every update since, until it is on its pickup position
-        assert_ne!(turning_key(&arm, false, 30, 101), turning_key(&arm, false, 30, 102));
-        assert_ne!(turning_key(&arm, false, 30, 102), turning_key(&arm, false, 30, 103));
-        assert_eq!(turning_key(&arm, false, 30, 200), turning_key(&arm, false, 30, 90_000));
+        assert_ne!(turning_key(&arm, false, 30, 101, word), turning_key(&arm, false, 30, 102, word));
+        assert_ne!(turning_key(&arm, false, 30, 102, word), turning_key(&arm, false, 30, 103, word));
+        assert_eq!(turning_key(&arm, false, 30, 200, word), turning_key(&arm, false, 30, 90_000, word));
         // the update that brings it there is the last that counts: 0.5 of a turn at 0.014 an update
         let mut there = arm.clone();
         let steps = (1..).find(|_| there.step(0.0, there.reach, false)).unwrap();
-        assert_ne!(turning_key(&arm, false, 30, 100 + steps - 1), turning_key(&arm, false, 30, 100 + steps));
-        assert_eq!(turning_key(&arm, false, 30, 100 + steps), turning_key(&arm, false, 30, 100 + steps + 1));
+        assert_ne!(turning_key(&arm, false, 30, 100 + steps - 1, word), turning_key(&arm, false, 30, 100 + steps, word));
+        assert_eq!(turning_key(&arm, false, 30, 100 + steps, word), turning_key(&arm, false, 30, 100 + steps + 1, word));
         // an empty hand on its pickup position is not moved
         (arm.angle, arm.radius) = (0.0, 1.0);
-        assert_eq!(turning_key(&arm, false, 30, 101), turning_key(&arm, false, 30, 90_000));
+        assert_eq!(turning_key(&arm, false, 30, 101, word), turning_key(&arm, false, 30, 90_000, word));
         // a swing that still runs is as far from its end as the key says
         arm.at = Some(210);
-        assert_ne!(turning_key(&arm, true, 30, 200), turning_key(&arm, true, 30, 201));
+        assert_ne!(turning_key(&arm, true, 30, 200, word), turning_key(&arm, true, 30, 201, word));
         // the counters stop at the limit they are read against
         arm.at = Some(100);
         (arm.since_grab, arm.shut) = (PART_HAND_WAIT, 1);
-        let at_limit = turning_key(&arm, true, 30, 200);
+        let at_limit = turning_key(&arm, true, 30, 200, word);
         (arm.since_grab, arm.shut) = (PART_HAND_WAIT + 500, 2);
-        assert_eq!(turning_key(&arm, true, 30, 200), at_limit);
+        assert_eq!(turning_key(&arm, true, 30, 200, word), at_limit);
         arm.since_grab = PART_HAND_WAIT - 1;
-        assert_ne!(turning_key(&arm, true, 30, 200), at_limit);
+        assert_ne!(turning_key(&arm, true, 30, 200, word), at_limit);
     }
 }

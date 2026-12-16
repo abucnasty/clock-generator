@@ -569,7 +569,10 @@ impl SharedLane {
     /// `SharedLane.key()` (shared-lane.ts 447-453) as words, the lane brought up to `tick` first (`stateKeyWithLanes`):
     /// the closed entry, the feeders' hands and away ticks, both banks, the stacks, and a lane in lines its lists
     pub fn key_into(&mut self, tick: i64, out: &mut Vec<u64>) {
-        use crate::keys::word;
+        self.key_into_with(tick, out, crate::keys::word);
+    }
+
+    pub(crate) fn key_into_with(&mut self, tick: i64, out: &mut Vec<u64>, word: fn(f64) -> u64) {
         self.advance_to(tick);
         out.push(self.entry_closed as u64);
         out.push(self.feeders.len() as u64);

@@ -41,6 +41,29 @@ const mapFile = (text: string) => {
 };
 const run = (...args: string[]) => spawnSync('python3', ['-I', compare, ...args], { encoding: 'utf8' });
 
+it('reports the earliest completed holding clock on each side of a logged blast', () => {
+    const logged = (clocks: { id: string; holds: boolean; seconds: number }[]) => {
+        const dir = side({ CHAIN: sha('c') });
+        const logs = path.join(dir, 'maker-log');
+        fs.mkdirSync(logs);
+        fs.writeFileSync(path.join(logs, 'config-CHAIN.jsonl'), JSON.stringify({ event: 'seconds', clocks }) + '\n');
+        return dir;
+    };
+    const before = logged([{ id: 'full', holds: true, seconds: 2 }]);
+    const after = logged([
+        { id: 'full', holds: true, seconds: 2.25 },
+        { id: 'unstable', holds: false, seconds: 0.25 },
+        { id: 'short', holds: true, seconds: 1 },
+    ]);
+    const out = path.join(after, 'compare.json');
+    const done = run(before, after, '--json', out);
+    expect(done.status).toBe(0);
+    expect(JSON.parse(fs.readFileSync(out, 'utf8'))[0].first_holding_clock).toEqual([
+        { id: 'full', seconds: 2 }, { id: 'short', seconds: 1 },
+    ]);
+    expect(done.stdout).toContain('config:CHAIN | full | 2 | short | 1');
+});
+
 it.each(['native', 'as_built'] as const)('reports a change to the %s fluid verdict with the same clock, selection and holds', judge => {
     const makeSide = (native: string, asBuilt: string) => {
         const job = jobFile('iron-recording');

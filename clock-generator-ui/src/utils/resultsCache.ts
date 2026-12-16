@@ -217,5 +217,5 @@ export function selectionAfterRun(
     if (picked >= 0) {
         return { index: picked, pickGone: false };
     }
-    return { index: recommendedIndex ?? 0, pickGone: pick !== null };
+    return { index: recommendedIndex ?? (alternatives.length === 0 ? 0 : -1), pickGone: pick !== null };
 }

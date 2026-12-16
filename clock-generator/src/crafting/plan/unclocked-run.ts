@@ -1,4 +1,5 @@
 import { itemLabel } from "../../data/item-ref";
+import { FactorioDataService } from "../../data/factorio-data-service";
 import { ItemSet, compareItems, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { outputLinesOfRun, withOutputLinesOfRun } from "./core-result";
@@ -691,6 +692,8 @@ export interface RunOptions {
      * `provenRepeatBin`); any other run is never cut short.
      */
     detect_repeat?: boolean;
+    certify_repeat?: true;
+    short_period?: true;
     /**
      * Sample the run at the listed window-cycle boundaries in increasing order. A stop index ends the
      * recorded span at that boundary. The stability check then observes the remaining repeat.
@@ -782,6 +785,31 @@ export function runBuild(config: Config, asked: RunOptions): BuildRun {
     return runBuildFrom(config, seamOptionsOf(config, asked));
 }
 
+let shared_preflight: { checked?: string } | undefined;
+
+/** Share the short planner's warm preflight with the first ordinary run of the same build. */
+export function withSharedRunPreflight<T>(run: () => T): T {
+    const previous = shared_preflight;
+    shared_preflight = {};
+    try {
+        return run();
+    } finally {
+        shared_preflight = previous;
+    }
+}
+
+function warmPreflightKey(config: Config): string | null {
+    // Deriving enable windows affects planning only. Check the rest of the config by value.
+    const { derive_clock_windows, ...overrides } = config.overrides ?? {};
+    return canonicalKey([FactorioDataService.dataRevision, { ...config, overrides }]);
+}
+
+export function checkShortPeriodPreflight(config: Config, logger: Logger): void {
+    assertTheRunChecks(config, { logger });
+    const checked = shared_preflight === undefined ? null : warmPreflightKey(config);
+    if (shared_preflight !== undefined && checked !== null) shared_preflight.checked = checked;
+}
+
 function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const memo = currentRunMemo();
     // A memo hit returns the saved run before dispatching another native request.
@@ -790,7 +818,11 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     // are asked at once (run-backend.ts `historiesAskedAtOnce`); a kept unread run asks them when a later caller reads them
     const made = () => {
         // Preflight retains the generator's validation order before sending the request.
-        assertTheRunChecks(configuration, options);
+        const checked = options.short_period !== true ? shared_preflight?.checked : undefined;
+        if (checked !== undefined) shared_preflight!.checked = undefined;
+        if (checked === undefined || options.cold_start === true || checked !== warmPreflightKey(configuration)) {
+            assertTheRunChecks(configuration, options);
+        }
         return backendRun(configuration, options, RUN_DERIVATIONS,
             kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
     };
@@ -806,7 +838,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
  * Preserve the generator's validation order and user-facing diagnostics before native simulation.
  * Callers can change a config in place, so the target and its outputs are checked each time.
  */
-function assertTheRunChecks(config: Config, options: RunOptions): void {
+function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);
@@ -875,8 +907,20 @@ function withTheStartOf(config: Config, options: RunOptions): RunOptions {
 }
 
 /** Apply run policy before memoization, including for callers that prefetch at the seam. */
+let shortPeriodPlan = false;
+
+export function withShortPeriodPlan<T>(run: () => T): T {
+    const prior = shortPeriodPlan;
+    shortPeriodPlan = true;
+    try {
+        return run();
+    } finally {
+        shortPeriodPlan = prior;
+    }
+}
+
 export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
-    const options = withTheStartOf(config, asked);
+    const options = withTheStartOf(config, shortPeriodPlan ? { ...asked, short_period: true } : asked);
     if (!(options.orbit_judging ?? orbitJudgingOn())) return options;
     return { ...options, orbit_judging: true, ...(runsThatMakeWindows(true) && { warmup_window_cycles: DEFAULT_WARMUP_WINDOW_CYCLES }) };
 }
@@ -895,8 +939,27 @@ export interface StateRepeat {
     window_cycles_per_bin: number;
     /** The boundary whose state came up again, in bins from the start of the recorded run */
     from_bin: number;
-    /** Bins from `from_bin` to where its state came up again: the run repeats these bins forever */
+    /** Bins from `from_bin` to the next repeated state. */
     cycle_bins: number;
+    /** Numeric margin and observed drift supporting this repeat, where a certificate was requested. */
+    certification?: RepeatCertificate;
+}
+
+export interface RepeatCertificate {
+    first_bin: number;
+    closing_bin: number;
+    repeat_ticks: number;
+    observed_repeats: number;
+    epsilon: number;
+    drift_per_repeat: number;
+    margin: number | null;
+    margin_below: number | null;
+    margin_above: number | null;
+    ulp_per_repeat: number;
+    safe_repeats: number | null;
+    safe_ticks: number | null;
+    safe_ticks_two_sided: number | null;
+    safe_ticks_strict: number | null;
 }
 
 /** What a planning run with its late output hands filled moved over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */

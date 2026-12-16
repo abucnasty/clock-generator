@@ -1,4 +1,4 @@
-import { compareItems, ItemSet, RecipeMap, type RecipeRef } from "clock-generator/light";
+import { compareItems, ItemSet, RecipeMap, SHORT_PERIOD_CLOCK_ID, type RecipeRef } from "clock-generator/light";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -500,7 +500,15 @@ function App() {
     const selectedClock = alternatives[selectedAlternativeIndex];
     const selectedName = selectedClock ? fullClockName(selectedClock) : null;
     const rateWarning = rateWarningOf(selectedClock);
-    const copyLabel = copyBlueprintLabelOf(selectedClock, resultsAreStale, isRunning);
+    const bestIndex = recommendedIndex ?? -1;
+    const bestClock = alternatives[bestIndex];
+    const copyBestSeparately = isRunning && bestIndex !== selectedAlternativeIndex;
+    const copySelectedWhileRunning = isRunning && !copyBestSeparately;
+    const copyLabel = copyBlueprintLabelOf(selectedClock, resultsAreStale, copySelectedWhileRunning);
+    const bestBlueprint = bestClock?.ranking.no_enable_windows === true ? null : bestClock?.blueprintString ?? null;
+    const bestRateWarning = rateWarningOf(bestClock);
+    const workflowBlueprint = copyBestSeparately ? bestBlueprint : blueprintString;
+    const showDisabledBest = isRunning && workflowBlueprint === null && alternatives.some(clock => clock.id === SHORT_PERIOD_CLOCK_ID);
 
     // what the rule editor checks a rule against: the selected clock while it is for this build, else the last check
     const timingClock = generatedFor !== null && !resultsAreStale ? selectedClock ?? null : null;
@@ -517,7 +525,6 @@ function App() {
         [timingClock, checkedCycle, checkedWindowCycle],
     );
 
-    // one copy for every Copy button: the bar's, the card's and the string's
     const notify = useNotify();
     const dismiss = useDismissMessage();
     const [manualCopy, setManualCopy] = useState<BlueprintCopyFailure | null>(null);
@@ -536,20 +543,29 @@ function App() {
     }, [notify, setManualCopy]);
     const copyIdentity = useMemo(() => ({ build: library.currentId, generatedFor, clock: selectedClock?.id, blueprintString, staleFor }),
         [library.currentId, generatedFor, selectedClock?.id, blueprintString, staleFor]);
-    const handleCopied = useCallback((warning: string | null, whileRunning: boolean) => {
+    const bestCopyIdentity = useMemo(() => ({ build: library.currentId, generatedFor, clock: bestClock?.id, blueprintString: bestBlueprint, staleFor }),
+        [library.currentId, generatedFor, bestClock?.id, bestBlueprint, staleFor]);
+    const handleCopied = useCallback((warning: string | null, whileRunning: boolean, name: string | null) => {
         // the best clock so far stays selected: said, with its name
-        const copied = whileRunning && selectedName ? ANNOUNCEMENTS.copiedCurrentBest(selectedName) : null;
+        const copied = whileRunning && name ? ANNOUNCEMENTS.copiedCurrentBest(name) : null;
         if (warning !== null) {
             // the warning's own message says that it was copied
             notify({ severity: 'warning', text: `${copied ?? 'Copied.'} ${warning}` });
         } else {
             announce(copied ?? ANNOUNCEMENTS.copied);
         }
-    }, [notify, announce, selectedName]);
+    }, [notify, announce]);
     // copying the best clock so far picks it, as a click on its row does
     const pinSelected = useCallback(() => selectAlternative(selectedAlternativeIndex), [selectAlternative, selectedAlternativeIndex]);
-    const copy = useCopyBlueprint({ blueprintString, rateWarning, staleFor, running: isRunning, copyIdentity,
-        onCopied: handleCopied, onPinned: pinSelected, onCopyFailed: handleCopyFailed, onCopyAttempt: retireCopyFailure });
+    const copy = useCopyBlueprint({ blueprintString, rateWarning, staleFor, running: copySelectedWhileRunning, copyIdentity,
+        onCopied: (warning, running) => handleCopied(warning, running, selectedName),
+        onPinned: pinSelected, onCopyFailed: handleCopyFailed, onCopyAttempt: retireCopyFailure });
+    const bestCopy = useCopyBlueprint({ blueprintString: isRunning ? bestBlueprint : null, rateWarning: bestRateWarning,
+        staleFor, running: isRunning, copyIdentity: isRunning ? bestCopyIdentity : null,
+        onCopied: (warning, running) => handleCopied(warning, running, bestClock ? fullClockName(bestClock) : null),
+        onPinned: () => selectAlternative(bestIndex), onCopyFailed: handleCopyFailed, onCopyAttempt: retireCopyFailure });
+    const workflowCopy = copyBestSeparately ? bestCopy : copy;
+    const staleCopy = bestCopy.confirmingStale ? bestCopy : copy;
 
     // ⋮ > Terms and ⋮ > Developer tools; the setting is kept for the next visit, and said, as the section it adds is at
     // the end of Results
@@ -1295,16 +1311,17 @@ function App() {
                                     checkStatus={checkStatus}
                                     checkedForGenerate={checkedForGenerate}
                                     chip={checkChipOf({ checkStatus, clocksAreForThisBuild: generatedFor !== null && !resultsAreStale })}
-                                    blueprintString={blueprintString}
+                                    blueprintString={workflowBlueprint}
+                                    copyDisabled={showDisabledBest}
                                     selectedLabel={selectedName}
                                     selectedLine={selectedClock ? familyCopyOf(selectedClock)?.line ?? null : null}
                                     selectedId={selectedClock?.id ?? null}
                                     selectionQuiet={false}
-                                    rateWarning={rateWarning}
-                                    copyLabel={copyLabel}
+                                    rateWarning={copyBestSeparately ? bestRateWarning : rateWarning}
+                                    copyLabel={copyBestSeparately || showDisabledBest ? copyBlueprintLabelOf(bestClock, resultsAreStale, true) : copyLabel}
                                     staleFor={staleFor}
-                                    copied={copy.copied}
-                                    onCopy={() => { cancelRestore(); copy.request(); }}
+                                    copied={workflowCopy.copied || !copyBestSeparately && bestCopy.copied}
+                                    onCopy={() => { cancelRestore(); workflowCopy.request(); }}
                                     problems={problems}
                                     refused={refused}
                                     note={note}
@@ -1644,7 +1661,7 @@ function App() {
                                 canGenerate={!busy && !invalid_rate}
                                 stoppedEarly={stoppedEarly}
                                 pickGone={pickGone}
-                                copied={copy.copied}
+                                copied={copy.copied || !copyBestSeparately && bestCopy.copied}
                                 onCopy={() => { cancelRestore(); copy.request(); }}
                             />
                         </Box>
@@ -1770,11 +1787,11 @@ function App() {
 
             {staleFor && (
                 <StaleCopyDialog
-                    open={copy.confirmingStale}
+                    open={staleCopy.confirmingStale}
                     generatedFor={staleFor}
                     changes={staleChanges}
-                    onCancel={copy.cancel}
-                    onConfirm={copy.confirm}
+                    onCancel={staleCopy.cancel}
+                    onConfirm={staleCopy.confirm}
                 />
             )}
 

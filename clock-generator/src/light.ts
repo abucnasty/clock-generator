@@ -51,7 +51,7 @@ export type {
 
 export { StatusCategory, statusToCategory } from "./state/status-category";
 
-export { combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, periodKey, recoveryKey, searchesAreNeeded, searchesToRun, signalsKey, stableClockOnOffer } from "./crafting/rank";
+export { canRecommendClock, combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, periodKey, recoveryKey, searchesAreNeeded, searchesToRun, SHORT_PERIOD_CLOCK_ID, signalsKey, stableClockOnOffer } from "./crafting/rank";
 export type { StableClockOnOffer } from "./crafting/rank";
 
 export { coordinatedSourcesInputOf } from "./crafting/candidates/coordinated-sources-parts";

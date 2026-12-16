@@ -1,4 +1,5 @@
 use super::{Inventory, Item, Target};
+use crate::execution::repeat_certificate::{note_bonus_add, note_bonus_margin};
 use crate::fluid::timeline::EventKind;
 use crate::scheduling::Scheduling;
 use crate::states::Reason;
@@ -18,7 +19,7 @@ pub const FULL_OUTPUT: u8 = MachineStatus::FullOutput as u8;
 pub const NO_FUEL: u8 = MachineStatus::NoFuel as u8;
 
 /// yield.ts PROGRESS_EPSILON
-const PROGRESS_EPSILON: f64 = 1e-9;
+pub(crate) const PROGRESS_EPSILON: f64 = 1e-9;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InvKind {
@@ -96,6 +97,7 @@ pub struct Burner {
 #[derive(Debug, Clone)]
 #[cfg_attr(any(feature = "wakecount", feature = "wakecheck"), derive(PartialEq))]
 pub struct Machine {
+    pub(crate) bonus_margin_index: Option<usize>,
     pub inventory: Inventory,
     pub fuel_inventory: Inventory,
     pub self_inventory: Inventory,
@@ -378,7 +380,16 @@ impl Machine {
     }
 
     pub fn bar_waits(&self) -> bool {
-        self.bonus_progress >= 1.0 - PROGRESS_EPSILON && !self.has_output_space_for(self.output_amount)
+        self.bonus_ready() && !self.has_output_space_for(self.output_amount)
+    }
+
+    fn bonus_ready(&self) -> bool {
+        let threshold = 1.0 - PROGRESS_EPSILON;
+        let ready = self.bonus_progress >= threshold;
+        if let Some(index) = self.bonus_margin_index {
+            note_bonus_margin(index, self.bonus_progress - threshold, ready);
+        }
+        ready
     }
 
     fn room_for_next_craft(&self) -> bool {
@@ -429,7 +440,7 @@ impl Machine {
     }
 
     pub fn release(&mut self, sched: &mut Scheduling) {
-        while self.bonus_progress >= 1.0 - PROGRESS_EPSILON && !self.bar_waits() {
+        while self.bonus_ready() && !self.bar_waits() {
             if let Some(fluid) = &mut self.fluid_byproduct {
                 fluid.produced += fluid.bonus;
             }
@@ -469,6 +480,9 @@ impl Machine {
             return;
         }
         self.bonus_progress += craft_progress * self.bonus_per_craft;
+        if let Some(index) = self.bonus_margin_index {
+            note_bonus_add(index, self.bonus_progress);
+        }
     }
 
     // ---- Crafting ----
@@ -640,7 +654,7 @@ impl Machine {
     pub fn lean_step(&mut self) -> bool {
         if !(self.seconds > 0.0)
             || self.pending_output > 0.0
-            || self.bonus_progress >= 1.0 - PROGRESS_EPSILON
+            || self.bonus_ready()
             || self.craft_count != self.crafts_seen
             || self.crafts_started != self.starts_seen
         {
