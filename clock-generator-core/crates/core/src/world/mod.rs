@@ -15,6 +15,7 @@ pub use control::{
     clock_ask, next_change_after, next_due, Base, ChestInput, ClockMemo, Control, ControlKind, FloatClock,
     Node, NodeMemo,
 };
+pub(crate) use drill::advance_bar;
 pub use drill::{Drill, SuppliedBurner, DRILL_DISABLED_BY_CONTROL_BEHAVIOR, DRILL_WAITING_FOR_SPACE, DRILL_WORKING};
 pub use inserter::{
     hand_reason, inserter_end_of_tick, phase_rule, phase_step, shown_state, sleep_reason, Drop, Env,

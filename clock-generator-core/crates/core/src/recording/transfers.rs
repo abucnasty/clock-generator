@@ -226,6 +226,26 @@ impl Transfers {
         }
     }
 
+    /// What a transfer that starts during warm-up can carry into the observed span.
+    pub(crate) fn warmup_key(&self, tick: i64, key: &mut Vec<u64>) {
+        for i in 0..self.entered_pickup.len() {
+            key.push(u64::from(self.entered_pickup[i]));
+            if self.entered_pickup[i] {
+                key.push((self.entered_pickup_at[i] + self.origin - tick) as u64);
+            }
+            key.push(self.left_pickup_item[i].map_or(u64::MAX, |item| item as u64));
+            key.push(self.left_pickup_with[i].map_or(u64::MAX, f64::to_bits));
+        }
+    }
+
+    pub(crate) fn skip_warmup_ticks(&mut self, ticks: i64) {
+        for (at, entered) in self.entered_pickup_at.iter_mut().zip(&self.entered_pickup) {
+            if *entered {
+                *at += ticks;
+            }
+        }
+    }
+
     /// The log in the history's Map order (the entities in the order of their first record: inserter `k` as `k`, drill
     /// `d` as `n + d`), where it was asked for
     pub fn history(&self) -> Option<Vec<(usize, Vec<TransferRecord>)>> {

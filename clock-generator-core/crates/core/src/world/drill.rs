@@ -76,7 +76,22 @@ fn move_bonus_bar(bar: &mut f64, step: f64, mining_time: f64) -> f64 {
     items
 }
 
+/// The ordinary mining bar advances by one paid working tick.
+pub(crate) fn advance_bar(progress: &mut f64, step: f64, mining_time: f64) -> bool {
+    *progress += step;
+    if *progress >= mining_time {
+        *progress -= mining_time;
+        return true;
+    }
+    false
+}
+
 impl Drill {
+    /// A zero bonus bar that cannot cross even the tolerant wrap threshold.
+    pub(crate) fn inert_bonus_bar(&self) -> bool {
+        self.bonus_step == 0.0 && self.bonus == 0.0 && self.mining_time > BONUS_WRAP_TOLERANCE
+    }
+
     /// Read the control once, using the stock at the start of the tick for a drill feeding a machine.
     pub(super) fn read_control(&mut self, machines: &[Machine], containers: &[Container], belts: &Belts, now: i64) -> bool {
         let feed_cut = matches!(self.target, Target::Belt { belt, .. } if belts.belts[belt].withheld[self.item]);
@@ -139,12 +154,7 @@ impl Drill {
             None => 1.0,
             Some(e) => libm::fminimum(1.0, e.buffer / e.per_tick),
         };
-        let mut mined = 0.0;
-        self.progress += self.step * share;
-        if self.progress >= self.mining_time {
-            self.progress -= self.mining_time;
-            mined += 1.0;
-        }
+        let mut mined = if advance_bar(&mut self.progress, self.step * share, self.mining_time) { 1.0 } else { 0.0 };
         mined += move_bonus_bar(&mut self.bonus, self.bonus_step * share, self.mining_time);
         // spend(true, this): a tick of work draws a tick of energy; a drill keeps working, so the buffer is topped up
         if let Some(e) = self.energy.as_mut() {

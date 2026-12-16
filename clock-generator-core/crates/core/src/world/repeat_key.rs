@@ -384,6 +384,70 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
     Ok(())
 }
 
+/// Exact projection for the single electric belt drill warm-up. The ordinary bar is replayed separately.
+pub(crate) fn drill_warmup_key(world: &mut World, whole_items: fn(f64) -> bool) -> Result<Option<StateKey>, String> {
+    let mut key = StateKey::default();
+    let mut unused = Vec::new();
+    project(world, false, true, &mut key, &mut ProgressProjection::ShortClock { bonus: &mut unused, tolerate_bonus: false })?;
+    key.drills[0].progress = 0;
+
+    // Supplement the repeat projection with state that the ordinary keys can normalize away.
+    let words = &mut key.controls;
+    let inventories = world.containers.iter().map(|c| &c.inventory)
+        .chain(world.belts.belts.iter().map(|b| &b.inventory))
+        .chain(world.machines.iter().flat_map(|m| [&m.inventory, &m.self_inventory, &m.fuel_inventory]))
+        .chain(world.inserters.iter().map(|a| &a.inventory))
+        .chain(world.drills.iter().map(|d| &d.held));
+    for inv in inventories {
+        if inv.records.iter().any(|&(_, n)| !whole_items(n)) {
+            return Ok(None);
+        }
+        words.push(inv.records.len() as u64);
+        words.extend(inv.records.iter().flat_map(|&(item, n)| [item as u64, n.to_bits()]));
+    }
+    for a in &world.inserters {
+        if a.held.is_some_and(|(_, n)| !whole_items(n)) {
+            return Ok(None);
+        }
+        words.extend([
+            u64::from(a.after_swap), u64::from(a.window_opened), a.ticks_in_pickup as u64,
+            a.swing_ticks as u64, a.drop_ticks as u64, a.pickup_ticks as u64,
+        ]);
+        if let Some(arm) = &a.arm {
+            words.extend([arm.radius.map_or(u64::MAX, f64::to_bits), u64::from(arm.last_move_tick == world.tick as f64)]);
+        }
+    }
+    for m in &world.machines {
+        if !whole_items(m.pending_output) {
+            return Ok(None);
+        }
+        words.extend([(m.craft_count - m.crafts_seen) as u64, (m.crafts_started - m.starts_seen) as u64]);
+        words.push(m.window_opening_take_decider.map_or(u64::MAX, f64::to_bits));
+    }
+    for traffic in &world.belts.traffics {
+        words.extend([traffic.last_spot_units.to_bits(), traffic.positions.len() as u64]);
+        words.extend(traffic.positions.iter().map(|p| p.to_bits()));
+    }
+    let shares = world.belts.shared_lanes.iter().flat_map(|lane| &lane.stacks);
+    let stocks = world.belts.stocks.iter().flat_map(|stock| match stock {
+        crate::belts::Stock::Backpressure { stock, .. } => stock.as_slice(),
+        crate::belts::Stock::Fed { stacks, .. } => stacks.as_slice(),
+        _ => &[],
+    });
+    if shares.chain(stocks).any(|&(_, n)| !whole_items(n)) {
+        return Ok(None);
+    }
+    if let Some(leads) = &world.leads {
+        for (blocked, lifted) in leads.blocked.iter().zip(&leads.lifted) {
+            words.extend([u64::from(*blocked), u64::from(*lifted == Some(world.tick))]);
+        }
+    }
+    if let Some(history) = &world.transfers {
+        history.warmup_key(world.tick, words);
+    }
+    Ok(Some(key))
+}
+
 /// Flatten the existing observations only when a caller requests a key on the wire.
 pub(crate) fn observed_words(world: &mut World, controls: bool) -> Result<Vec<u64>, String> {
     let mut key = StateKey::default();

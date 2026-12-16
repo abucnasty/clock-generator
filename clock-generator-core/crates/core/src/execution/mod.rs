@@ -1,5 +1,6 @@
 //! Preparation, clock runs, results and diagnostic traces.
 
+pub(crate) mod drill_warmup;
 pub(crate) mod exports;
 pub(crate) mod history;
 pub(crate) mod loss;

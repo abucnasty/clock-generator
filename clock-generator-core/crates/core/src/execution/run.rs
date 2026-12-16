@@ -815,6 +815,14 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let end = start as f64 + warm_up_ticks;
     let full = ticks_until(start as f64, end);
     let mut boundaries = WarmupBoundaries::default();
+    let mut drill_warmup = (w.fract() == 0.0 && full % w as i64 == 0
+        && bin.is_some_and(|(period, _)| period == w as i64)
+        && !planning && !has_reader && !orbit_judging && !fill_late && copies.is_none()
+        && !judge_settled_fluid && !lines_asked && o.output_block_trace.is_none()
+        && o.timeline_recording.is_none() && o.go_on_at.is_none()
+        && super::drill_warmup::DrillWarmup::eligible(&world))
+        .then(super::drill_warmup::DrillWarmup::default);
+    let mut drill_warmup_skipped = 0;
     let mut key = keys::StateKey::default();
     // the shadow, where asked: the outputs in the context's order, read at the warm-up's start and where each whole
     // window cycle of it ends (WarmupStep's loop top, before its stop)
@@ -848,6 +856,22 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             keys::key_into(&mut world, false, &mut key)?;
             boundaries.observe(ticks, full, orbit_judging, &mut key);
             if boundaries.stop_at == Some(ticks) { break; }
+            if boundaries.repeat.is_none() {
+                if let Some(replay) = drill_warmup.as_mut() {
+                    let period = w as i64;
+                    // The original loop exits before taking a key at its end. Keep its final
+                    // cycle so judgement starts with the same lazy belt and observer state.
+                    let cycles = ((full - ticks) / period - 1) as usize;
+                    if cycles > 0 && replay.skip(&mut world, period, cycles)? {
+                        drill_warmup_skipped = period as u64 * cycles as u64;
+                        if let Some(shadow) = shadow.as_mut().filter(|_| next_cycle_end.is_some()) {
+                            shadow.replay_last_cycle(cycles);
+                            next_cycle_end = Some(world.tick + period);
+                        }
+                        drill_warmup = None;
+                    }
+                }
+            }
         }
         crate::step(&mut world)?;
     }
@@ -1397,8 +1421,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             proved: matches!(fill_report.as_ref().and_then(|report| report.fill.as_ref()), Some(super::outcome::BackpressureFill::Repeat { .. })),
             ..LoopWork::stepped(ticks)
         }),
-        warm_up: LoopWork { stepped: warm_up_ran, left_out: if repeat_ticks.is_some() { (full as u64).saturating_sub(warm_up_ran) } else { 0 },
-            proved: repeat_ticks.is_some(), ..LoopWork::default() },
+        warm_up: LoopWork { stepped: warm_up_ran - drill_warmup_skipped,
+            left_out: if repeat_ticks.is_some() { (full as u64).saturating_sub(warm_up_ran) } else { drill_warmup_skipped },
+            proved: repeat_ticks.is_some() || drill_warmup_skipped > 0, ..LoopWork::default() },
         span: LoopWork { stepped: span_ran, left_out: if state_repeat.is_some() { (ticks_until(span_start as f64, span_end) as u64).saturating_sub(span_ran) } else { 0 },
             proved: state_repeat.is_some(), ..LoopWork::default() },
         extra_span: extra_span.map(LoopWork::stepped),
