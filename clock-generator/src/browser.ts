@@ -180,6 +180,7 @@ export {
 export { runClockAlternativeTaskWithParts, runShortPeriodClock } from './crafting/alternatives';
 export type { CheckedGroupedPart } from './crafting/candidates/coordinated-sources-parts';
 export type { ConfirmationCutEvent, TaskConfirmationCut } from './crafting/confirmation-cut';
+export { observeFills } from './crafting/fill-report';
 export { regionCutOf } from './crafting/region-layer';
 export type { StableClockOnOffer } from './crafting/rank';
 

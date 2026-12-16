@@ -52,6 +52,26 @@ let posted: WorkerResponse[];
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
 const SHARED_PLAN = 'the five-copy military plan';
 
+it('forwards simulator fill reports only for requests with a subscriber', async () => {
+    const config = ConfigSchema.parse(JSON.parse(automationSample));
+    try {
+        const planned = await send({ type: 'plan', config, runId: 58, streamLogs: false, streamFills: true });
+        expect(planned.type).toBe('primary-completed');
+        const reports = posted.filter(response => response.type === 'fill-report');
+        expect(reports.length).toBeGreaterThan(0);
+        for (const response of reports) {
+            expect(response.runId).toBe(58);
+            expect(response.report).toMatchObject({ window_cycle_ticks: expect.any(Number), held_off: expect.any(Number) });
+        }
+
+        const unobserved = await send({ type: 'plan', config, runId: 59, streamLogs: false });
+        expect(unobserved.type).toBe('primary-completed');
+        expect(posted.filter(response => response.type === 'fill-report')).toEqual(reports);
+    } finally {
+        await send({ type: 'core-end' });
+    }
+}, 60_000);
+
 it('assesses the short clock on a separate request after the primary', async () => {
     const sample = ConfigSchema.parse(JSON.parse(shortCircuitChain));
     // Start one swing above the certified plan so the worker can reach it within two attempts.

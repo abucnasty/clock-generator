@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, deeperVerificationSignature, mergedWindowReplacementOf, isListedOrdinaryClock, proofRequested, REGION_LAYER_LABEL, regionSearchIsNeeded, searchesAreNeeded, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, deeperVerificationSignature, fillsAreObserved, mergedWindowReplacementOf, isListedOrdinaryClock, proofRequested, REGION_LAYER_LABEL, regionSearchIsNeeded, reportFill, searchesAreNeeded, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
 import type { FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import { FindPreviewTracker } from 'clock-generator/light';
@@ -180,6 +180,10 @@ type PlanWait = PlanRequest['outputSwingWait'];
 type PlanListing = PlanRequest['outputSwingListing'];
 
 type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut'>;
+
+function generationRequest({ runId, config, streamLogs }: Generation) {
+    return { runId, config, streamLogs, ...(fillsAreObserved() && { streamFills: true as const }) };
+}
 
 interface KeptPass {
     listing: PlanListing;
@@ -431,7 +435,8 @@ function rebaseReusedRun(generation: Generation, run: ClockAlternativeRunView | 
 }
 
 /** Starts the requested output pass from its original plan only when its inputs match. */
-function reusePlan(generation: Generation): boolean {
+function reusePlan(generation: Generation, reportProgress: (generation: Generation) => void): boolean {
+    if (fillsAreObserved()) return false;
     const kept = generation.resume?.passes.get(generation.planWait);
     if (kept?.primary === undefined) return false;
     const before = kept.listing;
@@ -442,6 +447,7 @@ function reusePlan(generation: Generation): boolean {
     const { primarySignature } = kept.planned;
     acceptPlan(generation, { ...kept.planned,
         primarySignature: primarySignature === null ? null : signatureForDeeperSearch(generation, primarySignature) });
+    reportProgress(generation);
     const primary = structuredClone(kept.primary);
     rebaseReusedRun(generation, primary.primary);
     acceptPrimary(generation, primary);
@@ -588,8 +594,9 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         checking: false,
     }), []);
 
-    const reportProgress = useCallback((generation: Generation) => {
+    const reportProgress = useCallback((generation: Generation, reused?: ClockAlternativeTask) => {
         const running = Array.from(generation.running.values(), pendingClockName);
+        if (reused !== undefined) running.push(pendingClockName(reused));
         if (generation.primaryPending) {
             running.unshift(PRIMARY_STEP);
         }
@@ -733,10 +740,13 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     }, [busyWorkersFor, progressStore, replace, setShown, updateResults]);
 
     const dispatchTasks = useCallback(function dispatch(generation: Generation) {
+        if (!generation.primaryPending && generation.running.size === 0) generation.detail = undefined;
         const startShortPeriod = () => {
             if (generation.shortPeriodStarted) return;
-            const kept = generation.resume?.shortPeriod;
+            const task = { id: SHORT_PERIOD_CLOCK_ID, label: 'Short-period clock', only_when_needed: false };
+            const kept = fillsAreObserved() ? undefined : generation.resume?.shortPeriod;
             if (kept !== undefined) {
+                reportProgress(generation, task);
                 generation.shortPeriodStarted = true;
                 generation.shortPeriodClock = structuredClone(kept.run?.alternatives[0]);
                 if (generation.shortPeriodClock !== undefined) setDeeperOverrides(generation.shortPeriodClock);
@@ -746,9 +756,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             const worker = generation.idle.pop();
             if (worker === undefined) return;
             generation.shortPeriodStarted = true;
-            generation.running.set(worker, { id: 'short_period', label: 'Short-period clock', only_when_needed: false });
-            worker.postMessage({ type: 'short-period', runId: generation.runId, config: generation.config,
-                streamLogs: generation.streamLogs } satisfies WorkerRequest);
+            generation.running.set(worker, task);
+            worker.postMessage({ type: 'short-period', ...generationRequest(generation) } satisfies WorkerRequest);
         };
         if (!generation.shortPeriodStarted && resultsViewRef.current.alternatives.some(isListedOrdinaryClock)) {
             startShortPeriod();
@@ -829,15 +838,15 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                             generation.reusedPass = undefined;
                             generation.planWait = next;
                             generation.planListing = listing;
-                            if (reusePlan(generation)) {
+                            if (reusePlan(generation, reportProgress)) {
                                 generation.idle.push(worker);
                                 publishAlternatives(generation);
                                 dispatch(generation);
                                 return;
                             }
                             generation.planner = worker;
-                            worker.postMessage({ type: 'plan', runId: generation.runId, config: generation.config,
-                                streamLogs: generation.streamLogs, outputSwingWait: next, outputSwingListing: listing,
+                            worker.postMessage({ type: 'plan', ...generationRequest(generation),
+                                outputSwingWait: next, outputSwingListing: listing,
                                 findPreviewPass: generation.findPass } satisfies WorkerRequest);
                             reportProgress(generation);
                             return;
@@ -855,8 +864,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 if (task !== null && worker !== undefined) {
                     generation.tasks = [...generation.tasks, task];
                     generation.running.set(worker, task);
-                    worker.postMessage({ type: 'tighten-selected', runId: generation.runId, config: generation.config,
-                        streamLogs: generation.streamLogs, input: { ...task.input, output_swing_wait: pass?.wait } } satisfies WorkerRequest);
+                    worker.postMessage({ type: 'tighten-selected', ...generationRequest(generation),
+                        input: { ...task.input, output_swing_wait: pass?.wait } } satisfies WorkerRequest);
                 }
             }
         }
@@ -866,8 +875,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             if (task.id === TAKT_WITNESS_MAKER) {
                 const worker = generation.idle.pop()!;
                 generation.running.set(worker, task);
-                worker.postMessage({ type: 'takt-witness', runId: generation.runId, config: generation.config,
-                    streamLogs: generation.streamLogs, ...(generation.findConfirmed.size === 0 && { findPreviewPass: generation.findPass }),
+                worker.postMessage({ type: 'takt-witness', ...generationRequest(generation),
+                    ...(generation.findConfirmed.size === 0 && { findPreviewPass: generation.findPass }),
                     assessedSignatures: [...new Set([...generation.assessedSignatures,
                         ...generation.runs.flatMap(run => run === null ? [] : signaturesOf(run))])] } satisfies WorkerRequest);
                 continue;
@@ -882,10 +891,11 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             };
             const kept = generation.reusedPass?.tasks.get(task.id);
             const previousSignatures = kept?.assessment.assessedSignatures;
-            if (!task.fallback && !task.coordinated_sources && !task.region_layer && kept !== undefined
+            if (!fillsAreObserved() && !task.fallback && !task.coordinated_sources && !task.region_layer && kept !== undefined
                 && kept.assessment.confirmationCut === undefined && assessment.confirmationCut === undefined
                 && previousSignatures?.length === assessedSignatures.length
                 && previousSignatures.every((signature, index) => signatureForDeeperSearch(generation, signature) === assessedSignatures[index])) {
+                reportProgress(generation, task);
                 const response = structuredClone(kept.response);
                 rebaseReusedRun(generation, response.run);
                 acceptTask(generation, response);
@@ -903,9 +913,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             generation.running.set(worker, task);
             worker.postMessage({
                 type: 'task',
-                runId: generation.runId,
-                config: generation.config,
-                streamLogs: generation.streamLogs,
+                ...generationRequest(generation),
                 context: generation.context!,
                 taskId: task.id,
                 ...(generation.findConfirmed.size === 0 && { findPreviewPass: generation.findPass }),
@@ -1020,6 +1028,9 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             }
             case 'find-confirmed':
                 generation.findConfirmed.add(response.confirmation.clock);
+                break;
+            case 'fill-report':
+                reportFill(response.report);
                 break;
             case 'log':
                 setLogs(previous => [...previous, ...response.messages]);
@@ -1240,7 +1251,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const engineConfig = run.engineConfig;
         const rule = pickRuleOf(engineConfig);
         const source = deeperSourceRef.current;
-        const resume = searchDeeper && !generationRef.current && source !== undefined && source.generatedFor.key === run.generatedFor.key
+        // Saved slots have no fill rows. An observer needs each slot's worker to run again.
+        const resume = searchDeeper && !fillsAreObserved() && !generationRef.current && source !== undefined && source.generatedFor.key === run.generatedFor.key
             && source.generatedFor === resultsViewRef.current.generatedFor ? source : undefined;
         if (resume === undefined) deeperSourceRef.current = undefined;
         restoreTokenRef.current++;
@@ -1268,15 +1280,15 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             counted: new Map(),
         };
         generationRef.current = generation;
-        if (reusePlan(generation)) {
+        if (reusePlan(generation, reportProgress)) {
             generation.idle = [...workersRef.current];
             publishAlternatives(generation);
             dispatchTasks(generation);
         } else {
             generation.planner = worker;
-            worker.postMessage({ type: 'plan', runId, config: engineConfig, streamLogs, findPreviewPass: generation.findPass } satisfies WorkerRequest);
+            worker.postMessage({ type: 'plan', ...generationRequest(generation), findPreviewPass: generation.findPass } satisfies WorkerRequest);
         }
-    }, [dispatchTasks, prepareWorkers, progressStore, publishAlternatives, updateResults]);
+    }, [dispatchTasks, prepareWorkers, progressStore, publishAlternatives, reportProgress, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);

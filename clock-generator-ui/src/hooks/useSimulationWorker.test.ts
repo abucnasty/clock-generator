@@ -1010,7 +1010,7 @@ describe('tasks alongside the primary alternative', () => {
                     expect(requests).toHaveLength(plansBefore + 1);
                     const { runId } = requests.at(-1)!;
                     expect(requests.at(-1)).toMatchObject({ streamFills: true });
-                    const sendFill = (report: FillReport) => workers[0].send({ type: 'fill-report', runId, report } as WorkerResponse);
+                    const sendFill = (report: FillReport) => workers[0].send({ type: 'fill-report', runId, report });
                     sendFill(primaryFill);
                     answerPlan([remaining, region], primary, { context });
                     expect(workers[0].requests('task').at(-1)).toMatchObject({ taskId: remaining.id, streamFills: true });
