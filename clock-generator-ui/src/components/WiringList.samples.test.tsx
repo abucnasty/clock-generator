@@ -6,6 +6,7 @@ import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.
 import { GameNamesContext } from '../hooks/useGameNames';
 import { installFactsOf, type ClockInstallFacts } from '../worker/installFacts';
 import { firstLineOf, wiringRowKey } from '../utils/installSteps';
+import { withDeeperSearch } from '../utils/deeperSearch';
 import { WiringList } from './InstallSteps';
 
 // Generates the clock of every sample, which takes minutes (the original pink science sample alone about a minute): CI runs
@@ -72,7 +73,8 @@ describe('the wiring list of every sample', () => {
 // of one half shares its decider with its turn partner in the other
 describe('the controls a player wires for copied regions', () => {
     it('utility science 320: 11 deciders, one wiring row each, a turn pair on one row', async () => {
-        const generated = generateClockAlternatives(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS), { logger: quiet });
+        const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const generated = generateClockAlternatives(withDeeperSearch(config), { logger: quiet });
         const selected = generated.alternatives[generated.selected_index];
         const install = installFactsOf(selected.result);
         expect(selected.deciders).toBe(11);
