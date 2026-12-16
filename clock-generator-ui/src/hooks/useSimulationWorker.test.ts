@@ -9,6 +9,7 @@ import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '../utils/
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { useSimulationWorker } from './useSimulationWorker';
+import type { CoreTaskCounts } from '../worker/coreTally';
 
 const { createWorker, loadData } = vi.hoisted(() => ({ createWorker: vi.fn<() => Worker>(), loadData: vi.fn<() => Promise<string>>() }));
 vi.mock('../worker/coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));
@@ -726,6 +727,32 @@ describe('the selected clock tightening task', () => {
         expect(latest().alternatives[latest().selectedAlternativeIndex].assessment.wake_ups_per_minute).toBe(4);
         expect(latest().isRunning).toBe(false);
         expect(owner.requests('tighten-selected')).toHaveLength(1);
+    });
+
+    it('keeps on each clock the ticks of the request that made it, the tightening added, and every request in the run total', async () => {
+        const counts = (judged: number, task_ms: number): CoreTaskCounts => ({ session: true, answered: 0, answered_by: {}, panics: 0, core_ms: 0,
+            task_ms, open_ms: 0, memory_bytes: 0, ticks: { prepare: 1, warm_up: 0, judged } });
+        await initialize();
+        generate();
+        const planner = workers[0];
+        const { runId } = planner.requests('plan').at(-1)!;
+        planner.send({ type: 'planned', runId, primarySignature: 'primary', context: {} as ClockAlternativeContext,
+            assumptions: { startDependenceRequested: false }, tasks: [remaining] });
+        planner.send({ type: 'core-counts', runId, counts: counts(100, 10) });
+        planner.send({ type: 'primary-completed', runId, primary: { signature: 'primary', alternatives: [selectionClock('primary', 20)] } });
+        const runner = workers.find(w => w.requests('task').some(m => m.runId === runId && m.taskId === remaining.id))!;
+        runner.send({ type: 'core-counts', runId, counts: counts(200, 20) });
+        finishTask(runId, remaining.id, { signature: 'other', alternatives: [selectionClock('other', 40)],
+            also: [{ signature: 'winner-before', alternatives: [winner] }] });
+        const owner = ownerOf(runId)!;
+        owner.send({ type: 'core-counts', runId, counts: counts(300, 30) });
+        owner.send({ type: 'task-completed', runId, taskId: 'tighten-selected',
+            run: { signature: 'winner-after', alternatives: [selectionClock(winner.id, 4)] } });
+        const byId = Object.fromEntries(latest().alternatives.map(it => [it.id, it]));
+        expect(byId.primary.madeBy).toEqual([{ ticks: { prepare: 1, warm_up: 0, judged: 100 }, ms: 10, clocks: 1, planning: true }]);
+        expect(byId.other.madeBy).toEqual([{ ticks: { prepare: 1, warm_up: 0, judged: 200 }, ms: 20, clocks: 2 }]);
+        expect(byId.winner.madeBy).toEqual([...byId.other.madeBy!, { ticks: { prepare: 1, warm_up: 0, judged: 300 }, ms: 30, clocks: 1, tightening: true }]);
+        expect(byId.winner.runStats).toMatchObject({ ticks: { prepare: 3, warm_up: 0, judged: 600 }, worker_ms: 60, requests: 3 });
     });
 
     it('discards a tightening result received after cancellation', async () => {

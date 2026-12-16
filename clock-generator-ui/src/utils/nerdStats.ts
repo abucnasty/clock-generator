@@ -1,0 +1,115 @@
+import { noTicks, totalTicks, type CoreTally, type CoreTaskCounts, type StageTicks } from '../worker/coreTally';
+import type { ClockAlternativeRunView, ClockAlternativeView } from '../worker/types';
+
+/**
+ * What one worker request (the plan, or a task) simulated, kept on each clock it made: the ticks the request's runs
+ * stepped, by stage, and the time the worker spent on the request.
+ */
+export interface RequestStats {
+    ticks: StageTicks;
+    ms: number;
+    /** The clocks the request made: the numbers are theirs together, never split between them */
+    clocks: number;
+    /** The plan request: it also made the planning run every other request starts from */
+    planning?: true;
+    /** The request that tightened this clock after it was made */
+    tightening?: true;
+}
+
+/** What every request of a generation simulated, counted once each: the plan, every task, every output swing pass */
+export interface RunStats {
+    ticks: StageTicks;
+    /** The workers' time, added up */
+    worker_ms: number;
+    /** From Generate to the last result */
+    elapsed_ms: number;
+    requests: number;
+}
+
+/** The stats of one request, from what its worker posted just before its result; undefined where it counted no ticks */
+function requestStatsOf(counts: CoreTaskCounts | undefined, clocks: number, kind: { planning?: true; tightening?: true } = {}): RequestStats | undefined {
+    if (counts?.ticks === undefined) return undefined;
+    return { ticks: counts.ticks, ms: counts.task_ms, clocks, ...kind };
+}
+
+/** The run so far, copied from the tally that goes on counting; undefined before any request was counted */
+export function runStatsOf(tally: CoreTally, now_ms: number): RunStats | undefined {
+    if (tally.tasks === 0) return undefined;
+    return { ticks: { ...tally.ticks }, worker_ms: tally.task_ms, elapsed_ms: now_ms - tally.started_ms, requests: tally.tasks };
+}
+
+/** The clocks of a run view and of the runs listed after it */
+const clocksOf = (run: ClockAlternativeRunView): ClockAlternativeView[] => [...run.alternatives, ...(run.also ?? []).flatMap(clocksOf)];
+
+/**
+ * Keeps on every clock of a request's run what the request simulated (`before` first: the requests that made the clock
+ * a tightening replaces). Changes the run's own views: call it on a run just received, before anything reads it.
+ */
+export function withRequestStats(run: ClockAlternativeRunView | null, counts: CoreTaskCounts | undefined,
+    kind: { planning?: true; tightening?: true } = {}, before: readonly RequestStats[] = []): void {
+    if (run === null) return;
+    const clocks = clocksOf(run);
+    const stats = requestStatsOf(counts, clocks.length, kind);
+    if (stats === undefined) return;
+    for (const clock of clocks) clock.madeBy = [...before, stats];
+}
+
+/** A clock's requests added up */
+function clockTotalOf(requests: readonly RequestStats[]): { ticks: StageTicks; ms: number } {
+    const ticks = noTicks();
+    let ms = 0;
+    for (const request of requests) {
+        ticks.prepare += request.ticks.prepare;
+        ticks.warm_up += request.ticks.warm_up;
+        ticks.judged += request.ticks.judged;
+        ms += request.ms;
+    }
+    return { ticks, ms };
+}
+
+const whole = (n: number) => Math.round(n).toLocaleString('en-US');
+
+/** Seconds as a reader reads them: 0.04 s, 2.4 s, 132 s */
+export function secondsText(ms: number): string {
+    const seconds = ms / 1000;
+    return `${seconds < 1 ? seconds.toFixed(2) : seconds < 100 ? seconds.toFixed(1) : whole(seconds)} s`;
+}
+
+/** Simulated ticks a second of wall time, to three figures: "≈ 412,000 UPS"; null where there was no time or no tick */
+export function upsText(ticks: number, ms: number): string | null {
+    if (ticks <= 0 || ms <= 0) return null;
+    const ups = ticks / (ms / 1000);
+    const step = 10 ** Math.max(0, Math.floor(Math.log10(ups)) - 2);
+    return `≈ ${whole(Math.round(ups / step) * step)} UPS`;
+}
+
+const ticksText = (ticks: StageTicks) => `${whole(totalTicks(ticks))} ticks (prepare ${whole(ticks.prepare)}, warm-up ${whole(ticks.warm_up)}, judged ${whole(ticks.judged)})`;
+
+const rateText = (ticks: StageTicks, ms: number, of: string) => {
+    const ups = upsText(totalTicks(ticks), ms);
+    return `${secondsText(ms)} ${of}${ups === null ? '' : `, ${ups}`}`;
+};
+
+/** The lines of "Stats for nerds" for a clock: its own numbers, what they share, then the run's */
+export function nerdStatsLines(requests: readonly RequestStats[] | undefined, run: RunStats | undefined): string[] {
+    const lines: string[] = [];
+    if (requests !== undefined && requests.length > 0) {
+        const { ticks, ms } = clockTotalOf(requests);
+        lines.push(`This clock: ${ticksText(ticks)}.`);
+        lines.push(`Time: ${rateText(ticks, ms, 'on a worker')}.`);
+        const made = requests.find(it => !it.tightening);
+        if (made !== undefined && made.clocks > 1) {
+            lines.push(`Shared: the request that made this clock made ${made.clocks} clocks. These numbers are for all of them, and the run total counts them once.`);
+        }
+        if (made?.planning) lines.push('Includes the planning run that every other clock starts from.');
+        const tightening = requests.find(it => it.tightening);
+        if (tightening !== undefined) {
+            lines.push(`Includes tightening the clock: ${whole(totalTicks(tightening.ticks))} ticks in ${secondsText(tightening.ms)}.`);
+        }
+    }
+    if (run !== undefined && run.requests > 0) {
+        lines.push(`All clocks of this run: ${whole(totalTicks(run.ticks))} ticks from ${run.requests} requests, ${rateText(run.ticks, run.worker_ms, 'of worker time')}; `
+            + `${secondsText(run.elapsed_ms)} from Generate to the last result.`);
+    }
+    return lines;
+}

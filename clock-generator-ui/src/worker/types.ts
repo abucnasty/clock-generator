@@ -1,6 +1,7 @@
 import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import type { CoreTaskCounts } from './coreTally';
+import type { RequestStats, RunStats } from '../utils/nerdStats';
 import type { z } from 'zod';
 import type { ConfigFormatProblem, ItemQuality, ItemRef, RecipeRef, OutputLineFallbackFact, SetpointOutput, TightenSelectedInput } from 'clock-generator/light';
 import type {
@@ -151,6 +152,10 @@ export interface ShiftOptionsView {
  * A generated clock alternative, flattened to plain data so it can be posted from the worker.
  */
 export interface ClockAlternativeView {
+    /** What the requests that made the clock simulated, for "Stats for nerds"; set on the page, never by the worker */
+    madeBy?: RequestStats[];
+    /** What the whole generation simulated, as it stood when the clock was last listed; set on the page */
+    runStats?: RunStats;
     tightenInput?: TightenSelectedInput;
     outputWitness?: import('clock-generator/browser').WitnessSummary;
     id: string;

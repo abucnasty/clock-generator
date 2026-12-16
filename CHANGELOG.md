@@ -23,6 +23,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting reads requester chests, output belts, ground drops, spoil priority, quality filters and furnace recipes
 - ui: pasting asks the product to clock and lane items, and lets you edit circuit-set filters
 - ui: pasting draws machines it cannot clock, with the reason, and counts the parts left out
+- ui: Stats for nerds in each clock's details: simulated ticks, time and updates per second
 
 ### Changed
 - generation: clocks appear sooner for builds with long loss trials
