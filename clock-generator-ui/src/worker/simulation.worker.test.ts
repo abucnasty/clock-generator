@@ -50,7 +50,9 @@ let send: (data: WorkerRequest) => Promise<WorkerResponse>;
 const SHARED_PLAN = 'the five-copy military plan';
 
 it('completes the short clock before the full-period primary', async () => {
-    const config = ConfigSchema.parse(JSON.parse(shortCircuitChain));
+    const sample = ConfigSchema.parse(JSON.parse(shortCircuitChain));
+    // Start one swing above the certified plan so the worker can reach it within two attempts.
+    const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
     await send({ type: 'plan', config, runId: 298, streamLogs: false, includeShortPeriod: true });
     const early = posted.findIndex(response => response.type === 'short-period-completed' && response.clock.id === 'short_period');
     const primary = posted.findIndex(response => response.type === 'primary-completed');
