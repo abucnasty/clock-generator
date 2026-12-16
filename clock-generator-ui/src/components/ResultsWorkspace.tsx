@@ -147,6 +147,7 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
                             assumptions={saved && <InserterAssumptions inserters={saved.inserters} detailed />} />
                         <DetailsPanel insights={notes.overview} nothing={notes.diagnostics ? DIAGNOSTICS_COPY.overviewNothing : undefined}
                             fuelView={props.fuelView} shiftOptions={props.shiftOptions} swingBackoffReport={props.swingBackoffReport} inserters={saved?.inserters}
+                            madeBy={selected.madeBy} runStats={selected.runStats}
                             onReviewInserter={props.staleFor === null ? props.onReviewInserter : undefined} />
                     </>}
                     config={saved} running={props.isRunning} onInstall={props.blueprintString ? props.onInstall : undefined} />

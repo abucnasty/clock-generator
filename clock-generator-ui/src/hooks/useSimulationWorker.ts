@@ -8,7 +8,8 @@ import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData
 import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, qualifiesAtOutputWait } from 'clock-generator/light';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
 import { generationCore } from '../worker/coreClient';
-import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally } from '../worker/coreTally';
+import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally, type CoreTaskCounts } from '../worker/coreTally';
+import { runStatsOf, withRequestStats, withTriedTightening } from '../utils/nerdStats';
 import type { GeneratedFor } from '../utils/resultsStaleness';
 import { CHECK_TEXT, PendingChecks, type CheckOutcome } from '../utils/checkThenGenerate';
 import { pickRuleOf, recommendedIndexOf, type PickRule } from '../utils/recommendedClock';
@@ -224,6 +225,8 @@ interface Generation {
     pickRule: PickRule;
     searchedDeeper: boolean;
     core: CoreTally;
+    /** Each worker's counts of the request it finished, posted just before that request's result */
+    counted: Map<Worker, CoreTaskCounts>;
 }
 
 /** End the generation and release its worker sessions. */
@@ -236,6 +239,13 @@ function endCore(generation: Generation, workers: Worker[], outcome: 'done' | 's
 type ResultsView = Pick<UseSimulationWorkerResult,
     'generationAssumptions' | 'alternatives' | 'selectedAlternativeIndex' | 'pendingAlternatives' |
     'skippedSearches' | 'notMade' | 'searchedDeeper' | 'pickRule' | 'generatedFor' | 'stoppedEarly' | 'pickGone'>;
+
+/** The counts a worker posted for the request whose result it posts now, taken so that no later result reads them */
+function takeCounts(generation: Generation, worker: Worker): CoreTaskCounts | undefined {
+    const counts = generation.counted.get(worker);
+    generation.counted.delete(worker);
+    return counts;
+}
 
 /** The signatures of a run and of the runs listed after it: the clocks the per-branch clock does not list again */
 const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature, ...(run.also ?? []).flatMap(signaturesOf)];
@@ -427,8 +437,10 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const user_index = combined.alternatives.findIndex(it => it.id === userSelectionRef.current?.id);
         const insight = generation.outputSwingReport === undefined ? [] : outputSwingLimitInsights(generation.outputSwingReport);
         const wait = generation.outputSwingReport?.wait;
+        const runStats = runStatsOf(generation.core, performance.now());
         const alternatives = combined.alternatives.map((clock, index) => ({
             ...clock,
+            ...(runStats !== undefined && { runStats }),
             ...(typeof wait === "number" && { outputSwingQualified: qualifiesAtOutputWait(clock, wait) }),
             ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
         }));
@@ -696,7 +708,10 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const generation = generationRef.current;
         // what the core did in a plan or task, posted just before its result; one of a generation that ended counts nowhere
         if (response.type === 'core-counts') {
-            if (generation?.core !== undefined && response.runId === generation.runId) addCoreCounts(generation.core, response.counts);
+            if (generation?.core !== undefined && response.runId === generation.runId) {
+                addCoreCounts(generation.core, response.counts);
+                generation.counted.set(worker, response.counts);
+            }
             return;
         }
         if (response.type === 'initialized' || !generation || response.runId !== generation.runId) {
@@ -736,6 +751,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 break;
             }
             case 'primary-completed':
+                withRequestStats(response.primary, takeCounts(generation, worker), { planning: true });
                 generation.runs[0] = response.primary;
                 generation.compositionParts[0] = response.compositionParts;
                 generation.notMade[0] = response.notMade ?? [];
@@ -746,12 +762,20 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 dispatchTasks(generation);
                 break;
             case 'task-completed': {
+                const counts = takeCounts(generation, worker);
                 if (response.taskId === TIGHTEN_SELECTED_MAKER) {
-                    if (response.run !== null) {
-                        const combined = rankedGeneration(generation);
-                        generation.runs = replaceAlternativeInRuns(generation.runs, response.run, combined.alternatives[combined.selected_index]);
+                    const combined = rankedGeneration(generation);
+                    const selected = combined.alternatives[combined.selected_index];
+                    const runs = response.run === null ? generation.runs : replaceAlternativeInRuns(generation.runs, response.run, selected);
+                    if (runs !== generation.runs) {
+                        withRequestStats(response.run, counts, { tightening: true }, selected?.madeBy);
+                        generation.runs = runs;
+                    } else {
+                        // a tightening that found no change, or one not taken: its work stays on the clock it was tried on
+                        withTriedTightening(selected, counts);
                     }
                 } else {
+                    withRequestStats(response.run, counts);
                     const index = 1 + generation.tasks.findIndex(task => task.id === response.taskId);
                     generation.runs[index] = response.run;
                     generation.compositionParts[index] = response.compositionParts;
@@ -927,6 +951,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
             core: newCoreTally(performance.now()),
+            counted: new Map(),
         };
         worker.postMessage({ type: 'plan', runId, config: engineConfig, streamLogs } satisfies WorkerRequest);
     }, [progressStore, replace, updateResults]);

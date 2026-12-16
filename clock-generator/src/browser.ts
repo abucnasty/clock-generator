@@ -427,6 +427,9 @@ export { installRunBackend, runBackendCounts } from "./crafting/plan/run-backend
 export { registerOutputLinesPreflight, plannedOutputLinesOf, outputLinesEligibilityOf } from "./config/output-lines-plan";
 export type { DropEligibility, OutputLinesPreflight, PlannedOutputLines } from "./config/output-lines-plan";
 export type { CoreCall, RunBackend, RunCounts } from "./crafting/plan/run-backend";
+// the ticks a request simulated, which the site shows under "Stats for nerds"
+export { withTickLedger } from "./crafting/tick-ledger";
+export type { TickLedgerRow, TickStage } from "./crafting/tick-ledger";
 
 export { outputSwingLimitOf } from "./crafting/plan/output-swing-limit";
 export { outputArmsOf } from "./crafting/sequence/cycle/target-ends";

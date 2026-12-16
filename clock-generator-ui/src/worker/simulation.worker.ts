@@ -21,7 +21,7 @@ import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../uti
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, RecipeInfo, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
-import { taskCountsOf } from './coreTally';
+import { stageTicksOf, taskCountsOf, type StageTicks } from './coreTally';
 
 type ClockGenerator = typeof import('clock-generator/browser');
 
@@ -737,8 +737,10 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
     }
     const { job } = coreJob;
     clockGenerator.installRunBackend({ core: job, periodicStock: true });
+    // the ticks of a plan or task, for "Stats for nerds"; the ledger reads no shadow, so no run asks the core for more
+    let ticks: StageTicks | undefined;
     try {
-        return work();
+        return report ? clockGenerator.withTickLedger(count => { ticks = stageTicksOf(count.rows); }, work, { read_shadows: false }) : work();
     } finally {
         const counts = clockGenerator.runBackendCounts();
         clockGenerator.installRunBackend(undefined);
@@ -748,7 +750,7 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
         } catch {
             // the counts go without it
         }
-        if (report) postResponse({ type: 'core-counts', runId, counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }) });
+        if (report) postResponse({ type: 'core-counts', runId, counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }, ticks) });
     }
 }
 
