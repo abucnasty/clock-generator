@@ -343,8 +343,6 @@ impl CastingStock {
         let Some(CastingPort::Producer { pool, limit }) = self.ports[machine] else { return false };
         let stock = &self.pools[pool];
         let stock_with_allowance = stock.available + stock.paid + stock.allowance;
-        // Available and paid can each move by the radius of the state comparison.
-        crate::execution::repeat_certificate::note_margin((stock_with_allowance + 1e-9 - (stock.downstream + limit)) / 2.0);
         if stock_with_allowance + 1e-9 < stock.downstream + limit {
             return false;
         }
@@ -362,9 +360,7 @@ impl CastingStock {
     pub fn advance(&mut self) {
         for pool in &mut self.pools {
             // A payout goes into the producer's box first. Casters can draw it on the next tick.
-            let next = pool.available + pool.paid + pool.boundary_flow;
-            crate::execution::repeat_certificate::note_margin(next / 2.0);
-            pool.available = next.max(0.0);
+            pool.available = (pool.available + pool.paid + pool.boundary_flow).max(0.0);
             pool.paid = 0.0;
         }
     }

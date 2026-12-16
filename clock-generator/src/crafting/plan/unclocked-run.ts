@@ -923,7 +923,13 @@ export interface RepeatCertificate {
     epsilon: number;
     drift_per_repeat: number;
     margin: number | null;
+    margin_below: number | null;
+    margin_above: number | null;
+    ulp_per_repeat: number;
     safe_repeats: number | null;
+    safe_ticks: number | null;
+    safe_ticks_two_sided: number | null;
+    safe_ticks_strict: number | null;
 }
 
 /** What a planning run with its late output hands filled moved over the repeat its warm-up proved (`lateOutputHandsCheckOf`) */

@@ -1,5 +1,5 @@
 use super::{Inventory, Item, Target};
-use crate::execution::repeat_certificate::{note_bonus_margin, note_margin};
+use crate::execution::repeat_certificate::{note_bonus_add, note_bonus_margin};
 use crate::fluid::timeline::EventKind;
 use crate::scheduling::Scheduling;
 use crate::states::Reason;
@@ -390,11 +390,6 @@ impl Machine {
         ready
     }
 
-    fn craft_progress(&self) -> f64 {
-        note_margin(self.seconds);
-        self.seconds
-    }
-
     fn room_for_next_craft(&self) -> bool {
         if self.places_results && self.result_stack_waits() {
             return false;
@@ -455,9 +450,7 @@ impl Machine {
             if let Some(timeline) = sched.fluid_timeline.as_mut() {
                 timeline.craft(EventKind::BonusPayout);
             }
-            let remaining = self.bonus_progress - 1.0;
-            note_bonus_margin(self.index, remaining, remaining > 0.0);
-            self.bonus_progress = libm::fmaximum(0.0, remaining);
+            self.bonus_progress = libm::fmaximum(0.0, self.bonus_progress - 1.0);
             self.put_held_products_in_output(sched);
         }
         self.put_held_products_in_output(sched);
@@ -485,15 +478,12 @@ impl Machine {
             return;
         }
         self.bonus_progress += craft_progress * self.bonus_per_craft;
+        note_bonus_add(self.index, self.bonus_progress);
     }
 
     // ---- Crafting ----
     fn lacks_casting_fluid(&self) -> bool {
-        self.casting_input.is_some_and(|(amount, stock)| {
-            let supplied = stock + 1e-9;
-            note_margin(supplied - amount);
-            supplied < amount
-        })
+        self.casting_input.is_some_and(|(amount, stock)| stock + 1e-9 < amount)
     }
 
     fn can_start_craft(&self) -> bool {
@@ -510,15 +500,13 @@ impl Machine {
     }
 
     fn keeps_working(&self) -> bool {
-        !self.holds_products() && (self.craft_progress() > 0.0 || self.can_start_craft())
+        !self.holds_products() && (self.seconds > 0.0 || self.can_start_craft())
     }
 
     fn consume(&mut self, sched: &mut Scheduling) {
         self.crafts_started += 1;
         if let Some((amount, stock)) = &mut self.casting_input {
-            let remaining = *stock - *amount;
-            note_margin(remaining);
-            *stock = remaining.max(0.0);
+            *stock = (*stock - *amount).max(0.0);
         }
         if let Some(timeline) = sched.fluid_timeline.as_mut() {
             timeline.craft(EventKind::Start);
@@ -557,7 +545,7 @@ impl Machine {
             return false;
         }
         let buffer = b.energy_buffer_mj;
-        if self.craft_progress() > 0.0 && buffer > ENERGY_EPSILON {
+        if self.seconds > 0.0 && buffer > ENERGY_EPSILON {
             return false;
         }
         buffer < b.energy_per_tick - ENERGY_EPSILON
@@ -623,7 +611,7 @@ impl Machine {
         let mut worked = false;
         self.release(sched);
         while step > 0.0 && !self.holds_products() && !self.bar_waits() {
-            let mut seconds = self.craft_progress();
+            let mut seconds = self.seconds;
             if seconds <= 0.0 {
                 if !self.can_start_craft() || !self.has_fuel() {
                     self.record_casting_shortage(sched);
@@ -634,7 +622,6 @@ impl Machine {
             }
             worked = true;
             let rest = recipe_seconds - seconds;
-            note_margin(rest - step);
             if rest > step {
                 self.seconds = seconds + step;
                 self.advance_bonus(step / recipe_seconds);
@@ -646,7 +633,6 @@ impl Machine {
             self.craft_count += 1;
             self.seconds = 0.0;
             step -= rest;
-            note_margin(step);
         }
         self.spend(worked, sched); // ElectricEnergy.spend does nothing
     }
@@ -662,7 +648,7 @@ impl Machine {
     /// up from the burning item without lighting another, and the Wakes write both last-tick flags false. The same
     /// expressions in the same order as those calls, so the same bits.
     pub fn lean_step(&mut self) -> bool {
-        if !(self.craft_progress() > 0.0)
+        if !(self.seconds > 0.0)
             || self.pending_output > 0.0
             || self.bonus_ready()
             || self.craft_count != self.crafts_seen
@@ -682,7 +668,6 @@ impl Machine {
         }
         let seconds = self.seconds;
         let rest = recipe_seconds - seconds;
-        note_margin(rest - step);
         if !(rest > step) {
             return false;
         }
@@ -750,14 +735,14 @@ impl Machine {
     pub fn status_step(&mut self, sched: &mut Scheduling) {
         if self.status == MachineStatus::Working {
             self.crafting_tick(sched);
-        } else if self.status == MachineStatus::ItemIngredientShortage && self.craft_progress() <= 0.0 {
+        } else if self.status == MachineStatus::ItemIngredientShortage && self.seconds <= 0.0 {
             self.record_casting_shortage(sched);
         }
     }
 
     /// Detect a whole tick spent waiting for fluid between crafts.
     pub(super) fn casting_waits_this_tick(&self) -> bool {
-        self.craft_progress() <= 0.0 && self.would_start_with_casting_fluid()
+        self.seconds <= 0.0 && self.would_start_with_casting_fluid()
     }
 
     fn would_start_with_casting_fluid(&self) -> bool {

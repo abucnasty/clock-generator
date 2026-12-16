@@ -51,7 +51,9 @@ it("certifies the one-stage clock with a bonus bar that drifts upward", async ()
         certification: { first_bin: 0, closing_bin: 99, observed_repeats: 3 },
     });
     const certificate = result.stability_check.as_built?.repeat_certification;
-    expect(certificate!.safe_repeats! * certificate!.repeat_ticks).toBeGreaterThanOrEqual(2_160_000);
+    expect(certificate!.safe_ticks).toBeGreaterThanOrEqual(2_160_000);
+    expect(certificate!.safe_ticks_two_sided).toBeLessThan(certificate!.safe_ticks!);
+    expect(certificate!.safe_ticks_strict).toBeLessThan(certificate!.safe_ticks_two_sided!);
 });
 
 it("offers an early certified short clock on the two-stage circuit build", async () => {
@@ -65,7 +67,8 @@ it("offers an early certified short clock on the two-stage circuit build", async
             used_lcm: 11, computed_lcm: 121, simulation_duration: { ticks: 528 }, schedule: { counted_ticks: 528 },
             stability_check: {
                 expected_output_items: 176,
-                as_built: { repeat_certification: { observed_repeats: 3, repeat_ticks: 5808, drift_per_repeat: 0, safe_repeats: null } },
+                as_built: { repeat_certification: { first_bin: 1, closing_bin: 12, observed_repeats: 1,
+                    repeat_ticks: 5808, drift_per_repeat: 0, safe_ticks: null, safe_ticks_two_sided: null, safe_ticks_strict: null } },
             },
         },
     });
