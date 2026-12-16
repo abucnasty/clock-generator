@@ -23,7 +23,10 @@ function build(mixed: boolean) {
     return config;
 }
 
-function check({ batch = false, mixed = true, shiftFails = false, lastFails = false, screen = true, proof = false } = {}) {
+const sampledScreens = ["loop-placement", "tightening"] as const;
+type CheckMode = typeof sampledScreens[number] | "starts";
+
+function check({ batch = false, mixed = true, shiftFails = false, lastFails = false, screen = "loop-placement" as CheckMode, proof = false } = {}) {
     vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
     vi.stubEnv("CLOCK_PROOF_PHASES", proof ? "1" : "0");
     const config = build(mixed);
@@ -63,8 +66,10 @@ function check({ batch = false, mixed = true, shiftFails = false, lastFails = fa
     });
     vi.spyOn(planning, "trialRunOf").mockImplementation(run => run as unknown as planning.TrialRun);
     try {
-        const run = runAsBuiltCheck(config, windows, period, quiet, 3, undefined, 1, undefined,
-            false, "hands", {}, screen ? "loop-placement" : "starts");
+        const inputs = [config, windows, period, quiet, 3, undefined, 1, undefined, false, "hands", {}] as const;
+        const run = screen === "tightening" ? runAsBuiltCheck(...inputs, { screen, discard_after_long_run: () => false })
+            : runAsBuiltCheck(...inputs, screen);
+        if (run === null) throw new Error("the mock never discards on cost");
         return { result: run.check, observed, orders };
     } finally {
         installRunBackend(original);
@@ -82,17 +87,17 @@ describe.each([false, true])("dispatch with batch=%s", batch => {
         expect(result.taker_orders_checked).toBe(3);
     });
 
-    it("does no local work after a failed shift", () => {
-        const published = check({ batch, shiftFails: true, screen: false });
-        const sampled = check({ batch, shiftFails: true });
+    it.each(sampledScreens)("%s does no local work after a failed shift", screen => {
+        const published = check({ batch, shiftFails: true, screen: "starts" });
+        const sampled = check({ batch, shiftFails: true, screen });
         expect(published.orders.filter(order => order.startsWith("source orders"))).toHaveLength(3);
         expect(published.observed).toEqual([...published.orders, "shift"]);
         expect(sampled.observed).toEqual(["rotated by 1", "rotated by 2", "shift"]);
         expect(sampled.result).toEqual({ ...published.result, taker_orders_checked: 3 });
     });
 
-    it("finds a failure in the last local order after the shifts pass", () => {
-        const { result, observed, orders } = check({ batch, lastFails: true });
+    it.each(sampledScreens)("%s finds a failure in the last local order after the shifts pass", screen => {
+        const { result, observed, orders } = check({ batch, lastFails: true, screen });
         expect(observed).toEqual([...orders.slice(0, 2), "shift", "shift", ...orders.slice(2)]);
         expect(result).toMatchObject({ holds: false, failed_taker_order: orders.at(-1), failed_start_offset: 0,
             taker_orders_checked: orders.length + 1 });
@@ -106,7 +111,7 @@ describe.each([false, true])("dispatch with batch=%s", batch => {
     });
 
     it("preserves published failure precedence for a double failure", () => {
-        const { result, observed, orders } = check({ batch, shiftFails: true, lastFails: true, screen: false });
+        const { result, observed, orders } = check({ batch, shiftFails: true, lastFails: true, screen: "starts" });
         expect(result).toMatchObject({ holds: false, failed_taker_order: orders.at(-1), failed_start_offset: 0 });
         expect(observed).toEqual(orders);
     });
