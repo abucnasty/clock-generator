@@ -67,7 +67,7 @@ import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups, tightenInPasses
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
-import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, ordinaryClockHolds, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from "./rank";
+import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, isListedOrdinaryClock, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { assessDisturbanceReport, clockRunProofOf, AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withRepeatCertificate, withSettledOutput, withStartPhaseProof } from "./trial";
@@ -2616,8 +2616,8 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
 // Try the initial count and at most one backoff.
 const SHORT_PERIOD_SWING_ATTEMPTS = 2;
 
-function listsOrdinaryHoldingClock(run: ClockAlternativeRun): boolean {
-    return run.alternatives.some(ordinaryClockHolds) || (run.also?.some(listsOrdinaryHoldingClock) ?? false);
+function listsOrdinaryClock(run: ClockAlternativeRun): boolean {
+    return run.alternatives.some(isListedOrdinaryClock) || (run.also?.some(listsOrdinaryClock) ?? false);
 }
 
 type ClockArrival = NonNullable<GenerateClockOptions["on_clock_arrival"]>;
@@ -2699,9 +2699,9 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             // Keep progress reads on the caller's options, including callbacks installed during generation.
             const legacy = generateWithOutputSwingPasses(build, options, owns_options, run => {
                 options.on_clock_arrival?.(run);
-                if (attempted === undefined && listsOrdinaryHoldingClock(run)) tryShortClock();
+                if (attempted === undefined && listsOrdinaryClock(run)) tryShortClock();
             });
-            // Keep the short attempt available when no ordinary clock holds.
+            // Try once at the end if the ordinary search listed no clock with enable windows.
             const short = tryShortClock();
             if (short === null) return legacy;
             const index = legacy.alternatives.length;
