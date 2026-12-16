@@ -56,7 +56,7 @@ export function retiredPeriodSettingMessage(key: RetiredPeriodSetting): string {
     return key === "lcm"
         ? "`overrides.lcm` (LCM Override) was retired: the generator chooses the window cycle. Remove the field to open the build."
         : "`overrides.ignored_lcm_ingredients` (Exclude from LCM) was retired: every item now counts for the window cycle. "
-            + "Remove the field to open the build. Inserters it set to Always keep that setting until you change them.";
+            + "Remove the field to open the build. Inserters it set to Always on stay Always on until you change them.";
 }
 
 /** The retired period settings `overrides` states (its raw keys, before any schema), in their order */

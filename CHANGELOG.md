@@ -46,6 +46,10 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the Setpoint research selector says Research profile without repeating its numbers
 - generation: builds with several inserters feeding output belts generate clocks faster
 - ui: build files store each item as a name and quality
+- ui: the LCM Override field and the Exclude from LCM column are removed
+- ui: files, links and saved builds with either are refused, naming the setting to remove
+- ui: inserters that Exclude from LCM set to Always on stay Always on until changed
+- generation: the window cycle is always chosen by the generator, never set by hand
 - generation: fewer inserter wake-ups on more builds, and clocks with timed outputs generate faster
 - ui: pasting asks fewer checks on spacing, lane sharing, belt edges, side loads and modules
 - ui: saved builds keep item quality, output belts, fluid connections and storage from the paste
