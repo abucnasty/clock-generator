@@ -133,12 +133,19 @@ struct Answer<'a> {
     copies_at_ends: Option<&'a [Value]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     output_lines: Option<&'a Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    loss_feeds: Option<&'a Value>,
     // Keep this last so a cached answer can replace just the small ledger.
     loop_ledger: &'a crate::execution::outcome::LoopLedger,
 }
 
 /// One complete run answer. Optional members are written only when the recording produced them.
 pub fn outcome_text(o: &run::RunOutcome, members: run::Members) -> String {
+    outcome_text_with(o, members, None)
+}
+
+/// `outcome_text` with the member `loss_feeds`, which the session reads beside the run (session/loss_feeds.rs)
+pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, loss_feeds: Option<&Value>) -> String {
     let answer = Answer {
         ok: true,
         fields: fields_as_codec(&o.fields),
@@ -173,6 +180,7 @@ pub fn outcome_text(o: &run::RunOutcome, members: run::Members) -> String {
         drops: o.drops.as_ref(),
         copies_at_ends: o.copies_at_ends.as_deref(),
         output_lines: o.output_lines.as_ref(),
+        loss_feeds,
         loop_ledger: &o.loop_ledger,
     };
     serde_json::to_string(&answer).expect("an answer serializes")

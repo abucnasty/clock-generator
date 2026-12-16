@@ -1,5 +1,6 @@
 //! Admission, dispatch and caches for one host job.
 pub(crate) mod part;
+mod loss_feeds;
 
 use crate::config::{self, RadiusTable};
 use crate::contracts::config::Config;
@@ -248,6 +249,9 @@ impl Session {
     /// and the options refuse before that). A batch admits its runs one after another, then ticks them (`run_admitted`)
     /// against the session shared read-only.
     pub fn admit(&mut self, config_text: &str, options_text: &str, copies_text: Option<&str>, members: Members) -> Result<Admitted, String> {
+        if members.loss_feeds && copies_text.is_some() {
+            return Err(loss_feeds::ON_COPIES.into());
+        }
         // the copies, made for each run as `runOnSharedLanes` makes them inside the run
         let copies = match copies_text {
             None => None,
@@ -291,8 +295,12 @@ impl Session {
         let Some(Ok((cfg, _))) = self.configs.get(&admitted.config_text) else {
             return Err("a run that was not admitted".into());
         };
+        let feeds = admitted.members.loss_feeds;
         let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
-            prepared: self.prepared.get(&admitted.key), loss_series: false, members: admitted.members, copies: admitted.copies.as_ref() };
+            prepared: self.prepared.get(&admitted.key), loss_series: feeds, members: admitted.members, copies: admitted.copies.as_ref() };
+        if feeds {
+            return loss_feeds::answer(&input);
+        }
         Ok(match run::clock_run(&input, None)? {
             run::ClockResult::Run(mut outcome) => {
                 if admitted.prepared_here && input.prepared.is_some() {
