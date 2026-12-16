@@ -8,7 +8,7 @@ import type { AlwaysOnReason } from "../enable-control-router";
 import { reasonOfError } from "../maker-log";
 import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
 import { unclockedRun, withInserterClocks, withRoomForRandomAmounts, type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run";
-import type { PrimitiveRoundRobinPollingAttemptReport, PrimitiveRoundRobinPollingPolicy } from "../round-robin-polling-primitive-policy";
+import { primitiveRecoveryRows, type PrimitiveRoundRobinPollingAttemptReport, type PrimitiveRoundRobinPollingPolicy } from "../round-robin-polling-primitive-policy";
 import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
 import { unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
@@ -152,7 +152,8 @@ export function verifiedPrimitiveRoundRobinPollingClock(
             || starts.starts.length !== CLOCK_STARTS.length || CLOCK_STARTS.some(start => !starts.starts.some(outcome => outcome.id === start.id && outcome.reaches_target)))) {
             event.reason = "the requested starts were unsuccessful or incomplete"; continue;
         }
-        policy.verification = { signature: clockVerificationSignature(derived, result), disturbance_trial: loss.disturbance_trial, start_dependence: starts };
+        policy.verification = { signature: clockVerificationSignature(derived, result), disturbance_trial: loss.disturbance_trial, start_dependence: starts,
+            [primitiveRecoveryRows]: loss.recovery_proof_rows };
         event.stage = "accepted";
         holding.push(result);
     }

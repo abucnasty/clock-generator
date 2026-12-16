@@ -41,7 +41,9 @@ function normalNames(value: unknown): unknown {
     if (Array.isArray(value)) return value.map(normalNames);
     if (value instanceof Map) return new Map([...value].map(([key, entry]) => [normalNames(key), normalNames(entry)]));
     if (value !== null && typeof value === "object") {
-        return Object.fromEntries(Object.entries(value).map(([key, entry]) => [normalNames(key), normalNames(entry)]));
+        return Object.fromEntries(Reflect.ownKeys(value)
+            .filter(key => Object.prototype.propertyIsEnumerable.call(value, key))
+            .map(key => [normalNames(key), normalNames(Reflect.get(value, key))]));
     }
     return value;
 }
@@ -51,6 +53,7 @@ function observations(config: Config) {
     const generated = generateClockAlternatives(config, { logger });
     expect(generated.alternatives.length).toBeGreaterThan(0);
     return {
+        proofLedgers: generated.alternatives.map(clock => clock.assessment.proof_ledger),
         clocks: generated.alternatives.map(clock => ({ id: clock.id, maker: clock.maker, verdict: clock.verdict, ranking: clock.ranking })),
         order: generated.order,
         selected: generated.selected_index,
@@ -115,8 +118,10 @@ test.each([
     ["groups feeding the target", groupedConfig],
 ] as const)("%s keeps generation results when all items are uncommon", async (_, load) => {
     const normal = await load();
-    const baseline = observations(normal);
-    const twin = observations(uncommonTwin(normal));
+    const { proofLedgers: baselineProofLedgers, ...baseline } = observations(normal);
+    const { proofLedgers: twinProofLedgers, ...twin } = observations(uncommonTwin(normal));
+    expect(baselineProofLedgers.every(ledger => ledger !== undefined && ledger.length > 0)).toBe(true);
+    expect.soft(JSON.stringify(normalNames(twinProofLedgers)), "serialized proof ledgers").toBe(JSON.stringify(baselineProofLedgers));
     for (const field of Object.keys(baseline) as (keyof typeof baseline)[]) {
         expect.soft(normalNames(twin[field]), field).toEqual(baseline[field]);
     }

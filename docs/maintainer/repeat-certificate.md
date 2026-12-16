@@ -15,3 +15,13 @@ For a repeat of `P` ticks, record three bounds.
 - The arithmetic bound is `max(0, (m_two_sided - max(epsilon, D_ulp)) / (d + D_ulp)) * P`. For each drifting bar, sum the units in the last place of its additions over one repeat. Use the largest sum over these bars and the three observed repeats for `D_ulp`.
 
 The directional and two-sided bounds extrapolate observed drift. The arithmetic bound allows an additional ULP per addition along the observed update path. An exact repeat records all three bounds as unbounded. The certificate uses the longer of the usual judging horizon and 36,000 ticks, subject to the existing simulation limits. Loop-window clocks keep their 72,000-tick horizon. The repeat check for skipping work during a cut compares raw bits.
+
+## Proof ledger
+
+Each clock assessment records the as-built run with the default taker order and one recovery row per disturbance trial, including the trial with nothing cut and trials on the copies. Each proof records the first and closing bins, the repeat length in ticks, the number of repeats observed and the certificate. For a short clock, the long-run row uses its existing certificate.
+
+The long run and recoveries still stop on their rounded keys. At each boundary they also read the certificate projection on a copy of the world. The exact key includes the first machine pickup after a clock window opens. Recovery also compares belt-drill progress by raw bits. When both exact keys and every bonus bar match by raw bits at the rounded stop, the row is proved. An exact key read error records a sample with the reason `exact_key_failed`.
+
+A sampled row counts the window cycles it watched. For multi-cycle bins this is the number of bins run times the window cycles per bin. If recovery runs on, its count includes those bins. Recoveries without a proof stride and recoveries judged on sampled counters remain samples. Where the long run did not run, the row counts the first span that was judged.
+
+A stable clock displays a proof line when every row is proved. If any gating row is sampled, its line gives the smallest window-cycle count among those rows. The line is absent when the trials could not run or the answer predates the ledger. Cuts, alternate taker orders, start phases and the shared-lane rate check have no ledger rows. The verdict and ranking use their existing checks.

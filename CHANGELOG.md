@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- ui: show whether stable clocks are proved to repeat or held for sampled window cycles
 - generation: offer short-period clocks checked in the simulator for some builds
 - ui: copy configuration files from More options
 - ui: choose a recipe’s quality in the picker and see its pip on the icon

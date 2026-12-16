@@ -178,7 +178,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
             {/* Status and rate on left, wakeups and signals on right */}
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 0.5, mt: compact ? 0.2 : 0.35, minWidth: 0 }} data-rail-facts="">
                 <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, minWidth: 0, '& svg': { fontSize: 13.5 } }}>
-                    <ClockStatusMark kind={status.kind} />
+                    <ClockStatusMark kind={status.kind} sampled={status.proof?.status === 'sampled'} />
                     <Typography component="span" sx={{ fontWeight: 600, fontSize: 11, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-text)' }} data-rail-status="">{status.text}</Typography>
                     <Typography component="span" sx={{ fontFamily: MONO, fontWeight: 600, fontSize: 11.5, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-label)' }} data-rail-rate="">{rate}</Typography>
                 </Box>

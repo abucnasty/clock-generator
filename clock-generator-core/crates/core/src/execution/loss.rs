@@ -68,6 +68,7 @@ pub struct TrialOptions {
     pub window_cycle_ticks: f64,
     pub expected_output_items: f64,
     pub loss_limit_ticks: Option<f64>,
+    pub observe_repeat_proof: Option<bool>,
     #[serde(default)]
     pub skipped_trials: Vec<Skipped>,
     /// The places in the window cycle to cut at, in place of `LOSS_PLACES` (disturbance-trial.ts 853)
@@ -206,6 +207,8 @@ pub struct Trial {
     pub judged: Judged,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_optional_number")]
     pub ran_on_bins: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat_proof: Option<super::repeat_ledger::RepeatProof>,
     /// In a trial of the copies, each copy judged (`CopyAfterLoss`: copy from 1, recovers, ends_in)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copies: Option<Vec<CopyAfterLoss>>,
@@ -634,6 +637,7 @@ struct Recovery {
     copies: Vec<CopyBins>,
     by_state: HashMap<keys::StateKey, usize>,
     repeats_from: Option<usize>,
+    exact: Option<super::repeat_ledger::ExactBoundaries>,
     key: keys::StateKey,
     /// `export_per_bin`: each watched export's fillers' drops in every bin
     exports: Vec<Vec<f64>>,
@@ -944,6 +948,9 @@ pub(super) fn loss_trials_with_jump(
             if len as u64 % stride == 0 {
                 keys::loss_key_into(world, &mut r.key)?;
                 r.repeats_from = r.by_state.get(&r.key).copied();
+                if let Some(exact) = &mut r.exact {
+                    exact.capture(world, len as i64, true);
+                }
                 tell(if r.repeats_from.is_some() { "key_repeat" } else { "key" }, world);
                 r.by_state.insert(r.key.clone(), len);
             }
@@ -1080,12 +1087,16 @@ pub(super) fn loss_trials_with_jump(
             copies: copy_bins,
             by_state: HashMap::new(),
             repeats_from: None,
+            exact: (opts.observe_repeat_proof == Some(true)).then(super::repeat_ledger::ExactBoundaries::default),
             key: keys::StateKey::default(),
             exports: vec![vec![]; args.watched_exports.len()],
             counter_order,
         };
         if args.proof_stride.is_some() {
             keys::loss_key_into(world, &mut r.key)?;
+            if let Some(exact) = &mut r.exact {
+                exact.capture(world, 0, true);
+            }
             tell("recovery_start", world);
             r.by_state.insert(std::mem::take(&mut r.key), 0);
         }
@@ -1153,6 +1164,10 @@ pub(super) fn loss_trials_with_jump(
             judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
         }
         let recovers = judged.recovers;
+        let repeat_proof = r.exact.map(|exact| {
+            let bins = r.output_per_bin.len();
+            exact.proof(r.repeats_from.map(|first| first as i64), bins as i64, bin, bins as f64 * wc)
+        });
         trials.push(Trial {
             plan_index: index as f64,
             cut_at: plan.cut_at,
@@ -1165,6 +1180,7 @@ pub(super) fn loss_trials_with_jump(
             output_per_bin: r.output_per_bin,
             judged,
             ran_on_bins: (ran_on_bins > 0).then_some(ran_on_bins as f64),
+            repeat_proof,
             copies: copies.map(|_| groups.iter().zip(each).map(|(g, j)| {
                 let sampled = !j.proven && j.ends_in_on_the_clock.is_some();
                 CopyAfterLoss {
@@ -1285,8 +1301,12 @@ mod tests {
     }
 
     fn gear_loss(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>) -> Res<ClockResult> {
+        gear_run(|request| change(&mut request["options"]), observe)
+    }
+
+    fn gear_run(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>) -> Res<ClockResult> {
         let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/fractional-loss.json")).unwrap();
-        change(&mut request["options"]);
+        change(&mut request);
         let config = config::parse_config(&request["config"].to_string()).unwrap();
         let options = RunOptions::parse(&request["options"].to_string()).unwrap();
         let radius = config::RadiusTable::builtin();
@@ -1294,6 +1314,73 @@ mod tests {
         let input = RunInput { config: &config, options: &options, data: &data, radius: &radius, prepared: None,
             loss_series: false, members: Members::default(), copies: None };
         clock_run(&input, Some(observe))
+    }
+
+    #[test]
+    fn proof_ledger_changes_only_the_observations_in_a_frozen_request() {
+        use crate::contracts::response::fields_as_codec;
+
+        let run = |observe: bool| {
+            let mut boundaries = Vec::new();
+            let result = gear_loss(|o| {
+                o["simulate_window_cycles"] = json!(12);
+                o["detect_repeat"] = json!(true);
+                if observe {
+                    o["observe_repeat_proof"] = json!(true);
+                    o["disturbance_trial"]["observe_repeat_proof"] = json!(true);
+                }
+            }, &mut |stage, world| {
+                if matches!(stage, "key" | "key_repeat" | "loss_end") {
+                    boundaries.push((stage.to_owned(), format!("{world:?}")));
+                }
+            }).unwrap();
+            let ClockResult::Run(run) = result else { panic!("expected a clock run") };
+            (fields_as_codec(&run.fields), boundaries)
+        };
+        let (baseline, plain) = run(false);
+        use super::super::repeat_ledger::FAIL_EXACT_READS;
+        for forced in [false, true] {
+            let previous = FAIL_EXACT_READS.replace(forced);
+            let (mut observed, observed_worlds) = run(true);
+            FAIL_EXACT_READS.set(previous);
+            assert_eq!(plain, observed_worlds);
+            let proof = observed.as_object_mut().unwrap().remove("repeat_proof").expect("long-run row");
+            if forced {
+                assert_eq!(proof["reason"], "exact_key_failed");
+            }
+            let loss = &mut observed["disturbance_trial"];
+            let cycles_per_bin = loss["window_cycles_per_bin"].as_f64().unwrap();
+            for trial in loss["trials"].as_array_mut().unwrap() {
+                let proof = trial.as_object_mut().unwrap().remove("repeat_proof").expect("recovery row");
+                if forced {
+                    assert_eq!(proof["reason"], "exact_key_failed");
+                }
+                if proof["status"] == "sampled" {
+                    assert_eq!(proof["window_cycles"].as_f64(), Some(trial["output_per_bin"].as_array().unwrap().len() as f64 * cycles_per_bin));
+                }
+            }
+            assert_eq!(baseline, observed);
+        }
+    }
+
+    #[test]
+    fn proof_ledger_samples_a_recovery_without_a_stride() {
+        use super::super::repeat_ledger::RepeatProof;
+        let result = gear_run(|request| {
+            request["config"]["inserters"][0]["overrides"]["enable_control"]["window_cycle_ticks"] = json!(52.5);
+            request["options"]["disturbance_trial"]["loss"] = json!({"kind": "none"});
+            request["options"]["disturbance_trial"]["observe_repeat_proof"] = json!(true);
+        }, &mut |_, _| {}).unwrap();
+        let ClockResult::Run(run) = result else { panic!("expected a clock run") };
+        assert_eq!(run.loss_args.unwrap().proof_stride, None);
+        let loss = run.fields.disturbance_trial.unwrap();
+        assert_eq!(loss.trials.len(), 1);
+        let trial = &loss.trials[0];
+        assert!(!trial.judged.proven);
+        assert_eq!(trial.repeat_proof, Some(RepeatProof::Sampled {
+            window_cycles: trial.output_per_bin.len() as f64 * loss.window_cycles_per_bin,
+            reason: None,
+        }));
     }
 
     #[test]

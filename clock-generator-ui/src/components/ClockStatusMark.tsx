@@ -1,4 +1,4 @@
-import { Cancel, CheckCircle, RemoveCircleOutline, Warning } from '@mui/icons-material';
+import { Cancel, CheckCircle, CheckCircleOutline, RemoveCircleOutline, Warning } from '@mui/icons-material';
 import type { ClockStatus } from '../utils/clockSummary';
 
 /**
@@ -6,10 +6,12 @@ import type { ClockStatus } from '../utils/clockSummary';
  * alone. Error has the red of a failed check; a check that did not run has the grey minus of the Not run box, for it
  * did not fail.
  */
-export function ClockStatusMark({ kind }: { kind: ClockStatus['kind'] }) {
+export function ClockStatusMark({ kind, sampled = false }: { kind: ClockStatus['kind']; sampled?: boolean }) {
     switch (kind) {
-        case 'stable':
-            return <CheckCircle fontSize="small" aria-hidden sx={{ color: 'secondary.light' }} data-status-mark={kind} />;
+        case 'stable': {
+            const Mark = sampled ? CheckCircleOutline : CheckCircle;
+            return <Mark fontSize="small" aria-hidden sx={{ color: 'secondary.light' }} data-status-mark={kind} />;
+        }
         case 'start-dependent':
         case 'no-recovery':
             return <Warning fontSize="small" aria-hidden sx={{ color: 'warning.main' }} data-status-mark={kind} />;

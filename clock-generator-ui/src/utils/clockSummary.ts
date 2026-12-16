@@ -1,4 +1,5 @@
 import type { OscillationFacts, SharedLaneReasonCode } from 'clock-generator/browser';
+import { clockProofOf, SHORT_PERIOD_CLOCK_ID } from 'clock-generator/light';
 import type { ClockAlternativeView } from '../worker/types';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { formatNumberText } from './numberText';
@@ -21,6 +22,9 @@ const MIN_OFF_TARGET = 0.005;
 export const SUMMARY_COPY = {
     // a clock's status (statusOf): the card's chip and the compare tables' Status
     stable: 'Stable',
+    proved: 'Proved to repeat. Safe for 10 hours and more.',
+    simulatorOnly: ' (simulator only)',
+    sampled: (windowCycles: number) => `Held in ${windowCycles} sampled window cycle${windowCycles === 1 ? '' : 's'}. Not proved for longer.`,
     underproduces: 'Underproduces',
     overproduces: 'Overproduces',
     oscillates: 'Oscillates',
@@ -212,6 +216,7 @@ export interface ClockStatus {
      * Oscillates: its numbers; beside No lane check: why the check gave no result; beside Error: its reason
      */
     detail?: string;
+    proof?: { status: 'proved' | 'sampled'; text: string };
 }
 
 /** The kind of the status each term of outputTermOf reads, but Stable */
@@ -243,7 +248,7 @@ function errorReasonOf(clock: Pick<SummaryClock, 'assessment'>): string {
  * matches: it is start-dependent; its output term is Underproduces, Overproduces, Oscillates or No lane check (outputTermOf, with what is said beside it);
  * it has no recovery; its loss trials gave no answer (Error, with the reason); else it is Stable.
  */
-export function statusOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | 'assessment' | 'checkedLanes' | 'asBuilt' | 'expectedOutputItems' | 'counts' | 'copies'>): ClockStatus {
+export function statusOf(clock: Pick<SummaryClock, 'id' | 'verdict' | 'ranking' | 'assessment' | 'checkedLanes' | 'asBuilt' | 'expectedOutputItems' | 'counts' | 'copies'>): ClockStatus {
     if (isStartDependent(clock)) return { kind: 'start-dependent', text: SUMMARY_COPY.startDependent };
     const output = outputTermOf(clock);
     if (output.term !== SUMMARY_COPY.stable) {
@@ -252,7 +257,12 @@ export function statusOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | 'asse
     const recovery = recoversOf(clock).kind;
     if (clock.verdict === 'no recovery' && recovery === 'no') return { kind: 'no-recovery', text: SUMMARY_COPY.noRecovery };
     if (clock.verdict === 'no recovery' || recovery === 'not-tested') return { kind: 'error', text: SUMMARY_COPY.error, detail: errorReasonOf(clock) };
-    return { kind: 'stable', text: SUMMARY_COPY.stable };
+    const proof = clock.verdict === 'stable' ? clockProofOf(clock.assessment) : { status: 'none' } as const;
+    const qualifier = clock.id === SHORT_PERIOD_CLOCK_ID ? SUMMARY_COPY.simulatorOnly : '';
+    return { kind: 'stable', text: SUMMARY_COPY.stable,
+        ...(proof.status === 'proved' && { proof: { status: 'proved', text: SUMMARY_COPY.proved + qualifier } }),
+        ...(proof.status === 'sampled' && { proof: { status: 'sampled', text: SUMMARY_COPY.sampled(proof.window_cycles) + qualifier } }),
+    };
 }
 
 /** Whether the build goes back to its rate by itself after a supply stop or an output blockage: a word, an icon's kind and a sentence */

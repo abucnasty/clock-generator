@@ -1,3 +1,4 @@
+import type { RecoveryProof } from "./proof-ledger";
 import type { DisturbanceTrialVerdict } from "./disturbance-trial";
 import type { StartDependence } from "./start-dependence";
 import type { Config } from "../config";
@@ -39,6 +40,9 @@ export function withSecondaryPlanningProvenance<T extends BlueprintGenerationRes
     return { ...result, secondary_planning: { source: "primitive-primary", terminal_swing_count: count, effective_lcm: result.used_lcm } };
 }
 
+/** Recovery observations travel with the verification without changing its serialized verdict. */
+export const primitiveRecoveryRows = Symbol("primitive recovery rows");
+
 /** Derived scheduling policy, distinct from user overrides and legacy final-taker aggregate counts. */
 export interface PrimitiveRoundRobinPollingPolicy {
     strategy: "primitive-grouped";
@@ -56,6 +60,7 @@ export interface PrimitiveRoundRobinPollingPolicy {
         signature: string;
         disturbance_trial: DisturbanceTrialVerdict;
         start_dependence: StartDependence | null;
+        [primitiveRecoveryRows]?: readonly RecoveryProof[];
     };
 }
 

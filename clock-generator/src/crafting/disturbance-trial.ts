@@ -31,6 +31,7 @@ import { ExportShortfall } from "./export-delivery";
 import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import { textWords } from "./entity-name";
+import type { RecoveryProof, RepeatProof } from "./proof-ledger";
 
 export type DisturbanceTrial =
     /** Nothing is cut: the run as it is, counted as the runs with a loss are */
@@ -140,19 +141,28 @@ export function trialCountOf(outcome: Pick<LossOutcome, "loss" | "trials" | "pla
  * verdict names), with `every_trial` and the ticks of the runs added. A loss it recovers from is given back as it is, and
  * `rerun` is not called.
  */
+const countedTrials = new WeakMap<LossOutcome, readonly LossTrial[]>();
+
 export function withEveryTrialCounted(outcome: LossOutcome, rerun: (skipped: readonly SkippedTrial[]) => LossOutcome): LossOutcome {
     if (outcome.recovers || outcome.loss.kind === "none") return outcome;
     const skipped: SkippedTrial[] = [];
     let last = outcome;
     let ticks = outcome.ticks;
+    const observed = new Map(outcome.trials.map(trial => [trial.plan_index, trial]));
+
     for (let failed = last.trials.find(trial => !trial.recovers); failed !== undefined; failed = last.trials.find(trial => !trial.recovers)) {
         // each run leaves out one more trial of the plan: at most as many runs as it has trials
         assert(skipped.length < outcome.planned_trials, `The trials of ${lossId(outcome.loss)} do not end after the ${outcome.planned_trials} planned`);
         skipped.push({ plan_index: failed.plan_index, stopped_after_ticks: failed.stopped_after_ticks });
         last = rerun(skipped);
         ticks += last.ticks;
+        for (const trial of last.trials) {
+            if (!observed.has(trial.plan_index)) observed.set(trial.plan_index, trial);
+        }
     }
-    return { ...outcome, ticks, every_trial: { run: last.trials.length + skipped.length, recovered: last.trials.length } };
+    const counted = { ...outcome, ticks, every_trial: { run: last.trials.length + skipped.length, recovered: last.trials.length } };
+    countedTrials.set(counted, [...observed.values()]);
+    return counted;
 }
 
 /** The losses a build whose items spoil is tried with: shorter than `ticks`, which `item`, its first to spoil, sets */
@@ -239,6 +249,7 @@ export function recoveryBinsOf(
 }
 
 export interface DisturbanceTrialOptions {
+    observe_repeat_proof?: true;
     loss: DisturbanceTrial;
     /** Ticks of the window cycle the windows are of */
     window_cycle_ticks: number;
@@ -348,6 +359,7 @@ export interface LossTrial {
     ends_in_on_the_clock?: number[];
     /** Bins run past the recovery window, as a trial short late in it runs on; absent when it did not */
     ran_on_bins?: number;
+    repeat_proof?: RepeatProof;
     /** What the container held of the watched items (DisturbanceTrialOptions.watched_backlog) after each bin; absent where none are watched */
     backlog_per_bin?: number[];
     /**
@@ -499,6 +511,29 @@ export interface DisturbanceTrialVerdict {
     on_copies?: CopiesTrialVerdict;
     /** The trials of each loss of one copy that breaks the clock, as numbers, in the order of `broken_by`; absent where none breaks it */
     trial_counts?: TrialCount[];
+}
+
+/** One observation per planned recovery actually run, including trials counted after the first failure. */
+export function recoveryProofRows(outcome: LossOutcome, copies_run?: number): RecoveryProof[] {
+    return (countedTrials.get(outcome) ?? outcome.trials).map(trial => ({
+        part: "recovery",
+        loss: lossId(outcome.loss),
+        plan_index: trial.plan_index,
+        ...(copies_run !== undefined && { copies_run }),
+        ...(trial.repeat_proof ?? { status: "sampled", window_cycles: trial.output_per_bin.length * outcome.window_cycles_per_bin }),
+    }));
+}
+
+/** Copies verdicts are reused by object identity, as in the sampled-counter mark. */
+const copiesRecoveryRows = new WeakMap<CopiesTrialVerdict, readonly RecoveryProof[]>();
+
+export function rememberCopiesRecovery<T extends CopiesTrialVerdict>(verdict: T, rows: readonly RecoveryProof[]): T {
+    copiesRecoveryRows.set(verdict, rows);
+    return verdict;
+}
+
+export function copiesRecoveryProofRows(verdict: CopiesTrialVerdict | null): readonly RecoveryProof[] {
+    return verdict === null ? [] : copiesRecoveryRows.get(verdict) ?? [];
 }
 
 /**

@@ -10,10 +10,11 @@ import type { ClockAlternativesResult } from "./alternatives";
 import { runBackendCounts } from "./plan/run-backend";
 import { withTickLedger, type TickLedgerRow } from "./tick-ledger";
 
+// These fixtures pin the assessment fields from the historical public generator.
 function projection(listing: ClockAlternativesResult) {
     return {
         selected_index: listing.selected_index,
-        alternatives: listing.alternatives.map(({ id, verdict, assessment, result }) => ({
+        alternatives: listing.alternatives.map(({ id, verdict, assessment: { proof_ledger, ...assessment }, result }) => ({
             id, verdict, assessment,
             holds: result.stability_check.holds,
             duration: result.simulation_duration.ticks,
