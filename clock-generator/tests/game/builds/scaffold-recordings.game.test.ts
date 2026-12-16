@@ -758,7 +758,7 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             const observe_output_belt = build.staged_start?.observe_output_belt === true;
             const probe_file = observe_output_belt ? "scaffold-belt-output-probe.lua" : "scaffold-recordings-probe.lua";
             const probe = composeProbeSource(path.join(__dirname, probe_file), {
-                window: WINDOW_TICKS, expected: expected_per_window, recipes, item: config.setpoint.item, cap: SETTLE_CAP_TICKS,
+                window: WINDOW_TICKS, expected: expected_per_window, recipes, item: config.setpoint.item.name, cap: SETTLE_CAP_TICKS,
                 output: STEADY_REPORT, staged: !!build.staged_start, ticks: SETTLE_CAP_TICKS,
                 ...(observe_output_belt && { cycle: window_cycle_ticks, save: KEEP !== null }),
             });
@@ -924,25 +924,25 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
                     const row_checked = judgedOf(row.per_window_cycle);
                     const row_copies = row_of_copy.flatMap((y, index) => y === row.y ? [index + 1] : []);
                     expect(row_checked.map(it => ({ start: it.start, items: it.items })).filter(it => it.items < row_expected - 1e-6),
-                        `every one of the ${row_checked.length} periods checked of the row at y=${row.y} (${row.output_inserters} output inserters, ${per_row} copies wanted) moves ${row_expected} items of ${config.setpoint.item} or more`
+                        `every one of the ${row_checked.length} periods checked of the row at y=${row.y} (${row.output_inserters} output inserters, ${per_row} copies wanted) moves ${row_expected} items of ${config.setpoint.item.name} or more`
                         + (dips.length > 0 ? ", but those its copies were short in after the staged start" : "")).toEqual(shortBy(row_copies, row_expected));
                 }
                 // each copy on its own: a copy the others starve on a lane they share is short here, whatever the rows and the build make;
                 // the part copy against its share
                 expect(per_copy.length, `the build holds ${copies} copies`).toBe(Math.ceil(copies - 1e-9));
                 for (const copy of per_copy) {
-                    expect(shortOf(copy), `every period checked of ${copy.part ? "the part copy" : "copy"} ${copy.copy} of ${copies} moves ${copy.target} items of ${config.setpoint.item} or more`
+                    expect(shortOf(copy), `every period checked of ${copy.part ? "the part copy" : "copy"} ${copy.copy} of ${copies} moves ${copy.target} items of ${config.setpoint.item.name} or more`
                         + (dips.length > 0 ? ", but those it was short in after the staged start" : ""))
                         .toEqual(dips.filter(dip => dip.copy === copy.copy).map(dip => ({ start: dip.start, items: dip.items })));
                 }
                 expect(checked.filter(it => it.items < expected - 1e-6).map(it => ({ start: it.start, items: it.items })),
-                    `every one of the ${checked.length} periods checked moves ${expected} items of ${config.setpoint.item} or more over the ${copies} copies`
+                    `every one of the ${checked.length} periods checked moves ${expected} items of ${config.setpoint.item.name} or more over the ${copies} copies`
                     + (dips.length > 0 ? ", but those its copies were short in after the staged start" : "")).toEqual(shortBy(per_copy.map(copy => copy.copy), expected));
                 return;
             }
             const short = checked.filter(it => it.items !== expected);
             expect(short.map(it => ({ start: it.start, items: it.items })),
-                `every one of the ${checked.length} periods checked moves ${expected} items of ${config.setpoint.item}`
+                `every one of the ${checked.length} periods checked moves ${expected} items of ${config.setpoint.item.name}`
                 + (build.staged_start ? ", but those the game was short in after the staged start" : "")).toEqual(build.staged_start?.dips ?? []);
 
             // goal 2: the long run of the selected clock counts the wake-ups the game shows (a build of one copy, on a generated clock)

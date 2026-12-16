@@ -4,8 +4,10 @@ import {expect} from "vitest";
 import {Config} from "../../../src/config";
 import {ConfigPaths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
+import {recipeLabel} from "../../../src/data/item-ref";
 import {withUnstatedLaneEnds} from "../../../src/entities/traits/lane-ends";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {PickupClockScenario} from "./pickup-clock-capture";
 
@@ -51,13 +53,13 @@ export const PROCESSING_UNIT_80_CIRCUIT_EXPORT_CASES: ProcessingUnitCircuitExpor
 
 export function assertProcessingUnitCircuitExportHardware(recording: Recording, config: Config): void {
     const machines: Record<string, number> = {};
-    for (const {recipe, crafting_speed, productivity} of recording.config.machines as {recipe: string; crafting_speed: number; productivity: number}[]) {
-        const key = `${recipe} ${crafting_speed.toFixed(4)} ${productivity}`;
+    for (const {recipe, crafting_speed, productivity} of recordedMachines(recording)) {
+        const key = `${recipeLabel(recipe)} ${crafting_speed.toFixed(4)} ${productivity}`;
         machines[key] = (machines[key] ?? 0) + 1;
     }
     const expected: Record<string, number> = {};
     for (const {recipe, crafting_speed, productivity} of config.machines) {
-        const key = `${recipe} ${crafting_speed.toFixed(4)} ${productivity}`;
+        const key = `${recipeLabel(recipe)} ${crafting_speed.toFixed(4)} ${productivity}`;
         expected[key] = (expected[key] ?? 0) + 1;
     }
     expect(machines).toEqual(expected);

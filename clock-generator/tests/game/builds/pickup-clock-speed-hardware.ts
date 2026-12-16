@@ -1,17 +1,16 @@
 import zlib from "zlib";
 import {expect} from "vitest";
-import {z} from "zod";
 import {Config} from "../../../src/config";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 
 /** Audit retained native setup separately from throughput; numeric belt ids are local to each export. */
 export function assertPickupClockHardware(recording: Recording, config: Config, blueprint: string): void {
     const expectedMachine = config.machines[0];
-    const machines = z.array(z.object({id: z.number(), recipe: z.union([z.string(), z.object({ name: z.string(), quality: z.string() })]), crafting_speed: z.number(), productivity: z.number()}))
-        .parse(recording.config.machines);
+    const machines = recordedMachines(recording);
     expect(machines).toHaveLength(1);
     const machine = machines[0];
-    expect(machine).toMatchObject({recipe: typeof machine.recipe === "string" ? expectedMachine.recipe.name : expectedMachine.recipe, crafting_speed: expectedMachine.crafting_speed,
+    expect(machine).toMatchObject({recipe: expectedMachine.recipe, crafting_speed: expectedMachine.crafting_speed,
         productivity: expectedMachine.productivity});
     expect(recording.machines).toHaveLength(1);
     expect(recording.machines[0]).toMatchObject({id: machine.id, recipe: expectedMachine.recipe.name});

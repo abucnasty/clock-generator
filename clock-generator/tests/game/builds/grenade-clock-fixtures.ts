@@ -5,8 +5,10 @@ import {expect} from "vitest";
 import {Config} from "../../../src/config";
 import {ConfigPaths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
+import {recipeLabel} from "../../../src/data/item-ref";
 import {BuiltClock, builtClockIdentity} from "../../../src/harness/built-clock";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {PickupClockScenario} from "./pickup-clock-capture";
 
@@ -58,13 +60,13 @@ export function handMadeClockHash(build: GrenadeClockCase["build"]): string {
 /** The machines of the build are those of the copies' config, and its inserters and drills the config's, once for every copy */
 export function assertGrenadeHardware(recording: Recording, config: Config, copies: number): void {
     const machines: Record<string, number> = {};
-    for (const {recipe, crafting_speed, productivity} of recording.config.machines as {recipe: string; crafting_speed: number; productivity: number}[]) {
-        const key = `${recipe} ${crafting_speed.toFixed(4)} ${productivity}`;
+    for (const {recipe, crafting_speed, productivity} of recordedMachines(recording)) {
+        const key = `${recipeLabel(recipe)} ${crafting_speed.toFixed(4)} ${productivity}`;
         machines[key] = (machines[key] ?? 0) + 1;
     }
     const per_copy: Record<string, number> = {};
     for (const {recipe, crafting_speed, productivity} of config.machines) {
-        const key = `${recipe} ${crafting_speed.toFixed(4)} ${productivity}`;
+        const key = `${recipeLabel(recipe)} ${crafting_speed.toFixed(4)} ${productivity}`;
         per_copy[key] = (per_copy[key] ?? 0) + copies;
     }
     expect(machines).toEqual(per_copy);

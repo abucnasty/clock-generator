@@ -4,7 +4,9 @@ import {expect} from "vitest";
 import {Config} from "../../../src/config";
 import {ConfigPaths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
+import {recipeLabel} from "../../../src/data/item-ref";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
 import {assertFeedBacksUp, PickupClockScenario} from "./pickup-clock-capture";
 
@@ -44,15 +46,15 @@ const SCAFFOLD_INSERTERS = 2;
 
 /** The machines of the build are the config's (one copy), and its inserters the config's and the two that fill the belts */
 export function assertLogisticDirectInsertHardware(recording: Recording, config: Config): void {
-    const machines = (list: {recipe: string; crafting_speed: number; productivity: number}[]) => {
+    const machines = (list: Pick<Config["machines"][number], "recipe" | "crafting_speed" | "productivity">[]) => {
         const counts: Record<string, number> = {};
         for (const {recipe, crafting_speed, productivity} of list) {
-            const key = `${recipe} ${crafting_speed.toFixed(4)} ${productivity}`;
+            const key = `${recipeLabel(recipe)} ${crafting_speed.toFixed(4)} ${productivity}`;
             counts[key] = (counts[key] ?? 0) + 1;
         }
         return counts;
     };
-    expect(machines(recording.config.machines as {recipe: string; crafting_speed: number; productivity: number}[])).toEqual(machines(config.machines.map(machine => ({ ...machine, recipe: machine.recipe.name }))));
+    expect(machines(recordedMachines(recording))).toEqual(machines(config.machines));
     expect(recording.inserters).toHaveLength(config.inserters.length + SCAFFOLD_INSERTERS);
 }
 

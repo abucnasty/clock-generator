@@ -91,6 +91,6 @@ describe("the harness wires the clock to the build", () => {
         const wrong_length = checked.filter(it => it.end - it.start !== window_cycle_ticks);
         expect(wrong_length, `every one of the ${checked.length} periods checked lasts ${window_cycle_ticks} ticks`).toEqual([]);
         const short = checked.filter(it => it.items !== expected);
-        expect(short, `every one of the ${checked.length} periods checked moves ${expected} items of ${config.setpoint.item}`).toEqual([]);
+        expect(short, `every one of the ${checked.length} periods checked moves ${expected} items of ${config.setpoint.item.name}`).toEqual([]);
     }, 960_000);
 });

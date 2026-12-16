@@ -246,7 +246,7 @@ export async function capturePickupClockScenario(scenario: PickupClockScenario) 
                 seed: [], unclocked: false,
                 lua: composeProbeSource(scenario.probeFile ?? path.join(__dirname, "pickup-clock-speed-probe.lua"), {
                     ...scenario.probe, window: RUN_PROTOCOL.window, expected: expectedPerWindow, baseline: baselineTicks, cap: RUN_PROTOCOL.cap,
-                    recipes, item: config.setpoint.item, speed: scenario.speed.units / 32, reach,
+                    recipes, item: config.setpoint.item.name, speed: scenario.speed.units / 32, reach,
                     ...(scenario.staged && {staged: true, finals}),
                 }, scenario.probePrelude), game_speed: 1000, watch: false, timeout_seconds: scenario.staged ? 1800 : 900, log() {},
             });

@@ -5,6 +5,7 @@ import {itemRef} from "../../../src/data/item-ref";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
 import {Recording} from "../../../src/verification/recording";
+import {recordedMachines} from "../helpers/recorded-machines";
 import {CLOCK_TEST_SPEEDS, FixtureBeltSpeed} from "../helpers/belt-speed-fixtures";
 import {PickupClockScenario} from "./pickup-clock-capture";
 
@@ -82,7 +83,7 @@ export function blockedOutputClockScaffold(variant: BlockedOutputClockCase): str
 /** The native build is the config's: one machine at its speed, a chest-fed input, an output that drops stacks of the case's size */
 export function assertBlockedOutputHardware(recording: Recording, config: Config, variant: BlockedOutputClockCase): void {
     expect(recording.machines).toHaveLength(1);
-    expect(recording.config.machines).toMatchObject([{recipe: { name: config.machines[0].recipe, quality: 'normal' as const },
+    expect(recordedMachines(recording)).toMatchObject([{recipe: config.machines[0].recipe,
         crafting_speed: BLOCKED_OUTPUT_CRAFTING_SPEED, productivity: 0}]);
     const input = recording.inserters.filter(inserter => inserter.source.type === "chest" && inserter.sink.type === "machine");
     const output = recording.inserters.filter(inserter => inserter.source.type === "machine");
