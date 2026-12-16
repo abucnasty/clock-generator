@@ -191,7 +191,25 @@ describe('selection after generation', () => {
         expect(latest().selectedAlternativeIndex).toBe(-1);
     });
 
-    it('requests the short clock after a task publishes the first clock while the primary is pending', async () => {
+    it('waits for an ordinary holding clock before requesting the short clock', async () => {
+        await initialize();
+        autoFinishShortPeriod = false;
+        generate();
+        const primary = selectionClock('ordinary', 10);
+        const runId = answerPlan([remaining], { signature: 'primary', alternatives: [
+            { ...primary, verdict: 'unstable', assessment: { ...primary.assessment, holds: false } },
+        ] });
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary']);
+        expect(workers.flatMap(worker => worker.requests('short-period'))).toHaveLength(0);
+        finishTask(runId, remaining.id, { signature: 'next', alternatives: [selectionClock('holding', 4)] });
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary', 'holding']);
+        expect(workers.flatMap(worker => worker.requests('short-period'))).toHaveLength(1);
+        finishShortPeriod(runId, selectionClock('short_period', 0));
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary', 'holding', 'short_period']);
+        expect(latest().alternatives[latest().recommendedIndex!]?.id).toBe('holding');
+    });
+
+    it('requests the short clock after a task publishes a holding clock while the primary is pending', async () => {
         await initialize();
         autoFinishShortPeriod = false;
         generate();
@@ -215,13 +233,13 @@ describe('selection after generation', () => {
         const primary = selectionClock('ordinary', 10);
         const runId = answerPlan([task('conditional', 'Conditional', { only_when_needed: true })], {
             signature: 'primary',
-            alternatives: [{ ...primary, verdict: 'unstable', ranking: { ...primary.ranking, meets_target_rate: false } }],
+            alternatives: [{ ...primary, verdict: 'no recovery', ranking: { ...primary.ranking, meets_target_rate: false } }],
         });
         if (present) finishShortPeriod(runId, selectionClock('short_period', 0));
         expect(workers.flatMap(worker => worker.requests('task')).map(request => request.taskId)).toEqual(['conditional']);
         finishTask(runId, 'conditional', { signature: 'found', alternatives: [selectionClock('found', 4)] });
         expect(latest().alternatives.filter(clock => clock.id !== 'short_period').map(({ id, verdict }) => ({ id, verdict })))
-            .toEqual([{ id: 'ordinary', verdict: 'unstable' }, { id: 'found', verdict: 'stable' }]);
+            .toEqual([{ id: 'ordinary', verdict: 'no recovery' }, { id: 'found', verdict: 'stable' }]);
     });
 
     it.each([false, true])('retries the same output wait with a qualifying short row present=%s', async present => {
