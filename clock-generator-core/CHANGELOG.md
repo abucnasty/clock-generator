@@ -83,4 +83,5 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Removed
 
+- contracts: a config's `overrides.ignored_lcm_ingredients` is refused; `overrides.lcm` is the planner's period only
 - contracts: remove the unsent run options `planning_key_counts`, `growing_control_key` and `read_tick_span`

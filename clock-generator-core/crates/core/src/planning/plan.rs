@@ -353,6 +353,12 @@ pub struct PlanOverrides {
     pub backed_up_belts: Option<bool>,
 }
 
+/// retiredPeriodSettingMessage("ignored_lcm_ingredients") (config/format.ts)
+pub(crate) const RETIRED_EXCLUSION: &str = concat!(
+    "`overrides.ignored_lcm_ingredients` (Exclude from LCM) was retired: every item now counts for the window cycle. ",
+    "Remove the field to open the build. Inserters it set to Always on stay Always on until you change them.",
+);
+
 /// The setpoint and overrides of a config; what the plan does not make is refused by name
 pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(Setpoint, PlanOverrides)> {
     let destroyed = match setpoint.counts.as_deref() {
@@ -370,6 +376,10 @@ pub fn targets_of(setpoint: &SetpointConfig, overrides: Option<&Value>) -> Res<(
         None => rate.as_f64().ok_or("a setpoint without items_per_second")?,
     };
     let copies = setpoint.copies.ok_or("a setpoint without copies")?;
+    // "Exclude from LCM" was retired (config/format.ts): a request that still names it is refused, never planned without it
+    if overrides.and_then(|o| o.get("ignored_lcm_ingredients")).is_some() {
+        return Err(RETIRED_EXCLUSION.into());
+    }
     let number = |key: &str| overrides.and_then(|o| o.get(key)).and_then(Value::as_f64);
     Ok((
         Setpoint { item, items_per_second, copies, destroyed, exact },
@@ -1822,6 +1832,18 @@ fn alternating_distribution_fits(total: f64, cycle_multiplier: f64, most_allowed
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A request whose config still names the retired exclusion is refused with the schema's message, not planned without it
+    #[test]
+    fn refuses_the_retired_exclusion() {
+        let setpoint: SetpointConfig = serde_json::from_value(serde_json::json!({
+            "item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 1, "copies": 1,
+        })).unwrap();
+        let excluded = serde_json::json!({"ignored_lcm_ingredients": []});
+        assert_eq!(targets_of(&setpoint, Some(&excluded)).err(), Some(RETIRED_EXCLUSION.to_string()));
+        let period = serde_json::json!({"lcm": 3});
+        assert_eq!(targets_of(&setpoint, Some(&period)).unwrap().1.lcm, Some(3.0));
+    }
 
     /// setpoint-rate.test.ts and output-cycle.test.ts 39-52 (master 2ed8519f): the exact arithmetic of a rate pair
     #[test]

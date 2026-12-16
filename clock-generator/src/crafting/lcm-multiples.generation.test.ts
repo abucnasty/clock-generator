@@ -1,5 +1,6 @@
 import { withPlanningPeriod, type PlanningConfig, type PlanningOverrides } from "../config/planning-period";
 import { itemRef } from "../data/item-ref";
+import { openNativeSession } from "../core-node";
 import { expect, test, vi } from "vitest";
 import { ConfigPaths, ConfigSchema, loadConfigFromFile, type Config } from "../config";
 import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternative } from "./alternatives";
@@ -77,6 +78,29 @@ test.each(twins)("recovers the original repeat with an explicit LCM on $name", (
     expectRepeat(control, lcm);
     expectClockToHold(config, control, period, output, explicitStartPhases);
     expect(Math.round(control.assessment.wake_ups_per_minute! * 10) / 10).toBe(pinnedWakeups);
+});
+
+// The period travels on the planner's copy of the config: two periods of one build in one native session give the clocks
+// each gives in a fresh session (the core keeps its prepared plans apart by the config text, the run memo by its key).
+test("makes the same clocks for two periods of one build in one session as in fresh sessions", () => {
+    const clockOf = (lcm: number) => {
+        const { alternatives, selected_index } = generateClockAlternatives(withPlanningPeriod(twin([5]), lcm), { logger: quiet });
+        const { id, result, assessment } = alternatives[selected_index];
+        return JSON.stringify({ id, used_lcm: result.used_lcm, ticks: result.simulation_duration.ticks, windows: result.clock_windows,
+            wake_ups: assessment.wake_ups_per_minute });
+    };
+    const fresh = (lcm: number) => {
+        const close = openNativeSession();
+        try { return clockOf(lcm); } finally { close(); }
+    };
+    const [two, three] = [fresh(2), fresh(3)];
+    expect(two).not.toBe(three);
+    const close = openNativeSession();
+    try {
+        expect([clockOf(2), clockOf(3), clockOf(2)]).toEqual([two, three, two]);
+    } finally {
+        close();
+    }
 });
 
 test.each(twins)("automatically offers and selects a repeat on $name", ({ arms, lcm, period, output, ceiling }) => {
