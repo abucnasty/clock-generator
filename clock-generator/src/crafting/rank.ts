@@ -5,6 +5,9 @@ import { ClockAlternative, ClockAlternativeRun } from "./alternatives";
 import type { ClockAssessment } from "./trial";
 import { SerializableClockWindows } from "./clock";
 import { BlueprintGenerationResult } from "./plan/unclocked-run";
+import { sharedLanesOf } from "./checked-lanes";
+import { qualifiesAtOutputWait, type OutputSwingPass } from "./output-swing-pass";
+import { modelLanesOf } from "./shared-lane-lanes";
 
 /**
  * What the selection compares between two alternatives, in this order (see `combineClockAlternativeRuns`), worked out
@@ -163,6 +166,44 @@ export function recoveryUntried(assessment: Pick<ClockAssessment, "holds" | "dis
  */
 export function selectableAsStable(ranking: ClockRanking): boolean {
     return ranking.meets_target_rate && !ranking.recovery_untried && ranking.runs_fast === undefined;
+}
+
+type FindTopology = { modelled: ReturnType<typeof modelLanesOf>; shared: ReturnType<typeof sharedLanesOf> } | "unknown";
+
+function findTopologyOf(config: Config): FindTopology {
+    try {
+        // The copies trial reads these same modelled lanes before it lays them out with the judging feeders.
+        return { modelled: modelLanesOf(config).filter(lane => lane.shared), shared: sharedLanesOf(config) };
+    } catch {
+        return "unknown";
+    }
+}
+
+/** Whether this candidate has completed all Find checks on its judged configuration. */
+export function qualifiesForFind(
+    clock: Pick<ClockAlternative, "id" | "ranking" | "verdict" | "assessment" | "checked_lanes" | "judged_output_wait">,
+    judged_on: Config,
+    pass?: Pick<OutputSwingPass, "wait">,
+): boolean {
+    const { ranking, assessment } = clock;
+    const recovery = assessment.disturbance_trial;
+    if (!canRecommendClock(clock.id) || ranking.no_enable_windows || !ranking.meets_target_rate || ranking.runs_fast !== undefined
+        || clock.verdict !== "stable" || !assessment.holds || recovery?.survives !== true
+        || recovery.not_tried !== undefined || assessment.disturbance_trial_not_tried !== undefined
+        || (assessment.shared_lane_losses?.length ?? 0) > 0
+        || (pass !== undefined && !qualifiesAtOutputWait(clock, pass.wait))) return false;
+
+    const topology = findTopologyOf(judged_on);
+    if (topology === "unknown") return false;
+    const rows = clock.checked_lanes?.rows ?? [];
+    if (rows.some(row => row.state.kind !== "holds" && row.state.kind !== "rate_fits")) return false;
+    if (!topology.shared.every(lane => rows.some(row => row.belt_id === lane.belt_id && row.lane === lane.lane))) return false;
+    if (topology.modelled.length === 0) return true;
+
+    const copies = recovery.on_copies;
+    return judged_on.overrides?.disturbance_trials_on_copies !== false
+        && copies?.survives === true && copies.not_tried === undefined && (copies.copies_not_judged?.length ?? 0) === 0
+        && topology.modelled.every(lane => copies.lanes.includes(`${lane.belt_id}/${lane.lane}`));
 }
 
 /**
