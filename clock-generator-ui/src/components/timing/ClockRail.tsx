@@ -65,7 +65,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
     compareIndex: number | null;
     recommendedIndex: number | null;
     onSelect(index: number): void;
-    onCompare(index: number | null): void;
+    onCompare?(index: number | null): void;
     config: Config | null;
     styles: ItemMap<ItemChartStyle>;
     itemLabel(item: ItemRef): string;
@@ -119,7 +119,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
         const closeSwingTooltip = () => setSwingTooltip(open => open === alternative.id ? null : open);
         return <Box key={alternative.id} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
             aria-label={`Rank ${rank}: ${[strategyNameOf(alternative), swingDetail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${showWakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
-            onClick={event => { setBig(null); if (event.shiftKey) onCompare(index === selectedIndex ? null : index); else onSelect(index); }}
+            onClick={event => { setBig(null); if (event.shiftKey && onCompare) onCompare(index === selectedIndex ? null : index); else onSelect(index); }}
             onPointerMove={event => {
                 // Keyboard scrolling can move a card under the mouse without moving the pointer.
                 if (event.pointerType === 'mouse' && big?.clock !== clock) setBig({ anchor: anchorFor(event.currentTarget), clock });
@@ -161,7 +161,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, compact = fa
                         {swings}<Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>{outputSwingSpanText(alternative)}</Box>
                     </Typography>
                 </Tooltip> : <Box sx={{ ml: 'auto' }} />}
-                {!selected && <Tooltip title={other ? 'Stop comparing (Esc)' : 'Compare with the selected clock (or Shift-click)'} placement="left" disableInteractive>
+                {!selected && onCompare && <Tooltip title={other ? 'Stop comparing (Esc)' : 'Compare with the selected clock (or Shift-click)'} placement="left" disableInteractive>
                     <IconButton size="small" aria-label={other ? `Stop comparing ${strategyNameOf(alternative)}` : `Compare ${strategyNameOf(alternative)} with the selected clock`} data-rail-compare=""
                         onClick={event => { event.stopPropagation(); setBig(null); onCompare(other ? null : index); }}
                         sx={{

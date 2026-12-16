@@ -23,7 +23,7 @@ type FixtureProps = Partial<Pick<Props, 'generatedFor' | 'fuelView' | 'shiftOpti
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
 function Results({ alternatives, recommendedIndex, initialIndex, swingBackoffReport = null, isRunning = false, judgedStart, fixture }: {
-    alternatives: ClockAlternativeView[]; recommendedIndex: number; initialIndex: number;
+    alternatives: ClockAlternativeView[]; recommendedIndex: number | null; initialIndex: number;
     swingBackoffReport?: Props['swingBackoffReport'];
     isRunning?: boolean;
     /** The start the results were made for, in the config they were generated from; none names none */
@@ -54,7 +54,7 @@ const withInstall = (clock: ClockAlternativeView): ClockAlternativeView => ({
     ...clock, stateTransitionHistory: { total_duration_ticks: clock.simulationDurationTicks, entities: [], reasons: [] },
     clockWindows: { 'inserter:1': [{ start: 2, end: 4 }] }, install: { book: false, wiring: [], drills: [], lines: {} } });
 
-function results(alternatives: ClockAlternativeView[], recommendedIndex: number, initialIndex: number,
+function results(alternatives: ClockAlternativeView[], recommendedIndex: number | null, initialIndex: number,
     swingBackoffReport: Props['swingBackoffReport'] = null, judgedStart?: 'cold', fixture?: FixtureProps) {
     const view = show(<Results alternatives={alternatives.map(withInstall)} recommendedIndex={recommendedIndex} initialIndex={initialIndex} swingBackoffReport={swingBackoffReport} judgedStart={judgedStart} fixture={fixture} />, { names: gameNames });
     return view;
@@ -148,6 +148,16 @@ describe('the shared timing workspace', () => {
 describe('the list of clocks in place of the workspace\'s clock selector', () => {
     const military = viewsOf(MILITARY_240);
     const recommended = MILITARY_240.selected_index;
+
+    it('shows a simulator-only clock with no selection and lets the user open it', async () => {
+        const short = { ...military[0], id: 'short_period', label: 'Short-period clock (simulator only)' };
+        const { user } = results([short], null, -1, null, undefined, { isRunning: true });
+        const row = screen.getByRole('option', { name: /Short-period clock \(simulator only\)/ });
+        expect(row.getAttribute('aria-selected')).toBe('false');
+        expect(screen.queryByTitle('Recommended')).toBeNull();
+        await user.click(row);
+        expect(rowOf(short.id).getAttribute('aria-selected')).toBe('true');
+    });
     /** The military clocks with clock `at` made to have `status`, as statusOf reads it */
     const withStatus = (at: number, status: string): ClockAlternativeView[] => military.map((view, index) => {
         if (index !== at) return view;

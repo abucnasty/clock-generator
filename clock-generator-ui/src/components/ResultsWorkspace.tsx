@@ -23,6 +23,8 @@ import { notesOf, DIAGNOSTICS_COPY } from '../utils/diagnostics';
 import { TimingResults } from './timing/TimingResults';
 import type { GeneratedFor } from '../utils/resultsStaleness';
 import { ClockRail } from './timing/ClockRail';
+import { statusOf } from '../utils/clockSummary';
+import { partitionClockRows } from '../utils/recommendedClock';
 import { useGameNames } from '../hooks/useGameNames';
 import { deeperSearchNoticeOf } from '../utils/deeperSearch';
 import type { Problem } from '../utils/firstProblem';
@@ -152,9 +154,10 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
                     config={saved} running={props.isRunning} onInstall={props.blueprintString ? props.onInstall : undefined} />
             </Box>}
             {listShown && !selected && <Box sx={{ flex: 1, minHeight: 0, maxWidth: 312 }}>
-                <ClockRail search={search} pending={props.pending} ranked={{ stable: [], unstable: [] }}
+                <ClockRail search={search} pending={props.pending}
+                    ranked={partitionClockRows(props.alternatives, { isStable: clock => statusOf(clock).kind === 'stable' })}
                     selectedIndex={-1} compareIndex={null} recommendedIndex={null} onSelect={selectClock}
-                    onCompare={() => {}} config={saved} styles={new ItemMap()} itemLabel={itemLabel} />
+                    config={saved} styles={new ItemMap()} itemLabel={itemLabel} />
             </Box>}
 
             {selected && <InstallClockDialog open={props.installOpen} onClose={props.onInstallClose}

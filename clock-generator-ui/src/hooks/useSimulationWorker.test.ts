@@ -157,10 +157,23 @@ describe('selection after generation', () => {
             clock: { ...selectionClock('short_period', 0), blueprintString: 'short-blueprint' } });
         expect(latest().alternatives.map(clock => clock.id)).toEqual(['short_period']);
         expect(latest().recommendedIndex).toBeNull();
+        expect(latest().selectedAlternativeIndex).toBe(-1);
         call(hook => hook.selectAlternative(0));
         expect(latest().blueprintString).toBe('short-blueprint');
         answerPlan([], { signature: 'primary', alternatives: [selectionClock('ordinary', 10)] });
         expect(latest().alternatives[latest().recommendedIndex!]?.id).toBe('ordinary');
+    });
+
+    it('leaves the only clock unselected when the run completes with just a short clock', async () => {
+        await initialize();
+        generate();
+        const planner = workers[0];
+        const { runId } = planner.requests('plan').at(-1)!;
+        planner.send({ type: 'short-period-completed', runId, clock: selectionClock('short_period', 0) });
+        answerPlan([]);
+        finishWitness(runId);
+        expect(latest().isRunning).toBe(false);
+        expect(latest().selectedAlternativeIndex).toBe(-1);
     });
 
     it.each([false, true])('takes the same conditional search with a short row present=%s', async present => {

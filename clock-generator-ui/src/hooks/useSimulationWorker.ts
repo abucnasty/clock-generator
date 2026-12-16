@@ -432,15 +432,16 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             ...(typeof wait === "number" && { outputSwingQualified: qualifiesAtOutputWait(clock, wait) }),
             ...(index === combined.selected_index && insight.length > 0 && { insights: [...clock.insights, ...insight] }),
         }));
-        const listed = withOtherClocksOf(alternatives, combined.selected_index);
-        if (generation.shortPeriodClock !== undefined) listed.push(generation.shortPeriodClock);
-        const user_index = listed.findIndex(it => it.id === userSelectionRef.current?.id);
+        const legacy = withOtherClocksOf(alternatives, combined.selected_index);
+        const listed = generation.shortPeriodClock === undefined ? legacy : [...legacy, generation.shortPeriodClock];
+        const recommended = alternatives.length === 0 ? recommendedIndexOf(listed) : combined.selected_index;
+        const selection = selectionAfterRun(listed, userSelectionRef.current, recommended);
         const not_started = [...generation.waiting, ...generation.skipped];
         updateResults({
             generationAssumptions: generation.assumptions,
             // a cause's "what changes it" names another clock of the generation, as the engine's result does
             alternatives: listed,
-            selectedAlternativeIndex: user_index >= 0 ? user_index : combined.selected_index,
+            selectedAlternativeIndex: selection.index,
             pendingAlternatives: generation.tasks.filter(task => !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skippedSearches: skippedSearchesOf(generation),
             notMade: generation.notMade.flat(),
@@ -673,7 +674,9 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         publishAlternatives(generation, true);
         const made = resultsViewRef.current.alternatives;
         userSelectionRef.current = null;
-        updateResults({ pickGone: null, selectedAlternativeIndex: pass === undefined ? recommendedIndexOf(made) ?? 0 : rankedGeneration(generation, true).selected_index });
+        const legacy = pass === undefined ? undefined : rankedGeneration(generation, true);
+        const recommended = legacy?.alternatives.length ? legacy.selected_index : recommendedIndexOf(made);
+        updateResults({ pickGone: null, selectedAlternativeIndex: selectionAfterRun(made, null, recommended).index });
         keepShown({ results: keptResultsOf(generation, false), pick: null });
     }, [keepShown, keptResultsOf, progressStore, publishAlternatives, reportProgress, updateResults]);
 
@@ -1030,7 +1033,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const selectRecommended = useCallback(() => {
         keepPick(null);
         // from the latest list, not the rendered one: a clock that arrived just before the click can move the pick
-        updateResults({ selectedAlternativeIndex: recommendedIndexOf(resultsViewRef.current.alternatives) ?? 0 });
+        const offered = resultsViewRef.current.alternatives;
+        updateResults({ selectedAlternativeIndex: selectionAfterRun(offered, null, recommendedIndexOf(offered)).index });
     }, [keepPick, updateResults]);
 
     const restoreResultsFor = useCallback(async (key: string, mode: 'load' | 'replace', options?: { announce?: boolean }): Promise<boolean> => {
