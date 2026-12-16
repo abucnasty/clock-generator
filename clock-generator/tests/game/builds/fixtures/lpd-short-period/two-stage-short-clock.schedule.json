@@ -1,0 +1,38 @@
+{
+  "counted_ticks": 528,
+  "inserter_combinators": [
+    {
+      "entity_number": 4,
+      "inserter_ids": [
+        3
+      ]
+    },
+    {
+      "entity_number": 5,
+      "inserter_ids": [
+        4,
+        7
+      ]
+    },
+    {
+      "entity_number": 6,
+      "inserter_ids": [
+        5,
+        2,
+        1
+      ]
+    },
+    {
+      "entity_number": 7,
+      "inserter_ids": [
+        6
+      ]
+    },
+    {
+      "entity_number": 8,
+      "inserter_ids": [
+        8
+      ]
+    }
+  ]
+}
