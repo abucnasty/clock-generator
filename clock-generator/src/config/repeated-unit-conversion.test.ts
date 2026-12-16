@@ -72,6 +72,20 @@ describe('repeated-unit conversion with whole-build output belts', () => {
         expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split: 2 })).toEqual(refusal);
     });
 
+    it('refuses separate routes that end on the same belt lane', () => {
+        const source = gearCopies();
+        const output = graph(source);
+        const secondLine = '11/1';
+        const secondTerminal = { ...output.terminal_lanes[0], line: secondLine };
+        output.lines.push({ ...output.lines[0], id: secondLine });
+        output.drops[1].line = secondLine;
+        output.terminal_lanes.push(secondTerminal);
+        expect(planRepeatedUnitConversion({ ...source, output_lines: output })).toEqual(refusal);
+        expect(planRepeatedUnitConversion({
+            ...source, output_lines: { ...output, terminal_lanes: [output.terminal_lanes[0], { ...secondTerminal, lane: 2, physical: 2 }] },
+        })).toMatchObject({ kind: 'available', copies: 2 });
+    });
+
     it('keeps fallbacks for each physical inserter when splitting', () => {
         const source = gearCopies();
         expect(planRepeatedUnitConversion({ ...source, output_lines: fallbacks(source) })).toMatchObject({
