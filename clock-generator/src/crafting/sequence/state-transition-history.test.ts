@@ -169,8 +169,10 @@ describe("a run's sealed state transition history, read back", () => {
             // Replay the archived schedule with full hand room outside observed windows and every start confirmed.
             }, () => generateClockAlternatives(built, {logger: quiet, confirmation_cut: false, time_study_hand_room_outside: true}), request => {
                 if (archive.active()) return false;
+                const { detect_repeat, observation_ticks, disturbance_trial, prove_repeat_cycles } = JSON.parse(request.options);
+                // Priced proof replays run after generation and were added after the history archive was recorded.
+                if (disturbance_trial?.recover_to_certificate !== undefined || prove_repeat_cycles !== undefined) return false;
                 // The rate-only replay goes to a fixed tick with repeat detection off.
-                const { detect_repeat, observation_ticks } = JSON.parse(request.options);
                 return detect_repeat !== false || observation_ticks === undefined;
             });
         } finally {
