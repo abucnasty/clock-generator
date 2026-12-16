@@ -188,16 +188,39 @@ describe('priced proof replies', () => {
         expect(statusOf(latest().alternatives[index]).proof?.text).toBe('Proved to repeat. Safe for 10 hours and more.');
     });
 
-    it('drops a reply after a newer generation has finished with the same clock', async () => {
+    it('replaces the pending proof worker so a new generation can finish before the old reply', async () => {
         await initialize();
         generate();
         const first = planSelection([target()]);
+        const proving = workers[0];
+        expect(proving.requests('priced-proof')).toHaveLength(1);
+        const workerCount = workers.length;
         generate();
-        planSelection([target()]);
+        const replacement = workers[workerCount];
+        expect(proving.terminate).toHaveBeenCalledOnce();
+        expect(proving.requests('plan')).toHaveLength(1);
+        expect(replacement.requests('plan')).toHaveLength(1);
+        replacement.send({ type: 'initialized' });
+        answerPlan([], { signature: 'primary', alternatives: [target()] }, { planner: replacement });
+        expect(latest().isRunning).toBe(false);
         const before = latest().alternatives;
-        workers[0].send({ type: 'priced-proof-completed', runId: first, identity: target().proofIdentity, proof });
+        proving.send({ type: 'priced-proof-completed', runId: first, identity: target().proofIdentity, proof });
         expect(latest().alternatives).toBe(before);
         expect(statusOf(before[0]).proof?.status).toBe('sampled');
+    });
+
+    it('runs a check on a replacement while the former check worker is pricing a proof', async () => {
+        await initialize();
+        generate();
+        const runId = planSelection([target()]);
+        const proving = workers[0];
+        expect(proving.requests('priced-proof')).toHaveLength(1);
+        const checked = checkOnNewWorker(workers.length);
+        expect(proving.terminate).toHaveBeenCalledOnce();
+        expect(proving.requests('validate')).toHaveLength(0);
+        expect((await checked).kind).toBe('valid');
+        proving.send({ type: 'priced-proof-completed', runId, identity: target().proofIdentity, proof });
+        expect(statusOf(latest().alternatives[0]).proof?.status).toBe('sampled');
     });
 });
 

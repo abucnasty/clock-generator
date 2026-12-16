@@ -1187,10 +1187,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                 });
             }
         }
-        if let Some(((bin, _, cap), obs)) = priced_stop.zip(priced_observations.as_mut())
-            .filter(|((bin, _, cap), _)| ticks % bin == 0 && ticks / bin <= *cap)
+        if let Some((_, obs)) = priced_stop.zip(priced_observations.as_mut())
+            .filter(|((bin, _, _), _)| ticks % bin == 0)
         {
-            debug_assert!(ticks / bin <= cap);
             obs.push_margin(priced_tracking.as_ref().expect("paid span margins").take());
             match obs.capture(&world, false) {
                 Ok(Some(evidence)) => {
@@ -1251,6 +1250,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     if matches!(repeat_proof, Some(RepeatProof::Proved { .. })) {
         priced_span = None;
     } else if let Some(((bin, _, cap), mut obs)) = priced_stop.zip(priced_observations) {
+        let cap = cap.max((span_last_tick - span_start) / bin);
         let limit = span_start.saturating_add(cap.saturating_mul(bin));
         if world.tick >= limit {
             priced_span = Some(PricedSpan::Sampled { reason: ForkReason::Cap, ticks_added: 0 });

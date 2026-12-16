@@ -1,7 +1,7 @@
 import type { BuildRun, RepeatCertificate } from "./plan/unclocked-run";
 import type { StockRecording } from "./machine-stock";
 
-export type SampleReason = "exact_key_failed" | "fork_failed" | "cap";
+export type SampleReason = "exact_key_failed" | "fork_failed" | "cap" | "no_stride";
 
 export type RepeatProof =
     | { status: "proved"; evidence: RepeatCertificate }
@@ -15,7 +15,7 @@ export type ProofLedgerRow = ClockRunProof | RecoveryProof | { part: "recovery";
 export type ClockProof = { status: "proved" | "none" } | { status: "sampled"; window_cycles: number };
 
 export interface PricedProofSummary {
-    pilot: "proved" | "no_repeat" | "fork_failed" | "unavailable";
+    pilot: "proved" | "no_repeat" | "fork_failed" | "no_stride" | "unavailable";
     pilot_bins?: number;
     pilot_bin_ticks?: number;
     projected_ticks?: number;
@@ -33,6 +33,7 @@ type LossRecipe = {
     request: string;
     baseline: boolean;
     witness: boolean;
+    no_stride?: true;
 };
 
 // Requests are attached to the observations they produced. Verification reuse keeps the same

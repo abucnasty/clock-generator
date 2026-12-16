@@ -264,6 +264,8 @@ pub struct Outcome {
     pub bin_ticks: f64,
     #[serde(serialize_with = "serialize_number")]
     pub window_cycles_per_bin: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_proof_stride: Option<bool>,
     #[serde(serialize_with = "serialize_number")]
     pub expected_per_bin: f64,
     pub trials: Vec<Trial>,
@@ -1250,6 +1252,8 @@ pub(super) fn loss_trials_with_jump(
         let price = opts.recover_to_certificate.as_ref()
             .filter(|price| price.trials.as_ref().is_none_or(|trials| trials.contains(&index)));
         let cap = price.map_or(0, |price| price.cap_bins);
+        // Recoveries already run these bins. Observe them even if the pilot's budget is smaller.
+        let observation_cap = if price.is_some_and(|price| price.pilot) { cap } else { usize::MAX };
         let mut observation = price.and(args.proof_stride).map(|stride| PairObservations::new(stride as usize, bin));
         let mut priced_repeat = None;
         if args.proof_stride.is_some() {
@@ -1267,7 +1271,7 @@ pub(super) fn loss_trials_with_jump(
             }
         }
         while r.output_per_bin.len() < max_recovery_bins && r.repeats_from.is_none() {
-            ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, cap)?;
+            ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
         }
         let (mut each, mut judged) = judged_run(world, &r, hold_bins, false);
         let window_bins = r.output_per_bin.len();
@@ -1278,7 +1282,7 @@ pub(super) fn loss_trials_with_jump(
             && each.iter().zip(&r.copies).all(|(j, c)| j.recovers || runs_on(r.repeats_from, late_after_bins, hold_bins, &rates, &c.branches))
         {
             while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() && bins_at_rate(&r) < run_on_bins {
-                ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, cap)?;
+                ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
             }
             judged_hold_bins = run_on_bins;
             (each, judged) = judged_run(world, &r, run_on_bins, false);
@@ -1286,7 +1290,7 @@ pub(super) fn loss_trials_with_jump(
         // in a trial of the copies, one not back runs on until the state, lanes included, repeats, or to the most bins
         if copies.is_some() && !judged.recovers && r.repeats_from.is_none() && r.output_per_bin.len() < max_run_on_bins {
             while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() {
-                ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, cap)?;
+                ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
             }
             if r.repeats_from.is_none() {
                 judged_hold_bins = run_on_bins;
@@ -1300,6 +1304,7 @@ pub(super) fn loss_trials_with_jump(
             let bins = r.output_per_bin.len();
             exact.proof(r.repeats_from.map(|first| first as i64), bins as i64, bin, bins as f64 * wc)
         });
+        let cap = cap.max(r.output_per_bin.len().min(observation_cap));
         if matches!(repeat_proof, Some(RepeatProof::Proved { .. })) && price.is_none_or(|price| !price.pilot) {
             priced_repeat = None;
         } else if observation.is_some() && r.output_per_bin.len() >= cap {
@@ -1358,6 +1363,7 @@ pub(super) fn loss_trials_with_jump(
         loss: opts.loss_value.clone(),
         bin_ticks: bin_f,
         window_cycles_per_bin: wc,
+        no_proof_stride: (opts.observe_repeat_proof == Some(true) && args.proof_stride.is_none()).then_some(true),
         expected_per_bin: opts.expected_output_items * wc,
         recovered_after_bins: recovers.then(|| trials.iter().map(|t| t.judged.recovered_after_bins.unwrap_or(0.0)).fold(f64::NEG_INFINITY, libm::fmaximum)),
         stopped_after_ticks: (!never_stopped).then(|| ran_their_course.iter().map(|t| t.stopped_after_ticks.unwrap_or(0.0)).fold(0.0, libm::fmaximum)),
@@ -1460,6 +1466,10 @@ mod tests {
     fn gear_run_with_series(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>, loss_series: bool) -> Res<ClockResult> {
         let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/fractional-loss.json")).unwrap();
         change(&mut request);
+        run_fixture(&request, observe, loss_series)
+    }
+
+    fn run_fixture(request: &Value, observe: crate::run::Reader<'_>, loss_series: bool) -> Res<ClockResult> {
         let config = config::parse_config(&request["config"].to_string()).unwrap();
         let options = RunOptions::parse(&request["options"].to_string()).unwrap();
         let radius = config::RadiusTable::builtin();
@@ -1559,9 +1569,48 @@ mod tests {
             request["config"]["inserters"][0]["overrides"]["enable_control"]["window_cycle_ticks"] = json!(52.5);
             request["options"]["disturbance_trial"]["loss"] = json!({ "kind": "none" });
         }, true, false).unwrap();
+        assert_eq!(no_stride["fields"]["disturbance_trial"]["no_proof_stride"], true);
         let trial = &no_stride["fields"]["disturbance_trial"]["trials"][0];
         assert_eq!(trial["repeat_proof"]["status"], "sampled");
         assert!(trial.get("priced_repeat").is_none());
+    }
+
+    #[test]
+    fn recovery_observes_all_sampled_bins_when_the_pilot_budget_is_shorter() {
+        use super::super::repeat_ledger::FAIL_EXACT_READS;
+        let previous = FAIL_EXACT_READS.replace(true);
+        let result = proof_request(|request| {
+            request["options"]["disturbance_trial"]["recover_to_certificate"]["cap_bins"] = json!(1);
+        }, true, false);
+        FAIL_EXACT_READS.set(previous);
+        let (outcome, _) = result.unwrap();
+        let trial = &outcome["fields"]["disturbance_trial"]["trials"][0];
+        let bins = trial["output_per_bin"].as_array().unwrap().len() as u64;
+        let priced = &trial["priced_repeat"];
+        let checked = priced["bins"].as_u64().unwrap();
+        assert!(checked > 1 && checked <= bins);
+        assert_eq!(priced["ticks_added"], 0);
+        if priced["status"] == "sampled" {
+            assert_eq!(checked, bins);
+            assert_eq!(priced["reason"], "cap");
+        }
+    }
+
+    #[test]
+    fn fork_certifies_a_sampled_processing_unit_recovery() {
+        let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/processing-unit-recovery.json")).unwrap();
+        let loss = &mut request["options"]["disturbance_trial"];
+        loss["observe_repeat_proof"] = json!(true);
+        loss["recover_to_certificate"] = json!({ "cap_bins": 1565, "trials": [0] });
+        let ClockResult::Run(run) = run_fixture(&request, &mut |_, _| {}, false).unwrap()
+            else { panic!("expected a loss run") };
+        let trial = &run.fields.disturbance_trial.unwrap().trials[0];
+        assert!(matches!(trial.repeat_proof, Some(super::super::repeat_ledger::RepeatProof::Sampled { .. })));
+        let proof = trial.priced_repeat.as_ref().unwrap();
+        assert!(proof.ticks_added > 0);
+        assert!(proof.bins > trial.output_per_bin.len());
+        let PricedRecoveryResult::Proved { judgment, .. } = &proof.result else { panic!("expected a certified fork") };
+        assert!(judgment.proven && judgment.recovers && trial.judged.recovers);
     }
 
     #[test]

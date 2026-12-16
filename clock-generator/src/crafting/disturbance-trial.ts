@@ -405,6 +405,7 @@ export interface LossOutcome {
     bin_ticks: number;
     /** Clock window cycles in a bin */
     window_cycles_per_bin: number;
+    no_proof_stride?: true;
     expected_per_bin: number;
     /** Trials from the cold start, up to the first that does not recover */
     trials: LossTrial[];
@@ -549,7 +550,7 @@ export function recoveryProofRows(outcome: LossOutcome, copies_run?: number, wit
             const exact = witness && outcome.loss.kind !== "none";
             const baseline = (!exact || exactWitnessTrial(trial, trial.copies, outcome.expected_per_bin))
                 && trial.recovers && !trial.copies_not_judged?.length;
-            lossProofRecipes.set(row, { request, witness: exact, baseline });
+            lossProofRecipes.set(row, { request, witness: exact, baseline, no_stride: outcome.no_proof_stride });
         }
         return row;
     });

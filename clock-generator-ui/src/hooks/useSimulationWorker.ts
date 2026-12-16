@@ -361,7 +361,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const generationRef = useRef<Generation | null>(null);
     const runIdRef = useRef(0);
     const proofOwnersRef = useRef(new WeakMap<ProofIdentity, Worker>());
-    const finishedProofRef = useRef<{ runId: number; identity: ProofIdentity } | null>(null);
+    const finishedProofRef = useRef<{ worker: Worker; runId: number; identity: ProofIdentity } | null>(null);
     const [validation, setValidation] = useState<ValidationState>({ status: 'none' });
     // the check state as rendered, and as it was before the running check, which a Cancel puts back
     const validationStateRef = useRef(validation);
@@ -401,6 +401,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     }, []);
 
     const terminateWorkers = useCallback(() => {
+        finishedProofRef.current = null;
         workersRef.current.forEach(worker => worker.terminate());
         workersRef.current = [];
         unusableWorkersRef.current.clear();
@@ -421,6 +422,14 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             workersRef.current[0].postMessage({ type: 'validate', requestId: resend.requestId, config: resend.config } satisfies WorkerRequest);
         }
     }, []);
+
+    const prepareWorkers = useCallback((needed: Worker[]) => {
+        const proofWorker = finishedProofRef.current?.worker;
+        finishedProofRef.current = null;
+        // A proof runs synchronously on its worker. Queuing new work there would make it wait for the proof.
+        replace(workersRef.current.filter(worker => worker === proofWorker
+            || (needed.includes(worker) && unusableWorkersRef.current.has(worker))));
+    }, [replace]);
 
     /** What is on screen, kept for a Cancel and, by its key, for a reload of this tab */
     const setShown = useCallback((shown: ShownResults | null) => {
@@ -729,7 +738,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const proofWorker = identity === undefined ? undefined : proofOwnersRef.current.get(identity);
         endCore(generation, workersRef.current, 'done', proofWorker);
         if (identity !== undefined && proofWorker !== undefined) {
-            finishedProofRef.current = { runId: generation.runId, identity };
+            finishedProofRef.current = { worker: proofWorker, runId: generation.runId, identity };
             proofWorker.postMessage({ type: 'priced-proof', runId: generation.runId, identity } satisfies WorkerRequest);
         }
     }, [keepShown, keptResultsOf, progressStore, publishAlternatives, reportProgress, updateResults]);
@@ -737,13 +746,13 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const handleResponse = useCallback((worker: Worker, response: WorkerResponse) => {
         if (response.type === 'priced-proof-completed') {
             const finished = finishedProofRef.current;
+            if (finished?.worker !== worker || finished.runId !== response.runId || runIdRef.current !== response.runId
+                || !sameProofIdentity(finished.identity, response.identity)) return;
+            finishedProofRef.current = null;
             const view = resultsViewRef.current;
             const index = view.selectedAlternativeIndex;
             const clock = view.alternatives[index];
-            if (finished?.runId !== response.runId || runIdRef.current !== response.runId
-                || !sameProofIdentity(finished.identity, response.identity) || !sameProofIdentity(clock?.proofIdentity, response.identity)) return;
-            finishedProofRef.current = null;
-            if (response.proof === undefined) return;
+            if (response.proof === undefined || !sameProofIdentity(clock?.proofIdentity, response.identity)) return;
             const alternatives = [...view.alternatives];
             alternatives[index] = { ...clock, assessment: { ...clock.assessment, ...response.proof } };
             updateResults({ alternatives });
@@ -883,6 +892,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         if (!workersRef.current.includes(worker) || unusableWorkersRef.current.has(worker)) {
             return;
         }
+        if (finishedProofRef.current?.worker === worker) finishedProofRef.current = null;
         if (!started) {
             unusableWorkersRef.current.add(worker);
             worker.terminate();
@@ -998,7 +1008,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     }, [startWorker, terminateWorkers]);
 
     const runSimulation = useCallback((config: Config, streamLogs: boolean, searchDeeper = false) => {
-        replace(workersRef.current.filter(worker => unusableWorkersRef.current.has(worker)));
+        prepareWorkers(workersRef.current);
         const worker = workersRef.current[0];
         if (!worker) {
             setError('Not initialized');
@@ -1022,7 +1032,6 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setErrorRecovery(null);
         setLogs([]);
         const runId = ++runIdRef.current;
-        finishedProofRef.current = null;
         generationRef.current = {
             runId, config: engineConfig, streamLogs, context: null, outputSwingWaits: new Set(), outputSwingSkipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], runs: [], compositionParts: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, shortPeriodStarted: false, assessedSignatures: [],
@@ -1031,11 +1040,11 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             counted: new Map(),
         };
         worker.postMessage({ type: 'plan', runId, config: engineConfig, streamLogs } satisfies WorkerRequest);
-    }, [progressStore, replace, updateResults]);
+    }, [prepareWorkers, progressStore, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
-        replace(workersRef.current.slice(0, 1).filter(worker => unusableWorkersRef.current.has(worker)));
+        prepareWorkers(workersRef.current.slice(0, 1));
         const worker = workersRef.current[0];
         if (!worker) {
             setError('Not initialized');
@@ -1053,7 +1062,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         setValidation({ status: 'running', config });
         worker.postMessage({ type: 'validate', requestId, config } satisfies WorkerRequest);
         return outcome;
-    }, [pendingChecks, replace]);
+    }, [pendingChecks, prepareWorkers]);
 
     /** The check waiting for its answer is dropped: its promise resolves `dropped`, and a late answer matches nothing */
     const dropCheck = useCallback(() => {

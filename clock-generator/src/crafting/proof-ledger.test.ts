@@ -11,6 +11,9 @@ import * as backend from "./plan/run-backend";
 import { currentRunMemo, withQuietSampledStarts, withoutShortStartMemo } from "./plan/run-memo";
 import { ShortStartMemo } from "./plan/short-start-memo";
 import * as planning from "./plan/unclocked-run";
+import * as backend from "./plan/run-backend";
+import { priceClockLedger } from "./priced-proof";
+import { lossProofRecipes } from "./proof-ledger";
 import { rankingOf } from "./rank";
 import { primitiveRecoveryRows } from "./round-robin-polling-primitive-policy";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
@@ -170,6 +173,36 @@ it("keeps short start cache hits outside the tighten-selected maker", () => {
 const recovery = {
     part: "recovery", loss: "none", plan_index: 0, status: "sampled", window_cycles: 40,
 } as const;
+
+it.each([true, false])("explains and skips recovery replays without a stride (pilot also missing: %s)", noPilotStride => {
+    const pilot = { ...recovery };
+    const copies = { ...recovery, copies_run: 2 };
+    const request = JSON.stringify({ options: JSON.stringify({ disturbance_trial: {} }) });
+    lossProofRecipes.set(pilot, { request, baseline: true, witness: false, no_stride: noPilotStride ? true : undefined });
+    lossProofRecipes.set(copies, { request, baseline: true, witness: false, no_stride: true });
+    const run = vi.fn(() => JSON.stringify({
+        ok: true, loops: {}, fields: { disturbance_trial: {
+            loss: { kind: "none" }, bin_ticks: 216, window_cycles_per_bin: 1, expected_per_bin: 10, planned_trials: 1,
+            recovers: true, recovered_after_bins: 0, stopped_after_ticks: null, ticks: 216,
+            trials: [{ plan_index: 0, cut_at: 0, restore_at: 0, until_stopped: false, loss_ticks: 0,
+                output_during_loss: 0, stopped_after_ticks: null, output_per_bin: [10], recovers: true,
+                recovered_after_bins: 0, proven: true, ends_in: [10],
+                priced_repeat: { ...proved, bins: 3, ticks_added: 0,
+                    judgment: { recovers: true, recovered_after_bins: 0, proven: true, ends_in: [10] }, copies: null },
+            }],
+        } },
+    }));
+    const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
+    try {
+        const result = priceClockLedger([{ part: "long_run", ...proved }, pilot, copies]);
+        expect(run).toHaveBeenCalledTimes(noPilotStride ? 0 : 1);
+        expect(result?.priced_proof.pilot).toBe(noPilotStride ? "no_stride" : "proved");
+        expect(result?.proof_ledger).toContainEqual({ ...copies, reason: "no_stride" });
+        expect(result?.proof_ledger[1]).toMatchObject(noPilotStride ? { status: "sampled", reason: "no_stride" } : proved);
+    } finally {
+        installed.mockRestore();
+    }
+});
 
 describe("reused_verification_keeps_recovery_rows", () => {
     afterEach(() => vi.restoreAllMocks());

@@ -47,6 +47,15 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
     const rows = new Map<ProofLedgerRow, ProofLedgerRow>();
     const summary: PricedProofSummary = { pilot: "unavailable", rerun_ticks: 0, fork_ticks: 0 };
     const result = () => ({ proof_ledger: ledger.map(row => rows.get(row) ?? row), priced_proof: summary });
+    const samples = ledger.filter((row): row is RecoverySample => row.part === "recovery" && row.status === "sampled");
+    for (const row of samples) {
+        if (lossProofRecipes.get(row)?.no_stride) rows.set(row, { ...row, reason: "no_stride" });
+    }
+    const pilotSource = lossProofRecipes.get(pilot)!;
+    if (pilotSource.no_stride) {
+        summary.pilot = "no_stride";
+        return result();
+    }
     const backend = currentRunBackend();
     if (backend === undefined) return result();
 
@@ -80,7 +89,6 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
         return next.status === "contradicted";
     };
 
-    const pilotSource = lossProofRecipes.get(pilot)!;
     const trialAnswer = ask(pilotSource.request, { cap_bins: PILOT_BINS, trials: [pilot.plan_index], pilot: true }, true);
     if (trialAnswer === undefined) {
         summary.pilot = "fork_failed";
@@ -100,12 +108,12 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
     summary.pilot = "proved";
     summary.pilot_bins = pilotPrice.bins;
     summary.pilot_bin_ticks = first.bin_ticks;
-    const samples = ledger.filter((row): row is RecoverySample => row.part === "recovery" && row.status === "sampled");
-    summary.projected_ticks = samples.length * pilotPrice.bins * first.bin_ticks;
+    const toPrice = samples.filter(row => !lossProofRecipes.get(row)?.no_stride);
+    summary.projected_ticks = toPrice.length * pilotPrice.bins * first.bin_ticks;
     if (contradiction) return result();
 
     const requests = new Map<string, RecoverySample[]>();
-    for (const row of samples) {
+    for (const row of toPrice) {
         if (row === pilot) continue;
         const source = lossProofRecipes.get(row);
         if (source === undefined) continue;

@@ -64,6 +64,7 @@ const WireLossTrial = z.object({
 });
 export const WireLossOutcome = z.object({
     loss: WireLoss, bin_ticks: WireNumber, window_cycles_per_bin: WireNumber, expected_per_bin: WireNumber,
+    no_proof_stride: z.literal(true).optional(),
     trials: z.array(WireLossTrial), planned_trials: WireNumber,
     every_trial: z.object({ run: WireNumber, recovered: WireNumber }).optional(),
     recovers: z.boolean(), recovered_after_bins: WireNumber.nullable(), stopped_after_ticks: WireNumber.nullable(), ticks: WireNumber,

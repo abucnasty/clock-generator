@@ -92,6 +92,15 @@ describe('the digest of an alternative and of a job', () => {
         expect(extended.results_sha256).not.toBe(baseline.results_sha256);
     });
 
+    it('digests the proof result independently of how many ticks the core stepped', () => {
+        const proof = { pilot: 'proved', pilot_bins: 57, projected_ticks: 147485448, rerun_ticks: 109181828, fork_ticks: 46393336 };
+        const digest = (priced_proof: typeof proof) =>
+            digestAlternative(alternative({ assessment: { holds: true, priced_proof } }), expandStateTransitionHistory);
+        const baseline = digest(proof);
+        expect(digest({ ...proof, rerun_ticks: 109171212, fork_ticks: 46393000 })).toEqual(baseline);
+        expect(digest({ ...proof, pilot_bins: 56 }).results.priced_proof).not.toBe(baseline.results.priced_proof);
+    });
+
     it('sees a change in a history, and in the clock-only run', () => {
         const base = digestAlternative(alternative(), expandStateTransitionHistory);
         const shorter = { ...history, total_duration_ticks: 99 };
