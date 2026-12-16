@@ -91,7 +91,7 @@ it('collects field problems before coverage, retaining engine order, game names 
 });
 
 const pickup = { inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [2], hand_size: null, item_stack_size: null };
-const unmappedDrops = [{ inserter_id: 2, tiles: 4, unmapped: true as const }];
+const unmappedDrops = [{ inserter_id: 2, tiles: 4, unmapped_copies: [2] }];
 const drops = [{ inserter_id: 11, tiles: 2 }, { inserter_id: 12, tiles: 2 }];
 
 // each advisory is the engine's data, or its words with the inserters they are about; the line is the site's words for its kind

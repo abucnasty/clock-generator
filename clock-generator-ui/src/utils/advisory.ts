@@ -85,7 +85,7 @@ const inOrder = (ids: readonly number[]) => [...new Set(ids)].sort((a, b) => a -
 /** The line of an advisory: what it is, at a glance */
 export function advisoryLine(advisory: Advisory): string {
     if (advisory.kind === 'ground-inserters') return groundInsertersHeading(advisory.inserters);
-    if (advisory.kind === 'side-loaded-drop' && advisory.drops.some(drop => drop.unmapped)) return UNMAPPED_SIDE_LOAD_TITLE;
+    if (advisory.kind === 'side-loaded-drop' && advisory.drops.some(drop => drop.unmapped_copies !== undefined)) return UNMAPPED_SIDE_LOAD_TITLE;
     return ADVISORY_COPY.lines[advisory.kind === 'machine-prototype' ? advisory.problem : advisory.kind];
 }
 
