@@ -2,12 +2,14 @@
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
+import { observeFills, type FillReport } from 'clock-generator/light';
 import type {
     ClockAlternativeRunView, ClockAlternativeView, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest, WorkerResponse,
 } from '../worker/types';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '../utils/checkThenGenerate';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
+import { pendingClockName } from '../utils/strategyNames';
 import { useSimulationWorker } from './useSimulationWorker';
 import type { CoreTaskCounts } from '../worker/coreTally';
 import { statusOf } from '../utils/clockSummary';
@@ -937,6 +939,97 @@ describe('tasks alongside the primary alternative', () => {
             finishTask(resumed.runId, region.id, { signature: 'region', alternatives: [selectionClock('clock_region', 2)] });
             expect(latest().isRunning).toBe(false);
             expect(latest().alternatives.map(clock => clock.id)).toEqual(['primary', 'fast', 'clock_region']);
+        });
+
+        it('reports the fresh deeper progress stages and counts when slots are reused', async () => {
+            cores(2);
+            await initialize();
+            const first = task('swings-1', 'One swing');
+            const derived = task('derived', 'Observed', { only_when_needed: true });
+            const second = task('swings-2', 'Two swings');
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const context = { window_cycle_ticks: 1000, regions: {} } as ClockAlternativeContext;
+            const primary = { signature: 'primary', alternatives: [selectionClock('primary', 10)] };
+            const one = { signature: 'one', alternatives: [selectionClock('one', 9)] };
+            const two = { signature: 'two', alternatives: [selectionClock('two', 8)] };
+            const plan = [first, derived, second, region];
+            const targetPlan = [first, { ...derived, only_when_needed: false }, second, region];
+            const followProgress = () => {
+                const store = latest().progressStore;
+                const values: ReturnType<typeof store.get>[] = [];
+                const stop = store.subscribe(() => values.push(store.get()));
+                return { values, stop };
+            };
+
+            const fresh = followProgress();
+            generate(config, true);
+            const freshId = answerPlan(targetPlan, primary, { context });
+            finishTask(freshId, first.id, one);
+            finishTask(freshId, derived.id, null);
+            finishTask(freshId, second.id, two);
+            finishTask(freshId, region.id, null);
+            fresh.stop();
+
+            generate();
+            const defaultId = answerPlan(plan, primary, { context });
+            finishTask(defaultId, first.id, one);
+            finishTask(defaultId, second.id, two);
+            expect(latest().isRunning).toBe(false);
+
+            const resumed = followProgress();
+            generate(config, true);
+            const reusedId = workers[0].requests('task').at(-1)!.runId;
+            finishTask(reusedId, derived.id, null);
+            finishTask(reusedId, region.id, null);
+            resumed.stop();
+
+            const stages = (values: typeof fresh.values) => values.map(progress => progress && ({
+                step: progress.step, completed: progress.completed, total: progress.total,
+            }));
+            expect(stages(fresh.values)).toContainEqual({ step: pendingClockName(first), completed: 1, total: 5 });
+            expect(stages(fresh.values)).toContainEqual({ step: pendingClockName(second), completed: 3, total: 5 });
+            expect(stages(resumed.values)).toEqual(stages(fresh.values));
+        });
+
+        it('delivers the same fill rows with an observer after the default run as on fresh Search deeper', async () => {
+            cores(2);
+            await initialize();
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const context = { regions: {} } as ClockAlternativeContext;
+            const primary = { signature: 'primary', alternatives: [selectionClock('primary', 10)] };
+            const fast = { signature: 'fast', alternatives: [selectionClock('fast', 9)] };
+            const primaryFill: FillReport = { window_cycle_ticks: 60, held_off: 1, fill: { ticks: 120, end: 'repeat', period: 60, phase_ticks: 0 } };
+            const fastFill: FillReport = { window_cycle_ticks: 120, held_off: 2, kept_cold: 'nothing_clocked' };
+            const withObservedRows = () => {
+                const rows: FillReport[] = [];
+                const stop = observeFills(row => rows.push(row));
+                try {
+                    const plansBefore = workers[0].requests('plan').length;
+                    generate(config, true);
+                    const requests = workers[0].requests('plan');
+                    expect(requests).toHaveLength(plansBefore + 1);
+                    const { runId } = requests.at(-1)!;
+                    expect(requests.at(-1)).toMatchObject({ streamFills: true });
+                    const sendFill = (report: FillReport) => workers[0].send({ type: 'fill-report', runId, report } as WorkerResponse);
+                    sendFill(primaryFill);
+                    answerPlan([remaining, region], primary, { context });
+                    expect(workers[0].requests('task').at(-1)).toMatchObject({ taskId: remaining.id, streamFills: true });
+                    sendFill(fastFill);
+                    finishTask(runId, remaining.id, fast);
+                    finishTask(runId, region.id, null);
+                    return rows;
+                } finally {
+                    stop();
+                }
+            };
+
+            const fresh = withObservedRows();
+            generate();
+            const defaultId = answerPlan([remaining, region], primary, { context });
+            finishTask(defaultId, remaining.id, fast);
+            expect(latest().isRunning).toBe(false);
+            expect(fresh).toEqual([primaryFill, fastFill]);
+            expect(withObservedRows()).toEqual(fresh);
         });
 
         it('reposts cut and skipped searches in slot order, recomputes composition, and ignores replies after Stop', async () => {
