@@ -1,4 +1,5 @@
-import { clockProofOf, type OscillationFacts, type SharedLaneReasonCode } from 'clock-generator/browser';
+import type { OscillationFacts, SharedLaneReasonCode } from 'clock-generator/browser';
+import { clockProofOf } from 'clock-generator/light';
 import type { ClockAlternativeView } from '../worker/types';
 import { DEFAULT_JUDGED_START, startNameOf, type JudgedStart } from './judgedStart';
 import { formatNumberText } from './numberText';

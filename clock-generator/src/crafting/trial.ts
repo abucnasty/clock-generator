@@ -30,6 +30,8 @@ import { TARGET_RATE_TOLERANCE } from "./rank";
 import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, measureSampledStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
 import type { RepeatCertificate } from "./plan/unclocked-run";
 import type { ClockRunProof, ProofLedgerRow, RecoveryProof } from "./proof-ledger";
+import { clockProofOf, type ClockProof } from "./proof-ledger";
+export { clockProofOf, type ClockProof };
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from "./candidates/loop-windows";
 import { loopStockShortOf, type LoopStockBound } from "./candidates/loop-stock-bound";
 import { CLOCK_STARTS, ClockStart, StartDependence, StartOutcome, cycleOf, startVerdictOf, startsReachingTarget } from "./start-dependence";
@@ -153,15 +155,6 @@ export function clockVerdictOf(assessment: ClockAssessment): ClockVerdict {
         return "unstable";
     }
     return assessment.disturbance_trial?.survives === false ? "no recovery" : "stable";
-}
-
-export type ClockProof = { status: "proved" | "none" } | { status: "sampled"; window_cycles: number };
-
-export function clockProofOf({ proof_ledger }: Pick<ClockAssessment, "proof_ledger">): ClockProof {
-    if (proof_ledger === undefined || !proof_ledger.some(row => row.part !== "recovery") || !proof_ledger.some(row => row.part === "recovery")
-        || proof_ledger.some(row => row.status === "not_tried")) return { status: "none" };
-    const samples = proof_ledger.flatMap(row => row.status === "sampled" ? [row.window_cycles] : []);
-    return samples.length === 0 ? { status: "proved" } : { status: "sampled", window_cycles: Math.min(...samples) };
 }
 
 // The retained judgment carries its observation through as-built check copies. The assessment serializes it.
