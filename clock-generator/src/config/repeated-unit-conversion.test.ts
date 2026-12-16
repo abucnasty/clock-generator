@@ -72,10 +72,25 @@ describe('repeated-unit conversion with whole-build output belts', () => {
         expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split: 2 })).toEqual(refusal);
     });
 
-    it('refuses the default split of a build with only output fallbacks', () => {
+    it('refuses separate routes that end on the same belt lane', () => {
+        const source = gearCopies();
+        const output = graph(source);
+        const secondLine = '11/1';
+        const secondTerminal = { ...output.terminal_lanes[0], line: secondLine };
+        output.lines.push({ ...output.lines[0], id: secondLine });
+        output.drops[1].line = secondLine;
+        output.terminal_lanes.push(secondTerminal);
+        expect(planRepeatedUnitConversion({ ...source, output_lines: output })).toEqual(refusal);
+        expect(planRepeatedUnitConversion({
+            ...source, output_lines: { ...output, terminal_lanes: [output.terminal_lanes[0], { ...secondTerminal, lane: 2, physical: 2 }] },
+        })).toMatchObject({ kind: 'available', copies: 2 });
+    });
+
+    it('keeps fallbacks for each physical inserter when splitting', () => {
         const source = gearCopies();
         expect(planRepeatedUnitConversion({ ...source, output_lines: fallbacks(source) })).toMatchObject({
-            kind: 'unavailable', reason: { code: 'output-lines-not-splittable' },
+            kind: 'available',
+            candidate: { output_lines: { fallbacks: [{ inserter: 2, copy: 1 }, { inserter: 2, copy: 2 }] } },
         });
     });
 
@@ -88,7 +103,7 @@ describe('repeated-unit conversion with whole-build output belts', () => {
     });
 
     it.each([['an output graph', graph], ['only output fallbacks', fallbacks]])(
-        'refuses the whole build with %s when stripping a feeder shifts the retained inserter IDs', (_label, outputLines) => {
+        'remaps %s when stripping a feeder shifts the retained inserter IDs', (_label, outputLines) => {
             const source = gearCopies();
             source.chests = [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] }];
             source.inserters.forEach((inserter, index) => { inserter.id = index + 2; });
@@ -100,12 +115,14 @@ describe('repeated-unit conversion with whole-build output belts', () => {
                 ] },
             });
             expect(planRepeatedUnitConversion({ ...source, output_lines: outputLines(source) }, { split: 1 })).toMatchObject({
-                kind: 'unavailable', reason: { code: 'output-lines-not-splittable' },
+                kind: 'available',
+                candidate: { output_lines: outputLines === graph ? { drops: [{ inserter: 2 }, { inserter: 4 }] }
+                    : { fallbacks: [{ inserter: 2 }, { inserter: 4 }] } },
             });
         },
     );
 
-    it('refuses the whole build with an output graph when sparse belt IDs are renumbered', () => {
+    it('remaps the terminal belt of the whole build when sparse belt IDs are renumbered', () => {
         const source = gearCopies();
         source.belts[0].id = 2;
         source.belts[1].id = 4;
@@ -116,7 +133,9 @@ describe('repeated-unit conversion with whole-build output belts', () => {
         expect(planRepeatedUnitConversion(source, { split: 1 })).toMatchObject({
             kind: 'available', retained: { belts: [{ sourceId: 2, resultId: 1 }, { sourceId: 4, resultId: 2 }] },
         });
-        expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split: 1 })).toEqual(refusal);
+        expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split: 1 })).toMatchObject({
+            kind: 'available', candidate: { output_lines: { terminal_lanes: [{ belt: 2, lane: 1 }] } },
+        });
     });
 
     it('still splits a repeated build without output lines', () => {

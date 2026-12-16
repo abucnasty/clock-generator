@@ -62,6 +62,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: warn when the simulator leaves out an output belt side load
 - ui: pasted sections explain supply omissions caused by unused items or unsupported splitters
 - ui: keep the timeline controls in place during playback
+- ui: keep side loads and offer only the whole build when copies share an infinite end
 - ui: show item quality pips in entity selectors, build views, and clock results
 - simulation: group output belt swing notes by reason and name inserters whose joins are full
 - ui: belt lane rates accept fractions, and a rate of 0 is refused as in the setpoint instead of clearing the field

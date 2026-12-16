@@ -121,6 +121,28 @@ export type OutputLinesDrop = OutputLinesGraph["drops"][number];
 export type OutputLinesTerminalLane = OutputLinesGraph["terminal_lanes"][number];
 export type OutputLinesFallback = OutputLinesGraph["fallbacks"][number];
 
+/** The lines joined to each line, by feed, side load, splitter and drain: each line's component, named by one of its lines */
+export function outputLineComponents(graph: Pick<OutputLinesGraph, "lines" | "side_loads" | "splitters">): (id: string) => string {
+    const parent = new Map(graph.lines.map(line => [line.id, line.id]));
+    const root = (id: string): string => {
+        let at = id;
+        while (parent.get(at) !== undefined && parent.get(at) !== at) at = parent.get(at)!;
+        return at;
+    };
+    const join = (a: string, b: string) => { if (parent.has(a) && parent.has(b)) parent.set(root(a), root(b)); };
+    for (const line of graph.lines) {
+        if (line.feeds !== undefined) join(line.id, line.feeds);
+        // Import names a loader drain after the line it drains.
+        if (line.id.startsWith("drain/")) join(line.id, line.id.slice("drain/".length));
+    }
+    for (const load of graph.side_loads) join(load.sender, load.receiver);
+    for (const splitter of graph.splitters) {
+        const ids = [...splitter.inputs.left, ...splitter.inputs.right, ...splitter.outputs.left, ...splitter.outputs.right];
+        for (const id of ids) join(ids[0], id);
+    }
+    return root;
+}
+
 /** The section as the run reads it: a `{ fallbacks }` section is one copy with no line, no drop and no end */
 export function decodeOutputLines(section: OutputLines): OutputLinesGraph {
     if ("lines" in section) return section;

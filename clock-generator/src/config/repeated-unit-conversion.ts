@@ -8,6 +8,7 @@ import { chestAsModelled } from './modelled-chest';
 import { gcdNumberSigned } from '../data-types/fraction';
 import { multipliedCopies } from './copies-value';
 import { orderByMachineDependencies } from '../common/order-by-machine-dependencies';
+import { outputLineComponents, type OutputLines } from './output-lines';
 
 export type ConversionEntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
 export interface RetainedConversionEntity { sourceIndex: number; sourceId?: number; resultId: number }
@@ -241,6 +242,20 @@ function withoutPathPosition(source: Config['inserters'][number]['source']): typ
     return rest;
 }
 
+function orderedInserters(config: RepeatedUnitSource, component: Component): number[] {
+    // Compare the order the simulator actually executes, rather than incidental Sidecar export order.
+    // Stable ties still distinguish competing inserters; filter, rule and resource order stay intact.
+    return orderByMachineDependencies(component.inserters,
+        index => {
+            const source = config.inserters[index].source;
+            return source.type === 'machine' ? keyOf(source.type, source.id) : undefined;
+        },
+        index => {
+            const sink = config.inserters[index].sink;
+            return keyOf(sink.type, sink.id);
+        });
+}
+
 /**
  * The witness explicitly labels every local member and every private resource alias. Where the members stand is no part of
  * it (copies stand apart); it comes back beside it, with each member's kind, for the gap between copies.
@@ -281,17 +296,7 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         }
         return { ...endpoint, id: label };
     };
-    // Compare the order the simulator actually executes, rather than incidental Sidecar export order.
-    // Stable ties still distinguish competing inserters; filter, rule and resource order stay intact.
-    const executionOrder = orderByMachineDependencies(component.inserters,
-        index => {
-            const source = config.inserters[index].source;
-            return source.type === 'machine' ? keyOf(source.type, source.id) : undefined;
-        },
-        index => {
-            const sink = config.inserters[index].sink;
-            return keyOf(sink.type, sink.id);
-        });
+    const executionOrder = orderedInserters(config, component);
     placed('machine', machines); placed('chest', chests); placed('drill', drills);
     placed('inserter', executionOrder.map(index => config.inserters[index]));
     // a drop's side-load mark (`drop_capture`) is no part of what makes units copies: it changes the drop check, its note and
@@ -503,6 +508,73 @@ function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUni
     return named('nonuniform-units', `${describe([first], true)} differs from ${describe([units[0]], false)} in its wiring, resources or configuration.`, [first]);
 }
 
+/** Change the keys of the walked layout while keeping its physical lines and their order. */
+function convertOutputLines(section: OutputLines, config: Config, groups: Iterable<WitnessedUnit[]>, kept: ReadonlySet<Component>,
+    maps: Pick<Record<ConversionEntityKind, Map<number, number>>, 'inserters' | 'belts'>, split: number, copies: number): OutputLines {
+    const cannotSplit = (): never => refuse('output-lines-not-splittable', 'The output belts are read for the whole build.');
+    const graph = 'lines' in section ? section : null;
+    if (split > 1 && (!Number.isInteger(config.setpoint.copies) || (graph !== null && graph.copies !== config.setpoint.copies))) cannotSplit();
+    const slots = new Map([...maps.inserters].map(([source, inserter]) => [source, { inserter, offset: 1 }]));
+    const belts = new Map(maps.belts);
+    if (split > 1) {
+        for (const group of groups) {
+            const members = group.map(unit => orderedInserters(config, unit.component));
+            const representatives = members.filter((_, i) => kept.has(group[i].component));
+            members.forEach((rows, i) => {
+                const retained = representatives[i % representatives.length];
+                const offset = Math.floor(i / representatives.length) + 1;
+                rows.forEach((index, j) => {
+                    const row = config.inserters[index];
+                    const peerIndex = retained[j];
+                    const peer = config.inserters[peerIndex];
+                    const inserter = maps.inserters.get(peer.id ?? peerIndex + 1) ?? cannotSplit();
+                    slots.set(row.id ?? index + 1, { inserter, offset });
+                    for (const end of ['source', 'sink'] as const) {
+                        if (row[end].type !== 'belt') continue;
+                        const belt = maps.belts.get(peer[end].id) ?? cannotSplit();
+                        const previous = belts.get(row[end].id);
+                        if (previous !== undefined && previous !== belt) cannotSplit();
+                        belts.set(row[end].id, belt);
+                    }
+                });
+            });
+        }
+    }
+    const remap = <T extends { inserter: number; copy: number }>(row: T): T => {
+        const { inserter, offset } = slots.get(row.inserter) ?? cannotSplit();
+        const copy = (row.copy - 1) * split + offset;
+        if (split > 1 && copy > copies) cannotSplit();
+        return { ...row, inserter, copy };
+    };
+    const fallbacks = section.fallbacks.map(remap);
+    if (graph === null) return { fallbacks };
+    const drops = graph.drops.map(remap);
+    if (split > 1) {
+        // A coupled outlet keeps the whole build. Check both physical joins and aliases of the original terminal lanes.
+        const componentOf = outputLineComponents(graph);
+        const owners = new Map<string, number>();
+        const name = (key: string, copy: number): void => {
+            const owner = owners.get(key);
+            if (owner !== undefined && owner !== copy) cannotSplit();
+            owners.set(key, copy);
+        };
+        drops.forEach(drop => name(componentOf(drop.line), drop.copy));
+        const outlets = new Map<string, number>();
+        for (const lane of graph.terminal_lanes) {
+            const owner = owners.get(componentOf(lane.line));
+            if (owner === undefined) continue;
+            const key = `${lane.belt}/${lane.lane}`;
+            const previous = outlets.get(key);
+            if (previous !== undefined && previous !== owner) cannotSplit();
+            outlets.set(key, owner);
+        }
+    }
+    return {
+        ...graph, drops, fallbacks, copies: split === 1 ? graph.copies : copies,
+        terminal_lanes: graph.terminal_lanes.map(lane => ({ ...lane, belt: belts.get(lane.belt) ?? cannotSplit() })),
+    };
+}
+
 /**
  * A sufficient ordered structural proof; ordinary candidate planning remains a separate worker Check. With a split, the build is
  * cut into that many copies of `multiplicity / split` units each; by default into one unit times the whole multiplicity.
@@ -572,12 +644,6 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
                 maps[kind].set(id, resultId);
             });
         }
-        const idsPreserved = (kind: 'inserters' | 'belts'): boolean =>
-            retained[kind].length === analysis.rows[kind].length
-            && retained[kind].every(it => (it.sourceId ?? it.sourceIndex + 1) === it.resultId);
-        if (config.output_lines !== undefined && (split > 1 || !idsPreserved('inserters') || !idsPreserved('belts'))) {
-            refuse('output-lines-not-splittable', 'The output belts are read for the whole build.');
-        }
         const mapped = (kind: ConversionEntityKind, id: number): number => {
             const value = maps[kind].get(id);
             if (value === undefined) throw new Error(`Incomplete retained ${kind} reference ${id}`);
@@ -599,6 +665,9 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
             const row = candidate.drills!.configs[it.sourceIndex];
             return { ...row, id: it.resultId, target: { ...row.target, id: mapped('machines', row.target.id) } };
         });
+        if (candidate.output_lines !== undefined) {
+            candidate.output_lines = convertOutputLines(candidate.output_lines, config, groups.values(), keptUnits, maps, split, copies);
+        }
         candidate.setpoint.copies = copies;
         // where the next copy stands, read from the places of the copies; a config that had copies already says nothing of it.
         // A stated copy_offset (pasted from the export) may be the gap of other copies than the ones found here, so it is
