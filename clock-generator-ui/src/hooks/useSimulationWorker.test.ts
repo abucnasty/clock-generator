@@ -209,6 +209,29 @@ describe('selection after generation', () => {
         expect(latest().alternatives[latest().recommendedIndex!]?.id).toBe('holding');
     });
 
+    it('requests the short clock once after the ordinary search when no clock holds', async () => {
+        await initialize();
+        autoFinishShortPeriod = false;
+        generate();
+        const primary = selectionClock('ordinary', 10);
+        const unstable = { ...primary, verdict: 'unstable' as const, assessment: { ...primary.assessment, holds: false },
+            ranking: { ...primary.ranking, meets_target_rate: false, holds_expected_output: false } };
+        const shortRequests = () => workers.flatMap(worker => worker.requests('short-period'));
+        const runId = answerPlan([remaining], { signature: 'primary', alternatives: [unstable] });
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary']);
+        expect(shortRequests()).toHaveLength(0);
+        finishTask(runId, remaining.id, { signature: 'next', alternatives: [{ ...unstable, id: 'second' }] });
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary', 'second']);
+        expect(shortRequests()).toHaveLength(0);
+        finishWitness(runId);
+        expect(shortRequests()).toHaveLength(1);
+        expect(latest().isRunning).toBe(true);
+        finishShortPeriod(runId, selectionClock('short_period', 0));
+        expect(latest().alternatives.map(clock => clock.id)).toEqual(['ordinary', 'second', 'short_period']);
+        expect(shortRequests()).toHaveLength(1);
+        expect(latest().isRunning).toBe(false);
+    });
+
     it('requests the short clock after a task publishes a holding clock while the primary is pending', async () => {
         await initialize();
         autoFinishShortPeriod = false;
