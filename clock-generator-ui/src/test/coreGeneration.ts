@@ -171,9 +171,9 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             const completed = answer.find(it => it.type === 'task-completed');
             if (completed?.run) {
                 runs = replaceAlternativeInRuns(runs, completed.run, selected);
-                ranked = combined();
             }
         }
+        ranked = combineClockAlternativeRuns(runs, it => it.ranking, true);
         // and the clock the page recommends, with the order it lists them in
         made.push({ selected: ranked.alternatives[ranked.selected_index]?.id ?? null, order: ranked.order.map(at => ranked.alternatives[at].id) });
         results.push(made);

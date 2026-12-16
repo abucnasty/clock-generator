@@ -94,6 +94,7 @@ import { capitalized, drillNameInText, insertersInSentence, textWords } from "./
 import { CopiesTrialVerdict } from "./shared-lane-trial";
 import { modelLanesOf } from "./shared-lane-lanes";
 import { fillsAreObserved } from "./fill-report";
+import { mergeCloseWindows } from "./merge-close-windows";
 
 
 export interface ClockAlternative {
@@ -187,6 +188,8 @@ export interface ClockAlternativeRun<T = ClockAlternative> {
     /** Runs with the same clock, physical assumptions and checked behavior are duplicates; only the first is listed */
     signature: string;
     alternatives: T[];
+    /** Verified replacements by alternative index, applied after the other makers and tightening finish. */
+    merged_windows?: Readonly<Record<number, T>>;
     /** Runs of the same clock made with shared windows (see `SHARED_WINDOWS_NOTE`), listed after this run when it is */
     also?: ClockAlternativeRun<T>[];
     /**
@@ -1379,10 +1382,10 @@ export function runAlternativeOf(
     // A site search still needs recovery evidence for a shortened confirmation, even if it merges away the clock.
     const check_merged = originally_held && result.stability_check.as_built?.confirmation_cut !== undefined;
     const compare_merged = merged && comparison?.assess_merged(result) === true;
-    const list = (alternative: ClockAlternative): ClockAlternativeRun => {
+    const list = (alternative: ClockAlternative, merged_windows?: ClockAlternative): ClockAlternativeRun => {
         if (!merged) {
             noteClockCompletion(alternative);
-            return { signature, alternatives: [alternative] };
+            return { signature, alternatives: [alternative], ...(merged_windows !== undefined && { merged_windows: { 0: merged_windows } }) };
         }
         if (compare_merged && comparison) comparison.alternative = alternative;
         return { signature, alternatives: [], merged_away: mergedClockCheck(originally_held, check_merged ? alternative : undefined) };
@@ -1533,7 +1536,7 @@ export function runAlternativeOf(
     const from_starts_of = new Map<Trial, WakeUpsFromStarts | null>();
     const fromStarts = (trial: Trial, exact: boolean): WakeUpsFromStarts | null => {
         if (!from_starts_of.has(trial)) {
-            const remembered = exact ? cached?.wake_ups_from_starts : undefined;
+            const remembered = trial === exact_trial ? cached?.wake_ups_from_starts : undefined;
             let made: WakeUpsFromStarts | null;
             try {
                 made = remembered !== undefined ? remembered : wakeUpsFromStartsOf(
@@ -1546,7 +1549,7 @@ export function runAlternativeOf(
                 made = null;
             }
             from_starts_of.set(trial, made);
-            const entry = exact && used === definition ? verification_cache?.get(signature) : undefined;
+            const entry = trial === exact_trial && used === definition ? verification_cache?.get(signature) : undefined;
             if (entry !== undefined) entry.wake_ups_from_starts = made;
         }
         return from_starts_of.get(trial)!;
@@ -1565,7 +1568,7 @@ export function runAlternativeOf(
         if (!verdicts_with_copies_of.has(trial)) {
             const on = used.planned_on ?? config;
             verdicts_with_copies_of.set(trial, verdictWithCopies({ config: withExportedWiring(
-                withInternalTerminalSwingCount(on, trial.result.used_terminal_swing_count), trial.result, trial !== exact_trial),
+                withInternalTerminalSwingCount(on, trial.result.used_terminal_swing_count), trial.result, trial === rounded_trial),
                 windows: trial.result.clock_windows, window_cycle_ticks: trial.exact_window_cycle ?? trial.clock_window_cycle, expected_output_items: trial.result.stability_check.expected_output_items },
             () => trial.loss.disturbance_trial?.survives === true, config.overrides?.disturbance_trials_on_copies !== false, label, logger,
             trial.result.output_witness?.feed_gates ? WITNESS_COPY_CHECKS : undefined));
@@ -1662,9 +1665,9 @@ export function runAlternativeOf(
             // how its run of one copy is made, as the wakeups from the starts make it (`fromStarts`), for the repeat check
             const planned_on = used.planned_on ?? config;
             noteClockRun(clock.result, { config: withExportedWiring(
-                { ...planned_on, overrides: { ...planned_on.overrides, terminal_swing_count: tried_as.result.used_terminal_swing_count } }, tried_as.result, tried_as !== exact_trial),
+                { ...planned_on, overrides: { ...planned_on.overrides, terminal_swing_count: tried_as.result.used_terminal_swing_count } }, tried_as.result, row.rounded !== undefined),
                 windows: tried_as.result.clock_windows, window_cycle_ticks: tried_as.clock_window_cycle, expected_output_items,
-                long_run_ticks: tried_as === exact_trial && tried_as.result.loop_windows !== undefined ? LOOP_WINDOW_CHECK_TICKS : FREE_RUNNING_CHECK_TICKS,
+                long_run_ticks: row.rounded === undefined && tried_as.result.loop_windows !== undefined ? LOOP_WINDOW_CHECK_TICKS : FREE_RUNNING_CHECK_TICKS,
                 swings: fractionalSwingsOf(tried_as.result.output_cycle_plan, tried_as.exact_window_cycle) });
         }
         // a clock whose controls switch nothing has no enable windows: every inserter and drill stays enabled, as unclocked
@@ -1672,7 +1675,7 @@ export function runAlternativeOf(
         const ranking = rankingOf(clock, config, no_enable_windows);
         // where its wake-ups decide the selection, a clock of a build with a loop, whose wake-ups depend on how it starts, is ranked by their mean
         // over the starts; the clock of a trial that is neither the exact one nor the rounded one tried meets no target
-        const is_exact = tried_as === exact_trial;
+        const is_exact = row.rounded === undefined;
         const from_starts = ranking.meets_target_rate && assessment.wake_ups_per_minute !== null && (is_exact || tried_as === rounded_trial)
             ? fromStarts(tried_as, is_exact) : null;
         if (from_starts === null) {
@@ -1687,7 +1690,27 @@ export function runAlternativeOf(
     const exact = alternativeOf(exact_trial, { id, label, description_suffix: "", result });
     logger.log(`Clock "${label}": windows=${inserter_window_count} verdict=${exact.verdict} stable=${disturbance_trial?.survives ?? "not tried"} as-built=${as_built?.actual_output_items}/${expected_output_items} planned=${actual_output_items} belt=${clockBeltLabel(belt) || "none"}`);
     if (result.simulation_duration.exact_ticks ? result.simulation_duration.exact_ticks.denominator === 1 : Number.isInteger(window_cycle_ticks)) {
-        return list(exact);
+        // A separate pass after the maker's own checks. A rejected merge never changes its verification cache or listing.
+        if (merged || currentRegionScope() !== undefined || exact.verdict !== "stable"
+            || exact.assessment.disturbance_trial?.survives !== true) return list(exact);
+        const on = used.planned_on ?? config;
+        let kept = exact;
+        const optimized = mergeCloseWindows(on, result, logger, candidate => {
+            if (windowDeciderCount(candidate.blueprint) >= kept.deciders) return null;
+            const loss = disturbanceTrialVerdictOf(on, candidate, logger, report);
+            if (loss.disturbance_trial?.survives !== true) return null;
+            const start_dependence = config.overrides?.check_start_dependence === true
+                ? startDependenceVerdictOf(on, candidate, true, logger, report) : null;
+            if (config.overrides?.check_start_dependence === true && start_dependence?.verdict !== "stable") return null;
+            const trial = { ...exact_trial, result: candidate, loss, start_dependence };
+            const listed = alternativeOf(trial, { id, label, description_suffix: "", result: candidate });
+            if (!acceptsWindowMerge(kept, listed)) return null;
+            kept = listed;
+            const step = taktStepOf(result.clock_windows);
+            if (step !== undefined) noteTaktStep(candidate.clock_windows, step);
+            return listed;
+        });
+        return list(exact, optimized ?? undefined);
     }
     // a window cycle that is not a whole number of ticks is exported with its subtick clock where it has one: listed as that
     // clock, it runs the build at exactly the target rate
@@ -1746,6 +1769,27 @@ export function runAlternativeOf(
         result: rounded_trial?.result ?? result,
         rounded,
     }));
+}
+
+/** Accept a saving only with the same output, no more wake-ups and all applicable checks still passing. */
+function acceptsWindowMerge(before: ClockAlternative, after: ClockAlternative): boolean {
+    const previous = before.assessment;
+    const next = after.assessment;
+    const copies = next.disturbance_trial?.on_copies;
+    const prior_copies = previous.disturbance_trial?.on_copies;
+    const prior_wait = before.judged_output_wait;
+    const prior_wakes = before.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
+    const wakes = after.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
+    return after.verdict === "stable" && next.disturbance_trial?.survives === true && !next.disturbance_trial.not_tried?.length
+        && next.items_per_second === previous.items_per_second
+        && next.wake_ups_per_minute !== null && Number.isFinite(next.wake_ups_per_minute)
+        && previous.wake_ups_per_minute !== null && next.wake_ups_per_minute <= previous.wake_ups_per_minute
+        && prior_wakes !== undefined && wakes !== undefined && wakes <= prior_wakes
+        && (previous.wake_ups_from_starts === undefined || next.wake_ups_from_starts !== undefined)
+        && (prior_copies === undefined || copies?.survives === true) && copies?.not_tried === undefined
+        && (copies?.copies_not_judged ?? []).every(copy => prior_copies?.copies_not_judged?.includes(copy))
+        && (typeof prior_wait !== "number" || qualifiesAtOutputWait(after, prior_wait))
+        && (after.result.loop_windows?.in_loop_ids === undefined || (next.loop_stock_bound?.sink_stock_margin_crafts ?? -1) >= 0);
 }
 
 /**
@@ -2238,8 +2282,10 @@ function listedLiftedClock(config: Config, clock: CutClock, result: BlueprintGen
         throw error;
     }
     if (run === null) return null;
-    const alternatives = run.alternatives.filter(it => it.verdict === "stable").map(it => ({ ...it, id: `${clock.id}_region`, maker: REGION_LAYER_MAKER }));
-    return { signature: run.signature, alternatives };
+    const listAsRegion = (it: ClockAlternative) => ({ ...it, id: `${clock.id}_region`, maker: REGION_LAYER_MAKER });
+    const alternatives = run.alternatives.filter(it => it.verdict === "stable").map(listAsRegion);
+    const merged = run.merged_windows?.[0];
+    return { signature: run.signature, alternatives, ...(merged !== undefined && { merged_windows: { 0: listAsRegion(merged) } }) };
 }
 
 /** Runs the final whole-build task after the caller has checked the combined shipped listings. */
@@ -2680,7 +2726,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
 
     current_step = "Done";
     report();
-    const ranked = preferOutputSwingClock(combineClockAlternativeRuns(runs, searchRanking), pass);
+    const ranked = preferOutputSwingClock(combineClockAlternativeRuns(runs, searchRanking, currentRegionScope() === undefined), pass);
     // each clock's "what changes it" names another clock of this result that holds with all the copies (checked-lanes.ts)
     const combined = { ...ranked, alternatives: withOtherClocks(ranked.alternatives, ranked.selected_index, config.setpoint.copies) };
     if (makerLogOn()) for (const event of resultEvents(config, combined, logger)) emitMakerLog(() => event);

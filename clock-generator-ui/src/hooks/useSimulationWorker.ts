@@ -253,9 +253,9 @@ const emptyResults = (): ResultsView => ({
  * What the region step is given (the engine's `regionLayerInputOf`): the repeated groups of machines, and the clock every run so far
  * recommends, read as the step reads a listed clock; null where no clock was made to start from
  */
-function rankedGeneration(generation: Generation) {
+function rankedGeneration(generation: Generation, useMergedWindows = false) {
     const pass = generation.context?.output_swing_pass;
-    return preferOutputSwingClock(combineClockAlternativeRuns(generation.runs, clock => outputSwingRanking(clock, pass)), pass);
+    return preferOutputSwingClock(combineClockAlternativeRuns(generation.runs, clock => outputSwingRanking(clock, pass), useMergedWindows), pass);
 }
 
 function regionInputOf(generation: Generation): RegionLayerInput | null {
@@ -421,8 +421,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         });
     }, [progressStore]);
 
-    const publishAlternatives = useCallback((generation: Generation) => {
-        const combined = rankedGeneration(generation);
+    const publishAlternatives = useCallback((generation: Generation, useMergedWindows = false) => {
+        const combined = rankedGeneration(generation, useMergedWindows);
         const user_index = combined.alternatives.findIndex(it => it.id === userSelectionRef.current?.id);
         const insight = generation.outputSwingReport === undefined ? [] : outputSwingLimitInsights(generation.outputSwingReport);
         const wait = generation.outputSwingReport?.wait;
@@ -666,10 +666,10 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             updateResults({ generationAssumptions: generation.assumptions });
         }
         // A completed generation always opens its new recommendation, including after inspecting a clock mid-run.
-        if (generation.outputSwingReport !== undefined) publishAlternatives(generation);
+        publishAlternatives(generation, true);
         const made = resultsViewRef.current.alternatives;
         userSelectionRef.current = null;
-        updateResults({ pickGone: null, selectedAlternativeIndex: pass === undefined ? recommendedIndexOf(made) ?? 0 : rankedGeneration(generation).selected_index });
+        updateResults({ pickGone: null, selectedAlternativeIndex: pass === undefined ? recommendedIndexOf(made) ?? 0 : rankedGeneration(generation, true).selected_index });
         keepShown({ results: keptResultsOf(generation, false), pick: null });
     }, [keepShown, keptResultsOf, progressStore, publishAlternatives, reportProgress, updateResults]);
 

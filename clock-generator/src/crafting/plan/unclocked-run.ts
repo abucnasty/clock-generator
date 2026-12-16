@@ -1270,6 +1270,17 @@ export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, O
     return { ...fuel, chest_drill_clock, clock_windows: withInserterClocks(chest_drill_clock.windows, fuel.inserter_clocks, ticks) };
 }
 
+type RebuiltClockBlueprints = Pick<BlueprintGenerationResult, "blueprint" | "schedule" | "modulo_blueprint" | "modulo_schedule">;
+
+// Alternatives may add provenance by spreading a result. The blueprint keeps the export's inputs through those copies.
+const windowExporters = new WeakMap<FactorioBlueprint, (windows: Map<string, OpenRange[]>) => RebuiltClockBlueprints>();
+
+/** Rebuild the standard export of a whole-tick clock without planning the build again. */
+export function rebuildWindowBlueprints(result: BlueprintGenerationResult,
+    windows: Map<string, OpenRange[]>): RebuiltClockBlueprints | undefined {
+    return windowExporters.get(result.blueprint)?.(windows);
+}
+
 /**
  * Exports a clock: its blueprints (plain, modulo and subtick where they apply), its fuel clocks and the view of the
  * fuel being consumed, with the plan, the histories and the checks of the result. The fuel clocks are settled before
@@ -1308,6 +1319,8 @@ export function exportClock(
         swung: new Set(Array.from(final_history.entries()).filter(([, transfers]) => transfers.length > 0).map(([entity_id]) => entity_id.id)),
     }));
 
+    const turns = clock.turns;
+    const allow_modulo = options.modulo_blueprint !== false;
     const blueprintForWindows = (all_windows: Map<string, OpenRange[]>, subtick_clock?: SubtickClock, use_modulo = false): SignalPerInserterBlueprint => {
         const clocked = withInserterClocks(all_windows, inserter_clocks, duration.ticks);
         // An unwired arm keeps its windows for the router, but cannot share an exported decider.
@@ -1325,11 +1338,11 @@ export function exportClock(
             subtick_clock,
             use_modulo,
             inserter_clocks,
-            clock.turns,
+            turns,
         );
     };
     const moduloBlueprintFor = (all_windows: Map<string, OpenRange[]>) => {
-        if (options.modulo_blueprint === false) {
+        if (!allow_modulo) {
             return undefined;
         }
         const exported = blueprintForWindows(all_windows, undefined, true);
@@ -1353,6 +1366,17 @@ export function exportClock(
     }
     const { blueprint, schedule } = compact ?? blueprintForWindows(windows);
     const modulo = compact === null ? moduloBlueprintFor(windows) : undefined;
+    if (compact === null && schedule.inserter_combinators.length > 1
+        && Number.isInteger(duration.ticks) && (duration.exact_ticks?.denominator ?? 1) === 1
+        && fuel_plan === undefined && chest_drill_clock.drills.length === 0 && clock.random_margins === undefined) {
+        const validate = extras.validate_windows;
+        windowExporters.set(blueprint, edited => {
+            validate?.(edited, inserter_clocks);
+            const { blueprint, schedule } = blueprintForWindows(edited);
+            const modulo = moduloBlueprintFor(edited);
+            return { blueprint, schedule, modulo_blueprint: modulo?.blueprint, modulo_schedule: modulo?.schedule };
+        });
+    }
     const splitter_route_note = splitterRouteNoteOf(plan.config);
     const histories: Pick<TrialRun, "simulation_duration" | "transfer_history" | "serializable_transfer_history" | "serializable_state_transition_history" | "machine_facts"> =
         extras.histories ?? {

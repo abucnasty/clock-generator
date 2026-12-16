@@ -48,7 +48,7 @@ async function pageAndEngine(file: string) {
     const selected = shipped.alternatives[shipped.selected_index];
     const tighten = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) });
     const tightened = tighten === null ? null : runTightenSelectedTask(config, posted(tighten.input), { logger: quiet });
-    const page = tightened === null ? shipped : combineClockAlternativeRuns(replaceAlternativeInRuns(runs, tightened, selected), rank);
+    const page = combineClockAlternativeRuns(tightened === null ? runs : replaceAlternativeInRuns(runs, tightened, selected), rank, true);
     const engine = generateClockAlternatives(config, { logger: quiet });
     return { page: page.alternatives[page.selected_index], engine: engine.alternatives[engine.selected_index], tightenInput: tighten?.input };
 }

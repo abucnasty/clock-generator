@@ -320,13 +320,15 @@ export function rankingWindowCount(
 export function combineClockAlternativeRuns<T>(
     runs: (ClockAlternativeRun<T> | null)[],
     rankingOf: (alternative: T) => ClockRanking,
+    use_merged_windows = false,
 ): { alternatives: T[]; selected_index: number; order: number[] } {
     const seen = new Set<string>();
     const alternatives: T[] = [];
     const list = (run: ClockAlternativeRun<T> | null): void => {
         if (run && !seen.has(run.signature)) {
             seen.add(run.signature);
-            alternatives.push(...run.alternatives);
+            const merged = use_merged_windows ? run.merged_windows : undefined;
+            alternatives.push(...(merged === undefined ? run.alternatives : run.alternatives.map((clock, i) => merged[i] ?? clock)));
             // the same clock with shared windows follows it
             run.also?.forEach(list);
         }

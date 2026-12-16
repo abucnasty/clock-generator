@@ -25,6 +25,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting draws machines it cannot clock, with the reason, and counts the parts left out
 
 ### Changed
+- blueprint: some inserters share a decider without increasing wake-ups
 - generation: clocks appear sooner for builds with long loss trials
 - generation: clocks appear sooner when output belts are under backpressure
 - ui: configuration files store each machine recipe as a name and quality

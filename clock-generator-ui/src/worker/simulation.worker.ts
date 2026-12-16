@@ -164,7 +164,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
     // every lane of the build once, which the rows of a clock's checked lanes are read with
     const lanes = clockGenerator.buildLanesOf(config);
     const outputInserterIds = clockGenerator.isFluidSetpoint(config) ? [] : [...clockGenerator.outputArmsOf(config)];
-    const alternatives: ClockAlternativeView[] = run.alternatives.map(({ result, ...alternative }) => {
+    const viewOf = ({ result, ...alternative }: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
         const tightenInput = clockGenerator.tightenSelectedInputOf({ ...alternative, result });
         return {
             id: alternative.id,
@@ -233,11 +233,15 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
             replayReadsConfig: true,
             ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
         };
-    });
+    };
+    const alternatives = run.alternatives.map(viewOf);
     // the same clock made with shared windows, listed after it
     const also = run.also?.flatMap(it => toRunView(it, config) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
-    return { signature: run.signature, alternatives, ...(also?.length ? { also } : {}), ...(run.parts !== undefined && { parts: run.parts }),
+    const merged_windows = run.merged_windows === undefined ? undefined
+        : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) => [index, viewOf(clock)]));
+    return { signature: run.signature, alternatives, ...(merged_windows === undefined ? {} : { merged_windows }),
+        ...(also?.length ? { also } : {}), ...(run.parts !== undefined && { parts: run.parts }),
         ...(run.wider_composition !== undefined && { wider_composition: run.wider_composition }) };
 }
 
