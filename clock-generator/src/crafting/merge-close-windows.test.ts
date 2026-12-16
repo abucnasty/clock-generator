@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
 import { runAlternativeOf, windowDeciderCount } from "./alternatives";
-import { combineClockAlternativeRuns } from "./rank";
+import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "./rank";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog, type MakerLogEvent } from "./maker-log";
 import * as signals from "./clock-signals";
@@ -27,8 +27,8 @@ function clockWithOffset(offset: number, edge: "opening" | "closing" = "closing"
     }, period, quiet);
 }
 
-function listedRun(result: ReturnType<typeof clockWithOffset>) {
-    return runAlternativeOf({ id: "merge-test", label: "Test clock", description: "", strategy: "time_study_windows", run: () => result },
+function listedRun(result: ReturnType<typeof clockWithOffset>, id = "merge-test") {
+    return runAlternativeOf({ id, label: "Test clock", description: "", strategy: "time_study_windows", run: () => result },
         config, quiet)!;
 }
 
@@ -72,6 +72,17 @@ describe("merging close enable windows", () => {
         expect(merged.assessment.items_per_second).toBe(160);
         expect(merged.assessment.disturbance_trial?.on_copies).toMatchObject({ survives: true });
         expect(merged.assessment.wake_ups_per_minute).toBeLessThanOrEqual(baseline.stability_check.as_built!.wake_ups!.wake_ups_per_minute);
+    });
+
+    it("keeps the assessed blueprint when a short clock has mergeable windows", () => {
+        const baseline = clockWithOffset(2);
+        expect(listedRun(baseline).merged_windows?.[0].deciders).toBe(2);
+
+        const short = listedRun(baseline, SHORT_PERIOD_CLOCK_ID);
+
+        expect(short.merged_windows).toBeUndefined();
+        expect(short.alternatives[0]).toMatchObject({ id: SHORT_PERIOD_CLOCK_ID, verdict: "stable" });
+        expect(short.alternatives[0].result.blueprint).toBe(baseline.blueprint);
     });
 
     it("intersects windows whose opening edges are two ticks apart", () => {

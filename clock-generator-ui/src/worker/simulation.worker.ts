@@ -753,7 +753,7 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
 }
 
 function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing, includeShortPeriod }: Extract<WorkerRequest, { type: 'plan' }>): void {
-    runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
+    runStreaming(runId, streamLogs, (options) => withCore(runId, () => clockGenerator.withSharedRunPreflight(() => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
@@ -772,7 +772,7 @@ function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputS
         }), pass);
         return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade: notMade.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
-    }));
+    })));
 }
 
 function handleTask(

@@ -1,6 +1,7 @@
 import { type ItemRef } from "../data/item-ref";
 import type { Config } from "../config";
 import type { ClockAlternative, ClockAlternativesResult } from "./alternatives";
+import { SHORT_PERIOD_CLOCK_ID } from "./rank";
 import { isNotChecked, type SharedLaneLoss } from "./shared-lane-verdict";
 import { modelLanesOf } from "./shared-lane-lanes";
 import type { DisturbanceTrialVerdict, TrialCount } from "./disturbance-trial";
@@ -82,6 +83,7 @@ export function clockEvent(config: Config, alternative: ClockAlternative, listed
     const trials = lossTrialsOf(assessment.disturbance_trial);
     return {
         event: "clock", id: alternative.id, maker: alternative.maker, listed_index, selected, verdict: alternative.verdict, holds: assessment.holds,
+        ...(alternative.id === SHORT_PERIOD_CLOCK_ID && { used_terminal_swing_count: alternative.result.used_terminal_swing_count }),
         meets_target_rate: alternative.ranking.meets_target_rate,
         window_cycle_ticks: alternative.result.subtick?.clock.window_cycle_ticks ?? alternative.result.simulation_duration.ticks,
         wake_ups: alternative.result.stability_check?.as_built?.wake_ups?.wake_ups_per_minute ?? null,

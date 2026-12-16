@@ -51,7 +51,7 @@ import { secondaryPlanningCountOf, verificationPlanningConfigOf, withSecondaryPl
 import { isFluidSetpoint } from "../config/setpoint-check";
 import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart, type WiderCompositionRun } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
-import { assertTheRunChecks, BlueprintGenerationResult, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun, withShortPeriodPlan } from "./plan/unclocked-run";
+import { BlueprintGenerationResult, checkShortPeriodPreflight, clockedByConfig, GenerateClockOptions, SimulationStabilityCheck, fractionalStartOf, fractionalSwingsOf, unclockedRun, withSharedRunPreflight, withShortPeriodPlan } from "./plan/unclocked-run";
 import { OutputCyclePlan, plannedTerminalSwingCount, plannedWithFractionalSwings, usesMachineOutputShares } from "./sequence/cycle/output-cycle";
 import { ignoredLcmItemsOf } from "./planner/composition";
 import { EntityTransferCountMap } from "./sequence/cycle/swing-counts";
@@ -2554,7 +2554,7 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
         || currentRegionScope() !== undefined) return null;
     const config = withoutOutsideSupply(given);
     const logger = options.logger ?? defaultLogger;
-    assertTheRunChecks(config, { logger });
+    checkShortPeriodPreflight(config, logger);
     const selectPlan = (build: Config) => {
         try {
             return withTickPurpose("planning", () => coreShortPeriodPlan(build));
@@ -2602,7 +2602,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
     return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
-        return withBuildRegions(buildRegionsOf(build), () => {
+        return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => {
             const short = timedMaker(SHORT_PERIOD_CLOCK_ID, () => runShortPeriodClock(build, options));
             const legacy = generateWithOutputSwingPasses(build, options, owns_options);
             if (short === null) return legacy;
@@ -2615,7 +2615,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
                 for (const event of resultEvents(build, ranking, options.logger ?? defaultLogger, index)) emitMakerLog(() => event);
             }
             return { ...legacy, ...ranking };
-        });
+        }));
     })),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }

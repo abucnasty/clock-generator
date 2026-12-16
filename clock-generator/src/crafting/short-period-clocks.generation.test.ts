@@ -82,7 +82,7 @@ it("offers an early certified short clock on the two-stage circuit build", async
         && config.inserters.find(inserter => inserter.id === entity.entity_number)?.sink.type === "machine")).toBe(true);
     expect(generated.alternatives[generated.selected_index]).not.toBe(short);
     expect(events.find(event => event.event === "clock" && event.id === short!.id))
-        .toMatchObject({ selected: false, listed_index: generated.alternatives.indexOf(short!) });
+        .toMatchObject({ selected: false, listed_index: generated.alternatives.indexOf(short!), used_terminal_swing_count: 1 });
     expect(events.some(event => event.event === "windows" && event.id === short!.id)).toBe(true);
     const clocks = events.find(event => event.event === "seconds")!.clocks as { id: string; holds: boolean; seconds: number | null }[];
     const firstShort = clocks.find(clock => clock.id === short!.id);
@@ -90,6 +90,14 @@ it("offers an early certified short clock on the two-stage circuit build", async
     expect(firstShort).toMatchObject({ holds: true, seconds: expect.any(Number) });
     expect(firstPrimary?.seconds).toEqual(expect.any(Number));
     expect(firstShort!.seconds).toBeLessThan(firstPrimary!.seconds!);
+});
+
+it("lists no short clock from the circuit chain's default three-swing plan", async () => {
+    const config = await loadConfigFromFile(circuitChainPath);
+    expect(coreShortPeriodPlan(config)).toMatchObject({ swings: 3 });
+    const generated = generateClockAlternatives(config, { logger: quiet });
+    expect(generated.alternatives.length).toBeGreaterThan(0);
+    expect(generated.alternatives.some(clock => clock.id === "short_period")).toBe(false);
 });
 
 it("keeps a fractional chest drop on the full-period path", async () => {

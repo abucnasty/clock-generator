@@ -1,4 +1,5 @@
 import { itemLabel } from "../../data/item-ref";
+import { FactorioDataService } from "../../data/factorio-data-service";
 import { ItemSet, compareItems, sameItem } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
 import { outputLinesOfRun, withOutputLinesOfRun } from "./core-result";
@@ -784,6 +785,31 @@ export function runBuild(config: Config, asked: RunOptions): BuildRun {
     return runBuildFrom(config, seamOptionsOf(config, asked));
 }
 
+let shared_preflight: { checked?: string } | undefined;
+
+/** Share the short planner's warm preflight with the first ordinary run of the same build. */
+export function withSharedRunPreflight<T>(run: () => T): T {
+    const previous = shared_preflight;
+    shared_preflight = {};
+    try {
+        return run();
+    } finally {
+        shared_preflight = previous;
+    }
+}
+
+function warmPreflightKey(config: Config): string | null {
+    // Deriving enable windows affects planning only. Check the rest of the config by value.
+    const { derive_clock_windows, ...overrides } = config.overrides ?? {};
+    return canonicalKey([FactorioDataService.dataRevision, { ...config, overrides }]);
+}
+
+export function checkShortPeriodPreflight(config: Config, logger: Logger): void {
+    assertTheRunChecks(config, { logger });
+    const checked = shared_preflight === undefined ? null : warmPreflightKey(config);
+    if (shared_preflight !== undefined && checked !== null) shared_preflight.checked = checked;
+}
+
 function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     const memo = currentRunMemo();
     // A memo hit returns the saved run before dispatching another native request.
@@ -792,7 +818,11 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
     // are asked at once (run-backend.ts `historiesAskedAtOnce`); a kept unread run asks them when a later caller reads them
     const made = () => {
         // Preflight retains the generator's validation order before sending the request.
-        assertTheRunChecks(configuration, options);
+        const checked = options.short_period !== true ? shared_preflight?.checked : undefined;
+        if (checked !== undefined) shared_preflight!.checked = undefined;
+        if (checked === undefined || options.cold_start === true || checked !== warmPreflightKey(configuration)) {
+            assertTheRunChecks(configuration, options);
+        }
         return backendRun(configuration, options, RUN_DERIVATIONS,
             kept ? (ticks: number) => ticks >= memo!.min_ticks && ticks <= memo!.max_ticks : undefined);
     };
@@ -808,7 +838,7 @@ function runBuildFrom(configuration: Config, options: RunOptions): BuildRun {
  * Preserve the generator's validation order and user-facing diagnostics before native simulation.
  * Callers can change a config in place, so the target and its outputs are checked each time.
  */
-export function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
+function assertTheRunChecks(config: Config, options: Pick<RunOptions, "cold_start" | "logger">): void {
     assertOutputTransferGenerationSupported(config);
     assertInserterCoverage(config);
     validateCopies(config);

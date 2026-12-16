@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import { FeasibilityError } from "../config/errors";
+import * as coverage from "../config/inserter-coverage-validator";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { capturePreflightRefusal } from "../../tests/crafting/plan/preflight-test-helpers";
+import { checkShortPeriodPreflight, runBuild, withSharedRunPreflight } from "./plan/unclocked-run";
 
 describe("why a build is refused", () => {
     // a hand of 2 every 8 ticks takes at most 15 packs a second out of a copy (the simulator's inserter, free-running, moves
@@ -25,5 +27,27 @@ describe("why a build is refused", () => {
         expect(error).toBeInstanceOf(FeasibilityError);
         expect(error).toEqual(ordinaryRefusal);
         expect(asked).toEqual([]);
+    });
+
+    it("reuses the short preflight only for the same warm build", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const checked = vi.spyOn(coverage, "assertInserterCoverage");
+        try {
+            withSharedRunPreflight(() => {
+                checkShortPeriodPreflight(config, quiet);
+                runBuild({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
+            });
+            expect(checked).toHaveBeenCalledTimes(1);
+
+            const smallerHands = { ...config, inserters: config.inserters.map(arm => ({ ...arm, stack_size: 2 })) };
+            withSharedRunPreflight(() => {
+                checkShortPeriodPreflight(config, quiet);
+                const { error, asked } = capturePreflightRefusal(() => runBuild(smallerHands, { logger: quiet }));
+                expect(error).toBeInstanceOf(FeasibilityError);
+                expect(asked).toEqual([]);
+            });
+        } finally {
+            checked.mockRestore();
+        }
     });
 });

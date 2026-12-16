@@ -66,6 +66,7 @@ What the config states of its lanes and its copies, from the config alone. `outp
 | Field | Meaning |
 | --- | --- |
 | `id`, `maker`, `verdict`, `holds`, `window_cycle_ticks` | as in the record |
+| `used_terminal_swing_count` | the number of output swings used by a listed short clock |
 | `listed_index`, `selected` | the place in the result, and whether it is the selected clock |
 | `meets_target_rate` | the ranking's goal 1 figure |
 | `wake_ups` | the record's wakeups a minute; null where the clock has none |
