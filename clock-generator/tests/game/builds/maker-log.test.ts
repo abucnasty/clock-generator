@@ -21,7 +21,7 @@ const LANE_KINDS = ['job_lanes', 'lane_facts'];
 const REGION_KINDS = ['region_stagger'];
 /** The kinds of event a job gives only where a whole-tick Takt Batches call runs the window room step, which depends on the build */
 const STEP_KINDS = ['takt_step'];
-/** The kinds of event a job gives only when CLOCK_FIND_PREVIEW is "0" or "1" (find_preview only on "1"); asserted in find-production-preview.test.ts */
+/** The kinds of event a job gives only when CLOCK_FIND_PREVIEW is "0" or "1" (find_preview only on "1"); the blast passes the switch through (scripts/blast/key.py) */
 const FIND_KINDS = ['find_preview', 'find_confirmed', 'find_examined'];
 
 /** The fields of each kind of event that format maker-log-1 had, which maker-log-2 keeps as they were */
