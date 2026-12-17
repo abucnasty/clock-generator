@@ -11,7 +11,6 @@ import * as backend from "./plan/run-backend";
 import { currentRunMemo, withQuietSampledStarts, withoutShortStartMemo } from "./plan/run-memo";
 import { ShortStartMemo } from "./plan/short-start-memo";
 import * as planning from "./plan/unclocked-run";
-import * as backend from "./plan/run-backend";
 import { priceClockLedger } from "./priced-proof";
 import { lossProofRecipes } from "./proof-ledger";
 import { rankingOf } from "./rank";
