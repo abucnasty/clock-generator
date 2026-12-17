@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { generateClockAlternatives } from '../../../src/crafting/generate-blueprint';
 import { loadConfigFromFile } from '../../../src/config/loader';
 import { ConfigPaths } from '../../../src/config/config-paths';
-import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent } from '../../../src/crafting/maker-log';
+import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
 import { generatedWithMakerLog, makerLogFolder, makerLogLines, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
 import { digestAlternative, digestJob } from '../../../scripts/blast/blast.digest';
 import { windowsHashOf } from '../../../src/crafting/maker-log-events';
@@ -352,4 +352,26 @@ it('puts stepped and left-out ticks and cut reasons in the job ledger with the m
         countCutReasons(reason);
     }, ledger => work.push(ledger));
     expect(work).toEqual([{ stepped: 30, left_out: 86, cut_left_out: 80, cut_reasons: reason }]);
+});
+
+it('counts the whole job in the job ledger and the ticks event with the maker log on, as with it off', () => {
+    const job = { key: 'config-scope', group: 'config', name: 'scope' };
+    const reason = { ...emptyCutReasons(), jumped: 1 };
+    const generate = (sink: MakerLogSink | undefined) => {
+        withMakerLog(sink, () => {
+            beginTickLoop('warmup_step', () => 10, 6)?.close();
+            countCutReasons(reason);
+        });
+        // the work of the job after its generation returns: the blast's properties and job checks
+        beginTickLoop('loss_trials', () => 20, 80)?.close();
+    };
+    const quiet: unknown[] = [];
+    const logged: unknown[] = [];
+    generatedWithMakerLog({}, SCRATCH, job, sink => generate(sink), ledger => quiet.push(ledger));
+    generatedWithMakerLog({ BLAST_LOG: '1' }, SCRATCH, job, sink => generate(sink), ledger => logged.push(ledger));
+    expect(quiet).toEqual([{ stepped: 30, left_out: 86, cut_left_out: 80, cut_reasons: reason }]);
+    expect(logged).toEqual(quiet);
+    const ticks = readLog(SCRATCH, job.key).filter(event => event.event === 'ticks');
+    expect(ticks).toHaveLength(1);
+    expect((ticks[0].rows as { ticks: number }[]).reduce((sum, row) => sum + row.ticks, 0)).toBe(30);
 });

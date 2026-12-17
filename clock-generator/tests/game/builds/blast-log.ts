@@ -2,7 +2,7 @@
 // a job, `<out>/maker-log/<job>.jsonl`. Off unless BLAST_LOG=1 (`blast.sh run --log`); its repeat check off unless BLAST_REPEAT_CHECK=1 too. Used by scripts/blast/blast.blastrun.ts, which
 // finds this file beside the builds' tests, and by the tests of the log. The record does not compare the job's loop ledger.
 import fs from 'fs'; import path from 'path';
-import { MAKER_LOG_EVENTS, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
+import { MAKER_LOG_EVENTS, shadowEventOf, ticksEventOf, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
 import { withTickLedger, type CutReasons, type TickLedgerRow } from '../../../src/crafting/tick-ledger';
 
 export interface JobLoopLedger {
@@ -49,11 +49,13 @@ export function generatedWithMakerLog<T>(env: Record<string, string | undefined>
         return withTickLedger(on_work === undefined ? undefined : count => on_work(jobWork(count.rows, count.cut_reasons)),
             () => generate(undefined, false), { read_shadows: false });
     }
+    // the ledger counts the whole job, as with the log off: the log's own ledger (`withMakerLog`) opens inside this one and
+    // counts to it, and its `ticks` and `shadow` events are this one's
     const events: MakerLogEvent[] = [];
-    const generated = generate(event => {
-        events.push(event);
-        if (event.event === 'ticks') on_work?.(jobWork(event.rows as TickLedgerRow[], event.cut_reasons as CutReasons));
-    }, repeatCheckSwitchedOn(env));
+    const generated = withTickLedger(count => {
+        events.push(ticksEventOf(count), shadowEventOf(count));
+        on_work?.(jobWork(count.rows, count.cut_reasons));
+    }, () => generate(event => { events.push(event); }, repeatCheckSwitchedOn(env)));
     writeMakerLog(out, job, events);
     return generated;
 }

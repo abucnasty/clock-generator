@@ -295,8 +295,8 @@ clock. A clock with no note has `note: null` and `cause: "not_noted"`.
 
 ### `ticks`: one a job
 
-The ticks the generation simulated, by `maker`, `purpose` and `stage`. A row is made only for a loop that was run. There is no line for a tick or for a run.
-The ticks of all the rows add up to every tick the generation simulated. The rows are in the order of `maker` (null first, then by name), `purpose` and `loop`.
+The ticks the job simulated, by `maker`, `purpose` and `stage`: its generation and the blast's properties and job checks after it, as the job's `loop_ledger` counts them with the log off. A row is made only for a loop that was run. There is no line for a tick or for a run.
+The ticks of all the rows add up to every tick the job simulated. The rows are in the order of `maker` (null first, then by name), `purpose` and `loop`.
 
 | Field | Meaning |
 | --- | --- |
