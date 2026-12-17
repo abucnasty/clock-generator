@@ -1,4 +1,5 @@
 import { type ItemRef } from "../../data/item-ref";
+import { withFindProductionTrial } from "../find-production-preview";
 import { type WindowCycle } from "../../common/subtick-window-cycle";
 import { Config } from "../../config";
 import { OpenRange } from "../../data-types";
@@ -176,9 +177,9 @@ export function confirm(config: Config, windows: Map<string, OpenRange[]>, windo
     /** Judge each lane-phase start over its repeating cycle (see runAsBuiltCheck), as the quick trial did */
     pickup_phase_cycles: boolean = false,
 ): Confirmed | null {
-    const full = runAsBuiltCheck(config, windows, window_cycle, logger, FULL_CHECK_START_PHASES,
+    const full = withFindProductionTrial(() => runAsBuiltCheck(config, windows, window_cycle, logger, FULL_CHECK_START_PHASES,
         (n, total) => report?.(`Confirming ${label}, clock start ${n}/${total}`), undefined,
-        passed === undefined ? undefined : { run: passed, long_run_ticks: 0 }, pickup_phase_cycles);
+        passed === undefined ? undefined : { run: passed, long_run_ticks: 0 }, pickup_phase_cycles));
     logger.log(`Search: ${label} confirmed from ${full.check.start_phases_checked} start phases -> stable=${full.check.holds}`);
     return full.check.holds ? full : null;
 }

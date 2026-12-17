@@ -1,8 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { combineClockAlternativeRuns, rankingOf, searchesAreNeeded, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
 import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
-import { nearerWithoutWindows, noSearchCanBeat, searchesToRun, type RoundedClock } from "./rank";
-import type { Config } from "../config";
+import { findFailedClause, nearerWithoutWindows, noSearchCanBeat, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
+import { ConfigPaths, loadConfigFromFile, type Config } from "../config";
+import * as laneCapacity from "../config/lane-capacity-validator";
+import { automationRow } from "../../tests/configs/automation-row";
+import { checkedLanesOf } from "./checked-lanes";
+import type { DisturbanceTrialVerdict } from "./disturbance-trial";
+import { findTopologyOf } from "./find-topology";
+import { productionScienceSharedPickup } from "./generate-blueprint-test-helpers";
 
 type Ranked = ClockRanking & { id: string };
 const result = { simulation_duration: { ticks: 240 } };
@@ -23,6 +29,115 @@ const selectedOf = (clocks: Ranked[], signatures: Record<string, string> = {}): 
     const { alternatives, selected_index } = combineClockAlternativeRuns(runs, it => it);
     return alternatives[selected_index].id;
 };
+
+describe("qualifiesForFind", () => {
+    const qualifies = (candidate: Parameters<typeof findFailedClause>[0], topology: Parameters<typeof findFailedClause>[1]) =>
+        findFailedClause(candidate, topology) === undefined;
+    const qualifiesForFind = (candidate: Parameters<typeof findFailedClause>[0], config: Config) => qualifies(candidate, findTopologyOf(config));
+    const shared = automationRow({ machines: 9, pitch: 9 });
+    const independent = { ...shared, belts: [], inserters: [], setpoint: { ...shared.setpoint, copies: 3 } };
+    const recovery: DisturbanceTrialVerdict = { survives: true, broken_by: [], recovered_after_window_cycles: 2 };
+    const copies = { survives: true, lanes: ["1/1", "1/2"], expected_output_items: 288, recovered_after_window_cycles: 2 };
+    const lanes = checkedLanesOf({ config: shared, holds: true, window_cycle_ticks: 72, copies_trial: copies,
+        judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: copies.lanes } });
+    const candidate = (disturbance_trial: DisturbanceTrialVerdict): Pick<ClockAlternative, "id" | "ranking" | "verdict" | "assessment" | "checked_lanes"> => ({
+        id: "takt_batches_observed",
+        ranking: clock("takt_batches_observed", { wake_ups_per_minute: null }),
+        verdict: disturbance_trial.survives ? "stable" : "no recovery",
+        assessment: { holds: true, items_per_second: 2, wake_ups_per_minute: null, disturbance_trial, start_dependence: null },
+        ...(lanes !== null && { checked_lanes: lanes }),
+    });
+
+    it("rejects Utility 120's no-recovery case even when legacy ranking accepts it", () => {
+        const utility = candidate({ ...recovery, survives: false, on_copies: { ...copies, survives: false } });
+        expect(selectableAsStable(utility.ranking)).toBe(true);
+        expect(qualifiesForFind(utility, shared)).toBe(false);
+    });
+
+    it("rejects the copies trial fallback that preserves a stable verdict", () => {
+        const fallback = candidate({ ...recovery, on_copies: { ...copies, lanes: [], not_tried: "no run" } });
+        expect(qualifiesForFind(fallback, shared)).toBe(false);
+        expect(qualifiesForFind(candidate({ ...recovery, on_copies: { ...copies, not_tried: "" } }), shared)).toBe(false);
+        expect(qualifiesForFind(candidate({ ...recovery, on_copies: { ...copies, copies_not_judged: [2] } }), shared)).toBe(false);
+    });
+
+    it("requires copies recovery for a shared lane even on one copy", () => {
+        expect(shared.setpoint.copies).toBe(1);
+        expect(qualifiesForFind(candidate(recovery), shared)).toBe(false);
+        expect(qualifiesForFind(candidate({ ...recovery, on_copies: copies }), shared)).toBe(true);
+    });
+
+    it("accepts independent copies after complete one-copy recovery", () => {
+        const withoutLanes = { ...candidate(recovery), checked_lanes: undefined };
+        expect(qualifiesForFind(withoutLanes, independent)).toBe(true);
+        expect(qualifiesForFind({ ...withoutLanes, assessment: { ...withoutLanes.assessment,
+            disturbance_trial: { ...recovery, not_tried: ["supply interruption"] } } }, independent)).toBe(false);
+    });
+
+    it("requires known topology and enabled copies trials where applicable", () => {
+        const holding = candidate({ ...recovery, on_copies: copies });
+        expect(qualifies(holding, "unknown")).toBe(false);
+        expect(qualifiesForFind(holding, { ...shared, overrides: { ...shared.overrides, disturbance_trials_on_copies: false } })).toBe(false);
+    });
+
+    it("rejects build-fact skips and other incomplete checks on any lane", () => {
+        if (lanes === null) throw new Error("Expected checked lanes");
+        const holding = candidate({ ...recovery, on_copies: copies });
+        const topology = findTopologyOf(shared);
+        if (topology === "unknown") throw new Error("Expected a modelled lane");
+        const withRow = (belt_id: number, state: typeof lanes.rows[number]["state"]) => ({ ...holding,
+            checked_lanes: { ...lanes, rows: [{ ...lanes.rows[0], belt_id, state }, ...lanes.rows] } });
+        const buildFact = { kind: "not_checked", reason: { code: "taker_spacing_unknown" } } as const;
+        expect(findFailedClause(withRow(99, buildFact), topology)).toBe("checked_lane:taker_spacing_unknown");
+        expect(qualifies(withRow(topology.modelled[0].belt_id, buildFact), topology)).toBe(false);
+        expect(qualifies(withRow(99, { kind: "not_checked", reason: { code: "lane_not_in_model" } }), topology)).toBe(false);
+        expect(qualifies(withRow(99, { kind: "not_checked", reason: { code: "drops_more_than_lane_carries", data: { copies: 2 } } }), topology)).toBe(false);
+    });
+
+    function judgedCandidate(config: Config) {
+        const topology = findTopologyOf(config);
+        if (topology === "unknown") throw new Error("Expected modelled lanes");
+        const laneKeys = topology.modelled.map(({ belt_id, lane }) => `${belt_id}/${lane}`);
+        const on_copies = { ...copies, lanes: laneKeys };
+        const checked_lanes = checkedLanesOf({ config, holds: true, window_cycle_ticks: 72, copies_trial: on_copies,
+            judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: laneKeys } });
+        if (checked_lanes === null) throw new Error("Expected checked lanes");
+        return { topology, clock: { ...candidate({ ...recovery, on_copies }), checked_lanes } };
+    }
+
+    it.each([
+        [ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, 1, (config: Config) => config],
+        [ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS, 2, productionScienceSharedPickup],
+    ] as const)("rejects an unchecked drop at %s without output routing", async (path, belt, configure) => {
+        const config = configure(await loadConfigFromFile(path));
+        const { clock, topology } = judgedCandidate(config);
+        expect(clock.checked_lanes.rows).toContainEqual(expect.objectContaining({ belt_id: belt,
+            state: { kind: "not_checked", reason: { code: "build_drops_onto_belt" } } }));
+        expect(findFailedClause(clock, topology)).toBe("checked_lane:build_drops_onto_belt");
+    });
+
+    it("rejects Utility 320 if calculating output load fails even when all six shared pickup lanes held", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const normal = judgedCandidate(config);
+        expect(findFailedClause(normal.clock, normal.topology)).toBe("checked_lane:drops_more_than_lane_carries");
+        const load = vi.spyOn(laneCapacity, "laneLoadsWithSides").mockImplementationOnce(() => { throw new Error("load calculation failed"); });
+        try {
+            const { clock, topology } = judgedCandidate(config);
+            expect(load).toHaveBeenCalled();
+            expect(topology.modelled).toHaveLength(6);
+            expect(clock.checked_lanes.rows.filter(row => row.state.kind === "holds")).toHaveLength(6);
+            expect(findFailedClause(clock, topology)).toBe("checked_lane:drop_rate_unknown");
+        } finally {
+            load.mockRestore();
+        }
+    });
+
+    it("rejects EM 240 when the judged lanes hold and the normal load calculation gives no output rate", async () => {
+        const { clock, topology } = judgedCandidate(await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
+        expect(clock.checked_lanes.rows.some(row => row.state.kind === "holds")).toBe(true);
+        expect(findFailedClause(clock, topology)).toBe("checked_lane:drop_rate_unknown");
+    });
+});
 
 describe("combineClockAlternativeRuns", () => {
     it("lists the runs made with shared windows after the run, once, and ranks them with the rest", () => {

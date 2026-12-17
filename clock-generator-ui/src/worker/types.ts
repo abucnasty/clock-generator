@@ -342,7 +342,12 @@ export interface PricedProofRequest {
     identity: ProofIdentity;
 }
 
-export interface PlanRequest {
+interface FindObservationRequest {
+    findPreviewPass?: number;
+    findConfirmationOnly?: true;
+}
+
+export interface PlanRequest extends FindObservationRequest {
     type: 'plan';
     runId: number;
     config: Config;
@@ -369,7 +374,7 @@ export interface TightenSelectedRequest {
     input: TightenSelectedInput;
 }
 
-export interface TaktWitnessRequest {
+export interface TaktWitnessRequest extends FindObservationRequest {
     type: 'takt-witness';
     runId: number;
     config: Config;
@@ -377,7 +382,7 @@ export interface TaktWitnessRequest {
     assessedSignatures: string[];
 }
 
-export interface TaskRequest {
+export interface TaskRequest extends FindObservationRequest {
     type: 'task';
     runId: number;
     config: Config;
@@ -417,6 +422,8 @@ export type WorkerResponse =
     | AnswerResponse
     | QueryFailedResponse
     | ErrorResponse
+    | { type: 'find-preview'; runId: number; preview: import('clock-generator/browser').FindPreviewEvent }
+    | { type: 'find-confirmed'; runId: number; confirmation: import('clock-generator/browser').FindConfirmation }
     | CoreCountsResponse;
 
 export interface PricedProofCompletedResponse {

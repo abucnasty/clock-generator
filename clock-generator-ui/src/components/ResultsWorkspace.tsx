@@ -49,6 +49,7 @@ interface ResultsWorkspaceProps {
     /** The clock the selection rule picks; null while there are none */
     recommendedIndex: number | null;
     pending: string[];
+    findPreviews?: import('clock-generator/browser').FindPreviewEntry[];
     skippedSearches: string[];
     /** The latest generation ran the slower searches because it asked for them */
     searchedDeeper: boolean;
@@ -116,7 +117,8 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
         canSearchDeeper={props.canSearchDeeper} blockedBy={props.searchDeeperBlockedBy} onSearchDeeper={props.onSearchDeeper} />;
     const diagnosticsAttention = Boolean(props.fuelView || (props.swingBackoffReport?.triggered && props.swingBackoffReport.stable_terminal_swing_count === null));
     const generationStats = generationStatsLine(props.runStats);
-    const listShown = hasResults || generationStats !== null || noticeKind === 'searching';
+    const hasPreviews = (props.findPreviews?.length ?? 0) > 0;
+    const listShown = hasResults || generationStats !== null || hasPreviews || noticeKind === 'searching';
     // below md (phones and tablets in portrait) Results is one column that scrolls with the page
     const narrow = useTheme().breakpoints.down('md');
     return (
@@ -136,7 +138,7 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
             {!props.isRunning && hasResults && <RunNotes stoppedEarly={props.stoppedEarly} pickGone={props.pickGone} />}
             {!hasResults && props.generationAssumptions && <Typography variant="body2" data-start-assumption>{startCheckSummary([], props.generationAssumptions)}</Typography>}
 
-            {!hasResults && !props.isRunning && !props.error && (
+            {!hasResults && !hasPreviews && !props.isRunning && !props.error && (
                 <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
                     <Typography variant="body1" color="text.secondary">
                         {props.generationAssumptions ? 'This run made no clocks. Check the build or generate again.' : 'Nothing generated yet. Press Generate to make clocks for your build.'}
@@ -146,7 +148,7 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
 
             {hasResults && selected && <Box data-results-columns sx={{ flex: 1, minHeight: 0, [narrow]: { flex: 'none' } }}>
                 <TimingResults alternatives={props.alternatives} selectedIndex={props.selectedIndex} onSelect={selectClock} recommendedIndex={props.recommendedIndex}
-                    search={search} pending={props.pending} generationStats={generationStats} diagnosticsAttention={diagnosticsAttention}
+                    search={search} pending={props.pending} generationStats={generationStats} findPreviews={props.findPreviews} diagnosticsAttention={diagnosticsAttention}
                     details={notes && <>
                         <ModelChecks selected={selected} generation={props.generationAssumptions} swingBackoffReport={props.swingBackoffReport}
                             assumptions={saved && <InserterAssumptions inserters={saved.inserters} detailed />} />
@@ -158,7 +160,7 @@ export function ResultsWorkspace(props: ResultsWorkspaceProps) {
                     config={saved} running={props.isRunning} onInstall={props.blueprintString ? props.onInstall : undefined} />
             </Box>}
             {listShown && !selected && <Box sx={{ flex: 1, minHeight: 0, maxWidth: 312 }}>
-                <ClockRail search={search} pending={props.pending} generationStats={generationStats}
+                <ClockRail search={search} pending={props.pending} generationStats={generationStats} findPreviews={props.findPreviews}
                     ranked={partitionClockRows(props.alternatives, { isStable: clock => statusOf(clock).kind === 'stable' })}
                     selectedIndex={-1} compareIndex={null} recommendedIndex={null} onSelect={selectClock}
                     config={saved} styles={new ItemMap()} itemLabel={itemLabel} />

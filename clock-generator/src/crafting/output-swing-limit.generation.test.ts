@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import type { Config } from "../config";
 import { expect, it, vi } from "vitest";
 import { parseConfig } from "../config/loader";
-import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternative } from "./alternatives";
+import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternative, type ClockAlternativeRun } from "./alternatives";
+import { publishFindRun } from "./find-production-preview";
 import { qualifiesAtOutputWait, withInternalTerminalSwingCount, withOutputSwingPass, withOutputWaitEvidence, type OutputSwingPass } from "./output-swing-pass";
 import { outputSwingLimitOf } from "./plan/output-swing-limit";
 import { verdictWithCopies } from "./copies-verdict";
@@ -96,12 +97,22 @@ it("records a wait when two isolated buffers put full hands at the same phase", 
     expect(waits.some(wait => wait.copy === 2 && wait.recovery !== "open" && wait.recovery - wait.start >= answer.bound.wait)).toBe(true);
 }, 120_000);
 
-it("prices the selected clock once after discarding an output wait pass", async () => {
+it("prices the selected clock once after closing Find and discarding an output wait pass", async () => {
     const config = await isolatedPair();
     const nextPass = vi.spyOn(swing, "nextOutputSwingPass");
-    const price = vi.spyOn(pricing, "priceClockLedger").mockReturnValue(undefined);
+    const arrivals: ClockAlternativeRun[] = [];
+    const examined = vi.fn();
+    const price = vi.spyOn(pricing, "priceClockLedger").mockImplementation(() => {
+        const count = examined.mock.calls.length;
+        expect(count).toBeGreaterThan(0);
+        // Even a proof that revisits an observed candidate cannot publish another Find event.
+        arrivals.forEach(publishFindRun);
+        expect(examined).toHaveBeenCalledTimes(count);
+        return undefined;
+    });
     try {
-        const made = generateClockAlternatives(config, { ...options, prove_selected_clock: true });
+        const made = generateClockAlternatives(config, { ...options, prove_selected_clock: true,
+            on_clock_arrival: run => arrivals.push(run), find_preview: { run: "priced-proof", on_examined: examined } });
         expect(nextPass).toHaveBeenCalled();
         expect(price).toHaveBeenCalledExactlyOnceWith(made.alternatives[made.selected_index].assessment.proof_ledger);
         expect(nextPass.mock.invocationCallOrder.at(-1)!).toBeLessThan(price.mock.invocationCallOrder[0]);

@@ -791,8 +791,17 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
     }
 }
 
-function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing }: Extract<WorkerRequest, { type: 'plan' }>): Promise<void> {
-    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
+function withWorkerFind<T>({ runId, findPreviewPass, findConfirmationOnly }: Pick<TaskRequest, 'runId' | 'findPreviewPass' | 'findConfirmationOnly'>, task: string, work: () => T): T {
+    return clockGenerator.withFindPreview(findPreviewPass === undefined ? undefined : {
+        run: String(runId), pass: findPreviewPass, task,
+        on_preview: findConfirmationOnly ? undefined : preview => postResponse({ type: 'find-preview', runId, preview }),
+        on_confirmed: confirmation => postResponse({ type: 'find-confirmed', runId, confirmation }),
+    }, work);
+}
+
+function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<void> {
+    const { runId, config: asked, streamLogs, outputSwingWait, outputSwingListing } = request;
+    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => withWorkerFind(request, 'primary', () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
@@ -807,7 +816,7 @@ function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputS
         }), pass);
         return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId), notMade: notMade.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
-    }));
+    })));
 }
 
 function handleShortPeriod({ runId, config: asked, streamLogs }: Extract<WorkerRequest, { type: 'short-period' }>): Promise<void> {
@@ -822,19 +831,9 @@ function handleShortPeriod({ runId, config: asked, streamLogs }: Extract<WorkerR
     }));
 }
 
-function handleTask(
-    runId: number,
-    asked: Config,
-    streamLogs: boolean,
-    context: import('clock-generator/browser').ClockAlternativeContext,
-    taskId: string,
-    assessedSignatures: string[] = [],
-    coordinatedSources?: import('clock-generator/browser').CoordinatedSourcesInput,
-    regionLayer?: import('clock-generator/browser').RegionLayerInput,
-    confirmationCut?: TaskRequest['confirmationCut'],
-    reportCuts?: true,
-): Promise<void> {
-    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
+function handleTask(request: TaskRequest): Promise<void> {
+    const { runId, config: asked, streamLogs, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, reportCuts } = request;
+    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => withWorkerFind(request, taskId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
@@ -850,21 +849,23 @@ function handleTask(
                 : clockGenerator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, on_not_made: onNotMade,
                     ...(reportCuts && { on_confirmation_cut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                 confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures });
+        clockGenerator.publishFindRun(run);
         return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }),
             ...(composition_parts !== undefined && { compositionParts: composition_parts }) };
-    }));
+    })));
 }
 
 function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness' }>): Promise<void> {
     const { runId, streamLogs, assessedSignatures } = request;
-    return runStreaming(runId, streamLogs, options => withCore(runId, () => {
+    return runStreaming(runId, streamLogs, options => withCore(runId, () => withWorkerFind(request, clockGenerator.TAKT_WITNESS_MAKER, () => {
         const config = requireValidConfig(engineBuildOf(request.config));
         const notMade: NotMadeClock[] = [];
         const run = clockGenerator.isFluidSetpoint(config) ? null : clockGenerator.runTaktWitnessTask(config,
             { ...options, on_not_made: clock => notMade.push(clock) }, assessedSignatures);
+        clockGenerator.publishFindRun(run);
         return { type: 'task-completed', runId, taskId: clockGenerator.TAKT_WITNESS_MAKER,
             run: toRunView(run, clockGenerator.withoutOutsideSupply(config), runId), notMade: notMade.map(notMadeView) };
-    }));
+    })));
 }
 
 function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): Promise<void> {
@@ -942,8 +943,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             await handleShortPeriod(request);
             break;
         case 'task':
-            await handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer,
-                request.confirmationCut, request.reportCuts);
+            await handleTask(request);
             break;
         case 'tighten-selected':
             await handleTightenSelected(request);

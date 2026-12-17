@@ -12,6 +12,7 @@ import { Logger } from "../../common/logger";
 import { chestAsModelled } from "../../config/modelled-chest";
 import { positionStep, withWindowsKeepingLength, withWindowsLengthened } from "../clock";
 import { withConfirmationCut } from "../confirmation-cut";
+import { withFindProductionTrial, withdrawFindCheck } from "../find-production-preview";
 import { BlueprintGenerationResult, GenerateClockOptions, TrialRun, alwaysEnabledByConfig, clockOfPlan, clockOnlyRunOf, exportClock, unclockedRun, windowsFromHistory } from "../plan/unclocked-run";
 import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runAsBuiltCheck, runClockOnBuild, trialWithLoopWindows } from "../trial";
 import { withTickPurpose } from "../tick-ledger";
@@ -383,8 +384,9 @@ export function timeStudyWindowsClock(
     const planned_windows = clock.windows;
     const planned_stable = stability_check.holds;
     const non_deriving_config: Config = { ...plan.config, overrides: { ...config.overrides, derive_clock_windows: false } };
-    const planned_run = runAsBuiltCheck(non_deriving_config, planned_windows, window_cycle, logger, AS_BUILT_START_PHASES,
+    const checkPlanned = () => runAsBuiltCheck(non_deriving_config, planned_windows, window_cycle, logger, AS_BUILT_START_PHASES,
         (n, total) => options.on_progress_detail?.(`Checking planned windows, clock start ${n}/${total}`), FREE_RUNNING_CHECK_TICKS, undefined, true);
+    const planned_run = planned_stable && mode === "prefer_planned" ? withFindProductionTrial(checkPlanned) : checkPlanned();
     let planned_check = planned_run.check;
     let clock_only_run = clockOnlyRunOf(planned_run.result);
     if (planned_stable && planned_check.holds) {
@@ -402,6 +404,7 @@ export function timeStudyWindowsClock(
                 options.loop_windows !== "out-of-loop")
             : null;
         if (fed !== null) {
+            withdrawFindCheck(planned_check, "loop changed");
             planned_check = fed.check;
             clock_only_run = clockOnlyRunOf(fed.result);
         }
@@ -443,6 +446,7 @@ export function timeStudyWindowsClock(
             output_inserter_ids, entity_registry, window_cycle, logger, options.on_progress_detail);
         let windows = full_hand?.windows ?? derived.windows;
         if (full_hand) {
+            if (stability_check.as_built !== undefined) withdrawFindCheck(stability_check.as_built, "export changed");
             stability_check.as_built = full_hand.check;
             stability_check.holds = full_hand.check.holds;
             report.full_hand_inserters = full_hand.inserters;
@@ -451,6 +455,7 @@ export function timeStudyWindowsClock(
         const fed = stability_check.holds ? feedObserved(non_deriving_config, windows, window_cycle, options, logger,
             (stability_check.as_built?.start_phases_checked ?? 0) > AS_BUILT_START_PHASES ? FULL_CHECK_START_PHASES : AS_BUILT_START_PHASES) : null;
         if (fed !== null) {
+            if (stability_check.as_built !== undefined) withdrawFindCheck(stability_check.as_built, "loop changed");
             windows = fed.windows;
             stability_check.as_built = fed.check;
         }

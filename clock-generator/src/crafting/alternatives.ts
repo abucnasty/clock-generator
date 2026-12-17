@@ -99,6 +99,7 @@ import { beltBufferChestIdsOf } from "../config/belt-buffer";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
 import { CopiesTrialVerdict } from "./shared-lane-trial";
 import { modelLanesOf } from "./shared-lane-lanes";
+import { carryFindPreview, inFindMaker, nextFindPreviewPass, noteFindJudgement, publishFindRun, withFindPreview, withdrawFindCheck, withdrawFindMaker, withoutFindPreview, type FindPreviewObserver } from "./find-production-preview";
 import { fillsAreObserved } from "./fill-report";
 import { mergeCloseWindows } from "./merge-close-windows";
 
@@ -656,6 +657,7 @@ const EVEN_HANDS_DESCRIPTION = "One enable window for each hand an inserter move
 type RepeatWindows = Pick<BlueprintGenerationResult, "clock_windows" | "unplanned_inserter_clocks">;
 
 const TILED_LCM_REPEAT = Symbol("tiled LCM repeat");
+class SkippedWindowVariant extends Error {}
 
 /** Compare enable windows and separate fuel clocks. Ignore only the specified entity windows. */
 function tilesPrimary(primary: RepeatWindows, repeat: RepeatWindows, ticks: number, multiplier: number,
@@ -1195,7 +1197,7 @@ function perHandRun(
         ...definition,
         run: () => {
             const made = perHandWindowsClock(varied.result);
-            if (made === null) throw new Error("no per-hand enable windows");
+            if (made === null) throw new SkippedWindowVariant("no per-hand enable windows");
             return made;
         },
         id: `${definition.id}-per-hand`,
@@ -1246,7 +1248,7 @@ function sharedRun(
         // a clock that is not the grouped hands' with shared windows is not an alternative, and not worth assessing
         run: () => {
             const made = shared_run();
-            if (made.round_robin_polling?.shared_windows !== true) throw new Error("no shared enable windows hold");
+            if (made.round_robin_polling?.shared_windows !== true) throw new SkippedWindowVariant("no shared enable windows hold");
             return made;
         },
         id: `${definition.id}-shared`,
@@ -1359,9 +1361,15 @@ export function runAlternativeOf(
     const copies = config.setpoint.copies ?? 1;
     let result: BlueprintGenerationResult;
     try {
-        result = definition.run();
+        result = inFindMaker(definition.id, () => definition.run());
     } catch (error) {
-        if (error === TILED_LCM_REPEAT || error instanceof NoAllowedOutputSwingCount) return null;
+        if (error === TILED_LCM_REPEAT || error instanceof NoAllowedOutputSwingCount) {
+            withdrawFindMaker(definition.id, "skipped");
+            return null;
+        }
+        const refused = error instanceof CodedError
+            && (error.reason.code === "keeps_recommended_clock" || error.reason.code === "no_search_pick");
+        withdrawFindMaker(definition.id, error instanceof SkippedWindowVariant || refused ? "skipped" : "exception");
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         logger.log(`Clock "${definition.label}" could not be generated: ${reason}`);
@@ -1370,6 +1378,7 @@ export function runAlternativeOf(
         return null;
     }
     if (planningRunMovedNothing(result)) {
+        withdrawFindMaker(definition.id, "dropped");
         // an empty clock is not listed: it goes into the clocks not made, shown only where nothing holds
         const refusal = planningRunMovedNothingError(result);
         logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
@@ -1380,6 +1389,7 @@ export function runAlternativeOf(
     const { id } = definition;
     const signature = clockVerificationSignature(definition.planned_on ?? config, result);
     const merged = assessed?.has(signature) === true;
+    if (merged && result.stability_check.as_built !== undefined) withdrawFindCheck(result.stability_check.as_built, "deduplicated");
     const originally_held = holds(result);
     // A site search still needs recovery evidence for a shortened confirmation, even if it merges away the clock.
     const check_merged = originally_held && result.stability_check.as_built?.confirmation_cut !== undefined;
@@ -1423,12 +1433,13 @@ export function runAlternativeOf(
         if (cached !== undefined || !remake.applies(result) || (held && loss.disturbance_trial?.survives !== false)) {
             continue;
         }
-        const without = remake.made?.();
+        const without = inFindMaker(definition.id, () => remake.made?.());
         try {
             if (without !== undefined) {
-                const made = without.run();
+                const made = inFindMaker(definition.id, () => without.run());
                 // a remake that moved nothing is refused like one that could not be made: the clock before it stays
                 if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
+                if (result.stability_check.as_built !== undefined) withdrawFindCheck(result.stability_check.as_built, "loop changed");
                 result = made;
                 used = without;
                 held = holds(result);
@@ -1446,11 +1457,11 @@ export function runAlternativeOf(
         ? definition.chest_drill_fallbacks ?? [] : [];
     let chest_drill_fallback: ChestDrillFallbackKind | undefined;
     for (const [index, fallbackOf] of fallbacks.entries()) {
-        const fallback = fallbackOf();
+        const fallback = inFindMaker(definition.id, fallbackOf);
         let made: BlueprintGenerationResult;
         try {
             if (fallback === undefined) continue;
-            made = fallback.run();
+            made = inFindMaker(definition.id, () => fallback.run());
             // a fallback that moved nothing is refused like one that could not be made: the clock before it stays
             if (planningRunMovedNothing(made)) throw planningRunMovedNothingError(made);
         } catch (error) {
@@ -1458,6 +1469,7 @@ export function runAlternativeOf(
             logger.log(`Clock "${definition.label}" with its drill enable windows ${index === 0 ? "a tick longer" : "always enabled"} could not be generated: ${error instanceof Error ? error.message : String(error)}`);
             continue;
         }
+        if (result.stability_check.as_built !== undefined) withdrawFindCheck(result.stability_check.as_built, "export changed");
         result = made;
         used = fallback;
         chest_drill_fallback = index === 0 ? "tick-longer" : "always-on";
@@ -1615,8 +1627,11 @@ export function runAlternativeOf(
         // the counters of its inserters learn which decider switches each from the blueprint it is listed with
         const settled = settled_check.as_built?.counters === undefined ? settled_check : { ...settled_check,
             as_built: { ...settled_check.as_built, counters: withNetwork(settled_check.as_built.counters, row.result.blueprint, windowDeciderCount(row.result.blueprint)) } };
+        if (settled_check.as_built !== undefined && settled.as_built !== undefined) carryFindPreview(settled_check.as_built, settled.as_built);
         trial = { ...trial, result: { ...trial.result, stability_check: settled } };
         row = { ...row, result: { ...row.result, stability_check: settled } };
+        noteFindJudgement(row.result, () => withExportedWiring(withInternalTerminalSwingCount(used.planned_on ?? config,
+            tried_as.result.used_terminal_swing_count), tried_as.result, tried_as === rounded_trial), activeOutputSwingPass(config));
         const { as_built } = trial.result.stability_check;
         const { disturbance_trial_not_tried } = trial.loss;
         const disturbance_trial = withCopiesTrial(trial.loss.disturbance_trial, copies_trial);
@@ -1871,7 +1886,7 @@ function planPrimaryAndTasks(
     const pass = activeOutputSwingPass(config);
     const makePrimary = () => timedMaker(PRIMARY_PLANNING_MAKER, () => collectingParts(() => {
         try {
-            const definition = primaryDefinition(config, options, options.on_progress_detail);
+            const definition = inFindMaker("primary", () => primaryDefinition(config, options, options.on_progress_detail));
             return { definition, result: definition.run(), hand_refusal: null };
         } catch (error) {
             if (!(error instanceof TaktOutputHandsError)) throw error;
@@ -2251,10 +2266,10 @@ function regionLayerRunOf(config: Config, input: RegionLayerInput, options: Gene
         const cut_options: GenerateClockOptions = { ...options, logger: silent, on_progress: undefined, on_clock_arrival: undefined, on_progress_detail: undefined, on_not_made: undefined,
             maker_log: undefined };
         // the cut group's generation, with the cut config's own detection, never the whole build's
-        const cut = withRegionScope(region, () => withBuildFeeders(made.cut, () => {
+        const cut = withoutFindPreview(() => withRegionScope(region, () => withBuildFeeders(made.cut, () => {
             const build = withoutOutsideSupply(made.cut);
             return withBuildRegions(buildRegionsOf(build), () => generateAllAlternatives(build, cut_options, false));
-        }));
+        })));
         const besides = cut.order.map(index => cut.alternatives[index].strategy).find(it => it.id !== null && it.tuning_method !== null);
         const clocks: CutClock[] = cut.alternatives.map(it => ({ id: it.id, label: it.label, verdict: it.verdict, wake_ups: it.assessment.wake_ups_per_minute,
             strategy: it.strategy, result: it.result }));
@@ -2262,7 +2277,7 @@ function regionLayerRunOf(config: Config, input: RegionLayerInput, options: Gene
         const runs: ClockAlternativeRun[] = [];
         for (const clock of clocksToLift(clocks, cut.selected_index, input.recommended.wake_ups)) {
             options.on_progress_detail?.(clock.label);
-            const lifted = liftedClockOf(config, made.lift, made.region, clock, input.recommended, { logger: silent, verify_as_built: true });
+            const lifted = inFindMaker(REGION_LAYER_MAKER, () => liftedClockOf(config, made.lift, made.region, clock, input.recommended, { logger: silent, verify_as_built: true }));
             if (lifted === null) continue;
             const run = listedLiftedClock(config, clock, lifted.result, besides, silent, assessed);
             if (run === null) continue;
@@ -2350,16 +2365,18 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
                 || config.drills?.configs.some(drill => drill.overrides?.enable_control?.mode === "CLOCKED")) {
                 witnessRefusal("The build has a configured enable rule that the output clock cannot preserve.");
             }
-            witness = outputWitnessClock(unclockedRun(config, options), options);
+            witness = inFindMaker(TAKT_WITNESS_MAKER, () => outputWitnessClock(unclockedRun(config, options), options));
         } catch (error) {
+            withdrawFindMaker(TAKT_WITNESS_MAKER, error instanceof NoAllowedOutputSwingCount ? "skipped" : "exception");
             return refuseRunError(error);
         }
         const sharedRecoveryNeeded = modelLanesOf(config).some(lane => lane.shared);
         for (const make of [() => witness.compiled, witness.qualifyOutputOnly]) {
             let result: BlueprintGenerationResult | undefined;
             try {
-                result = make();
+                result = inFindMaker(TAKT_WITNESS_MAKER, make);
             } catch (error) {
+                withdrawFindMaker(TAKT_WITNESS_MAKER, error instanceof NoAllowedOutputSwingCount ? "skipped" : "exception");
                 return refuseRunError(error);
             }
             if (result === undefined) continue;
@@ -2614,6 +2631,7 @@ function listsOrdinaryClock(run: ClockAlternativeRun): boolean {
 type ClockArrival = NonNullable<GenerateClockOptions["on_clock_arrival"]>;
 
 function reportClockArrival(run: ClockAlternativeRun | null, on_arrival?: ClockArrival): void {
+    publishFindRun(run);
     if (run !== null && (run.alternatives.length > 0 || (run.also?.length ?? 0) > 0)) on_arrival?.(run);
 }
 
@@ -2673,12 +2691,23 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
     return null;
 }
 
+let nextFindLogRun = 0;
+
 function generateAlternativesWithOptions(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
+    const logPreview = typeof process === "undefined" ? undefined : process.env.CLOCK_FIND_PREVIEW;
+    const log = options.maker_log;
+    const preview: FindPreviewObserver | undefined = options.find_preview ?? (log === undefined || (logPreview !== "0" && logPreview !== "1") ? undefined : {
+        run: `log-${++nextFindLogRun}`,
+        ...(logPreview === "1" && { on_preview: preview => log({ event: "find_preview", preview }) }),
+        on_confirmed: confirmed => log({ event: "find_confirmed", ...confirmed }),
+        on_examined: examined => log({ event: "find_examined", ...examined }),
+    });
     // the makers and searches below make their options again: each check reads the switch instead (startPhaseProofOn)
     return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
-        return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => {
+        // Retire any pending Find previews before pricing can contradict the selected clock's sample.
+        return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => withSelectedProof(withFindPreview(preview, () => {
             let attempted: ClockAlternativeRun | null | undefined;
             const tryShortClock = () => {
                 if (attempted === undefined) {
@@ -2694,7 +2723,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             });
             // Try once at the end if the ordinary search listed no clock with enable windows.
             const short = tryShortClock();
-            if (short === null) return withSelectedProof(legacy, config, options);
+            if (short === null) return legacy;
             const index = legacy.alternatives.length;
             const alternatives = [...legacy.alternatives, ...short.alternatives];
             const ranking = canRecommendClock(SHORT_PERIOD_CLOCK_ID)
@@ -2703,8 +2732,8 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             if (makerLogOn()) {
                 for (const event of resultEvents(build, ranking, options.logger ?? defaultLogger, index)) emitMakerLog(() => event);
             }
-            return withSelectedProof({ ...legacy, ...ranking }, config, options);
-        }));
+            return { ...legacy, ...ranking };
+        }), config, options)));
     })),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }
@@ -2738,6 +2767,7 @@ function generateWithOutputSwingPasses(config: Config, options: GenerateClockOpt
             return withOutputSwingReport(result, { wait, skipped: [...skipped].sort((a, b) => a - b), placement: limit.placement });
         }
         wait = nextOutputSwingPass(pass, result.alternatives, seen);
+        nextFindPreviewPass();
     }
     const result = generateAllAlternatives(config, options, owns_options, on_arrival);
     return withOutputSwingReport(result, { wait: null, skipped: [], placement: limit.placement });
@@ -2905,18 +2935,19 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         if (task !== null) {
             const original = selected.result;
             const count = (original.modulo_blueprint ?? original.blueprint).entities.length;
-            const tightened = tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined }, count);
+            const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined }, count));
             if (tightened !== null) {
                 const replaced = replaceAlternativeInRuns(runs, tightened, selected);
-                if (replaced !== runs) reportClockArrival(tightened, on_arrival);
+                if (replaced !== runs) withoutFindPreview(() => reportClockArrival(tightened, on_arrival));
                 runs = replaced;
             }
         }
     }
 
     // the explored strategies last, from the same runs: the selection below is of the shipped runs only
-    const explored = options.explore_strategies !== true ? undefined : exploredRuns({ config, logger, report, definitions: all_definitions.filter(it => isExplored(it.strategy)),
-        shipped: runs, refused_parts, ranked_ids, verification_cache, settle_unstable: !plan.context.primary_stable, options });
+    const explored = options.explore_strategies !== true ? undefined : withoutFindPreview(() => exploredRuns({ config, logger, report,
+        definitions: all_definitions.filter(it => isExplored(it.strategy)), shipped: runs, refused_parts, ranked_ids, verification_cache,
+        settle_unstable: !plan.context.primary_stable, options }));
 
     current_step = "Done";
     report();

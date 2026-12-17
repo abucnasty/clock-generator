@@ -90,6 +90,7 @@ describe("the light entry", () => {
             "crafting/candidates/coordinated-sources-parts.ts",
             "crafting/combinator-letters.ts",
             "crafting/entity-name.ts",
+            "crafting/find-preview-events.ts",
             "crafting/machine-name.ts",
             "crafting/maker-log.ts",
             "crafting/other-clocks.ts",

@@ -19,6 +19,7 @@ import { InserterCounters, inserterEnds, wakeUpsAndCountersOfStock } from "./ins
 import { judgeCounterSpan, judgeLongRun, judgeProvenCycle, LONG_RUN_MAX_TICKS, LONG_RUN_SETTLE_SHARE, longRunWindowCycles, OutputReason, outputReasonOf, wholeOutputRepeats } from "./long-run";
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, DisturbanceTrialVerdict, disturbanceTrialsOf, ExcessLoss, LATE_AFTER_WINDOW_CYCLES, LossOutcome, lossLimitOf, MAX_RECOVERY_WINDOW_CYCLES, reportOf, type SkippedTrial, verdictOf, withEveryTrialCounted, recoveryProofRows } from "./disturbance-trial";
 import { SerializableClockWindows, positionStep, rotateRanges, shiftRangesForCircuitLatency, subtickClockForWindowCycle, withWindowsLengthened } from "./clock";
+import { carryFindPreview, observeFindProduction, withFindProductionTrial, withdrawFindCheck } from "./find-production-preview";
 import { withoutInternalTerminalSwingCount } from "./output-swing-pass";
 import { canonicalKey, currentReusableShortStarts, currentRunMemo, withOwnStabilityCheck } from "./plan/run-memo";
 import { ConfirmationCut, confirmationCutOf } from "./confirmation-cut";
@@ -702,6 +703,8 @@ function longRunOfFreeRunningBuild(
     observe_proof = false,
 ): {
     keeps_up: boolean;
+    /** Actual controls passed to the long run, for comparing a preview with its candidate. */
+    built: Config;
     /** The judged span's amount under the strict target amount, which `keeps_up` requires */
     target_production: TargetProduction | undefined;
     /** Under the strict target amount, on a proven run: the items short before its repeat starts, where any were */
@@ -842,6 +845,7 @@ function longRunOfFreeRunningBuild(
     }
     return {
         keeps_up,
+        built,
         target_production,
         start_up_shortfall,
         results_taken,
@@ -1525,6 +1529,7 @@ export function runAsBuiltCheck(
     }
     if (check.holds) {
         if (passed !== undefined && passed.long_run_ticks === long_run_ticks) {
+            carryFindPreview(passed.run.check, check);
             // the handed-over check made this long run and the build kept up in it
             stock = passed.run.stock;
             copyDefined(check, passed.run.check, orbitJudgingOn() ? ["long_run_proven", "long_run_limit"] : ["long_run_limit"]);
@@ -1545,6 +1550,7 @@ export function runAsBuiltCheck(
             // no long run when none is asked for (a quick trial of a search)
             const long_run = long_run_ticks > 0 ? longRunOfFreeRunningBuild(config, decider_windows, window_cycle_ticks, result.stability_check.expected_output_items, logger, long_run_ticks, swings, stock_detail,
                 for_log?.keepTimetable, true) : null;
+            observeFindProduction(check, config, swings.exact_window_cycle ?? window_cycle_ticks, decider_windows, long_run);
             if (strict && orbitJudgingOn()) {
                 check.long_run_proven = long_run?.proven ?? false;
                 if (!check.long_run_proven) check.long_run_limit = long_run?.limit ?? "budget_cap";
@@ -1585,7 +1591,10 @@ export function runAsBuiltCheck(
     const wakeups = check.wake_ups?.wake_ups_per_minute;
     const discard = typeof through === "function" ? through : typeof through === "object" ? through.discard_after_long_run : undefined;
     if (discard !== undefined && passed === undefined && check.holds && stock !== undefined
-        && wakeups !== undefined && Number.isFinite(wakeups) && discard(wakeups)) return null;
+        && wakeups !== undefined && Number.isFinite(wakeups) && discard(wakeups)) {
+        withdrawFindCheck(check, "dropped");
+        return null;
+    }
     // the confirmation cut (confirmation-cut.ts), open only where GenerateClockOptions.confirmation_cut asks: a final check of
     // the hundred and twelve phases on a clock that costs more than a stable clock made before it checks the dozen
     const cut = start_phases === FULL_CHECK_START_PHASES && long_run_ticks > 0 && check.holds && stock !== undefined
@@ -1596,7 +1605,9 @@ export function runAsBuiltCheck(
         // a handed-over final check of the dozen that held, with this long run, stands as it is
         if (passed !== undefined && passed.long_run_ticks === long_run_ticks && passed.run.check.holds
             && passed.run.check.start_phases_checked === startPhaseTotalOf(window_cycle_ticks, counter, AS_BUILT_START_PHASES)) {
-            return { result, check: { ...passed.run.check, confirmation_cut: cut }, stock };
+            const retained = { ...passed.run.check, confirmation_cut: cut };
+            carryFindPreview(passed.run.check, retained);
+            return { result, check: retained, stock };
         }
     }
     const passed_ticks = passed?.long_run_ticks;
@@ -1637,6 +1648,7 @@ export function completedAsBuiltCheck(
     if (!run.check.holds) return run;
     // what follows sets and deletes fields of the check, never inside one
     const check = { ...run.check };
+    carryFindPreview(run.check, check);
     return afterTheLongRun(config, withChestDrillWindows(config, decider_windows, window_cycle_ticks), window_cycle_ticks, logger, start_phases, undefined,
         long_run_ticks, { ...run, check }, undefined, swings);
 }
@@ -1706,6 +1718,7 @@ function afterTheLongRun(
     }
     if (!check.holds) {
         check.failed_start_offset = 0;
+        withdrawFindCheck(check, "start failed");
         return { result, check, stock };
     }
 
@@ -1719,6 +1732,7 @@ function afterTheLongRun(
             }
             if (!exhaustive.holds) {
                 check.holds = false;
+                withdrawFindCheck(check, "start failed");
                 check.failed_start_offset = exhaustive.failed_start_offset;
                 if (exhaustive.failed_output_items !== undefined) {
                     clearJudgedClock(check);
@@ -1758,6 +1772,7 @@ function afterTheLongRun(
         report?.(check.start_phases_checked, total);
         const amount = strict ? measuredAmountOf(shifted) : null;
         if (!shifted.holds || amount?.target_production.valid === false) {
+            withdrawFindCheck(check, "start failed");
             recordFailure(check, shifted, amount, { failed_start_offset: offset }, {
                 fluid_balance: shifted.fluid_balance, full_output_chests: shifted.full_output_chests, export_shortfalls: shifted.export_shortfalls,
             });
@@ -1767,6 +1782,7 @@ function afterTheLongRun(
     if (check.holds && local_start >= 0) {
         judge(orders.slice(local_start));
         if (!check.holds) {
+            withdrawFindCheck(check, "start failed");
             // A taker-order failure reports the unshifted clock.
             check.failed_start_offset = 0;
             check.start_phases_checked = 1;
@@ -2047,9 +2063,9 @@ export function trialWithLoopWindows(
     // `checkedClock`) by the windows' own check holding from every start phase it runs
     const passesAsBefore = (check: AsBuiltStabilityCheck) => check.holds && check.failed_start_offset === undefined
         && (!run.check.holds || check.start_phases_checked === run.check.start_phases_checked);
-    const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => runAsBuiltCheck(config, candidate, window_cycle, logger, start_phases,
+    const checkOf = (candidate: Map<string, OpenRange[]>, what: string) => withFindProductionTrial(() => runAsBuiltCheck(config, candidate, window_cycle, logger, start_phases,
         (n, total) => report?.(`Checking the enable windows ${what}, clock start ${n}/${total}`), LOOP_WINDOW_CHECK_TICKS, undefined,
-        pickup_phase_cycles, "wake-ups", swings, start_phases === FULL_CHECK_START_PHASES ? "starts" : "loop-candidate");
+        pickup_phase_cycles, "wake-ups", swings, start_phases === FULL_CHECK_START_PHASES ? "starts" : "loop-candidate"));
     let kept: (AsBuiltRun & { windows: Map<string, OpenRange[]>; item_names: Map<string, ItemRef[]>; in_loop_ids: string[] }) | null = null;
     const out_of_loop = placedOutOfLoopWindows(config, windows, loopInserterWindows(config, window_cycle_ticks, run.stock, logger),
         window_cycle_ticks, Math.min(start_phases, AS_BUILT_START_PHASES), logger, pickup_phase_cycles, swings);
@@ -2215,8 +2231,8 @@ export function laneHandRoomTrial(
     }
     const base_config: Config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     const with_room_windows = withWindowsLengthened(windows, room, swings.exact_window_cycle ?? window_cycle_ticks);
-    const check = (checked: Map<string, OpenRange[]>) => runAsBuiltCheck(base_config, checked, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined,
-        FREE_RUNNING_CHECK_TICKS, undefined, false, "loop-windows", swings);
+    const check = (checked: Map<string, OpenRange[]>) => withFindProductionTrial(() => runAsBuiltCheck(base_config, checked, window_cycle_ticks, logger, AS_BUILT_START_PHASES, undefined,
+        FREE_RUNNING_CHECK_TICKS, undefined, false, "loop-windows", swings));
     // on a p/q-tick window cycle the room is added only where the clock does not hold without it: its windows were held
     // without it until the room could be added there, and each tick of it costs wakeups
     if (!Number.isInteger(window_cycle_ticks) && check(windows).check.holds) {

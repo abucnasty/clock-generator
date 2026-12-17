@@ -4,6 +4,7 @@ import { formatNumberText } from '../../utils/numberText';
 import { timingColor } from '../../theme/timingPaint';
 import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';
 import type { ItemMap, ItemRef } from "clock-generator/light";
+import { findPreviewKey } from 'clock-generator/light';
 import type { Config } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '../../worker/types';
 import type { ItemChartStyle } from '../../theme/beltCharts';
@@ -56,11 +57,12 @@ function anchorFor(card: HTMLElement) {
     };
 }
 
-export const ClockRail = memo(function ClockRail({ search, pending, generationStats, compact = false, ranked, selectedIndex, compareIndex, recommendedIndex, onSelect, onCompare, config, styles, itemLabel, known }: {
+export const ClockRail = memo(function ClockRail({ search, pending, generationStats, findPreviews, compact = false, ranked, selectedIndex, compareIndex, recommendedIndex, onSelect, onCompare, config, styles, itemLabel, known }: {
     ranked: { stable: RankedClock[]; unstable: RankedClock[] };
     search: ReactNode;
     pending: string[];
     generationStats?: string | null;
+    findPreviews?: import('clock-generator/browser').FindPreviewEntry[];
     compact?: boolean;
     selectedIndex: number;
     compareIndex: number | null;
@@ -208,6 +210,16 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
             <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 11, display: 'none', '@media (pointer: fine)': { display: 'inline' } }}>↑↓ browse · Shift-click compare</Typography>
         </Box>
         <Box sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }}>
+            {findPreviews?.map(preview => <Box key={findPreviewKey(preview.id)} role="status" data-find-preview={preview.reason === undefined ? 'pending' : 'withdrawn'}
+                sx={{ px: 1.25, py: 0.75, borderBottom: '1px solid var(--studio-rule)', color: 'var(--studio-text)' }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {preview.reason === undefined ? 'On rate from one start · other starts and recovery pending' : `Preview withdrawn · ${preview.reason}`}
+                </Typography>
+                <Typography variant="caption" sx={{ color: 'var(--studio-muted)' }}>
+                    {formatNumberText(preview.items_per_second)} per second{preview.copies > 1 ? ' on one copy' : ''}
+                    {preview.copies > 1 && preview.reason === undefined ? ' · other copies pending' : ''}
+                </Typography>
+            </Box>)}
             <Box ref={listRef} role="listbox" aria-label="Clocks" onKeyDown={onKeys} data-clock-rail="">
                 {groups.map(({ label, clocks }) => <Box key={label} role="group" aria-label={label}>
                     <Box aria-hidden sx={{

@@ -201,6 +201,29 @@ describe('priced proof replies', () => {
         expect(statusOf(latest().alternatives[index]).proof?.text).toBe('Proved to repeat. Safe for 10 hours and more.');
     });
 
+    it('retires a pending Find preview before the selected proof can contradict the sample', async () => {
+        await initialize();
+        generate(config, true);
+        const worker = workers[0];
+        const { runId } = worker.requests('plan').at(-1)!;
+        const id = { run: String(runId), pass: 0, task: 'primary', attempt: 1, windows: 'selected-windows' };
+        worker.send({ type: 'find-preview', runId, preview: { type: 'issued', id, copies: 1, items_per_second: 40, ticks: 200 } });
+        expect(latest().findPreviews).toHaveLength(1);
+
+        planSelection([target()]);
+        const request = worker.requests('priced-proof')[0];
+        expect(request.identity).toEqual(target().proofIdentity);
+        expect(latest().findPreviews).toEqual([]);
+
+        const contradicted = { ...proof, proof_ledger: [
+            { part: 'long_run', status: 'contradicted', window_cycles: 4, evidence },
+            proof.proof_ledger[1],
+        ] as const };
+        worker.send({ type: 'priced-proof-completed', runId, identity: request.identity, proof: contradicted });
+        expect(latest().alternatives[latest().selectedAlternativeIndex].assessment.proof_ledger).toEqual(contradicted.proof_ledger);
+        expect(latest().findPreviews).toEqual([]);
+    });
+
     it('replaces the pending proof worker so a new generation can finish before the old reply', async () => {
         await initialize();
         generate(config, true);
@@ -497,11 +520,38 @@ describe('selection after generation', () => {
         planSelection(clocks);
         call(hook => hook.selectAlternative(1));
         generate();
+        const { runId } = workers[0].requests('plan').at(-1)!;
+        const id = { run: String(runId), task: 'primary', pass: 0, attempt: 1, windows: 'test windows' };
+        workers[0].send({ type: 'find-preview', runId, preview: { type: 'issued', id, copies: 1, items_per_second: 2, ticks: 10 } });
+        expect(latest().findPreviews).toHaveLength(1);
         planSelection(clocks, true);
         call(hook => hook.cancel());
         expect(latest().selectedAlternativeIndex).toBe(1);
         expect(latest().alternatives[1].id).toBe('other');
         expect(latest().lastStop?.kept).toBe('previous');
+        expect(latest().findPreviews).toEqual([]);
+    });
+
+    it('shows the current preview or the last withdrawal until a confirmed clock is listed', async () => {
+        await initialize();
+        generate();
+        const worker = workers[0];
+        const { runId } = worker.requests('plan').at(-1)!;
+        const first = { run: String(runId), task: 'primary', pass: 0, attempt: 1, windows: 'first' };
+        const second = { ...first, attempt: 2, windows: 'second' };
+        const issuePreview = (id: typeof first) => worker.send({ type: 'find-preview', runId,
+            preview: { type: 'issued', id, copies: 1, items_per_second: 2, ticks: 10 } });
+        issuePreview(first);
+        issuePreview(second);
+        expect(latest().findPreviews.map(preview => preview.id)).toEqual([second]);
+        worker.send({ type: 'find-preview', runId, preview: { type: 'withdrawn', id: second, reason: 'no recovery' } });
+        expect(latest().findPreviews.map(preview => preview.id)).toEqual([first]);
+        worker.send({ type: 'find-preview', runId, preview: { type: 'withdrawn', id: first, reason: 'start failed' } });
+        expect(latest().findPreviews).toMatchObject([{ id: first, reason: 'start failed' }]);
+        worker.send({ type: 'find-confirmed', runId, confirmation: { clock: 'qualifying', windows: 'confirmed', ticks: 500 } });
+        answerPlan(twoTasks, { signature: 'qualifying', alternatives: [selectionClock('qualifying', 1)] });
+        expect(latest().isRunning).toBe(true);
+        expect(latest().findPreviews).toEqual([]);
     });
 });
 
