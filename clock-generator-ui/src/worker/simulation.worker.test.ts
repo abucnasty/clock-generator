@@ -629,7 +629,7 @@ it('carries "copy membership assumed" on the copies verdict of the worker view',
     // two assemblers at 1.5 copies whose takers on the lanes the copies share have no positions: the partial copy's
     // takers follow the config's array order (FIO-6)
     const row = automationRow({ machines: 2, pitch: 9, copies: 1.5, copy_offset: { x: 18, y: 0 }, items_per_second: 80 });
-    const config = { ...row, inserters: row.inserters.map(({ position: _p, ...inserter }, index) => ({ id: index + 1, ...inserter })) };
+    const config = { ...row, inserters: row.inserters.map((inserter, index) => ({ id: index + 1, ...inserter, position: undefined })) };
     const { results: [generation] } = await generate(config, coreAssets);
     const views = (run: ClockAlternativeRunView | null): ClockAlternativeView[] => run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(views)];
     const clocks = (generation.slice(0, -1) as (PlannedResponse | PrimaryCompletedResponse | TaskCompletedResponse)[])
