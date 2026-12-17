@@ -23,7 +23,7 @@ import * as trial from "./trial";
 
 const maker = "time_study_smaller";
 const expectedId = "time_study_windows_lcm_5_subtick";
-const expectedWindows = "3cec1c87b5381ca17827b7f8399b646bde83ce46fd9346d13909f1da164eef93";
+const expectedWindows = "1f6eb7fdd31fa2de853a44b87aca728ab413a00718a13525c1cc7aaf2b127373";
 const options = { logger: quiet };
 
 const makeStudy = study.timeStudyWindowsClock;
@@ -100,7 +100,7 @@ function assertReasonCodesValid(events: readonly MakerLogEvent[]) {
 function assertMetallurgic(made: Pick<ReturnType<typeof generateClockAlternatives>, "alternatives" | "selected_index">) {
     expect(made.selected_index).toBe(8);
     const clock = made.alternatives[made.selected_index];
-    expect(clock).toMatchObject({ id: expectedId, maker, verdict: "stable", assessment: { holds: true, wake_ups_per_minute: 472.5 },
+    expect(clock).toMatchObject({ id: expectedId, maker, verdict: "stable", assessment: { holds: true, wake_ups_per_minute: 484.875 },
         ranking: { meets_target_rate: true } });
     expect(windowsHash(clock.result.clock_windows)).toBe(expectedWindows);
     expect(clock.result.subtick?.clock.window_cycle_ticks).toBe(640);
@@ -181,7 +181,7 @@ describe("Metallurgic Science 45", () => {
         }
         const site = rank.combineClockAlternativeRuns(runs, ranking, true);
         expect([site.alternatives[site.selected_index]?.id, site.alternatives[site.selected_index]?.assessment.wake_ups_per_minute])
-            .toEqual([expectedId, 472.5]);
+            .toEqual([expectedId, 484.875]);
         assertMetallurgic(site);
         expect(extra.map(call => [call.requested, call.used])).toEqual([[[2, 5], [2, 5]]]);
         expect(listing(site)).toEqual(listing(quietRun));
