@@ -26,7 +26,7 @@ vi.mock("./shared-lane-model", async original => {
     };
 });
 
-const windows = Object.fromEntries(Array.from({ length: 3 }, (_, index) => [
+const windows: Record<string, { start: number; end: number }[]> = Object.fromEntries(Array.from({ length: 3 }, (_, index) => [
     [`inserter:${2 * index + 1}`, [{ start: 1, end: 24 }]],
     [`inserter:${2 * index + 2}`, [{ start: 0, end: 3 }, { start: 36, end: 39 }]],
 ]).flat());

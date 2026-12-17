@@ -16,7 +16,7 @@ import { sharedLaneRunsOf } from "./shared-lane-verdict";
  * each output swings twice a window cycle of 72 ticks, 32 items; one copy makes 96.
  */
 const MACHINES = 3;
-const windows = Object.fromEntries(Array.from({ length: MACHINES }, (_, index) => [
+const windows: Record<string, { start: number; end: number }[]> = Object.fromEntries(Array.from({ length: MACHINES }, (_, index) => [
     [`inserter:${2 * index + 1}`, [{ start: 1, end: 24 }]],
     [`inserter:${2 * index + 2}`, [{ start: 0, end: 3 }, { start: 36, end: 39 }]],
 ]).flat());
