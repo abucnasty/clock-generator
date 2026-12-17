@@ -64,6 +64,29 @@ describe("a partial copy on the lanes the copies share", () => {
         expect(findClauseWithCopies(config, verdict, 72)).toBe("copies_recovery");
     });
 
+    it("is not judged where two takers stand at one place along the flow, one in the partial copy and one not", () => {
+        // inserter 5 picks from the tile inserter 3 picks from, from the other side of the belt: which of them is upstream is the
+        // array's order
+        const at = (config: Config, id: number) => config.inserters.find(inserter => inserter.id === id)!.position!;
+        const tied = (config: Config, id: number): Config => ({ ...config, inserters: config.inserters.map(inserter => inserter.id === id
+            ? { ...inserter, position: { x: at(config, 3).x, y: at(config, 3).y - 2 } } : inserter) });
+        const straddles = tied(row(), 5);
+        const { readings } = sharedLaneRunsOf(straddles);
+        expect(copyMembershipAssumed(straddles, readings[0].layouts[0])).toBe(true);
+        // the core is told so, and leaves the partial copy unjudged (membership_unknown)
+        const ranges = new Map(Object.entries(windows).map(([id, list]) => [id, list.map(range => OpenRange.from(range.start, range.end))] as const));
+        const input = copiesLossSeamInput(readings[0].under, ranges, 72, readings[0].layouts[0], 1, quiet,
+            { loss: { kind: "none" }, window_cycle_ticks: 72, expected_output_items: 96 });
+        expect(input.options.disturbance_trial!.copies!.membership_assumed).toBe(true);
+        // the two inserters on one tile take from each other, so the copies are short with nothing cut; the label stands
+        const verdict = trialOf(straddles);
+        expect(verdict.copy_membership_assumed).toBe(true);
+        expect(verdict.partial_copies).toBeUndefined();
+        // a tie inside the partial copy leaves its members known
+        const inside = tied(row(), 1);
+        expect(copyMembershipAssumed(inside, sharedLaneRunsOf(inside).readings[0].layouts[0])).toBe(false);
+    });
+
     it("leaves the full copy's verdict as it is, by value, beside it", () => {
         const config = row();
         const { readings } = sharedLaneRunsOf(config);
