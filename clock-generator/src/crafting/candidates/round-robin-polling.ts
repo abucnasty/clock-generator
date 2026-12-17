@@ -1,4 +1,4 @@
-import { planningPeriodOf, type PlanningConfig } from "../../config/planning-period";
+import { planningPeriodOf, withPlanningPeriod } from "../../config/planning-period";
 import { itemLabel } from "../../data/item-ref";
 import { ItemMap, sameItem, sameRecipe, type RecipeRef } from "../../data/item-ref";
 import { type ItemRef } from "../../data/item-ref";
@@ -939,7 +939,7 @@ function roundRobinPollingPlanRun(plan: UnclockedRun, options: GenerateClockOpti
     const cycles = roundRobinPollingCycles(plan.run.entity_registry, plan.run.swing_counts, undefined, plan.run.output_cycle_plan.production_rate.exact_setpoint);
     if (cycles !== null && planningPeriodOf(plan.config) === undefined && cycles !== plan.run.recipe_lcm) {
         try {
-            const replanned: PlanningConfig = { ...plan.config, overrides: { ...plan.config.overrides, lcm: cycles } };
+            const replanned = withPlanningPeriod(plan.config, cycles);
             made = unclockedRun(replanned, options);
         } catch (error) {
             // This repeat belongs to the grouped windows. Other makers can still use the original plan.
