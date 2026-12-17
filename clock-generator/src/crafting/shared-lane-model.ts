@@ -308,6 +308,21 @@ export function sharedLaneLayoutOf(config: Config, lanes: readonly LaidOutLane[]
 }
 
 /**
+ * Whether the layout's partial copy holds takers chosen by the config's array order: it has a partial copy, and a lane the
+ * copies share has two or more takers in a copy, which neither all state a path position nor all stand at a map position.
+ * Its members are then assumed (FIO-6), and the verdict of the copies says so ("copy membership assumed").
+ */
+export function copyMembershipAssumed(config: Config, layout: SharedLaneLayout): boolean {
+    if (!layout.copies.later.some(holds => holds !== "whole")) return false;
+    const inserterOf = (id: string) => config.inserters.find((inserter, index) => EntityId.forInserter(inserter.id ?? index + 1).id === id);
+    return layout.rows.some(row => {
+        const first = row.takers.filter(taker => taker.copy === 0);
+        return row.copies > 1 && first.length > 1 && !laneHasPathPositions(config, row.belt_id, row.lane)
+            && !first.every(taker => inserterOf(taker.inserter_id)?.position !== undefined);
+    });
+}
+
+/**
  * Where a row's lane is cut into lines (`SharedLaneLines`), in tiles from its entry: the lane's `underground_entrances`, which
  * the config states in tiles from the middle of copy 1's pickup tile (the most upstream taker of the config's copy). An
  * entrance at or upstream of the lane's entry is left out: the stretch before it is not part of the lane. Null for a lane
@@ -345,11 +360,12 @@ function copiesRunConfigOf(clocked: Config): Config {
  * The shared-lane run uses the layout's copy count and aligns its fill to whole windows.
  */
 function copiesRunOptionsOf(layout: SharedLaneLayout, window_cycles: number, disturbance_trial?: DisturbanceTrialOptions,
-    go_on_at?: RunOptions["go_on_at"]): ClockTrialOptions {
+    go_on_at?: RunOptions["go_on_at"], membership_assumed = false): ClockTrialOptions {
     return {
         simulate_window_cycles: window_cycles, record_histories: false, factorio_states: false, build_copies: layout.copies,
         align_fill: true,
-        ...(disturbance_trial !== undefined && { disturbance_trial: { ...disturbance_trial, copies: { lanes: [] } } }),
+        ...(disturbance_trial !== undefined && { disturbance_trial: { ...disturbance_trial,
+            copies: { lanes: [], ...(membership_assumed && { membership_assumed: true as const }) } } }),
         ...(go_on_at !== undefined && { go_on_at }),
     };
 }
@@ -411,7 +427,7 @@ export function copiesSpanSeamInput(config: Config, windows: Map<string, OpenRan
  */
 export function copiesLossSeamInput(config: Config, windows: Map<string, OpenRange[]>, window_cycle: WindowCycle, layout: SharedLaneLayout,
     window_cycles: number, logger: Logger, disturbance_trial: DisturbanceTrialOptions): CopiesSeamOf {
-    const options = copiesRunOptionsOf(layout, window_cycles, disturbance_trial);
+    const options = copiesRunOptionsOf(layout, window_cycles, disturbance_trial, undefined, copyMembershipAssumed(config, layout));
     const [seam_config, seam_options] = clockSeamInputs(copiesRunConfigOf(withoutOutsideSupply(config)), windows, window_cycle, logger, options);
     return { config: seam_config, options: seam_options, layout, record_config: config };
 }

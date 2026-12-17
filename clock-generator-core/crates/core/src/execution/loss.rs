@@ -101,6 +101,9 @@ pub struct RecoveryPrice {
 pub struct CopiesOption {
     lanes: Vec<Value>,
     output_belt: Option<Value>,
+    /// The caller placed the takers of a shared lane by the config's array order: a partial copy is then not judged
+    #[serde(default)]
+    membership_assumed: Option<bool>,
 }
 
 /// A lane the copies share, as the trial of the copies holds it: the belt of its row ("belt:<id>") and its item
@@ -167,6 +170,8 @@ pub struct Args {
     pub start_tick: i64,
     /// The ids of the output inserters or fluid producers the trials count
     pub output_ids: Vec<String>,
+    /// Each output inserter of `output_ids` as a partial copy's share is made from it; empty for a fluid output
+    pub output_arms: Vec<OutputArm>,
     pub fluid_output: bool,
     /// `watched_exports`: the export belts held to their consumption in the bins the output is judged on (execution/exports.rs; the
     /// run puts them in, as they need the game data's item names)
@@ -197,6 +202,38 @@ pub struct CopyAfterLoss {
     pub ends_in_on_the_clock: Option<Vec<f64>>,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "serialize_optional_number")]
     pub recovered_after_bins: Option<f64>,
+    /// A partial copy (one that holds only some of the output inserters): what it was judged at; absent on a full copy
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<PartCopy>,
+}
+
+/// What a partial copy was judged at: its output inserters, and each part of a branch it holds at its share
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct PartCopy {
+    /// The output inserters it holds, by the ids of the config's own (copy 1's) twins, in the World's order
+    pub outputs: Vec<String>,
+    /// Its target a bin: its parts' summed
+    #[serde(serialize_with = "serialize_number")]
+    pub expected_per_bin: f64,
+    pub shares: Vec<PartShare>,
+    /// The branches (by source; "output" where the output is judged exactly) none of its arms belong to: not judged for it
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub absent_branches: Vec<String>,
+}
+
+/// One part of a partial copy: the arms of one branch that drop one product into one sink, held to their share of it
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct PartShare {
+    pub branch: String,
+    pub sink: String,
+    pub product: String,
+    pub arms: Vec<String>,
+    /// The planned items these arms carry over the branch's, frozen from the plan before the loss
+    #[serde(serialize_with = "serialize_number")]
+    pub share: f64,
+    /// The branch's target a bin times `share`
+    #[serde(serialize_with = "serialize_number")]
+    pub per_bin: f64,
 }
 
 /// `LossTrial` (one copy)
@@ -233,6 +270,9 @@ pub struct Trial {
     /// In a trial of the copies, the part copies whose output is not judged (from 1); empty: absent
     #[serde(skip_serializing_if = "Vec::is_empty", serialize_with = "serialize_numbers")]
     pub copies_not_judged: Vec<f64>,
+    /// Each of `copies_not_judged` with why; empty: absent
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copies_not_judged_reasons: Vec<CopyNotJudged>,
     /// `judgedWithExports`: the watched exports short in the judged bins (then `recovers` false); empty: absent
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub export_shortfalls: Vec<crate::export::Shortfall>,
@@ -491,6 +531,15 @@ pub fn args_of(
     let output_ids: Vec<String> = if fluid_output { plan.output_machines.clone() }
         else { outputs.iter().map(|&k| labels.inserters[k].0.clone()).collect() };
     let registry_outputs: Vec<&PlanInserter> = b.inserters.iter().filter(|a| output_ids.contains(&a.key)).collect();
+    let product_of = |a: &PlanInserter| a.items.iter()
+        .map(|i| if i.quality == crate::Quality::Normal { i.name.clone() } else { format!("{}@{}", i.name, i.quality.as_str()) })
+        .collect::<Vec<_>>().join(",");
+    let output_arms: Vec<OutputArm> = if fluid_output { vec![] } else {
+        output_ids.iter().filter_map(|id| b.inserters.iter().find(|a| &a.key == id)).map(|a| OutputArm {
+            id: a.key.clone(), sink: a.sink.clone(), product: product_of(a),
+            plan: plan.transfers.iter().rev().find(|t| t.entity == a.key).map(|t| (t.total.to_decimal() * plan.recipe_lcm, t.stack)),
+        }).collect()
+    };
     let never_refuses = |sink: &str| labels.containers.iter().position(|(id, _)| id == sink).is_some_and(|c| matches!(world.containers[c].kind, ContainerKind::Constant));
     let mut terminal_branches: Vec<Branch> = Vec::new();
     if !registry_outputs.is_empty() && registry_outputs.iter().all(|a| never_refuses(&a.sink) && planned(&a.key).is_some()) {
@@ -507,12 +556,12 @@ pub fn args_of(
         }
         terminal_branches.sort_by(|x, y| numeric_order(&x.source_id, &y.source_id));
     }
-    Ok(Args { bin_ticks, window_cycles, quiet_ticks, proof_stride, terminal_branches, clock_counts_one_at, start_tick: world.tick, output_ids, fluid_output, watched_exports: vec![] })
+    Ok(Args { bin_ticks, window_cycles, quiet_ticks, proof_stride, terminal_branches, clock_counts_one_at, start_tick: world.tick, output_ids, output_arms, fluid_output, watched_exports: vec![] })
 }
 
 /// A branch's rate (`BranchBins` without its bins): its share a bin, the hand it may fall behind by, and whether its sink
 /// takes a surplus
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Rate {
     share: f64,
     hand: f64,
@@ -622,6 +671,124 @@ fn judged_together(each: &[Judged], output_per_bin: &[f64], repeats_from: Option
         ends_in: ends_in.to_vec(),
         ends_in_on_the_clock: None,
     }
+}
+
+/// Why a copy of a trial of the copies is not judged
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotJudgedReason {
+    /// The caller placed the partial copy's takers by the config's array order (`copies.membership_assumed`)
+    MembershipUnknown,
+    /// A copy below the highest copy number has no output inserter
+    MissingGroup,
+    /// The arms present plan no output of any branch
+    NoScorableOutput,
+    /// An arm of a branch the copy holds has no planned amount, or the branch plans none
+    IndeterminateShare,
+}
+
+/// A copy left out of the judgment and why (`copies_not_judged_reasons`)
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct CopyNotJudged {
+    #[serde(serialize_with = "serialize_number")]
+    pub copy: f64,
+    pub reason: NotJudgedReason,
+}
+
+/// An output inserter as a partial copy's share is made from it, one per `Args.output_ids`
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutputArm {
+    pub id: String,
+    /// Where it drops and what it moves: arms with the same sink and product may trade work
+    pub sink: String,
+    pub product: String,
+    /// Its planned hands a window cycle (`Transfer.total` × the recipe LCM) and its item-specific hand (`Transfer.stack`)
+    pub plan: Option<(f64, f64)>,
+}
+
+/// One part of a partial copy's judgment: the arms present of one branch that drop the same product into the same sink,
+/// held to the branch's rate times their planned share of it
+#[derive(Debug, Clone, PartialEq)]
+struct PartRate {
+    branch: usize,
+    sink: String,
+    product: String,
+    arms: Vec<String>,
+    /// The planned items of these arms over the planned items of the whole branch
+    share: f64,
+    rate: Rate,
+}
+
+/// How a partial copy is judged: its parts, and the branches none of its arms belong to
+#[derive(Debug, Clone, PartialEq)]
+struct PartCopyPlan {
+    parts: Vec<PartRate>,
+    absent_branches: Vec<usize>,
+}
+
+/// A partial copy is judged per terminal branch at its share. `rates` and `branch_ids` are the full copy's branches
+/// (as the trial judges a full copy), `arms` every output arm with its plan, `present` the ids of the arms this copy holds.
+fn part_copy_plan(rates: &[Rate], branch_ids: &[&[String]], arms: &[OutputArm], present: &[String]) -> Result<PartCopyPlan, NotJudgedReason> {
+    let items = |arm: &OutputArm| arm.plan.map(|(hands, stack)| hands * stack);
+    let arm_of = |id: &String| arms.iter().find(|a| &a.id == id);
+    let mut parts: Vec<PartRate> = Vec::new();
+    let mut absent_branches = Vec::new();
+    let mut held_any = false;
+    for (b, (rate, members)) in rates.iter().zip(branch_ids).enumerate() {
+        let here: Vec<&OutputArm> = members.iter().filter(|id| present.contains(id)).filter_map(arm_of).collect();
+        if here.is_empty() {
+            absent_branches.push(b);
+            continue;
+        }
+        held_any = true;
+        // the weights, frozen from the full copy's plan: every arm of the branch in items over one window cycle
+        let planned: Option<Vec<f64>> = members.iter().map(|id| arm_of(id).and_then(items)).collect();
+        let whole = planned.ok_or(NotJudgedReason::IndeterminateShare)?.iter().sum::<f64>();
+        if !(whole > 0.0 && whole.is_finite()) {
+            return Err(NotJudgedReason::IndeterminateShare);
+        }
+        let first = parts.len();
+        for arm in here {
+            let carried = items(arm).ok_or(NotJudgedReason::IndeterminateShare)?;
+            let stack = arm.plan.map_or(0.0, |(_, stack)| stack);
+            match parts[first..].iter_mut().find(|p| p.sink == arm.sink && p.product == arm.product) {
+                Some(part) => {
+                    part.arms.push(arm.id.clone());
+                    part.share += carried;
+                    part.rate.hand += stack;
+                }
+                None => parts.push(PartRate {
+                    branch: b, sink: arm.sink.clone(), product: arm.product.clone(), arms: vec![arm.id.clone()], share: carried,
+                    rate: Rate { share: 0.0, hand: if rate.surplus { stack } else { rate.hand }, surplus: rate.surplus },
+                }),
+            }
+        }
+        for part in &mut parts[first..] {
+            if !rate.surplus {
+                part.rate.hand = rate.hand;
+            }
+            let carried = part.share;
+            part.share = carried / whole;
+            part.rate.share = rate.share * carried / whole;
+        }
+        // a part planned to move nothing has nothing to recover
+        parts.retain(|p| p.share > 0.0);
+        // in the config's terms, not its array's order: the parts by sink and product, each one's arms by id
+        let first = first.min(parts.len());
+        for part in &mut parts[first..] {
+            part.arms.sort_by(|x, y| numeric_order(x, y));
+        }
+        parts[first..].sort_by(|x, y| numeric_order(&x.sink, &y.sink).then_with(|| x.product.cmp(&y.product)));
+    }
+    if !held_any || parts.is_empty() {
+        return Err(NotJudgedReason::NoScorableOutput);
+    }
+    Ok(PartCopyPlan { parts, absent_branches })
+}
+
+/// The copies up to the highest copy number that hold no output inserter (from 0)
+fn copies_without_a_group(group_copies: &[u64], highest_copy: u64) -> Vec<u64> {
+    (0..=highest_copy).filter(|c| !group_copies.contains(c)).collect()
 }
 
 fn judge_excess(judged: Judged) -> Judged {
@@ -942,18 +1109,73 @@ pub(super) fn loss_trials_with_jump(
         return Err("a trial of the copies with no output inserter (judgedTogether of no copy)".into());
     }
     groups.sort_by_key(|g| g.0);
-    let copies_not_judged: Vec<f64> = groups.iter().filter(|g| g.1.len() != args.output_ids.len()).map(|g| g.0 as f64 + 1.0).collect();
-    groups.retain(|g| g.1.len() == args.output_ids.len());
-    let counter_zeros: Vec<Option<i64>> = groups.iter().map(|(_, outputs)| {
-        if takes_surplus || args.fluid_output || opts.loss == Loss::None {
+    // a partial copy is judged at its share of each branch it holds, unless its membership was assumed; a copy
+    // with no output inserter, or one whose share cannot be made, stays unjudged with its reason
+    let membership_assumed = opts.copies.as_ref().is_some_and(|c| c.membership_assumed == Some(true));
+    let branch_names: Vec<String> = if takes_surplus { args.terminal_branches.iter().map(|br| br.source_id.clone()).collect() } else { vec!["output".into()] };
+    let mut not_judged: Vec<CopyNotJudged> = Vec::new();
+    let mut group_rates: Vec<Vec<Rate>> = Vec::new();
+    let mut members: Vec<Vec<Vec<usize>>> = Vec::new();
+    let mut parts: Vec<Option<PartCopy>> = Vec::new();
+    let mut judged_groups = Vec::with_capacity(groups.len());
+    for (copy, outputs) in std::mem::take(&mut groups) {
+        let twins: Vec<String> = outputs.iter().map(|&k| crate::copies::twin_of(id_of(k))).collect();
+        if outputs.len() == args.output_ids.len() {
+            // each copy's members of each branch: its twins of the branch's inserters
+            members.push(branch_ids.iter().map(|ids| outputs.iter().zip(&twins).filter(|(_, t)| ids.contains(t)).map(|(&k, _)| k).collect()).collect());
+            group_rates.push(rates.clone());
+            parts.push(None);
+            judged_groups.push((copy, outputs));
+            continue;
+        }
+        let planned = if membership_assumed {
+            Err(NotJudgedReason::MembershipUnknown)
+        } else if args.fluid_output {
+            Err(NotJudgedReason::IndeterminateShare)
+        } else {
+            part_copy_plan(&rates, &branch_ids, &args.output_arms, &twins)
+        };
+        match planned {
+            Err(reason) => not_judged.push(CopyNotJudged { copy: copy as f64 + 1.0, reason }),
+            Ok(plan) => {
+                members.push(plan.parts.iter().map(|part| outputs.iter().zip(&twins).filter(|(_, t)| part.arms.contains(t)).map(|(&k, _)| k).collect()).collect());
+                group_rates.push(plan.parts.iter().map(|part| part.rate).collect());
+                let mut held = twins.clone();
+                held.sort_by(|x, y| numeric_order(x, y));
+                parts.push(Some(PartCopy {
+                    outputs: held,
+                    expected_per_bin: plan.parts.iter().fold(0.0, |sum, part| sum + part.rate.share),
+                    shares: plan.parts.iter().map(|part| PartShare {
+                        branch: branch_names[part.branch].clone(), sink: part.sink.clone(), product: part.product.clone(),
+                        arms: part.arms.clone(), share: part.share, per_bin: part.rate.share,
+                    }).collect(),
+                    absent_branches: plan.absent_branches.iter().map(|&b| branch_names[b].clone()).collect(),
+                }));
+                judged_groups.push((copy, outputs));
+            }
+        }
+    }
+    groups = judged_groups;
+    // a copy below the highest copy number with no output inserter: its output cannot be judged (where the membership is
+    // assumed, the trial keeps the verdict it had)
+    if copies.is_some() && !membership_assumed {
+        let number_of = |id: &str| id.rsplit(':').next().and_then(|n| n.parse::<u64>().ok());
+        let highest = labels.inserters.iter().map(|(_, n)| *n).chain(labels.machines.iter().filter_map(|m| number_of(m)))
+            .map(|n| n / crate::copies::COPY_NUMBER_STRIDE).max().unwrap_or(0);
+        let held: Vec<u64> = groups.iter().map(|g| g.0).chain(not_judged.iter().map(|n| n.copy as u64 - 1)).collect();
+        not_judged.extend(copies_without_a_group(&held, highest).into_iter().map(|c| CopyNotJudged { copy: c as f64 + 1.0, reason: NotJudgedReason::MissingGroup }));
+    }
+    not_judged.sort_by(|a, b| a.copy.total_cmp(&b.copy));
+    let copies_not_judged: Vec<f64> = not_judged.iter().map(|n| n.copy).collect();
+    // a sampled counter judges a copy's whole output at one rate: a full copy where the output is judged exactly, or a
+    // partial copy of one part
+    let counter_zeros: Vec<Option<i64>> = groups.iter().zip(&group_rates).map(|((_, outputs), rates)| {
+        if takes_surplus || args.fluid_output || opts.loss == Loss::None || rates.len() != 1 {
             return None;
         }
         let controls = outputs.iter().map(|&k| &world.inserters[k].control.kind);
         output_counter_zero(controls, opts.window_cycle_ticks, bin)
     }).collect();
-    // each copy's members of each branch: its twins of the branch's inserters
-    let members: Vec<Vec<Vec<usize>>> =
-        groups.iter().map(|g| branch_ids.iter().map(|ids| g.1.iter().copied().filter(|&k| ids.contains(&crate::copies::twin_of(id_of(k)))).collect()).collect()).collect();
     let dropped_of = |world: &World, ks: &[usize]| ks.iter().fold(0.0, |sum, &k| sum + if args.fluid_output {
         world.machines[k].fluid_produced().expect("a fluid target producer")
     } else { world.inserters[k].items_dropped });
@@ -1106,7 +1328,7 @@ pub(super) fn loss_trials_with_jump(
             .copies
             .iter()
             .enumerate()
-            .map(|(g, c)| judge_copy(c, r.repeats_from, hold, &rates, on_the_clock.is_some(), keep_counter_bins,
+            .map(|(g, c)| judge_copy(c, r.repeats_from, hold, &group_rates[g], on_the_clock.is_some(), keep_counter_bins,
                 || branch_dropped(world, g)))
             .collect();
         let together = judged_together(&each, &r.output_per_bin, r.repeats_from, hold);
@@ -1118,7 +1340,7 @@ pub(super) fn loss_trials_with_jump(
             for (g, (copy, result)) in r.copies.iter().zip(&mut each).enumerate() {
                 if !result.recovers {
                     if let Some(counter) = &copy.counter {
-                        counter.judge(result, dropped_of(world, &groups[g].1), rates[0], hold, bin_f);
+                        counter.judge(result, dropped_of(world, &groups[g].1), group_rates[g][0], hold, bin_f);
                     }
                 }
             }
@@ -1143,12 +1365,13 @@ pub(super) fn loss_trials_with_jump(
         (each, judged, export_shortfalls)
     };
     let copies_of = |each: Vec<Judged>, keep_counter_bins: bool| {
-        copies.map(|_| groups.iter().zip(each).map(|(g, j)| {
+        copies.map(|_| groups.iter().zip(each).zip(&parts).map(|((g, j), part)| {
             let keep = (keep_counter_bins || !j.proven) && j.ends_in_on_the_clock.is_some();
             CopyAfterLoss {
                 copy: g.0 as f64 + 1.0, recovers: j.recovers, ends_in: j.ends_in,
                 ends_in_on_the_clock: j.ends_in_on_the_clock.filter(|_| keep),
                 recovered_after_bins: j.recovered_after_bins.filter(|_| keep),
+                part: part.clone(),
             }
         }).collect())
     };
@@ -1225,7 +1448,7 @@ pub(super) fn loss_trials_with_jump(
         Ok(())
     };
     // binsAtRate: the bins at the rate at the end of the trial so far, of the copy with the fewest
-    let bins_at_rate = |r: &Recovery| r.output_per_bin.len() - r.copies.iter().map(|c| first_bin_at_rate(&rates, &c.branches)).max().unwrap_or(0);
+    let bins_at_rate = |r: &Recovery| r.output_per_bin.len() - r.copies.iter().zip(&group_rates).map(|(c, rates)| first_bin_at_rate(rates, &c.branches)).max().unwrap_or(0);
 
     let cut_stride = CutBoundaries::stride(world, bin, args.proof_stride,
         jump && !orbit_judging && !record && !args.fluid_output);
@@ -1321,7 +1544,7 @@ pub(super) fn loss_trials_with_jump(
                 counter_order.push((first_boundary_after_ticks, g));
                 CounterSample { first_boundary_after_ticks, marks: vec![] }
             });
-            CopyBins { branches: vec![vec![]; rates.len()], counter, ..CopyBins::default() }
+            CopyBins { branches: vec![vec![]; group_rates[g].len()], counter, ..CopyBins::default() }
         }).collect();
         counter_order.sort_unstable();
         let mut r = Recovery {
@@ -1365,7 +1588,7 @@ pub(super) fn loss_trials_with_jump(
         // a trial short late in its window runs on where every copy not back is short late
         if !judged.recovers
             && window_bins < max_run_on_bins
-            && each.iter().zip(&r.copies).all(|(j, c)| j.recovers || runs_on(r.repeats_from, late_after_bins, hold_bins, &rates, &c.branches))
+            && each.iter().zip(&r.copies).zip(&group_rates).all(|((j, c), rates)| j.recovers || runs_on(r.repeats_from, late_after_bins, hold_bins, rates, &c.branches))
         {
             while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() && bins_at_rate(&r) < run_on_bins {
                 ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
@@ -1422,6 +1645,7 @@ pub(super) fn loss_trials_with_jump(
             priced_repeat,
             copies: copies_of(each, false),
             copies_not_judged: copies_not_judged.clone(),
+            copies_not_judged_reasons: not_judged.clone(),
             export_shortfalls,
         });
         if !recovers {
@@ -1813,3 +2037,7 @@ mod tests {
 #[cfg(test)]
 #[path = "cut_jump_tests.rs"]
 mod cut_jump_tests;
+
+#[cfg(test)]
+#[path = "partial_copy_tests.rs"]
+mod partial_copy_tests;

@@ -88,7 +88,7 @@ import { buildFeeders, type ClockOnCopies, currentLaneFeeders, isInternalError, 
     withBuildFeeders, type CopiesChecks } from "./copies-verdict";
 import { judgedConfigHashOf, type JudgedConfigHash } from "./judged-config-hash";
 import { emitLaneCheck, laneCheckObserved, withLaneCheckObserver, withLaneCheckScope } from "./lane-check-observer";
-import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
+import { copyMembershipAssumed, lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { withTickPurpose } from "./tick-ledger";
 import { coreShortPeriodPlan } from "./plan/core-check";
 import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegions } from "./graph/build-regions";
@@ -1342,7 +1342,8 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
         const registry = createEntityRegistryFromConfig(config);
         const losses = disturbanceTrialsOf(registry, config.setpoint.item);
         const limit = lossLimitOf(registry);
-        const base = { lanes, expected_output_items: expected };
+        const assumed = model.readings.some(({ under, layouts }) => layouts.some(layout => copyMembershipAssumed(under, layout)));
+        const base = { lanes, expected_output_items: expected, ...(assumed && { copy_membership_assumed: true as const }) };
         let recovered = 0;
         let sampled = false;
         let copies_run = 0;

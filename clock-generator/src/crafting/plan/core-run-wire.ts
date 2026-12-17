@@ -29,9 +29,17 @@ const WireLoss = z.discriminatedUnion("kind", [
     z.object({ kind: z.enum(["supply", "output"]), item: WireItem }),
     z.object({ kind: z.literal("excess"), at: z.array(z.object({ machine_id: z.string(), item: WireItem, count: WireNumber })) }),
 ]);
+const WirePartCopy = z.object({
+    outputs: Ids, expected_per_bin: WireNumber,
+    shares: z.array(z.object({ branch: z.string(), sink: z.string(), product: z.string(), arms: Ids, share: WireNumber, per_bin: WireNumber })),
+    absent_branches: Ids.optional(),
+});
 const WireCopyAfterLoss = z.object({
     copy: WireNumber, recovers: z.boolean(), ends_in: Numbers,
-    ends_in_on_the_clock: Numbers.optional(), recovered_after_bins: Count,
+    ends_in_on_the_clock: Numbers.optional(), recovered_after_bins: Count, part: WirePartCopy.optional(),
+});
+const WireCopyNotJudged = z.object({
+    copy: WireNumber, reason: z.enum(["membership_unknown", "missing_group", "no_scorable_output", "indeterminate_share"]),
 });
 const WireRepeatCertificate = z.object({
     first_bin: z.number(), closing_bin: z.number(), repeat_ticks: z.number(), observed_repeats: z.number(),
@@ -60,7 +68,8 @@ const WireLossTrial = z.object({
     ends_in_on_the_clock: Numbers.optional(), ran_on_bins: Count, backlog_per_bin: Numbers.optional(),
     repeat_proof: WireRepeatProof.optional(),
     priced_repeat: WirePricedRecovery.optional(),
-    copies: z.array(WireCopyAfterLoss).optional(), copies_not_judged: Numbers.optional(), export_shortfalls: z.array(WireShortfall).optional(),
+    copies: z.array(WireCopyAfterLoss).optional(), copies_not_judged: Numbers.optional(),
+    copies_not_judged_reasons: z.array(WireCopyNotJudged).optional(), export_shortfalls: z.array(WireShortfall).optional(),
 });
 export const WireLossOutcome = z.object({
     loss: WireLoss, bin_ticks: WireNumber, window_cycles_per_bin: WireNumber, expected_per_bin: WireNumber,
