@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import type { FactorioData } from "./data/factorio-data-types";
-import { installRunBackend, registerRunBackend, replaceOwnedRunBackend, type CoreCall, type RunBackend } from './crafting/plan/run-backend';
+import { installRunBackend, registerRunBackend, replaceOwnedRunBackend, type CoreCall, type ProofCacheCounts, type ProofCacheOwner, type RunBackend } from './crafting/plan/run-backend';
 import { registerOutputLinesPreflight } from './config/output-lines-plan';
 
 /** What the add-on exports (napi-derive's camelCase names), written by hand */
@@ -13,6 +13,10 @@ export interface CoreBinding {
     /** The batch call: each answer runJob's, made on CORE_BATCH_THREADS threads */
     runJobBatch?(handle: number, requests: string[]): { answers: string[]; memberMs: number[] };
     closeJob(handle: number): boolean;
+    beginProofCache?(handle: number, epoch: number, budget: number, minimumBin: number): void;
+    proofCacheCounts?(handle: number): string;
+    endProofCache?(handle: number): string;
+    runProofRequest?(handle: number, request: string, key: string): string;
     jobSizes(handle: number): string;
     /** The output lines' preflight of a config (JSON text): each drop's eligible status, from the config alone */
     outputLinesPreflight(config: string): string;
@@ -45,8 +49,61 @@ export function openCoreJob(binding: CoreBinding, radius?: string, data: string 
 let suppliedData: FactorioData | undefined;
 const invalidateJobs = new Set<() => void>();
 
+type NativeSessionOptions = { proof_cache_bytes?: number };
+
+function proofRequestKey(text: string): string | undefined {
+    if (!text.includes("disturbance_trial")) return undefined;
+    try {
+        const request = JSON.parse(text);
+        if (typeof request?.options !== "string") return undefined;
+        const options = JSON.parse(request.options);
+        if (options?.disturbance_trial === null || typeof options?.disturbance_trial !== "object") return undefined;
+        delete options.disturbance_trial.recover_to_certificate;
+        request.options = JSON.stringify(options);
+        return JSON.stringify(request);
+    } catch (error) {
+        if (error instanceof SyntaxError) return undefined;
+        throw error;
+    }
+}
+
+function proofCacheOf(binding: CoreBinding, budget: number, current: () => ReturnType<typeof openCoreJob>) {
+    const { beginProofCache, runProofRequest, endProofCache, proofCacheCounts } = binding;
+    if (budget === 0 || !beginProofCache || !runProofRequest || !endProofCache || !proofCacheCounts) return undefined;
+    // The blast can restore the measured bin floor for a paired comparison.
+    const minimumBin = process.env.CLOCK_PROOF_CACHE_UNFILTERED === "0" ? 10_000 : 0;
+    let handle: number | undefined;
+    let epoch = 0;
+    let last: ProofCacheCounts | undefined;
+    const cache: ProofCacheOwner = {
+        begin(enabled) {
+            epoch++;
+            last = undefined;
+            if (!enabled) return;
+            handle = current().handle;
+            beginProofCache(handle, epoch, budget, minimumBin);
+        },
+        end() {
+            if (handle === undefined) return undefined;
+            const closing = handle;
+            handle = undefined;
+            last = JSON.parse(endProofCache(closing)) ?? undefined;
+            return last;
+        },
+        counts: () => handle === undefined ? last : JSON.parse(proofCacheCounts(handle)) ?? undefined,
+    };
+    return { ...cache, run(active: ReturnType<typeof openCoreJob>, request: string): string {
+        const key = handle === active.handle ? proofRequestKey(request) : undefined;
+        return key === undefined ? active.call.run(request) : runProofRequest(active.handle, request, key);
+    } };
+}
+
 /** Each owner closes its own job. Initializing new game data discards every old prepared world. */
-export function openNativeSession(): () => void {
+export function openNativeSession(options: NativeSessionOptions = {}): () => void {
+    const budget = options.proof_cache_bytes ?? 64 * 1024 * 1024;
+    if (!Number.isInteger(budget) || budget < 0 || budget > 0xffffffff) {
+        throw new RangeError("The proof cache budget must be an unsigned 32-bit byte count.");
+    }
     const binding = loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE);
     const open = () => openCoreJob(binding, undefined, DATA_FILE, true, JSON.stringify(suppliedData));
     let job: ReturnType<typeof open> | undefined = open();
@@ -55,10 +112,11 @@ export function openNativeSession(): () => void {
         if (closed) throw new Error("The native simulator session is closed.");
         return job ??= open();
     };
+    const proof_cache = proofCacheOf(binding, budget, current);
     const owner: RunBackend = { core: {
-        run: request => current().call.run(request),
+        run: proof_cache === undefined ? request => current().call.run(request) : request => proof_cache.run(current(), request),
         batch: requests => current().call.batch!(requests),
-    } };
+    }, ...(proof_cache !== undefined && { proof_cache }) };
     function invalidate(): void {
         job?.close();
         job = undefined;
@@ -71,19 +129,19 @@ export function openNativeSession(): () => void {
         if (closed) return;
         closed = true;
         invalidateJobs.delete(invalidate);
+        replaceOwnedRunBackend(owner, undefined);
         job?.close();
         job = undefined;
-        replaceOwnedRunBackend(owner, undefined);
     };
 }
 
 /** Pure package imports need no binary. A process that simulates shares its job until exit. */
-export function useNativeSimulator(): (data: FactorioData) => void {
+export function useNativeSimulator(options?: NativeSessionOptions): (data: FactorioData) => void {
     // planning reads the output lines by the core's preflight, from the config alone: the add-on is loaded at the first ask
     let binding: CoreBinding | undefined;
     registerOutputLinesPreflight(config => (binding ??= loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE)).outputLinesPreflight(config));
     registerRunBackend(() => {
-        const close = openNativeSession();
+        const close = openNativeSession(options);
         process.once('exit', close);
     });
     return data => {

@@ -132,6 +132,9 @@ pub(crate) struct LoopWork {
     /// Previously stepped ticks still included in the run's legacy credit.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub credited: u64,
+    /// The part of this call's loss replay resumed from a generation-owned continuation.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub continuation_credited: u64,
 }
 
 fn is_zero(n: &u64) -> bool { *n == 0 }
@@ -152,6 +155,7 @@ impl LoopWork {
     fn reuse(&mut self, credit_left_out: bool) {
         self.credited += self.stepped + if credit_left_out { self.left_out } else { 0 };
         self.stepped = 0;
+        self.continuation_credited = 0;
         self.left_out = 0;
         self.proved = false;
     }

@@ -280,6 +280,14 @@ enum Geometry {
 pub struct PickupRadius(Geometry);
 
 impl PickupRadius {
+    pub(crate) fn continuation_clone_bytes(&self) -> usize {
+        match &self.0 {
+            Geometry::Builtin { .. } => 0,
+            Geometry::Bend(bend) => bend.lines.len(),
+            Geometry::Rows(rows) => crate::world::clone_bytes::nested_bytes(rows),
+        }
+    }
+
     pub fn from_rows(rows: Vec<Vec<f64>>) -> Self {
         Self(Geometry::Rows(rows))
     }

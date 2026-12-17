@@ -5,6 +5,7 @@ import type { CopiesTrialVerdict } from "../shared-lane-trial";
 import type { SharedLaneJudgement } from "../shared-lane-verdict";
 import { SampledStartMemo } from "./sampled-start-memo";
 import { ShortStartMemo } from "./short-start-memo";
+import { beginBackendProofCache, endBackendProofCache } from "./run-backend";
 
 /**
  * A run shorter than this is simulated again rather than kept. A run of 100,000 ticks takes seconds; a shorter one
@@ -320,8 +321,10 @@ function inRunMemo<T>(generate: () => T, min_ticks?: number, max_ticks?: number,
     if (open !== undefined) return generate();
     open = new RunMemo(min_ticks, max_ticks, reuse_sampled_starts, record_proof);
     try {
+        beginBackendProofCache();
         return generate();
     } finally {
         open = undefined;
+        endBackendProofCache();
     }
 }

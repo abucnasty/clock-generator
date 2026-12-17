@@ -78,6 +78,7 @@ export interface TickLedgerRow {
     runs: number;
     ticks: number;
     left_out?: number;
+    credited_ticks?: number;
 }
 
 export interface CutReasons {
@@ -143,6 +144,7 @@ interface OpenLoop extends OpenTickLoop {
     loop: TickLoop;
     ticks: () => number;
     left_out: number;
+    credited_ticks: number;
 }
 
 interface Scope {
@@ -236,15 +238,17 @@ export function countCutReasons(reasons: CutReasons | undefined): void {
 
 const makerKey = (maker: string | null): string => maker === null ? "" : `maker:${maker}`;
 
-function count(own: Scope, maker: string | null, purpose: TickPurpose, loop: TickLoop, ticks: number, left_out: number): void {
+function count(own: Scope, maker: string | null, purpose: TickPurpose, loop: TickLoop, ticks: number, left_out: number, credited_ticks: number): void {
     const key = `${makerKey(maker)}/${purpose}/${loop}`;
     const row = own.rows.get(key);
     if (row === undefined) {
-        own.rows.set(key, { maker, purpose, stage: TICK_STAGE_OF_LOOP[loop], loop, runs: 1, ticks, ...(left_out > 0 && { left_out }) });
+        own.rows.set(key, { maker, purpose, stage: TICK_STAGE_OF_LOOP[loop], loop, runs: 1, ticks, ...(left_out > 0 && { left_out }),
+            ...(credited_ticks > 0 && { credited_ticks }) });
     } else {
         row.runs++;
         row.ticks += ticks;
         if (left_out > 0) row.left_out = (row.left_out ?? 0) + left_out;
+        if (credited_ticks > 0) row.credited_ticks = (row.credited_ticks ?? 0) + credited_ticks;
     }
 }
 
@@ -262,7 +266,7 @@ export function withTickLedger<T>(sink: TickLedgerSink | undefined, work: () => 
     } finally {
         scope = undefined;
         // a loop that an error left open is counted as far as it went
-        for (const open of own.open) count(own, open.maker, open.purpose, open.loop, open.ticks(), open.left_out);
+        for (const open of own.open) count(own, open.maker, open.purpose, open.loop, open.ticks(), open.left_out, open.credited_ticks);
         own.open.clear();
         // a warm-up whose run an error ended before its judged cycle is counted as one with none
         for (const finish of [...own.shadows_open]) finish();
@@ -341,7 +345,7 @@ function countedUnderPurpose<T>(purpose: TickPurpose, work: () => T, options: { 
  * Begins a loop of ticks where a ledger or sampled work count is open. Call `close` on the returned loop when the
  * loop ends. `ticks` reads the ticks it has run so far. Returns undefined when neither count is open.
  */
-export function beginTickLoop(loop: TickLoop, ticks: () => number, left_out = 0): OpenTickLoop | undefined {
+export function beginTickLoop(loop: TickLoop, ticks: () => number, left_out = 0, credited_ticks = 0): OpenTickLoop | undefined {
     const own = scope;
     const counted = sampled_run === undefined ? undefined : sampledRunLoop(sampled_run, loop, ticks);
     if (own === undefined) return counted;
@@ -351,9 +355,10 @@ export function beginTickLoop(loop: TickLoop, ticks: () => number, left_out = 0)
         loop,
         ticks,
         left_out,
+        credited_ticks,
         close: () => {
             counted?.close();
-            if (own.open.delete(open)) count(own, open.maker, open.purpose, open.loop, ticks(), open.left_out);
+            if (own.open.delete(open)) count(own, open.maker, open.purpose, open.loop, ticks(), open.left_out, open.credited_ticks);
         },
     };
     own.open.add(open);

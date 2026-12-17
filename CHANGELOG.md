@@ -31,6 +31,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Changed
 - generation: builds with repeated machine groups list clocks sooner; Search deeper adds the rest
+- generation: Search deeper’s repeat check simulates less
 - generation: clocks appear sooner for some builds where inserters share a machine
 - generation: quiet command-line clock listings return the same results faster
 - generation: clocks on more builds wake inserters less often

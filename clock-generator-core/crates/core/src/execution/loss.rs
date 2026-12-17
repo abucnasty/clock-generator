@@ -19,6 +19,9 @@ use std::collections::HashMap;
 use super::repeat_certificate::{MarginTracking, PairObservations, RepeatEvidence};
 use super::repeat_ledger::{check_fork_step, ForkReason, RepeatProof};
 
+#[path = "loss_continuation.rs"]
+pub mod continuation;
+
 type Res<T> = Result<T, String>;
 
 /// `MAX_LOSS_WINDOW_CYCLES`, `MAX_RECOVERY_WINDOW_CYCLES`, `RECOVERY_HOLD_WINDOW_CYCLES`, `RUN_ON_EXACT_WINDOW_CYCLES`,
@@ -259,6 +262,8 @@ enum PricedRecoveryResult {
 pub struct Outcome {
     #[serde(skip)]
     pub(super) cut_work: super::repeat::CutWork,
+    #[serde(skip)]
+    pub(super) continuation_credited: u64,
     pub loss: Value,
     #[serde(serialize_with = "serialize_number")]
     pub bin_ticks: f64,
@@ -279,6 +284,39 @@ pub struct Outcome {
     pub stopped_after_ticks: Option<f64>,
     #[serde(serialize_with = "serialize_number")]
     pub ticks: f64,
+}
+
+impl Outcome {
+    fn clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::slice_bytes;
+
+        fn value_bytes(value: &Value) -> usize {
+            match value {
+                Value::String(text) => text.len(),
+                Value::Array(values) => slice_bytes(values) + values.iter().map(value_bytes).sum::<usize>(),
+                // Bound each B-tree entry by a whole node, including its child pointers.
+                Value::Object(values) => values.len() * (12 * (std::mem::size_of::<(String, Value)>() + std::mem::size_of::<usize>()) + 64)
+                    + values.iter().map(|(name, value)| name.len() + value_bytes(value)).sum::<usize>(),
+                Value::Null | Value::Bool(_) | Value::Number(_) => 0,
+            }
+        }
+
+        let mut bytes = value_bytes(&self.loss) + slice_bytes(&self.trials);
+        for trial in &self.trials {
+            debug_assert!(trial.priced_repeat.is_none());
+            let copies = trial.copies.as_deref().unwrap_or_default();
+            bytes += slice_bytes(&trial.output_per_bin) + slice_bytes(&trial.judged.ends_in)
+                + trial.judged.ends_in_on_the_clock.as_deref().map_or(0, slice_bytes)
+                + slice_bytes(&trial.copies_not_judged) + slice_bytes(&trial.export_shortfalls)
+                + trial.export_shortfalls.iter().map(|export| {
+                    export.item.name.len() + export.item_label.len() + slice_bytes(&export.inserter_ids)
+                }).sum::<usize>()
+                + slice_bytes(copies) + copies.iter().map(|copy| {
+                    slice_bytes(&copy.ends_in) + copy.ends_in_on_the_clock.as_deref().map_or(0, slice_bytes)
+                }).sum::<usize>();
+        }
+        bytes
+    }
 }
 
 /// One gate entry of the switch (`switchOf`): a set a cut puts the item into
@@ -690,6 +728,15 @@ struct Recovery {
 }
 
 impl Recovery {
+    fn fork_bytes(&self) -> usize {
+        use crate::world::clone_bytes::{nested_bytes, slice_bytes};
+        slice_bytes(&self.output_per_bin) + slice_bytes(&self.copies) + nested_bytes(&self.exports)
+            + slice_bytes(&self.counter_order) + self.copies.iter().map(|copy| {
+                slice_bytes(&copy.bins) + nested_bytes(&copy.branches) + nested_bytes(&copy.starts)
+                    + nested_bytes(&copy.marks) + copy.counter.as_ref().map_or(0, |counter| slice_bytes(&counter.marks))
+            }).sum::<usize>()
+    }
+
     fn fork(&self) -> Self {
         Self {
             output_per_bin: self.output_per_bin.clone(),
@@ -952,6 +999,17 @@ pub(super) fn loss_trials_with_jump(
     };
 
     let start_tick = world.tick;
+    let eligible = !record && !orbit_judging && scout_ticks == 0 && args.proof_stride.is_some()
+        && opts.observe_repeat_proof == Some(true) && opts.loss != Loss::None && opts.skipped_trials.is_empty();
+    let key = eligible.then(|| continuation::key_for(bin)).flatten();
+    let mut capture = None;
+    let saved = match &opts.recover_to_certificate {
+        Some(price) => key.as_deref().and_then(|key| continuation::take(key, start_tick, price)),
+        None => {
+            capture = key.and_then(|key| continuation::Capture::new(key, start_tick));
+            None
+        }
+    };
     let mut series = record.then(Vec::new);
     tell("loss_start", world);
     let run_until_phase = |world: &mut World, series: &mut Option<Vec<TickSums>>, phase: i64| -> Res<()> {
@@ -1116,6 +1174,33 @@ pub(super) fn loss_trials_with_jump(
         drop(tracking);
         Ok::<_, String>(event)
     };
+    let finish_fork = |fork_world: &mut World, fork: &mut Recovery, obs: &mut PairObservations, cap: usize| {
+        let start = fork_world.tick;
+        let mut result = || -> Res<PricedRecovery> {
+            while fork.output_per_bin.len() < cap {
+                observed_bin(fork_world, &mut None, fork, obs, true)?;
+                if obs.at_boundary() {
+                    if let Some(evidence) = obs.capture(fork_world, true)? {
+                        return Ok(certified_recovery(fork_world, fork, evidence, fork_world.tick - start));
+                    }
+                }
+            }
+            Ok(sampled_recovery(fork, fork_world.tick - start, ForkReason::Cap))
+        };
+        result().unwrap_or_else(|_| sampled_recovery(fork, fork_world.tick - start, ForkReason::ForkFailed))
+    };
+    if let Some(entry) = saved {
+        let cap = opts.recover_to_certificate.as_ref().expect("a continuation answers a priced recovery").cap_bins;
+        let mut answer = entry.answer;
+        *world = entry.slots.last().expect("a saved request has trials").world.clone();
+        for (mut slot, trial) in entry.slots.into_iter().zip(&mut answer.trials) {
+            debug_assert_eq!(slot.index as f64, trial.plan_index);
+            trial.priced_repeat = Some(finish_fork(&mut slot.world, &mut slot.recovery, &mut slot.observations, cap));
+        }
+        answer.continuation_credited = answer.ticks as u64 - answer.cut_work.left_out as u64;
+        tell("loss_end", world);
+        return Ok((answer, None));
+    }
     let ordinary_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, tell: &mut dyn FnMut(&str, &World),
         r: &mut Recovery, observation: &mut Option<PairObservations>, priced: &mut Option<PricedRecovery>, cap: usize| -> Res<()> {
         let event = if let Some(obs) = observation.as_mut().filter(|_| r.output_per_bin.len() < cap) {
@@ -1254,7 +1339,8 @@ pub(super) fn loss_trials_with_jump(
         let cap = price.map_or(0, |price| price.cap_bins);
         // Recoveries already run these bins. Observe them even if the pilot's budget is smaller.
         let observation_cap = if price.is_some_and(|price| price.pilot) { cap } else { usize::MAX };
-        let mut observation = price.and(args.proof_stride).map(|stride| PairObservations::new(stride as usize, bin));
+        let mut observation = (price.is_some() || capture.is_some()).then_some(args.proof_stride).flatten()
+            .map(|stride| PairObservations::new(stride as usize, bin));
         let mut priced_repeat = None;
         if args.proof_stride.is_some() {
             keys::loss_key_into(world, &mut r.key)?;
@@ -1305,28 +1391,20 @@ pub(super) fn loss_trials_with_jump(
             exact.proof(r.repeats_from.map(|first| first as i64), bins as i64, bin, bins as f64 * wc)
         });
         let cap = cap.max(r.output_per_bin.len().min(observation_cap));
-        if matches!(repeat_proof, Some(RepeatProof::Proved { .. })) && price.is_none_or(|price| !price.pilot) {
+        if let Some(request) = &mut capture {
+            if !matches!(repeat_proof, Some(RepeatProof::Sampled { .. }))
+                || !observation.as_ref().is_some_and(|obs| request.save(index, world, &r, obs)) {
+                capture = None;
+            }
+            priced_repeat = None;
+        } else if matches!(repeat_proof, Some(RepeatProof::Proved { .. })) && price.is_none_or(|price| !price.pilot) {
             priced_repeat = None;
         } else if observation.is_some() && r.output_per_bin.len() >= cap {
             priced_repeat = Some(PricedRecovery {
                 bins: cap, ticks_added: 0, result: PricedRecoveryResult::Sampled { reason: ForkReason::Cap },
             });
         } else if let Some(mut obs) = observation {
-            let mut fork_world = world.clone();
-            let mut fork = r.fork();
-            let start = world.tick;
-            let mut result = || -> Res<PricedRecovery> {
-                while fork.output_per_bin.len() < cap {
-                    observed_bin(&mut fork_world, &mut None, &mut fork, &mut obs, true)?;
-                    if obs.at_boundary() {
-                        if let Some(evidence) = obs.capture(&fork_world, true)? {
-                            return Ok(certified_recovery(&fork_world, &mut fork, evidence, fork_world.tick - start));
-                        }
-                    }
-                }
-                Ok(sampled_recovery(&fork, fork_world.tick - start, ForkReason::Cap))
-            };
-            priced_repeat = Some(result().unwrap_or_else(|_| sampled_recovery(&fork, fork_world.tick - start, ForkReason::ForkFailed)));
+            priced_repeat = Some(finish_fork(&mut world.clone(), &mut r.fork(), &mut obs, cap));
         }
         trials.push(Trial {
             plan_index: index as f64,
@@ -1360,6 +1438,7 @@ pub(super) fn loss_trials_with_jump(
     let outcome = Outcome {
         ticks: (world.tick - start_tick + scout_ticks + cut_work.left_out) as f64,
         cut_work,
+        continuation_credited: 0,
         loss: opts.loss_value.clone(),
         bin_ticks: bin_f,
         window_cycles_per_bin: wc,
@@ -1371,6 +1450,7 @@ pub(super) fn loss_trials_with_jump(
         planned_trials,
         recovers,
     };
+    if let Some(capture) = capture { capture.finish(&outcome); }
     Ok((outcome, series))
 }
 

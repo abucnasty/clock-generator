@@ -140,6 +140,15 @@ pub const LISTED_UPDATE_LIST: u8 = 1;
 pub const LISTED_ASLEEP_FOR_ITEMS: u8 = 2;
 
 impl Scheduling {
+    pub(crate) fn continuation_clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::slice_bytes;
+        slice_bytes(&self.nodes) + slice_bytes(&self.walk) + slice_bytes(&self.channels)
+            + slice_bytes(&self.links) + slice_bytes(&self.members) + slice_bytes(&self.member_of)
+            + slice_bytes(&self.notified) + self.events.as_deref().map_or(0, slice_bytes)
+            + self.members.iter().map(|m| slice_bytes(&m.waits_for_source) + slice_bytes(&m.waits_for_both)
+                + slice_bytes(&m.waits_for_sink) + slice_bytes(&m.links) + slice_bytes(&m.made)).sum::<usize>()
+    }
+
     /// `InserterScheduling.listingOf`: on the update list, asleep on its source machine's channel, or elsewhere
     pub fn listing_of(&self, inserter: usize) -> u8 {
         let Some(&member) = self.member_of.get(inserter).filter(|&&m| m != usize::MAX) else { return LISTED_ELSEWHERE };

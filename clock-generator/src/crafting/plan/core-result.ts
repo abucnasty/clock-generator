@@ -1202,15 +1202,15 @@ const LOOP_ORDER = [
     ["warmup_step", "warm_up"], ["simulate_step", "span"], ["simulate_step", "extra_span"], ["loss_trials", "loss"],
 ] as const satisfies readonly [TickLoop, string][];
 
-type WireLoopLedger = Partial<Record<typeof LOOP_ORDER[number][1], { stepped: number; left_out: number } | null>>
+type WireLoopLedger = Partial<Record<typeof LOOP_ORDER[number][1], { stepped: number; left_out: number; continuation_credited?: number } | null>>
     & { cut_reasons?: CutReasons };
 
-export function feedTheLoops(loops: Record<string, number | null | undefined>, ledger?: WireLoopLedger): void {
+export function feedTheLoops(loops: Record<string, number | null | undefined>, ledger?: WireLoopLedger, credited_loss = 0): void {
     for (const [loop, name] of LOOP_ORDER) {
         const work = ledger?.[name];
         const ticks = ledger === undefined ? loops[name] : work?.stepped;
         if (ticks === null || ticks === undefined) continue;
-        beginTickLoop(loop, () => ticks, work?.left_out)?.close();
+        beginTickLoop(loop, () => ticks, work?.left_out, name === "loss" ? credited_loss : 0)?.close();
     }
     countCutReasons(ledger?.cut_reasons);
 }

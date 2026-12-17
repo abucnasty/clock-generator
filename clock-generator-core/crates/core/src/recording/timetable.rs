@@ -26,6 +26,13 @@ pub struct Record {
 /// Serialize the legacy rows, or compact runs of (length, bits, held, first position).
 pub struct Recording<'a>(pub &'a [Record], pub bool);
 
+impl Record {
+    pub(crate) fn continuation_clone_bytes(&self) -> usize {
+        self.id.len() + std::mem::size_of_val(self.rows.as_slice())
+    }
+}
+
+
 impl Serialize for Recording<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if !self.1 {

@@ -138,6 +138,18 @@ pub struct Evidence {
 }
 
 impl Evidence {
+    pub(crate) fn continuation_clone_bytes(&self, stacks_placed: usize) -> usize {
+        use crate::world::clone_bytes::slice_bytes;
+        let buckets = super::super::clone_bytes::hash_buckets(stacks_placed);
+        let maps = if buckets == 0 { 0 } else {
+            buckets * (std::mem::size_of::<(i64, (usize, usize))>() + 2 * std::mem::size_of::<i64>() + 3) + 3 * 32
+        };
+        std::mem::size_of::<Self>() + slice_bytes(&self.records)
+            + self.records.iter().map(|record| slice_bytes(&record.stacks)).sum::<usize>()
+            + slice_bytes(&self.named) + slice_bytes(&self.merge_ahead) + slice_bytes(&self.terminal_of)
+            + slice_bytes(&self.put_owner) + slice_bytes(&self.new_holds) + maps
+    }
+
     /// Stack `k` of record `r` made its last merge (or, with none on its way, was put down) in tick `tick` onto `line`
     pub(crate) fn made_merges(&mut self, r: usize, k: usize, tick: i64, line: usize) {
         let stack = &mut self.records[r].stacks[k];
