@@ -3,7 +3,7 @@
 // into the worktree's tests/game/builds/.scratch/ beside the blast's job list (blast.blastrun.ts, whose own test is skipped
 // without BLAST_OUT) and runs it with the blast's vitest.scratch-dist.config.ts; it is not run from scripts/.
 //
-// Env: PREFLIGHT_OUT (folder; one JSON per job), PREFLIGHT_MODE (`obligations`, `published`, `conservation` or `inflight`), PREFLIGHT_SHARD (`i/n`, from
+// Env: PREFLIGHT_OUT (folder; one JSON per job), PREFLIGHT_MODE (`obligations`, `published`, `conservation`, `inflight`, or `terminal_coverage`), PREFLIGHT_SHARD (`i/n`, from
 // 1: the jobs whose index in the sorted list is i-1 modulo n), BLAST_GROUPS (as the blast; preflight-scan.sh sets all eight).
 //
 // `obligations`: per job, the preflight of the submitted config and of its normalized copy, each called alone with every
@@ -181,6 +181,28 @@ async function inflightOf(config: any, options: unknown) {
     };
 }
 
+async function terminalCoverageScanOf(config: any, options: unknown) {
+    const file = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'preflight', 'terminal-coverage.ts');
+    const preflightFile = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'preflight', 'verification-preflight.ts');
+    if (!fs.existsSync(file)) throw new Error('this worktree has no terminal coverage (src/crafting/preflight/terminal-coverage.ts)');
+    const { terminalCoverageOf } = await import(file);
+    const { preflightOf } = await import(preflightFile);
+    const config_sha256 = canonicalSha(options === undefined ? config : { config, options });
+    const submitted_before = canonicalSha(config);
+    deepFreeze(config);
+    const normalized = deepFreeze(ConfigSchema.parse(config));
+    const normalized_before = canonicalSha(normalized);
+    const via_preflight = blocked(() => preflightOf(config));
+    const direct = blocked(() => terminalCoverageOf(normalized));
+    return {
+        config_sha256, calibration_ticks: calibration(),
+        hashes: { submitted_before, submitted_after: canonicalSha(config), normalized_before, normalized_after: canonicalSha(normalized) },
+        native: { preflight: { ...via_preflight, result: undefined }, direct: { ...direct, result: undefined } },
+        matches_preflight: canonicalSha(via_preflight.result?.terminal_coverage) === canonicalSha(direct.result),
+        terminal_coverage: direct.result,
+    };
+}
+
 function publishedOf(config: any, options: Record<string, unknown> | undefined) {
     const events: any[] = [];
     let ticks: any;
@@ -225,7 +247,9 @@ test.skipIf(!OUT)('preflight scan', async () => {
             const config = await job.config();
             body = MODE === 'published' ? publishedOf(config, job.options as any)
                 : MODE === 'conservation' ? await conservationOf(config, job.options)
-                : MODE === 'inflight' ? await inflightOf(config, job.options) : await obligationsOf(config, job.options);
+                : MODE === 'inflight' ? await inflightOf(config, job.options)
+                : MODE === 'terminal_coverage' ? await terminalCoverageScanOf(config, job.options)
+                : await obligationsOf(config, job.options);
         } catch (error: any) {
             body = { error: `${error?.name}: ${error?.message}` };
         }

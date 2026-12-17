@@ -5,6 +5,7 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import automationSample from '../../../clock-generator/resources/config-samples/science/automation/automation-240.json?raw';
 import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-480.json?raw';
+import utility480Sample from '../../../clock-generator/resources/config-samples/science/utility/utility-480-lds-foundry-chain.json?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as engine from 'clock-generator/browser';
 import { coreAssets } from '../test/coreWasm';
@@ -94,4 +95,21 @@ describe('the worker entry', () => {
                 .toBe(JSON.stringify(engine.inFlightInventoryBoundOf(engine.ConfigSchema.parse(JSON.parse(text)))));
             expect(JSON.stringify(planned.preflight?.solid_input_conservation)).toBe(JSON.stringify(node.solid_input_conservation));
         }, 300_000);
+
+    // CEB-2: the terminal coverage rows the worker posts equal Node's preflight and terminalCoverageOf
+    it.each([
+        ['Utility 480 LDS', utility480Sample],
+        ['Automation 240', automationSample],
+        ['Electromagnetic 480', electromagneticSample],
+    ])('%s: the posted terminal coverage rows match Node preflightOf and terminalCoverageOf', async (_name, text) => {
+        const config = engine.ConfigSchema.parse(JSON.parse(text));
+        const first = posted.length;
+        expect((await send({ type: 'plan', runId: 11, config, streamLogs: false })).type).toBe('primary-completed');
+        const [planned] = plannedOf(first);
+        const node = engine.preflightOf(engine.ConfigSchema.parse(JSON.parse(text)));
+        expect(node.terminal_coverage.status).toBe('computed');
+        expect(planned.preflight?.terminal_coverage).toEqual(node.terminal_coverage);
+        expect(planned.preflight?.terminal_coverage).toEqual(engine.terminalCoverageOf(engine.ConfigSchema.parse(JSON.parse(text))));
+        expect(JSON.stringify(planned.preflight?.terminal_coverage)).toBe(JSON.stringify(node.terminal_coverage));
+    }, 300_000);
 });
