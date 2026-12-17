@@ -122,10 +122,14 @@ function diffHistories(oldRuns, newRuns) {
         const hAfter = stripUndefined(historicalStates(after));
         if (isDeepStrictEqual(hBefore, hAfter)) continue;
         const entityChanges = [];
-        const maxEntities = Math.max(hBefore.entities.length, hAfter.entities.length);
-        for (let ei = 0; ei < maxEntities; ei++) {
-            const eb = hBefore.entities[ei];
-            const ea = hAfter.entities[ei];
+        // a run lists only the entities with a history, so an entity that gains or loses its history shifts the others:
+        // pair the entities by id, not by place
+        const beforeById = new Map(hBefore.entities.map(entity => [entity.entity_id, entity]));
+        const afterById = new Map(hAfter.entities.map(entity => [entity.entity_id, entity]));
+        const ids = [...new Set([...hAfter.entities, ...hBefore.entities].map(entity => entity.entity_id))];
+        for (const id of ids) {
+            const eb = beforeById.get(id);
+            const ea = afterById.get(id);
             if (isDeepStrictEqual(eb, ea)) continue;
             const transitions = [];
             const tb = eb?.transitions ?? [];
