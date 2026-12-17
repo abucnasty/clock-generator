@@ -557,6 +557,7 @@ export interface RunOptions {
     orbit_judging?: boolean;
     /** Step the full wait during loss trials when false. */
     cut_wait_jump?: boolean;
+    /** Record every inserter's timetable. It changes nothing in the run: the fill ends where it ends without one (`align_fill` aligns it). */
     record_timetable?: boolean;
     /** Record only the judged span, using the compact timetable member. */
     timetable_span_only?: boolean;

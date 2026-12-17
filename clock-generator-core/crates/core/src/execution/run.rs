@@ -743,16 +743,18 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         // The fill uses the stated window or the planned cycle. The exact trial period controls the run after the fill.
         let fill_window = o.window_cycle_ticks.unwrap_or(plan.window_cycle_ticks()?);
         let mut report = FillReport { window_cycle_ticks: fill_window, held_off: held_count, fill: None, kept_cold: "nothing_clocked" };
-        // a run with a reader or of copies fills to a whole number of window cycles (`aligned_to`); on a part-tick window
-        // cycle it keeps the cold start
-        let read = o.align_fill == Some(true) || o.build_copies.is_some() || o.record_timetable == Some(true);
-        if held_count > 0 && read && fill_window.fract() != 0.0 {
+        // a run that asks for alignment (`align_fill`, which the output witness asks for to read its runs on one grid) or a
+        // run of copies fills to a whole number of window cycles (`aligned_to`); on a part-tick window cycle it keeps the
+        // cold start. A timetable does not align the fill: it records each clock's own position, so the run that asks for
+        // one starts where the same run without it starts
+        let aligned = o.align_fill == Some(true) || o.build_copies.is_some();
+        if held_count > 0 && aligned && fill_window.fract() != 0.0 {
             report.kept_cold = "fractional_window_cycle";
         } else if held_count > 0 {
             // the clocks `withEnableControls` puts on after the fill
             let kept: Vec<Control> = world.inserters.iter().map(|a| a.control.clone()).collect();
             let kept_drills: Vec<Control> = world.drills.iter().map(|d| d.control.clone()).collect();
-            let aligned_to = if read { fill_window as i64 } else { 1 };
+            let aligned_to = if aligned { fill_window as i64 } else { 1 };
             let made = fill(&mut world, &labels, &held, aligned_to)?;
             // the fill's end is recorded as BackpressureFillStep ends, before the kick start that follows it
             tell("fill_end", &world);
@@ -1709,6 +1711,186 @@ mod tests {
             "simulate_window_cycles": 3, "machine_stock": true, "record_timetable": true})
     }
 
+    /// The witness options of a run that asks for no timetable: `record_timetable` taken out, not set to false
+    fn quiet_witness_options() -> Value {
+        let mut options = witness_options();
+        options.as_object_mut().unwrap().remove("record_timetable");
+        options
+    }
+
+    /// A run through `clock_run` with the same reader on every side: the answer, and the world tick where the fill
+    /// ends (none without a fill) and where the warm-up starts
+    fn started_run(config: &Value, options: &Value, layout: Option<&Value>) -> (Value, Option<i64>, i64) {
+        let parsed = config::config_of_value(config.clone()).unwrap();
+        let options = RunOptions::parse(&options.to_string()).unwrap();
+        let copies = layout.map(|layout| crate::copies::Copies::of(
+            &serde_json::from_value(config.clone()).unwrap(),
+            &serde_json::from_value(layout.clone()).unwrap(),
+        ).unwrap());
+        let data = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/data-filtered.json"
+        )).unwrap();
+        let radius = RadiusTable::builtin();
+        let members = Members { stock: true, ..Default::default() };
+        let input = RunInput { config: &parsed, options: &options, data: &data, radius: &radius, prepared: None,
+            loss_series: false, members, copies: copies.as_ref() };
+        let (mut fill_end, mut warmup_start) = (None, None);
+        let run = {
+            let mut reader = |at: &str, world: &World| match at {
+                "fill_end" => fill_end = Some(world.tick),
+                "warmup_start" => warmup_start = Some(world.tick),
+                _ => {}
+            };
+            let ClockResult::Run(run) = clock_run(&input, Some(&mut reader)).unwrap() else { panic!("expected a clock run") };
+            run
+        };
+        let answer = serde_json::from_str(&crate::answer_text::outcome_text(&run, members)).unwrap();
+        (answer, fill_end, warmup_start.expect("a warm-up start"))
+    }
+
+    fn fill_ticks(answer: &Value) -> i64 {
+        answer["fills"][0]["fill"]["ticks"].as_i64().unwrap_or_else(|| panic!("no fill: {}", answer["fills"]))
+    }
+
+    /// A timetable that holds recorded rows for every record (the side that asked for one)
+    fn assert_recorded_timetable(answer: &Value) {
+        let records = answer["timetable"].as_array().expect("a timetable");
+        assert!(!records.is_empty());
+        for record in records {
+            assert!(!record["rows"].as_array().unwrap().is_empty(), "{record}");
+        }
+    }
+
+    fn assert_no_timetable(answer: &Value) {
+        assert!(answer.get("timetable").is_none_or(Value::is_null), "{}", answer["timetable"]);
+    }
+
+    /// Asking for a timetable leaves the run as it is without one: the fill, the world tick where the warm-up starts,
+    /// the stepped work of every loop and the stock. Only the side that asked has a timetable.
+    #[test]
+    fn a_timetable_leaves_the_backpressure_start_unchanged() {
+        let config = witness_build();
+        let (quiet, quiet_fill_end, quiet_start) = started_run(&config, &quiet_witness_options(), None);
+        let fill = fill_ticks(&quiet);
+        // the fixture's quiet fill is not a whole number of its 240-tick window cycles: an aligned fill would end elsewhere
+        assert!(fill > 0 && fill % 240 != 0, "quiet fill of {fill} ticks");
+        assert_no_timetable(&quiet);
+        let (logged, logged_fill_end, logged_start) = started_run(&config, &witness_options(), None);
+        assert_recorded_timetable(&logged);
+        assert_eq!(logged["fills"], quiet["fills"]);
+        assert_eq!(logged_fill_end, quiet_fill_end);
+        assert_eq!(logged_start, quiet_start);
+        assert_eq!(logged["loop_ledger"], quiet["loop_ledger"]);
+        assert_eq!(logged["loops"], quiet["loops"]);
+        assert_eq!(logged["ticks"], quiet["ticks"]);
+        assert_eq!(logged["stock"], quiet["stock"]);
+        // the recorded position is the clock's, which counts from the warm-up's start: not the world tick modulo the cycle
+        assert_ne!(logged_start % 240, 0, "the fixture's warm-up must start off a whole window cycle");
+        let clocked = logged["timetable"].as_array().unwrap().iter()
+            .find(|record| record["window_cycle_ticks"] == 240).expect("the clocked hand's record");
+        // a row is written after its tick's step, for the tick the step makes (`now`): the row of tick t holds the clock's
+        // position (t + offset) mod 240, and the warm-up's reset puts the offset at minus its start
+        let row_of = |tick: i64| &clocked["rows"][(tick - clocked["first_tick"].as_i64().unwrap()) as usize];
+        assert_eq!(row_of(logged_start + 1)[2], 1, "{}", row_of(logged_start + 1));
+        assert_eq!(row_of(logged_start + 239)[2], 239, "{}", row_of(logged_start + 239));
+        assert_eq!(row_of(logged_start + 240)[2], 0, "{}", row_of(logged_start + 240));
+    }
+
+    /// The same pair through the session with no reader: the stepped work and the stock are the quiet run's
+    #[test]
+    fn a_timetable_leaves_the_session_run_work_unchanged() {
+        let config = witness_build();
+        let quiet = witness_run(&config, &quiet_witness_options(), false).unwrap();
+        let logged = witness_run(&config, &witness_options(), false).unwrap();
+        assert_no_timetable(&quiet);
+        assert_recorded_timetable(&logged);
+        assert_eq!(logged["fills"], quiet["fills"]);
+        assert_eq!(logged["loop_ledger"], quiet["loop_ledger"]);
+        assert_eq!(logged["loops"], quiet["loops"]);
+        assert_eq!(logged["ticks"], quiet["ticks"]);
+        assert_eq!(logged["stock"], quiet["stock"]);
+    }
+
+    /// `align_fill` fills to a whole number of window cycles, with or without a timetable, and starts elsewhere than the
+    /// ordinary fill
+    #[test]
+    fn an_explicit_alignment_fills_to_whole_window_cycles_with_or_without_a_timetable() {
+        let config = witness_build();
+        let (ordinary, _, ordinary_start) = started_run(&config, &quiet_witness_options(), None);
+        let mut options = quiet_witness_options();
+        options["align_fill"] = json!(true);
+        let (aligned, aligned_fill_end, aligned_start) = started_run(&config, &options, None);
+        assert_eq!(fill_ticks(&aligned) % 240, 0, "{}", aligned["fills"]);
+        assert_ne!(aligned["fills"], ordinary["fills"]);
+        assert_ne!(aligned_start, ordinary_start);
+        assert_no_timetable(&aligned);
+        options["record_timetable"] = json!(true);
+        let (recorded, recorded_fill_end, recorded_start) = started_run(&config, &options, None);
+        assert_recorded_timetable(&recorded);
+        assert_eq!(recorded["fills"], aligned["fills"]);
+        assert_eq!(recorded_fill_end, aligned_fill_end);
+        assert_eq!(recorded_start, aligned_start);
+        assert_eq!(recorded["loop_ledger"], aligned["loop_ledger"]);
+        assert_eq!(recorded["stock"], aligned["stock"]);
+    }
+
+    /// A run of the copies fills to a whole number of window cycles, with or without a timetable
+    #[test]
+    fn a_run_of_copies_fills_to_whole_window_cycles_with_or_without_a_timetable() {
+        let mut config = witness_build();
+        config["setpoint"]["copies"] = json!(2);
+        let layout = json!({"rows": [], "copies": {"later": ["whole"]}});
+        let mut options = quiet_witness_options();
+        options["build_copies"] = json!({"later": ["whole"]});
+        let (copies, copies_fill_end, copies_start) = started_run(&config, &options, Some(&layout));
+        assert_eq!(fill_ticks(&copies) % 240, 0, "{}", copies["fills"]);
+        assert_no_timetable(&copies);
+        options["record_timetable"] = json!(true);
+        let (recorded, recorded_fill_end, recorded_start) = started_run(&config, &options, Some(&layout));
+        assert_recorded_timetable(&recorded);
+        assert_eq!(recorded["fills"], copies["fills"]);
+        assert_eq!(recorded_fill_end, copies_fill_end);
+        assert_eq!(recorded_start, copies_start);
+        assert_eq!(recorded["loop_ledger"], copies["loop_ledger"]);
+    }
+
+    /// On a part-tick window cycle an aligned fill keeps the cold start; a timetable alone fills as the quiet run does
+    #[test]
+    fn a_part_tick_window_cycle_keeps_the_cold_start_only_where_the_fill_is_aligned() {
+        let config = witness_build();
+        let mut options = quiet_witness_options();
+        options["window_cycle_ticks"] = json!(240.5);
+        let (quiet, quiet_fill_end, quiet_start) = started_run(&config, &options, None);
+        assert!(fill_ticks(&quiet) > 0);
+        options["record_timetable"] = json!(true);
+        let (logged, logged_fill_end, logged_start) = started_run(&config, &options, None);
+        assert_eq!(logged["fills"], quiet["fills"]);
+        assert_eq!(logged_fill_end, quiet_fill_end);
+        assert_eq!(logged_start, quiet_start);
+        assert_eq!(logged["loop_ledger"], quiet["loop_ledger"]);
+        options["align_fill"] = json!(true);
+        let (aligned, aligned_fill_end, _) = started_run(&config, &options, None);
+        assert_eq!(aligned["fills"][0]["kept_cold"], "fractional_window_cycle", "{}", aligned["fills"]);
+        assert_eq!(aligned_fill_end, None);
+    }
+
+    /// Without the fill (a cold start) a timetable changes nothing either
+    #[test]
+    fn a_timetable_leaves_a_cold_start_unchanged() {
+        let config = witness_build();
+        let mut options = quiet_witness_options();
+        options.as_object_mut().unwrap().remove("fill_start");
+        let (quiet, quiet_fill_end, quiet_start) = started_run(&config, &options, None);
+        assert_eq!(quiet_fill_end, None);
+        options["record_timetable"] = json!(true);
+        let (logged, logged_fill_end, logged_start) = started_run(&config, &options, None);
+        assert_recorded_timetable(&logged);
+        assert_eq!(logged_fill_end, None);
+        assert_eq!(logged_start, quiet_start);
+        assert_eq!(logged["loop_ledger"], quiet["loop_ledger"]);
+        assert_eq!(logged["stock"], quiet["stock"]);
+    }
+
     #[test]
     fn long_run_can_certify_in_sampled_bins_past_a_shorter_pilot_budget() {
         use super::super::repeat_ledger::FAIL_EXACT_READS;
@@ -1747,12 +1929,13 @@ mod tests {
     #[test]
     fn witness_narrow_stock_preserves_aligned_fill_and_hands() {
         let config = witness_build();
+        // the aligned fill against the ordinary one; the full and the narrow stock both on the aligned fill
         let mut options = witness_options();
-        let full = witness_run(&config, &options, false).unwrap();
-        options["record_timetable"] = json!(false);
-        let short = witness_run(&config, &options, false).unwrap();
-        assert_ne!(full["fills"][0]["fill"]["ticks"], short["fills"][0]["fill"]["ticks"]);
         options["align_fill"] = json!(true);
+        let full = witness_run(&config, &options, false).unwrap();
+        let short = witness_run(&config, &quiet_witness_options(), false).unwrap();
+        assert_ne!(full["fills"][0]["fill"]["ticks"], short["fills"][0]["fill"]["ticks"]);
+        options["record_timetable"] = json!(false);
         for detail in ["hand-items", "hand-inputs"] {
             options["stock_detail"] = json!(detail);
             let narrow = witness_run(&config, &options, false).unwrap();
@@ -1782,26 +1965,32 @@ mod tests {
     #[test]
     fn witness_timetable_runs_match_the_recorded_span() {
         let config = witness_build();
-        let mut options = witness_options();
-        let full = witness_run(&config, &options, false).unwrap();
-        options["timetable_span_only"] = json!(true);
-        let compact = witness_run(&config, &options, true).unwrap();
-        assert_eq!(compact["fills"], full["fills"]);
-        for (raw, packed) in full["timetable"].as_array().unwrap().iter().zip(compact["timetable"].as_array().unwrap()) {
-            let period = packed["window_cycle_ticks"].as_i64();
-            let zero = (packed["first_tick"].as_i64().unwrap() - raw["first_tick"].as_i64().unwrap()) as usize;
-            let mut count = 0;
-            for run in packed["runs"].as_array().unwrap() {
-                let length = run[0].as_i64().unwrap();
-                let position = run[3].as_i64().unwrap();
-                for offset in 0..length {
-                    let position = period.map_or(-1, |p| (position + offset) % p);
-                    assert_eq!(raw["rows"][zero + count], json!([run[1], run[2], position]));
-                    count += 1;
-                }
+        // on the ordinary fill and on the aligned one the production witnesses ask for (takt-output-witness.ts)
+        for align in [false, true] {
+            let mut options = witness_options();
+            if align {
+                options["align_fill"] = json!(true);
             }
-            assert!(zero > 0);
-            assert_eq!(count, 720);
+            let full = witness_run(&config, &options, false).unwrap();
+            options["timetable_span_only"] = json!(true);
+            let compact = witness_run(&config, &options, true).unwrap();
+            assert_eq!(compact["fills"], full["fills"]);
+            for (raw, packed) in full["timetable"].as_array().unwrap().iter().zip(compact["timetable"].as_array().unwrap()) {
+                let period = packed["window_cycle_ticks"].as_i64();
+                let zero = (packed["first_tick"].as_i64().unwrap() - raw["first_tick"].as_i64().unwrap()) as usize;
+                let mut count = 0;
+                for run in packed["runs"].as_array().unwrap() {
+                    let length = run[0].as_i64().unwrap();
+                    let position = run[3].as_i64().unwrap();
+                    for offset in 0..length {
+                        let position = period.map_or(-1, |p| (position + offset) % p);
+                        assert_eq!(raw["rows"][zero + count], json!([run[1], run[2], position]));
+                        count += 1;
+                    }
+                }
+                assert!(zero > 0);
+                assert_eq!(count, 720);
+            }
         }
     }
 

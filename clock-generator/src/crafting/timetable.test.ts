@@ -6,6 +6,7 @@ import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
 import { clockWindowsOf, InserterTimetableRecord, rangesOfWindowPart, timetableOf, WindowRange } from "./timetable";
 import { runClockOnBuild } from "./trial";
+import { observeFills, type FillReport } from "./fill-report";
 
 /**
  * The timetable reads, in each tick after the inserters' update (simulation/tick-phases.ts): whether the inserter's phase
@@ -34,18 +35,18 @@ const T = 120;
 const CYCLES = 30;
 
 /** The records of a run of the gear build on the windows given, a window cycle of `T` ticks, and the windows as the timetable reads them */
-function recorded(config: Config, windows: Record<string, [number, number]>): { records: InserterTimetableRecord[]; ranges: Record<string, WindowRange[]> } {
+function recorded(config: Config, windows: Record<string, [number, number]>, align_fill = false): { records: InserterTimetableRecord[]; ranges: Record<string, WindowRange[]> } {
     const ranges = new Map(Object.entries(windows).map(([id, [start, end]]): [string, OpenRange[]] => [id, [OpenRange.from(start, end)]]));
     const run = runClockOnBuild({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, ranges, T, quiet, {
         simulate_window_cycles: CYCLES, record_histories: false, factorio_states: false,
-        record_timetable: true,
+        record_timetable: true, ...(align_fill && { align_fill }),
     });
     return { records: run.timetable!, ranges: Object.fromEntries(Object.entries(windows).map(([id, [start, end]]) => [id, [{ start, end }]])) };
 }
 
 /** The timetable over the second half of the run */
-function lineOf(config: Config, windows: Record<string, [number, number]>) {
-    const { records, ranges } = recorded(config, windows);
+function lineOf(config: Config, windows: Record<string, [number, number]>, align_fill = false) {
+    const { records, ranges } = recorded(config, windows, align_fill);
     const last = Math.min(...records.map(it => it.last_tick));
     return timetableOf({ records, windows: ranges, window_cycle_ticks: T, from: last - 10 * T, to: last, needed_from: 0 });
 }
@@ -117,6 +118,54 @@ describe("the timetable of a run", () => {
         }
     });
 
+    it("leaves the fill of the backpressure start as the quiet run makes it, and reads the stock's windows on that fill", () => {
+        const config = { ...gearConfig({ lane_end: { kind: "infinite" } }), overrides: { derive_clock_windows: false } } as Config;
+        const windows = { "inserter:1": [0, 30], "inserter:2": [40, 60] } as const;
+        const ranges = new Map(Object.entries(windows).map(([id, [start, end]]): [string, OpenRange[]] => [id, [OpenRange.from(start, end)]]));
+        const runOf = (record: boolean) => {
+            const fills: FillReport[] = [];
+            const stop = observeFills(report => fills.push(report));
+            try {
+                const run = runClockOnBuild(config, ranges, T, quiet, { simulate_window_cycles: CYCLES, record_histories: false, factorio_states: false,
+                    machine_stock: true, stock_detail: "hands", ...(record && { record_timetable: true }) });
+                return { fills, stock: run.machine_stock!, records: run.timetable ?? [] };
+            } finally {
+                stop();
+            }
+        };
+        const without = runOf(false);
+        const with_record = runOf(true);
+        // the quiet run fills from the backpressure start, to a tick off the window cycle: an aligned fill would end elsewhere
+        expect(without.fills).toHaveLength(1);
+        const fill = without.fills[0].fill!;
+        expect(fill.ticks).toBeGreaterThan(0);
+        expect(fill.ticks % T).not.toBe(0);
+        expect(without.records).toEqual([]);
+        expect(with_record.fills).toEqual(without.fills);
+        expect(with_record.stock).toEqual(without.stock);
+        // the one-copy log's stock match (one-copy-log.ts): every hand of the stock is the record's, from the record's end
+        const shift = with_record.records[0].last_tick - (with_record.stock.ticks - 1);
+        for (const series of with_record.stock.inserters) {
+            const record = with_record.records.find(it => it.inserter_id === series.inserter_id)!;
+            expect(record.last_tick - (with_record.stock.ticks - 1)).toBe(shift);
+            expect(series.held.every((held, index) => record.heldAt(index + shift) === held), series.inserter_id).toBe(true);
+        }
+        // the window lookup over the stock's ticks: the clock starts at the warm-up, so the stock's whole window cycles each open
+        // every window once, and every open tick lies in a window of the clock
+        expect(with_record.stock.ticks % T).toBe(0);
+        const line = timetableOf({ records: with_record.records, windows: Object.fromEntries(Object.entries(windows).map(([id, [start, end]]) => [id, [{ start, end }]])),
+            window_cycle_ticks: T, from: shift, to: shift + with_record.stock.ticks, needed_from: Math.min(...with_record.records.map(it => it.first_tick)) });
+        expect(line.errors).toEqual([]);
+        expect(line.no_window).toEqual([]);
+        expect([line.from_tick, line.to_tick]).toEqual([shift, shift + with_record.stock.ticks]);
+        expect(line.rows.map(it => it.inserter_id).sort()).toEqual(["inserter:1", "inserter:2"]);
+        for (const row of line.rows) {
+            expect(row.unmapped_open_ticks, row.inserter_id).toBe(0);
+            expect(row.windows).toHaveLength(1);
+            expect(row.windows[0].openings, row.inserter_id).toBe(with_record.stock.ticks / T);
+        }
+    });
+
     it("gives an inserter with no window of the clock a row of its own", () => {
         const line = lineOf(gearConfig({ lane_end: { kind: "infinite" } }), { "inserter:1": [0, 30] });
         expect(line.no_window).toEqual(["inserter:2"]);
@@ -141,11 +190,12 @@ describe("the windows of a clock as the timetable names them", () => {
 it("matches every recorded timetable tick and hand of the explicit-supply gear build", () => {
     const config = {...gearConfig({lane_end: {kind: "dead_end"}, supply_rate: 2}), overrides: {derive_clock_windows: false}} as Config;
     const windows: Record<string, [number, number]> = {"inserter:1": [0,10], "inserter:2":[0,119]};
-    const {records} = recorded(config, windows);
+    // the capture was made on the fill aligned to the window cycle, which a timetable no longer asks for: the records ask for it
+    const {records} = recorded(config, windows, true);
     const ranges = new Map(Object.entries(windows).map(([id, [start,end]]) => [id,[OpenRange.from(start,end)]]));
     const stock = runClockOnBuild(config, ranges, T, quiet, {simulate_window_cycles: CYCLES, record_histories: false,
         factorio_states: false, machine_stock: true, stock_detail: "hands"}).machine_stock!;
-    const captured = {line: lineOf(config, windows), records: records.map(r => ({id: r.inserter_id, first: r.first_tick, last:r.last_tick,
+    const captured = {line: lineOf(config, windows, true), records: records.map(r => ({id: r.inserter_id, first: r.first_tick, last:r.last_tick,
         rows:Array.from({length:r.last_tick-r.first_tick+1},(_,n) => {const t=n+r.first_tick;return [r.at(t),r.heldAt(t),r.positionAt(t)];})})), stock};
     const expected = readCommittedJson(path.join(__dirname, "fixtures/explicit-supply-gear-timetable.json.zst"));
     expect(JSON.parse(JSON.stringify(captured))).toEqual(expected);

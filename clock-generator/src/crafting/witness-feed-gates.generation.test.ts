@@ -49,7 +49,7 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
     }
     const { ceiling, drainedStock, emptyStock } = (() => {
         const reference = sample(new Map([...protectedWindows].filter(([id]) => terminal.has(id))),
-            { record_timetable: true, simulate_window_cycles: 14 });
+            { record_timetable: true, align_fill: true, simulate_window_cycles: 14 });
         const refStock = reference.machine_stock!;
         const refStart = gridStart(reference);
         const refEnd = refStart + 12 * period;
@@ -100,7 +100,7 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
         return { bins: count, badBins, starved };
     };
     const settled = (windows: Map<string, OpenRange[]>) => {
-        const margin = sample(windows, { record_timetable: true, simulate_window_cycles: 14 });
+        const margin = sample(windows, { record_timetable: true, align_fill: true, simulate_window_cycles: 14 });
         return proof(margin, gridStart(margin), 12);
     };
     const fromStock = (windows: Map<string, OpenRange[]>, start_stock: typeof drainedStock) => {
@@ -130,7 +130,7 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
     expect(shortages(mixedEmpty, "electronic-circuit")).toEqual(mixedShortages);
 
     const settledOutput = (() => {
-        const physical = sample(protectedWindows, { stock_detail: "loop-windows", record_timetable: true, simulate_window_cycles: 42 });
+        const physical = sample(protectedWindows, { stock_detail: "loop-windows", record_timetable: true, align_fill: true, simulate_window_cycles: 42 });
         return proof(physical, gridStart(physical), 40, false);
     })();
     expect(settledOutput).toEqual({ bins: 40, badBins: 0, starved: [] });

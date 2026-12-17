@@ -74,7 +74,7 @@ function allowancesOf(plan: UnclockedRun): (OutputArm & Allowance)[] {
     });
 }
 
-/** Record the hand at tick zero without the timetable's fill alignment. Stock starts after the first executed tick. */
+/** Record the hand at tick zero, with no fill alignment. Stock starts after the first executed tick. */
 function handRecordingOptions(ticks: number, { keepOutputLines = false } = {}) {
     return { machine_stock: true, stock_detail: "loop-windows" as const, factorio_states: false,
         ...(!keepOutputLines && { without_output_lines: true as const }),

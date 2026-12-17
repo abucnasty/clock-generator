@@ -4,6 +4,7 @@ import { Logger } from "../common/logger";
 import type { SerializableClockWindows } from "./clock";
 import { narrowedWindows, repeatCheckOf, sharedSourcesOf } from "./repeat-check";
 import type { TimetableLine } from "./timetable";
+import { observeFills, type FillReport } from "./fill-report";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as unknown as Logger;
 const T = 120;
@@ -50,6 +51,27 @@ describe("the repeat check", () => {
         expect(check.first_difference).not.toBeNull();
         expect(["inserter:2", "inserter:3"]).toContain(check.first_difference!.inserter_id);
         expect(check.earlier_by).toBe(16);
+    });
+});
+
+describe("the repeat check on the fill of the backpressure start", () => {
+    it("runs every run from the fill a run with no timetable makes, off the window cycle, and still repeats the run", () => {
+        // the check's runs ask for a timetable, which no longer aligns the fill: each run starts where the quiet run starts
+        const fills: FillReport[] = [];
+        const stop = observeFills(report => fills.push(report));
+        let check: ReturnType<typeof repeatCheckOf>;
+        try {
+            check = repeatCheckOf(runOf(gearConfig(), { "inserter:1": [{ start: 0, end: 100 }], "inserter:2": [{ start: 30, end: 90 }] }), null, quiet);
+        } finally {
+            stop();
+        }
+        expect(fills).toHaveLength(check.runs);
+        for (const report of fills) {
+            expect(report.fill, JSON.stringify(report)).toBeDefined();
+            expect(report.fill!.ticks % T, JSON.stringify(report)).not.toBe(0);
+        }
+        expect(check.control_repeats).toBe(true);
+        expect(check.first_difference).toBeNull();
     });
 });
 

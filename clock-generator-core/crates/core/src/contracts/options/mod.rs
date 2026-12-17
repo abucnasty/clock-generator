@@ -24,6 +24,8 @@ pub struct RunOptions {
     pub cold_start: Option<bool>,
     pub output_block_trace: Option<crate::output_block_trace::Request>,
     pub phase_crossings: Option<crate::phase_crossings::Request>,
+    /// Record every inserter's timetable. It changes nothing in the run: the fill ends where it ends without one
+    /// (`align_fill` aligns it)
     pub record_timetable: Option<bool>,
     /// Attach the timetable for the recorded span only.
     pub timetable_span_only: Option<bool>,
