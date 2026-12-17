@@ -274,7 +274,25 @@ const partCopyLongerRun: JobCheck[] = [{
         });
         expect(judged.some(it => it.open_case === 'part_copy' && it.longer_run), JSON.stringify(judged)).toBe(true);
     },
+}, {
+    // FIO-6: the partial copy holds every machine and inserter of the config (0.75 rounds up to every taker on its lanes), so the core
+    // judges it as a full copy; each stable clock's verdict of the copies is master 7fb26ae04's, with the takers' map positions
+    name: 'the partial copy holds every output inserter, so each stable clock judges it as a full copy and leaves no copy unjudged',
+    run: ({ generated }) => {
+        expect(Object.fromEntries(generated.alternatives.filter(alternative => alternative.verdict === 'stable')
+            .map(alternative => [alternative.id, alternative.assessment.disturbance_trial?.on_copies]))).toEqual(PART_COPY_220_ON_COPIES);
+    },
 }];
+
+const PART_COPY_220_LANES = ['1/1', '1/2', '2/1', '2/2', '4/1', '4/2'];
+/** Inserter crafting 220's verdict of the copies on each stable clock (FIO-6; partial-copy-220.generation.test.ts runs it without positions) */
+export const PART_COPY_220_ON_COPIES: Record<string, object> = {
+    euclidean_swings: { survives: true, lanes: PART_COPY_220_LANES, expected_output_items: 32, recovered_after_window_cycles: 54 },
+    euclidean_swings_per_hand: { survives: true, lanes: PART_COPY_220_LANES, expected_output_items: 32, recovered_after_window_cycles: 54 },
+    round_robin_polling_swings_4: { survives: true, lanes: PART_COPY_220_LANES, expected_output_items: 64, recovered_after_window_cycles: 27 },
+    round_robin_polling_swings_4_per_hand: { survives: true, lanes: PART_COPY_220_LANES, expected_output_items: 64, recovered_after_window_cycles: 27 },
+    coordinated_sources: { survives: true, lanes: PART_COPY_220_LANES, expected_output_items: 64, recovered_after_window_cycles: 27 },
+};
 
 // The Super Capacitor build at 960/11 items a second (SUPERCAPACITOR_960_11_WITNESS, takt-output-witness.generation.test.ts): the selected clock
 // is the takt output witness, which times the 20 inserters inside the build (inserter:6 to inserter:25) through its feed gates and holds
