@@ -21,7 +21,7 @@ describe("the searches only run when they are needed", () => {
         it("lists the clocks made without a search in the same order either way", () => {
             // the clocks of the build as it is are the record's job
             const by_default = readRecordJob("config-UTILITY_SCIENCE_120")!.alternatives.map(it => it.id);
-            expect(searched.alternatives.filter(it => !SEARCH_MAKERS.includes(it.maker)).map(it => it.id)).toEqual(by_default);
+            expect(searched.alternatives.filter(it => !SEARCH_MAKERS.includes(it.maker) && it.maker !== "time_study_smaller").map(it => it.id)).toEqual(by_default);
         });
 
         it("plans the searches as tasks that wait for the others, and as tasks like the others when the config asks for them", () => {

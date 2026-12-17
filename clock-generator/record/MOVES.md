@@ -8,6 +8,11 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: try one smaller Time Study clock after the first hold
+
+- config-ACCUMULATOR_320, config-IRON_BACTERIA_380_CULTIVATION, config-LDS_240, config-MILITARY_SCIENCE_240 — Listing-only moves: one smaller Time Study clock after the first hold adds an unstable `time_study_smaller` alternative before composition; selections and base rows are unchanged.
+- config-METALLURGIC_SCIENCE_45 — One smaller Time Study clock after the first hold selects `time_study_windows_lcm_5_subtick` (`time_study_smaller`), lowering wake-ups from 701.719 to 472.5 wake-ups/min on a counter from 64 to 640 ticks; its stable verdict is sampled. Approved by abucnasty.
+
 ## fix: judge the recovery of a partial copy (#1202)
 
 - config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — the sample states the shared-lane takers' positions (config hash moves), and copy 4 (the partial copy) is now judged at its share instead of left unjudged; the results hash moves on the four stable alternatives (`round_robin_polling`, `round_robin_polling_per_hand`, `coordinated_sources`, `short_period`) with the judged partial-copy assessment and proof ledger. Selection, verdicts, windows and clock hashes are unchanged.

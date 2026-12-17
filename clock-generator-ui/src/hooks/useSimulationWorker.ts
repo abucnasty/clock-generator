@@ -255,8 +255,9 @@ interface Generation {
     reusedProofs: WeakMap<ProofIdentity, NonNullable<PricedProofRequest['replay']>['recipes']>;
     deeperSignatures: Map<string, string>;
     taskAssessments: Map<string, TaskAssessment>;
-    /** Primary run first, then one per task in display order */
+    /** Primary run first, then ordinary tasks, then the smaller Time Study slot, then composition/region/witness */
     runs: (ClockAlternativeRunView | null)[];
+    smallerTimeStudySlot: number;
     compositionParts: TaskCompletedResponse['compositionParts'][];
     /** The alternatives of each run that could not be made, in the order of `runs` */
     notMade: NotMadeClock[][];
@@ -296,9 +297,10 @@ function setProofOwners(owners: WeakMap<ProofIdentity, Worker>, worker: Worker, 
     }
 }
 
-function rememberReusedProofs(generation: Generation, run: ClockAlternativeRunView | null, replays: ProofReplays | undefined): void {
+function rememberReusedProofs(generation: Generation, runs: readonly (ClockAlternativeRunView | null)[], replays: ProofReplays | undefined): void {
     if (replays === undefined || !proofRequested(generation.config, {})) return;
-    for (const [index, clock] of proofClocksOf(run).entries()) {
+    const clocks = runs.flatMap(proofClocksOf);
+    for (const [index, clock] of clocks.entries()) {
         const replay = replays[index];
         if (replay === undefined) continue;
         clock.proofIdentity = replay.identity;
@@ -342,16 +344,17 @@ function withdrawFindPreviews(generation: Generation, reason: FindWithdrawal): v
     }
 }
 
-function takeFindConfirmation(generation: Generation, worker: Worker, run: ClockAlternativeRunView | null): string | undefined {
+function takeFindConfirmation(generation: Generation, worker: Worker, runs: readonly (ClockAlternativeRunView | null)[]): string | undefined {
     const confirmation = generation.findConfirmationsByWorker.get(worker);
     generation.findConfirmationsByWorker.delete(worker);
     const signatures = generation.capture?.passes.get(generation.planWait)?.confirmedSignatures;
-    if (confirmation !== undefined && signatures !== undefined && run !== null) {
-        const remember = (part: ClockAlternativeRunView): void => {
+    if (confirmation !== undefined && signatures !== undefined) {
+        const remember = (part: ClockAlternativeRunView | null): void => {
+            if (part === null) return;
             if (part.alternatives.some(clock => clock.id === confirmation)) signatures.add(part.signature);
             part.also?.forEach(remember);
         };
-        remember(run);
+        runs.forEach(remember);
     }
     return confirmation;
 }
@@ -374,7 +377,7 @@ function visibleFindPreviews(generation: Generation): FindPreviewEntry[] {
     return generation.findPreviews.visible(!generation.findConfirmedListed);
 }
 
-function finishFindPreview(generation: Generation, worker: Worker, run: ClockAlternativeRunView | null): void {
+function finishFindPreview(generation: Generation, worker: Worker, runs: readonly (ClockAlternativeRunView | null)[]): void {
     const promotions = generation.findPromotions.get(worker);
     if (promotions === undefined) return;
     generation.findPromotions.delete(worker);
@@ -382,7 +385,7 @@ function finishFindPreview(generation: Generation, worker: Worker, run: ClockAlt
     for (const promotion of promotions) {
         const kept = (attempt: ClockAlternativeRunView | null): boolean => attempt !== null
             && (attempt.alternatives.some(clock => clock.id === promotion.clock && listed.includes(clock)) || (attempt.also?.some(kept) ?? false));
-        generation.findPreviews.accept(kept(run) ? promotion : { type: 'withdrawn', id: promotion.id, reason: 'deduplicated' });
+        generation.findPreviews.accept(runs.some(kept) ? promotion : { type: 'withdrawn', id: promotion.id, reason: 'deduplicated' });
     }
 }
 
@@ -423,15 +426,22 @@ function queueOf(generation: Generation, tasks: ClockAlternativeTask[]): ClockAl
     return generation.resume ? tasks : orderAlternativeTasks(tasks);
 }
 
+function runSlotOf(generation: Generation, taskId: string): number {
+    const index = generation.tasks.findIndex(task => task.id === taskId);
+    const slot = 1 + index;
+    return slot >= generation.smallerTimeStudySlot ? slot + 1 : slot;
+}
+
 function acceptPlan(generation: Generation, response: PlannedResponse): void {
     generation.assumptions = { ...response.assumptions, complete: false };
     generation.context = response.context;
     const tasks = response.tasks.filter(task => task.id !== TAKT_WITNESS_MAKER).map(task =>
         generation.reusedPass && task.only_when_needed && !task.fallback ? { ...task, only_when_needed: false } : task);
     generation.tasks = tasks;
-    generation.runs = [null, ...tasks.map(() => null)];
+    generation.smallerTimeStudySlot = 1 + tasks.filter(task => !task.coordinated_sources && !task.region_layer).length;
+    generation.runs = [null, ...tasks.map(() => null), null];
     generation.compositionParts = [];
-    generation.notMade = [[], ...tasks.map(() => [])];
+    generation.notMade = [[], ...tasks.map(() => []), []];
     generation.waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
     generation.last = tasks.filter(task => task.coordinated_sources === true);
     generation.regionLast = tasks.filter(task => task.region_layer === true);
@@ -450,10 +460,14 @@ function acceptPrimary(generation: Generation, response: PrimaryCompletedRespons
 }
 
 function acceptTask(generation: Generation, response: TaskCompletedResponse): void {
-    const index = 1 + generation.tasks.findIndex(task => task.id === response.taskId);
+    const index = runSlotOf(generation, response.taskId);
     generation.runs[index] = response.run;
     generation.compositionParts[index] = response.compositionParts;
     generation.notMade[index] = response.notMade ?? [];
+    if (response.smallerTimeStudy !== undefined) {
+        generation.runs[generation.smallerTimeStudySlot] = response.smallerTimeStudy.run;
+        generation.compositionParts[generation.smallerTimeStudySlot] = response.smallerTimeStudy.compositionParts;
+    }
 }
 
 function signatureForDeeperSearch(generation: Generation, original: string): string {
@@ -497,7 +511,7 @@ function reusePlan(generation: Generation, reportProgress: (generation: Generati
     const primary = structuredClone(kept.primary.response);
     restoreFindConfirmation(generation, primary.primary, kept.primary.findConfirmation);
     rebaseReusedRun(generation, primary.primary);
-    rememberReusedProofs(generation, primary.primary, primary.proofReplays);
+    rememberReusedProofs(generation, [primary.primary], primary.proofReplays);
     acceptPrimary(generation, primary);
     return true;
 }
@@ -798,7 +812,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 reportProgress(generation, task);
                 generation.shortPeriodStarted = true;
                 const saved = structuredClone(kept);
-                rememberReusedProofs(generation, saved.run, saved.proofReplays);
+                rememberReusedProofs(generation, [saved.run], saved.proofReplays);
                 generation.shortPeriodClock = saved.run?.alternatives[0];
                 if (generation.shortPeriodClock !== undefined) setDeeperOverrides(generation.shortPeriodClock);
                 publishAlternatives(generation);
@@ -932,7 +946,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                         ...generation.runs.flatMap(run => run === null ? [] : signaturesOf(run))])] } satisfies WorkerRequest);
                 continue;
             }
-            const before = generation.runs.slice(0, 1 + generation.tasks.findIndex(candidate => candidate.id === task.id));
+            const before = generation.runs.slice(0, runSlotOf(generation, task.id));
             // An earlier display entry can replace this task only after it has replied.
             const assessedSignatures = [...new Set([...generation.assessedSignatures,
                 ...before.flatMap(run => task.coordinated_sources === true || task.region_layer === true ? (run === null ? [] : signaturesOf(run)) : run?.alternatives.length ? [run.signature] : [])])];
@@ -949,8 +963,10 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 reportProgress(generation, task);
                 const response = structuredClone(kept.response);
                 restoreFindConfirmation(generation, response.run, kept.findConfirmation);
+                restoreFindConfirmation(generation, response.smallerTimeStudy?.run ?? null, kept.findConfirmation);
                 rebaseReusedRun(generation, response.run);
-                rememberReusedProofs(generation, response.run, response.proofReplays);
+                rebaseReusedRun(generation, response.smallerTimeStudy?.run ?? null);
+                rememberReusedProofs(generation, [response.run, response.smallerTimeStudy?.run ?? null], response.proofReplays);
                 acceptTask(generation, response);
                 generation.done.add(task.id);
                 generation.completed++;
@@ -1127,20 +1143,21 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 setProofOwners(proofOwnersRef.current, worker, response.primary);
                 const counts = takeCounts(generation, worker);
                 withRequestStats(response.primary, counts, { planning: true });
-                const findConfirmation = takeFindConfirmation(generation, worker, response.primary);
+                const findConfirmation = takeFindConfirmation(generation, worker, [response.primary]);
                 const kept = generation.capture?.passes.get(generation.planWait);
                 if (kept !== undefined) kept.primary = { response: structuredClone(response), findConfirmation };
                 acceptPrimary(generation, response);
-                finishFindPreview(generation, worker, response.primary);
+                finishFindPreview(generation, worker, [response.primary]);
                 generation.idle.push(worker);
                 publishAlternatives(generation);
                 dispatchTasks(generation);
                 break;
             }
             case 'task-completed': {
-                setProofOwners(proofOwnersRef.current, worker, response.run);
+                const taskRuns = [response.run, response.smallerTimeStudy?.run ?? null];
+                taskRuns.forEach(run => setProofOwners(proofOwnersRef.current, worker, run));
                 const counts = takeCounts(generation, worker);
-                const findConfirmation = takeFindConfirmation(generation, worker, response.run);
+                const findConfirmation = takeFindConfirmation(generation, worker, taskRuns);
                 if (response.taskId === TIGHTEN_SELECTED_MAKER) {
                     const combined = rankedGeneration(generation);
                     const selected = combined.alternatives[combined.selected_index];
@@ -1153,12 +1170,12 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                         withTriedTightening(selected, counts);
                     }
                 } else {
-                    withRequestStats(response.run, counts);
+                    taskRuns.forEach(run => withRequestStats(run, counts));
                     const assessment = generation.taskAssessments.get(response.taskId);
                     if (assessment !== undefined) generation.capture?.passes.get(generation.planWait)?.tasks.set(response.taskId,
                         { assessment, response: structuredClone(response), findConfirmation });
                     acceptTask(generation, response);
-                    finishFindPreview(generation, worker, response.run);
+                    finishFindPreview(generation, worker, taskRuns);
                 }
                 generation.running.delete(worker);
                 generation.idle.push(worker);
@@ -1335,7 +1352,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const generation: Generation = {
             runId, findPass: 0, findConfirmed: new Set(), findConfirmationsByWorker: new Map(), findConfirmedListed: false,
             findPreviews: new FindPreviewTracker(), findPromotions: new Map(),
-            config: engineConfig, streamLogs, context: null, outputSwingWaits: new Set(), outputSwingSkipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], regionDeferred: false, runs: [], compositionParts: [], notMade: [], assumptions: null,
+            config: engineConfig, streamLogs, context: null, outputSwingWaits: new Set(), outputSwingSkipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], regionDeferred: false, runs: [], smallerTimeStudySlot: 1, compositionParts: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, shortPeriodStarted: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
             capture: run.searchedDeeper ? undefined : { generatedFor: run.generatedFor, passes: new Map() },

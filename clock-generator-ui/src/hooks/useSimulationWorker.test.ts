@@ -1621,3 +1621,51 @@ describe('worker startup failure recovery through the hook', () => {
         }
     });
 });
+
+describe('smaller Time Study slot placement', () => {
+    it('places the smaller Time Study run after the last ordinary task and before composition', async () => {
+        await initialize();
+        const derivedTask = task('derived', 'Time-Study Windows');
+        const laterOrdinary = task('swings-2', 'Takt Batches: 2 output swings each output cycle');
+        const perBranch = task('per-branch', 'Coordinated sources', { coordinated_sources: true });
+        const clock = (id: string, wakeUps: number, strategyId: string): ClockAlternativeView => ({
+            ...selectionClock(id, wakeUps),
+            strategy: { id: strategyId, tuning_method: null, settings: { window_cycle: [], output_count: 'auto', shared_windows: 'none', loops: 'none', drill_windows: 'none', belt_pickup: 'none' }, router: 'default' },
+        } as unknown as ClockAlternativeView);
+        const primaryClock = clock('takt_batches', 90, 'batched_swings');
+        const derivedClock = clock('time_study_windows', 80, 'time_study_windows');
+        const laterClock = clock('takt_batches_2', 70, 'batched_swings');
+        const smallerClock = clock('time_study_windows_lcm_5_subtick', 50, 'time_study_windows');
+        const composedClock = clock('coordinated_sources', 60, 'coordinated_sources');
+        const smallerPart = { name: smallerClock.id, alternative_id: smallerClock.id, verdict: 'stable' as const, holds: true, wake_ups_per_minute: 50,
+            window_cycle_ticks: 640, windows: { 'inserter:1': [{ start: 0, end: 5 }] }, counted: true };
+
+        generate();
+        const runId = answerPlan([derivedTask, laterOrdinary, perBranch], { signature: 'primary', alternatives: [primaryClock] });
+        const derivedWorker = workers.find(w => w.requests('task').some(m => m.runId === runId && m.taskId === 'derived'))!;
+        derivedWorker.send({
+            type: 'task-completed',
+            runId,
+            taskId: 'derived',
+            run: { signature: 'derived', alternatives: [derivedClock] },
+            smallerTimeStudy: { run: { signature: 'smaller', alternatives: [smallerClock], parts: [smallerPart] } },
+        } as TaskCompletedResponse);
+        finishTask(runId, 'swings-2', { signature: 'swings-2', alternatives: [laterClock] });
+
+        const compRequest = workers.flatMap(w => w.requests('task')).find(m => m.runId === runId && m.taskId === 'per-branch');
+        expect(compRequest?.assessedSignatures).toContain('smaller');
+        expect(compRequest?.coordinatedSources?.parts.some(part => part.alternative_id === smallerClock.id)).toBe(true);
+
+        finishTask(runId, 'per-branch', { signature: 'per-branch', alternatives: [composedClock] });
+
+        expect(latest().isRunning).toBe(false);
+        expect(latest().alternatives.map(it => it.id)).toEqual([
+            'takt_batches',
+            'time_study_windows',
+            'takt_batches_2',
+            'time_study_windows_lcm_5_subtick',
+            'coordinated_sources',
+        ]);
+        expect(latest().alternatives[latest().selectedAlternativeIndex]?.id).toBe('time_study_windows_lcm_5_subtick');
+    });
+});

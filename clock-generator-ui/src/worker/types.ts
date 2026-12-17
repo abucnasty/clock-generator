@@ -546,6 +546,11 @@ export interface TaskCompletedResponse {
     taskId: string;
     run: ClockAlternativeRunView | null;
     compositionParts?: CheckedGroupedPart[];
+    /** Smaller Time Study trial produced by the `derived` task, placed after ordinary definitions and before composition. */
+    smallerTimeStudy?: {
+        run: ClockAlternativeRunView | null;
+        compositionParts?: CheckedGroupedPart[];
+    };
     /** The task's alternative, when it could not be made, with the generator's reason; none when absent */
     notMade?: NotMadeClock[];
     /** The task's confirmation cuts, a run made again without the cut marked `redone`; only where the request set `reportCuts` */
