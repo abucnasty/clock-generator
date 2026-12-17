@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## fix: keep priced proof out of default generation
+## fix: run priced proof only when Search deeper asks for it (#1189)
 
 - config-ADVANCED_CIRCUIT_230 — the selected clock keeps its ordinary proof ledger without a priced proof.
 - config-AGRICULTURAL_SCIENCE_250 — the selected clock keeps its ordinary proof ledger without a priced proof.

@@ -43,7 +43,7 @@ export const proofRequests = new WeakMap<object, string>();
 export const spanProofRecipes = new WeakMap<ClockRunProof, SpanRecipe>();
 export const lossProofRecipes = new WeakMap<RecoveryProof, LossRecipe>();
 
-/** The shared trigger for the selected clock's priced proof. */
+/** The only trigger for the selected clock's priced proof: Node, the browser worker and the hook all ask here. */
 export function proofRequested(config: Config, options: Pick<GenerateClockOptions, "prove_selected_clock">): boolean {
     return options.prove_selected_clock === true || config.overrides?.search_for_fewer_wake_ups === true;
 }
