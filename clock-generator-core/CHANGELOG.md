@@ -66,6 +66,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Fixed
 
+- loss trials: a partial copy is judged at its share of the full copy's output (`part`); groups not judged give `copies_not_judged_reasons`
 - build: an empty belt lane holds no item (`Lane.item` is `None`), so it is never looked up in the game data
 - game data: a missing item's error names the item's English name and its quality
 - recording: accept exact and mismatched window cycles and list entities and simultaneous events by copy
