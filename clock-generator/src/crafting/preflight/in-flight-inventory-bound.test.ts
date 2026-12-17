@@ -61,7 +61,8 @@ function derive(given: unknown, seams: InFlightInventoryBoundSeams = {}): InFlig
     expect(hashOf(config)).toBe(before);
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);
     expect(noTicks(() => inFlightInventoryBoundOf(config, { seams }))).toEqual(result);
-    return result;
+    // the rule rows go on frozen: every check and visit reads them without changing them
+    return deepFreeze(result);
 }
 function rowsOf(given: unknown): readonly InFlightMachineRow[] {
     const result = derive(given);
@@ -103,8 +104,10 @@ function bound(rule: InFlightMachineRow | InFlightInventoryBoundPreflight, row: 
     more: Partial<InFlightProposal> = {}): InFlightCheck {
     const proposal = deepFreeze({ initial: { kind: "empty" }, proposed: { stocks, hands: { ...emptyHands(row), ...hands } }, confirmations: ALL, ...more } as InFlightProposal);
     const before = hashOf(proposal);
+    const rule_before = hashOf(deepFreeze(rule));
     const result = noTicks(() => checkInFlightInventoryBound(rule, proposal));
     expect(hashOf(proposal)).toBe(before);
+    expect(hashOf(rule)).toBe(rule_before);
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);
     return result;
 }

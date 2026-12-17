@@ -4,7 +4,7 @@ preflight-scan.sh writes and the bundled game data; of the repository it imports
 
   inflight-compare.py rows <inflight scan> <data-filtered.json> [--json f] [--md f]
         the controls of one inflight scan (zero native runs and zero ticks for the rows, the checks and the visits, the
-        calibration seen, the config and proposal hashes unchanged, no thrown error), every check and visit with the status
+        calibration seen, the config, rule-row and proposal hashes unchanged, no thrown error), every check and visit with the status
         it must have, one row a machine of CEB-3's rows in their order, the classification (awaiting_state, or unknown by
         reason), and each row derived again here from the build without its outside supply and the game data alone: every
         reason, and for a row m, B, the incoming arms and each input's L, feeder capacities, raw and even ceilings
@@ -258,7 +258,7 @@ def rows(scan, data_file, argv):
         if body['calibration_ticks'] != 17:
             failures.append({'job': key, 'control': 'calibration', 'ticks': body['calibration_ticks']})
         h = body['hashes']
-        if h['normalized_before'] != h['normalized_after'] or h['proposals_before'] != h['proposals_after']:
+        if h['normalized_before'] != h['normalized_after'] or h['proposals_before'] != h['proposals_after'] or h['rows_before'] != h['rows_after']:
             failures.append({'job': key, 'control': 'hash'})
         result, conservation = body['in_flight'], body['conservation']
         if result['status'] != 'computed':

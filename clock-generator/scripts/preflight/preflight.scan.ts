@@ -18,7 +18,7 @@
 //   counted and the tick ledger open; the config deep-frozen and its canonical hash taken before and after; and the build
 //   without its outside supply as the rows read it, for the classification outside the generator (conservation-compare.py).
 // `inflight` (CEB-5): per job, the in-flight inventory bound rows of the normalized config beside CEB-3's rows and, for each row
-//   that awaits a state, checks on both sides of each bound (raw, and even where the row allows it) and pickup visits on both
+//   that awaits a state (frozen and hashed before and after), checks on both sides of each bound (raw, and even where the row allows it) and pickup visits on both
 //   sides of each gate, each with the status it must have; every call with every native run refused and counted and the tick
 //   ledger open; the config and the proposals deep-frozen and hashed before and after; and the build without its outside
 //   supply, for the classification outside the generator (inflight-compare.py).
@@ -136,6 +136,7 @@ async function inflightOf(config: any, options: unknown) {
     const normalized = deepFreeze(ConfigSchema.parse(config));
     const normalized_before = canonicalSha(normalized);
     const derived = blocked(() => inFlightInventoryBoundOf(normalized));
+    const rows_before = canonicalSha(deepFreeze(derived.result));
     const conservation = solidInputConservationOf(normalized);
     const rows: any[] = derived.result.status === 'computed' ? derived.result.machines : [];
     const confirmations = { unchanged_setup: true, research_as_derived: true, complete_feeder_coverage: true, audited_pickup_gate: true, closed_history: true };
@@ -173,7 +174,7 @@ async function inflightOf(config: any, options: unknown) {
     const visited = blocked(() => visits.map(it => ({ ...it, result: pickupAdmittedAtVisit(rows.find(row => row.machine_id === it.machine_id), it.input, it.visit) })));
     return {
         config_sha256, calibration_ticks: calibration(),
-        hashes: { normalized_before, normalized_after: canonicalSha(normalized), proposals_before, proposals_after },
+        hashes: { normalized_before, normalized_after: canonicalSha(normalized), proposals_before, proposals_after, rows_before, rows_after: canonicalSha(derived.result) },
         native: { derive: { ...derived, result: undefined }, check: { ...checked, result: undefined }, visit: { ...visited, result: undefined } },
         in_flight: derived.result, conservation, checks: checked.result, visits: visited.result,
         stripped: withoutOutsideSupply(normalized),
