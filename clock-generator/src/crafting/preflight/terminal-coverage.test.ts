@@ -904,12 +904,27 @@ describe("CEB-2 terminal coverage at the requested share (shadow mode)", () => {
                 reasons: expect.arrayContaining(["lane_scope_conflict"]),
             });
 
-            // Multiple judgements in the same (scope, clock_id, maker) stream (e.g. swing-pass retries) disambiguate by judged_config_sha256
+            // Multiple judgements in the same (scope, clock_id, maker) stream (e.g. swing-pass retries) disambiguate by judged_config_sha256.
+            // Omit checked_lanes so activeLaneRows must come from the matching lane_check_events entry.
+            const multiJudgementBase = structuredClone(autoRecoveryEvidence);
             const multiJudgementSameScope: TerminalCoverageCandidateEvidence = {
-                ...structuredClone(autoRecoveryEvidence),
+                ...multiJudgementBase,
+                checked_lanes: undefined,
                 lane_check_events: [
-                    { scope: "main", clock_id: "auto_recovery_control", maker: "fixture", judged_config_sha256: "b".repeat(64), rows: autoRecoveryEvidence.checked_lanes!.map(r => ({ ...r, judged_config_sha256: "b".repeat(64) })) },
-                    { scope: "main", clock_id: "auto_recovery_control", maker: "fixture", judged_config_sha256: autoRecoveryEvidence.judged_config_sha256, rows: autoRecoveryEvidence.checked_lanes! as CheckedLaneRow[] },
+                    {
+                        scope: "main",
+                        clock_id: "auto_recovery_control",
+                        maker: "fixture",
+                        judged_config_sha256: "b".repeat(64),
+                        rows: multiJudgementBase.checked_lanes!.map(r => ({ ...r, status: "not_run" as const, judged_config_sha256: "b".repeat(64) })),
+                    },
+                    {
+                        scope: "main",
+                        clock_id: "auto_recovery_control",
+                        maker: "fixture",
+                        judged_config_sha256: multiJudgementBase.judged_config_sha256,
+                        rows: multiJudgementBase.checked_lanes! as CheckedLaneRow[],
+                    },
                 ],
                 scope: "main",
             };
