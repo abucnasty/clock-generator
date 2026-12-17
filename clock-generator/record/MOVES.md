@@ -11,7 +11,7 @@ request adds to this file.
 ## feature: retire the LCM Override and Exclude from LCM settings
 
 - config-LDS_240 — The sample's LCM Override of 3 is removed with the setting, so the generator chooses the window cycle. It selects Coordinated Sources at 187.5 wake-ups/min on a 96-tick window cycle, up from 87.5 at 288 ticks. Approved by abucnasty.
-- config-METALLURGIC_SCIENCE_45 — The sample's LCM Override of 5 is removed with the setting, so the generator chooses the window cycle. It selects Coordinated Sources at 701.719 wake-ups/min on a 64-tick window cycle, up from 472.5 at 640 ticks. Approved by abucnasty.
+- config-METALLURGIC_SCIENCE_45 — The sample's LCM Override of 5 is removed with the setting, so the generator chooses the window cycle. It selects Coordinated Sources at 701.719 wake-ups/min on a 64-tick window cycle, up from 472.5 at 640 ticks. Its stable verdict comes from sampled window cycles, not a proved repeat as the pinned clock had; the game recording holds. Approved by abucnasty.
 - variants-STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD — Retired with Exclude from LCM, the setting it tested; its record file is removed.
 
 ## fix: judge Automation 120's feed belt per copy, and label assumed copy spacing (#1196)
