@@ -194,9 +194,11 @@ describe("planner refusal", () => {
         const steps: string[] = [];
         // the seam stands in for `graphOf`, which returns null where the planner's facts or graph cannot be built
         const result = preflight(config, CURRENT_CHECKER_CAPABILITIES, { at: step => steps.push(step), graphOf: () => null });
-        // CEB-3's and CEB-5's rows are not computed on a null graph, under their own name
+        // CEB-3's, CEB-5's, and CEB-2's rows are not computed on a null graph, under their own names
         expect(result).toEqual({ status: "unknown", reason: "planner_graph_unavailable", step: "planner",
-            solid_input_conservation: { status: "not_computed", reason: "null_graph" }, in_flight_inventory_bound: { status: "not_computed", reason: "null_graph" } });
+            solid_input_conservation: { status: "not_computed", reason: "null_graph" },
+            in_flight_inventory_bound: { status: "not_computed", reason: "null_graph" },
+            terminal_coverage: { status: "not_computed", reason: "null_graph" } });
         expect(steps).toEqual(["parse", "guards", "planner"]);
     });
 });
@@ -206,11 +208,12 @@ describe("injected failure", () => {
         const config = await sample("IRON_BACTERIA_380_CULTIVATION");
         for (const step of ["lanes", "rates", "scopes", "terminals"] as const) {
             const result = preflight(config, CURRENT_CHECKER_CAPABILITIES, { at: at => { if (at === step) throw new Error(`forced ${step}`); } });
-            // CEB-3's and CEB-5's rows are made before the lanes: a later failure keeps them, and CEB-1's own fields are as before
-            const { solid_input_conservation, in_flight_inventory_bound, ...reading } = result;
+            // CEB-3's and CEB-5's rows are made before the lanes; CEB-2 runs after terminals so a failure here leaves it not_computed
+            const { solid_input_conservation, in_flight_inventory_bound, terminal_coverage, ...reading } = result;
             expect(reading).toEqual({ status: "unknown", reason: "internal_error", step, error: { name: "Error", message: `forced ${step}` } });
             expect(solid_input_conservation).toEqual(solidInputConservationOf(withoutOutsideSupply(ConfigSchema.parse(config) as Config)));
             expect(in_flight_inventory_bound).toEqual(inFlightInventoryBoundOf(withoutOutsideSupply(ConfigSchema.parse(config) as Config)));
+            expect(terminal_coverage).toEqual({ status: "not_computed", reason: "internal_error" });
         }
     });
 });

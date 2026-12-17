@@ -458,6 +458,11 @@ export type { InFlightCheck, InFlightCheckedInput, InFlightCheckUnknownReason, I
     InFlightFeeder, InFlightHand, InFlightInput, InFlightInventoryBoundOptions, InFlightInventoryBoundPreflight, InFlightInventoryBoundSeams, InFlightMachineRow,
     InFlightNotComputedReason, InFlightPremises, InFlightProposal, InFlightSnapshot, PickupAdmission, PickupGateFailure, PickupVisit,
     PickupVisitUnknownReason } from "./crafting/preflight/in-flight-inventory-bound";
+export { checkTerminalCoverage, frozenPlanFromOutputCyclePlan, terminalCoverageOf } from "./crafting/preflight/terminal-coverage";
+export type { CopyLaneMembersRow, ExactRational, FrozenCandidatePlan, FrozenPlanTransfer, RationalInput, TerminalCoverageCandidateContext,
+    TerminalCoverageCandidateEvidence, TerminalCoverageComputed, TerminalCoverageError, TerminalCoverageEvidenceRef, TerminalCoverageNotComputed,
+    TerminalCoverageNotComputedReason, TerminalCoveragePreflight, TerminalCoveragePreflightInput, TerminalCoverageReason, TerminalCoverageResult,
+    TerminalCoverageRow, TerminalCoverageRowKind, TerminalCoverageStatus } from "./crafting/preflight/terminal-coverage";
 export { outputArmsOf } from "./crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "./crafting/output-swing-pass";
 export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay } from "./crafting/proof-ledger";

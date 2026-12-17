@@ -31,6 +31,7 @@ import { laneFeedersOfConfig } from "../shared-lane-model";
 import { assumedCopySpacings, droppedOntoSharedLanes, sharedLaneRunsOf } from "../shared-lane-verdict";
 import { solidInputConservationOf, type SolidInputConservationPreflight } from "./solid-input-conservation";
 import { inFlightInventoryBoundOf, type InFlightInventoryBoundPreflight, type InFlightInventoryBoundSeams, type InFlightNotComputedReason } from "./in-flight-inventory-bound";
+import { terminalCoverageOf, type TerminalCoveragePreflight } from "./terminal-coverage";
 
 /** The most lane-and-copy pairs the preflight lays out; past it the copies stay one `unknown` scope, never a limit on a build */
 export const PREFLIGHT_EXPANSION_LIMIT = 4096;
@@ -208,13 +209,14 @@ export interface PlannerRefusal {
 }
 
 /**
- * The preflight of a build. Each carries the solid-input conservation rows (CEB-3) and the in-flight inventory bound
- * (CEB-5), each its own field: computed once the planner reads the build without refusing it, else `not_computed` with
- * where CEB-1 stopped.
+ * The preflight of a build. Each carries the solid-input conservation rows (CEB-3), the in-flight inventory bound
+ * (CEB-5), and the terminal-coverage obligations (CEB-2), each its own field: computed once the planner reads the build
+ * without refusing it, else `not_computed` with where CEB-1 stopped.
  */
 export type PreflightResult = PreflightReading & {
     readonly solid_input_conservation: SolidInputConservationPreflight;
     readonly in_flight_inventory_bound: InFlightInventoryBoundPreflight;
+    readonly terminal_coverage: TerminalCoveragePreflight;
 };
 
 /** What CEB-1 reads of a build */
@@ -248,6 +250,8 @@ export interface PreflightSeams {
     readonly graphOf?: (config: Config) => ReturnType<typeof graphOf>;
     /** CEB-5's seams, passed to the in-flight inventory bound */
     readonly in_flight?: InFlightInventoryBoundSeams;
+    /** Stands in for `terminalCoverageOf` (CEB-2) in tests */
+    readonly terminalCoverage?: (normalized: Config, planned: Config) => TerminalCoveragePreflight;
 }
 
 const keyOf = (row: { belt_id: number; lane: 1 | 2 }): string => `${row.belt_id}/${row.lane}`;
@@ -517,12 +521,20 @@ const GUARDS: readonly [string, (config: Config) => void][] = [
  * outside supply is read only as the lanes' feeders. Total: it returns, whatever the config.
  */
 export function preflightOf(given: unknown, capabilities: CheckerCapabilities = CURRENT_CHECKER_CAPABILITIES, seams: PreflightSeams = {}): PreflightResult {
-    // CEB-3's rows, or where CEB-1 stopped before them; an error before they are made leaves `internal_error`
+    // CEB-3's and CEB-2's rows, or where CEB-1 stopped before them; an error before they are made leaves `internal_error`
     let conservation: SolidInputConservationPreflight = { status: "not_computed", reason: "internal_error" };
-    // CEB-5's rows, or where CEB-1 stopped before them; an error before they are made leaves `internal_error`
+    // CEB-5's and CEB-2's rows, or where CEB-1 stopped before them; an error before they are made leaves `internal_error`
     let in_flight: InFlightInventoryBoundPreflight = { status: "not_computed", reason: "internal_error" };
-    const reading = preflightReadingOf(given, capabilities, seams, rows => { conservation = rows; }, rows => { in_flight = rows; });
-    return { ...reading, solid_input_conservation: conservation, in_flight_inventory_bound: in_flight };
+    let coverage: TerminalCoveragePreflight = { status: "not_computed", reason: "internal_error" };
+    const reading = preflightReadingOf(
+        given,
+        capabilities,
+        seams,
+        rows => { conservation = rows; },
+        rows => { in_flight = rows; },
+        rows => { coverage = rows; },
+    );
+    return { ...reading, solid_input_conservation: conservation, in_flight_inventory_bound: in_flight, terminal_coverage: coverage };
 }
 
 /** CEB-5's rows of the build the planner read, beside CEB-3's; an error of its own stays in its field */
@@ -534,12 +546,15 @@ function inFlightOf(planned: Config, conservation: SolidInputConservationPreflig
     }
 }
 
-/** CEB-1's reading of the build; it hands CEB-3's rows to `conserve` and CEB-5's to `bound` as soon as they are known */
+/** CEB-1's reading of the build; it hands CEB-3's rows to `conserve`, CEB-5's to `bound`, and CEB-2's to `cover` */
 function preflightReadingOf(given: unknown, capabilities: CheckerCapabilities, seams: PreflightSeams,
-    conserve: (rows: SolidInputConservationPreflight) => void, bound: (rows: InFlightInventoryBoundPreflight) => void): PreflightReading {
+    conserve: (rows: SolidInputConservationPreflight) => void,
+    bound: (rows: InFlightInventoryBoundPreflight) => void,
+    cover: (rows: TerminalCoveragePreflight) => void): PreflightReading {
     const stopped = (reason: InFlightNotComputedReason) => {
         conserve({ status: "not_computed", reason });
         bound({ status: "not_computed", reason });
+        cover({ status: "not_computed", reason });
     };
     let step: PreflightStep = "parse";
     const at = (next: PreflightStep) => {
@@ -603,6 +618,14 @@ function preflightReadingOf(given: unknown, capabilities: CheckerCapabilities, s
             terminals = terminalsOf(planned);
         } catch (error) {
             terminals = { status: "unknown", error: errorOf(error) };
+        }
+        // CEB-2: after CEB-1's terminals step, in its own try/catch so a fault here can never alter CEB-1 or any sibling
+        try {
+            const buildCoverage = seams.terminalCoverage
+                ?? ((norm: Config, plan: Config) => terminalCoverageOf(norm, plan, PREFLIGHT_EXPANSION_LIMIT));
+            cover(buildCoverage(normalized, planned));
+        } catch (error) {
+            cover({ status: "not_computed", reason: "internal_error", error: errorOf(error) });
         }
         const status = obligations.some(obligation => obligation.structural_gap) ? "verification_gap"
             : lanes.some(lane => lane.requirements.some(requirement => requirement.code === "unresolved_lane")) ? "unknown" : "defer_to_judge";

@@ -632,7 +632,7 @@ describe("through the preflight (CEB-1)", () => {
         expect(result.refusal.issues).toEqual(JSON.parse(JSON.stringify(thrown.issues)));
         expect(result.refusal.message).toBe(thrown.message);
         expect(result.refusal.rules).toEqual(["C1", "C2", "C2", "C3", "C4"]);
-        expect(Object.keys(result).sort()).toEqual(["in_flight_inventory_bound", "refusal", "solid_input_conservation", "status"]);
+        expect(Object.keys(result).sort()).toEqual(["in_flight_inventory_bound", "refusal", "solid_input_conservation", "status", "terminal_coverage"]);
     });
 
     it("guard_failure: CEB-1's guard_failed (the inserter coverage guard) is not computed", async () => {
