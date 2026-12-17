@@ -3,7 +3,7 @@
 // into the worktree's tests/game/builds/.scratch/ beside the blast's job list (blast.blastrun.ts, whose own test is skipped
 // without BLAST_OUT) and runs it with the blast's vitest.scratch-dist.config.ts; it is not run from scripts/.
 //
-// Env: PREFLIGHT_OUT (folder; one JSON per job), PREFLIGHT_MODE (`obligations` or `published`), PREFLIGHT_SHARD (`i/n`, from
+// Env: PREFLIGHT_OUT (folder; one JSON per job), PREFLIGHT_MODE (`obligations`, `published` or `conservation`), PREFLIGHT_SHARD (`i/n`, from
 // 1: the jobs whose index in the sorted list is i-1 modulo n), BLAST_GROUPS (as the blast; preflight-scan.sh sets all eight).
 //
 // `obligations`: per job, the preflight of the submitted config and of its normalized copy, each called alone with every
@@ -13,12 +13,17 @@
 // `published`: per job, the generation as the blast makes it (its native session), and what it publishes: the selected
 //   index, each alternative's id, clock identity, windows and `checked_lanes`, the generation's ticks by the tick ledger,
 //   the native Find events where the build emits any, and the result's top-level `preflight` where the build has one.
+// `conservation` (CEB-3): per job, the solid-input conservation rows of the normalized config and, for each row that awaits a
+//   state, the check of an empty stock and of one item of each ingredient, each called with every native run refused and
+//   counted and the tick ledger open; the config deep-frozen and its canonical hash taken before and after; and the build
+//   without its outside supply as the rows read it, for the classification outside the generator (conservation-compare.py).
 import fs from 'fs'; import path from 'path'; import { createHash } from 'crypto';
 import { test } from 'vitest';
 import { loadJobs, keyOf } from './blast.blastrun';
 import { generateClockAlternatives } from '../../../../src/crafting/generate-blueprint';
 import { clockIdentity } from '../../../../src/crafting/clock-identity';
 import { ConfigSchema } from '../../../../src/config/schema';
+import { withoutOutsideSupply } from '../../../../src/config/outside-supply';
 import { withTickLedger, beginTickLoop, type TickLedgerCount } from '../../../../src/crafting/tick-ledger';
 import { installRunBackend, runBackendCounts } from '../../../../src/crafting/plan/run-backend';
 import { registerOutputLinesPreflight } from '../../../../src/config/output-lines-plan';
@@ -94,6 +99,29 @@ async function obligationsOf(config: any, options: unknown) {
     };
 }
 
+async function conservationOf(config: any, options: unknown) {
+    const file = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'preflight', 'solid-input-conservation.ts');
+    if (!fs.existsSync(file)) throw new Error('this worktree has no solid-input conservation (src/crafting/preflight/solid-input-conservation.ts)');
+    const { solidInputConservationOf, checkSolidInputConservation } = await import(file);
+    const config_sha256 = canonicalSha(options === undefined ? config : { config, options });
+    const normalized = deepFreeze(ConfigSchema.parse(config));
+    const normalized_before = canonicalSha(normalized);
+    const derived = blocked(() => solidInputConservationOf(normalized));
+    const rows: any[] = derived.result.status === 'computed' ? derived.result.machines : [];
+    const proposals = rows.filter(row => row.status === 'awaiting_state').flatMap(row => [0, 1].map(each => ({
+        machine_id: row.machine_id, proposed_stocks: Object.fromEntries(row.ingredients.map((it: any) => [it.item.name, each])),
+        initial_stock: { kind: 'empty' }, extra_flows: { kind: 'none' },
+    })));
+    const checked = blocked(() => proposals.map(proposal => ({ proposal, result: checkSolidInputConservation(derived.result, proposal) })));
+    return {
+        config_sha256, calibration_ticks: calibration(),
+        hashes: { normalized_before, normalized_after: canonicalSha(normalized) },
+        native: { derive: { ...derived, result: undefined }, check: { ...checked, result: undefined } },
+        conservation: derived.result, checks: checked.result,
+        stripped: withoutOutsideSupply(normalized),
+    };
+}
+
 function publishedOf(config: any, options: Record<string, unknown> | undefined) {
     const events: any[] = [];
     let ticks: any;
@@ -136,7 +164,8 @@ test.skipIf(!OUT)('preflight scan', async () => {
         let body: object;
         try {
             const config = await job.config();
-            body = MODE === 'published' ? publishedOf(config, job.options as any) : await obligationsOf(config, job.options);
+            body = MODE === 'published' ? publishedOf(config, job.options as any)
+                : MODE === 'conservation' ? await conservationOf(config, job.options) : await obligationsOf(config, job.options);
         } catch (error: any) {
             body = { error: `${error?.name}: ${error?.message}` };
         }
