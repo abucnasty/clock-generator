@@ -71,8 +71,8 @@ export interface CopiesTrialVerdict {
     /** Each of `copies_not_judged` with why (the core's reasons) */
     copies_not_judged_reasons?: { copy: number; reason: CopyNotJudgedReason }[];
     /**
-     * "Copy membership assumed": the takers of a lane the copies share have no positions, so the partial copy's takers
-     * follow the config's array order. A partial copy is then not judged at its share; a copy judged before keeps its verdict.
+     * "Copy membership assumed": the takers of a lane the copies share have no positions, or two of them stand at one place
+     * along the flow on either side of the partial copy's edge, so the partial copy's takers follow the config's array order. A partial copy is then not judged at its share; a copy judged before keeps its verdict.
      */
     copy_membership_assumed?: true;
     /** Each partial copy judged at its share, with its members and its verdict */
@@ -263,6 +263,38 @@ function checkKeysOf(config: Config, clock_windows: SerializableClockWindows, wi
     };
 }
 
+/**
+ * What the trials on the copies say of the copies not judged (with the core's reasons) and of each partial copy judged at
+ * its share, gathered over the runs of the copies: `note` each outcome with its layout and run (from 1), then `fields` gives
+ * them for the verdict. A partial copy's verdict is its first trial it is not back from, else the last it was judged in.
+ */
+export function copiesJudged(): {
+    note(outcome: LossOutcome, layout: SharedLaneLayout, copies_run: number): void;
+    fields(): Pick<CopiesTrialVerdict, "copies_not_judged" | "copies_not_judged_reasons" | "partial_copies">;
+} {
+    const not_judged = new Set<number>();
+    const reasons = new Map<number, CopyNotJudgedReason>();
+    const partial = new Map<number, PartialCopyVerdict>();
+    return {
+        note: (outcome, layout, copies_run) => outcome.trials.forEach(trial => {
+            trial.copies_not_judged?.forEach(copy => not_judged.add(copy));
+            trial.copies_not_judged_reasons?.forEach(({ copy, reason }) => { if (!reasons.has(copy)) reasons.set(copy, reason); });
+            for (const judged of trial.copies ?? []) {
+                if (judged.part === undefined) continue;
+                const prior = partial.get(judged.copy);
+                if (prior !== undefined && !prior.recovers) continue;
+                partial.set(judged.copy, { copy: judged.copy, members: membersOf(layout, judged.copy), judged_at: judged.part, recovers: judged.recovers,
+                    evidence: { copies_run, loss: lossId(outcome.loss), plan_index: trial.plan_index, proven: trial.proven } });
+            }
+        }),
+        fields: () => ({
+            ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
+            ...(reasons.size > 0 && { copies_not_judged_reasons: [...reasons].sort(([a], [b]) => a - b).map(([copy, reason]) => ({ copy, reason })) }),
+            ...(partial.size > 0 && { partial_copies: [...partial.values()].sort((a, b) => a.copy - b.copy) }),
+        }),
+    };
+}
+
 function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf>["lanes"], readings: ReturnType<typeof sharedLaneRunsOf>["readings"],
     clock_windows: SerializableClockWindows, window_cycle: WindowCycle, expected_output_items: number, logger: Logger): CopiesTrialVerdict {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
@@ -274,26 +306,9 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
     const assumed = readings.some(({ under, layouts }) => layouts.some(layout => copyMembershipAssumed(under, layout)));
     const base: CopiesTrialVerdict = { survives: true, lanes: shared_keys, expected_output_items, recovered_after_window_cycles: 0,
         ...(assumed && { copy_membership_assumed: true as const }) };
-    const not_judged = new Set<number>();
-    const reasons = new Map<number, CopyNotJudgedReason>();
-    const partial = new Map<number, PartialCopyVerdict>();
-    // what each trial says of the copies not judged and of each partial copy judged at its share
-    const noted = (outcome: LossOutcome, layout: SharedLaneLayout) => outcome.trials.forEach(trial => {
-        trial.copies_not_judged?.forEach(copy => not_judged.add(copy));
-        trial.copies_not_judged_reasons?.forEach(({ copy, reason }) => { if (!reasons.has(copy)) reasons.set(copy, reason); });
-        for (const judged of trial.copies ?? []) {
-            if (judged.part === undefined) continue;
-            const prior = partial.get(judged.copy);
-            if (prior !== undefined && !prior.recovers) continue;
-            partial.set(judged.copy, { copy: judged.copy, members: membersOf(layout, judged.copy), judged_at: judged.part, recovers: judged.recovers,
-                evidence: { copies_run, loss: lossId(outcome.loss), plan_index: trial.plan_index, proven: trial.proven } });
-        }
-    });
-    const judgedCopies = () => ({
-        ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
-        ...(reasons.size > 0 && { copies_not_judged_reasons: [...reasons].sort(([a], [b]) => a - b).map(([copy, reason]) => ({ copy, reason })) }),
-        ...(partial.size > 0 && { partial_copies: [...partial.values()].sort((a, b) => a.copy - b.copy) }),
-    });
+    const judged = copiesJudged();
+    const noted = (outcome: LossOutcome, layout: SharedLaneLayout) => judged.note(outcome, layout, copies_run);
+    const judgedCopies = () => judged.fields();
     let recovered = 0;
     let needs_sampled_recovery = false;
     let copies_run = 0;
@@ -338,7 +353,7 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
                         ...judgedCopies(),
                         text: describeCopiesShort(loss, loss_lanes.length > 0 ? loss_lanes : shared_keys, copies, short, expected_output_items,
                             loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && sameItem(loss.item, under.setpoint.item), buildToNameOf(config),
-                            [...partial.values()]) }, rows);
+                            judged.fields().partial_copies) }, rows);
                 }
                 recovered = Math.max(recovered, (outcome.recovered_after_bins ?? 0) * outcome.window_cycles_per_bin);
                 needs_sampled_recovery ||= recoveredOnSampledCounter(outcome);

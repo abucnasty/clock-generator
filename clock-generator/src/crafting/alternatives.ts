@@ -101,7 +101,7 @@ import { buildLanesOf, BuildLane, CheckedLanes, checkedLanesOf, localFeedsOf, ty
 import { buildToNameOf, entityNamesInSentence } from "./build-names";
 import { beltBufferChestIdsOf } from "../config/belt-buffer";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
-import { CopiesTrialVerdict } from "./shared-lane-trial";
+import { copiesJudged, CopiesTrialVerdict } from "./shared-lane-trial";
 import { modelLanesOf } from "./shared-lane-lanes";
 import { carryFindPreview, inFindMaker, nextFindPreviewPass, noteFindJudgement, publishFindRun, withFindPreview, withdrawFindCheck, withdrawFindMaker, withoutFindPreview, type FindPreviewObserver } from "./find-production-preview";
 import { fillsAreObserved } from "./fill-report";
@@ -1348,6 +1348,8 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
         let sampled = false;
         let copies_run = 0;
         const rows: RecoveryProof[] = [];
+        // the copies not judged and each partial copy judged at its share, published as the trials on the copies publish them
+        const judged = copiesJudged();
         for (const { under, layouts } of model.readings) {
             for (const layout of layouts) {
                 copies_run++;
@@ -1358,16 +1360,19 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
                     });
                     const outcome = withEveryTrialCounted(run(), skipped => run(skipped));
                     rows.push(...recoveryProofRows(outcome, copies_run, true));
+                    judged.note(outcome, layout, copies_run);
                     if (!outcome.recovers || (loss.kind !== "none" && !exactWitnessRecovery(outcome, period))
                         || outcome.trials.some(trial => Boolean(trial.copies_not_judged?.length))) {
-                        return rememberCopiesRecovery({ ...base, survives: false, broken_by: lossLabel(loss), recovered_after_window_cycles: null }, rows);
+                        return rememberCopiesRecovery({ ...base, survives: false, broken_by: lossLabel(loss), recovered_after_window_cycles: null,
+                            ...judged.fields() }, rows);
                     }
                     recovered = Math.max(recovered, (outcome.recovered_after_bins ?? 0) * outcome.window_cycles_per_bin);
                     sampled ||= recoveredOnSampledCounter(outcome);
                 }
             }
         }
-        return rememberCopiesRecovery(withSampledCounterRecovery({ ...base, survives: true, recovered_after_window_cycles: recovered }, sampled), rows);
+        return rememberCopiesRecovery(withSampledCounterRecovery({ ...base, survives: true, recovered_after_window_cycles: recovered,
+            ...judged.fields() }, sampled), rows);
     },
 };
 
