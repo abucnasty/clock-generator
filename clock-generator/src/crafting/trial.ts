@@ -655,7 +655,7 @@ function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof ju
 }
 
 /** Keep only the judgment inputs alive while the proof row can still be selected. */
-function spanProofPasses(inputs: {
+export interface SpanProofInputs {
     output_ids: ReadonlySet<string>;
     fluid_machines: ReadonlySet<string>;
     expected_output_items: number;
@@ -663,14 +663,14 @@ function spanProofPasses(inputs: {
     first_tick_drops: number | undefined;
     fluid_ok: boolean;
     extras: LongRunExtraChecks;
-}) {
-    return (recorded: StockRecording, repeat: NonNullable<TrialRun["state_repeat"]>) => {
-        const { held, produced } = recordedOutputOf(recorded, inputs.output_ids, inputs.fluid_machines);
-        const verdict = judgeProvenCycle(held, recorded.ticks, repeat, inputs.expected_output_items, inputs.hand, inputs.first_tick_drops, produced);
-        const amount = assessTargetProduction(verdict, true);
-        const { export_shortfalls, results_kept_up } = longRunExtraChecks(recorded, verdict, true, inputs.extras);
-        return inputs.fluid_ok && verdict.keeps_up && (amount?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
-    };
+}
+
+export function spanProofPasses(inputs: SpanProofInputs, recorded: StockRecording, repeat: NonNullable<TrialRun["state_repeat"]>): boolean {
+    const { held, produced } = recordedOutputOf(recorded, inputs.output_ids, inputs.fluid_machines);
+    const verdict = judgeProvenCycle(held, recorded.ticks, repeat, inputs.expected_output_items, inputs.hand, inputs.first_tick_drops, produced);
+    const amount = assessTargetProduction(verdict, true);
+    const { export_shortfalls, results_kept_up } = longRunExtraChecks(recorded, verdict, true, inputs.extras);
+    return inputs.fluid_ok && verdict.keeps_up && (amount?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
 }
 
 /**
@@ -839,9 +839,8 @@ function longRunOfFreeRunningBuild(
     const keeps_up = fluid_ok && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
     const request = run.repeat_proof === undefined ? undefined : proofRequests.get(run.repeat_proof);
     if (row.status === "sampled" && request !== undefined) {
-        const passes = spanProofPasses({ output_ids, fluid_machines, expected_output_items, hand,
-            first_tick_drops: build_run.output_dropped_at_first_tick, fluid_ok, extras });
-        spanProofRecipes.set(row, { request, baseline: keeps_up, passes });
+        spanProofRecipes.set(row, { request, baseline: keeps_up, inputs: { output_ids, fluid_machines, expected_output_items, hand,
+            first_tick_drops: build_run.output_dropped_at_first_tick, fluid_ok, extras } });
     }
     return {
         keeps_up,

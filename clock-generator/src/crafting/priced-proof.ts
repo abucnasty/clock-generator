@@ -5,6 +5,7 @@ import { WirePricedSpan } from "./plan/core-run-wire";
 import { currentRunBackend } from "./plan/run-backend";
 import type { RepeatCertificate } from "./plan/unclocked-run";
 import { clockProofOf, lossProofRecipes, spanProofRecipes, type PricedProofSummary, type ProofLedgerRow, type RecoveryProof } from "./proof-ledger";
+import { spanProofPasses } from "./trial";
 import { beginTickLoop, withTickPurpose } from "./tick-ledger";
 
 const PILOT_BINS = 640;
@@ -145,7 +146,7 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
         countFork(priced.ticks_added);
         if (priced.status === "sampled") rows.set(row, { ...row, reason: priced.reason });
         else if (priced.repeat.certification !== undefined) {
-            rows.set(row, checked(row, priced.repeat.certification, span.baseline, span.passes(verifiedStockOf(priced.stock), priced.repeat)));
+            rows.set(row, checked(row, priced.repeat.certification, span.baseline, spanProofPasses(span.inputs, verifiedStockOf(priced.stock), priced.repeat)));
         }
     }
     return result();

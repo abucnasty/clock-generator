@@ -19,8 +19,8 @@ import { installFactsOf } from './installFacts';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, RecipeInfo, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
-import type { PricedProofRequest } from './types';
-import { REFUSED_CONFIG_ERRORS } from './types';
+import type { PricedProofRequest, ProofIdentity } from './types';
+import { proofClocksOf, proofIdentityKey, REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
 import { stageTicksOf, taskCountsOf, type StageTicks } from './coreTally';
 
@@ -43,7 +43,7 @@ let gameDataText: string;
 let coreJob: { runId: number; job: CoreJob } | undefined;
 let proofRunId: number | undefined;
 const proofLedgers = new Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>();
-const proofIdentities = new WeakMap<ClockAlternativeView, Promise<void>>();
+const proofIdentities = new WeakMap<ClockAlternativeView, Promise<ProofIdentity | undefined>>();
 
 const LOG_FLUSH_INTERVAL_MS = 100;
 
@@ -160,7 +160,7 @@ function fuelViewOf(result: ClockAlternativeRun['alternatives'][number]['result'
     };
 }
 
-function toRunView(run: ClockAlternativeRun | null, config: Config, runId: number): ClockAlternativeRunView | null {
+function toRunView(run: ClockAlternativeRun | null, config: Config, runId: number, keepProofReplay = false): ClockAlternativeRunView | null {
     if (!run) {
         return null;
     }
@@ -241,21 +241,25 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
             ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
         };
         const ledger = alternative.assessment.proof_ledger;
-        if (priceSelected && ledger !== undefined && clockGenerator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
+        if ((priceSelected || keepProofReplay) && ledger !== undefined && clockGenerator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
             const input = clockGenerator.clockIdentityInput(result.subtick ?? result);
             const identity = JSON.stringify({ blueprint: clockGenerator.encodeBlueprintFileBrowser(input.blueprint), schedule: input.schedule });
             proofIdentities.set(view, crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)).then(digest => {
                 if (proofRunId !== runId) return;
                 const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-                view.proofIdentity = { id: alternative.id, clock_sha256: hash };
-                proofLedgers.set(JSON.stringify(view.proofIdentity), ledger);
-            }, () => {}));
+                const proofIdentity = { id: alternative.id, clock_sha256: hash };
+                if (priceSelected) {
+                    view.proofIdentity = proofIdentity;
+                    proofLedgers.set(proofIdentityKey(proofIdentity), ledger);
+                }
+                return proofIdentity;
+            }, () => undefined));
         }
         return view;
     };
     const alternatives = run.alternatives.map(viewOf);
     // the same clock made with shared windows, listed after it
-    const also = run.also?.flatMap(it => toRunView(it, config, runId) ?? []);
+    const also = run.also?.flatMap(it => toRunView(it, config, runId, keepProofReplay) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
     const merged_windows = run.merged_windows === undefined ? undefined
         : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) => {
@@ -268,18 +272,11 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
         ...(run.wider_composition !== undefined && { wider_composition: run.wider_composition }) };
 }
 
-function pendingProofIdentitiesOf(run: ClockAlternativeRunView | null): Promise<void>[] {
-    if (run === null) return [];
-    return [...run.alternatives, ...Object.values(run.merged_windows ?? {})]
-        .flatMap(view => proofIdentities.get(view) ?? []).concat((run.also ?? []).flatMap(pendingProofIdentitiesOf));
-}
-
 /** Runs one plan or task with streamed logs and progress; errors are posted instead of thrown */
 async function runStreaming(
-    { runId, streamLogs, streamFills }: Pick<TaskRequest, 'runId' | 'streamLogs' | 'streamFills'>,
+    { runId, streamLogs, streamFills, keepProofReplay }: Pick<TaskRequest, 'runId' | 'streamLogs' | 'streamFills' | 'keepProofReplay'>,
     work: (options: import('clock-generator/browser').GenerateClockOptions) => WorkerResponse,
 ): Promise<void> {
-    const stopFills = streamFills && clockGenerator.observeFills(report => postResponse({ type: 'fill-report', runId, report }));
     try {
         if (proofRunId !== runId) {
             proofRunId = runId;
@@ -303,17 +300,31 @@ async function runStreaming(
                 }
             })
             : { log() { }, warn() { }, debug() { }, error: (message) => console.error(message) };
-        const response = work({
-            logger,
-            on_progress_detail: (detail) => {
-                flushLogs();
-                postResponse({ type: 'progress', runId, detail });
-            },
-        });
+        const stopFills = streamFills && clockGenerator.observeFills(report => postResponse({ type: 'fill-report', runId, report }));
+        let response: WorkerResponse;
+        try {
+            response = work({
+                logger,
+                on_progress_detail: (detail) => {
+                    flushLogs();
+                    postResponse({ type: 'progress', runId, detail });
+                },
+            });
+        } finally {
+            stopFills?.();
+        }
         flushLogs();
-        if (response.type === 'primary-completed') await Promise.all(pendingProofIdentitiesOf(response.primary));
-        if (response.type === 'task-completed' || response.type === 'short-period-completed') {
-            await Promise.all(pendingProofIdentitiesOf(response.run));
+        if (response.type === 'primary-completed' || response.type === 'task-completed' || response.type === 'short-period-completed') {
+            const clocks = proofClocksOf(response.type === 'primary-completed' ? response.primary : response.run);
+            const identities = await Promise.all(clocks.map(clock => proofIdentities.get(clock)));
+            if (keepProofReplay) {
+                const replays = clocks.flatMap(({ assessment: { proof_ledger: ledger } }, index) => {
+                    const identity = identities[index];
+                    return identity === undefined || ledger === undefined ? []
+                        : [[index, { identity, recipes: clockGenerator.clockProofReplayOf(ledger) }] as const];
+                });
+                if (replays.length > 0) response.proofReplays = Object.fromEntries(replays);
+            }
         }
         postResponse(response);
     } catch (error) {
@@ -323,8 +334,6 @@ async function runStreaming(
             runId,
             ...failure,
         });
-    } finally {
-        stopFills?.();
     }
 }
 
@@ -818,7 +827,7 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
             postResponse({ type: 'planned', runId, context, tasks: canCut ? [...tasks, region] : tasks, primarySignature,
                 assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
         }, pass);
-        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId), notMade: notMade.map(notMadeView),
+        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId, request.keepProofReplay), notMade: notMade.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
     })));
 }
@@ -830,7 +839,7 @@ function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period
         let arrival: ClockAlternativeRunView | null = null;
         clockGenerator.runShortPeriodClock(config, {
             ...options,
-            on_clock_arrival: run => { arrival = toRunView(run, config, runId); },
+            on_clock_arrival: run => { arrival = toRunView(run, config, runId, request.keepProofReplay); },
         });
         return { type: 'short-period-completed', runId, run: arrival };
     }));
@@ -855,7 +864,7 @@ function handleTask(request: TaskRequest): Promise<void> {
                     ...(reportCuts && { on_confirmation_cut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                 confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures });
         clockGenerator.publishFindRun(run);
-        return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }),
+        return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId, request.keepProofReplay), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }),
             ...(composition_parts !== undefined && { compositionParts: composition_parts }) };
     })));
 }
@@ -883,12 +892,13 @@ function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-
     }));
 }
 
-function handlePricedProof({ runId, identity }: PricedProofRequest): void {
-    if (proofRunId !== runId) return;
-    const ledger = proofLedgers.get(JSON.stringify(identity));
+function handlePricedProof({ runId, identity, replay }: PricedProofRequest): void {
+    if (replay === undefined && proofRunId !== runId) return;
+    const ledger = replay?.ledger ?? proofLedgers.get(proofIdentityKey(identity));
     proofLedgers.clear();
     const started = now();
     try {
+        if (replay !== undefined) clockGenerator.restoreClockProofReplay(replay.ledger, replay.recipes);
         const proof = ledger === undefined ? undefined : withCore(runId, () => clockGenerator.priceClockLedger(ledger), false);
         postResponse({ type: 'priced-proof-completed', runId, identity, proof, elapsed_ms: now() - started });
     } catch {

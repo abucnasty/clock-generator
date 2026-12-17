@@ -22,7 +22,7 @@ import chestChainScaffold from '../../../clock-generator/resources/config-sample
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
     type Config, type FactorioData, type ImportInputs, type SerializableClockWindows } from 'clock-generator/browser';
-import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
+import { proofClocksOf, REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { readSavedBuild } from '../test/savedBuild';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
@@ -30,7 +30,6 @@ import { createDefaultConfig, laneFieldUpdate, type ConfigFormData } from '../ut
 import { removeInserter, updateInserter, updateSetpoint } from '../utils/configForm/edits';
 import { applyPaste } from '../utils/pastePreview';
 import { targetToFill } from '../utils/pasteTarget';
-import { withDeeperSearch } from '../utils/deeperSearch';
 import { effectiveInserterStackSize } from '../utils/inserterMetadata';
 import { withPickupType } from '../utils/pickupGeometry';
 import { decodeShareLink, encodeShareLink, readShareHash } from '../utils/shareLink';
@@ -433,7 +432,11 @@ it('replays a priced proof from a real deeper-search worker task', async () => {
     }
 }, 240_000);
 
-it.each([false, true])('posts the verified merge cost and refuses a Slice 3 cut through the worker task (Search deeper: %s)', async searchDeeper => {
+it.each([
+    { searchDeeper: false, keepProofReplay: false },
+    { searchDeeper: false, keepProofReplay: true },
+    { searchDeeper: true, keepProofReplay: false },
+])('posts verified merge cost and refuses a Slice 3 cut (deeper: $searchDeeper, capture: $keepProofReplay)', async ({ searchDeeper, keepProofReplay }) => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
     const { trial, generator, tightener, proof } = mergeTestEngine();
     // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
@@ -475,15 +478,23 @@ it.each([false, true])('posts the verified merge cost and refuses a Slice 3 cut 
         accept(tightened, selected, baseline.counters, true));
     const canPrice = vi.spyOn(proof, 'hasPricedProof').mockReturnValue(true);
     try {
-        const { primary: run } = await primaryOf(config);
+        const { primary: run, proofReplays } = await primaryOf(config, false, request =>
+            send(request.type === 'plan' && keepProofReplay ? { ...request, keepProofReplay: true } : request));
         const listed = run!.alternatives[0];
         const merged = run!.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
+        const identity = { id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) };
         if (searchDeeper) {
-            expect(merged?.proofIdentity).toEqual({ id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+            expect(merged?.proofIdentity).toEqual(identity);
         } else {
             expect(merged?.proofIdentity).toBeUndefined();
-            expect(canPrice).not.toHaveBeenCalled();
+        }
+        if (keepProofReplay) {
+            const slot = proofClocksOf(run).indexOf(merged!);
+            expect(proofReplays?.[slot]).toEqual({ identity, recipes: expect.any(Array) });
+        } else {
+            expect(proofReplays).toBeUndefined();
+            if (!searchDeeper) expect(canPrice).not.toHaveBeenCalled();
         }
         const tighten = async (input: TightenSelectedInput) => {
             const response = await send({ type: 'tighten-selected', runId: 1, config, streamLogs: false, input: structuredClone(input) });
