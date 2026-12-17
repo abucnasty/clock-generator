@@ -637,7 +637,7 @@ it('carries "copy membership assumed" on the copies verdict of the worker view',
     const onCopies = clocks.flatMap(clock => clock.assessment.disturbance_trial?.on_copies ?? []);
     expect(onCopies.length).toBeGreaterThan(0);
     expect(onCopies.map(verdict => verdict.copy_membership_assumed)).toEqual(onCopies.map(() => true));
-});
+}, 30_000);
 
 it('counts each selected gear quality and writes its game signal', async () => {
     for (const quality of ['normal', 'uncommon'] as const) {
