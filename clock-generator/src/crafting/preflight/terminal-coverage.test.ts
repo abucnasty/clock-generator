@@ -903,6 +903,20 @@ describe("CEB-2 terminal coverage at the requested share (shadow mode)", () => {
                 status: "unknown",
                 reasons: expect.arrayContaining(["lane_scope_conflict"]),
             });
+
+            // Multiple judgements in the same (scope, clock_id, maker) stream (e.g. swing-pass retries) disambiguate by judged_config_sha256
+            const multiJudgementSameScope: TerminalCoverageCandidateEvidence = {
+                ...structuredClone(autoRecoveryEvidence),
+                lane_check_events: [
+                    { scope: "main", clock_id: "auto_recovery_control", maker: "fixture", judged_config_sha256: "b".repeat(64), rows: autoRecoveryEvidence.checked_lanes!.map(r => ({ ...r, judged_config_sha256: "b".repeat(64) })) },
+                    { scope: "main", clock_id: "auto_recovery_control", maker: "fixture", judged_config_sha256: autoRecoveryEvidence.judged_config_sha256, rows: autoRecoveryEvidence.checked_lanes! as CheckedLaneRow[] },
+                ],
+                scope: "main",
+            };
+            expect(partRows(checkTerminalCoverage(pf, multiJudgementSameScope).rows, 2)[0]).toMatchObject({
+                status: "covered",
+                reasons: [],
+            });
         });
 
         it("non-normal product quality (item@legendary), numeric_order arms [3, 9, 13], fluid-output partial copy, and non-repeating subtick cycle", () => {

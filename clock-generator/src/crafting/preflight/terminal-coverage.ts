@@ -1092,9 +1092,15 @@ export function checkTerminalCoverage(
         let scopedEventUnavailable: JudgedConfigUnavailable | undefined = candidateEvidence.judged_config_unavailable;
 
         if (candidateEvidence.lane_check_events !== undefined && candidateEvidence.lane_check_events.length > 0) {
-            const matching = candidateEvidence.lane_check_events.filter(
+            let matching = candidateEvidence.lane_check_events.filter(
                 e => e.scope === candidateEvidence.scope && e.clock_id === candidateEvidence.clock_id && e.maker === candidateEvidence.maker,
             );
+            if (matching.length > 1 && scopedEventHash !== undefined) {
+                const byHash = matching.filter(
+                    e => typeof e.judged_config_sha256 === "string" && e.judged_config_sha256.toLowerCase() === scopedEventHash!.toLowerCase(),
+                );
+                if (byHash.length > 0) matching = byHash;
+            }
             if (matching.length === 0) {
                 globalGuards.push("lane_scope_conflict");
             } else {
