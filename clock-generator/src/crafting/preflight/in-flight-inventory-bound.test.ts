@@ -440,8 +440,9 @@ describe("other independent controls", () => {
     it("a shared arm holding four copper: 30 copper exceeds 33 with it, 30 gear gets no held increment", async () => {
         const row = awaiting(rowOf(await sample("AUTOMATION_SCIENCE_240"), 1));
         expect(row.incoming_arm_ids).toEqual([1]);
+        // carriedItems: the sink's inputs in recipe order that the belt gives
         expect(row.inputs.map(it => it.feeders.map(feeder => [feeder.inserter_id, feeder.items.map(held => held.name)]))).toEqual([
-            [[1, ["iron-gear-wheel", "copper-plate"]]], [[1, ["iron-gear-wheel", "copper-plate"]]],
+            [[1, ["copper-plate", "iron-gear-wheel"]]], [[1, ["copper-plate", "iron-gear-wheel"]]],
         ]);
         const result = bound(row, row, pair(30, 30), { 1: hand("copper-plate", 4) });
         expect(result.status).toBe("ruled_out");
@@ -535,7 +536,10 @@ describe("R2: the bounded transitive spoil walk across every feeder of the machi
     });
 
     it("safe on a cycle, and a chain longer than the bound counts as reaching the ingredient", () => {
-        expect(withChain({ "iron-plate": "jelly", jelly: "iron-plate" })).toMatchObject({ status: "awaiting_state" });
+        // iron plate → jelly → nutrients → jelly …: the walk stops at jelly, seen before, and reaches no ingredient
+        expect(withChain({ "iron-plate": "jelly", jelly: "nutrients", nutrients: "jelly" })).toMatchObject({ status: "awaiting_state" });
+        // a cycle back through the held item reaches it: an iron plate can come back as an iron plate
+        expect(reasonsOf(withChain({ "iron-plate": "jelly", jelly: "iron-plate" }))).toEqual(["spoiled_hand_feeder"]);
         const chain = withData(data => {
             const fields = { ...data.item_prototype };
             const items = { ...data.item };
@@ -563,14 +567,16 @@ describe("R2: the filter guard on non-belt sources", () => {
     };
 
     it("a machine-to-machine arm with a blacklist is unknown (carriedItemsOf does not filter it, the core refuses it)", async () => {
+        // carriedItemsOf takes a non-belt list as it stands, so the arm now carries coal, and carbon has no feeder either
         const row = rowOf(await ms45(arm => { arm.filter_mode = "blacklist"; arm.filters = [item("coal")]; }), 2);
-        expect(row).toMatchObject({ status: "unknown", reasons: ["unsupported_feeder_filter"] });
+        expect(row).toMatchObject({ status: "unknown", reasons: ["missing_feeder", "unsupported_feeder_filter"] });
         expect(reasonsOf(rowOf(await ms45(arm => { arm.filter_mode = "blacklist"; arm.filters = []; }), 2))).toEqual(["unsupported_feeder_filter"]);
     });
 
     it("a machine-to-machine filter the sink does not take is unknown; one it takes stands", async () => {
-        expect(reasonsOf(rowOf(await ms45(arm => { arm.filters = [item("coal")]; }), 2))).toEqual(["unsupported_feeder_filter"]);
-        expect(reasonsOf(rowOf(await ms45(arm => { arm.filters = [item("carbon", "uncommon")]; }), 2))).toEqual(["unsupported_feeder_filter"]);
+        // the arm carries the listed item as it stands, so carbon has no feeder either
+        expect(reasonsOf(rowOf(await ms45(arm => { arm.filters = [item("coal")]; }), 2))).toEqual(["missing_feeder", "unsupported_feeder_filter"]);
+        expect(reasonsOf(rowOf(await ms45(arm => { arm.filters = [item("carbon", "uncommon")]; }), 2))).toEqual(["missing_feeder", "unsupported_feeder_filter"]);
         expect(rowOf(await ms45(arm => { arm.filters = [item("carbon")]; }), 2)).toMatchObject({ status: "awaiting_state" });
     });
 
@@ -677,10 +683,11 @@ describe("exclusions: unknown, never a pass", () => {
         // iron bacteria cultivation on an electric assembler: it makes its own ingredient, and both ingredients spoil
         expect(reasonsOf(rowOf(fixture("iron-bacteria-cultivation", "assembling-machine-3", [["iron-bacteria", "bioflux"]],
             [{ belt: 1, filters: ["iron-bacteria"] }, { belt: 1, filters: ["bioflux"] }]), 1))).toEqual(["spoiling_ingredient", "self_ingredient"]);
-        // a single fluid product
+        // a single fluid product: the schema refuses such a machine, so the build is parsed first and the data changed after
+        const parsed = deepFreeze(ConfigSchema.parse(fixture("iron-gear-wheel", "assembling-machine-3", [["iron-plate", "iron-plate"]], [{ belt: 1 }])) as Config);
         const fluid = withData(data => ({ ...data, recipe: { ...data.recipe, "iron-gear-wheel": { ...data.recipe["iron-gear-wheel"], results: [{ type: "fluid", name: "water", amount: 10 }] } } }),
-            () => rowOf(fixture("iron-gear-wheel", "assembling-machine-3", [["iron-plate", "iron-plate"]], [{ belt: 1 }]), 1));
-        expect(reasonsOf(fluid)).toContain("unsupported_output");
+            () => noTicks(() => inFlightInventoryBoundOf(parsed)));
+        expect(fluid.status === "computed" && fluid.machines.map(reasonsOf)).toEqual([["unsupported_output"]]);
     });
 
     it("feeders: missing, ambiguous identity, a chest source, an unverified hand, research in conflict, an override above capacity", async () => {
