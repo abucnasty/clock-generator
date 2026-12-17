@@ -1668,4 +1668,80 @@ describe('smaller Time Study slot placement', () => {
         ]);
         expect(latest().alternatives[latest().selectedAlternativeIndex]?.id).toBe('time_study_windows_lcm_5_subtick');
     });
+
+    it('carries the smaller Time Study allowance across output-swing passes and sends earlier listed IDs', async () => {
+        await initialize();
+        const derivedTask = task('derived', 'Time-Study Windows', { only_when_needed: true });
+        const pass0 = {
+            limit: { through_count: 12, wait: 10, swing_ticks: 24,
+                placement: { belt: 1, tiles: 1, sender: 'a', receiver: 'b', copy: 2, upstream_copy: 1 } },
+            wait: 0,
+        };
+        const pass1 = { ...pass0, wait: 10 };
+        const unqualifyingPrimary: ClockAlternativeView = {
+            ...selectionClock('takt_batches', 90),
+            insights: [],
+            verdict: 'unstable',
+            judged_output_wait: 10,
+            ranking: { ...selectionClock('takt_batches', 90).ranking, meets_target_rate: false, holds_expected_output: false },
+        };
+        const unqualifyingDerived: ClockAlternativeView = { ...selectionClock('time_study_windows', 80), insights: [], judged_output_wait: 10 };
+        const allowance = { decided: true, tried: ['4×25', '2×5'] };
+
+        generate();
+        const runId = answerPlan([derivedTask], { signature: 'primary-0', alternatives: [unqualifyingPrimary] },
+            { context: { swings: 6, primary_stable: false, window_cycle_ticks: 100, output_swing_pass: pass0 } as ClockAlternativeContext });
+        const firstDerived = workers.flatMap(w => w.requests('task')).find(m => m.runId === runId && m.taskId === 'derived')!;
+        expect(firstDerived.smallerTimeStudyAllowance).toBeUndefined();
+        expect(firstDerived.listedIds).toEqual(['takt_batches']);
+
+        const worker0 = workers.find(w => w.requests('task').includes(firstDerived))!;
+        worker0.send({
+            type: 'task-completed',
+            runId,
+            taskId: 'derived',
+            run: { signature: 'derived-0', alternatives: [unqualifyingDerived] },
+            smallerTimeStudyAllowance: allowance,
+        } as TaskCompletedResponse);
+
+        // Pass 0 did not qualify at wait = 0, so the coordinator starts pass 1 (wait = 10).
+        const plans = workers.flatMap(w => w.requests('plan')).filter(m => m.runId === runId);
+        expect(plans).toHaveLength(2);
+        expect(plans[1].outputSwingWait).toBe(10);
+        const planner1 = workers.find(w => w.requests('plan').includes(plans[1]))!;
+        planner1.send({
+            type: 'planned',
+            runId,
+            context: { swings: 6, primary_stable: false, window_cycle_ticks: 100, output_swing_pass: pass1 } as ClockAlternativeContext,
+            tasks: [derivedTask],
+            assumptions: { startDependenceRequested: false },
+            primarySignature: 'primary-1',
+        });
+        planner1.send({
+            type: 'primary-completed',
+            runId,
+            primary: { signature: 'primary-1', alternatives: [unqualifyingPrimary] },
+        });
+
+        const derivedRequests = workers.flatMap(w => w.requests('task')).filter(m => m.runId === runId && m.taskId === 'derived');
+        expect(derivedRequests).toHaveLength(2);
+        expect(derivedRequests[1].smallerTimeStudyAllowance).toEqual(allowance);
+        expect(derivedRequests[1].listedIds).toEqual(['takt_batches']);
+
+        const worker1 = workers.find(w => w.requests('task').includes(derivedRequests[1]))!;
+        worker1.send({
+            type: 'task-completed',
+            runId,
+            taskId: 'derived',
+            run: { signature: 'derived-1', alternatives: [unqualifyingDerived] },
+            smallerTimeStudyAllowance: allowance,
+        } as TaskCompletedResponse);
+        expect(latest().isRunning).toBe(false);
+
+        // A new generation starts with a fresh allowance.
+        generate();
+        const runId2 = answerPlan([derivedTask], { signature: 'primary-new', alternatives: [unqualifyingPrimary] });
+        const nextGenDerived = workers.flatMap(w => w.requests('task')).find(m => m.runId === runId2 && m.taskId === 'derived')!;
+        expect(nextGenDerived.smallerTimeStudyAllowance).toBeUndefined();
+    });
 });

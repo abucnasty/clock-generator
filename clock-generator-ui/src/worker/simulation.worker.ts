@@ -867,7 +867,7 @@ function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period
 }
 
 function handleTask(request: TaskRequest): Promise<void> {
-    const { runId, config: asked, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, reportCuts } = request;
+    const { runId, config: asked, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, reportCuts } = request;
     return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, taskId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
@@ -876,6 +876,10 @@ function handleTask(request: TaskRequest): Promise<void> {
         // the per-branch clock is made from the parts of the runs before it, not from the context
         const onNotMade = (clock: NotMadeClock) => notMade.push(clock);
         const cuts: ConfirmationCutEvent[] = [];
+        const smallerOptions = smallerTimeStudyAllowance === undefined && listedIds === undefined ? undefined : {
+            ...(smallerTimeStudyAllowance !== undefined && { allowance: smallerTimeStudyAllowance }),
+            ...(listedIds !== undefined && { listed_ids: listedIds }),
+        };
         const taskResult: ReturnType<typeof clockGenerator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
             ? { run: clockGenerator.runRegionLayerTask(config, regionLayer, { ...options, on_not_made: onNotMade }, assessedSignatures) }
             : coordinatedSources !== undefined
@@ -883,8 +887,9 @@ function handleTask(request: TaskRequest): Promise<void> {
                 // a search of the stage of searches is cut against the stable clock on offer when the stage started
                 : clockGenerator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, on_not_made: onNotMade,
                     ...(reportCuts && { on_confirmation_cut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
-                confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures });
-        const { run, composition_parts, smaller_time_study } = taskResult;
+                confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
+                smallerOptions);
+        const { run, composition_parts, smaller_time_study, smaller_time_study_allowance } = taskResult;
         clockGenerator.publishFindRun(run);
         if (smaller_time_study !== undefined) clockGenerator.publishFindRun(smaller_time_study.run);
         const smallerTimeStudy = smaller_time_study === undefined ? undefined : {
@@ -893,7 +898,8 @@ function handleTask(request: TaskRequest): Promise<void> {
         };
         return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId, request.keepProofReplay), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }),
             ...(composition_parts !== undefined && { compositionParts: composition_parts }),
-            ...(smallerTimeStudy !== undefined && { smallerTimeStudy }) };
+            ...(smallerTimeStudy !== undefined && { smallerTimeStudy }),
+            ...(context.output_swing_pass !== undefined && smaller_time_study_allowance !== undefined && { smallerTimeStudyAllowance: smaller_time_study_allowance }) };
     })));
 }
 

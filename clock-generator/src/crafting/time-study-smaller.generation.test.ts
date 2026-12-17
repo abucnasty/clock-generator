@@ -7,6 +7,7 @@ import { planningPeriodOf } from "../config/planning-period";
 import { isolatedPair } from "../../tests/configs/isolated-output-swing-pair";
 import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTaskWithParts, runCoordinatedSourcesTask,
     runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternativeRun } from "./alternatives";
+import * as coordinatedSourcesParts from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesInputOf, type CheckedGroupedPart } from "./candidates/coordinated-sources-parts";
 import { currentRegionScope } from "./candidates/region-lift";
 import * as study from "./candidates/time-study-windows";
@@ -14,6 +15,7 @@ import { EntityRouteError } from "./enable-control-router";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { MAKER_REASON_CODES, type MakerLogEvent } from "./maker-log";
 import * as passes from "./output-swing-pass";
+import * as outputSwingLimit from "./plan/output-swing-limit";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run";
 import * as rank from "./rank";
 import { replaceAlternativeInRuns } from "./tighten-selected-task";
@@ -224,7 +226,8 @@ describe("the smaller Time Study allowance", () => {
         expect(eligibleExtra.map(call => call.requested)).toEqual([[2, 5]]);
         observe = made => force(made, 4, 25);
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
-        generateClockAlternatives({ ...furnaceConfig, overrides: { ...furnaceConfig.overrides, terminal_swing_count: 4 } }, options);
+        generateClockAlternatives({ ...furnaceConfig, overrides: { ...furnaceConfig.overrides, terminal_swing_count: 1 } }, options);
+        expect(observed.some(call => !call.wider && !call.region && call.holds)).toBe(true);
         expect(extra).toEqual([]);
     });
 
@@ -246,24 +249,130 @@ describe("the smaller Time Study allowance", () => {
         expect(extra).toEqual([]);
     });
 
+    it("skips at decision time when a wider run tried the pair before the ordinary hold", async () => {
+        const config = withSearches(await isolatedPair());
+        const allowed = vi.spyOn(passes, "swingCountAllowed");
+        const unpruned = (args: Parameters<MakeStudy>) => passes.withOutputSwingPass(args[0], undefined, () => makeStudy(...args));
+        makeObserved = (args, call) => {
+            const made = unpruned(args);
+            if (call.pass === 0) {
+                return call.wider ? force(made, 13, 5, false)
+                    : { ...force(made, 26, 25, false), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true } };
+            }
+            return force(made, 26, 25, true);
+        };
+        makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
+        generateClockAlternatives(config, options);
+        expect(observed.some(call => call.wider && call.pass === 0 && call.used?.[0] === 13 && call.used?.[1] === 5)).toBe(true);
+        const holdPass = observed.find(call => !call.wider && call.pass !== 0 && call.holds && call.used?.[0] === 26 && call.used?.[1] === 25)?.pass;
+        expect(holdPass).toBeDefined();
+        expect(extra).toEqual([]);
+        expect(allowed.mock.calls.some(([pass, swings]) => pass?.wait === holdPass && swings === 13)).toBe(false);
+    });
+
     it("excludes Time Study calls inside Region Lift", async () => {
         // UTILITY_SCIENCE_320_METERED_TAKERS exceeds the 2,400-tick observed-window limit (5,184 outer / 10,368 cut).
         // GRENADE_240_FILLS_BELT_EXACTLY (112 ticks) runs Time Study both outside and inside Region Lift.
         const regionBuild = withSearches(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY));
-        // Outer Time Study does not hold, keeping the outer allowance open when Region Lift runs.
-        observe = (made, call) => call.region ? force(made, 4, 25, true) : force(made, 4, 25, false);
+        const limit = { through_count: 0, wait: 1, swing_ticks: 1,
+            placement: { belt: 1, tiles: 1, sender: "a", receiver: "b", copy: 2, upstream_copy: 1 } };
+        vi.spyOn(outputSwingLimit, "outputSwingLimitOf").mockReturnValue(limit);
+        vi.spyOn(passes, "qualifiesAtOutputWait").mockImplementation((_clock, wait) => wait >= 1);
+        let passIndex = 0;
+        const origNext = passes.nextOutputSwingPass;
+        vi.spyOn(passes, "nextOutputSwingPass").mockImplementation((...args) => {
+            passIndex++;
+            return origNext(...args);
+        });
+        // Pass 0 outer does not hold while pass 0 Region Lift holds at 4 × 25; pass 1 outer holds at 6 × 25.
+        // Ignoring the region hold leaves the outer allowance open so pass 1 tries 3 × 5 rather than closing or poisoning with 2 × 5.
+        let sawRegionHoldInPass0 = false;
+        observe = (made, call) => {
+            if (call.region) {
+                if (passIndex === 0) sawRegionHoldInPass0 = true;
+                return force(made, 4, 25, true);
+            }
+            return passIndex === 0 ? force(made, 4, 25, false) : force(made, 6, 25, true);
+        };
         makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
         generateClockAlternatives(regionBuild, options);
-        expect(observed.some(call => call.region && call.holds)).toBe(true);
-        expect(extra).toEqual([]);
-
-        observed.length = 0;
-        extra.length = 0;
-        observe = made => force(made, 4, 25, true);
-        generateClockAlternatives(regionBuild, options);
-        expect(observed.some(call => call.region && call.holds)).toBe(true);
+        expect(sawRegionHoldInPass0).toBe(true);
+        expect(passIndex).toBeGreaterThanOrEqual(1);
         expect(extra.filter(call => call.region)).toEqual([]);
-        expect(extra.filter(call => !call.region).map(call => call.requested)).toEqual([[2, 5]]);
+        expect(extra.map(call => [call.requested, call.region])).toEqual([[[3, 5], false]]);
+    });
+
+    it("keeps refused smaller Time Study composition parts aligned with runs", () => {
+        expect(eligibleExtra.map(call => call.requested)).toEqual([[2, 5]]);
+        const compositionInput = vi.spyOn(coordinatedSourcesParts, "coordinatedSourcesInputOf");
+        observe = made => force(made, 4, 25);
+        makeExtra = () => {
+            const base = incumbentResult!;
+            const entries = Object.entries(base.clock_windows);
+            const [firstId, firstRanges] = entries.find(([, ranges]) => ranges.length > 0)!;
+            const windows = {
+                ...base.clock_windows,
+                [firstId]: [{ ...firstRanges[0], end: firstRanges[0].end + 1 }, ...firstRanges.slice(1)],
+            };
+            const refusedPart: CheckedGroupedPart = {
+                name: "smaller-time-study-refused-part",
+                window_cycle_ticks: base.simulation_duration.ticks,
+                windows,
+                counted: true,
+            };
+            coordinatedSourcesParts.offerCheckedGroupedPart(refusedPart);
+            throw new Error("refuse after offering a checked part");
+        };
+        generateClockAlternatives(furnaceConfig, options);
+        expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
+        expect(compositionInput).toHaveBeenCalled();
+        const [runsArg, , refusedPartsArg] = compositionInput.mock.calls.at(-1)!;
+        const slot = refusedPartsArg?.findIndex(parts => parts?.some(part => part.name === "smaller-time-study-refused-part")) ?? -1;
+        expect(slot).toBeGreaterThanOrEqual(0);
+        expect(runsArg[slot]).toBeNull();
+        expect(compositionInput.mock.results.at(-1)?.value.parts.some((part: { name: string }) => part.name === "smaller-time-study-refused-part")).toBe(true);
+    });
+
+    it("carries the site's smaller Time Study allowance and earlier listed IDs across output passes", () => {
+        const plan = planClockAlternatives(furnaceConfig, options);
+        observe = made => force(made, 4, 25);
+        makeExtra = (_args, call) => copyIncumbent(call.requested[0]!, call.requested[1]!);
+        const first = runClockAlternativeTaskWithParts(furnaceConfig, plan.context, "derived", options);
+        expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
+        expect(first.smaller_time_study_allowance?.decided).toBe(true);
+        const smallerId = first.smaller_time_study?.run?.alternatives[0]?.id;
+        expect(smallerId).toBeDefined();
+
+        // A later pass receiving the closed allowance makes no extra call even on an eligible hold.
+        extra.length = 0;
+        const second = runClockAlternativeTaskWithParts(furnaceConfig, plan.context, "derived", options, [], undefined,
+            { allowance: first.smaller_time_study_allowance });
+        expect(extra).toEqual([]);
+        expect(second.smaller_time_study).toBeUndefined();
+
+        // A pass whose wider run tried (2, 5) without an ordinary hold carries that tried set into the next pass.
+        extra.length = 0;
+        observe = (made, call) => call.wider ? force(made, 2, 5, false)
+            : { ...force(made, 4, 25, false), derived_clock_windows: { ...made.derived_clock_windows!, hand_room_inside: true } };
+        const openPass = runClockAlternativeTaskWithParts(furnaceConfig, plan.context, "derived", options);
+        expect(openPass.smaller_time_study_allowance?.decided).toBe(false);
+        expect(openPass.smaller_time_study_allowance?.tried).toContain("2×5");
+        observe = made => force(made, 4, 25, true);
+        const laterHold = runClockAlternativeTaskWithParts(furnaceConfig, plan.context, "derived", options, [], undefined,
+            { allowance: openPass.smaller_time_study_allowance });
+        expect(extra).toEqual([]);
+        expect(laterHold.smaller_time_study).toBeUndefined();
+        expect(laterHold.smaller_time_study_allowance?.decided).toBe(true);
+
+        // Earlier listed IDs passed from the site trigger listed_id_collision refusal.
+        extra.length = 0;
+        const notMade: { id: string; reason: string }[] = [];
+        const collided = runClockAlternativeTaskWithParts(furnaceConfig, plan.context, "derived",
+            { ...options, on_not_made: clock => { notMade.push(clock); } }, [], undefined,
+            { listed_ids: [smallerId!] });
+        expect(extra.map(call => call.requested)).toEqual([[2, 5]]);
+        expect(collided.smaller_time_study).toBeUndefined();
+        expect(notMade.some(row => row.id === maker && row.reason.includes("reused an already listed clock ID"))).toBe(true);
     });
 
     it("spends one allowance across passes and rejects a pair below the pass limit", async () => {

@@ -69,7 +69,7 @@ import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups, tightenInPasses
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
-import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, hasListedIdCollision, isListedOrdinaryClock, rankingOf, rankingWindowCount, regionSearchIsNeeded, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from "./rank";
+import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, hasListedIdCollision, isListedOrdinaryClock, type ListedClockRun, rankingOf, rankingWindowCount, regionSearchIsNeeded, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { assessDisturbanceReport, clockRunProofOf, AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withRepeatCertificate, withSettledOutput, withStartPhaseProof } from "./trial";
@@ -308,11 +308,24 @@ export interface ClockAlternativesPlan {
     tasks: ClockAlternativeTask[];
 }
 
+/** Serializable smaller Time Study allowance carried across output-swing passes by the worker coordinator. */
+export interface SmallerTimeStudyAllowanceState {
+    decided: boolean;
+    tried: string[];
+}
+
+interface SmallerTimeStudyTaskOptions {
+    allowance?: SmallerTimeStudyAllowanceState;
+    listed_ids?: readonly string[];
+}
+
 interface ClockAlternativeTaskResult {
     run: ClockAlternativeRun | null;
     composition_parts?: CheckedGroupedPart[];
     /** The smaller Time Study trial run after the ordinary Time Study task, placed after ordinary definitions and before composition. */
     smaller_time_study?: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] };
+    /** Updated smaller Time Study allowance from the `derived` task, carried to later output-swing passes. */
+    smaller_time_study_allowance?: SmallerTimeStudyAllowanceState;
 }
 
 /** The options Round-Robin Polling with a shorter window cycle is verified with, as the primary alternative's (see primaryDefinition) */
@@ -472,9 +485,17 @@ interface SmallerTimeStudyAllowance {
 
 let smallerTimeStudyAllowance: SmallerTimeStudyAllowance | undefined;
 
-function withSmallerTimeStudyAllowance<T>(config: Config, work: () => T): T {
+function withSmallerTimeStudyAllowance<T>(
+    config: Config,
+    work: () => T,
+    initial?: SmallerTimeStudyAllowanceState,
+): T {
     if (smallerTimeStudyAllowance !== undefined) return work();
-    smallerTimeStudyAllowance = { forced: userForcedTerminalSwingCount(config), tried: new Set(), decided: false };
+    smallerTimeStudyAllowance = {
+        forced: userForcedTerminalSwingCount(config),
+        tried: new Set(initial?.tried),
+        decided: initial?.decided ?? false,
+    };
     try {
         return work();
     } finally {
@@ -553,7 +574,7 @@ function runPendingSmallerTimeStudy(
     verification_cache: Map<string, VerificationAssessment> | undefined,
     on_not_made: ((clock: NotMadeClock) => void) | undefined,
     settle_unstable: boolean,
-    existing_runs: readonly (ClockAlternativeRun | null)[],
+    existing_runs: readonly (ListedClockRun | null)[],
 ): { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined {
     if (currentRegionScope() !== undefined) return undefined;
     const allowance = smallerTimeStudyAllowance;
@@ -2282,14 +2303,15 @@ export function runClockAlternativeTask(
 export function runClockAlternativeTaskWithParts(
     config: Config, context: ClockAlternativeContext, task_id: string, options: GenerateClockOptions = {},
     assessed_signatures: readonly string[] = [], cut?: TaskConfirmationCut,
+    smaller_time_study?: SmallerTimeStudyTaskOptions,
 ): ClockAlternativeTaskResult {
     const execute = () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         return withBuildRegions(context.regions ?? buildRegionsOf(build), () => withOutputSwingPass(build, context.output_swing_pass,
-            () => runTask(build, context, task_id, options, assessed_signatures, cut)));
+            () => runTask(build, context, task_id, options, assessed_signatures, cut, smaller_time_study?.listed_ids)));
     }), undefined, undefined, shouldRecordProof(config, options));
     return task_id === TIME_STUDY_WINDOWS_MAKER.id && currentRegionScope() === undefined
-        ? withSmallerTimeStudyAllowance(config, execute) : execute();
+        ? withSmallerTimeStudyAllowance(config, execute, smaller_time_study?.allowance) : execute();
 }
 
 function runTask(
@@ -2299,6 +2321,7 @@ function runTask(
     options: GenerateClockOptions,
     assessed_signatures: readonly string[],
     cut: TaskConfirmationCut | undefined,
+    listed_ids?: readonly string[],
 ): ClockAlternativeTaskResult {
     const logger = options.logger ?? defaultLogger;
     const definition = runnable(alternativeDefinitions(config, context, quietOptions(options, logger, options.on_progress_detail)), options)
@@ -2322,16 +2345,28 @@ function runTask(
         } };
     }, new Set(cut?.stable_signatures ?? []));
     let smaller_time_study: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined;
+    let smaller_time_study_allowance: SmallerTimeStudyAllowanceState | undefined;
     if (definition.id === TIME_STUDY_WINDOWS_MAKER.id) {
         const smaller_assessed = run === null ? assessed : new Set([...assessed, run.signature]);
+        const existing_runs: (ListedClockRun | null)[] = [
+            run,
+            ...(listed_ids !== undefined && listed_ids.length > 0 ? [{ alternatives: listed_ids.map(id => ({ id })) }] : []),
+        ];
         const smaller = runPendingSmallerTimeStudy(config, logger, options.on_progress_detail, smaller_assessed, undefined,
-            options.on_not_made, !context.primary_stable, [run]);
+            options.on_not_made, !context.primary_stable, existing_runs);
         if (smaller !== undefined && (smaller.run !== null || smaller.composition_parts !== undefined)) {
             smaller_time_study = smaller;
         }
+        if (smallerTimeStudyAllowance !== undefined && currentRegionScope() === undefined) {
+            smaller_time_study_allowance = {
+                decided: smallerTimeStudyAllowance.decided,
+                tried: [...smallerTimeStudyAllowance.tried],
+            };
+        }
     }
     return { run, ...(composition_parts !== undefined && { composition_parts }),
-        ...(smaller_time_study !== undefined && { smaller_time_study }) };
+        ...(smaller_time_study !== undefined && { smaller_time_study }),
+        ...(smaller_time_study_allowance !== undefined && { smaller_time_study_allowance }) };
 }
 
 /** The id of the per-branch clock (DESIGN D7) */
@@ -3107,14 +3142,11 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
             if (definition.id === TIME_STUDY_WINDOWS_MAKER.id) {
                 const smaller = runPendingSmallerTimeStudy(config, logger, report, undefined, verification_cache, on_not_made,
                     !plan.context.primary_stable, runs);
-                if (smaller !== undefined) {
-                    if (smaller.run !== null) {
-                        runs.push(smaller.run);
-                        refused_parts.push(smaller.composition_parts);
-                        reportClockArrival(smaller.run, on_arrival);
-                    } else if (smaller.composition_parts !== undefined) {
-                        refused_parts.push(smaller.composition_parts);
-                    }
+                if (smaller !== undefined && (smaller.run !== null || smaller.composition_parts !== undefined)) {
+                    const slot = runs.length;
+                    runs[slot] = smaller.run;
+                    refused_parts[slot] = smaller.composition_parts;
+                    if (smaller.run !== null) reportClockArrival(smaller.run, on_arrival);
                 }
             }
         }

@@ -30,6 +30,7 @@ import type {
     MiningDrillConfigSchema,
     Option,
     ClockAlternativeContext,
+    SmallerTimeStudyAllowanceState,
     PreflightResult,
     ClockAlternativeRun,
     ClockAlternativeTask,
@@ -420,6 +421,10 @@ export interface TaskRequest extends GenerationRequest, FindObservationRequest {
      * (the engine's confirmation-cut.ts). None where no clock was stable when the stage started.
      */
     confirmationCut?: { incumbent: StableClockOnOffer; stableSignatures: string[] };
+    /** For the `derived` task: smaller Time Study allowance carried across output-swing passes. */
+    smallerTimeStudyAllowance?: SmallerTimeStudyAllowanceState;
+    /** For the `derived` task: clock IDs already listed by earlier runs in this pass, for ID-collision checks. */
+    listedIds?: string[];
     /** Asks for the task's cuts in its answer (`TaskCompletedResponse.cuts`); the page never sets it */
     reportCuts?: true;
 }
@@ -551,6 +556,8 @@ export interface TaskCompletedResponse {
         run: ClockAlternativeRunView | null;
         compositionParts?: CheckedGroupedPart[];
     };
+    /** Updated smaller Time Study allowance from the `derived` task, carried to later output-swing passes. */
+    smallerTimeStudyAllowance?: SmallerTimeStudyAllowanceState;
     /** The task's alternative, when it could not be made, with the generator's reason; none when absent */
     notMade?: NotMadeClock[];
     /** The task's confirmation cuts, a run made again without the cut marked `redone`; only where the request set `reportCuts` */

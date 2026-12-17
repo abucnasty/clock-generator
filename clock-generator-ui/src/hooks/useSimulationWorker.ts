@@ -3,7 +3,7 @@ import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, deeperVerificationSignature, fillsAreObserved, mergedWindowReplacementOf, isListedOrdinaryClock, proofRequested, REGION_LAYER_LABEL, regionSearchIsNeeded, reportFill, searchesAreNeeded, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
-import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
+import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState, StableClockOnOffer } from 'clock-generator/browser';
 import type { FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import { FindPreviewTracker } from 'clock-generator/light';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
@@ -180,7 +180,16 @@ type PlanRequest = Extract<WorkerRequest, { type: 'plan' }>;
 type PlanWait = PlanRequest['outputSwingWait'];
 type PlanListing = PlanRequest['outputSwingListing'];
 
-type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut'>;
+type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut' | 'smallerTimeStudyAllowance'>;
+
+function sameSmallerTimeStudyAllowance(
+    a: SmallerTimeStudyAllowanceState | undefined,
+    b: SmallerTimeStudyAllowanceState | undefined,
+): boolean {
+    if (a === b) return true;
+    if (a === undefined || b === undefined) return false;
+    return a.decided === b.decided && a.tried.length === b.tried.length && a.tried.every((pair, index) => pair === b.tried[index]);
+}
 
 function generationRequest({ runId, config, streamLogs, capture }: Generation, canReuse = false) {
     return { runId, config, streamLogs, ...(fillsAreObserved() && { streamFills: true as const }),
@@ -258,6 +267,8 @@ interface Generation {
     /** Primary run first, then ordinary tasks, then the smaller Time Study slot, then composition/region/witness */
     runs: (ClockAlternativeRunView | null)[];
     smallerTimeStudySlot: number;
+    /** Carried across output-swing passes so `derived` spends at most one smaller Time Study allowance per generation. */
+    smallerTimeStudyAllowance?: SmallerTimeStudyAllowanceState;
     compositionParts: TaskCompletedResponse['compositionParts'][];
     /** The alternatives of each run that could not be made, in the order of `runs` */
     notMade: NotMadeClock[][];
@@ -326,6 +337,10 @@ function takeCounts(generation: Generation, worker: Worker): CoreTaskCounts | un
 
 /** The signatures of a run and of the runs listed after it: the clocks the per-branch clock does not list again */
 const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature, ...(run.also ?? []).flatMap(signaturesOf)];
+
+/** The clock IDs listed by a run and the runs listed after it, for smaller Time Study ID-collision checks. */
+const listedIdsOf = (run: ClockAlternativeRunView | null): string[] =>
+    run === null ? [] : [...run.alternatives.map(clock => clock.id), ...(run.also ?? []).flatMap(listedIdsOf)];
 
 /** The labels of the searches a generation did not run; a fallback that was not needed is not one of them */
 const skippedSearchesOf = (generation: Generation): string[] => [
@@ -467,6 +482,9 @@ function acceptTask(generation: Generation, response: TaskCompletedResponse): vo
     if (response.smallerTimeStudy !== undefined) {
         generation.runs[generation.smallerTimeStudySlot] = response.smallerTimeStudy.run;
         generation.compositionParts[generation.smallerTimeStudySlot] = response.smallerTimeStudy.compositionParts;
+    }
+    if (response.smallerTimeStudyAllowance !== undefined) {
+        generation.smallerTimeStudyAllowance = response.smallerTimeStudyAllowance;
     }
 }
 
@@ -953,11 +971,15 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             const assessment: TaskAssessment = {
                 assessedSignatures,
                 ...confirmationCutFor(generation, task, before),
+                ...(task.id === 'derived' && generation.smallerTimeStudyAllowance !== undefined && {
+                    smallerTimeStudyAllowance: generation.smallerTimeStudyAllowance,
+                }),
             };
             const kept = generation.reusedPass?.tasks.get(task.id);
             const previousSignatures = kept?.assessment.assessedSignatures;
             if (!fillsAreObserved() && !task.fallback && !task.coordinated_sources && !task.region_layer && kept !== undefined
                 && kept.assessment.confirmationCut === undefined && assessment.confirmationCut === undefined
+                && sameSmallerTimeStudyAllowance(kept.assessment.smallerTimeStudyAllowance, assessment.smallerTimeStudyAllowance)
                 && previousSignatures?.length === assessedSignatures.length
                 && previousSignatures.every((signature, index) => signatureForDeeperSearch(generation, signature) === assessedSignatures[index])) {
                 reportProgress(generation, task);
@@ -980,6 +1002,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             if (generation.capture !== undefined) generation.taskAssessments.set(task.id, assessment);
             const worker = generation.idle.pop()!;
             generation.running.set(worker, task);
+            const listedIds = task.id === 'derived' ? [...new Set(before.flatMap(listedIdsOf))] : [];
             worker.postMessage({
                 type: 'task',
                 ...generationRequest(generation, !task.fallback && !task.coordinated_sources && !task.region_layer),
@@ -987,6 +1010,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 taskId: task.id,
                 ...(generation.findConfirmed.size === 0 && { findPreviewPass: generation.findPass }),
                 ...assessment,
+                ...(listedIds.length > 0 && { listedIds }),
                 ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
                     (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.compositionParts) }),
                 ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),
