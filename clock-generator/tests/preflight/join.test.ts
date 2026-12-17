@@ -104,8 +104,10 @@ describe('receipts: pass, fail or unknown', () => {
         nodes.set((proof as { source: string }).source, { ...run, outcome: 'fail' });
         unknown('modified parent', binding, ref);
         expect(rejected).toHaveLength(20);
-        // a part copy whose members are assumed can take no receipt
-        const lds = scopesOf(lanesOf(await sample('UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN')), 'lds');
+        // a part copy whose members are assumed can take no receipt (Utility 480 as it was before the sample stated taker positions)
+        const unpositionedLds = await sample('UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN');
+        for (const arm of unpositionedLds.inserters) delete (arm as { position?: unknown }).position;
+        const lds = scopesOf(lanesOf(unpositionedLds), 'lds');
         const part = lds.find(s => s.partial)!;
         expect(requestReceipt(part, part.checks[0], IDENTITY)).toBeNull();
     });

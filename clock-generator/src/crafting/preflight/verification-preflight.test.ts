@@ -78,6 +78,11 @@ const buildFedAutomation120 = async (): Promise<Config> => {
     for (const lane of config.belts.find(belt => belt.id === 1)!.lanes) delete (lane as { sharing?: string }).sharing;
     return config;
 };
+/** A config as it was before the sample stated shared-lane taker positions: array order decides within-copy order */
+const withoutPositions = (config: Config): Config => {
+    for (const arm of config.inserters) delete (arm as { position?: unknown }).position;
+    return config;
+};
 /** Synthetic path positions on every belt taker: metamorphic geometry for the tests, never an estimate of a build */
 function paths(config: Config): Config {
     for (const [n, arm] of config.inserters.entries()) {
@@ -332,7 +337,7 @@ describe("filters and outside supply", () => {
 describe("reversed takers", () => {
     const assumed = [["config", "INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK"], ["config", "UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN"],
         ["variants", "INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS"], ["variants", "INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP"]] as const;
-    const load = (group: string, name: string) => group === "config" ? sample(name as keyof typeof ConfigPaths) : variant(name);
+    const load = async (group: string, name: string) => withoutPositions(await (group === "config" ? sample(name as keyof typeof ConfigPaths) : variant(name)));
     const reversed = (config: Config): Config => ({ ...config, inserters: config.inserters.map((arm, i) => ({ ...arm, id: arm.id ?? i + 1 })).reverse() });
 
     it("S13 W:reorder reversing the input order reverses the model order on 16 lanes of 4 jobs; only Utility 480's part copy changes members", async () => {
@@ -358,7 +363,7 @@ describe("reversed takers", () => {
     });
 
     it("Utility 480 copy 4: belt 1 goes from 1, 14 to 16, 28 and belt 2 from 2, 15 to 17, 29", async () => {
-        const config = await sample("UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN");
+        const config = withoutPositions(await sample("UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN"));
         const copy4 = (r: Lanes, lane: string) => r.scopes.flatMap(s => "checks" in s && s.copy === 4 ? s.checks : []).find(c => key(c) === lane)!.taker_ids;
         const before = lanesOf(preflight(config)), after = lanesOf(preflight(reversed(config)));
         for (const lane of ["1/1", "1/2"]) {
@@ -381,7 +386,7 @@ describe("scopes and partial copies", () => {
     });
 
     it("S15 a part copy carries only the model's members, with the assumption explicit", async () => {
-        const result = lanesOf(preflight(await sample("UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN")));
+        const result = lanesOf(preflight(withoutPositions(await sample("UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN"))));
         const get = (copy: number) => result.scopes.flatMap(s => "checks" in s && s.copy === copy ? [s] : [])[0];
         const lane = (copy: number) => get(copy).checks.find(c => key(c) === "1/1")!;
         expect(lane(1).taker_ids).toEqual([1, 14, 16, 28]);
