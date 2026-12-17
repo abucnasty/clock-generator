@@ -77,7 +77,8 @@ describe("completed short start checks", () => {
         expect(check).toHaveBeenCalledTimes(2);
     });
 
-    it.each(["maker log", "shadow reader"] as const)("bypasses a populated cache for a %s", reader => {
+    // the maker log and its ledger read the run and change none of it (logged-start-memos.test.ts)
+    it.each(["maker log", "shadow reader"] as const)("hands out a populated cache to a %s, as to a quiet run", reader => {
         const cache = memo();
         const request = seam();
         const check = vi.fn(answer);
@@ -89,7 +90,7 @@ describe("completed short start checks", () => {
             ? withTickLedger(() => {}, () => withMakerLog(() => {}, rerun), { read_shadows: false })
             : withTickLedger(() => {}, rerun, { read_shadows: true });
         expect(observed).toEqual(expected);
-        expect(check).toHaveBeenCalledTimes(2);
+        expect(check).toHaveBeenCalledTimes(1);
     });
 
     it("reruns a check that logged an error", () => {
