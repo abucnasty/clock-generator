@@ -39,7 +39,7 @@ function ran(steps: number[] | null): SharedLaneJudgement {
 const quiet = (): Logger => ({ log: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
 
 const checked = (input: Partial<CheckedLanesInput> & { config: Config }): CheckedLanes =>
-    checkedLanesOf({ holds: true, judged: ran([2]), window_cycle_ticks: 60, copies_trial: null, logger: quiet(), ...input })!;
+    checkedLanesOf({ holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, judged: ran([2]), window_cycle_ticks: 60, copies_trial: null, logger: quiet(), ...input })!;
 
 const labels = (lanes: CheckedLanes) => lanes.rows.map(row => [`${row.belt_id}/${row.lane}`, row.state.kind, row.copy_spacing_assumed ?? null]);
 
@@ -137,7 +137,7 @@ describe("the step evidence of the check of the shared lanes", () => {
         expect(spacings.length).toBeGreaterThan(0);
         const judged = judgeSharedLanes(copies, {}, 72, silent, { by_rate });
         expect(judged.copy_steps).toEqual(spacings.map(it => ({ belt_id: it.belt_id, lane: it.lane, steps_tiles: [it.tiles] })));
-        const rows = checkedLanesOf({ config: copies, holds: true, judged, window_cycle_ticks: 72, copies_trial: null, logger: quiet() })!.rows;
+        const rows = checkedLanesOf({ config: copies, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, judged, window_cycle_ticks: 72, copies_trial: null, logger: quiet() })!.rows;
         for (const { belt_id, lane, tiles } of spacings) {
             const row = rows.find(it => it.belt_id === belt_id && it.lane === lane)!;
             if (row.state.kind === "holds" || row.state.kind === "short" || row.state.kind === "takes_less") expect(row.copy_spacing_assumed).toEqual({ step_tiles: tiles });

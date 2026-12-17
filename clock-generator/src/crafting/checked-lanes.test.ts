@@ -41,7 +41,7 @@ function judged(losses: SharedLaneLoss[], more: Partial<SharedLaneJudgement> = {
 }
 
 const checked = (input: Partial<CheckedLanesInput> & { config: Config }): CheckedLanes =>
-    checkedLanesOf({ holds: true, judged: judged([]), window_cycle_ticks: 60, copies_trial: null, ...input })!;
+    checkedLanesOf({ holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, judged: judged([]), window_cycle_ticks: 60, copies_trial: null, ...input })!;
 
 const rows = (lanes: CheckedLanes) => lanes.rows.map(row => [`${row.belt_id}/${row.lane}`, row.state.kind, row.label, row.sentence]);
 
@@ -55,7 +55,7 @@ describe("the lanes of the build", () => {
             { belt_id: 2, lane: 2, item: { name: "iron-gear-wheel", quality: "normal" }, role: "output", end: "infinite", end_given_by: "role", sharing: "shared", supply_rate: 120, supply_rate_by_default: true, capacity: 120 },
         ]);
         // a build of one copy has no row
-        expect(checkedLanesOf({ config: one, holds: true, judged: judged([]), window_cycle_ticks: 60, copies_trial: null })).toBeNull();
+        expect(checkedLanesOf({ config: one, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, judged: judged([]), window_cycle_ticks: 60, copies_trial: null })).toBeNull();
     });
 });
 

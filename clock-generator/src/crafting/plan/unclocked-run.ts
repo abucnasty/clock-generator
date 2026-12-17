@@ -1,4 +1,5 @@
 import { planningPeriodOf } from "../../config/planning-period";
+import type { LaneCheckObserver } from "../lane-check-observer";
 import { itemLabel } from "../../data/item-ref";
 import { FactorioDataService } from "../../data/factorio-data-service";
 import { ItemSet, compareItems, sameItem } from "../../data/item-ref";
@@ -426,6 +427,11 @@ export interface GenerateClockOptions {
      * `generateClockAlternatives` only; with none, nothing is logged or timed, and no result changes.
      */
     maker_log?: MakerLogSink;
+    /**
+     * Called with each check of the shared lanes the generation makes, and each call that makes no rows (lane-check-observer.ts):
+     * programmatic only, observer only. Read by `generateClockAlternatives`; with none, no event is made and no result changes.
+     */
+    on_lane_check?: LaneCheckObserver;
     /**
      * With `maker_log`: also run each listed clock that holds on one copy again on its windows narrowed to the ticks its run
      * needed, and log whether the run repeats (maker-log.ts, `MakerLogOptions.repeat_check`). No result changes.

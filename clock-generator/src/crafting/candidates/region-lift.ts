@@ -25,7 +25,8 @@ import { completedClockCheck, fractionalSwingsOf, unclockedRun, type BlueprintGe
 import { disturbanceTrialVerdictOf, type AsBuiltRun } from "../trial";
 import type { DisturbanceTrialVerdict } from "../disturbance-trial";
 import { finishedClock, marginFailureOf } from "./round-robin-polling";
-import { verdictWithCopies, withLaneFeeders, type LaneFeedersScope, type VerdictWithCopies } from "../copies-verdict";
+import { noteMakerCopiesVerdict, verdictWithCopies, withLaneFeeders, type LaneFeedersScope, type VerdictWithCopies } from "../copies-verdict";
+import { withLaneCheckScope } from "../lane-check-observer";
 import type { InputJointStage, InputWindowJudge } from "./metered-input-windows";
 import { enabledTicks, shiftedWindows } from "./staggered-input-windows";
 import type { SourceControl } from "../strategy-catalog";
@@ -336,10 +337,18 @@ export function regionJudgeOf(region: RegionScope, cut_plan: UnclockedRun, left_
     };
     const copiesOf = (trial: Trial) => {
         if (trial.copies === undefined) {
-            trial.copies = !holdsOf(trial) ? null : withLaneFeeders(region.feeders, () => verdictWithCopies({
-                config: { ...region.whole, overrides: { ...region.whole.overrides, terminal_swing_count: trial.result.used_terminal_swing_count } },
-                windows: trial.result.clock_windows, window_cycle_ticks: period, expected_output_items: trial.result.stability_check.expected_output_items,
-            }, () => lossOf(trial)?.survives === true, region.whole.overrides?.disturbance_trials_on_copies !== false, "Repeated groups", quiet));
+            const clock = { config: { ...region.whole, overrides: { ...region.whole.overrides, terminal_swing_count: trial.result.used_terminal_swing_count } },
+                windows: trial.result.clock_windows, window_cycle_ticks: period, expected_output_items: trial.result.stability_check.expected_output_items };
+            // the lift's own judgement on the whole build, in the scope of the region's lift for the observer of the lane checks
+            trial.copies = withLaneCheckScope("region_lift", () => {
+                const held = holdsOf(trial);
+                return withLaneFeeders(region.feeders, () => {
+                    const made = !held ? null : verdictWithCopies(clock, () => lossOf(trial)?.survives === true,
+                        region.whole.overrides?.disturbance_trials_on_copies !== false, "Repeated groups", quiet);
+                    noteMakerCopiesVerdict("Repeated groups", clock, made, quiet);
+                    return made;
+                });
+            });
         }
         return trial.copies;
     };

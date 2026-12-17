@@ -2,7 +2,7 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { screen, within, fireEvent } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { CheckedLanes, SharedLaneCause } from 'clock-generator/browser';
+import type { CheckedLanes, LocalFeedEntry, SharedLaneCause } from 'clock-generator/browser';
 import { names, show } from '../test/fixtures';
 import { AUTOMATION_240, checkedOf, ELECTROMAGNETIC_330, MILITARY_240, STATES, viewOf } from '../test/checkedLanesFixtures';
 import { rowSentenceShown } from '../utils/checkedLanes';
@@ -261,4 +261,47 @@ it('names each specialized output container by its type and ID', () => {
     ] };
     const { container } = show(<LaneDiagnostics clock={{ ...clock, copies: 1, checkedLanes: { ...checkedLanes, line } }} />);
     expect(container.querySelector('[data-checked-line]')?.textContent).toContain('The output goes into car 4, cargo wagon 5 and chest 6.');
+});
+
+// automation science 120 with foundries: each copy's assembler takes copper plate and gears off belt 1, which an inserter of the copy
+// fills from its own foundry (the engine's local_feeds of the sample)
+const LOCAL_FEEDS: LocalFeedEntry[] = [
+    { belt_id: 1, lane: 1, item: { name: 'copper-plate', quality: 'normal' }, copies: 9, taker_ids: [3], possible_dropper_ids: [2], evidence_status: 'unknown',
+        reason: 'local_delivery_not_modelled', label: 'Not modelled',
+        sentence: 'Each copy has its own feed of copper plate to the inserter that takes copper plate and iron gear wheel; the check does not test whether it arrives in time.' },
+    { belt_id: 1, lane: 2, item: { name: 'iron-gear-wheel', quality: 'normal' }, copies: 9, taker_ids: [3], possible_dropper_ids: [1], evidence_status: 'unknown',
+        reason: 'local_delivery_not_modelled', label: 'Not modelled',
+        sentence: 'Each copy has its own feed of iron gear wheel to the inserter that takes copper plate and iron gear wheel; the check does not test whether it arrives in time.' },
+];
+
+describe('the feeds of each copy', () => {
+    const withFeeds = <T extends { assumptions?: object }>(view: T) => ({ ...view, assumptions: { ...view.assumptions, localFeeds: LOCAL_FEEDS } }) as T;
+    const feedsShown = (container: HTMLElement) => [...container.querySelectorAll('[data-local-feed]')].map(feed => [
+        feed.getAttribute('data-local-feed'), feed.querySelector('[data-local-feed-label]')!.textContent, feed.querySelector('[data-local-feed-sentence]')!.textContent]);
+    const expected = LOCAL_FEEDS.map(feed => [`${feed.belt_id}/${feed.lane}`, 'Not modelled', feed.sentence]);
+
+    it('are shown below the table as not modelled, with the engine\'s sentence, and change neither the table nor its count of lanes', () => {
+        const view = viewOf(AUTOMATION_240, 'time_study_windows');
+        const plain = show(<LaneDiagnostics clock={view} />, { names: gameNames });
+        const count = plain.container.querySelector('[data-lanes-count]')!.textContent;
+        const table = screen.getByRole('table', { name: 'Shared lanes' }).textContent;
+        expect(plain.container.querySelector('[data-local-feeds]')).toBeNull();
+        plain.unmount();
+        const { container } = show(<LaneDiagnostics clock={withFeeds(view)} />, { names: gameNames });
+        expect(feedsShown(container)).toEqual(expected);
+        expect([...container.querySelectorAll('[data-local-feed-item]')].map(item => item.textContent)).toEqual(['Copper plate', 'Iron gear wheel']);
+        expect(within(container.querySelector('[data-local-feeds]') as HTMLElement).getByText('Local per-copy feeds')).toBeTruthy();
+        expect(container.querySelector('[data-lanes-count]')!.textContent).toBe(count);
+        expect(screen.getByRole('table', { name: 'Shared lanes' }).textContent).toBe(table);
+        expect(container.textContent!.indexOf('Local per-copy feeds')).toBeGreaterThan(container.textContent!.indexOf(table!));
+    });
+
+    it('are shown under the one sentence of a clock with no table', () => {
+        const view = viewOf(AUTOMATION_240, 'time_study_windows');
+        const kept = { ...view, checkedLanes: undefined, assumptions: { ...view.assumptions, lanes: undefined, localFeeds: LOCAL_FEEDS } };
+        const { container } = show(<LaneDiagnostics clock={kept} />, { names: gameNames });
+        expect(container.querySelector('[data-lanes-sentence]')!.textContent).toBe(DIAGNOSTICS_COPY.keptBefore);
+        expect(feedsShown(container)).toEqual(expected);
+        expect(screen.queryByRole('table')).toBeNull();
+    });
 });

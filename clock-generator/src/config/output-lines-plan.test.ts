@@ -299,7 +299,7 @@ describe("the two-belt fixture's four terminal lanes", () => {
         expect(sideLoadedDropInsights(config)).toEqual([]);
         const output_lines = evidence();
         expect(lanesExactlyFullInsights(config, output_lines)).toEqual([]);
-        const checked = checkedLanesOf({ config, holds: true, window_cycle_ticks: 60, copies_trial: null,
+        const checked = checkedLanesOf({ config, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, window_cycle_ticks: 60, copies_trial: null,
             judged: { losses: [], fast_check_passes: true, simulated: true, longer_run: false, lanes: [], output_lines } });
         expect(checked?.line).toMatchObject({ output_belt: "none_waits", plain_output_belts: 0 });
         expect(checked?.rows.map(row => [row.belt_id, row.lane, row.state.kind])).toEqual([

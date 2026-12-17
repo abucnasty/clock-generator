@@ -360,6 +360,7 @@ describe("proof rows for the retained checks", () => {
         vi.spyOn(copies, "verdictWithCopies").mockReturnValue({
             holds: true, lane_check: { losses: [], judgement: null },
             copies_trial: { survives: true, lanes: ["1/1"], expected_output_items: 288, recovered_after_window_cycles: 0 },
+            judged_config: () => ({ judged_config_sha256: "0".repeat(64) }),
         });
 
         const clock = runAlternativeOf({

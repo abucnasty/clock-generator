@@ -1,10 +1,11 @@
 import { ItemSet, sameItem, type ItemRef } from "../data/item-ref";
 import { endsOfDrops } from "../config/output-lines-plan";
 import { outputLineDropKey, outputLineOf } from "../entities/belt/join/output-line";
-import type { OutputLinesEvidence } from "./plan/core-result";
+import type { OutputLinesEvidence, OutputLinesStatus } from "./plan/core-result";
 import type { Config } from "../config/schema";
 import { defaultLogger, type Logger } from "../common/logger";
 import { recipeForItemTransfers } from "../config/output-transfer";
+import { withoutOutsideSupply } from "../config/outside-supply";
 import { heaviestLoad, laneLoads, laneLoadsWithSides, outputLinesLoads } from "../config/lane-capacity-validator";
 import { isEitherLaneBelt } from "../entities/inserter/inserter";
 import { carriedItemsOf, laneFactsOfConfig } from "../entities/traits/build-traits";
@@ -18,7 +19,9 @@ import { figure } from "./other-clocks";
 import { modelLanesOf, takenTogether, takerSpacingUnknown } from "./shared-lane-lanes";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import { assumedCopySpacings, droppedOntoSharedLanes, isNotChecked, sharedLanesNotChecked, type SharedLanesNotChecked, type MissedInWindowCycle, type MissedSwingCause, type MissedSwingStops, type SharedLaneJudgement, type SharedLaneLoss,
-    type SharedLaneLossFacts, type TakerSwings, type CopiesMade } from "./shared-lane-verdict";
+    type SharedLaneLossFacts, type TakerSwings, type CopiesMade, type RateJudgeOpenCase } from "./shared-lane-verdict";
+import type { FlowDirection, LaneRowLayout } from "./shared-lane-model";
+import type { JudgedConfigHash, JudgedConfigUnavailable } from "./judged-config-hash";
 
 /**
  * What a result says was checked on each lane the copies of a build share: the lanes of the build (`buildLanesOf`), and for
@@ -119,6 +122,82 @@ export interface CheckedLaneRow {
      * or `takes_less` on a lane the check runs); absent otherwise. It changes no state, reason or verdict.
      */
     copy_spacing_assumed?: { step_tiles: number };
+    /** The state as a closed code (`rowStatusOf`): what a reader that does not read the state's kinds compares */
+    status: CheckedLaneRowStatus;
+    /**
+     * The SHA-256 of what the check of the shared lanes judged (judged-config-hash.ts): two rows with the same hash ran the same
+     * check. Absent where its key cannot be built, and then `judged_config_unavailable` says why.
+     */
+    judged_config_sha256?: string;
+    /** Why the row has no `judged_config_sha256`: building the key of its check threw, or the key holds a value it cannot write */
+    judged_config_unavailable?: JudgedConfigUnavailable;
+    /** Which runs the row's state comes from (`CheckedLaneProvenance`) */
+    provenance: CheckedLaneProvenance;
+    /**
+     * How the lane was laid out in each run of the copies that ran it, with each copy's takers in the order of the flow: on a
+     * row whose lane the check ran with the copies; absent on an output lane and a row not run, not checked or checked by rate
+     */
+    layouts?: LaneRowLayout[];
+    /** On a lane of the output lines the check ran: the statuses of the output inserters whose drops reach it (`OutputLinesStatus`) */
+    output_lines_statuses?: OutputLinesStatus[];
+}
+
+/**
+ * A row's state as a closed code: `holds` (run, and held), `rate_fits` (a plain output lane, checked by the sum of the drops and
+ * not run), `failed` (`short`, `join_full` or `takes_less`), `not_checked` and `not_run` (the reason's code is the state's)
+ */
+export type CheckedLaneRowStatus = "holds" | "rate_fits" | "failed" | "not_checked" | "not_run";
+
+/** The status of a state: a switch over every kind, so a new kind does not compile without one */
+export function rowStatusOf(state: CheckedLaneState): CheckedLaneRowStatus {
+    const kind = state.kind;
+    switch (kind) {
+        case "holds": return "holds";
+        case "rate_fits": return "rate_fits";
+        case "short":
+        case "join_full":
+        case "takes_less": return "failed";
+        case "not_checked": return "not_checked";
+        case "not_run": return "not_run";
+        default: {
+            const unknown: never = kind;
+            throw new Error(`a lane row state with no status: ${String(unknown)}`);
+        }
+    }
+}
+
+/** One run of the copies a row's state comes from (`CheckedLaneProvenance`) */
+export interface LaneRunProvenance {
+    /** The reading of the lanes of unknown end and its layout, as `LaneRowLayout` counts them */
+    reading: number;
+    layout_index: number;
+    /** The end the lane was run with: an output lane runs to the infinite end of its belt */
+    run_as: "dead_end" | "infinite";
+    /** The way the lane's items moved, on a lane the run laid out */
+    flow?: FlowDirection;
+    window_cycles: number;
+    /** The judged window cycles, from the tick at the start up to, not including, the tick at the end */
+    judged_window: [number, number];
+    judge_mode: "alone_comparison" | "rate_judge";
+    /** Whether the run held the config's output belt */
+    output_belt: boolean;
+    /** Whether the run read the config's output lines */
+    output_lines: boolean;
+}
+
+/**
+ * Which runs a row's state comes from: on a row that failed, the runs its losses stood in (and the run whose evidence of the
+ * output lines the check kept, on a lane of the output lines); on a row that holds, every run that ran its lane (that run, on a
+ * lane of the output lines; the one run, on the output belt alone); none on a row checked by rate (`rate_sum`) or not run or not
+ * checked (`none`). Values only, made the same way every time.
+ */
+export interface CheckedLaneProvenance {
+    run_kind: "copies_lanes" | "output_belt_alone" | "rate_sum" | "none";
+    runs: LaneRunProvenance[];
+    /** Whether the copies were run again for twice the window cycles (`SharedLaneJudgement.longer_run`) */
+    longer_run?: boolean;
+    /** The case the rate judge left to the comparison with one copy alone (`SharedLaneJudgement.by_rate`) */
+    rate_judge_open_case?: RateJudgeOpenCase;
 }
 
 /** The line of a clock: what was checked, as data and as a sentence */
@@ -229,6 +308,8 @@ export interface CheckedLanes {
      * where the copies were not run, where no output inserter is recorded, and in a result of an older engine.
      */
     copies_made?: CopiesMade;
+    /** The statuses of the output inserters on the config's output lines, as the check of the shared lanes kept them (`OutputLinesEvidence`) */
+    output_lines_statuses?: OutputLinesStatus[];
 }
 
 /** What a clock's check of its shared lanes gives the rows */
@@ -241,6 +322,8 @@ export interface CheckedLanesInput {
     window_cycle_ticks: number;
     /** The disturbance trials on the copies, where they were made */
     copies_trial: CopiesTrialVerdict | null;
+    /** The hash of what the check of the shared lanes judged, from the inputs the check was given (judged-config-hash.ts) */
+    judged_config: JudgedConfigHash;
     /** Where an error of the copy spacing label goes (`withCopySpacingLabels`); the default logger where none is given */
     logger?: Logger;
 }
@@ -271,6 +354,61 @@ export function buildLanesOf(config: Config): BuildLane[] {
             end_given_by: endGivenBy(config, belt, lane.lane - 1), sharing: lane.sharing, supply_rate: ratio(lane.supply_rate),
             supply_rate_by_default: lane.supply_rate_by_default, capacity: ratio(lane.capacity) };
     });
+}
+
+/**
+ * A lane each copy has its own of (`sharing: "per_copy"`) that the build both drops onto and takes from (a buffer): the
+ * check of the shared lanes leaves it out, and nothing tests that the items dropped onto it reach its takers in time. One
+ * entry a lane, beside the rows of the clocks and never one of them: it changes no row, verdict, Find gate or count of gaps.
+ */
+export interface LocalFeedEntry {
+    belt_id: number;
+    lane: 1 | 2;
+    item: ItemRef;
+    copies: number;
+    /** The build's inserters that take the lane's item from the belt */
+    taker_ids: number[];
+    /** The build's inserters that drop the lane's item onto the belt: which lane each drop reaches is not looked up */
+    possible_dropper_ids: number[];
+    /** Drills that put the lane's item onto the belt, where any do: a feed whose supply is not that of a lane filled ahead */
+    possible_drill_ids?: number[];
+    /** Whether the feed arrives in time is not known */
+    evidence_status: "unknown";
+    reason: "local_delivery_not_modelled";
+    label: "Not modelled";
+    sentence: string;
+}
+
+/**
+ * The local feeds of a build (`LocalFeedEntry`): on the build without its outside supply, so that a lane fed from outside is
+ * none, each lane with an item, each copy's own, that the build drops onto and takes from. From the config alone: no run.
+ */
+export function localFeedsOf(config: Config): LocalFeedEntry[] {
+    const build = withoutOutsideSupply(config);
+    const facts = laneFactsOfConfig(build);
+    const carried = carriedItemsOf(build);
+    const names = buildToNameOf(build);
+    const words = textWords();
+    const idOf = (index: number) => build.inserters[index].id ?? index + 1;
+    return build.belts.flatMap(belt => belt.lanes.flatMap((stated, index): LocalFeedEntry[] => {
+        const lane = (index + 1) as 1 | 2;
+        const item = stated.ingredient;
+        if (item === null) return [];
+        const fact = facts.of(belt.id, lane);
+        if (fact.sharing !== "per_copy" || fact.role !== "buffer") return [];
+        const inserters = (end: "source" | "sink") => build.inserters.flatMap((inserter, at) => {
+            const target = inserter[end];
+            return target.type === "belt" && target.id === belt.id && carried(at).has(item) ? [idOf(at)] : [];
+        });
+        const taker_ids = inserters("source");
+        const drills = (build.drills?.configs ?? []).filter(drill => drill.target.type === "belt" && drill.target.id === belt.id && sameItem(drill.mined_item_name, item))
+            .map(drill => drill.id);
+        const sentence = drills.length > 0 ? "Each copy has its own feed belt. Local delivery onto this lane is not modelled."
+            : `Each copy has its own feed of ${words.item(item)} to ${listedInText(taker_ids.map(id => theName(inserterNameInText(id, names))))}; `
+                + "the check does not test whether it arrives in time.";
+        return [{ belt_id: belt.id, lane, item, copies: build.setpoint.copies, taker_ids, possible_dropper_ids: inserters("sink"),
+            ...(drills.length > 0 && { possible_drill_ids: drills }), evidence_status: "unknown", reason: "local_delivery_not_modelled", label: "Not modelled", sentence }];
+    }));
 }
 
 /**
@@ -450,10 +588,11 @@ const NO_DROP_RATE = "The build's drop rate onto this lane is not known.";
 const NOT_IN_MODEL = "The check of the shared lanes does not run this lane.";
 const OUTPUT_BELT_NOT_RUN ="The output belt is run with the copies only together with a lane they take from, and no such lane is run.";
 
-function modelledOutputLanes(config: Config, evidence: OutputLinesEvidence | undefined): Set<string> {
-    if (config.output_lines === undefined || evidence === undefined) return new Set();
+/** The terminal lanes of the output lines the check ran, by "belt/lane", each with the keys of the drops that reach it (`outputLineDropKey`) */
+function modelledOutputLanes(config: Config, evidence: OutputLinesEvidence | undefined): Map<string, Set<string>> {
+    if (config.output_lines === undefined || evidence === undefined) return new Map();
     const line = outputLineOf(config);
-    if (line === null || line.drops.size === 0) return new Set();
+    if (line === null || line.drops.size === 0) return new Map();
     const drops = [...line.drops.values()];
     const reaches = endsOfDrops({ line, drops });
     const graph = new Set(evidence.statuses.filter(it => it.status === "graph").map(it => outputLineDropKey(it.inserter, it.copy)));
@@ -464,10 +603,10 @@ function modelledOutputLanes(config: Config, evidence: OutputLinesEvidence | und
         const all = Array.from({ length: Math.ceil(config.setpoint.copies) }, (_, copy) => outputLineDropKey(id, copy + 1));
         return all.every(key => graph.has(key)) ? [] : [inserter.sink.id];
     }));
-    return new Set(line.terminal_lanes.flatMap(terminal => {
+    return new Map(line.terminal_lanes.flatMap(terminal => {
         const contributors = drops.filter(drop => reaches.get(outputLineDropKey(drop.inserter, drop.copy))?.includes(terminal.line));
         return !fallbackBelts.has(terminal.belt) && contributors.length > 0 && contributors.every(drop => graph.has(outputLineDropKey(drop.inserter, drop.copy)))
-            ? [`${terminal.belt}/${terminal.lane}`] : [];
+            ? [[`${terminal.belt}/${terminal.lane}`, new Set(contributors.map(drop => outputLineDropKey(drop.inserter, drop.copy)))] as const] : [];
     }));
 }
 
@@ -480,7 +619,8 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
     const { config, holds, judged, window_cycle_ticks, copies_trial } = input;
     const copies = config.setpoint.copies;
     const evidence = judged !== null && !("stopped" in judged) ? judged.output_lines : undefined;
-    const modelled = modelledOutputLanes(config, evidence);
+    const contributors = modelledOutputLanes(config, evidence);
+    const modelled = new Set(contributors.keys());
     const listed = buildLanesOf(config);
     const selected = new Map<string, BuildLane>(sharedLanesOf(config, listed).map(lane => [`${lane.belt_id}/${lane.lane}`, lane] as const));
     for (const lane of listed) {
@@ -574,7 +714,13 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
             return { kind: "holds", not_the_cause: unstable_on_lanes, steady_run_only: trial_failed && !unstable_on_lanes };
         })();
         if (lane.role !== "output" && run && ran_lanes.has(key) && (state.kind === "holds" || state.kind === "short" || state.kind === "takes_less")) ran_rows.add(key);
-        return { belt_id: lane.belt_id, lane: lane.lane, together, state, ...wordsOf(state, copies) };
+        const layouts = ran_rows.has(key) ? judgement?.provenance?.row_layouts[key] : undefined;
+        const reaching = contributors.get(key);
+        const statuses = reaching === undefined ? undefined : evidence!.statuses.filter(it => reaching.has(outputLineDropKey(it.inserter, it.copy)));
+        return { belt_id: lane.belt_id, lane: lane.lane, together, state, ...wordsOf(state, copies), status: rowStatusOf(state), ...input.judged_config,
+            provenance: provenanceOf({ key, lane, state, judgement, on_output_belt, modelled: modelled.has(key), losses, lane_losses, join_losses }),
+            ...(layouts !== undefined && { layouts: layouts.map(layout => ({ ...layout, members: layout.members.map(member => ({ ...member, takers: [...member.takers] })) })) }),
+            ...(statuses !== undefined && { output_lines_statuses: statuses }) };
     });
     withCopySpacingLabels(rows, ran_rows, config, judgement, input.logger ?? defaultLogger);
     // the lanes that are short or full first, then by belt and lane
@@ -584,7 +730,46 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
     const line = lineOf({ config, build, rows, run, holds, lane_losses, join_losses, judgement, trial_failed, copies_trial, ends, stated_output_belt, on_output_belt, modelled });
     const cause = run && losses.length > 0 ? causeOf({ config, build, losses, facts, window_cycle_ticks, loads, lanes: [...ran_lanes] }) : null;
     const made = run ? judgement!.copies_made : undefined;
-    return { line, rows, cause, ...(made !== undefined && { copies_made: { items_per_second: rounded(made.items_per_second), window_cycles: made.window_cycles } }) };
+    return { line, rows, cause, ...(made !== undefined && { copies_made: { items_per_second: rounded(made.items_per_second), window_cycles: made.window_cycles } }),
+        ...(evidence !== undefined && { output_lines_statuses: [...evidence.statuses] }) };
+}
+
+/** Which runs a row's state comes from (`CheckedLaneProvenance`), from the judgement's record of its runs */
+function provenanceOf(input: { key: string; lane: BuildLane; state: CheckedLaneState; judgement: SharedLaneJudgement | null; on_output_belt: boolean;
+    modelled: boolean; losses: readonly SharedLaneLoss[]; lane_losses: readonly SharedLaneLoss[]; join_losses: readonly SharedLaneLoss[] }): CheckedLaneProvenance {
+    const { key, lane, state, judgement, on_output_belt, modelled } = input;
+    if (state.kind === "rate_fits") return { run_kind: "rate_sum", runs: [] };
+    if (state.kind === "not_checked" || state.kind === "not_run") return { run_kind: "none", runs: [] };
+    const run_kind = on_output_belt ? "output_belt_alone" as const : "copies_lanes" as const;
+    const extra = { ...(judgement !== null && { longer_run: judgement.longer_run }),
+        ...(judgement?.by_rate?.open_case !== undefined && { rate_judge_open_case: judgement.by_rate.open_case }) };
+    const record = judgement?.provenance;
+    if (judgement === null || record === undefined) return { run_kind, runs: [], ...extra };
+    const [belt_id, lane_number] = key.split("/").map(Number);
+    const runsOfLosses = (of: readonly SharedLaneLoss[]) => of.flatMap(loss => {
+        const run = record.loss_runs[judgement.losses.indexOf(loss)];
+        return run === null || run === undefined ? [] : [run];
+    });
+    const lines = record.output_lines_run === undefined ? [] : [record.output_lines_run];
+    const indices = ((): number[] => {
+        if (lane.role === "output") {
+            if (modelled) return state.kind === "holds" ? lines
+                : [...runsOfLosses(input.join_losses.filter(loss => loss.output_line !== undefined && loss.belt_id === belt_id && loss.lane === lane_number)), ...lines];
+            if (state.kind === "holds") return record.runs.flatMap((run, index) => on_output_belt || run.output_belt ? [index] : []);
+            return runsOfLosses(input.join_losses);
+        }
+        if (state.kind === "holds") return record.runs.flatMap((run, index) => run.lanes.includes(key) ? [index] : []);
+        const of_lane = (state.kind === "short" ? input.lane_losses : input.join_losses).filter(loss => onLane(loss, belt_id, lane_number));
+        return runsOfLosses(of_lane);
+    })();
+    const runs = [...new Set(indices)].sort((a, b) => a - b).map(index => {
+        const run = record.runs[index];
+        const laid = record.row_layouts[key]?.find(it => it.reading === run.reading && it.layout_index === run.layout_index);
+        return { reading: run.reading, layout_index: run.layout_index, run_as: laid?.run_as ?? (lane.end === "dead_end" ? "dead_end" as const : "infinite" as const),
+            ...(laid !== undefined && { flow: { x: laid.flow.x, y: laid.flow.y } }), window_cycles: run.window_cycles,
+            judged_window: [run.judged_window[0], run.judged_window[1]] as [number, number], judge_mode: run.judge_mode, output_belt: run.output_belt, output_lines: run.output_lines };
+    });
+    return { run_kind, runs, ...extra };
 }
 
 /**

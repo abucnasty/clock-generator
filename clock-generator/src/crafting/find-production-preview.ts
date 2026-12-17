@@ -10,6 +10,7 @@ import { findTopologyOf } from "./find-topology";
 import type { OutputSwingPass } from "./output-swing-pass";
 import { canRecommendClock, findFailedClause, TARGET_RATE_TOLERANCE, type FindFailedClause, type FindTopology } from "./rank";
 import { ticksSoFar } from "./tick-ledger";
+import { windowKey } from "./window-key";
 import type { AsBuiltStabilityCheck } from "./trial";
 
 import { type FindConfirmation, type FindPreviewEvent, type FindPreviewIssued, type FindWithdrawal } from "./find-preview-events";
@@ -20,7 +21,8 @@ export interface FindPreviewObserver {
     task?: string;
     on_preview?: (event: FindPreviewEvent) => void;
     on_confirmed?: (clock: FindConfirmation) => void;
-    on_examined?: (clock: { id: string; qualifies: boolean; failed_clause?: FindFailedClause; copies_not_judged?: number[] }) => void;
+    /** `windows`: the clock's windows and window cycle, as `find_confirmed` and a preview's id name them */
+    on_examined?: (clock: { id: string; qualifies: boolean; failed_clause?: FindFailedClause; copies_not_judged?: number[]; windows: string }) => void;
 }
 
 type OwnedPreview = { maker: string; event: FindPreviewIssued };
@@ -96,10 +98,6 @@ export function withFindProductionTrial<T>(work: () => T): T {
     }
 }
 
-function windowKey(windows: SerializableClockWindows, cycle: WindowCycle): string {
-    const period = typeof cycle !== "number" && cycle.denominator > 1 ? [cycle.numerator, cycle.denominator] : windowCycleTicks(cycle);
-    return JSON.stringify([period, Object.keys(windows).sort().map(entity => [entity, windows[entity].map(({ start, end }) => [start, end])])]);
-}
 
 export function observeFindProduction(
     check: AsBuiltStabilityCheck, config: Config, cycle: WindowCycle,
@@ -178,15 +176,15 @@ export function publishFindRun(run: ClockAlternativeRun | null): void {
         const preview = check === undefined ? undefined : scope.checks.get(check);
         const failed_clause = findFailedClause(clock, judged.topology, judged.pass);
         const qualifies = failed_clause === undefined;
-        scope.observer.on_examined?.({ id: clock.id, qualifies, failed_clause, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged });
         const cycle = clock.result.simulation_duration;
-        const key = () => windowKey(clock.result.clock_windows, cycle.exact_ticks ?? cycle.ticks);
+        const windows = windowKey(clock.result.clock_windows, cycle.exact_ticks ?? cycle.ticks);
+        scope.observer.on_examined?.({ id: clock.id, qualifies, failed_clause, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged, windows });
         if (qualifies && !scope.find_done) {
             scope.find_done = true;
-            scope.observer.on_confirmed?.({ clock: clock.id, windows: key(), ticks: ticksSoFar() });
+            scope.observer.on_confirmed?.({ clock: clock.id, windows, ticks: ticksSoFar() });
         }
         if (preview === undefined || scope.previews.get(preview.maker) !== preview) continue;
-        if (preview.event.id.windows !== key()) {
+        if (preview.event.id.windows !== windows) {
             withdrawFindPreview(preview, "export changed");
         } else if (qualifies) {
             scope.previews.delete(preview.maker);

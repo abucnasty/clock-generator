@@ -11,7 +11,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
 
 import type { z } from 'zod';
 import type { SetpointReason } from 'clock-generator/light';
-import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, FluidModelError, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
+import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, FluidModelError, LocalFeedEntry, LogMessage, Logger, MachineToName, NotMadeClock, SearchRangeEdge } from 'clock-generator/browser';
 import { parseFormConfig, withFormItemQualities } from './formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { laneTakersOf } from '../utils/laneTakers';
@@ -160,6 +160,16 @@ function fuelViewOf(result: ClockAlternativeRun['alternatives'][number]['result'
     };
 }
 
+/** The lanes where each copy has its own feed (the engine's `localFeedsOf`); none where they cannot be read: they change no clock */
+function localFeedsOf(config: Config): LocalFeedEntry[] {
+    try {
+        return clockGenerator.localFeedsOf(config);
+    } catch (error) {
+        console.error('The feeds of each copy could not be read', error);
+        return [];
+    }
+}
+
 function toRunView(run: ClockAlternativeRun | null, config: Config, runId: number, keepProofReplay = false): ClockAlternativeRunView | null {
     if (!run) {
         return null;
@@ -169,6 +179,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
     const entityNames = clockGenerator.entityNamesInSentence(config);
     // every lane of the build once, which the rows of a clock's checked lanes are read with
     const lanes = clockGenerator.buildLanesOf(config);
+    const localFeeds = localFeedsOf(config);
     const outputInserterIds = clockGenerator.isFluidSetpoint(config) ? [] : [...clockGenerator.outputArmsOf(config)];
     const priceSelected = proofRequested(config, {});
     const viewOf = ({ result, ...alternative }: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
@@ -188,6 +199,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
                 entityNames,
                 beltBufferChests: clockGenerator.beltBufferChestIdsOf(config),
                 lanes,
+                ...(localFeeds.length > 0 && { localFeeds }),
                 laneTakers: laneTakersOf(config),
                 machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
                     inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),

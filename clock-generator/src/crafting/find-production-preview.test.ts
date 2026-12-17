@@ -75,7 +75,7 @@ describe("Find maker observations", () => {
             const clock = { id: "pitch_pickups", result, ranking: { meets_target_rate: true }, verdict: "stable",
                 assessment: { holds: true, disturbance_trial: { survives: true } } } as ClockAlternative;
             publishFindRun({ signature: "a", alternatives: [clock] });
-            expect(examined).toEqual([{ id: "pitch_pickups", qualifies: false, failed_clause: "topology_unknown" }]);
+            expect(examined).toEqual([{ id: "pitch_pickups", qualifies: false, failed_clause: "topology_unknown", windows: "[60,[]]" }]);
         });
     });
 });

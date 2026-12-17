@@ -64,6 +64,40 @@ export interface LaneRow {
     readonly feeders?: readonly SharedLaneFeeder[];
 }
 
+/** The inserters of one copy on one lane of a row (`rowMembersOf`) */
+export interface CopyLaneMembers {
+    /** The copy, counted from 1 at the lane's entry (the config's own), as a part copy's verdict and a loss count it */
+    copy: number;
+    /** The ids of the copy's inserters that take from the lane, in the order of the flow */
+    takers: string[];
+}
+
+/**
+ * The inserters of each copy on a lane of a row, copy 1 first: one entry for each copy the row holds, with no takers for a copy
+ * that takes from a stock of its own (a run with fewer copies on the lanes, `sharedLaneRunsOf`'s `copies_on_lanes`)
+ */
+export function rowMembersOf(row: LaneRow): CopyLaneMembers[] {
+    return Array.from({ length: row.copies }, (_, index) => ({
+        copy: index + 1,
+        takers: row.takers.filter(taker => taker.copy === index).map(taker => taker.inserter_id),
+    }));
+}
+
+/** How a lane of a run of the copies was laid out (`LaneRow`), as a lane row of the result names it: one for each reading and layout that ran */
+export interface LaneRowLayout {
+    /** The reading of the lanes of unknown end: 0 with each as a dead end, 1 with each the copies share as an infinite end */
+    reading: number;
+    /** The layout of that reading, counted from 0, one for each way the items move (`sharedLaneRunsOf`) */
+    layout_index: number;
+    /** The end the lane was run with */
+    run_as: "dead_end" | "infinite";
+    flow: FlowDirection;
+    copies: number;
+    step_tiles: number;
+    step_stated: boolean;
+    members: CopyLaneMembers[];
+}
+
 /** The feeders of each lane of a build that has any, by `laneKeyOf` (`laneFeedersOfConfig`) */
 export type LaneFeeders = ReadonlyMap<string, readonly SharedLaneFeeder[]>;
 

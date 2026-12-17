@@ -10,6 +10,9 @@ import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { decidersOf } from "./candidates/region-copies";
 import type { BuildRegions } from "./graph/build-regions";
 import type { RegionOrbit } from "./graph/regions";
+import type { LaneCheckEvent } from "./lane-check-observer";
+import type { JudgedConfigHash } from "./judged-config-hash";
+import type { ClockOnCopies } from "./copies-verdict";
 
 /** The first orbit of a detection that is not refused */
 const firstOrbitOf = (regions: BuildRegions | undefined): RegionOrbit | undefined =>
@@ -17,6 +20,15 @@ const firstOrbitOf = (regions: BuildRegions | undefined): RegionOrbit | undefine
 
 // the generation tests run the engine from dist/ (vitest.config.ts): the finder is watched on the module the engine calls
 const regions = createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", "graph", "regions.js"));
+// and the checks of the lanes the copies share, on the modules that make them
+const crafting = (...file: string[]) => createRequire(__filename)(path.join(__dirname, "..", "..", "dist", "crafting", ...file));
+const copies = crafting("copies-verdict.js");
+const hashing = crafting("judged-config-hash.js");
+const { windowKey } = crafting("window-key.js");
+const { RunMemo } = crafting("plan", "run-memo.js");
+
+/** One check of the copies a site made: its clock, and the hash `judgedConfigHashOf` gives of the inputs it passed */
+interface SiteCall { label: string; clock_id: string; windows: unknown; hash: JudgedConfigHash; published: JudgedConfigHash }
 
 /**
  * The utility science 320 build: two repeated groups of machines about the cryogenic plant. One group's clock, made for that group alone, is used
@@ -30,6 +42,9 @@ describe("the repeated groups of machines of a build", () => {
     let generated: ClockAlternativesResult;
     let found_in_generation: number;
     const events: MakerLogEvent[] = [];
+    const lane_checks: LaneCheckEvent[] = [];
+    const sites: SiteCall[] = [];
+    const memo_hits: string[] = [];
     // the calls of the finder with the whole build (a cut group has fewer machines)
     const wholeCalls = () => finder.mock.calls.filter(([config]: [Config]) => config.machines.length === utility.machines.length).length;
     beforeAll(async () => {
@@ -37,7 +52,27 @@ describe("the repeated groups of machines of a build", () => {
         finder = vi.spyOn(regions, "regionOrbitsOfConfig");
         planClockAlternatives(utility, { logger: quiet }, given => { found_at_tasks = wholeCalls(); context = given; });
         finder.mockClear();
-        generated = generateClockAlternatives(withSearches(utility), { logger: quiet, maker_log: event => { events.push(event); } });
+        // every check of the copies, with the hash of the inputs it was given, and the checks the run memo answers
+        const verdict = copies.verdictWithCopies;
+        const checks = vi.spyOn(copies, "verdictWithCopies").mockImplementation((...args: unknown[]) => {
+            const clock = args[0] as ClockOnCopies;
+            const hash = hashing.judgedConfigHashOf({ config: clock.config, windows: clock.windows, window_cycle: clock.window_cycle_ticks, feeders: copies.buildFeeders() });
+            const made = verdict(...args);
+            sites.push({ label: args[3] as string, clock_id: windowKey(clock.windows, clock.window_cycle_ticks), windows: clock.windows, hash, published: made.judged_config() });
+            return made;
+        });
+        const memo_check = RunMemo.prototype.sharedLaneCheck;
+        const memo = vi.spyOn(RunMemo.prototype, "sharedLaneCheck").mockImplementation(function (this: { shared_lane_checks: Map<string, unknown> }, ...args: unknown[]) {
+            if (this.shared_lane_checks.has(args[0] as string)) memo_hits.push(hashing.judgedConfigHashOfKey({ key: args[0] }).judged_config_sha256);
+            return memo_check.apply(this, args);
+        });
+        try {
+            generated = generateClockAlternatives(withSearches(utility), { logger: quiet, maker_log: event => { events.push(event); },
+                on_lane_check: event => { lane_checks.push(event); } });
+        } finally {
+            checks.mockRestore();
+            memo.mockRestore();
+        }
         found_in_generation = wholeCalls();
         finder.mockRestore();
     });
@@ -97,5 +132,51 @@ describe("the repeated groups of machines of a build", () => {
         expect(proposals.filter(it => it.outcome === "taken").length).toBeGreaterThan(0);
         const seconds = events.find(it => it.event === "seconds") as unknown as { makers: Record<string, number> };
         expect(seconds.makers["region-layer"]).toBeGreaterThan(0);
+    });
+    it("are watched in each scope of the lane checks: the main makers, the cut groups, the lifted clock, its tightening and the makers' own checks", () => {
+        expect(new Set(lane_checks.map(event => event.scope))).toEqual(new Set(["main", "region_cut", "region_lift", "tighten", "internal"]));
+        // every check of the copies publishes the hash its inputs give, from the run memo's key or from the key helper alike
+        expect(sites.length).toBeGreaterThan(0);
+        for (const site of sites) expect(site.published).toEqual(site.hash);
+    });
+
+    it("give each row of the recommended clock the hash of the inputs its check was given", () => {
+        const selected = generated.alternatives[generated.selected_index];
+        expect(selected.id).toBe("coordinated_sources_region");
+        const rows = selected.checked_lanes!.rows;
+        expect(rows.length).toBeGreaterThanOrEqual(6);
+        const hash = rows[0].judged_config_sha256!;
+        expect(hash).toMatch(/^[0-9a-f]{64}$/);
+        for (const row of rows) expect([row.judged_config_sha256, row.judged_config_unavailable]).toEqual([hash, undefined]);
+        expect(sites.filter(site => JSON.stringify(site.windows) === JSON.stringify(selected.result.clock_windows)).map(site => site.hash.judged_config_sha256)).toContain(hash);
+    });
+
+    it("give an event at each check the groups' lift makes (region_lift), with the hash of the inputs it passed", () => {
+        const lifted = lane_checks.filter(event => event.scope === "region_lift" && event.maker === "Repeated groups");
+        expect(lifted.length).toBeGreaterThan(0);
+        for (const event of lifted) {
+            expect(sites.filter(site => site.label === "Repeated groups" && site.clock_id === event.clock_id).map(site => site.hash.judged_config_sha256))
+                .toContain(event.judged_config_sha256);
+        }
+    });
+
+    it("hash a check of a cut group apart from the whole build's, and a lifted clock apart from a plain one", () => {
+        const hashes = (scope: LaneCheckEvent["scope"], maker: string) =>
+            new Set(lane_checks.filter(event => event.scope === scope && event.maker === maker).map(event => event.judged_config_sha256));
+        const cut = hashes("region_cut", "per-branch");
+        const whole = hashes("main", "per-branch");
+        expect([cut.size > 0, whole.size > 0]).toEqual([true, true]);
+        expect([...cut].some(hash => whole.has(hash))).toBe(false);
+        const lift = hashes("region_lift", "region-layer");
+        expect(lift.size).toBeGreaterThan(0);
+        expect([...lift].some(hash => whole.has(hash))).toBe(false);
+    });
+
+    it("give an event for a check the run memo answers, with the hash of the check it answered", () => {
+        expect(memo_hits.length).toBeGreaterThan(0);
+        for (const hash of new Set(memo_hits)) {
+            const checks = sites.filter(site => site.hash.judged_config_sha256 === hash).length;
+            expect(lane_checks.filter(event => event.judged_config_sha256 === hash).length).toBeGreaterThanOrEqual(checks);
+        }
     });
 });

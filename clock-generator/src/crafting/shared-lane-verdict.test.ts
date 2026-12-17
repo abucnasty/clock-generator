@@ -422,7 +422,7 @@ describe("the output belt of a build of one copy that shares no lane, on the lit
     it("gives the result's line and cause for the output belt, with no lane taken from", () => {
         const config = lithiumRows(sample, "as built");
         const under = { ...config, overrides: { ...config.overrides, terminal_swing_count: clocks.short_in_game.output_swings } };
-        const checked = checkedLanesOf({ config: under, holds: true, judged: judged(config, "short_in_game"), window_cycle_ticks: 4320, copies_trial: null })!;
+        const checked = checkedLanesOf({ config: under, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, judged: judged(config, "short_in_game"), window_cycle_ticks: 4320, copies_trial: null })!;
         expect(checked.line).toMatchObject({ run_with_copies: true, every_copy_gets_items: null, output_belt: "misses",
             sentence: "Checked with every output inserter on the output belt. The build misses swings at the output belt." });
         expect(checked.cause).toMatchObject({ kind: "join", reason: { code: "target_full" }, cause: { text: "The output belt has no room where the output inserters of the build drop." } });
@@ -441,7 +441,7 @@ describe("the output belt of a build of one copy that shares no lane, on the lit
         const no_belt = { ...sample, output_belt: undefined };
         const judgement = judged(no_belt, "short_in_game");
         expect(judgement).toEqual({ losses: [], fast_check_passes: true, simulated: false, longer_run: false, lanes: [] });
-        expect(checkedLanesOf({ config: no_belt, holds: true, judged: judgement, window_cycle_ticks: 4320, copies_trial: null })!.line)
+        expect(checkedLanesOf({ config: no_belt, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, judged: judgement, window_cycle_ticks: 4320, copies_trial: null })!.line)
             .toMatchObject({ run_with_copies: false, sentence: "Checked on one copy. No lane the copies take from is run with every copy on it. On the output belt, only the sum of the drops is checked." });
     });
 

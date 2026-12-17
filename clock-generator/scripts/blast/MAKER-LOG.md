@@ -22,10 +22,11 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-10`
+## Format `maker-log-11`
 
+`maker-log-11` adds `windows` to `find_examined`. The other events of `maker-log-10` are as they were.
 
-`maker-log-10` counts the whole job in `ticks` and `shadow`: the blast's properties and job checks after the generation too (purpose `job_check`), as the job's `loop_ledger` counts them. The other events of `maker-log-9` are as they were.
+`maker-log-10` counted the whole job in `ticks` and `shadow`: the blast's properties and job checks after the generation too (purpose `job_check`), as the job's `loop_ledger` counts them.
 
 `maker-log-9` added omitted ticks and cut reasons to `ticks` and listed clock completion times to `seconds`.
 
@@ -50,7 +51,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-10","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-11","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -293,6 +294,16 @@ clock. A clock with no note has `note: null` and `cause: "not_noted"`.
 
 ```json
 {"job":"config-ACCUMULATOR_320","event":"takt_listed","id":"takt_batches_observed","note":null,"cause":"not_noted"}
+```
+
+### `find_examined`: each listed clock the Find gate judged, only with `CLOCK_FIND_PREVIEW` set to `0` or `1`
+
+`qualifies`: whether the clock passes the Find gate. `failed_clause`: the clause it fails, where it does not. `copies_not_judged`: the
+part copies whose output was not judged. `windows`: the clock's windows and window cycle, as `find_confirmed` names the clock that
+passed: the two join on `windows`.
+
+```json
+{"job":"config-FLYING_ROBOT_FRAME_80","event":"find_examined","id":"pitch_pickups","qualifies":true,"windows":"[72,[[\"inserter:1\",[[1,24]]]]]"}
 ```
 
 ### `ticks`: one a job

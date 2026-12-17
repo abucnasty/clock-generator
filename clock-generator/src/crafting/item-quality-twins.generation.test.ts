@@ -63,7 +63,12 @@ function observations(config: Config) {
         notMade: generated.not_made,
         regions: buildRegionsOf(config),
         lanes: generated.lanes,
-        checkedLanes: generated.alternatives.map(clock => clock.checked_lanes),
+        // the hash of each row's check is set apart: it hashes the judged config, item qualities included
+        checkedLanes: generated.alternatives.map(clock => clock.checked_lanes && ({
+            ...clock.checked_lanes,
+            rows: clock.checked_lanes.rows.map(({ judged_config_sha256: _hash, ...row }) => row),
+        })),
+        judgedHashes: generated.alternatives.flatMap(clock => clock.checked_lanes?.rows.map(row => row.judged_config_sha256) ?? []),
         outputs: generated.alternatives.map(clock => ({
             rate: clock.assessment.items_per_second,
             stability: clock.result.stability_check,
@@ -118,8 +123,11 @@ test.each([
     ["groups feeding the target", groupedConfig],
 ] as const)("%s keeps generation results when all items are uncommon", async (_, load) => {
     const normal = await load();
-    const { proofLedgers: baselineProofLedgers, ...baseline } = observations(normal);
-    const { proofLedgers: twinProofLedgers, ...twin } = observations(uncommonTwin(normal));
+    const { proofLedgers: baselineProofLedgers, judgedHashes: baselineHashes, ...baseline } = observations(normal);
+    const { proofLedgers: twinProofLedgers, judgedHashes: twinHashes, ...twin } = observations(uncommonTwin(normal));
+    // the same rows are hashed; the twin's checks judge other items, so none of its hashes is one of the build's
+    expect(twinHashes.map(hash => hash === undefined)).toEqual(baselineHashes.map(hash => hash === undefined));
+    expect(twinHashes.filter(hash => hash !== undefined && baselineHashes.includes(hash))).toEqual([]);
     expect(baselineProofLedgers.every(ledger => ledger !== undefined && ledger.length > 0)).toBe(true);
     expect.soft(JSON.stringify(normalNames(twinProofLedgers)), "serialized proof ledgers").toBe(JSON.stringify(baselineProofLedgers));
     for (const field of Object.keys(baseline) as (keyof typeof baseline)[]) {
