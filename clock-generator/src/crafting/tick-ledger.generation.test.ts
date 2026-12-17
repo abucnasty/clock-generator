@@ -11,12 +11,12 @@ import { TICK_LOOPS, withTickLedger, type TickLedgerCount } from "./tick-ledger"
 const total = (count: TickLedgerCount) => count.rows.reduce((sum, row) => sum + row.ticks, 0);
 
 /**
- * One generation of the small build, with a ledger open. The ticks of the generation are counted apart, at the tick itself:
- * the native job reports its executed loop ticks independently of the ledger.
+ * One generation of a small build (accumulator 320 unless another is given), with a ledger open. The ticks of the generation are counted
+ * apart, at the tick itself: the native job reports its executed loop ticks independently of the ledger.
  */
 async function generatedCounted(options: Partial<GenerateClockOptions> = {}, overrides: Config["overrides"] = {},
-    read_shadows = true): Promise<{ count: TickLedgerCount; calls: number }> {
-    const loaded = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+    read_shadows = true, file: string = ConfigPaths.ACCUMULATOR_320): Promise<{ count: TickLedgerCount; calls: number }> {
+    const loaded = await loadConfigFromFile(file);
     const config = { ...loaded, overrides: { ...loaded.overrides, ...overrides } };
     const close = openNativeSession();
     const watch = watchNativeTicks();
@@ -106,12 +106,15 @@ it("counts all native ticks with orbit judging active, including loss trials", a
     }
 }, 600_000);
 
+// The describes below generate copper cable (a 2 s job of the record) in place of accumulator 320 (27 s): each needs only a run that its
+// option or switch adds, which copper cable makes too.
+
 // the maker log and its repeat check run a clock again, only where the log asks for them
 describe("the tick ledger of a generation with the maker log and its repeat check", () => {
     let generation: Awaited<ReturnType<typeof generatedCounted>>;
 
     beforeAll(async () => {
-        generation = await generatedCounted({ maker_log: () => { }, maker_log_repeat_check: true });
+        generation = await generatedCounted({ maker_log: () => { }, maker_log_repeat_check: true }, {}, true, ConfigPaths.COPPER_CABLE_FAST);
     }, 600_000);
 
     it("counts every tick, and the repeat check's runs to their own purpose", () => {
@@ -128,7 +131,7 @@ describe("the tick ledger of a generation that proves every start phase", () => 
 
     beforeAll(async () => {
         process.env.CLOCK_PROOF_PHASES = "1";
-        generation = await generatedCounted();
+        generation = await generatedCounted({}, {}, true, ConfigPaths.COPPER_CABLE_FAST);
     }, 900_000);
 
     afterAll(() => {
@@ -148,7 +151,7 @@ describe("the tick ledger of a generation that checks start dependence", () => {
     let generation: Awaited<ReturnType<typeof generatedCounted>>;
 
     beforeAll(async () => {
-        generation = await generatedCounted({}, { check_start_dependence: true });
+        generation = await generatedCounted({}, { check_start_dependence: true }, true, ConfigPaths.COPPER_CABLE_FAST);
     }, 600_000);
 
     it("counts every tick, and the runs from the other starts to their own purposes", () => {

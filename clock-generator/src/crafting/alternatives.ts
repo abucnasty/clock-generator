@@ -1987,7 +1987,8 @@ function planPrimaryAndTasks(
         ...(primary_run === null && composition_parts.length > 0 && { composition_parts }) };
 }
 
-function reportObservedWindowCycleLimit(window_cycle_ticks: number, logger: Logger, on_not_made?: (clock: NotMadeClock) => void): void {
+/** Logs, calls back and gives the maker-log event for the two observed-window makers left out by a primary window cycle over the limit */
+export function reportObservedWindowCycleLimit(window_cycle_ticks: number, logger: Logger, on_not_made?: (clock: NotMadeClock) => void): void {
     const limit_ticks = MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS;
     const reason = `The primary clock's ${window_cycle_ticks.toLocaleString("en-US")}-tick window cycle exceeds the `
         + `${limit_ticks.toLocaleString("en-US")}-tick limit.`;
