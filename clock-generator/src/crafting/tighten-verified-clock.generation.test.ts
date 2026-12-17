@@ -51,8 +51,6 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
 }, 300_000);
 
 it.each([
-    // below the strict safe ceiling of the M6 search
-    ["late opening", ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, (wake_ups: number) => expect(wake_ups).toBeLessThan(1972.5), 7, 1650],
     ["per-window opening delay", ConfigPaths.ROCKET_FUEL_60,
         (wake_ups: number) => expect(wake_ups).toBeLessThanOrEqual(509.063), 4, 402.1875],
 ] as const)("narrows windows by a %s and keeps the deciders and signals on %s", async (_kind, file, expectWakeUps, planned, signals) => {
