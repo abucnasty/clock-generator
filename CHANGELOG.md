@@ -27,6 +27,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: pasting asks the product to clock and lane items, and lets you edit circuit-set filters
 - ui: pasting draws machines it cannot clock, with the reason, and counts the parts left out
 - ui: Stats for nerds in each clock's details: simulated ticks, time and updates per second
+- ui: while clocks are checked, show an early production preview of a clock on target, marked pending, and withdraw it if a check fails
 
 ### Changed
 - generation: clocks appear sooner for some builds where inserters share a machine
