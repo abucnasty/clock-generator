@@ -4,7 +4,7 @@
 import { createRequire } from "node:module";
 import { expect, vi } from "vitest";
 import type { Config } from "../../src/config/schema";
-import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf } from "../../src/crafting/alternatives";
+import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternativesResult } from "../../src/crafting/alternatives";
 import { quiet } from "../../src/crafting/generate-blueprint-test-helpers";
 import { tightenSelectedTaskOf } from "../../src/crafting/tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES } from "../../src/crafting/tighten-verified-clock";
@@ -18,19 +18,39 @@ const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("..
 
 const options = { logger: quiet };
 
-/** Checks that the worker task matches the CLI on the config; on "accumulator" also that it refuses a narrowed clock that fails a check */
-export function expectWorkerParity(name: string, config: Config): void {
+/** The CLI's results on the config: before (its tightening of the selected clock suppressed once) and after */
+export interface WorkerParity {
+    before: ClockAlternativesResult;
+    after: ClockAlternativesResult;
+}
+
+/**
+ * Checks that the worker task matches the CLI on the config; on "accumulator" also that it refuses a narrowed clock that fails a
+ * check. Returns the two CLI results it compared, so that a case can check them further without generating them again.
+ */
+export function expectWorkerParity(name: string, config: Config): WorkerParity {
     const suppress = vi.spyOn(selectedTasks, "tightenSelectedTaskOf").mockReturnValueOnce(null);
-    const before = generateClockAlternatives(config, options);
-    suppress.mockRestore();
+    let before: ClockAlternativesResult;
+    try {
+        before = generateClockAlternatives(config, options);
+    } finally {
+        suppress.mockRestore();
+    }
     const selected = before.alternatives[before.selected_index];
     if (name === "Region Layer") expect(selected.maker).toBe("region-layer");
     const task = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) })!;
     const checks = vi.spyOn(trials, "runAsBuiltCheck");
-    const replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task.input)), options);
-    const confirmed = checks.mock.calls.filter(it => it[4] === trials.FULL_CHECK_START_PHASES);
-    const captures = checks.mock.calls.filter(it => it.at(-1) === "long-run");
-    checks.mockRestore();
+    let replacement: ReturnType<typeof runTightenSelectedTask>;
+    let confirmed: Parameters<typeof trials.runAsBuiltCheck>[];
+    let captures: Parameters<typeof trials.runAsBuiltCheck>[];
+    try {
+        replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task.input)), options);
+    } finally {
+        // read before the spy is restored, which clears its calls
+        confirmed = checks.mock.calls.filter(it => it[4] === trials.FULL_CHECK_START_PHASES);
+        captures = checks.mock.calls.filter(it => it.at(-1) === "long-run");
+        checks.mockRestore();
+    }
     // a clock with late openings runs its passes twice, without them and with them, each pass with its own limit
     expect(confirmed.length).toBeLessThanOrEqual(2 * MAX_TIGHTEN_CONFIRMS * MAX_TIGHTEN_PASSES);
     expect(confirmed.every(it => it[7] === undefined)).toBe(true);
@@ -92,4 +112,5 @@ export function expectWorkerParity(name: string, config: Config): void {
             routes.mockRestore();
         }
     }
+    return { before, after };
 }
