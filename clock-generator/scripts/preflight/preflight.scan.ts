@@ -111,7 +111,8 @@ function publishedOf(config: any, options: Record<string, unknown> | undefined) 
     }
     const alternatives = generated.alternatives.map((a: any) => {
         const exported = a.result.subtick ?? a.result;
-        return { id: a.id, clock_sha256: sha(clockIdentity(exported)), windows_sha256: sha(a.result.clock_windows),
+        const check = a.result.stability_check;
+        return { id: a.id, holds: check?.as_built?.holds ?? check?.holds ?? null, clock_sha256: sha(clockIdentity(exported)), windows_sha256: sha(a.result.clock_windows),
             checked_lanes_sha256: canonicalSha(a.checked_lanes ?? null), checked_lanes: a.checked_lanes ?? null };
     });
     return {

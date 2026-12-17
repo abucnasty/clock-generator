@@ -62,6 +62,12 @@ def watson_view(preflight):
     return {'status': preflight['status'], 'copies': preflight['copies'], 'obligations': obligations, 'graph': graph}
 
 
+def scopes_view(scopes):
+    drop = {'source', 'scope_id'}
+    return [{k: ([{ck: cv for ck, cv in c.items() if ck != 'requirements'} for c in v] if k == 'checks' else v)
+             for k, v in s.items() if k not in drop} for s in scopes]
+
+
 FIELDS = ['role', 'item', 'method', 'step', 'takers', 'droppers', 'transfers', 'members', 'outside']
 
 
@@ -90,6 +96,10 @@ def plans(scan, plans_file):
                     diffs.append({'job': key, 'lane': k, 'field': field, 'watson': a[k].get(field), 'ours': b[k].get(field)})
         if canon(w['graph']) != canon(view['graph']):
             diffs.append({'job': key, 'field': 'graph', 'watson': w['graph'], 'ours': view['graph']})
+        # the scopes directly, as plans.json lists them: every field but `source` and `scope_id` (Watson's hashes of his
+        # source rows), and each check without `requirements` (ours only; its classes are compared through `method`)
+        if canon(scopes_view(w['scopes'])) != canon(scopes_view(p['scopes'])):
+            diffs.append({'job': key, 'field': 'scopes', 'watson': scopes_view(w['scopes']), 'ours': scopes_view(p['scopes'])})
         for o in p['obligations']:
             for r in o['requirements']:
                 requirement_codes[f"{r['class']}:{r['code']}"] += 1
@@ -149,6 +159,9 @@ def published(base, branch, scan=None):
             if x.get('error') != y.get('error'):
                 diffs.append({'job': key, 'field': 'error', 'base': x.get('error'), 'branch': y.get('error')})
             continue
+        for side, body in (('base', x), ('branch', y)):
+            if not isinstance(body.get('ticks'), int) or body['ticks'] <= 0:
+                diffs.append({'job': key, 'field': 'ticks_missing', 'side': side, 'ticks': body.get('ticks')})
         for field in ('config_sha256', 'selected_index', 'why_not_stable', 'ticks', 'find_events'):
             if canon(x[field]) != canon(y[field]):
                 diffs.append({'job': key, 'field': field, 'base': x[field], 'branch': y[field]})
@@ -161,7 +174,10 @@ def published(base, branch, scan=None):
             isolated = scan.get(key, {}).get('preflight')
             if canon(y.get('preflight')) != canon(isolated):
                 diffs.append({'job': key, 'field': 'preflight_vs_isolated'})
-    totals = {'jobs': len(set(a) & set(b)),
+    joins = join_checked_lanes(b)
+    diffs.extend({'job': j, 'field': 'checked_lane_without_obligation', 'alternative': alt, 'lane': lane}
+                 for j, alt, lane in joins.pop('unexplained'))
+    totals = {'jobs': len(set(a) & set(b)), 'checked_lanes_join': joins,
               'ticks_base': sum(x['ticks'] or 0 for x in a.values() if 'error' not in x),
               'ticks_branch': sum(x['ticks'] or 0 for x in b.values() if 'error' not in x),
               'find_events_base': sum(len(x.get('find_events', [])) for x in a.values()),
@@ -170,6 +186,32 @@ def published(base, branch, scan=None):
               'branch_preflight_fields': sum(1 for x in b.values() if 'preflight' in x),
               'differences': len(diffs)}
     return totals, diffs
+
+
+def join_checked_lanes(jobs):
+    """Each published checked_lanes row of the branch joined to the obligation of its lane (belt/lane) in the same
+    generation's top-level preflight. A row with no obligation is unexplained. The judged configuration of a row is not
+    published, so a row's step cannot be checked from these fields: every joined row is counted `step_unknown`."""
+    by_state, unexplained, joined, null_calls, alternatives = Counter(), [], 0, 0, 0
+    for key, body in jobs.items():
+        lanes = {key_of(o) for o in (body.get('preflight') or {}).get('obligations', [])}
+        for alt in body.get('alternatives', []):
+            alternatives += 1
+            checked = alt.get('checked_lanes')
+            if checked is None:
+                null_calls += 1
+                continue
+            for row in checked.get('rows', []):
+                k = key_of(row)
+                if k in lanes:
+                    joined += 1
+                    state = row['state']
+                    by_state[state['kind'] + (':' + state['reason']['code'] if 'reason' in state else '')] += 1
+                else:
+                    unexplained.append((key, alt['id'], k))
+    return {'alternatives': alternatives, 'null_checked_lanes': null_calls, 'joined_rows': joined,
+            'step_unknown': joined, 'by_state': dict(sorted(by_state.items())), 'unexplained_count': len(unexplained),
+            'unexplained': unexplained}
 
 
 def main(argv):

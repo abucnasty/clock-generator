@@ -97,6 +97,38 @@ describe("planner refusal", () => {
         expect("lanes" in result).toBe(false);
     });
 
+    // an S2 refusal names the chest the shared hand fills: the preflight keeps the chest context, so its text is the generation's
+    it("S2 a shared-hand refusal keeps its chests and its text word for word", () => {
+        const config = {
+            setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 0.1, copies: 1 },
+            machines: [{ id: 1, recipe: { name: "processing-unit-recycling", quality: "normal" }, prototype: "recycler", crafting_speed: 1,
+                productivity: 0, result_target: { type: "chest", id: 14 } }],
+            belts: [],
+            chests: [
+                { id: 11, type: "infinity-chest", item_filter: [{ item_name: { name: "processing-unit", quality: "normal" }, request_count: 100 }], remove_unfiltered_items: true },
+                { id: 14, type: "cargo-wagon" },
+                { id: 15, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+            ],
+            inserters: [
+                { id: 2, source: { type: "chest", id: 11 }, sink: { type: "machine", id: 1 }, prototype: "stack-inserter" },
+                { id: 7, source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 }, prototype: "stack-inserter",
+                    filters: [{ name: "electronic-circuit", quality: "normal" }, { name: "advanced-circuit", quality: "normal" }] },
+            ],
+        };
+        const result = preflight(config);
+        if (result.status !== "planner_refusal") throw new Error(JSON.stringify(result));
+        expect(result.refusal.rules).toEqual(["S2"]);
+        expect(result.refusal.shared_hand_chests.map(chest => chest.id)).toContain(14);
+        let thrown: unknown;
+        try { assertFeasible(withoutOutsideSupply(ConfigSchema.parse(config) as Config)); } catch (error) { thrown = error; }
+        if (!(thrown instanceof FeasibilityError)) throw new Error("the generation path did not refuse");
+        // the chests make the text: "the cargo wagon", where without them it would be "chest 14"
+        expect(result.refusal.problems).toEqual(thrown.problems);
+        expect(result.refusal.message).toBe(thrown.message);
+        expect(result.refusal.message).toContain("out of the cargo wagon");
+        expect(new FeasibilityError([...result.refusal.issues], null).message).not.toBe(thrown.message);
+    });
+
     // Watson's MF-2 check: the planner refuses the build it sees, without the outside supply
     it.each([["AUTOMATION_SCIENCE_240", 3000], ["ELECTROMAGNETIC_SCIENCE_480", 1000]] as const)(
         "%s at %d/s: the refusal is the generation path's, every issue in order and its text word for word", async (name, rate) => {
