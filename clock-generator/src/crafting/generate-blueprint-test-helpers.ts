@@ -21,7 +21,7 @@ export const quiet = { log() { }, warn() { }, error() { }, debug() { } };
  * lanes hold, with this verdict of the copies: undefined where Find takes the clock
  */
 export function findClauseWithCopies(config: Config, on_copies: CopiesTrialVerdict, window_cycle_ticks: number): FindFailedClause | undefined {
-    const checked_lanes = checkedLanesOf({ config, holds: true, window_cycle_ticks, copies_trial: on_copies,
+    const checked_lanes = checkedLanesOf({ config, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, window_cycle_ticks, copies_trial: on_copies,
         judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: on_copies.lanes } });
     const disturbance_trial = { survives: true, broken_by: [], recovered_after_window_cycles: 2, on_copies };
     return findFailedClause({
