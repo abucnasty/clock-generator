@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { combineClockAlternativeRuns, rankingOf, searchesAreNeeded, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
 import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
-import { findFailedClause, nearerWithoutWindows, noSearchCanBeat, qualifiesForFind as qualifies, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
+import { findFailedClause, nearerWithoutWindows, noSearchCanBeat, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
 import { ConfigPaths, loadConfigFromFile, type Config } from "../config";
 import * as laneCapacity from "../config/lane-capacity-validator";
 import { automationRow } from "../../tests/configs/automation-row";
@@ -31,7 +31,9 @@ const selectedOf = (clocks: Ranked[], signatures: Record<string, string> = {}): 
 };
 
 describe("qualifiesForFind", () => {
-    const qualifiesForFind = (candidate: Parameters<typeof qualifies>[0], config: Config) => qualifies(candidate, findTopologyOf(config));
+    const qualifies = (candidate: Parameters<typeof findFailedClause>[0], topology: Parameters<typeof findFailedClause>[1]) =>
+        findFailedClause(candidate, topology) === undefined;
+    const qualifiesForFind = (candidate: Parameters<typeof findFailedClause>[0], config: Config) => qualifies(candidate, findTopologyOf(config));
     const shared = automationRow({ machines: 9, pitch: 9 });
     const independent = { ...shared, belts: [], inserters: [], setpoint: { ...shared.setpoint, copies: 3 } };
     const recovery: DisturbanceTrialVerdict = { survives: true, broken_by: [], recovered_after_window_cycles: 2 };

@@ -181,15 +181,7 @@ function failedFindLaneRow(rows: CheckedLaneRow[]): FindFailedClause | undefined
     if (state !== undefined) return `checked_lane:${"reason" in state ? state.reason.code : state.kind}`;
 }
 
-/** Whether this candidate has completed all Find checks on its judged configuration. */
-export function qualifiesForFind(
-    clock: FindCandidate,
-    topology: FindTopology,
-    pass?: Pick<OutputSwingPass, "wait">,
-): boolean {
-    return findFailedClause(clock, topology, pass) === undefined;
-}
-
+/** The first Find check this candidate fails on its judged configuration, or undefined when it qualifies for Find. */
 export function findFailedClause(
     clock: FindCandidate,
     topologyOf: FindTopology | (() => FindTopology),
