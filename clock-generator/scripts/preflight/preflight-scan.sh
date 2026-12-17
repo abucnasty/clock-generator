@@ -1,5 +1,5 @@
 #!/bin/bash
-# preflight-scan.sh <worktree> <out> <obligations|published|conservation|inflight> [-n N]
+# preflight-scan.sh <worktree> <out> <obligations|published|conservation|inflight|terminal_coverage> [-n N]
 #
 # Runs preflight.scan.ts on the blast's jobs of all eight groups in <worktree> (any checkout, this branch's or another's),
 # with N processes (default 4), each a shard of the job list. Installs the scan, the blast's job list and its dist vitest
@@ -9,11 +9,11 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 BLAST=$(cd "$HERE/../blast" && pwd -P)
 die() { echo "preflight-scan.sh: $*" >&2; exit 1; }
-[ $# -ge 3 ] || die "usage: preflight-scan.sh <worktree> <out> <obligations|published|conservation|inflight> [-n N]"
+[ $# -ge 3 ] || die "usage: preflight-scan.sh <worktree> <out> <obligations|published|conservation|inflight|terminal_coverage> [-n N]"
 W=$(cd "$1" && pwd -P) || die "no folder $1"; OUT=$2; MODE=$3; shift 3
 N=4
 while [ $# -gt 0 ]; do case "$1" in -n) N=$2; shift ;; *) die "unknown option $1" ;; esac; shift; done
-case "$MODE" in obligations|published|conservation|inflight) ;; *) die "mode is obligations, published, conservation or inflight" ;; esac
+case "$MODE" in obligations|published|conservation|inflight|terminal_coverage) ;; *) die "mode is obligations, published, conservation, inflight or terminal_coverage" ;; esac
 E="$W/clock-generator"; SCRATCH=tests/game/builds/.scratch
 [ -x "$E/node_modules/.bin/vitest" ] || die "no node_modules in $E"
 git -C "$W" check-ignore -q "$E/$SCRATCH/x.ts" || die "$E/$SCRATCH is not gitignored; refusing to write there"
