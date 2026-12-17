@@ -325,7 +325,7 @@ The example is shortened: five rows.
 Each run warms up before the cycle that is judged. The shadow reads that warm-up against the judged cycle: the first window cycle of the recorded run.
 For each window cycle of the warm-up, and for the judged cycle, it counts the items that each output inserter dropped in it. The two are equal when every output gave the same count.
 The warm-up is not changed, and no window cycle of it is skipped. The shadow gives the window cycle in which the warm-up first gave the judged cycle's output.
-The runs are those of the whole job, as in `ticks`. A row is a count of warm-up runs, not a line for a run. The rows are in the order of `maker` (null first, then by name), `purpose`, `outcome` and `cycle`.
+The runs are those of the whole job, as in `ticks`. A run whose histories are read after it was asked is asked again whole, and steps its warm-up again: that is a second run in both. A row is a count of warm-up runs, not a line for a run. The rows are in the order of `maker` (null first, then by name), `purpose`, `outcome` and `cycle`.
 The runs of the rows of one `maker` and `purpose` add up to the `runs` of its `warmup_step` rows in `ticks`.
 
 | Field | Meaning |

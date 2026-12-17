@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { CollectingLogger } from "../../src/common/logger";
-import type { Config } from "../../src/config/schema";
+import { ConfigSchema, type Config } from "../../src/config/schema";
 import { loadConfigFromFile } from "../../src/config/loader";
 import { ConfigPaths } from "../../src/config/config-paths";
 import { OpenRange } from "../../src/data-types";
@@ -222,7 +222,7 @@ describe("a history read after the job that made the run is gone", () => {
     });
 });
 
-/** A generation's work and its log: under the maker log a run is asked as it is without it, and its shadow is counted once */
+/** A generation's work and its log: under the maker log a run is asked as it is without it, and the shadow reads every warm-up it steps */
 describe("under the maker log", () => {
     const logged = <T>(work: () => T) => {
         const events: MakerLogEvent[] = [];
@@ -230,6 +230,15 @@ describe("under the maker log", () => {
         return { result, events };
     };
     const shadowRows = (events: readonly MakerLogEvent[]) => events.find(event => event.event === "shadow")?.rows;
+    type Runs = { maker: string | null; purpose: string; runs: number; loop?: string };
+    const warmUps = (events: readonly MakerLogEvent[]) =>
+        (events.find(event => event.event === "ticks")!.rows as Runs[]).filter(row => row.loop === "warmup_step");
+    /** The runs by maker and purpose: the shadow's rows of one maker and purpose add up to the runs of its `warmup_step` rows */
+    const runsOf = (rows: unknown) => {
+        const by = new Map<string, number>();
+        for (const row of rows as Runs[]) by.set(`${row.maker}/${row.purpose}`, (by.get(`${row.maker}/${row.purpose}`) ?? 0) + row.runs);
+        return [...by].sort(([a], [b]) => (a < b ? -1 : 1));
+    };
     const span = (config: Config) => firstClockSpan(config, openWindows(config, 212), SUBTICK, logger(), { factorio_states: false });
 
     test("a run whose histories nothing reads sends the request it sends without the log, unread", async () => {
@@ -244,7 +253,7 @@ describe("under the maker log", () => {
         expect(whole(log.asked[0])).toBe(false);
     });
 
-    test("a history read asks the whole request once, as without the log, and the shadow counts the run once", async () => {
+    test("a history read asks the whole request once, as without the log, and the shadow counts both warm-ups", async () => {
         const config = await metallurgic();
         const eager = logged(() => span(config));
         const quiet = recording();
@@ -255,6 +264,33 @@ describe("under the maker log", () => {
         expect(log.texts).toEqual(quiet_texts);
         expect(log.asked.map(whole)).toEqual([false, true]);
         expect(shadowRows(read.events)).toBeDefined();
-        expect(shadowRows(read.events)).toEqual(shadowRows(eager.events));
+        // the whole request steps its warm-up again: two warm-ups, and the shadow reads each (MAKER-LOG.md `shadow`)
+        expect(runsOf(shadowRows(read.events)!)).toEqual(runsOf(warmUps(read.events)));
+        expect(runsOf(warmUps(read.events))).toEqual(runsOf(warmUps(eager.events)).map(([key, runs]) => [key, 2 * runs]));
+    });
+
+    test("the shadow counts every warm-up the ticks count, a history read on a one-machine gear build", () => {
+        const config = gearConfig();
+        const windows = new Map([["inserter:1", [OpenRange.from(0, 383)]], ["inserter:2", [OpenRange.from(0, 383)]]]);
+        const log = recording();
+        const read = logged(() => void withMembersUnread(() => firstClockSpan(config, windows, 384, logger(), { factorio_states: false })).transfer_history);
+        expect(log.asked.map(whole)).toEqual([false, true]);
+        expect(runsOf(warmUps(read.events))).not.toEqual([]);
+        expect(runsOf(shadowRows(read.events)!)).toEqual(runsOf(warmUps(read.events)));
     });
 });
+
+/** One copy of a gear build: an iron plate lane into an assembler, its gears into a chest */
+function gearConfig(): Config {
+    return ConfigSchema.parse({
+        setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2.5, copies: 1, copy_offset: { x: 4, y: 0 } },
+        machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, productivity: 0, crafting_speed: 1.25, position: { x: 0.5, y: -2 } }],
+        inserters: [
+            { id: 1, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 }, stack_size: 16, position: { x: 0.5, y: 0.5 } },
+            { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16, position: { x: 1.5, y: -4 } },
+        ],
+        belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 4 }] }],
+        chests: [{ type: "buffer-chest", id: 1, storage_size: 4800, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
+        overrides: { derive_clock_windows: false },
+    }) as Config;
+}

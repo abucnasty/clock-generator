@@ -167,8 +167,11 @@ export function requestOf(config: Config, options: RunOptions, members?: Record<
     };
 }
 
-/** One request; `shadow` false for the whole request of a run already asked, whose shadow was counted at that ask */
-function ask(to: RunBackend, counted: RunCounts, request: string, shadow = true): any {
+/**
+ * One request. Its work and its shadow are counted: the whole request of a run already asked steps its warm-up again, and
+ * the shadow reads that warm-up too (MAKER-LOG.md `shadow`: the runs add up to the `warmup_step` runs)
+ */
+function ask(to: RunBackend, counted: RunCounts, request: string): any {
     const ahead = prefetched?.get(request);
     let answer;
     const started = now();
@@ -183,7 +186,7 @@ function ask(to: RunBackend, counted: RunCounts, request: string, shadow = true)
     }
     if (typeof answer?.ok !== "boolean") throw new SimulatorExecutionError("Malformed simulator response: expected an ok flag.");
     if (answer.panic === true) counted.panics++;
-    if (answer.ok) recordWork(answer, shadow);
+    if (answer.ok) recordWork(answer);
     return answer;
 }
 
@@ -250,9 +253,9 @@ function readAnswer<T>(read: () => T): T {
     }
 }
 
-function recordWork(answer: any, shadow = true): void {
+function recordWork(answer: any): void {
     feedTheLoops(answer.loops ?? {}, answer.loop_ledger);
-    if (shadow) feedTheShadow(answer.shadow);
+    feedTheShadow(answer.shadow);
 }
 
 /**
@@ -306,7 +309,7 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         // a later read asks the job that made the run, never one installed since (a Node job reopened on other game data)
         if (installs !== installed) throw new SimulatorExecutionError("The simulator job that made this run is gone.");
         answered_request = whole();
-        const answer = ask(to, counted, answered_request, false);
+        const answer = ask(to, counted, answered_request);
         requireAnswer(answer, inputs);
         return answer;
     };
