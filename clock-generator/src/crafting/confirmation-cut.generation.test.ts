@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
+import { withPlanningPeriod } from "../config/planning-period";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
 import { planClockAlternatives, runAlternativeOf, runClockAlternativeTask, type AlternativeDefinition, type ClockAlternativeRun,
@@ -106,7 +107,8 @@ describe("a search task sent the stable clock on offer when the searches start (
 
 describe("Node's generation of a build whose searches start with no stable clock on offer (metallurgic science 45)", () => {
     it("cuts no search against a clock another search of the same stage made", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45);
+        // the planner's period of five cycles, which the sample pinned before the pin was retired: no clock its searches start with holds
+        const config = withPlanningPeriod(await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45), 5);
         const cuts: ConfirmationCutEvent[] = [];
         const generated = generateClockAlternatives(config, { ...options, on_confirmation_cut: event => { cuts.push(event); } });
         expect(cuts).toEqual([]);
