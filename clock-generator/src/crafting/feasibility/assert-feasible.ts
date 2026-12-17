@@ -87,23 +87,35 @@ export function graphOf(config: Config): { facts: PlannerFacts; graph: PlannerGr
 }
 
 /**
+ * What `assertFeasible` reads of a config, from its facts and graph (`graphOf`; null passes unchecked): the issues it is
+ * refused for, in order, its target and the chests a shared-hand issue (S2) names. The text of a refusal is
+ * `new FeasibilityError(issues, target, shared_hand_chests)`. It reads the config and keeps nothing.
+ */
+export function feasibilityReadingOf(config: Config, built: { facts: PlannerFacts; graph: PlannerGraph } | null): {
+    issues: readonly FeasibilityIssue[];
+    target: { items_per_second: SetpointRate; copies: number };
+    shared_hand_chests: BuildToName["chests"];
+} {
+    const issues = built === null ? [] : feasibilityOf(built.facts, built.graph).issues;
+    const shared_hand_chests = built !== null && issues.some(issue => issue.rule === "S2")
+        ? built.facts.nodes.flatMap(node => node.kind === "container"
+            ? [{ id: numberOf(node.key), kind: node.storage.chest_type, holds: [] }] : [])
+        : [];
+    return {
+        issues,
+        target: { items_per_second: config.setpoint.items_per_second, copies: config.setpoint.copies },
+        shared_hand_chests,
+    };
+}
+
+/**
  * Throws a FeasibilityError where no clock can carry the config's target (P3 design 3.6). Once per config object: a
  * generation calls it on every run with the same config.
  */
 export function assertFeasible(config: Config): void {
     let found = checked.get(config);
     if (found === undefined) {
-        const built = graphOf(config);
-        const issues = built === null ? [] : feasibilityOf(built.facts, built.graph).issues;
-        const shared_hand_chests = built !== null && issues.some(issue => issue.rule === "S2")
-            ? built.facts.nodes.flatMap(node => node.kind === "container"
-                ? [{ id: numberOf(node.key), kind: node.storage.chest_type, holds: [] }] : [])
-            : [];
-        found = {
-            issues,
-            target: { items_per_second: config.setpoint.items_per_second, copies: config.setpoint.copies },
-            shared_hand_chests,
-        };
+        found = feasibilityReadingOf(config, graphOf(config));
         checked.set(config, found);
     }
     if (found.issues.length > 0) {

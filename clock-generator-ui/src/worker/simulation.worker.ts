@@ -815,6 +815,9 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
     const { runId, config: asked, outputSwingWait, outputSwingListing } = request;
     return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, 'primary', () => {
         const given = requireValidConfig(engineBuildOf(asked));
+        // the verification preflight (shadow), once a job: on the first plan, before the outside supply is left out; a plan of a
+        // later output-swing pass has none. Not coreSession's preflightOf, the core's check of a config
+        const verification = outputSwingWait === undefined ? clockGenerator.preflightOf(given) : undefined;
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
         const notMade: NotMadeClock[] = [];
@@ -826,7 +829,8 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
             const region = clockGenerator.regionLayerTaskOf(context);
             const canCut = region !== null && !clockGenerator.isFluidSetpoint(config) && clockGenerator.regionCutOf(config, context.regions!) !== null;
             postResponse({ type: 'planned', runId, context, tasks: canCut ? [...tasks, region] : tasks, primarySignature,
-                assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
+                assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true },
+                ...(verification !== undefined && { preflight: verification }) });
         }, pass);
         return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId, request.keepProofReplay), notMade: notMade.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };

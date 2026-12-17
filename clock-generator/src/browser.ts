@@ -439,6 +439,9 @@ export type { FindConfirmation, FindPreviewEntry, FindPreviewEvent, FindWithdraw
 export type { TickLedgerRow, TickStage } from "./crafting/tick-ledger";
 
 export { outputSwingLimitOf } from "./crafting/plan/output-swing-limit";
+export { preflightOf, terminalRanOnGraph, CURRENT_CHECKER_CAPABILITIES, PREFLIGHT_EXPANSION_LIMIT } from "./crafting/preflight/verification-preflight";
+export type { CheckerCapabilities, PlannerRefusal, PreflightError, PreflightLane, PreflightObligation, PreflightRateSource, PreflightRequirement, PreflightResult,
+    PreflightScope, PreflightScopeCheck, PreflightScopes, PreflightSeams, PreflightStep, PreflightTaker, PreflightTerminal, PreflightUnresolvedScope } from "./crafting/preflight/verification-preflight";
 export { outputArmsOf } from "./crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "./crafting/output-swing-pass";
 export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay } from "./crafting/proof-ledger";

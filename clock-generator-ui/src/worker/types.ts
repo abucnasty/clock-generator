@@ -29,6 +29,7 @@ import type {
     MiningDrillConfigSchema,
     Option,
     ClockAlternativeContext,
+    PreflightResult,
     ClockAlternativeRun,
     ClockAlternativeTask,
     ClockStrategy,
@@ -506,6 +507,11 @@ export interface PlannedResponse {
     assumptions: Pick<GenerationAssumptions, 'startDependenceRequested'>;
     /** Signature of the primary clock: a task that makes the same clock is merged away, so it skips assessing it; null where the primary is refused */
     primarySignature: string | null;
+    /**
+     * The verification preflight of the build as submitted (shadow mode: reported only): on the first plan of a generation,
+     * never on a plan of a later output-swing pass
+     */
+    preflight?: PreflightResult;
 }
 
 export interface PrimaryCompletedResponse {
