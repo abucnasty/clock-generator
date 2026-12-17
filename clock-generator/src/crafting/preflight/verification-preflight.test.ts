@@ -18,6 +18,7 @@ import { beginTickLoop, withTickLedger, type TickLedgerCount } from "../tick-led
 import { variantJobs } from "../../../tests/game/builds/variant-jobs";
 import { CURRENT_CHECKER_CAPABILITIES, laneRequirementsOf, laneRowsOf, PREFLIGHT_EXPANSION_LIMIT, preflightOf, terminalRanOnGraph,
     type CheckerCapabilities, type PreflightResult, type PreflightSeams } from "./verification-preflight";
+import { solidInputConservationOf } from "./solid-input-conservation";
 
 type Lanes = Extract<PreflightResult, { lanes: unknown }>;
 
@@ -197,7 +198,10 @@ describe("injected failure", () => {
         const config = await sample("IRON_BACTERIA_380_CULTIVATION");
         for (const step of ["lanes", "rates", "scopes", "terminals"] as const) {
             const result = preflight(config, CURRENT_CHECKER_CAPABILITIES, { at: at => { if (at === step) throw new Error(`forced ${step}`); } });
-            expect(result).toEqual({ status: "unknown", reason: "internal_error", step, error: { name: "Error", message: `forced ${step}` } });
+            // CEB-3's rows are made before the lanes: a later failure keeps them, and CEB-1's own fields are as before
+            const { solid_input_conservation, ...reading } = result;
+            expect(reading).toEqual({ status: "unknown", reason: "internal_error", step, error: { name: "Error", message: `forced ${step}` } });
+            expect(solid_input_conservation).toEqual(solidInputConservationOf(withoutOutsideSupply(ConfigSchema.parse(config) as Config)));
         }
     });
 });

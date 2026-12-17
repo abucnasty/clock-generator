@@ -469,7 +469,8 @@ describe("exclusions: unknown, never a pass", () => {
     it("a machine whose result_target is another machine: unaccounted direct placement", () => {
         const config = fixture("iron-gear-wheel", "assembling-machine-3", [["iron-plate", "iron-plate"]], [{ belt: 1 }]);
         const machines = config.machines as Record<string, unknown>[];
-        config.machines = [...machines, { id: 2, recipe: item("iron-gear-wheel"), prototype: "assembling-machine-3", crafting_speed: 1, productivity: 0, result_target: { type: "machine", id: 1 } }];
+        // a recycler places its results itself: its iron plate goes straight into machine 1
+        config.machines = [...machines, { id: 2, recipe: item("iron-gear-wheel-recycling"), prototype: "recycler", crafting_speed: 1, productivity: 0, result_target: { type: "machine", id: 1 } }];
         expect(reasonsOf(rowOf(config, 1))).toEqual(["unaccounted_direct_placement"]);
     });
 
