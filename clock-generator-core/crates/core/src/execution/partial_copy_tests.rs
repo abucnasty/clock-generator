@@ -227,6 +227,23 @@ fn a_copy_with_no_scorable_output_stays_unjudged() {
 }
 
 #[test]
+fn a_sampled_counter_counts_only_the_arms_of_the_part_it_judges() {
+    // a partial copy holds arm a (32 of 64 into machine:9) and arm z, planned to move nothing into machine:8: z makes a part of
+    // no share, which is left out, so the copy is judged at one rate, and the counter must not count what z drops
+    let arms = vec![arm("a", "machine:9", "gear", 32.0, 1.0), arm("b", "machine:9", "gear", 32.0, 1.0), arm("z", "machine:8", "gear", 0.0, 1.0)];
+    let branch = ids(&["a", "b", "z"]);
+    let twins = ids(&["a", "z"]);
+    let plan = part_copy_plan(&[EXACT_64], &[&branch[..]], &arms, &twins).unwrap();
+    assert_eq!(plan.parts.len(), 1);
+    let members = part_members(&[10, 11], &twins, &plan);
+    assert_eq!(members, [vec![10]]);
+    assert_eq!(counted_outputs(&members), Some(&[10][..]));
+    // a full copy of one branch: all its output; more than one part: no sampled counter
+    assert_eq!(counted_outputs(&[vec![10, 11]]), Some(&[10, 11][..]));
+    assert_eq!(counted_outputs(&[vec![10], vec![11]]), None);
+}
+
+#[test]
 fn a_copy_with_no_output_group_is_named_missing() {
     assert_eq!(copies_without_a_group(&[0, 1, 2], 3), [3]);
     assert_eq!(copies_without_a_group(&[0, 2], 2), [1]);

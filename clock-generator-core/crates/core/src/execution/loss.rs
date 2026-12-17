@@ -797,6 +797,21 @@ fn part_copy_plan(rates: &[Rate], branch_ids: &[&[String]], arms: &[OutputArm], 
     Ok(PartCopyPlan { parts, absent_branches })
 }
 
+/// Each part's output inserters (world indices, in the copy's order): the copy's outputs whose twins are the part's arms
+fn part_members(outputs: &[usize], twins: &[String], plan: &PartCopyPlan) -> Vec<Vec<usize>> {
+    plan.parts.iter().map(|part| outputs.iter().zip(twins).filter(|(_, t)| part.arms.contains(t)).map(|(&k, _)| k).collect()).collect()
+}
+
+/// What a sampled counter counts of a copy it judges at one rate: the output inserters of its one part (a full copy of one
+/// branch: all its output). An arm planned to move nothing is in no part, so what it drops is not held to the part's rate.
+/// None where the copy has more than one part.
+fn counted_outputs(members: &[Vec<usize>]) -> Option<&[usize]> {
+    match members {
+        [one] => Some(one),
+        _ => None,
+    }
+}
+
 /// The copies up to the highest copy number that hold no output inserter (from 0)
 fn copies_without_a_group(group_copies: &[u64], highest_copy: u64) -> Vec<u64> {
     (0..=highest_copy).filter(|c| !group_copies.contains(c)).collect()
@@ -1149,7 +1164,7 @@ pub(super) fn loss_trials_with_jump(
         match planned {
             Err(reason) => not_judged.push(CopyNotJudged { copy: copy as f64 + 1.0, reason }),
             Ok(plan) => {
-                members.push(plan.parts.iter().map(|part| outputs.iter().zip(&twins).filter(|(_, t)| part.arms.contains(t)).map(|(&k, _)| k).collect()).collect());
+                members.push(part_members(&outputs, &twins, &plan));
                 group_rates.push(plan.parts.iter().map(|part| part.rate).collect());
                 let mut held = twins.clone();
                 held.sort_by(|x, y| numeric_order(x, y));
@@ -1180,11 +1195,9 @@ pub(super) fn loss_trials_with_jump(
     let copies_not_judged: Vec<f64> = not_judged.iter().map(|n| n.copy).collect();
     // a sampled counter judges a copy's whole output at one rate: a full copy where the output is judged exactly, or a
     // partial copy of one part
-    let counter_zeros: Vec<Option<i64>> = groups.iter().zip(&group_rates).map(|((_, outputs), rates)| {
-        if takes_surplus || args.fluid_output || opts.loss == Loss::None || rates.len() != 1 {
-            return None;
-        }
-        let controls = outputs.iter().map(|&k| &world.inserters[k].control.kind);
+    let counter_zeros: Vec<Option<i64>> = members.iter().zip(&group_rates).map(|(members, rates)| {
+        let counted = counted_outputs(members).filter(|_| !takes_surplus && !args.fluid_output && opts.loss != Loss::None && rates.len() == 1)?;
+        let controls = counted.iter().map(|&k| &world.inserters[k].control.kind);
         output_counter_zero(controls, opts.window_cycle_ticks, bin)
     }).collect();
     let dropped_of = |world: &World, ks: &[usize]| ks.iter().fold(0.0, |sum, &k| sum + if args.fluid_output {
@@ -1295,7 +1308,7 @@ pub(super) fn loss_trials_with_jump(
             }
             while let Some(&(_, g)) = counter_marks.next_if(|(at, _)| *at == tick) {
                 let counter = r.copies[g].counter.as_mut().expect("a copy with an output counter");
-                counter.marks.push(dropped_of(world, &groups[g].1));
+                counter.marks.push(dropped_of(world, counted_outputs(&members[g]).expect("a sampled counter judges one part")));
             }
             if fork {
                 check_fork_step()?;
@@ -1351,7 +1364,7 @@ pub(super) fn loss_trials_with_jump(
             for (g, (copy, result)) in r.copies.iter().zip(&mut each).enumerate() {
                 if !result.recovers {
                     if let Some(counter) = &copy.counter {
-                        counter.judge(result, dropped_of(world, &groups[g].1), group_rates[g][0], hold, bin_f);
+                        counter.judge(result, dropped_of(world, counted_outputs(&members[g]).expect("a sampled counter judges one part")), group_rates[g][0], hold, bin_f);
                     }
                 }
             }
