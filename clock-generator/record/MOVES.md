@@ -8,6 +8,57 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: run priced proof only when Search deeper asks for it (#1189)
+
+- config-ADVANCED_CIRCUIT_230 — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-AGRICULTURAL_SCIENCE_250 — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-AUTOMATION_SCIENCE_240 — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-ELECTRIC_FURNACE_20 — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-ELECTRONIC_CIRCUIT_2_BELT_CHEST — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-GRENADE_240_FILLS_BELT_EXACTLY — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-IRON_BACTERIA_380_CULTIVATION — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-IRON_PLATE_80_CAR_CHEST — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-LITHIUM_PLATE_80_SILO_CHEST — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-LOGISTIC_SCIENCE_240_DIRECT_INSERT — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-METALLURGIC_SCIENCE_45 — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-PRODUCTION_SCIENCE_120_TWO_BELTS — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-ROCKET_FUEL_60 — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-STEEL_PLATE_26_WAGON_CHEST — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-STONE_BRICK_120_DRILL_DIRECT_INSERT — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-STONE_BRICK_HALF_DRILL_BELT — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS — the selected clock keeps its ordinary proof ledger without a priced proof.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — the selected clock keeps its ordinary proof ledger without a priced proof.
+- containers-container-car-mixed — the selected clock keeps its ordinary proof ledger without a priced proof.
+- containers-container-tank-mixed — the selected clock keeps its ordinary proof ledger without a priced proof.
+- containers-container-wagon-filtered — the selected clock keeps its ordinary proof ledger without a priced proof.
+- containers-container-wagon-legendary-mixed — the selected clock keeps its ordinary proof ledger without a priced proof.
+- containers-container-wagon-legendary — the selected clock keeps its ordinary proof ledger without a priced proof.
+- containers-container-wagon-normal — the selected clock keeps its ordinary proof ledger without a priced proof.
+- fluid-copper-fast-ore — the selected clock keeps its ordinary proof ledger without a priced proof.
+- fluid-copper-recording — the selected clock keeps its ordinary proof ledger without a priced proof.
+- fluid-iron-recording — the selected clock keeps its ordinary proof ledger without a priced proof.
+- fluid-iron-sweep-001-plain — the selected clock keeps its ordinary proof ledger without a priced proof.
+- fluid-iron-sweep-002-plain — the selected clock keeps its ordinary proof ledger without a priced proof.
+- fluid-iron-sweep-066-fast-ore — the selected clock keeps its ordinary proof ledger without a priced proof.
+- fluid-iron-sweep-206-calcite — the selected clock keeps its ordinary proof ledger without a priced proof.
+- fluid-iron-sweep-208-calcite — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-STEEL_HUB_26_CONTAINER_OUTPUT — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD — the selected clock keeps its ordinary proof ledger without a priced proof.
+- variants-SUPERCAPACITOR_960_11_WITNESS — the selected clock keeps its ordinary proof ledger without a priced proof.
+
 ## feature: prove repeats for the selected clock (#1184)
 
 The selected results digests include the priced proof outcome. Each move updates the fields listed below.

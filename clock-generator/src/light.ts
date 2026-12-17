@@ -51,7 +51,7 @@ export type {
 
 export { StatusCategory, statusToCategory } from "./state/status-category";
 
-export { clockProofOf } from "./crafting/proof-ledger";
+export { clockProofOf, proofRequested } from "./crafting/proof-ledger";
 export type { ClockProof } from "./crafting/proof-ledger";
 export { canRecommendClock, combineClockAlternativeRuns, isListedOrdinaryClock, legacyRecoveryKey, nearerWithoutWindows, periodKey, recoveryKey, searchesAreNeeded, searchesToRun, SHORT_PERIOD_CLOCK_ID, signalsKey, stableClockOnOffer } from "./crafting/rank";
 export type { StableClockOnOffer } from "./crafting/rank";

@@ -169,9 +169,22 @@ describe('priced proof replies', () => {
         priced_proof: { pilot: 'proved', rerun_ticks: 400, fork_ticks: 600 } as const,
     };
 
-    it('publishes the sample, then merges only the selected ledger after finalization', async () => {
+    it('keeps the sample and ends every worker without a proof request on default Generate', async () => {
         await initialize();
         generate();
+        const count = workers.length;
+        planSelection([target()]);
+        expect(latest().isRunning).toBe(false);
+        expect(workers).toHaveLength(count);
+        expect(workers.flatMap(worker => worker.requests('priced-proof'))).toEqual([]);
+        expect(workers.flatMap(worker => worker.requests('core-end'))).toEqual(workers.map(() => ({ type: 'core-end' })));
+        const selected = latest().alternatives[latest().selectedAlternativeIndex];
+        expect(statusOf(selected).proof?.text).toBe('Held in 4 sampled window cycles. Not proved for longer.');
+    });
+
+    it('publishes the sample, then merges only the selected ledger after Search deeper', async () => {
+        await initialize();
+        generate(config, true);
         const runId = planSelection([target(), selectionClock('other', 20)]);
         expect(latest().isRunning).toBe(false);
         const requests = workers.flatMap(worker => worker.requests('priced-proof'));
@@ -190,12 +203,12 @@ describe('priced proof replies', () => {
 
     it('replaces the pending proof worker so a new generation can finish before the old reply', async () => {
         await initialize();
-        generate();
+        generate(config, true);
         const first = planSelection([target()]);
         const proving = workers[0];
         expect(proving.requests('priced-proof')).toHaveLength(1);
         const workerCount = workers.length;
-        generate();
+        generate(config, true);
         const replacement = workers[workerCount];
         expect(proving.terminate).toHaveBeenCalledOnce();
         expect(proving.requests('plan')).toHaveLength(1);
@@ -211,7 +224,7 @@ describe('priced proof replies', () => {
 
     it('runs a check on a replacement while the former check worker is pricing a proof', async () => {
         await initialize();
-        generate();
+        generate(config, true);
         const runId = planSelection([target()]);
         const proving = workers[0];
         expect(proving.requests('priced-proof')).toHaveLength(1);

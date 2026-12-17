@@ -14,6 +14,7 @@ const requireBuilt = createRequire(__filename);
 const routing = requireBuilt("../../dist/crafting/enable-control-router.js") as typeof import("./enable-control-router");
 const selectedTasks = requireBuilt("../../dist/crafting/tighten-selected-task.js") as typeof import("./tighten-selected-task");
 const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("./trial");
+const pricing = requireBuilt("../../dist/crafting/priced-proof.js") as typeof import("./priced-proof");
 
 const options = { logger: quiet };
 const blocked = blockedOutputClockCases().find(it => it.name === "blocked-output-turbo-stack-3")!;
@@ -25,6 +26,31 @@ const cases = [
     ["late opening", () => loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)],
     ["phase-shifted batch", async () => blockedOutputClockConfig(blocked)],
 ] as const;
+
+it("prices the final selected clock once after tightening its windows", async () => {
+    const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+    const suppress = vi.spyOn(selectedTasks, "tightenSelectedTaskOf").mockReturnValueOnce(null);
+    const untightened = (() => {
+        try {
+            const result = generateClockAlternatives(config, options);
+            return result.alternatives[result.selected_index];
+        } finally {
+            suppress.mockRestore();
+        }
+    })();
+    const price = vi.spyOn(pricing, "priceClockLedger").mockReturnValue(undefined);
+    try {
+        const result = generateClockAlternatives(config, { ...options, prove_selected_clock: true });
+        const selected = result.alternatives[result.selected_index];
+        expect(selected.result.clock_windows).not.toEqual(untightened.result.clock_windows);
+        expect(selected.assessment.wake_ups_per_minute).toBe(0);
+        expect(selected.assessment.proof_ledger).toBeDefined();
+        expect(price).toHaveBeenCalledOnce();
+        expect(price.mock.calls[0][0]).toBe(selected.assessment.proof_ledger);
+    } finally {
+        price.mockRestore();
+    }
+}, 120_000);
 
 it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, configOf) => {
     const config = await configOf();
