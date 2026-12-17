@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, isListedOrdinaryClock, mergedWindowReplacementOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, isListedOrdinaryClock, mergedWindowReplacementOf, proofRequested, searchesAreNeeded, searchesToRun, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, replaceAlternativeInRuns } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
 import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, ProofIdentity, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
 import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, qualifiesAtOutputWait } from 'clock-generator/light';
@@ -734,7 +734,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const picked = selectionAfterRun(made, null, recommended).index;
         updateResults({ pickGone: null, selectedAlternativeIndex: picked });
         keepShown({ results: keptResultsOf(generation, false), pick: null });
-        const identity = made[picked]?.proofIdentity;
+        const identity = proofRequested(generation.config, {}) ? made[picked]?.proofIdentity : undefined;
         const proofWorker = identity === undefined ? undefined : proofOwnersRef.current.get(identity);
         endCore(generation, workersRef.current, 'done', proofWorker);
         if (identity !== undefined && proofWorker !== undefined) {

@@ -101,7 +101,7 @@ it("prices the selected clock once after discarding an output wait pass", async 
     const nextPass = vi.spyOn(swing, "nextOutputSwingPass");
     const price = vi.spyOn(pricing, "priceClockLedger").mockReturnValue(undefined);
     try {
-        const made = generateClockAlternatives(config, options);
+        const made = generateClockAlternatives(config, { ...options, prove_selected_clock: true });
         expect(nextPass).toHaveBeenCalled();
         expect(price).toHaveBeenCalledExactlyOnceWith(made.alternatives[made.selected_index].assessment.proof_ledger);
         expect(nextPass.mock.invocationCallOrder.at(-1)!).toBeLessThan(price.mock.invocationCallOrder[0]);

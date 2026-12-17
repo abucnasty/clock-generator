@@ -37,6 +37,7 @@ import { buildValidationIssues, refusedInserterIdsOf, type ValidationDiagnostic 
 import { timelineRequestFor } from '../utils/timelineRequest';
 import { templateOf } from '../utils/researchProfiles';
 import { furnaceBuild } from '../test/furnaceBuild';
+import { withDeeperSearch } from '../utils/deeperSearch';
 import { generate } from '../test/coreGeneration';
 import { mergeTestEngine } from '../test/mergeTestEngine.cjs';
 import regionLayerTightenInput from '../test/region-layer-tighten-input.json?raw';
@@ -388,7 +389,7 @@ it.each(selectedClockSamples)('rebuilds the CLI selection in a fresh worker for 
     await fresh({ type: 'core-end' });
 }, 240_000);
 
-it('posts the verified merge cost and refuses a Slice 3 cut through the worker task', async () => {
+it.each([false, true])('posts the verified merge cost and refuses a Slice 3 cut through the worker task (Search deeper: %s)', async searchDeeper => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
     const { trial, generator, tightener, proof } = mergeTestEngine();
     // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
@@ -399,7 +400,7 @@ it('posts the verified merge cost and refuses a Slice 3 cut through the worker t
         separatedAutomationWindows(): SerializableClockWindows;
     }>('../../../clock-generator/tests/configs/mergeable-automation-row.ts'));
     const { mergeableAutomationRow, mergeableAutomationPeriod, mergeableAutomationWindows, separatedAutomationWindows } = await fixture();
-    const config = mergeableAutomationRow;
+    const config = searchDeeper ? withDeeperSearch(mergeableAutomationRow) : mergeableAutomationRow;
     const quiet = { log() {}, warn() {}, error() {}, debug() {} };
     const engine = await import('clock-generator/browser');
     const job = openCoreJob(coreAssets.module, factorioData);
@@ -434,7 +435,12 @@ it('posts the verified merge cost and refuses a Slice 3 cut through the worker t
         const listed = run!.alternatives[0];
         const merged = run!.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
-        expect(merged?.proofIdentity).toEqual({ id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+        if (searchDeeper) {
+            expect(merged?.proofIdentity).toEqual({ id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+        } else {
+            expect(merged?.proofIdentity).toBeUndefined();
+            expect(canPrice).not.toHaveBeenCalled();
+        }
         const tighten = async (input: TightenSelectedInput) => {
             const response = await send({ type: 'tighten-selected', runId: 1, config, streamLogs: false, input: structuredClone(input) });
             expect(response.type).toBe('task-completed');

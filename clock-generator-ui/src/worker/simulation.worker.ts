@@ -1,4 +1,4 @@
-import { canonicalRate, isItemRef, ItemSet, Option, outputLineFallbackFact } from 'clock-generator/light';
+import { canonicalRate, isItemRef, ItemSet, Option, outputLineFallbackFact, proofRequested } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { missingDataSections, type InternalError } from '../utils/internalError';
 /**
@@ -170,6 +170,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
     // every lane of the build once, which the rows of a clock's checked lanes are read with
     const lanes = clockGenerator.buildLanesOf(config);
     const outputInserterIds = clockGenerator.isFluidSetpoint(config) ? [] : [...clockGenerator.outputArmsOf(config)];
+    const priceSelected = proofRequested(config, {});
     const viewOf = ({ result, ...alternative }: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
         const tightenInput = clockGenerator.tightenSelectedInputOf({ ...alternative, result });
         const view: ClockAlternativeView = {
@@ -240,7 +241,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
             ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
         };
         const ledger = alternative.assessment.proof_ledger;
-        if (ledger !== undefined && clockGenerator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
+        if (priceSelected && ledger !== undefined && clockGenerator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
             const input = clockGenerator.clockIdentityInput(result.subtick ?? result);
             const identity = JSON.stringify({ blueprint: clockGenerator.encodeBlueprintFileBrowser(input.blueprint), schedule: input.schedule });
             proofIdentities.set(view, crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)).then(digest => {

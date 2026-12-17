@@ -71,7 +71,7 @@ import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlterna
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { assessDisturbanceReport, clockRunProofOf, AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withRepeatCertificate, withSettledOutput, withStartPhaseProof } from "./trial";
-import type { ProofLedgerRow, RecoveryProof } from "./proof-ledger";
+import { proofRequested, type ProofLedgerRow, type RecoveryProof } from "./proof-ledger";
 import { priceClockLedger } from "./priced-proof";
 import { hasStockTheClockDoesNotSet, type WakeUpsFromStarts } from "./wake-ups-from-starts";
 import { alternativeIdOf, ChestDrillFallbackKind, ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListingSettings, StrategyId, StrategyRef, strategyListedAs, strategyOf } from "./clock-strategy";
@@ -2694,7 +2694,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             });
             // Try once at the end if the ordinary search listed no clock with enable windows.
             const short = tryShortClock();
-            if (short === null) return withSelectedProof(legacy);
+            if (short === null) return withSelectedProof(legacy, config, options);
             const index = legacy.alternatives.length;
             const alternatives = [...legacy.alternatives, ...short.alternatives];
             const ranking = canRecommendClock(SHORT_PERIOD_CLOCK_ID)
@@ -2703,13 +2703,14 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             if (makerLogOn()) {
                 for (const event of resultEvents(build, ranking, options.logger ?? defaultLogger, index)) emitMakerLog(() => event);
             }
-            return withSelectedProof({ ...legacy, ...ranking });
+            return withSelectedProof({ ...legacy, ...ranking }, config, options);
         }));
     })),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }
 
-function withSelectedProof(result: ClockAlternativesResult): ClockAlternativesResult {
+function withSelectedProof(result: ClockAlternativesResult, config: Config, options: GenerateClockOptions): ClockAlternativesResult {
+    if (!proofRequested(config, options)) return result;
     const selected = result.alternatives[result.selected_index];
     const ledger = selected?.assessment.proof_ledger;
     if (ledger === undefined || selected.id === SHORT_PERIOD_CLOCK_ID) return result;

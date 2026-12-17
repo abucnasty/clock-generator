@@ -377,6 +377,8 @@ export interface BlueprintGenerationResult {
 export interface GenerateClockOptions {
     /** Logger for output messages (defaults to console) */
     logger?: Logger;
+    /** Check the final selected clock for a repeat when its proof is sampled. */
+    prove_selected_clock?: boolean;
     /** Re-simulate with only the exported clock windows and require that to be stable too (default false) */
     verify_as_built?: boolean;
     /**
