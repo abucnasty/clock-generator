@@ -8,9 +8,9 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## feature: try one smaller Time Study clock after the first hold
+## feature: try one smaller Time Study clock after the first hold (#1208)
 
-- config-ACCUMULATOR_320, config-IRON_BACTERIA_380_CULTIVATION, config-LDS_240, config-MILITARY_SCIENCE_240 — Listing-only moves: one smaller Time Study clock after the first hold adds an unstable `time_study_smaller` alternative before composition; selections and base rows are unchanged.
+- config-ACCUMULATOR_320, config-IRON_BACTERIA_380_CULTIVATION, config-LDS_240, config-MILITARY_SCIENCE_240 — Listing-only moves: one smaller Time Study clock after the first hold adds an unstable `time_study_smaller` clock before composition; selections and base rows are unchanged.
 - config-METALLURGIC_SCIENCE_45 — One smaller Time Study clock after the first hold selects `time_study_windows_lcm_5_subtick` (`time_study_smaller`), lowering wake-ups from 701.719 to 472.5 wake-ups/min on a counter from 64 to 640 ticks; its stable verdict is sampled. Approved by abucnasty.
 
 ## fix: judge the recovery of a partial copy (#1202)
