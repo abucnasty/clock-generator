@@ -14,7 +14,7 @@ import { withTickLedger, type TickLedgerRow } from "./tick-ledger";
 function projection(listing: ClockAlternativesResult) {
     return {
         selected_index: listing.selected_index,
-        alternatives: listing.alternatives.map(({ id, verdict, assessment: { proof_ledger, ...assessment }, result }) => ({
+        alternatives: listing.alternatives.map(({ id, verdict, assessment: { proof_ledger, priced_proof, ...assessment }, result }) => ({
             id, verdict, assessment,
             holds: result.stability_check.holds,
             duration: result.simulation_duration.ticks,

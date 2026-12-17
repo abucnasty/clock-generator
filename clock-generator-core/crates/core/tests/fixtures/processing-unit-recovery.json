@@ -1,0 +1,73 @@
+{
+  "config": {
+    "setpoint": {"item":{"name":"processing-unit","quality":"normal"},"items_per_second":80,"copies":1},
+    "machines": [
+      {"id":1,"recipe":{"name":"casting-iron","quality":"normal"},"productivity":150,"crafting_speed":143.75,"prototype":"foundry","quality":"legendary","position":{"x":-431.5,"y":-678.5}},
+      {"id":2,"recipe":{"name":"processing-unit","quality":"normal"},"productivity":300,"crafting_speed":112.78750000000001,"prototype":"electromagnetic-plant","quality":"legendary","position":{"x":-436,"y":-678}},
+      {"id":3,"recipe":{"name":"processing-unit","quality":"normal"},"productivity":300,"crafting_speed":112.78750000000001,"prototype":"electromagnetic-plant","quality":"legendary","position":{"x":-427,"y":-678}},
+      {"id":4,"recipe":{"name":"advanced-circuit","quality":"normal"},"productivity":175,"crafting_speed":55.372,"prototype":"electromagnetic-plant","quality":"legendary","position":{"x":-439,"y":-673}},
+      {"id":5,"recipe":{"name":"electronic-circuit","quality":"normal"},"productivity":150,"crafting_speed":52.443999999999996,"prototype":"electromagnetic-plant","quality":"legendary","position":{"x":-434,"y":-673}},
+      {"id":6,"recipe":{"name":"electronic-circuit","quality":"normal"},"productivity":150,"crafting_speed":52.443999999999996,"prototype":"electromagnetic-plant","quality":"legendary","position":{"x":-429,"y":-673}},
+      {"id":7,"recipe":{"name":"advanced-circuit","quality":"normal"},"productivity":175,"crafting_speed":55.372,"prototype":"electromagnetic-plant","quality":"legendary","position":{"x":-424,"y":-673}},
+      {"id":8,"recipe":{"name":"casting-copper-cable","quality":"normal"},"productivity":150,"crafting_speed":129,"prototype":"foundry","quality":"legendary","position":{"x":-435.5,"y":-667.5}},
+      {"id":9,"recipe":{"name":"casting-copper-cable","quality":"normal"},"productivity":150,"crafting_speed":129,"prototype":"foundry","quality":"legendary","position":{"x":-427.5,"y":-667.5}}
+    ],
+    "inserters": [
+      {"id":1,"source":{"type":"belt","id":1,"near_lane":1,"pickup_length":0.5,"pickup_layout":"over-hood-exit","pickup_capture":{"status":"supported","model":"belt","model_version":2,"entity_type":"underground-belt","entity_name":"turbo-underground-belt"}},"sink":{"type":"machine","id":4},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-438.5,"y":-675.5},"direction":0,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":14,"end":23},{"start":0,"end":1},{"start":2,"end":6}],"window_cycle_ticks":24,"decider_build_order":0,"latency_ticks":2}}},
+      {"id":2,"source":{"type":"machine","id":4},"sink":{"type":"machine","id":2},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-437.5,"y":-675.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":22,"end":23},{"start":0,"end":1},{"start":2,"end":7}],"window_cycle_ticks":24,"decider_build_order":2,"latency_ticks":2}}},
+      {"id":3,"source":{"type":"machine","id":5},"sink":{"type":"machine","id":2},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-435.5,"y":-675.5},"direction":8,"overrides":{"enable_control":{"mode":"ALWAYS"}}},
+      {"id":4,"source":{"type":"machine","id":5},"sink":{"type":"machine","id":2},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-434.5,"y":-675.5},"direction":8,"overrides":{"enable_control":{"mode":"ALWAYS"}}},
+      {"id":5,"source":{"type":"machine","id":1},"sink":{"type":"machine","id":5},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-433.5,"y":-675.5},"direction":0,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":6,"end":6},{"start":14,"end":14},{"start":22,"end":22}],"window_cycle_ticks":24,"decider_build_order":5,"latency_ticks":2}}},
+      {"id":6,"source":{"type":"machine","id":1},"sink":{"type":"machine","id":6},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-429.5,"y":-675.5},"direction":0,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":6,"end":6},{"start":14,"end":14},{"start":22,"end":22}],"window_cycle_ticks":24,"decider_build_order":5,"latency_ticks":2}}},
+      {"id":7,"source":{"type":"machine","id":6},"sink":{"type":"machine","id":3},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-428.5,"y":-675.5},"direction":8,"overrides":{"enable_control":{"mode":"ALWAYS"}}},
+      {"id":8,"source":{"type":"machine","id":6},"sink":{"type":"machine","id":3},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-427.5,"y":-675.5},"direction":8,"overrides":{"enable_control":{"mode":"ALWAYS"}}},
+      {"id":9,"source":{"type":"machine","id":7},"sink":{"type":"machine","id":3},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-425.5,"y":-675.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":22,"end":23},{"start":0,"end":1},{"start":2,"end":7}],"window_cycle_ticks":24,"decider_build_order":2,"latency_ticks":2}}},
+      {"id":10,"source":{"type":"belt","id":5,"near_lane":1,"pickup_length":0.5,"pickup_layout":"over-hood-exit","pickup_capture":{"status":"supported","model":"belt","model_version":2,"entity_type":"underground-belt","entity_name":"turbo-underground-belt"}},"sink":{"type":"machine","id":7},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-424.5,"y":-675.5},"direction":0,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":14,"end":23},{"start":0,"end":1},{"start":2,"end":6}],"window_cycle_ticks":24,"decider_build_order":0,"latency_ticks":2}}},
+      {"id":11,"source":{"type":"machine","id":8},"sink":{"type":"machine","id":4},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-437.5,"y":-670.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":14,"end":23}],"window_cycle_ticks":24,"decider_build_order":3,"latency_ticks":2}}},
+      {"id":12,"source":{"type":"machine","id":5},"sink":{"type":"machine","id":4},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-436.5,"y":-671.5},"direction":4,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":7,"end":16}],"window_cycle_ticks":24,"decider_build_order":1,"latency_ticks":2}}},
+      {"id":13,"source":{"type":"machine","id":8},"sink":{"type":"machine","id":5},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-435.5,"y":-670.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":6,"end":6},{"start":14,"end":14},{"start":22,"end":22}],"window_cycle_ticks":24,"decider_build_order":5,"latency_ticks":2}}},
+      {"id":14,"source":{"type":"machine","id":8},"sink":{"type":"machine","id":5},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-434.5,"y":-670.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":6,"end":6},{"start":14,"end":14},{"start":22,"end":22}],"window_cycle_ticks":24,"decider_build_order":5,"latency_ticks":2}}},
+      {"id":15,"source":{"type":"machine","id":8},"sink":{"type":"machine","id":5},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-433.5,"y":-670.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":6,"end":6},{"start":14,"end":14},{"start":22,"end":22}],"window_cycle_ticks":24,"decider_build_order":5,"latency_ticks":2}}},
+      {"id":16,"source":{"type":"machine","id":5},"sink":{"type":"belt","id":2},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-432.5,"y":-670.5},"direction":0,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":2,"end":2}],"window_cycle_ticks":24,"decider_build_order":4,"latency_ticks":2}}},
+      {"id":17,"source":{"type":"machine","id":6},"sink":{"type":"belt","id":2},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-430.5,"y":-670.5},"direction":0,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":2,"end":2}],"window_cycle_ticks":24,"decider_build_order":4,"latency_ticks":2}}},
+      {"id":18,"source":{"type":"machine","id":9},"sink":{"type":"machine","id":6},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-429.5,"y":-670.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":6,"end":6},{"start":14,"end":14},{"start":22,"end":22}],"window_cycle_ticks":24,"decider_build_order":5,"latency_ticks":2}}},
+      {"id":19,"source":{"type":"machine","id":9},"sink":{"type":"machine","id":6},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-428.5,"y":-670.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":6,"end":6},{"start":14,"end":14},{"start":22,"end":22}],"window_cycle_ticks":24,"decider_build_order":5,"latency_ticks":2}}},
+      {"id":20,"source":{"type":"machine","id":9},"sink":{"type":"machine","id":6},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-427.5,"y":-670.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":6,"end":6},{"start":14,"end":14},{"start":22,"end":22}],"window_cycle_ticks":24,"decider_build_order":5,"latency_ticks":2}}},
+      {"id":21,"source":{"type":"machine","id":6},"sink":{"type":"machine","id":7},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-426.5,"y":-671.5},"direction":12,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":14,"end":23}],"window_cycle_ticks":24,"decider_build_order":3,"latency_ticks":2}}},
+      {"id":22,"source":{"type":"machine","id":9},"sink":{"type":"machine","id":7},"prototype":"stack-inserter","quality":"legendary","stack_size":16,"position":{"x":-425.5,"y":-670.5},"direction":8,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":14,"end":23}],"window_cycle_ticks":24,"decider_build_order":3,"latency_ticks":2}}},
+      {"id":23,"source":{"type":"machine","id":2},"sink":{"type":"belt","id":3},"stack_size":16,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":2,"end":2}],"window_cycle_ticks":24,"decider_build_order":4,"latency_ticks":2}}},
+      {"id":24,"source":{"type":"machine","id":3},"sink":{"type":"belt","id":4},"stack_size":16,"overrides":{"enable_control":{"mode":"CLOCKED","ranges":[{"start":2,"end":2}],"window_cycle_ticks":24,"decider_build_order":4,"latency_ticks":2}}}
+    ],
+    "belts": [
+      {"id":1,"type":"turbo-transport-belt","flow_direction":4,"lanes":[{"ingredient":{"name":"plastic-bar","quality":"normal"},"stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient":{"name":"plastic-bar","quality":"normal"},"stack_size":4,"lane_end":{"kind":"dead_end"}}]},
+      {"id":5,"type":"turbo-transport-belt","flow_direction":4,"lanes":[{"ingredient":{"name":"plastic-bar","quality":"normal"},"stack_size":4,"lane_end":{"kind":"dead_end"}},{"ingredient":{"name":"plastic-bar","quality":"normal"},"stack_size":4,"lane_end":{"kind":"dead_end"}}]},
+      {"id":2,"type":"turbo-transport-belt","strategy":"export","lanes":[{"ingredient":{"name":"electronic-circuit","quality":"normal"},"stack_size":4,"consumption_per_second":40},{"ingredient":{"name":"electronic-circuit","quality":"normal"},"stack_size":4,"consumption_per_second":40}]},
+      {"id":3,"type":"turbo-transport-belt","lanes":[{"ingredient":{"name":"processing-unit","quality":"normal"},"stack_size":4,"lane_end":{"kind":"infinite"}},{"ingredient":{"name":"processing-unit","quality":"normal"},"stack_size":4,"lane_end":{"kind":"infinite"}}]},
+      {"id":4,"type":"turbo-transport-belt","lanes":[{"ingredient":{"name":"processing-unit","quality":"normal"},"stack_size":4,"lane_end":{"kind":"infinite"}},{"ingredient":{"name":"processing-unit","quality":"normal"},"stack_size":4,"lane_end":{"kind":"infinite"}}]}
+    ],
+    "chests": [],
+    "overrides": {"terminal_swing_count":1,"derive_clock_windows":false},
+    "drills": {"~":"u"}
+  },
+  "options": {
+    "cold_start": true,
+    "output_belt": true,
+    "window_cycle_ticks": 24,
+    "factorio_states": false,
+    "disturbance_trial": {
+      "loss_limit_ticks": {
+        "~": "u"
+      },
+      "loss": {
+        "kind": "supply",
+        "item": {
+          "name": "plastic-bar",
+          "quality": "normal"
+        }
+      },
+      "window_cycle_ticks": 24,
+      "expected_output_items": 32
+    },
+    "fill_start": true
+  }
+}

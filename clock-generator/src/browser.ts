@@ -437,3 +437,5 @@ export type { TickLedgerRow, TickStage } from "./crafting/tick-ledger";
 export { outputSwingLimitOf } from "./crafting/plan/output-swing-limit";
 export { outputArmsOf } from "./crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "./crafting/output-swing-pass";
+export { hasPricedProof, priceClockLedger } from "./crafting/priced-proof";
+export { clockIdentityInput } from "./crafting/clock-identity-input";

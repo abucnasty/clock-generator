@@ -19,6 +19,7 @@ import { installFactsOf } from './installFacts';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, FuelViewData, RecipeInfo, ShiftOptionsView, ShiftRangeEdge, TaskRequest, WorkerRequest, WorkerResponse } from './types';
+import type { PricedProofRequest } from './types';
 import { REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
 import { stageTicksOf, taskCountsOf, type StageTicks } from './coreTally';
@@ -40,6 +41,9 @@ let coreAssets: CoreAssets | undefined;
 let gameDataText: string;
 /** The core's job of the generation this worker is in: opened at its first plan or task, dropped when the generation ends */
 let coreJob: { runId: number; job: CoreJob } | undefined;
+let proofRunId: number | undefined;
+const proofLedgers = new Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>();
+const proofIdentities = new WeakMap<ClockAlternativeView, Promise<void>>();
 
 const LOG_FLUSH_INTERVAL_MS = 100;
 
@@ -72,6 +76,8 @@ async function handleInitialize(factorioData: string, assets: CoreAssets | undef
         // Dynamically import the clock-generator browser module
         clockGenerator = await import('clock-generator/browser');
         dropCoreJob();
+        proofRunId = undefined;
+        proofLedgers.clear();
         coreAssets = assets;
         registerPreflight();
         gameDataText = factorioData;
@@ -154,7 +160,7 @@ function fuelViewOf(result: ClockAlternativeRun['alternatives'][number]['result'
     };
 }
 
-function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAlternativeRunView | null {
+function toRunView(run: ClockAlternativeRun | null, config: Config, runId: number): ClockAlternativeRunView | null {
     if (!run) {
         return null;
     }
@@ -166,7 +172,7 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
     const outputInserterIds = clockGenerator.isFluidSetpoint(config) ? [] : [...clockGenerator.outputArmsOf(config)];
     const viewOf = ({ result, ...alternative }: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
         const tightenInput = clockGenerator.tightenSelectedInputOf({ ...alternative, result });
-        return {
+        const view: ClockAlternativeView = {
             id: alternative.id,
             ...(alternative.judged_output_wait !== undefined && { judged_output_wait: alternative.judged_output_wait }),
             ...(tightenInput !== undefined && { tightenInput }),
@@ -233,26 +239,51 @@ function toRunView(run: ClockAlternativeRun | null, config: Config): ClockAltern
             replayReadsConfig: true,
             ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
         };
+        const ledger = alternative.assessment.proof_ledger;
+        if (ledger !== undefined && clockGenerator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
+            const input = clockGenerator.clockIdentityInput(result.subtick ?? result);
+            const identity = JSON.stringify({ blueprint: clockGenerator.encodeBlueprintFileBrowser(input.blueprint), schedule: input.schedule });
+            proofIdentities.set(view, crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)).then(digest => {
+                if (proofRunId !== runId) return;
+                const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+                view.proofIdentity = { id: alternative.id, clock_sha256: hash };
+                proofLedgers.set(JSON.stringify(view.proofIdentity), ledger);
+            }, () => {}));
+        }
+        return view;
     };
     const alternatives = run.alternatives.map(viewOf);
     // the same clock made with shared windows, listed after it
-    const also = run.also?.flatMap(it => toRunView(it, config) ?? []);
+    const also = run.also?.flatMap(it => toRunView(it, config, runId) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
     const merged_windows = run.merged_windows === undefined ? undefined
-        : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) =>
-            [index, { ...viewOf(clock), windowMergeCost: clockGenerator.windowMergeCostOf(clock) }]));
+        : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) => {
+            const view = viewOf(clock);
+            view.windowMergeCost = clockGenerator.windowMergeCostOf(clock);
+            return [index, view];
+        }));
     return { signature: run.signature, alternatives, ...(merged_windows === undefined ? {} : { merged_windows }),
         ...(also?.length ? { also } : {}), ...(run.parts !== undefined && { parts: run.parts }),
         ...(run.wider_composition !== undefined && { wider_composition: run.wider_composition }) };
 }
 
+function pendingProofIdentitiesOf(run: ClockAlternativeRunView | null): Promise<void>[] {
+    if (run === null) return [];
+    return [...run.alternatives, ...Object.values(run.merged_windows ?? {})]
+        .flatMap(view => proofIdentities.get(view) ?? []).concat((run.also ?? []).flatMap(pendingProofIdentitiesOf));
+}
+
 /** Runs one plan or task with streamed logs and progress; errors are posted instead of thrown */
-function runStreaming(
+async function runStreaming(
     runId: number,
     streamLogs: boolean,
     work: (options: import('clock-generator/browser').GenerateClockOptions) => WorkerResponse,
-): void {
+): Promise<void> {
     try {
+        if (proofRunId !== runId) {
+            proofRunId = runId;
+            proofLedgers.clear();
+        }
         // Logs arrive far faster than the UI needs them, so post them in batches
         let pending_logs: LogMessage[] = [];
         let last_flush = 0;
@@ -279,6 +310,10 @@ function runStreaming(
             },
         });
         flushLogs();
+        if (response.type === 'primary-completed') await Promise.all(pendingProofIdentitiesOf(response.primary));
+        if (response.type === 'task-completed' || response.type === 'short-period-completed') {
+            await Promise.all(pendingProofIdentitiesOf(response.run));
+        }
         postResponse(response);
     } catch (error) {
         const failure = failureOf(error, 'Generate failed');
@@ -755,8 +790,8 @@ function withCore<T>(runId: number, work: () => T, report = true): T {
     }
 }
 
-function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing }: Extract<WorkerRequest, { type: 'plan' }>): void {
-    runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
+function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputSwingListing }: Extract<WorkerRequest, { type: 'plan' }>): Promise<void> {
+    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
@@ -769,18 +804,18 @@ function handlePlan({ runId, config: asked, streamLogs, outputSwingWait, outputS
             type: 'planned', runId, context, tasks: [...tasks, ...[clockGenerator.regionLayerTaskOf(context) ?? []].flat()], primarySignature,
             assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true },
         }), pass);
-        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config), notMade: notMade.map(notMadeView),
+        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId), notMade: notMade.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
     }));
 }
 
-function handleShortPeriod({ runId, config: asked, streamLogs }: Extract<WorkerRequest, { type: 'short-period' }>): void {
-    runStreaming(runId, streamLogs, options => withCore(runId, () => {
+function handleShortPeriod({ runId, config: asked, streamLogs }: Extract<WorkerRequest, { type: 'short-period' }>): Promise<void> {
+    return runStreaming(runId, streamLogs, options => withCore(runId, () => {
         const config = clockGenerator.withoutOutsideSupply(requireValidConfig(engineBuildOf(asked)));
         let arrival: ClockAlternativeRunView | null = null;
         clockGenerator.runShortPeriodClock(config, {
             ...options,
-            on_clock_arrival: run => { arrival = toRunView(run, config); },
+            on_clock_arrival: run => { arrival = toRunView(run, config, runId); },
         });
         return { type: 'short-period-completed', runId, run: arrival };
     }));
@@ -797,8 +832,8 @@ function handleTask(
     regionLayer?: import('clock-generator/browser').RegionLayerInput,
     confirmationCut?: TaskRequest['confirmationCut'],
     reportCuts?: true,
-): void {
-    runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
+): Promise<void> {
+    return runStreaming(runId, streamLogs, (options) => withCore(runId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clockGenerator.withoutOutsideSupply(given);
@@ -814,31 +849,46 @@ function handleTask(
                 : clockGenerator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, on_not_made: onNotMade,
                     ...(reportCuts && { on_confirmation_cut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                 confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures });
-        return { type: 'task-completed', runId, taskId, run: toRunView(run, config), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }),
+        return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }),
             ...(composition_parts !== undefined && { compositionParts: composition_parts }) };
     }));
 }
 
-function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness' }>): void {
+function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness' }>): Promise<void> {
     const { runId, streamLogs, assessedSignatures } = request;
-    runStreaming(runId, streamLogs, options => withCore(runId, () => {
+    return runStreaming(runId, streamLogs, options => withCore(runId, () => {
         const config = requireValidConfig(engineBuildOf(request.config));
         const notMade: NotMadeClock[] = [];
         const run = clockGenerator.isFluidSetpoint(config) ? null : clockGenerator.runTaktWitnessTask(config,
             { ...options, on_not_made: clock => notMade.push(clock) }, assessedSignatures);
         return { type: 'task-completed', runId, taskId: clockGenerator.TAKT_WITNESS_MAKER,
-            run: toRunView(run, clockGenerator.withoutOutsideSupply(config)), notMade: notMade.map(notMadeView) };
+            run: toRunView(run, clockGenerator.withoutOutsideSupply(config), runId), notMade: notMade.map(notMadeView) };
     }));
 }
 
-function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): void {
+function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): Promise<void> {
     const { runId, streamLogs, input } = request;
-    runStreaming(runId, streamLogs, options => withCore(runId, () => {
+    return runStreaming(runId, streamLogs, options => withCore(runId, () => {
         const config = requireValidConfig(engineBuildOf(request.config));
         const run = clockGenerator.runTightenSelectedTask(config, input, options);
         return { type: 'task-completed', runId, taskId: clockGenerator.TIGHTEN_SELECTED_MAKER,
-            run: toRunView(run, clockGenerator.withoutOutsideSupply(config)) };
+            run: toRunView(run, clockGenerator.withoutOutsideSupply(config), runId) };
     }));
+}
+
+function handlePricedProof({ runId, identity }: PricedProofRequest): void {
+    if (proofRunId !== runId) return;
+    const ledger = proofLedgers.get(JSON.stringify(identity));
+    proofLedgers.clear();
+    const started = now();
+    try {
+        const proof = ledger === undefined ? undefined : withCore(runId, () => clockGenerator.priceClockLedger(ledger), false);
+        postResponse({ type: 'priced-proof-completed', runId, identity, proof, elapsed_ms: now() - started });
+    } catch {
+        postResponse({ type: 'priced-proof-completed', runId, identity });
+    } finally {
+        dropCoreJob();
+    }
 }
 
 /** The answer to a request that could not run because the worker never loaded the data */
@@ -848,6 +898,8 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
             return { type: 'validation-failed', requestId: request.requestId, message };
         case 'query':
             return { type: 'query-failed', requestId: request.requestId, message };
+        case 'priced-proof':
+            return { type: 'priced-proof-completed', runId: request.runId, identity: request.identity };
         case 'plan':
         case 'short-period':
         case 'task':
@@ -865,6 +917,10 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     }
     if (request.type === 'core-end') {
         dropCoreJob();
+        if (!request.keepProof) {
+            proofRunId = undefined;
+            proofLedgers.clear();
+        }
         return;
     }
     try {
@@ -879,20 +935,23 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             handleValidate(request.requestId, request.config);
             break;
         case 'plan':
-            handlePlan(request);
+            await handlePlan(request);
             break;
         case 'short-period':
-            handleShortPeriod(request);
+            await handleShortPeriod(request);
             break;
         case 'task':
-            handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer,
+            await handleTask(request.runId, request.config, request.streamLogs, request.context, request.taskId, request.assessedSignatures, request.coordinatedSources, request.regionLayer,
                 request.confirmationCut, request.reportCuts);
             break;
         case 'tighten-selected':
-            handleTightenSelected(request);
+            await handleTightenSelected(request);
             break;
         case 'takt-witness':
-            handleTaktWitness(request);
+            await handleTaktWitness(request);
+            break;
+        case 'priced-proof':
+            handlePricedProof(request);
             break;
         case 'query':
             if (request.core && request.core !== coreAssets) {

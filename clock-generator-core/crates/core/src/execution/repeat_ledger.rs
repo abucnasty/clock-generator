@@ -22,6 +22,21 @@ pub enum SampleReason {
     ExactKeyFailed,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ForkReason {
+    Cap,
+    ForkFailed,
+}
+
+pub(super) fn check_fork_step() -> Result<(), String> {
+    #[cfg(test)]
+    if FAIL_FORK_STEP.get() {
+        return Err("forced fork step failure".to_owned());
+    }
+    Ok(())
+}
+
 #[derive(Default)]
 pub(super) struct ExactBoundaries {
     by_bin: HashMap<i64, (keys::StateKey, Vec<f64>)>,
@@ -80,6 +95,8 @@ impl ExactBoundaries {
 #[cfg(test)]
 thread_local! {
     pub(super) static FAIL_EXACT_READS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static FAIL_FORK_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(super) static FORK_HANDS_AT_NEXT_BOUNDARY: std::cell::RefCell<Option<Vec<Vec<f64>>>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]

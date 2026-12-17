@@ -293,6 +293,7 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
             ...(a.result.stability_check?.as_built?.confirmation_cut !== undefined && { confirmation_cut: a.result.stability_check.as_built.confirmation_cut }),
             ...digestAlternative(a, expand),
             ...(a.assessment.proof_ledger !== undefined && { proof_ledger: a.assessment.proof_ledger }),
+            ...(a.assessment.priced_proof !== undefined && { priced_proof: a.assessment.priced_proof }),
         };
     };
     const alternatives = generated.alternatives.map(summary);

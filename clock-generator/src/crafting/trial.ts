@@ -29,8 +29,8 @@ import { assessTargetProduction, TargetProduction } from "./target-production";
 import { TARGET_RATE_TOLERANCE } from "./rank";
 import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, measureSampledStart, measureShortStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
 import type { RepeatCertificate } from "./plan/unclocked-run";
-import type { ClockRunProof, ProofLedgerRow, RecoveryProof } from "./proof-ledger";
-import { clockProofOf, type ClockProof } from "./proof-ledger";
+import type { ClockRunProof, PricedProofSummary, ProofLedgerRow, RecoveryProof } from "./proof-ledger";
+import { clockProofOf, proofRequests, spanProofRecipes, type ClockProof } from "./proof-ledger";
 export { clockProofOf, type ClockProof };
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from "./candidates/loop-windows";
 import { loopStockShortOf, type LoopStockBound } from "./candidates/loop-stock-bound";
@@ -42,7 +42,7 @@ import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, witnessDeciderBu
 import { withChestDrillWindows } from "./chest-drill-windows";
 import type { FullOutputChest } from "./full-output-chests";
 import { ExportedItem, ExportShortfall, exportShortfallOfBins, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
-import { ResultsTaken, resultsTakenOf } from "./results-taken";
+import { ResultsTaken, resultTakersOf, resultsTakenOf } from "./results-taken";
 import { ExhaustPlan, resultLossTrialOf } from "./exhaust";
 import { excessLossOf } from "./random-margins";
 import { TakerOrder, takerOrderName, independentTakerOrdersToCheck } from "./taker-order";
@@ -89,6 +89,7 @@ export interface ClockAssessment {
      */
     disturbance_trial_not_tried?: string;
     proof_ledger?: readonly ProofLedgerRow[];
+    priced_proof?: PricedProofSummary;
     /** Items per second the exported clock moved in its clock-only run, over all copies; the target when it holds */
     items_per_second: number;
     /**
@@ -625,6 +626,52 @@ function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]>, wind
         first: optionsOf(orbit === undefined ? window_cycles : orbit.end / window_cycle_ticks, orbit?.end, orbit?.seek_repeat) };
 }
 
+function recordedOutputOf(recorded: StockRecording, output_ids: ReadonlySet<string>, fluid_machines: ReadonlySet<string>) {
+    return {
+        held: recorded.inserters.filter(it => output_ids.has(it.inserter_id)).map(it => it.held),
+        produced: recorded.machines.flatMap(machine =>
+            fluid_machines.has(machine.machine_id) && machine.fluid_produced !== undefined ? [machine.fluid_produced] : []),
+    };
+}
+
+interface LongRunExtraChecks {
+    exported: readonly ExportedItem[];
+    result_takers?: ReturnType<typeof resultTakersOf>;
+    window_cycle_ticks: number;
+    orbit: boolean;
+}
+
+function longRunExtraChecks(recorded: StockRecording, bins: ReturnType<typeof judgeProvenCycle>, proved: boolean,
+    { exported, result_takers, window_cycle_ticks, orbit }: LongRunExtraChecks) {
+    // When an orbit proof starts at tick zero, its closing boundary supplies the hand before the first drop.
+    const wrap = orbit && proved && bins.first_judged_tick === 0;
+    const prefix = wrap ? 1 : 0;
+    const export_shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, recorded, wrap),
+        { first_tick: bins.first_judged_tick + prefix, bin_ticks: bins.bin_ticks, ticks: recorded.ticks + prefix, count: bins.judged.length, proven: proved });
+    const results_taken = result_takers === undefined ? undefined : resultsTakenOf(recorded, result_takers, bins.first_judged_tick, window_cycle_ticks);
+    const results_kept_up = results_taken === undefined || results_taken.every(it => it.waiting_ticks === 0 && it.takers.every(taker => !taker.short));
+    return { export_shortfalls, results_taken, results_kept_up };
+}
+
+/** Keep only the judgment inputs alive while the proof row can still be selected. */
+function spanProofPasses(inputs: {
+    output_ids: ReadonlySet<string>;
+    fluid_machines: ReadonlySet<string>;
+    expected_output_items: number;
+    hand: number;
+    first_tick_drops: number | undefined;
+    fluid_ok: boolean;
+    extras: LongRunExtraChecks;
+}) {
+    return (recorded: StockRecording, repeat: NonNullable<TrialRun["state_repeat"]>) => {
+        const { held, produced } = recordedOutputOf(recorded, inputs.output_ids, inputs.fluid_machines);
+        const verdict = judgeProvenCycle(held, recorded.ticks, repeat, inputs.expected_output_items, inputs.hand, inputs.first_tick_drops, produced);
+        const amount = assessTargetProduction(verdict, true);
+        const { export_shortfalls, results_kept_up } = longRunExtraChecks(recorded, verdict, true, inputs.extras);
+        return inputs.fluid_ok && verdict.keeps_up && (amount?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
+    };
+}
+
 /**
  * A build does not always repeat with its clock, so one window cycle says little about it: in game builds with inserters
  * left always enabled held their rate for thousands of ticks before a window cycle came up a hand or two short, and a
@@ -719,24 +766,21 @@ function longRunOfFreeRunningBuild(
     const fluid_machines = new Set(targetMachinesOf(target, registry)
         .filter(machine => machine.output.outputBlock === null).map(machine => machine.entity_id.id));
     const hand = fluid_machines.size > 0 ? 0 : Math.max(1, ...output_inserters.map(it => it.metadata.stack_size));
-    const judged = (of: TrialRun, first_tick_drops: number = 0) => {
-        const recorded = of.machine_stock!;
-        const held = recorded.inserters.filter(it => output_ids.has(it.inserter_id)).map(it => it.held);
-        const produced = recorded.machines.flatMap(machine =>
-            fluid_machines.has(machine.machine_id) && machine.fluid_produced !== undefined ? [machine.fluid_produced] : []);
+    const judged = (recorded: StockRecording, state_repeat: TrialRun["state_repeat"], first_tick_drops: number = 0) => {
+        const { held, produced } = recordedOutputOf(recorded, output_ids, fluid_machines);
         // the first third of the run carries its start-up, which a loop can take a dozen window cycles to work out of, as a
         // build does in game before a recording is settled; a build is judged by what follows: the span as a whole has
         // to come out within a hand, and no bin further off than a hand. A run that repeated is judged on its cycle.
-        const verdict = of.state_repeat !== undefined
-            ? judgeProvenCycle(held, recorded.ticks, of.state_repeat, expected_output_items, hand, first_tick_drops, produced)
+        const verdict = state_repeat !== undefined
+            ? judgeProvenCycle(held, recorded.ticks, state_repeat, expected_output_items, hand, first_tick_drops, produced)
             : judgeLongRun(held, recorded.ticks, window_cycle_ticks, repeat, expected_output_items, hand, first_tick_drops, produced, orbit?.bin);
         // under the strict amount the judged span must move its target in all: a proven cycle as it is, the settled bins
         // of a sample over whole repeats of its output where it repeats in them (`wholeOutputRepeats`)
-        const amount = of.state_repeat !== undefined || orbit !== undefined
-            ? assessTargetProduction(verdict, of.state_repeat !== undefined) : sampledAmountOf(verdict);
+        const amount = state_repeat !== undefined || orbit !== undefined
+            ? assessTargetProduction(verdict, state_repeat !== undefined) : sampledAmountOf(verdict);
         return { held, produced, verdict, amount };
     };
-    let { held, produced, verdict, amount: target_production } = judged(run, build_run.output_dropped_at_first_tick);
+    let { held, produced, verdict, amount: target_production } = judged(run.machine_stock, run.state_repeat, build_run.output_dropped_at_first_tick);
     // Under the strict amount a sample short by a hand or less is run on, up to the cap the long run is lengthened to
     // (LONG_RUN_MAX_TICKS), for its repeat: where the repeat is proven the amount is judged on it alone, so a start-up
     // loss inside the sampled span is not charged as rate; where it is not, the sample stands as it was judged.
@@ -749,7 +793,7 @@ function longRunOfFreeRunningBuild(
             if (longer.run.state_repeat !== undefined && longer.run.machine_stock) {
                 ({ build_run, run } = longer);
                 simulated_window_cycles = longest;
-                ({ held, produced, verdict, amount: target_production } = judged(run, build_run.output_dropped_at_first_tick));
+                ({ held, produced, verdict, amount: target_production } = judged(longer.run.machine_stock, run.state_repeat, build_run.output_dropped_at_first_tick));
             }
         }
     }
@@ -763,20 +807,18 @@ function longRunOfFreeRunningBuild(
         ? startUpShortfallOf(held, verdict.first_judged_tick, window_cycle_ticks, expected_output_items, build_run.output_dropped_at_first_tick, produced)
         : undefined;
     // the exports are judged in the bins of the output: a belt with a consumption rate has to receive it in every bin
-    const exported = exportedItemsOf(registry, output_ids);
-    // When a proof starts at tick zero, its closing boundary supplies the hand before the first drop.
-    const wrap_exports = orbit !== undefined && proven && verdict.first_judged_tick === 0;
-    const prefix = wrap_exports ? 1 : 0;
-    const export_shortfalls = exportShortfallsOfRun(exported, fillersHeldOf(exported, stock, wrap_exports),
-        { first_tick: verdict.first_judged_tick + prefix, bin_ticks: verdict.bin_ticks, ticks: stock.ticks + prefix, count: verdict.judged.length, proven });
+    const extras = {
+        exported: exportedItemsOf(registry, output_ids),
+        result_takers: target.counts === "destroyed" ? resultTakersOf(registry) : undefined,
+        window_cycle_ticks,
+        orbit: orbit !== undefined,
+    };
+    const { export_shortfalls, results_taken, results_kept_up } = longRunExtraChecks(stock, verdict, proven, extras);
     if (export_shortfalls.length > 0) {
         logger.log(`Free running build: ${export_shortfalls.map(it => `belt ${it.belt_id} got ${Number(it.delivered_per_second.toFixed(2))} ${itemLabel(it.item)} a second, consumers take ${it.expected_per_second}`).join("; ")}`);
     }
     const bins = verdict.bin_ticks === null ? "span(s)" : verdict.window_cycles_per_bin === 1 ? "window cycles" : `repeats of ${verdict.window_cycles_per_bin} window cycles (${verdict.bin_ticks} ticks)`;
     logger.log(`Free running build over ${verdict.judged.length} ${bins}${proven ? " (repeats forever)" : ""}: moved ${verdict.total} of ${verdict.expected_total}, ${verdict.off_bins.length} more than a hand off the expected ${verdict.expected_per_bin} (${verdict.off_bins.map(it => `${it.index}: ${it.items}`).join(", ") || "none"})`);
-    // a machine that places its results into a container: every result went in, and its takers kept up with them
-    const results_taken = target.counts === "destroyed" ? resultsTakenOf(stock, registry, verdict.first_judged_tick, window_cycle_ticks) : undefined;
-    const results_kept_up = results_taken === undefined || results_taken.every(it => it.waiting_ticks === 0 && it.takers.every(taker => !taker.short));
     if (!results_kept_up) {
         logger.log(`Free running build: results not taken out as they came: ${JSON.stringify(results_taken)}`);
     }
@@ -787,9 +829,19 @@ function longRunOfFreeRunningBuild(
     const complete_bins = sampled_bin === undefined ? 0 : Math.floor(recorded_ticks / sampled_bin.ticks);
     const sampled_cycles = sampled_bin !== undefined && complete_bins > 0 ? Math.floor(complete_bins * sampled_bin.window_cycles)
         : Math.floor(recorded_ticks / window_cycle_ticks);
+    const row: ClockRunProof = { part: "long_run", ...(proof?.status === "proved" ? proof
+        : { status: "sampled", window_cycles: run.state_repeat === undefined ? sampled_cycles : proof?.window_cycles ?? sampled_cycles,
+            ...(proof?.reason !== undefined && { reason: proof.reason }) }) };
+    const fluid_ok = run.stability_check.fluid_balance === undefined || run.stability_check.holds;
+    const keeps_up = fluid_ok && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
+    const request = run.repeat_proof === undefined ? undefined : proofRequests.get(run.repeat_proof);
+    if (row.status === "sampled" && request !== undefined) {
+        const passes = spanProofPasses({ output_ids, fluid_machines, expected_output_items, hand,
+            first_tick_drops: build_run.output_dropped_at_first_tick, fluid_ok, extras });
+        spanProofRecipes.set(row, { request, baseline: keeps_up, passes });
+    }
     return {
-        keeps_up: (run.stability_check.fluid_balance === undefined || run.stability_check.holds)
-            && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up,
+        keeps_up,
         target_production,
         start_up_shortfall,
         results_taken,
@@ -803,9 +855,7 @@ function longRunOfFreeRunningBuild(
             orbit === undefined ? undefined : verdict.first_judged_tick),
         proven,
         repeat_certification,
-        proof: { part: "long_run", ...(proof?.status === "proved" ? proof
-            : { status: "sampled", window_cycles: run.state_repeat === undefined ? sampled_cycles : proof?.window_cycles ?? sampled_cycles,
-                ...(proof?.reason !== undefined && { reason: proof.reason }) }) },
+        proof: row,
         limit: proven || orbit === undefined ? undefined : build_run.orbit_fill_failed ? "failed_fill" : orbit.limit,
         output_reason,
         cycle_window_cycles,
@@ -2319,10 +2369,10 @@ export type DisturbanceTrialAssessment = Pick<ClockAssessment, "disturbance_tria
     recovery_proof_rows?: readonly RecoveryProof[];
 };
 
-export function assessDisturbanceReport(report: DisturbanceTrialReport, observed = report): DisturbanceTrialAssessment {
+export function assessDisturbanceReport(report: DisturbanceTrialReport, observed = report, witness = false): DisturbanceTrialAssessment {
     return {
         disturbance_trial: verdictOf(report),
-        recovery_proof_rows: [observed.undisturbed, ...observed.losses].flatMap(outcome => recoveryProofRows(outcome)),
+        recovery_proof_rows: [observed.undisturbed, ...observed.losses].flatMap(outcome => recoveryProofRows(outcome, undefined, witness)),
     };
 }
 

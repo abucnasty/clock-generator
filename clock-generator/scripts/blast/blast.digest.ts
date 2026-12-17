@@ -119,14 +119,17 @@ export function digestAlternative(alternative: any, expand: ExpandHistory | unde
     const run = alternative.result;
     const native = run.stability_check?.fluid_balance?.verdict;
     const as_built = run.stability_check?.as_built?.fluid_balance?.verdict;
-    const { proof_ledger, ...assessment } = alternative.assessment ?? {};
+    const { proof_ledger, priced_proof, ...assessment } = alternative.assessment ?? {};
+    // Optimizations can step fewer ticks for the same proof. The raw job keeps those costs for measurement.
+    const { rerun_ticks: _rerun_ticks, fork_ticks: _fork_ticks, ...proof } = priced_proof ?? {};
     const digest = digestOf({
         label: alternative.label,
         description: alternative.description,
         insights: alternative.insights,
         verdict: alternative.verdict,
-        assessment: proof_ledger === undefined ? alternative.assessment : assessment,
+        assessment: proof_ledger === undefined && priced_proof === undefined ? alternative.assessment : assessment,
         ...(proof_ledger !== undefined && { proof_ledger }),
+        ...(priced_proof !== undefined && { priced_proof: proof }),
         // absent from a build from before it (undefined hashes the same on both sides of a before and after)
         strategy: alternative.strategy,
         transfer_history: run.serializable_transfer_history,

@@ -4,13 +4,15 @@ import { automationRow } from "../../tests/configs/automation-row";
 import { runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
 import * as copies from "./copies-verdict";
 import { confirmationCutOf, madeUnderConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
-import { needsSampledCounterRecovery, recoveryProofRows, withSampledCounterRecovery, type LossOutcome } from "./disturbance-trial";
+import { exactWitnessTrial, needsSampledCounterRecovery, recoveryProofRows, withSampledCounterRecovery, type LossOutcome } from "./disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { withMakerLog } from "./maker-log";
 import * as backend from "./plan/run-backend";
 import { currentRunMemo, withQuietSampledStarts, withoutShortStartMemo } from "./plan/run-memo";
 import { ShortStartMemo } from "./plan/short-start-memo";
 import * as planning from "./plan/unclocked-run";
+import { priceClockLedger } from "./priced-proof";
+import { lossProofRecipes } from "./proof-ledger";
 import { rankingOf } from "./rank";
 import { primitiveRecoveryRows } from "./round-robin-polling-primitive-policy";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
@@ -118,6 +120,14 @@ const repeatEvidence = {
 };
 const proved = { status: "proved", evidence: repeatEvidence } as const;
 
+it("accepts a proved witness copy through its counter bins", () => {
+    const first = { recovers: true, ends_in: [8, 12], ends_in_on_the_clock: [10, 10] };
+    const second = { recovers: true, ends_in: [10, 10], ends_in_on_the_clock: [10, 10] };
+    const together = { recovers: true, ends_in: [18, 22], proven: true };
+    expect(exactWitnessTrial(together, [first, second], 10)).toBe(true);
+    expect(exactWitnessTrial(together, [{ ...first, ends_in_on_the_clock: undefined }, second], 10)).toBe(false);
+});
+
 function buildClock() {
     const runBuild = planning.runBuild;
     const observation = vi.spyOn(planning, "runBuild").mockImplementation((on, options) => {
@@ -162,6 +172,59 @@ it("keeps short start cache hits outside the tighten-selected maker", () => {
 const recovery = {
     part: "recovery", loss: "none", plan_index: 0, status: "sampled", window_cycles: 40,
 } as const;
+
+function pricedRecoveryAnswer(copies_not_judged?: number[]) {
+    return JSON.stringify({
+        ok: true, loops: {}, fields: { disturbance_trial: {
+            loss: { kind: "none" }, bin_ticks: 216, window_cycles_per_bin: 1, expected_per_bin: 10, planned_trials: 1,
+            recovers: true, recovered_after_bins: 0, stopped_after_ticks: null, ticks: 216,
+            trials: [{ plan_index: 0, cut_at: 0, restore_at: 0, until_stopped: false, loss_ticks: 0,
+                output_during_loss: 0, stopped_after_ticks: null, output_per_bin: [10], recovers: true,
+                recovered_after_bins: 0, proven: true, ends_in: [10], copies_not_judged,
+                priced_repeat: { ...proved, bins: 3, ticks_added: 0,
+                    judgment: { recovers: true, recovered_after_bins: 0, proven: true, ends_in: [10] }, copies: null },
+            }],
+        } },
+    });
+}
+
+it.each([false, true])("explains a certified repeat that leaves a copy unjudged (baseline passed: %s)", baseline => {
+    const pilot = { ...recovery };
+    const copies = { ...recovery, copies_run: 1 };
+    const request = (caseName: string) => JSON.stringify({ caseName, options: JSON.stringify({ disturbance_trial: {} }) });
+    lossProofRecipes.set(pilot, { request: request("pilot"), baseline: true, witness: false });
+    lossProofRecipes.set(copies, { request: request("copies"), baseline, witness: false });
+    const run = vi.fn((text: string) => pricedRecoveryAnswer(JSON.parse(text).caseName === "copies" ? [2] : undefined));
+    const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
+    try {
+        const result = priceClockLedger([{ part: "long_run", ...proved }, pilot, copies]);
+        expect(run).toHaveBeenCalledTimes(2);
+        expect(result?.proof_ledger[2]).toEqual(baseline
+            ? { ...copies, status: "contradicted", evidence: repeatEvidence }
+            : { ...copies, reason: "judgment_failed" });
+    } finally {
+        installed.mockRestore();
+    }
+});
+
+it.each([true, false])("explains and skips recovery replays without a stride (pilot also missing: %s)", noPilotStride => {
+    const pilot = { ...recovery };
+    const copies = { ...recovery, copies_run: 2 };
+    const request = JSON.stringify({ options: JSON.stringify({ disturbance_trial: {} }) });
+    lossProofRecipes.set(pilot, { request, baseline: true, witness: false, no_stride: noPilotStride ? true : undefined });
+    lossProofRecipes.set(copies, { request, baseline: true, witness: false, no_stride: true });
+    const run = vi.fn(() => pricedRecoveryAnswer());
+    const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
+    try {
+        const result = priceClockLedger([{ part: "long_run", ...proved }, pilot, copies]);
+        expect(run).toHaveBeenCalledTimes(noPilotStride ? 0 : 1);
+        expect(result?.priced_proof.pilot).toBe(noPilotStride ? "no_stride" : "proved");
+        expect(result?.proof_ledger).toContainEqual({ ...copies, reason: "no_stride" });
+        expect(result?.proof_ledger[1]).toMatchObject(noPilotStride ? { status: "sampled", reason: "no_stride" } : proved);
+    } finally {
+        installed.mockRestore();
+    }
+});
 
 describe("reused_verification_keeps_recovery_rows", () => {
     afterEach(() => vi.restoreAllMocks());

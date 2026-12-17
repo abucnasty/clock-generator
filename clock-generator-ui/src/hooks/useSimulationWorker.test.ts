@@ -10,6 +10,7 @@ import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { useSimulationWorker } from './useSimulationWorker';
 import type { CoreTaskCounts } from '../worker/coreTally';
+import { statusOf } from '../utils/clockSummary';
 
 const { createWorker, loadData } = vi.hoisted(() => ({ createWorker: vi.fn<() => Worker>(), loadData: vi.fn<() => Promise<string>>() }));
 vi.mock('../worker/coreClient', () => ({ generationCore: () => Promise.resolve({ module: 'test' }) }));
@@ -142,6 +143,86 @@ function selectionClock(id: string, wakeUps: number): ClockAlternativeView {
 /** A plan whose primary alternative offers these clocks, with the task `remaining` still to run when pending. Gives the run's id */
 const planSelection = (clocks: ClockAlternativeView[], pending = false) =>
     answerPlan(pending ? [remaining] : [], { signature: 'primary', alternatives: clocks });
+
+describe('priced proof replies', () => {
+    const target = () => {
+        const clock = selectionClock('selected', 10);
+        return {
+            ...clock,
+            proofIdentity: { id: clock.id, clock_sha256: 'selected-hash' },
+            assessment: { ...clock.assessment, proof_ledger: [
+                { part: 'long_run', status: 'sampled', window_cycles: 4 },
+                { part: 'recovery', loss: 'none', plan_index: 0, status: 'sampled', window_cycles: 40 },
+            ] as const },
+        };
+    };
+    const evidence = {
+        first_bin: 0, closing_bin: 2, repeat_ticks: 120, observed_repeats: 1,
+        epsilon: 1e-10, margin: null, margin_below: null, margin_above: null, drift_per_repeat: 0,
+        ulp_per_repeat: 0, safe_repeats: null, safe_ticks: null, safe_ticks_two_sided: null, safe_ticks_strict: null,
+    };
+    const proof = {
+        proof_ledger: [
+            { part: 'long_run', status: 'proved', evidence },
+            { part: 'recovery', loss: 'none', plan_index: 0, status: 'proved', evidence },
+        ] as const,
+        priced_proof: { pilot: 'proved', rerun_ticks: 400, fork_ticks: 600 } as const,
+    };
+
+    it('publishes the sample, then merges only the selected ledger after finalization', async () => {
+        await initialize();
+        generate();
+        const runId = planSelection([target(), selectionClock('other', 20)]);
+        expect(latest().isRunning).toBe(false);
+        const requests = workers.flatMap(worker => worker.requests('priced-proof'));
+        expect(requests).toEqual([{ type: 'priced-proof', runId, identity: target().proofIdentity }]);
+        const index = latest().selectedAlternativeIndex;
+        const before = latest().alternatives;
+        expect(statusOf(before[index]).proof?.status).toBe('sampled');
+        workers[0].send({ type: 'priced-proof-completed', runId, identity: { ...target().proofIdentity, clock_sha256: 'other-hash' }, proof });
+        expect(latest().alternatives).toBe(before);
+        workers[0].send({ type: 'priced-proof-completed', runId, identity: target().proofIdentity, proof });
+        expect(latest().selectedAlternativeIndex).toBe(index);
+        expect(latest().alternatives[1]).toBe(before[1]);
+        expect(latest().alternatives[index]).toEqual({ ...before[index], assessment: { ...before[index].assessment, ...proof } });
+        expect(statusOf(latest().alternatives[index]).proof?.text).toBe('Proved to repeat. Safe for 10 hours and more.');
+    });
+
+    it('replaces the pending proof worker so a new generation can finish before the old reply', async () => {
+        await initialize();
+        generate();
+        const first = planSelection([target()]);
+        const proving = workers[0];
+        expect(proving.requests('priced-proof')).toHaveLength(1);
+        const workerCount = workers.length;
+        generate();
+        const replacement = workers[workerCount];
+        expect(proving.terminate).toHaveBeenCalledOnce();
+        expect(proving.requests('plan')).toHaveLength(1);
+        expect(replacement.requests('plan')).toHaveLength(1);
+        replacement.send({ type: 'initialized' });
+        answerPlan([], { signature: 'primary', alternatives: [target()] }, { planner: replacement });
+        expect(latest().isRunning).toBe(false);
+        const before = latest().alternatives;
+        proving.send({ type: 'priced-proof-completed', runId: first, identity: target().proofIdentity, proof });
+        expect(latest().alternatives).toBe(before);
+        expect(statusOf(before[0]).proof?.status).toBe('sampled');
+    });
+
+    it('runs a check on a replacement while the former check worker is pricing a proof', async () => {
+        await initialize();
+        generate();
+        const runId = planSelection([target()]);
+        const proving = workers[0];
+        expect(proving.requests('priced-proof')).toHaveLength(1);
+        const checked = checkOnNewWorker(workers.length);
+        expect(proving.terminate).toHaveBeenCalledOnce();
+        expect(proving.requests('validate')).toHaveLength(0);
+        expect((await checked).kind).toBe('valid');
+        proving.send({ type: 'priced-proof-completed', runId, identity: target().proofIdentity, proof });
+        expect(statusOf(latest().alternatives[0]).proof?.status).toBe('sampled');
+    });
+});
 
 describe('the start', () => {
     it('says how far it has come', async () => {

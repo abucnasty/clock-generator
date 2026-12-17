@@ -35,6 +35,37 @@ export interface ResultsTaken {
     takers: ResultTakersOutcome[];
 }
 
+interface ResultTakers {
+    machine_id: string;
+    machine_name?: string;
+    groups: { items: ItemRef[]; inserter_ids: string[]; hand: number; per_craft: number }[];
+}
+
+/** The result-taker inputs shared by the original span and a priced replay. */
+export function resultTakersOf(registry: Pick<ReadableEntityRegistry, "getAll">): ResultTakers[] {
+    const entities = registry.getAll();
+    const machines = entities.filter(Entity.isMachine);
+    const placing = machines.filter((machine): machine is Machine & { result_target: NonNullable<Machine["result_target"]> } =>
+        machine.result_target?.type === "chest" && machine.metadata.places_results === true);
+    const inserters = entities.filter(Entity.isInserter);
+    const all_machines = machines.map(machine => ({ id: machine.entity_id.number, prototype: machine.metadata.prototype, recipe: machine.metadata.recipe.ref }));
+    return placing.map(machine => {
+        const takers = inserters.filter(inserter => inserter.source.entity_id.id === machine.result_target.id);
+        const groups: ResultTakers["groups"] = [];
+        for (const taker of takers) {
+            const items = machine.outputs.map(output => output.item_name).filter(item => taker.filtered_items.has(item));
+            const group = groups.find(group => group.items.length === items.length && group.items.every((item, at) => sameItem(item, items[at])));
+            if (group !== undefined) {
+                group.inserter_ids.push(taker.entity_id.id);
+            } else {
+                const per_craft = items.reduce((sum, item) => sum + machine.outputs.find(it => sameItem(it.item_name, item))!.amount_per_craft.toDecimal(), 0);
+                groups.push({ items, inserter_ids: [taker.entity_id.id], hand: taker.metadata.stack_size, per_craft });
+            }
+        }
+        return { machine_id: machine.entity_id.id, machine_name: machineNameOf(machine.entity_id.number, all_machines), groups };
+    });
+}
+
 /**
  * The results of each machine that places its results into a container, over the ticks `from_tick` to the end of a run:
  * whether they all went into the container, and whether the inserters that take each out kept up with what the crafts
@@ -43,15 +74,10 @@ export interface ResultsTaken {
  */
 export function resultsTakenOf(
     stock: StockRecording,
-    registry: Pick<ReadableEntityRegistry, "getAll">,
+    takers: readonly ResultTakers[],
     from_tick: number,
     window_cycle_ticks: number,
 ): ResultsTaken[] {
-    const machines = registry.getAll().filter(Entity.isMachine).filter((machine): machine is Machine & { result_target: NonNullable<Machine["result_target"]> } =>
-        machine.result_target?.type === "chest" && machine.metadata.places_results === true);
-    const inserters = registry.getAll().filter(Entity.isInserter);
-    const all_machines = registry.getAll().filter(Entity.isMachine)
-        .map(machine => ({ id: machine.entity_id.number, prototype: machine.metadata.prototype, recipe: machine.metadata.recipe.ref }));
     const held = new Map(stock.inserters.map(series => [series.inserter_id, series.held]));
     const dropped = (inserter_id: string) => {
         const series = held.get(inserter_id) ?? [];
@@ -63,8 +89,8 @@ export function resultsTakenOf(
         }
         return sum;
     };
-    return machines.flatMap(machine => {
-        const series = stock.machines.find(it => it.machine_id === machine.entity_id.id);
+    return takers.flatMap(({ machine_id, machine_name, groups }) => {
+        const series = stock.machines.find(it => it.machine_id === machine_id);
         if (series === undefined || series.crafts_started.length <= from_tick) {
             return [];
         }
@@ -77,17 +103,8 @@ export function resultsTakenOf(
                 waiting_ticks++;
             }
         }
-        const takers = inserters.filter(inserter => inserter.source.entity_id.id === machine.result_target.id);
-        const groups: { items: ItemRef[]; inserter_ids: string[]; hand: number }[] = [];
-        for (const taker of takers) {
-            const items = machine.outputs.map(output => output.item_name).filter(item => taker.filtered_items.has(item));
-            const group = groups.find(group => group.items.length === items.length && group.items.every((item, at) => sameItem(item, items[at])));
-            if (group === undefined) groups.push({ items, inserter_ids: [taker.entity_id.id], hand: taker.metadata.stack_size });
-            else group.inserter_ids.push(taker.entity_id.id);
-        }
         const outcomes = groups.map(group => {
-            const per_craft = group.items.reduce((sum, item) => sum + machine.outputs.find(it => sameItem(it.item_name, item))!.amount_per_craft.toDecimal(), 0);
-            const expected_items = per_craft * crafts;
+            const expected_items = group.per_craft * crafts;
             const taken_items = group.inserter_ids.reduce((sum, id) => sum + dropped(id), 0);
             const per_window_cycle = ticks > 0 ? expected_items * window_cycle_ticks / ticks : 0;
             return {
@@ -96,7 +113,6 @@ export function resultsTakenOf(
                 short: taken_items < expected_items - per_window_cycle - group.inserter_ids.length * group.hand,
             };
         });
-        const machine_name = machineNameOf(machine.entity_id.number, all_machines);
-        return [{ machine_id: machine.entity_id.id, ...(machine_name !== undefined && { machine_name }), waiting_ticks, takers: outcomes }];
+        return [{ machine_id, ...(machine_name !== undefined && { machine_name }), waiting_ticks, takers: outcomes }];
     });
 }

@@ -1,4 +1,4 @@
-//! Drift and threshold evidence for a short clock. Loss jumps use their own exact comparison.
+//! Drift and threshold evidence for clock repeats. Loss jumps use their own exact comparison.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -93,7 +93,11 @@ pub(super) struct MarginTracking(Option<ThresholdMargins>);
 
 impl MarginTracking {
     pub fn start(machines: usize) -> Self {
-        Self(MARGINS.with(|slot| slot.replace(Some(ThresholdMargins::for_machines(machines)))))
+        Self::resume(ThresholdMargins::for_machines(machines))
+    }
+
+    pub fn resume(margins: ThresholdMargins) -> Self {
+        Self(MARGINS.with(|slot| slot.replace(Some(margins))))
     }
 
     pub fn take(&self) -> ThresholdMargins {
@@ -103,6 +107,25 @@ impl MarginTracking {
             let next = ThresholdMargins::for_machines(current.bonus.len());
             std::mem::replace(current, next)
         })
+    }
+
+    pub fn index_machines(world: &mut crate::world::World) -> Vec<Option<usize>> {
+        world.machines.iter_mut().enumerate()
+            .map(|(index, machine)| machine.bonus_margin_index.replace(index)).collect()
+    }
+
+    pub fn restore_indices(world: &mut crate::world::World, earlier: Vec<Option<usize>>) {
+        for (machine, index) in world.machines.iter_mut().zip(earlier) {
+            machine.bonus_margin_index = index;
+        }
+    }
+
+    /// The indices are an observation detail. Restore them before returning to an ordinary recorder.
+    pub fn indexed<T>(world: &mut crate::world::World, work: impl FnOnce(&mut crate::world::World) -> T) -> T {
+        let earlier = Self::index_machines(world);
+        let result = work(world);
+        Self::restore_indices(world, earlier);
+        result
     }
 }
 
@@ -116,11 +139,16 @@ impl Drop for MarginTracking {
 enum Direction { Rising, Falling, Mixed }
 
 fn linear_drift([a, b, c, d]: [&[f64]; 4]) -> Option<Vec<(f64, Direction)>> {
-    if [b, c, d].iter().any(|values| values.len() != a.len()) {
+    pair_drift([(a, b), (b, c), (c, d)])
+}
+
+fn pair_drift(pairs: [(&[f64], &[f64]); 3]) -> Option<Vec<(f64, Direction)>> {
+    let count = pairs[0].0.len();
+    if pairs.iter().any(|(before, after)| before.len() != count || after.len() != count) {
         return None;
     }
-    a.iter().zip(b).zip(c).zip(d).map(|(((a, b), c), d)| {
-        let steps = [b - a, c - b, d - c];
+    (0..count).map(|index| {
+        let steps = pairs.map(|(before, after)| after[index] - before[index]);
         let low = steps.into_iter().fold(f64::INFINITY, f64::min);
         let high = steps.into_iter().fold(f64::NEG_INFINITY, f64::max);
         let magnitude = low.abs().max(high.abs());
@@ -152,7 +180,12 @@ fn exact_certificate() -> RepeatCertificate {
 }
 
 fn measure(states: [&[f64]; 4], margins: &[ThresholdMargins], period: usize, ticks: i64) -> Option<RepeatCertificate> {
-    let changes = linear_drift(states)?;
+    measure_drift(linear_drift(states)?, margins, period, ticks, false)
+}
+
+fn measure_drift(changes: Vec<(f64, Direction)>, margins: &[ThresholdMargins], period: usize, ticks: i64, overlapping: bool)
+    -> Option<RepeatCertificate>
+{
     let mut drift: f64 = 0.0;
     let mut ulp: f64 = 0.0;
     let mut margin = f64::INFINITY;
@@ -160,20 +193,24 @@ fn measure(states: [&[f64]; 4], margins: &[ThresholdMargins], period: usize, tic
     let mut above = f64::INFINITY;
     for (machine, (magnitude, direction)) in changes.into_iter().enumerate().filter(|(_, (d, _))| *d > 0.0) {
         drift = drift.max(magnitude);
-        for repeat in margins.chunks(period) {
-            let mut repeat_ulp = 0.0;
-            for bin in repeat {
-                let sides = &bin.bonus[machine];
-                below = below.min(sides.below);
-                above = above.min(sides.above);
-                margin = margin.min(match direction {
-                    Direction::Rising => sides.below,
-                    Direction::Falling => sides.above,
-                    Direction::Mixed => sides.below.min(sides.above),
-                });
-                repeat_ulp += sides.ulp;
-            }
-            ulp = ulp.max(repeat_ulp);
+        for bin in margins {
+            let sides = &bin.bonus[machine];
+            below = below.min(sides.below);
+            above = above.min(sides.above);
+            margin = margin.min(match direction {
+                Direction::Rising => sides.below,
+                Direction::Falling => sides.above,
+                Direction::Mixed => sides.below.min(sides.above),
+            });
+        }
+        let mut count_ulp = |repeat: &[ThresholdMargins]| {
+            let sum = repeat.iter().map(|bin| bin.bonus[machine].ulp).sum::<f64>();
+            ulp = ulp.max(sum);
+        };
+        if overlapping {
+            margins.windows(period).for_each(&mut count_ulp);
+        } else {
+            margins.chunks(period).for_each(&mut count_ulp);
         }
     }
     if drift == 0.0 {
@@ -195,6 +232,82 @@ fn measure(states: [&[f64]; 4], margins: &[ThresholdMargins], period: usize, tic
         safe_ticks_two_sided: safe_ticks(repeats(two_sided, REPEAT_EPSILON, drift)),
         safe_ticks_strict: safe_ticks(repeats(two_sided, REPEAT_EPSILON.max(ulp), drift + ulp)),
     })
+}
+
+/// Pairs at three consecutive stride boundaries. An entry's number is in stride units;
+/// margins and evidence use the caller's base bins, including bins between key reads.
+pub(super) struct PairObservations {
+    stride: usize,
+    bin_ticks: i64,
+    margins: Vec<ThresholdMargins>,
+    keys: HashMap<StateKey, usize>,
+    groups: Vec<Vec<usize>>,
+    boundaries: Vec<(usize, Vec<f64>)>,
+}
+
+impl PairObservations {
+    pub fn new(stride: usize, bin_ticks: i64) -> Self {
+        Self { stride, bin_ticks, margins: vec![], keys: HashMap::new(), groups: vec![], boundaries: vec![] }
+    }
+
+    pub fn push_margin(&mut self, margin: ThresholdMargins) {
+        self.margins.push(margin);
+    }
+
+    pub fn capture(&mut self, world: &crate::world::World, loss: bool) -> Result<Option<RepeatEvidence>, String> {
+        let mut key = StateKey::default();
+        let mut values = Vec::new();
+        let read = if loss { crate::world::repeat_key::loss_certificate_key_into } else { crate::keys::certificate_key_into };
+        read(&mut world.clone(), &mut key, &mut values)?;
+        Ok(self.observe(key, values))
+    }
+
+    pub fn at_boundary(&self) -> bool {
+        self.margins.len() % self.stride == 0
+    }
+
+    fn observe(&mut self, key: StateKey, values: Vec<f64>) -> Option<RepeatEvidence> {
+        let closing = self.boundaries.len();
+        debug_assert_eq!(closing * self.stride, self.margins.len());
+        let group = *self.keys.entry(key).or_insert_with(|| {
+            self.groups.push(vec![]);
+            self.groups.len() - 1
+        });
+        let same_structure = &mut self.groups[group];
+        let evidence = |earlier, observed_repeats, certificate| RepeatEvidence {
+            first_bin: (earlier * self.stride) as i64,
+            closing_bin: (closing * self.stride) as i64,
+            repeat_ticks: ((closing - earlier) * self.stride) as i64 * self.bin_ticks,
+            observed_repeats,
+            certificate,
+        };
+        for &earlier in same_structure.iter().rev() {
+            if exact(&self.boundaries[earlier].1, &values) {
+                return Some(evidence(earlier, 1, exact_certificate()));
+            }
+        }
+        for &earlier in same_structure.iter().rev().take_while(|&&earlier| earlier >= 2) {
+            let [a, b] = [2, 1].map(|offset| {
+                let (before_key, before) = &self.boundaries[earlier - offset];
+                let (after_key, after) = &self.boundaries[closing - offset];
+                (before_key == after_key).then_some((before.as_slice(), after.as_slice()))
+            });
+            let (Some(a), Some(b)) = (a, b) else { continue };
+            let Some(changes) = pair_drift([a, b, (&self.boundaries[earlier].1, &values)]) else { continue };
+            let period = (closing - earlier) * self.stride;
+            let ticks = period as i64 * self.bin_ticks;
+            let margins = &self.margins[(earlier - 2) * self.stride..];
+            if let Some(certificate) = measure_drift(changes, margins, period, ticks, true).filter(|proof| proof.covers()) {
+                return Some(RepeatEvidence {
+                    first_bin: ((earlier - 2) * self.stride) as i64,
+                    ..evidence(earlier, 3, certificate)
+                });
+            }
+        }
+        same_structure.push(closing);
+        self.boundaries.push((group, values));
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
@@ -281,6 +394,65 @@ impl RepeatObservations {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pairs_certify_two_stride_boundaries_after_the_first_match() {
+        let mut world = crate::world::tests::belt_machine("iron-gear-wheel", 16);
+        let drift = 2f64.powi(-49);
+        let mut readings = PairObservations::new(1, 120);
+        for boundary in 0..=35 {
+            let mut key = StateKey::default();
+            world.machines[0].seconds = (boundary % 33) as f64 / 1000.0;
+            crate::keys::certificate_key_into(&mut world, &mut key, &mut Vec::new()).unwrap();
+            if boundary > 0 {
+                let mut margin = ThresholdMargins::for_machines(1);
+                margin.note_bonus(0, -0.01, false);
+                readings.push_margin(margin);
+            }
+            let proof = readings.observe(key, vec![0.5 + (boundary / 33) as f64 * drift]);
+            if boundary == 35 {
+                let proof = proof.unwrap();
+                assert_eq!((proof.first_bin, proof.closing_bin, proof.repeat_ticks), (0, 35, 3960));
+                assert_eq!(proof.certificate.drift_per_repeat, drift);
+            } else {
+                assert!(proof.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn pair_drift_shares_the_band_and_sign_rule() {
+        let ulp = f64::EPSILON;
+        let start = &[1.0];
+        let positive = &[1.0 + ulp];
+        let negative = &[1.0 - ulp];
+        assert!(pair_drift([(start, positive), (start, &[1.0 + 8.0 * ulp]), (start, positive)]).is_none());
+        let mut margin = ThresholdMargins::for_machines(1);
+        margin.note_bonus(0, -0.01, false);
+        margin.note_bonus(0, PROGRESS_EPSILON, true);
+        let proof = |pairs| measure_drift(pair_drift(pairs).unwrap(), std::slice::from_ref(&margin), 1, 3960, true).unwrap();
+        assert_eq!(proof([(start, positive), (start, negative), (start, start)]).margin, Some(PROGRESS_EPSILON));
+        assert_eq!(proof([(start, positive), (start, start), (start, positive)]).margin, Some(0.01));
+    }
+
+    #[test]
+    fn pair_margins_include_overlapping_repeats_and_an_exact_pair_needs_no_extra_stride() {
+        let mut readings = PairObservations::new(2, 60);
+        assert!(readings.observe(StateKey::default(), vec![0.5]).is_none());
+        readings.push_margin(Default::default());
+        readings.push_margin(Default::default());
+        let exact = readings.observe(StateKey::default(), vec![0.5]).unwrap();
+        assert_eq!((exact.closing_bin, exact.repeat_ticks, exact.observed_repeats), (2, 120, 1));
+        assert_eq!(exact.certificate.safe_ticks, None);
+
+        let margins = [1.0, 10.0, 10.0, 1.0].map(|ulp| {
+            let mut margins = ThresholdMargins::for_machines(1);
+            margins.bonus[0].ulp = ulp;
+            margins
+        });
+        let proof = measure_drift(vec![(f64::EPSILON, Direction::Rising)], &margins, 2, 120, true).unwrap();
+        assert_eq!(proof.ulp_per_repeat, 20.0);
+    }
 
     #[test]
     fn values_on_either_side_of_an_old_bucket_edge_can_match() {

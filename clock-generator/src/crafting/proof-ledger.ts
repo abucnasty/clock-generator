@@ -1,19 +1,51 @@
-import type { RepeatCertificate } from "./plan/unclocked-run";
+import type { BuildRun, RepeatCertificate } from "./plan/unclocked-run";
+import type { StockRecording } from "./machine-stock";
+
+export type SampleReason = "exact_key_failed" | "fork_failed" | "cap" | "no_stride" | "judgment_failed";
 
 export type RepeatProof =
     | { status: "proved"; evidence: RepeatCertificate }
-    | { status: "sampled"; window_cycles: number; reason?: "exact_key_failed" };
+    | { status: "sampled"; window_cycles: number; reason?: SampleReason };
 
-export type ClockRunProof = { part: "long_run" | "first_span" } & RepeatProof;
-export type RecoveryProof = { part: "recovery"; loss: string; plan_index: number; copies_run?: number } & RepeatProof;
+type LedgerProof = RepeatProof | { status: "contradicted"; window_cycles: number; evidence: RepeatCertificate };
+export type ClockRunProof = { part: "long_run" | "first_span" } & LedgerProof;
+export type RecoveryProof = { part: "recovery"; loss: string; plan_index: number; copies_run?: number } & LedgerProof;
 export type ProofLedgerRow = ClockRunProof | RecoveryProof | { part: "recovery"; status: "not_tried" };
 
 export type ClockProof = { status: "proved" | "none" } | { status: "sampled"; window_cycles: number };
+
+export interface PricedProofSummary {
+    pilot: "proved" | "no_repeat" | "fork_failed" | "no_stride" | "unavailable";
+    pilot_bins?: number;
+    pilot_bin_ticks?: number;
+    projected_ticks?: number;
+    rerun_ticks: number;
+    fork_ticks: number;
+}
+
+type StateRepeat = NonNullable<BuildRun["state_repeat"]>;
+type SpanRecipe = {
+    request: string;
+    passes: (stock: StockRecording, repeat: StateRepeat) => boolean;
+    baseline: boolean;
+};
+type LossRecipe = {
+    request: string;
+    baseline: boolean;
+    witness: boolean;
+    no_stride?: true;
+};
+
+// Requests are attached to the observations they produced. Verification reuse keeps the same
+// objects, and discarded candidates give up their requests along with their rows.
+export const proofRequests = new WeakMap<object, string>();
+export const spanProofRecipes = new WeakMap<ClockRunProof, SpanRecipe>();
+export const lossProofRecipes = new WeakMap<RecoveryProof, LossRecipe>();
 
 /** Summarize simulator evidence. The UI checks the clock verdict before displaying this result. */
 export function clockProofOf({ proof_ledger }: { proof_ledger?: readonly ProofLedgerRow[] }): ClockProof {
     if (proof_ledger === undefined || !proof_ledger.some(row => row.part !== "recovery") || !proof_ledger.some(row => row.part === "recovery")
         || proof_ledger.some(row => row.status === "not_tried")) return { status: "none" };
-    const samples = proof_ledger.flatMap(row => row.status === "sampled" ? [row.window_cycles] : []);
+    const samples = proof_ledger.flatMap(row => row.status === "sampled" || row.status === "contradicted" ? [row.window_cycles] : []);
     return samples.length === 0 ? { status: "proved" } : { status: "sampled", window_cycles: Math.floor(Math.min(...samples)) };
 }

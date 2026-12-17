@@ -74,6 +74,13 @@ enum StockEncoding<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum PricedSpanAnswer<'a> {
+    Proved { repeat: Value, stock: StockEncoding<'a>, ticks_added: i64 },
+    Sampled { reason: Value, ticks_added: i64 },
+}
+
+#[derive(Serialize)]
 #[serde(untagged)]
 enum Member<'a, T> {
     Value(T),
@@ -103,6 +110,8 @@ struct Answer<'a> {
     transitions: Option<Member<'a, Transitions<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stock: Option<Member<'a, StockEncoding<'a>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    priced_span: Option<PricedSpanAnswer<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fuel_levels: Option<&'a [crate::fuel::Series]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -163,6 +172,18 @@ pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, loss
                 StockEncoding::Runs(Stock::from(s))
             } else {
                 StockEncoding::Plain(Stock::from(s))
+            }
+        }),
+        priced_span: o.priced_span.as_ref().map(|span| {
+            use crate::execution::outcome::PricedSpan;
+            match span {
+                PricedSpan::Proved { repeat, stock, ticks_added } => PricedSpanAnswer::Proved {
+                    repeat: repeat_as_codec(repeat), stock: StockEncoding::Runs(Stock::from(stock.as_ref())),
+                    ticks_added: *ticks_added,
+                },
+                PricedSpan::Sampled { reason, ticks_added } => PricedSpanAnswer::Sampled {
+                    reason: json!(reason), ticks_added: *ticks_added,
+                },
             }
         }),
         fuel_levels: o.fuel_levels.as_deref(),
@@ -232,6 +253,15 @@ fn stability_as_codec(s: &run::Stability) -> Value {
     stability
 }
 
+fn repeat_as_codec(r: &run::StateRepeat) -> Value {
+    let mut repeat = json!({"bin_ticks": number(r.bin_ticks), "window_cycles_per_bin": number(r.window_cycles_per_bin),
+        "from_bin": number(r.from_bin), "cycle_bins": number(r.cycle_bins)});
+    if let Some(certificate) = r.certification {
+        repeat["certification"] = json!(certificate);
+    }
+    repeat
+}
+
 /// The twelve fields as the corpus codec has them (serializeInserterClocks for the clocks), in `CORPUS_FIELDS`' order
 pub fn fields_as_codec(f: &Fields) -> Value {
     let mut clocks = serde_json::Map::new();
@@ -243,14 +273,7 @@ pub fn fields_as_codec(f: &Fields) -> Value {
     }
     let mut value = json!({
         "stability_check": stability_as_codec(&f.stability_check),
-        "state_repeat": f.state_repeat.as_ref().map_or_else(undefined, |r| {
-            let mut repeat = json!({"bin_ticks": number(r.bin_ticks), "window_cycles_per_bin": number(r.window_cycles_per_bin),
-                "from_bin": number(r.from_bin), "cycle_bins": number(r.cycle_bins)});
-            if let Some(certificate) = r.certification {
-                repeat["certification"] = json!(certificate);
-            }
-            repeat
-        }),
+        "state_repeat": f.state_repeat.as_ref().map_or_else(undefined, repeat_as_codec),
         "disturbance_trial": f.disturbance_trial.as_ref().map_or_else(undefined, |loss| json!(loss)),
         "ticks_simulated": number(f.ticks_simulated),
         "recorded_duration.ticks": number(f.recorded_ticks),

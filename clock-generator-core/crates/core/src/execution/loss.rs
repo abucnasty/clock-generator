@@ -16,6 +16,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 
+use super::repeat_certificate::{MarginTracking, PairObservations, RepeatEvidence};
+use super::repeat_ledger::{check_fork_step, ForkReason, RepeatProof};
+
 type Res<T> = Result<T, String>;
 
 /// `MAX_LOSS_WINDOW_CYCLES`, `MAX_RECOVERY_WINDOW_CYCLES`, `RECOVERY_HOLD_WINDOW_CYCLES`, `RUN_ON_EXACT_WINDOW_CYCLES`,
@@ -69,6 +72,7 @@ pub struct TrialOptions {
     pub expected_output_items: f64,
     pub loss_limit_ticks: Option<f64>,
     pub observe_repeat_proof: Option<bool>,
+    pub recover_to_certificate: Option<RecoveryPrice>,
     #[serde(default)]
     pub skipped_trials: Vec<Skipped>,
     /// The places in the window cycle to cut at, in place of `LOSS_PLACES` (disturbance-trial.ts 853)
@@ -77,6 +81,15 @@ pub struct TrialOptions {
     pub shares: Option<Vec<f64>>,
     /// `CopiesOnSharedLanes`: a trial of the copies, its lanes filled by the run (the World's shared lanes)
     pub copies: Option<CopiesOption>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecoveryPrice {
+    cap_bins: usize,
+    #[serde(default)]
+    pilot: bool,
+    trials: Option<Vec<usize>>,
 }
 
 /// The trial's `copies` as a run records it: `{lanes: []}`, the lanes being put in by `runOnSharedLanes` after the seam
@@ -209,6 +222,8 @@ pub struct Trial {
     pub ran_on_bins: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repeat_proof: Option<super::repeat_ledger::RepeatProof>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priced_repeat: Option<PricedRecovery>,
     /// In a trial of the copies, each copy judged (`CopyAfterLoss`: copy from 1, recovers, ends_in)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copies: Option<Vec<CopyAfterLoss>>,
@@ -218,6 +233,25 @@ pub struct Trial {
     /// `judgedWithExports`: the watched exports short in the judged bins (then `recovers` false); empty: absent
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub export_shortfalls: Vec<crate::export::Shortfall>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct PricedRecovery {
+    bins: usize,
+    ticks_added: i64,
+    #[serde(flatten)]
+    result: PricedRecoveryResult,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum PricedRecoveryResult {
+    Proved {
+        evidence: RepeatEvidence,
+        judgment: Judged,
+        copies: Option<Vec<CopyAfterLoss>>,
+    },
+    Sampled { reason: ForkReason },
 }
 
 /// `LossOutcome`
@@ -230,6 +264,8 @@ pub struct Outcome {
     pub bin_ticks: f64,
     #[serde(serialize_with = "serialize_number")]
     pub window_cycles_per_bin: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_proof_stride: Option<bool>,
     #[serde(serialize_with = "serialize_number")]
     pub expected_per_bin: f64,
     pub trials: Vec<Trial>,
@@ -550,6 +586,14 @@ fn judged_together(each: &[Judged], output_per_bin: &[f64], repeats_from: Option
     }
 }
 
+fn judge_excess(judged: Judged) -> Judged {
+    if judged.recovers && judged.recovered_after_bins != Some(0.0) {
+        Judged { recovers: false, recovered_after_bins: None, ..judged }
+    } else {
+        judged
+    }
+}
+
 /// `repeatOnTheClock` (disturbance-trial.ts 698-704): a branch's repeat counted from the tick the clock counts 1
 fn repeat_on_the_clock(starts: &[f64], marks: &[f64], repeats_from: usize) -> Vec<f64> {
     let bins = marks.len();
@@ -645,6 +689,21 @@ struct Recovery {
     counter_order: Vec<(i64, usize)>,
 }
 
+impl Recovery {
+    fn fork(&self) -> Self {
+        Self {
+            output_per_bin: self.output_per_bin.clone(),
+            copies: self.copies.clone(),
+            by_state: HashMap::new(),
+            repeats_from: None,
+            exact: None,
+            key: Default::default(),
+            exports: self.exports.clone(),
+            counter_order: self.counter_order.clone(),
+        }
+    }
+}
+
 /// One copy's count (`CopyBins`): its output and each branch's in every bin, the branches' running totals at each bin's
 /// start and at the clock's count of 1 in it
 #[derive(Clone, Default)]
@@ -654,6 +713,27 @@ struct CopyBins {
     starts: Vec<Vec<f64>>,
     marks: Vec<Vec<f64>>,
     counter: Option<CounterSample>,
+}
+
+fn judge_copy(copy: &CopyBins, repeat: Option<usize>, hold: usize, rates: &[Rate],
+    clocked: bool, keep_counter_bins: bool, end: impl FnOnce() -> Vec<f64>) -> Judged
+{
+    let judged = judge_recovery(&copy.bins, repeat, hold, rates, &copy.branches);
+    let (Some(from), true) = (repeat, clocked) else { return judged };
+    if judged.recovers && !keep_counter_bins {
+        return judged;
+    }
+    let end = end();
+    let counted: Vec<Vec<f64>> = (0..rates.len()).map(|k| {
+        let starts: Vec<f64> = copy.starts.iter().map(|it| it[k]).chain([end[k]]).collect();
+        repeat_on_the_clock(&starts, &copy.marks.iter().map(|it| it[k]).collect::<Vec<_>>(), from)
+    }).collect();
+    let window_cycles = (0..counted[0].len()).map(|at| counted.iter().fold(0.0, |sum, b| sum + b[at])).collect();
+    if judged.recovers {
+        return Judged { ends_in_on_the_clock: Some(window_cycles), ..judged };
+    }
+    let recovers = cycle_at_rate(rates, &counted);
+    Judged { recovers, recovered_after_bins: recovers.then_some(from as f64), ends_in_on_the_clock: Some(window_cycles), ..judged }
 }
 
 #[derive(Clone)]
@@ -909,7 +989,7 @@ pub(super) fn loss_trials_with_jump(
     };
     // countedOnTheClock: the run with nothing cut is judged in its bins only
     let on_the_clock = args.clock_counts_one_at.filter(|_| opts.loss != Loss::None);
-    let run_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, tell: &mut dyn FnMut(&str, &World), r: &mut Recovery| -> Res<()> {
+    let run_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, r: &mut Recovery, fork: bool| -> Res<Option<&'static str>> {
         let before = group_dropped(world);
         let branch_before: Vec<Vec<f64>> = (0..groups.len()).map(|g| branch_dropped(world, g)).collect();
         let exported_before: Vec<f64> = args.watched_exports.iter().map(|w| dropped_of(world, &w.fillers)).collect();
@@ -925,6 +1005,9 @@ pub(super) fn loss_trials_with_jump(
             while let Some(&(_, g)) = counter_marks.next_if(|(at, _)| *at == tick) {
                 let counter = r.copies[g].counter.as_mut().expect("a copy with an output counter");
                 counter.marks.push(dropped_of(world, &groups[g].1));
+            }
+            if fork {
+                check_fork_step()?;
             }
             step(world, series)?;
         }
@@ -951,36 +1034,110 @@ pub(super) fn loss_trials_with_jump(
                 if let Some(exact) = &mut r.exact {
                     exact.capture(world, len as i64, true);
                 }
-                tell(if r.repeats_from.is_some() { "key_repeat" } else { "key" }, world);
+                let event = if r.repeats_from.is_some() { "key_repeat" } else { "key" };
                 r.by_state.insert(r.key.clone(), len);
+                return Ok(Some(event));
             }
         }
-        Ok(())
+        Ok(None)
     };
     // judgedCopies: each copy judged in its bins, its repeat counted again on the clock (judgedOnTheClock) where its bins
     // are not at the rate; the trial judged together (one copy: as that copy is)
-    let judged_run = |world: &World, r: &Recovery, hold: usize| -> (Vec<Judged>, Judged) {
+    let judged_run = |world: &World, r: &Recovery, hold: usize, keep_counter_bins: bool| -> (Vec<Judged>, Judged) {
         let each: Vec<Judged> = r
             .copies
             .iter()
             .enumerate()
-            .map(|(g, c)| {
-                let judged = judge_recovery(&c.bins, r.repeats_from, hold, &rates, &c.branches);
-                let (Some(from), Some(_), false) = (r.repeats_from, on_the_clock, judged.recovers) else { return judged };
-                let end = branch_dropped(world, g);
-                let counted: Vec<Vec<f64>> = (0..rates.len())
-                    .map(|k| {
-                        let starts: Vec<f64> = c.starts.iter().map(|it| it[k]).chain([end[k]]).collect();
-                        repeat_on_the_clock(&starts, &c.marks.iter().map(|it| it[k]).collect::<Vec<_>>(), from)
-                    })
-                    .collect();
-                let window_cycles = (0..counted[0].len()).map(|at| counted.iter().fold(0.0, |sum, b| sum + b[at])).collect();
-                let recovers = cycle_at_rate(&rates, &counted);
-                Judged { recovers, recovered_after_bins: recovers.then_some(from as f64), ends_in_on_the_clock: Some(window_cycles), ..judged }
-            })
+            .map(|(g, c)| judge_copy(c, r.repeats_from, hold, &rates, on_the_clock.is_some(), keep_counter_bins,
+                || branch_dropped(world, g)))
             .collect();
         let together = judged_together(&each, &r.output_per_bin, r.repeats_from, hold);
         (each, together)
+    };
+    let final_judgment = |world: &World, r: &Recovery, hold: usize, mut each: Vec<Judged>, mut judged: Judged| {
+        // Adjacent observed counter boundaries are tried only after ordinary judgment.
+        if !judged.proven && !judged.recovers && !r.counter_order.is_empty() {
+            for (g, (copy, result)) in r.copies.iter().zip(&mut each).enumerate() {
+                if !result.recovers {
+                    if let Some(counter) = &copy.counter {
+                        counter.judge(result, dropped_of(world, &groups[g].1), rates[0], hold, bin_f);
+                    }
+                }
+            }
+            judged = judged_together(&each, &r.output_per_bin, r.repeats_from, hold);
+        }
+        if matches!(opts.loss, Loss::Excess { .. }) {
+            judged = judge_excess(judged);
+        }
+        let export_shortfalls: Vec<_> = args.watched_exports.iter().zip(&r.exports).filter_map(|(watched, bins)| {
+            let judged_bins = match r.repeats_from {
+                Some(from) => tail(bins, from),
+                None => &bins[bins.len().saturating_sub(hold)..],
+            };
+            if judged_bins.is_empty() {
+                return None;
+            }
+            crate::export::shortfall_of_bins(watched, judged_bins, bin_f, judged.proven)
+        }).collect();
+        if !export_shortfalls.is_empty() {
+            judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
+        }
+        (each, judged, export_shortfalls)
+    };
+    let copies_of = |each: Vec<Judged>, keep_counter_bins: bool| {
+        copies.map(|_| groups.iter().zip(each).map(|(g, j)| {
+            let keep = (keep_counter_bins || !j.proven) && j.ends_in_on_the_clock.is_some();
+            CopyAfterLoss {
+                copy: g.0 as f64 + 1.0, recovers: j.recovers, ends_in: j.ends_in,
+                ends_in_on_the_clock: j.ends_in_on_the_clock.filter(|_| keep),
+                recovered_after_bins: j.recovered_after_bins.filter(|_| keep),
+            }
+        }).collect())
+    };
+    let certified_recovery = |world: &World, r: &mut Recovery, evidence: RepeatEvidence, ticks_added| {
+        let start = evidence.closing_bin - evidence.repeat_ticks / bin;
+        let previous = r.repeats_from.replace(start as usize);
+        let (each, judged) = judged_run(world, r, hold_bins, true);
+        let (each, judgment, _) = final_judgment(world, r, hold_bins, each, judged);
+        r.repeats_from = previous;
+        PricedRecovery {
+            bins: evidence.closing_bin as usize, ticks_added,
+            result: PricedRecoveryResult::Proved { evidence, judgment, copies: copies_of(each, true) },
+        }
+    };
+    let sampled_recovery = |r: &Recovery, ticks_added, reason| PricedRecovery {
+        bins: r.output_per_bin.len(), ticks_added, result: PricedRecoveryResult::Sampled { reason },
+    };
+    let observed_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, r: &mut Recovery,
+        observations: &mut PairObservations, fork: bool| {
+        let tracking = MarginTracking::start(world.machines.len());
+        let event = MarginTracking::indexed(world, |world| run_bin(world, series, r, fork))?;
+        observations.push_margin(tracking.take());
+        drop(tracking);
+        Ok::<_, String>(event)
+    };
+    let ordinary_bin = |world: &mut World, series: &mut Option<Vec<TickSums>>, tell: &mut dyn FnMut(&str, &World),
+        r: &mut Recovery, observation: &mut Option<PairObservations>, priced: &mut Option<PricedRecovery>, cap: usize| -> Res<()> {
+        let event = if let Some(obs) = observation.as_mut().filter(|_| r.output_per_bin.len() < cap) {
+            let event = observed_bin(world, series, r, obs, false)?;
+            if obs.at_boundary() {
+                match obs.capture(world, true) {
+                    Ok(Some(evidence)) => *priced = Some(certified_recovery(world, r, evidence, 0)),
+                    Ok(None) => (),
+                    Err(_) => *priced = Some(sampled_recovery(r, 0, ForkReason::ForkFailed)),
+                }
+                if priced.is_some() {
+                    *observation = None;
+                }
+            }
+            event
+        } else {
+            run_bin(world, series, r, false)?
+        };
+        if let Some(event) = event {
+            tell(event, world);
+        }
+        Ok(())
     };
     // binsAtRate: the bins at the rate at the end of the trial so far, of the copy with the fewest
     let bins_at_rate = |r: &Recovery| r.output_per_bin.len() - r.copies.iter().map(|c| first_bin_at_rate(&rates, &c.branches)).max().unwrap_or(0);
@@ -1092,6 +1249,13 @@ pub(super) fn loss_trials_with_jump(
             exports: vec![vec![]; args.watched_exports.len()],
             counter_order,
         };
+        let price = opts.recover_to_certificate.as_ref()
+            .filter(|price| price.trials.as_ref().is_none_or(|trials| trials.contains(&index)));
+        let cap = price.map_or(0, |price| price.cap_bins);
+        // Recoveries already run these bins. Observe them even if the pilot's budget is smaller.
+        let observation_cap = if price.is_some_and(|price| price.pilot) { cap } else { usize::MAX };
+        let mut observation = price.and(args.proof_stride).map(|stride| PairObservations::new(stride as usize, bin));
+        let mut priced_repeat = None;
         if args.proof_stride.is_some() {
             keys::loss_key_into(world, &mut r.key)?;
             if let Some(exact) = &mut r.exact {
@@ -1099,11 +1263,17 @@ pub(super) fn loss_trials_with_jump(
             }
             tell("recovery_start", world);
             r.by_state.insert(std::mem::take(&mut r.key), 0);
+            if let Some(obs) = &mut observation {
+                if obs.capture(world, true).is_err() {
+                    priced_repeat = Some(sampled_recovery(&r, 0, ForkReason::ForkFailed));
+                    observation = None;
+                }
+            }
         }
         while r.output_per_bin.len() < max_recovery_bins && r.repeats_from.is_none() {
-            run_bin(world, &mut series, tell, &mut r)?;
+            ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
         }
-        let (mut each, mut judged) = judged_run(world, &r, hold_bins);
+        let (mut each, mut judged) = judged_run(world, &r, hold_bins, false);
         let window_bins = r.output_per_bin.len();
         let mut judged_hold_bins = hold_bins;
         // a trial short late in its window runs on where every copy not back is short late
@@ -1112,62 +1282,52 @@ pub(super) fn loss_trials_with_jump(
             && each.iter().zip(&r.copies).all(|(j, c)| j.recovers || runs_on(r.repeats_from, late_after_bins, hold_bins, &rates, &c.branches))
         {
             while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() && bins_at_rate(&r) < run_on_bins {
-                run_bin(world, &mut series, tell, &mut r)?;
+                ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
             }
             judged_hold_bins = run_on_bins;
-            (each, judged) = judged_run(world, &r, run_on_bins);
+            (each, judged) = judged_run(world, &r, run_on_bins, false);
         }
         // in a trial of the copies, one not back runs on until the state, lanes included, repeats, or to the most bins
         if copies.is_some() && !judged.recovers && r.repeats_from.is_none() && r.output_per_bin.len() < max_run_on_bins {
             while r.output_per_bin.len() < max_run_on_bins && r.repeats_from.is_none() {
-                run_bin(world, &mut series, tell, &mut r)?;
+                ordinary_bin(world, &mut series, tell, &mut r, &mut observation, &mut priced_repeat, observation_cap)?;
             }
             if r.repeats_from.is_none() {
                 judged_hold_bins = run_on_bins;
             }
-            (each, judged) = judged_run(world, &r, judged_hold_bins);
+            (each, judged) = judged_run(world, &r, judged_hold_bins, false);
         }
         let ran_on_bins = r.output_per_bin.len() - window_bins;
-        // Use adjacent observed counter boundaries only after the ordinary observation and judgment have finished.
-        if !judged.proven && !judged.recovers && !r.counter_order.is_empty() {
-            for (g, (copy, result)) in r.copies.iter().zip(&mut each).enumerate() {
-                if result.recovers {
-                    continue;
-                }
-                if let Some(counter) = &copy.counter {
-                    counter.judge(result, dropped_of(world, &groups[g].1), rates[0], judged_hold_bins, bin_f);
-                }
-            }
-            judged = judged_together(&each, &r.output_per_bin, r.repeats_from, judged_hold_bins);
-        }
-        // an excess has to cost the build nothing: at its expected output from the first window cycle on
-        if matches!(opts.loss, Loss::Excess { .. }) && judged.recovers && judged.recovered_after_bins != Some(0.0) {
-            judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
-        }
-        // judgedWithExports (disturbance-trial.ts 652-665): the bins of the repeat, else the last the build was held to
-        let export_shortfalls: Vec<crate::export::Shortfall> = args
-            .watched_exports
-            .iter()
-            .zip(&r.exports)
-            .filter_map(|(w, bins)| {
-                let judged_bins = match r.repeats_from {
-                    Some(from) => tail(bins, from),
-                    None => &bins[bins.len().saturating_sub(judged_hold_bins)..],
-                };
-                if judged_bins.is_empty() {
-                    return None;
-                }
-                crate::export::shortfall_of_bins(w, judged_bins, bin_f, judged.proven)
-            })
-            .collect();
-        if !export_shortfalls.is_empty() {
-            judged = Judged { recovers: false, recovered_after_bins: None, ..judged };
-        }
+        let (each, judged, export_shortfalls) = final_judgment(world, &r, judged_hold_bins, each, judged);
         let recovers = judged.recovers;
-        let repeat_proof = r.exact.map(|exact| {
+        let repeat_proof = r.exact.take().map(|exact| {
             let bins = r.output_per_bin.len();
             exact.proof(r.repeats_from.map(|first| first as i64), bins as i64, bin, bins as f64 * wc)
         });
+        let cap = cap.max(r.output_per_bin.len().min(observation_cap));
+        if matches!(repeat_proof, Some(RepeatProof::Proved { .. })) && price.is_none_or(|price| !price.pilot) {
+            priced_repeat = None;
+        } else if observation.is_some() && r.output_per_bin.len() >= cap {
+            priced_repeat = Some(PricedRecovery {
+                bins: cap, ticks_added: 0, result: PricedRecoveryResult::Sampled { reason: ForkReason::Cap },
+            });
+        } else if let Some(mut obs) = observation {
+            let mut fork_world = world.clone();
+            let mut fork = r.fork();
+            let start = world.tick;
+            let mut result = || -> Res<PricedRecovery> {
+                while fork.output_per_bin.len() < cap {
+                    observed_bin(&mut fork_world, &mut None, &mut fork, &mut obs, true)?;
+                    if obs.at_boundary() {
+                        if let Some(evidence) = obs.capture(&fork_world, true)? {
+                            return Ok(certified_recovery(&fork_world, &mut fork, evidence, fork_world.tick - start));
+                        }
+                    }
+                }
+                Ok(sampled_recovery(&fork, fork_world.tick - start, ForkReason::Cap))
+            };
+            priced_repeat = Some(result().unwrap_or_else(|_| sampled_recovery(&fork, fork_world.tick - start, ForkReason::ForkFailed)));
+        }
         trials.push(Trial {
             plan_index: index as f64,
             cut_at: plan.cut_at,
@@ -1181,14 +1341,8 @@ pub(super) fn loss_trials_with_jump(
             judged,
             ran_on_bins: (ran_on_bins > 0).then_some(ran_on_bins as f64),
             repeat_proof,
-            copies: copies.map(|_| groups.iter().zip(each).map(|(g, j)| {
-                let sampled = !j.proven && j.ends_in_on_the_clock.is_some();
-                CopyAfterLoss {
-                    copy: g.0 as f64 + 1.0, recovers: j.recovers, ends_in: j.ends_in,
-                    ends_in_on_the_clock: j.ends_in_on_the_clock.filter(|_| sampled),
-                    recovered_after_bins: j.recovered_after_bins.filter(|_| sampled),
-                }
-            }).collect()),
+            priced_repeat,
+            copies: copies_of(each, false),
             copies_not_judged: copies_not_judged.clone(),
             export_shortfalls,
         });
@@ -1209,6 +1363,7 @@ pub(super) fn loss_trials_with_jump(
         loss: opts.loss_value.clone(),
         bin_ticks: bin_f,
         window_cycles_per_bin: wc,
+        no_proof_stride: (opts.observe_repeat_proof == Some(true) && args.proof_stride.is_none()).then_some(true),
         expected_per_bin: opts.expected_output_items * wc,
         recovered_after_bins: recovers.then(|| trials.iter().map(|t| t.judged.recovered_after_bins.unwrap_or(0.0)).fold(f64::NEG_INFINITY, libm::fmaximum)),
         stopped_after_ticks: (!never_stopped).then(|| ran_their_course.iter().map(|t| t.stopped_after_ticks.unwrap_or(0.0)).fold(0.0, libm::fmaximum)),
@@ -1305,15 +1460,178 @@ mod tests {
     }
 
     fn gear_run(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>) -> Res<ClockResult> {
+        gear_run_with_series(change, observe, false)
+    }
+
+    fn gear_run_with_series(change: impl FnOnce(&mut Value), observe: crate::run::Reader<'_>, loss_series: bool) -> Res<ClockResult> {
         let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/fractional-loss.json")).unwrap();
         change(&mut request);
+        run_fixture(&request, observe, loss_series)
+    }
+
+    fn run_fixture(request: &Value, observe: crate::run::Reader<'_>, loss_series: bool) -> Res<ClockResult> {
         let config = config::parse_config(&request["config"].to_string()).unwrap();
         let options = RunOptions::parse(&request["options"].to_string()).unwrap();
         let radius = config::RadiusTable::builtin();
         let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
         let input = RunInput { config: &config, options: &options, data: &data, radius: &radius, prepared: None,
-            loss_series: false, members: Members::default(), copies: None };
+            loss_series, members: Members { stock: options.machine_stock == Some(true), ..Members::default() }, copies: None };
         clock_run(&input, Some(observe))
+    }
+
+    fn proof_request(mut options: impl FnMut(&mut Value), priced: bool, long: bool) -> Res<(Value, Vec<(String, String)>)> {
+        let mut events = Vec::new();
+        let result = gear_run_with_series(|request| {
+            let o = &mut request["options"];
+            o["observe_repeat_proof"] = json!(true);
+            if long {
+                o.as_object_mut().unwrap().remove("disturbance_trial");
+                o["detect_repeat"] = json!(true);
+                o["simulate_window_cycles"] = json!(5);
+                o["observation_ticks"] = json!(137);
+                o["machine_stock"] = json!(true);
+                if priced {
+                    o["prove_repeat_cycles"] = json!(320);
+                }
+            } else {
+                o["disturbance_trial"]["observe_repeat_proof"] = json!(true);
+                if priced {
+                    o["disturbance_trial"]["recover_to_certificate"] = json!({ "cap_bins": 400 });
+                }
+            }
+            options(request);
+        }, &mut |stage, world| events.push((stage.to_owned(), format!("{world:?}"))), !long)?;
+        let ClockResult::Run(run) = result else { panic!("expected a clock run") };
+        let text = crate::contracts::response::outcome_text(&run, Members::default());
+        let mut answer: Value = serde_json::from_str(&text).unwrap();
+        answer["test_loss_series"] = json!(run.loss_series);
+        Ok((answer, events))
+    }
+
+    #[test]
+    fn fork_error_stays_in_fork() {
+        use super::super::repeat_ledger::{FAIL_EXACT_READS, FAIL_FORK_STEP};
+        for long in [false, true] {
+            let (base, base_events) = FAIL_EXACT_READS.with(|flag| {
+                flag.set(true);
+                let result = proof_request(|_| {}, false, long);
+                flag.set(false);
+                result
+            }).unwrap();
+            let result = FAIL_EXACT_READS.with(|flag| {
+                flag.set(true);
+                FAIL_FORK_STEP.set(true);
+                let result = proof_request(|_| {}, true, long);
+                FAIL_FORK_STEP.set(false);
+                flag.set(false);
+                result
+            });
+            let (mut priced, events) = result.unwrap();
+            if long {
+                assert_eq!(priced.as_object_mut().unwrap().remove("priced_span").unwrap()["reason"], "fork_failed");
+            } else {
+                assert!(base["test_loss_series"].as_array().is_some_and(|ticks| !ticks.is_empty()));
+                let trials = priced["fields"]["disturbance_trial"]["trials"].as_array_mut().unwrap();
+                assert!(trials.len() > 1);
+                for trial in trials {
+                    assert_eq!(trial.as_object_mut().unwrap().remove("priced_repeat").unwrap()["reason"], "fork_failed");
+                }
+            }
+            assert_eq!(events, base_events);
+            assert_eq!(priced, base);
+        }
+    }
+
+    #[test]
+    fn fork_continues_at_the_stride_phase() {
+        use super::super::repeat_ledger::FORK_HANDS_AT_NEXT_BOUNDARY;
+        FORK_HANDS_AT_NEXT_BOUNDARY.replace(Some(Vec::new()));
+        let (base, _) = proof_request(|o| {
+            o["options"]["observation_ticks"] = json!(137);
+            o["options"]["machine_stock"] = json!(true);
+        }, true, true).unwrap();
+        let hands = FORK_HANDS_AT_NEXT_BOUNDARY.replace(None).unwrap();
+        assert_eq!(base["fields"]["recorded_duration.ticks"], 137.0);
+        let span = &base["priced_span"];
+        let end = span["ticks_added"].as_i64().unwrap() + 137;
+        assert!(end > 137);
+        assert_eq!(end % 105, 0);
+        let (whole, _) = proof_request(|request| {
+            request["options"]["detect_repeat"] = json!(false);
+            request["options"]["observation_ticks"] = json!(210);
+        }, false, true).unwrap();
+        let expected: Vec<_> = whole["stock"]["inserters"].as_array().unwrap().iter().map(|arm| &arm["held"]).collect();
+        assert_eq!(json!(hands), json!(expected));
+
+        let (no_span, _) = proof_request(|request| request["options"]["detect_repeat"] = json!(false), true, true).unwrap();
+        assert!(no_span.get("priced_span").is_none());
+        let (no_stride, _) = proof_request(|request| {
+            request["config"]["inserters"][0]["overrides"]["enable_control"]["window_cycle_ticks"] = json!(52.5);
+            request["options"]["disturbance_trial"]["loss"] = json!({ "kind": "none" });
+        }, true, false).unwrap();
+        assert_eq!(no_stride["fields"]["disturbance_trial"]["no_proof_stride"], true);
+        let trial = &no_stride["fields"]["disturbance_trial"]["trials"][0];
+        assert_eq!(trial["repeat_proof"]["status"], "sampled");
+        assert!(trial.get("priced_repeat").is_none());
+    }
+
+    #[test]
+    fn recovery_observes_all_sampled_bins_when_the_pilot_budget_is_shorter() {
+        use super::super::repeat_ledger::FAIL_EXACT_READS;
+        let previous = FAIL_EXACT_READS.replace(true);
+        let result = proof_request(|request| {
+            request["options"]["disturbance_trial"]["recover_to_certificate"]["cap_bins"] = json!(1);
+        }, true, false);
+        FAIL_EXACT_READS.set(previous);
+        let (outcome, _) = result.unwrap();
+        let trial = &outcome["fields"]["disturbance_trial"]["trials"][0];
+        let bins = trial["output_per_bin"].as_array().unwrap().len() as u64;
+        let priced = &trial["priced_repeat"];
+        let checked = priced["bins"].as_u64().unwrap();
+        assert!(checked > 1 && checked <= bins);
+        assert_eq!(priced["ticks_added"], 0);
+        if priced["status"] == "sampled" {
+            assert_eq!(checked, bins);
+            assert_eq!(priced["reason"], "cap");
+        }
+    }
+
+    #[test]
+    fn fork_certifies_a_sampled_processing_unit_recovery() {
+        let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/processing-unit-recovery.json")).unwrap();
+        let loss = &mut request["options"]["disturbance_trial"];
+        loss["observe_repeat_proof"] = json!(true);
+        loss["recover_to_certificate"] = json!({ "cap_bins": 1565, "trials": [0] });
+        let ClockResult::Run(run) = run_fixture(&request, &mut |_, _| {}, false).unwrap()
+            else { panic!("expected a loss run") };
+        let trial = &run.fields.disturbance_trial.unwrap().trials[0];
+        assert!(matches!(trial.repeat_proof, Some(super::super::repeat_ledger::RepeatProof::Sampled { .. })));
+        let proof = trial.priced_repeat.as_ref().unwrap();
+        assert!(proof.ticks_added > 0);
+        assert!(proof.bins > trial.output_per_bin.len());
+        let PricedRecoveryResult::Proved { judgment, .. } = &proof.result else { panic!("expected a certified fork") };
+        assert!(judgment.proven && judgment.recovers && trial.judged.recovers);
+    }
+
+    #[test]
+    fn fork_judges_as_a_proved_trial() {
+        let through_restore = vec![14.0, 6.0, 10.0, 10.0];
+        let repeat = judge_recovery(&through_restore, Some(2), 2, &[EXACT], std::slice::from_ref(&through_restore));
+        assert_eq!(repeat.recovered_after_bins, Some(2.0));
+        assert!(!judge_excess(repeat).recovers);
+
+        let copy = CopyBins {
+            bins: vec![10.0, 8.0, 12.0], branches: vec![vec![10.0, 8.0, 12.0]],
+            starts: vec![vec![0.0], vec![10.0], vec![18.0]], marks: vec![vec![2.0], vec![11.0], vec![21.0]],
+            ..CopyBins::default()
+        };
+        let aligned = judge_copy(&copy, Some(1), 2, &[EXACT], false, true, || unreachable!());
+        assert!(!aligned.recovers);
+        let clocked = judge_copy(&copy, Some(1), 2, &[EXACT], true, true, || vec![30.0]);
+        assert!(clocked.proven && clocked.recovers);
+        assert_eq!(clocked.ends_in_on_the_clock, Some(vec![10.0, 10.0]));
+        let other = judge_recovery(&[10.0; 3], Some(1), 2, &[EXACT], &[vec![10.0; 3]]);
+        assert!(judged_together(&[other, clocked], &[20.0, 18.0, 22.0], Some(1), 2).recovers);
     }
 
     #[test]

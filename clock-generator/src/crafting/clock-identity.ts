@@ -1,6 +1,7 @@
-import { FactorioBlueprint, FactorioBlueprintFile } from "../blueprints/blueprint";
+import { FactorioBlueprint } from "../blueprints/blueprint";
 import { encodeBlueprintFile } from "../blueprints/serde";
 import { ClockSchedule } from "./blueprint";
+import { clockIdentityInput } from "./clock-identity-input";
 
 /**
  * What a clock does, for the hashes that pin it (the blast, the controls files and their generation tests): the blueprint
@@ -14,15 +15,8 @@ export interface ClockIdentity {
     schedule: ClockSchedule;
 }
 
-function stripped(blueprint: FactorioBlueprint): Omit<FactorioBlueprint, "label" | "description"> {
-    const { label, description, ...rest } = blueprint;
-    return {
-        ...rest,
-        entities: rest.entities.map(({ player_description, tags, ...entity }: typeof rest.entities[number] & { tags?: unknown }) => entity),
-    };
-}
-
 /** The identity of an exported clock: `result.subtick ?? result` of a generation, or anything with its blueprint and schedule */
 export function clockIdentity(clock: { blueprint: FactorioBlueprint; schedule: ClockSchedule }): ClockIdentity {
-    return { blueprint: encodeBlueprintFile({ blueprint: stripped(clock.blueprint) } as FactorioBlueprintFile), schedule: clock.schedule };
+    const { blueprint, schedule } = clockIdentityInput(clock);
+    return { blueprint: encodeBlueprintFile(blueprint), schedule };
 }
