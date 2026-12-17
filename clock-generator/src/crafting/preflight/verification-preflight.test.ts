@@ -188,7 +188,9 @@ describe("planner refusal", () => {
         const steps: string[] = [];
         // the seam stands in for `graphOf`, which returns null where the planner's facts or graph cannot be built
         const result = preflight(config, CURRENT_CHECKER_CAPABILITIES, { at: step => steps.push(step), graphOf: () => null });
-        expect(result).toEqual({ status: "unknown", reason: "planner_graph_unavailable", step: "planner" });
+        // CEB-3's rows are not computed on a null graph, under their own name
+        expect(result).toEqual({ status: "unknown", reason: "planner_graph_unavailable", step: "planner",
+            solid_input_conservation: { status: "not_computed", reason: "null_graph" } });
         expect(steps).toEqual(["parse", "guards", "planner"]);
     });
 });
