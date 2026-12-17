@@ -14,9 +14,10 @@ import type { ClockAlternative } from "./alternatives";
 import type { ClockRunForLog, OneCopyForLog } from "./one-copy-log";
 import type { SharedLanesForLog } from "./shared-lane-log";
 import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledger";
+import { inStagedSlot } from "./staged-capture";
 
 /** The format of the log, on the `job` event: a field's name and meaning do not change, a new field, a field less or a changed meaning is a new number */
-export const MAKER_LOG_FORMAT = "maker-log-12";
+export const MAKER_LOG_FORMAT = "maker-log-13";
 
 /** A reason as a code with numbers: the fields a code has are those `MAKER_REASON_CODES` lists for it */
 export interface MakerReason {
@@ -108,7 +109,8 @@ export interface MakerLogEvent {
 
 /** The events, in the order a log lists them (the order they are made in within a kind) */
 export const MAKER_LOG_EVENTS = ["job", "job_lanes", "clock", "windows", "lane_facts", "timetable", "ledger", "repeat_check", "composition", "part",
-    "region_stagger", "not_made", "takt_step", "takt_listed", "find_preview", "find_confirmed", "find_examined", "ticks", "shadow", "proof_cache", "seconds"] as const;
+    "region_stagger", "not_made", "takt_step", "takt_listed", "find_preview", "find_confirmed", "find_examined", "ticks", "shadow", "stage_ticks",
+    "staged_manifest", "staged_pool", "proof_cache", "seconds"] as const;
 
 export type MakerLogSink = (event: MakerLogEvent) => void;
 
@@ -121,6 +123,15 @@ export function ticksEventOf(count: TickLedgerCount): MakerLogEvent {
         loop: row.loop, runs: row.runs, ticks: row.ticks, left_out: row.left_out ?? 0,
         ...(row.credited_ticks !== undefined && { credited_ticks: row.credited_ticks }) })), cut_reasons: count.cut_reasons,
         memo_hits: count.memo_hits.map(hit => ({ maker: hit.maker, purpose: hit.purpose, hits: hit.hits })) };
+}
+
+/**
+ * The `stage_ticks` event of a staged generation (`staged.ts`): the ticks by layer and pass (`bucket`, `tickBucketOf`) and maker, a row for
+ * each, read from the same count as `ticks`. Only where work named a bucket: a generation that is not staged has none.
+ */
+export function stageTicksEventOf(count: Pick<TickLedgerCount, "buckets">): MakerLogEvent | undefined {
+    if (count.buckets === undefined) return undefined;
+    return { event: "stage_ticks", rows: count.buckets.map(row => ({ bucket: row.bucket, maker: row.maker, runs: row.runs, ticks: row.ticks })) };
 }
 
 /**
@@ -213,7 +224,12 @@ export function withMakerLog<T>(sink: MakerLogSink | undefined, work: () => T, o
     let listed: readonly ClockAlternative[] = [];
     try {
         // The final result selects the swing pass and removes duplicate clocks.
-        const result = withTickLedger(count => { sink(ticksEventOf(count)); sink(shadowEventOf(count)); }, work);
+        const result = withTickLedger(count => {
+            sink(ticksEventOf(count));
+            sink(shadowEventOf(count));
+            const stage_ticks = stageTicksEventOf(count);
+            if (stage_ticks !== undefined) sink(stage_ticks);
+        }, work);
         listed = listedClocks?.(result) ?? [];
         return result;
     } finally {
@@ -313,13 +329,13 @@ export function heldMakerLog<T>(work: () => T): { value: T; events: MakerLogEven
  */
 export function heldAsOneMaker<T>(maker: string, work: () => T): { value: T; events: MakerLogEvent[] } {
     const own = scope;
-    if (own === undefined) return { value: work(), events: [] };
+    if (own === undefined) return { value: inStagedSlot(maker, work), events: [] };
     const started = now();
     try {
         return withTickMaker(maker, () => {
             scope = { ...own, makers: new Map() };
             try {
-                return heldMakerLog(work);
+                return heldMakerLog(() => inStagedSlot(maker, work));
             } finally {
                 scope = own;
             }
@@ -335,10 +351,10 @@ export function heldAsOneMaker<T>(maker: string, work: () => T): { value: T; eve
  */
 export function timedMaker<T>(maker: string, work: () => T): T {
     const own = scope;
-    if (own === undefined) return withTickMaker(maker, work);
+    if (own === undefined) return withTickMaker(maker, () => inStagedSlot(maker, work));
     const started = now();
     try {
-        return withTickMaker(maker, work);
+        return withTickMaker(maker, () => inStagedSlot(maker, work));
     } finally {
         own.makers.set(maker, (own.makers.get(maker) ?? 0) + (now() - started) / 1000);
     }

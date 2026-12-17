@@ -131,6 +131,19 @@ export interface TickLedgerCount {
     memo_hits: { maker: string | null; purpose: TickPurpose; hits: number }[];
     /** The shadow count: every warm-up run, by maker, purpose and outcome (the runs of a maker and purpose add up to the `warmup_step` rows of it) */
     shadows: TickShadowRow[];
+    /**
+     * The ticks by bucket and maker, where work named a bucket (`withTickBucket`: the staged generation's layer and pass); absent where none
+     * did, so that a count without buckets is what it always was. A tick outside every bucket is in the bucket `null`.
+     */
+    buckets?: TickBucketRow[];
+}
+
+/** The ticks and loop runs of one bucket and maker (`withTickBucket`) */
+export interface TickBucketRow {
+    bucket: string | null;
+    maker: string | null;
+    runs: number;
+    ticks: number;
 }
 
 export type TickLedgerSink = (count: TickLedgerCount) => void;
@@ -141,6 +154,7 @@ export interface OpenTickLoop {
 }
 
 interface OpenLoop extends OpenTickLoop {
+    bucket: string | null;
     maker: string | null;
     purpose: TickPurpose;
     loop: TickLoop;
@@ -160,6 +174,10 @@ interface Scope {
     shadows_open: Set<() => void>;
     /** The loops begun and not ended */
     open: Set<OpenLoop>;
+    /** The bucket the work now running counts to (`withTickBucket`); null outside every bucket */
+    bucket: string | null;
+    /** The ticks by bucket and maker; set once work names a bucket */
+    buckets: Map<string, TickBucketRow> | undefined;
     /** The maker whose work is now running */
     maker: string | null;
     /** Whether the maker is held: work inside it counts to it whatever maker it names (`withTickMaker`, `held`) */
@@ -240,7 +258,25 @@ export function countCutReasons(reasons: CutReasons | undefined): void {
 
 const makerKey = (maker: string | null): string => maker === null ? "" : `maker:${maker}`;
 
-function count(own: Scope, maker: string | null, purpose: TickPurpose, loop: TickLoop, ticks: number, left_out: number, credited_ticks: number): void {
+/** Until the first named bucket, the existing rows all belong to the null bucket. */
+function unbucketedRows(own: Scope): Map<string, TickBucketRow> {
+    const buckets = new Map<string, TickBucketRow>();
+    for (const { maker, runs, ticks } of own.rows.values()) {
+        const key = `/${makerKey(maker)}`;
+        const row = buckets.get(key);
+        if (row === undefined) buckets.set(key, { bucket: null, maker, runs, ticks });
+        else { row.runs += runs; row.ticks += ticks; }
+    }
+    return buckets;
+}
+
+function count(own: Scope, bucket: string | null, maker: string | null, purpose: TickPurpose, loop: TickLoop, ticks: number, left_out: number, credited_ticks: number): void {
+    if (own.buckets !== undefined) {
+        const bucket_key = `${bucket === null ? "" : `bucket:${bucket}`}/${makerKey(maker)}`;
+        const counted = own.buckets.get(bucket_key);
+        if (counted === undefined) own.buckets.set(bucket_key, { bucket, maker, runs: 1, ticks });
+        else { counted.runs++; counted.ticks += ticks; }
+    }
     const key = `${makerKey(maker)}/${purpose}/${loop}`;
     const row = own.rows.get(key);
     if (row === undefined) {
@@ -260,7 +296,7 @@ function count(own: Scope, maker: string | null, purpose: TickPurpose, loop: Tic
  */
 export function withTickLedger<T>(sink: TickLedgerSink | undefined, work: () => T, options: { read_shadows?: boolean } = {}): T {
     if (sink === undefined || scope !== undefined) return work();
-    const own: Scope = { sink, rows: new Map(), cut_reasons: emptyCutReasons(), read_shadows: options.read_shadows !== false, memo_hits: new Map(), shadows: new Map(), shadows_open: new Set(), open: new Set(), maker: null, maker_held: false,
+    const own: Scope = { sink, rows: new Map(), cut_reasons: emptyCutReasons(), read_shadows: options.read_shadows !== false, memo_hits: new Map(), shadows: new Map(), shadows_open: new Set(), open: new Set(), bucket: null, buckets: undefined, maker: null, maker_held: false,
         purpose: "no_purpose", claimed: false };
     scope = own;
     try {
@@ -268,7 +304,7 @@ export function withTickLedger<T>(sink: TickLedgerSink | undefined, work: () => 
     } finally {
         scope = undefined;
         // a loop that an error left open is counted as far as it went
-        for (const open of own.open) count(own, open.maker, open.purpose, open.loop, open.ticks(), open.left_out, open.credited_ticks);
+        for (const open of own.open) count(own, open.bucket, open.maker, open.purpose, open.loop, open.ticks(), open.left_out, open.credited_ticks);
         own.open.clear();
         // a warm-up whose run an error ended before its judged cycle is counted as one with none
         for (const finish of [...own.shadows_open]) finish();
@@ -283,7 +319,84 @@ export function withTickLedger<T>(sink: TickLedgerSink | undefined, work: () => 
             shadows: [...own.shadows.values()].sort((a, b) => makerOrder(a.maker, b.maker) || purposeOrder(a.purpose) - purposeOrder(b.purpose)
                 || SHADOW_OUTCOMES.indexOf(a.outcome) - SHADOW_OUTCOMES.indexOf(b.outcome) || (a.cycle ?? 0) - (b.cycle ?? 0)
                 || Number(a.stays) - Number(b.stays) || a.ran - b.ran || a.asked - b.asked),
+            ...(own.buckets !== undefined && { buckets: bucketsInOrder(own.buckets.values()) }),
         });
+    }
+}
+
+/** The bucket rows in an order that does not depend on the order the runs were made in */
+function bucketsInOrder(rows: Iterable<TickBucketRow>): TickBucketRow[] {
+    const nullFirst = (a: string | null, b: string | null) => a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1;
+    return [...rows].sort((a, b) => nullFirst(a.bucket, b.bucket) || nullFirst(a.maker, b.maker));
+}
+
+/** What the ledger open at a mark had counted (`tickLedgerMark`) */
+export interface TickLedgerMark {
+    readonly scope: object;
+    readonly rows: ReadonlyMap<string, TickLedgerRow>;
+    readonly buckets: ReadonlyMap<string, TickBucketRow>;
+}
+
+/** The rows and the buckets a ledger counted after a mark (`tickLedgerSince`) */
+export type TickLedgerPart = Pick<TickLedgerCount, "rows" | "buckets">;
+
+/**
+ * Marks what the ledger open now has counted; undefined where none is open. A ledger opened inside another counts to the outer one and
+ * gives no count of its own (`withTickLedger`): work that needs its own count there reads what was counted after its mark
+ * (`tickLedgerSince`). A mark reads the count and changes nothing.
+ */
+export function tickLedgerMark(): TickLedgerMark | undefined {
+    const own = scope;
+    if (own === undefined) return undefined;
+    return { scope: own, rows: new Map([...own.rows].map(([key, row]) => [key, { ...row }])),
+        buckets: new Map([...(own.buckets ?? unbucketedRows(own))].map(([key, row]) => [key, { ...row }])) };
+}
+
+/**
+ * The rows and the buckets the ledger of `mark` counted after it, in the order its count gives them: the loops ended since, so read it
+ * where the work's loops have ended. Buckets only where work named one.
+ */
+export function tickLedgerSince(mark: TickLedgerMark): TickLedgerPart {
+    const own = scope;
+    if (own !== mark.scope) throw new Error("tickLedgerSince: the ledger of the mark is no longer the one open");
+    const purposeOrder = (purpose: TickPurpose) => TICK_PURPOSES.indexOf(purpose);
+    const nullFirst = (a: string | null, b: string | null) => a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1;
+    const rows: TickLedgerRow[] = [];
+    for (const [key, row] of own.rows) {
+        const before = mark.rows.get(key);
+        const runs = row.runs - (before?.runs ?? 0);
+        if (runs === 0) continue;
+        const left_out = (row.left_out ?? 0) - (before?.left_out ?? 0);
+        const credited_ticks = (row.credited_ticks ?? 0) - (before?.credited_ticks ?? 0);
+        rows.push({ maker: row.maker, purpose: row.purpose, stage: row.stage, loop: row.loop, runs, ticks: row.ticks - (before?.ticks ?? 0),
+            ...(left_out > 0 && { left_out }), ...(credited_ticks > 0 && { credited_ticks }) });
+    }
+    rows.sort((a, b) => nullFirst(a.maker, b.maker) || purposeOrder(a.purpose) - purposeOrder(b.purpose) || TICK_LOOPS.indexOf(a.loop) - TICK_LOOPS.indexOf(b.loop));
+    if (own.buckets === undefined) return { rows };
+    const buckets: TickBucketRow[] = [];
+    for (const [key, row] of own.buckets) {
+        const before = mark.buckets.get(key);
+        const runs = row.runs - (before?.runs ?? 0);
+        if (runs > 0) buckets.push({ bucket: row.bucket, maker: row.maker, runs, ticks: row.ticks - (before?.ticks ?? 0) });
+    }
+    return { rows, buckets: bucketsInOrder(buckets) };
+}
+
+/**
+ * Runs `work` with `bucket` as the bucket its runs are counted to, where a ledger is open: the staged generation names its layer and pass
+ * so. The scopes nest; the innermost bucket is the one counted. Once a bucket is named, the count has `buckets`, every tick in one of
+ * them (`null` outside them); the rows are counted as before.
+ */
+export function withTickBucket<T>(bucket: string, work: () => T): T {
+    const own = scope;
+    if (own === undefined) return work();
+    own.buckets ??= unbucketedRows(own);
+    const before = own.bucket;
+    own.bucket = bucket;
+    try {
+        return work();
+    } finally {
+        own.bucket = before;
     }
 }
 
@@ -352,6 +465,7 @@ export function beginTickLoop(loop: TickLoop, ticks: () => number, left_out = 0,
     const counted = sampled_run === undefined ? undefined : sampledRunLoop(sampled_run, loop, ticks);
     if (own === undefined) return counted;
     const open: OpenLoop = {
+        bucket: own.bucket,
         maker: own.maker,
         purpose: own.purpose,
         loop,
@@ -360,7 +474,7 @@ export function beginTickLoop(loop: TickLoop, ticks: () => number, left_out = 0,
         credited_ticks,
         close: () => {
             counted?.close();
-            if (own.open.delete(open)) count(own, open.maker, open.purpose, open.loop, ticks(), open.left_out, open.credited_ticks);
+            if (own.open.delete(open)) count(own, open.bucket, open.maker, open.purpose, open.loop, ticks(), open.left_out, open.credited_ticks);
         },
     };
     own.open.add(open);

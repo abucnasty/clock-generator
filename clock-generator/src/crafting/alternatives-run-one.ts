@@ -35,6 +35,7 @@ import { emitLaneCheck, laneCheckObserved } from './lane-check-observer';
 import { copyMembershipAssumed, lossOutcomeOnSharedLanes } from './shared-lane-model';
 import { materializeReturnWitnesses } from './return-witness';
 import { withTickPurpose } from './tick-ledger';
+import { captureStaged, stagedCaptureOn, type StagedCapture } from './staged-capture';
 import { currentBuildRegions } from './graph/build-regions';
 import { currentRegionScope } from './candidates/region-lift';
 import { mergedClockCheck } from './confirmation-cut';
@@ -148,6 +149,11 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
 
 
 
+/** Captures a clock for a staged generation's pool (`staged-capture.ts`): never a cut group's own clock inside the region step */
+function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass">): void {
+    if (stagedCaptureOn() && currentRegionScope() === undefined) captureStaged(capture);
+}
+
 export function runAlternativeOf(
     definition: AlternativeDefinition,
     config: Config,
@@ -202,6 +208,9 @@ export function runAlternativeOf(
     const check_merged = originally_held && result.stability_check.as_built?.confirmation_cut !== undefined;
     const compare_merged = merged && comparison?.assessMerged(result) === true;
     const list = (alternative: ClockAlternative, merged_windows?: ClockAlternative): ClockAlternativeRun => {
+        // the pool of a staged generation holds every clock made, before the alias filter below drops it
+        captureForStaged(merged ? { kind: "alias", maker: id, signature, clock: alternative, aliases: signature } : { kind: "made", maker: id, signature, clock: alternative });
+        if (merged_windows !== undefined) captureForStaged({ kind: "window_merge", maker: id, signature, clock: merged_windows, replaces: alternative });
         if (!merged) {
             noteClockCompletion(alternative);
             if (merged_windows !== undefined) noteClockCompletion(merged_windows);
@@ -211,6 +220,8 @@ export function runAlternativeOf(
         return { signature, alternatives: [], merged_away: mergedClockCheck(originally_held, check_merged ? alternative : undefined) };
     };
     if (merged && !check_merged && !compare_merged) {
+        // an alias returned before it is assessed: in a staged generation's pool as an unassessed record of its raw output
+        captureForStaged({ kind: "alias", maker: definition.id, signature, raw: result, aliases: signature });
         return { signature, alternatives: [], merged_away: { holds: originally_held } };
     }
     const entity_registry = createEntityRegistryFromConfig(config);

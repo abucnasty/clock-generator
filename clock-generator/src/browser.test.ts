@@ -100,6 +100,7 @@ describe("the light entry", () => {
             "crafting/rank.ts",
             "crafting/region-layer-task.ts",
             "crafting/sequence/compact-history.ts",
+            "crafting/staged-capture.ts",
             "crafting/strategy-catalog.ts",
             "crafting/takt-witness-task.ts",
             "crafting/tick-ledger.ts",

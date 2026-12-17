@@ -61,3 +61,7 @@ take them. `paths.ts` names the ones unit tests load by sample-style keys (`Test
   as the scaffolds of `tests/game/mechanics/input-lane-gap/fixtures/` hold it and the Sidecar exports it. The game test of
   that family builds its clock from it, and `src/crafting/lane-check-from-positions.test.ts` checks the input lane of the row from the
   inserters' places.
+- `isolated-output-swing-pair.ts` (`isolatedPair`): two copies of one copper cable assembler, each dropping onto a buffer line
+  of its own that side-loads a main line to one loader, so the core reports an output swing limit and the generation runs
+  its output wait passes. `src/crafting/output-swing-limit.generation.test.ts` checks the limit and its pruning, and
+  `src/crafting/staged.generation.test.ts` compares the staged generation's output wait reporting with today's.

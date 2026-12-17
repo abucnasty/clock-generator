@@ -1,6 +1,11 @@
 import type { Config } from "../../src/config";
 import { parseConfig } from "../../src/config/loader";
 
+/**
+ * Two copies of one copper cable assembler, each dropping onto a buffer line of its own that side-loads a main line to one
+ * loader: the full hands of both copies can meet at the same phase, so the core reports an output swing limit (12 hands
+ * through, a wait of 6 ticks, 12 ticks a swing) and the generation runs its output wait passes.
+ */
 export async function isolatedPair(): Promise<Config> {
     return parseConfig(JSON.stringify({
         setpoint: { item: { name: "copper-cable", quality: "normal" }, copies: 2, items_per_second: 60, copy_offset: { x: 4, y: 0 } },

@@ -24,6 +24,19 @@
 #                                           again on its windows narrowed to the ticks its run needed (event repeat_check, MAKER-LOG.md). The switch is
 #                                           BLAST_REPEAT_CHECK=1, which the option sets with BLAST_LOG=1. It runs clocks the generation does not run, so
 #                                           a job takes longer; it changes no job file and no record file, and the key does not hold it
+#   blast.sh run <worktree> <out> --stages full|improve [--coverage deeper-as-today|exhaustive] [-n N] [--no-store] [--log] [--no-build]
+#                                           the staged generation (generateStaged, src/crafting/staged.ts) with every per-job option, in place of
+#                                           generateClockAlternatives; a coverage left out is deeper-as-today, which runs today's fresh deeper run
+#                                           (overrides.search_for_fewer_wake_ups). The job files keep the legacy fields under their keys, so compare and
+#                                           record check read them as they read any job, and add `staged`: the manifest and the tick ledger by layer and
+#                                           pass. With --log the maker log holds the staged events too (MAKER-LOG.md). The flags are the only switch: the
+#                                           variables they set (CLOCK_STAGES, CLOCK_COVERAGE, CLOCK_STAGED_POLICY) are ignored when the caller sets them, and
+#                                           key.py keys them with the policy version. Not with BLAST_OVERRIDES. `--stages improve` runs resumeStaged(config,
+#                                           "improve") instead, a fresh Improve: deeper-as-today under the stage's name, with no --coverage
+#   blast.sh run <worktree> <out> --dump <folder> [-n N] [--no-store] [--no-build]
+#                                           also writes the whole result of each job to <folder>/<job>.result.json.zst (BLAST_DUMP): canonical JSON, zstd,
+#                                           for a comparison of two runs by value (an undefined value and a number that is not finite are kept). It changes no
+#                                           job file, so the key does not hold it; it turns selection off (--full), as a carried job has no result to write
 #   blast.sh run <worktree> <out> --explore [-n N] [--no-store] [--no-build]
 #                                           the explore mode (CLOCK_EXPLORE=1, which works on every command that generates): the engine is asked for the explored
 #                                           strategies as well (`explore_strategies`), and each job file also holds `explored`: the selected clock and the best
@@ -295,7 +308,7 @@ generate() {
   # the seconds of this run for the next one's order: a whole run of every job as a blast makes it, not a subset, a shard, nor one
   # slowed by recording functions, the maker log or the explore mode
   if [ -n "$order" ] && [ -z "${BLAST_ONLY:-}" ] && [ -z "${BLAST_SETUP:-}" ] && [ -z "${BLAST_OVERRIDES:-}" ] && [ "${BLAST_FUNCTIONS:-}" != 1 ] \
-    && [ "${BLAST_LOG:-}" != 1 ] && [ "${CLOCK_EXPLORE:-}" != 1 ]; then
+    && [ "${BLAST_LOG:-}" != 1 ] && [ "${CLOCK_EXPLORE:-}" != 1 ] && [ -z "${BLAST_DUMP:-}" ] && [ -z "${CLOCK_STAGES:-}" ]; then
     python3 "$HERE/cache.py" seconds "$out" "$order" || echo "blast.sh: could not write the seconds of this run to $order" >&2
   fi
   return 0
@@ -309,18 +322,27 @@ store_entry() { # $1 jobs dir, $2 source json
 }
 
 cmd=${1:-}; shift || true
+# the staged generation's switches come from --stages and --coverage only, never from the caller's environment
+for v in CLOCK_STAGES CLOCK_COVERAGE CLOCK_STAGED_POLICY; do
+  [ -z "${!v+x}" ] || echo "blast.sh: $v was set in the environment and is ignored; use --stages and --coverage" >&2
+  unset "$v"
+done
+STAGES=""; COVERAGE=""
 DRY=""; ALLOW=""; SHARD=""; N=4; NSLOW=10; STORE=1; BUILD=1; NOTE=""; FULL=0; BASE=""; MAP=""; RDIR=""; SUMMARY=""; ARGS=(); MADE=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -n) N=$2; NSLOW=$2; shift ;;
     --no-store) STORE=0 ;;
     --explore) export CLOCK_EXPLORE=1 ;;
+    --stages) [ $# -ge 2 ] || die "--stages takes full or improve"; STAGES=$2; shift ;;
+    --coverage) [ $# -ge 2 ] || die "--coverage takes deeper-as-today or exhaustive"; COVERAGE=$2; shift ;;
     --shard) [ $# -ge 2 ] || die "--shard takes I/N"; SHARD=$2; shift ;;
     --allow-unchecked) ALLOW=1 ;;
     --no-build) BUILD=0 ;;
     --note) NOTE=$2; shift ;;
     --full) FULL=1 ;;
     --log) export BLAST_LOG=1; FULL=1 ;;
+    --dump) [ $# -ge 2 ] || die "--dump takes a folder"; mkdir -p "$2" || die "could not make $2"; BLAST_DUMP=$(cd "$2" && pwd -P); export BLAST_DUMP; FULL=1; shift ;;
     --repeat-check) export BLAST_LOG=1 BLAST_REPEAT_CHECK=1; FULL=1 ;;
     --base) BASE=$2; shift ;;
     --made-under) MADE+=("$2"); shift ;;
@@ -334,6 +356,18 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$N" in ''|*[!0-9]*) die "-n takes a number" ;; esac
+if [ "$STAGES" = improve ]; then
+  # resumeStaged's fresh Improve: today's deeper run under the stage's name, at the deeper-as-today coverage only
+  [ -z "$COVERAGE" ] || die "--stages improve takes no --coverage: it runs deeper-as-today"
+  COVERAGE=deeper-as-today
+fi
+if [ -n "$STAGES" ]; then
+  case "$STAGES" in full|improve) ;; *) die "--stages takes full or improve" ;; esac
+  case "${COVERAGE:=deeper-as-today}" in deeper-as-today|exhaustive) ;; *) die "--coverage takes deeper-as-today or exhaustive" ;; esac
+  [ -z "${BLAST_OVERRIDES:-}" ] || die "--stages runs its own coverage; unset BLAST_OVERRIDES"
+  # keyed by key.py with the policy version, so that a staged run never shares a cache entry with a default one
+  export CLOCK_STAGES=$STAGES CLOCK_COVERAGE=$COVERAGE CLOCK_STAGED_POLICY=fio-1
+elif [ -n "$COVERAGE" ]; then die "--coverage needs --stages full"; fi
 
 case "$cmd" in
   key)

@@ -22,7 +22,9 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-12`
+## Format `maker-log-13`
+
+`maker-log-13` adds the events of a staged generation (`stage_ticks`, `staged_manifest`, `staged_pool`), which only `blast.sh run --stages` gives. The other events of `maker-log-12` are as they were.
 
 `maker-log-12` added the maker `time_study_smaller` and the reason code `time_study_smaller_refused`.
 
@@ -53,7 +55,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-12","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-13","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -332,6 +334,31 @@ matches, repeats with a quiet stretch and jumps. `no_repeat` includes exact proo
 ```
 
 The example is shortened: five rows.
+
+### `stage_ticks`, `staged_manifest`, `staged_pool`: one each a job of a staged generation
+
+Only a staged generation (`blast.sh run --stages full`, `generateStaged` in `src/crafting/staged.ts`) gives these. A generation that is not staged gives none of them.
+
+`stage_ticks` holds the ticks of `ticks` by layer and pass and by maker: a row for each `bucket` and `maker` that simulated, with `runs` and `ticks`.
+A `bucket` is `layer<1|2>:<pass>`. A pass is `wait:<ticks>` (an output-wait pass), `unrestricted` (the pass with no wait, and the one pass of a build with
+no output swing limit), `short_attempt` (the short-period attempt, once a job) or `outside` (the work before and after the passes: the shared preflight and
+the selected clock's proof). The buckets do not overlap. The ticks of the rows add up to the generation's ticks, both by bucket and by maker: the
+ticks of `ticks` less its `job_check` rows (the blast's checks after the generation, which `stage_ticks` does not count).
+
+`staged_manifest` has the `stages`, the `coverage`, the `policy` version and `rows`: one row for each slot of each pass (`slot`, `layer`, `pass`). Its `status`
+is `attempted`, `inapplicable` (the slot does not apply to the build), `deferred` (a gate of today's policy did not run it), `excluded` (an explored
+strategy) or `duplicate` (it made only clocks that an earlier slot listed). A row that is not `attempted` has its `reason`. An attempted or duplicate
+row has `made`: whether the slot gave a run. The `primary` row has `maker`, the definition that made the primary clock (`planned-belt-slack`,
+`full-hand`, ...); its planning is timed apart in `seconds` (`primary-planning`). The `priced_proof` row, in the pass `outside`, is the selected clock's
+proof, where the generation prices it; it makes no clock.
+
+`staged_pool` has `entries`: every clock the makers made, captured before any alias filter dropped it, one entry for each value. `key` is the sha256 of
+the whole clock as made (of the raw output, for an alias returned before it was assessed: `assessed` false, never `selectable`). `result_key` is the
+sha256 of its generation result. `signature` and `windows` are sha256 of its run signature and its windows. `id`, `verdict`, `judged_output_wait`,
+`ranking` (the raw rank inputs) and `proof` are as the clock has them. `provenance` lists each time it was made, the first credited: `kind` (`made`,
+`alias`, `window_merge` or `tightened`), `slot`, `maker` (the definition that made it), `layer`, `pass`, and `aliases` (the sha256 of the signature of the
+clock it is the same as) or `replaces` (the `result_key` of the clock a window merge or a tightening replaces: a listing can rename that clock, a
+region clock as `<id>_region`, and the pool holds it as it was made).
 
 ### `shadow`: one a job
 

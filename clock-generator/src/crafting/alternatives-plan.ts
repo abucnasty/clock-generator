@@ -33,6 +33,7 @@ import { buildRegionsOf, currentBuildRegions, withBuildRegions, type BuildRegion
 import { currentRegionScope } from './candidates/region-lift';
 import { confirmationCutApplies, madeUnderConfirmationCut, type TaskConfirmationCut } from './confirmation-cut';
 import { inFindMaker, publishFindRun } from './find-production-preview';
+import { inStagedSlot, noteStagedSlot, stagedCaptureOn } from './staged-capture';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, SMALLER_TIME_STUDY_MAKER, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, shouldRecordProof, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
 import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, repeatWindowsOf, splitLowerSwingDefinitions, takesFuelOffABelt, uncheckedRepeatWindows, withChestDrillFallbacks } from './alternatives-definitions';
@@ -83,6 +84,8 @@ export function runPendingSmallerTimeStudy(
         },
     };
     const emitDirectRefusal = (refusal: CodedError) => {
+        // a refused trial ran: a staged generation's manifest lists it as attempted, with nothing made
+        if (stagedCaptureOn() && currentRegionScope() === undefined) noteStagedSlot(SMALLER_TIME_STUDY_MAKER, "attempted", null, false);
         logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
         onNotMade?.({ id: SMALLER_TIME_STUDY_MAKER, label: definition.label, reason: refusal.message });
         emitMakerLog(() => notMadeEvent(SMALLER_TIME_STUDY_MAKER, refusal.reason));
@@ -476,7 +479,9 @@ function planPrimaryAndTasks(
     // a refused primary is not listed, so no task is merged away as its duplicate
     onTasks?.(context, tasks, pass_result === null || planningRunMovedNothing(pass_result) ? null : clockVerificationSignature(config, pass_result));
     if (pass_result === null && !primary_allowed) return { primary: null, context, tasks };
-    const made = timedMaker(primary.id, () => runAlternative(primary, config, logger, options.onProgressDetail, undefined, undefined, options.onNotMade));
+    // a staged generation's manifest and pool name this slot `primary`, whichever definition makes it
+    const made = timedMaker(primary.id, () => inStagedSlot("primary", () =>
+        runAlternative(primary, config, logger, options.onProgressDetail, undefined, undefined, options.onNotMade), primary.id));
     const primary_run = made.run;
     const composition_parts = [...(pass_primary?.checked_grouped_parts ?? checked_grouped_parts), ...made.composition_parts ?? []];
     return { primary: primary_run === null ? null : withParts(primary_run, config, pass_primary?.parts ?? primary_ways), context, tasks,

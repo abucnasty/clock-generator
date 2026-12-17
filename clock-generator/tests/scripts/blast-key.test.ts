@@ -75,6 +75,30 @@ describe('the environment in the blast cache key', () => {
         expect(on.engine).not.toBe(engineOf().engine);
     });
 
+    it('keys the staged flags with the policy version, so that a staged run never shares an entry with a default one or another coverage', () => {
+        const unset = engineOf().engine;
+        const staged = (coverage: string, policy = 'fio-1') => engineOf({ CLOCK_STAGES: 'full', CLOCK_COVERAGE: coverage, CLOCK_STAGED_POLICY: policy });
+        const deeper = staged('deeper-as-today');
+        expect(deeper.env).toEqual({ CLOCK_STAGES: 'full', CLOCK_COVERAGE: 'deeper-as-today', CLOCK_STAGED_POLICY: 'fio-1' });
+        const improve = engineOf({ CLOCK_STAGES: 'improve', CLOCK_COVERAGE: 'deeper-as-today', CLOCK_STAGED_POLICY: 'fio-1' }).engine;
+        expect(new Set([unset, deeper.engine, staged('exhaustive').engine, staged('deeper-as-today', 'fio-2').engine, improve]).size).toBe(5);
+    });
+
+    it('takes the staged flags from the command line only, and refuses a coverage without the stages', () => {
+        const blast = (args: string[], env: Record<string, string> = {}) => run('bash', [path.join(scripts_dir, 'blast.sh'), 'key', '/nowhere', ...args], { ...clean(), ...env });
+        const lone = blast(['--coverage', 'exhaustive']);
+        expect(lone.status).not.toBe(0);
+        expect(lone.stderr).toContain('--coverage needs --stages full');
+        expect(blast(['--stages', 'find']).stderr).toContain('--stages takes full or improve');
+        expect(blast(['--stages', 'improve', '--coverage', 'exhaustive']).stderr).toContain('--stages improve takes no --coverage');
+        expect(blast(['--stages', 'full', '--coverage', 'all']).stderr).toContain('--coverage takes deeper-as-today or exhaustive');
+        expect(blast(['--stages', 'full'], { BLAST_OVERRIDES: '{}' }).stderr).toContain('unset BLAST_OVERRIDES');
+        // an ambient switch is named and dropped: the run then stops only on the worktree it was given
+        const ambient = blast([], { CLOCK_STAGES: 'full', CLOCK_COVERAGE: 'exhaustive' });
+        expect(ambient.stderr).toContain('CLOCK_STAGES was set in the environment and is ignored');
+        expect(ambient.stderr).toContain('not a worktree');
+    });
+
     it('fails closed on a CLOCK_* variable that is on no list, naming it', () => {
         for (const args of [[], ['--state']]) {
             const done = run('python3', [path.join(scripts_dir, 'key.py'), ...args, repo], { ...clean(), CLOCK_SOMETHING_NEW: '1' });
