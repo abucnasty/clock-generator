@@ -941,6 +941,73 @@ describe('tasks alongside the primary alternative', () => {
             expect(latest().alternatives.map(clock => clock.id)).toEqual(['primary', 'fast', 'clock_region']);
         });
 
+        it('matches fresh deeper results after out-of-order replies and a short attempt triggered by an unstable clock', async () => {
+            cores(4);
+            await initialize();
+            autoFinishShortPeriod = false;
+            const [first, second] = twoTasks;
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const tasks = [first, second, region];
+            const context = { regions: {} } as ClockAlternativeContext;
+            const unstable = (id: string) => {
+                const clock = selectionClock(id, 10);
+                return { ...clock, verdict: 'unstable' as const, assessment: { ...clock.assessment, holds: false },
+                    ranking: { ...clock.ranking, meets_target_rate: false, holds_expected_output: false } };
+            };
+            const run = (clock: ClockAlternativeView, deeper = false) => ({
+                signature: clock.id,
+                alternatives: [{ ...clock, assumptions: { ...clock.assumptions,
+                    ...(deeper && { overrides: { search_for_fewer_wake_ups: true } }) } }],
+            });
+            const primary = unstable('primary');
+            const later = unstable('later');
+            const earlier = selectionClock('earlier', 5);
+            const short = { ...selectionClock('short_period', 0), blueprintString: 'short-blueprint' };
+            const lifted = { ...selectionClock('earlier_region', 2), blueprintString: 'region-blueprint' };
+            const requests = () => workers.flatMap(worker => worker.requests('task'));
+            const shortRequests = () => workers.flatMap(worker => worker.requests('short-period'));
+            const view = () => {
+                expect(latest().isRunning).toBe(false);
+                const { alternatives, blueprintString, selectedAlternativeIndex, recommendedIndex,
+                    skippedSearches, notMade, generationAssumptions, searchedDeeper } = latest();
+                return { alternatives, blueprintString, selectedAlternativeIndex, recommendedIndex,
+                    skippedSearches, notMade, generationAssumptions, searchedDeeper };
+            };
+
+            generate();
+            const planner = workers[0];
+            const defaultId = planner.requests('plan').at(-1)!.runId;
+            planner.send({ type: 'planned', runId: defaultId, context, tasks, primarySignature: primary.id,
+                assumptions: { startDependenceRequested: false } });
+            expect(workers.filter(worker => worker.requests('task').some(request => request.runId === defaultId))).toHaveLength(2);
+            expect(requests().filter(request => request.runId === defaultId).map(request => request.assessedSignatures))
+                .toEqual([[primary.id], [primary.id]]);
+            finishTask(defaultId, second.id, run(later));
+            expect(shortRequests().map(request => request.runId)).toEqual([defaultId]);
+            finishShortPeriod(defaultId, short);
+            planner.send({ type: 'primary-completed', runId: defaultId, primary: run(primary) });
+            finishTask(defaultId, first.id, run(earlier));
+            expect(view().skippedSearches).toEqual(["One group's clock on every repeated group"]);
+
+            generate(config, true);
+            const resumedRequest = requests().find(request => request.runId !== defaultId)!;
+            const resumedId = resumedRequest.runId;
+            expect(resumedRequest).toMatchObject({ taskId: second.id, assessedSignatures: [primary.id, earlier.id] });
+            expect(shortRequests().map(request => request.runId)).toEqual([defaultId]);
+            expect(latest().alternatives.map(clock => clock.id)).toContain(short.id);
+            finishTask(resumedId, second.id, run(later, true));
+            finishTask(resumedId, region.id, run(lifted, true));
+            const resumed = view();
+
+            generate(config, true);
+            const freshId = answerPlan(tasks, run(primary, true), { context });
+            finishTask(freshId, first.id, run(earlier, true));
+            finishShortPeriod(freshId, run(short, true).alternatives[0]);
+            finishTask(freshId, second.id, run(later, true));
+            finishTask(freshId, region.id, run(lifted, true));
+            expect(view()).toEqual(resumed);
+        });
+
         it('reports the fresh deeper progress stages and counts when slots are reused', async () => {
             cores(2);
             await initialize();
