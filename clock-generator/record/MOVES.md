@@ -8,6 +8,15 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: list repeated-group clocks sooner (#1193)
+
+- config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY — Search deeper now lists the region clock. The default still selects Coordinated Sources.
+- config-GRENADE_240_FILLS_BELT_EXACTLY — The default selects tightened Coordinated Sources at 127.768 wake-ups/min. Search deeper still lists the region clocks.
+- config-PROCESSING_UNIT_80_CIRCUIT_EXPORT — Search deeper now lists the region clock. The default still selects Coordinated Sources.
+- config-UTILITY_SCIENCE_320_METERED_TAKERS — Default Generate skips the region search to list the other clocks sooner. It selects tightened Coordinated Sources at 935.417 wake-ups/min. Search deeper still selects the region clock at 402.083 wake-ups/min.
+- variants-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP — Search deeper now lists the region clock. The default still selects Coordinated Sources.
+- variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP — Search deeper now lists the region clock. The default still selects Coordinated Sources.
+
 ## fix: run priced proof only when Search deeper asks for it (#1189)
 
 - config-ADVANCED_CIRCUIT_230 — the selected clock keeps its ordinary proof ledger without a priced proof.
