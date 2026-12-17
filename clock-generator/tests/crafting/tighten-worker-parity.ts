@@ -1,12 +1,12 @@
 // The worker-parity check of the tightening of the selected clock (tighten-verified-clock.ts): the stateless worker task, given the
-// inputs the CLI hands it, makes the clock the CLI selects. Shared by tighten-verified-clock and tighten-worker-parity
-// (*.generation.test.ts), which split its cases between them so that each file takes about half the time.
+// inputs the CLI hands it, makes the clock the CLI selects. Shared by tighten-verified-clock, tighten-worker-parity and
+// region-layer (*.generation.test.ts), so each build is generated once and the worker task is compared against that CLI result.
 import { createRequire } from "node:module";
 import { expect, vi } from "vitest";
 import type { Config } from "../../src/config/schema";
-import { generateClockAlternatives, runTightenSelectedTask, tightenSelectedInputOf, type ClockAlternativesResult } from "../../src/crafting/alternatives";
+import { generateClockAlternatives, runTightenSelectedTask, type ClockAlternative, type ClockAlternativesResult } from "../../src/crafting/alternatives";
 import { quiet } from "../../src/crafting/generate-blueprint-test-helpers";
-import { tightenSelectedTaskOf } from "../../src/crafting/tighten-selected-task";
+import type { TightenSelectedInput } from "../../src/crafting/tighten-selected-task";
 import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES } from "../../src/crafting/tighten-verified-clock";
 import type { AsBuiltRun } from "../../src/crafting/trial";
 
@@ -18,33 +18,55 @@ const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("..
 
 const options = { logger: quiet };
 
-/** The CLI's results on the config: before (its tightening of the selected clock suppressed once) and after */
+/** The CLI's results on the config from a single generation: the selected clock before tightening and the full result after */
 export interface WorkerParity {
-    before: ClockAlternativesResult;
+    untightened: ClockAlternative;
     after: ClockAlternativesResult;
 }
 
-/**
- * Checks that the worker task matches the CLI on the config; on "accumulator" also that it refuses a narrowed clock that fails a
- * check. Returns the two CLI results it compared, so that a case can check them further without generating them again.
- */
-export function expectWorkerParity(name: string, config: Config): WorkerParity {
-    const suppress = vi.spyOn(selectedTasks, "tightenSelectedTaskOf").mockReturnValueOnce(null);
-    let before: ClockAlternativesResult;
+/** Runs a CLI generation once and snapshots the untightened selection and serialized worker input handed to tightening before it runs. */
+export function captureTightenSelectedInput<T>(run: () => T): {
+    result: T;
+    untightened: ClockAlternative | undefined;
+    input: TightenSelectedInput | undefined;
+} {
+    const originalMerged = selectedTasks.mergedWindowReplacementOf;
+    const originalTask = selectedTasks.tightenSelectedTaskOf;
+    let untightened: ClockAlternative | undefined;
+    let input: TightenSelectedInput | undefined;
+    const mergedSpy = vi.spyOn(selectedTasks, "mergedWindowReplacementOf").mockImplementation((runs, selected) => {
+        untightened = selected as ClockAlternative;
+        return originalMerged(runs, selected);
+    });
+    const taskSpy = vi.spyOn(selectedTasks, "tightenSelectedTaskOf").mockImplementation((...args) => {
+        const task = originalTask(...args);
+        if (task !== null) input = JSON.parse(JSON.stringify(task.input)) as TightenSelectedInput;
+        return task;
+    });
     try {
-        before = generateClockAlternatives(config, options);
+        return { result: run(), untightened, input };
     } finally {
-        suppress.mockRestore();
+        mergedSpy.mockRestore();
+        taskSpy.mockRestore();
     }
-    const selected = before.alternatives[before.selected_index];
-    if (name === "Region Layer") expect(selected.maker).toBe("region-layer");
-    const task = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) })!;
+}
+
+/** Checks that the stateless worker task matches the CLI's tightened selection on an existing generation; on "accumulator" also checks refusals. */
+export function expectWorkerParityOn(
+    name: string,
+    config: Config,
+    after: ClockAlternativesResult,
+    input: TightenSelectedInput | undefined,
+): void {
+    expect(input).toBeDefined();
+    const taskInput = input!;
+    if (name === "Region Layer") expect(taskInput.maker).toBe("region-layer");
     const checks = vi.spyOn(trials, "runAsBuiltCheck");
     let replacement: ReturnType<typeof runTightenSelectedTask>;
     let confirmed: Parameters<typeof trials.runAsBuiltCheck>[];
     let captures: Parameters<typeof trials.runAsBuiltCheck>[];
     try {
-        replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task.input)), options);
+        replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(taskInput)), options);
     } finally {
         // read before the spy is restored, which clears its calls
         confirmed = checks.mock.calls.filter(it => it[4] === trials.FULL_CHECK_START_PHASES);
@@ -56,18 +78,18 @@ export function expectWorkerParity(name: string, config: Config): WorkerParity {
     expect(confirmed.every(it => it[7] === undefined)).toBe(true);
     // the second pass reads the stock of the first pass's confirmation
     expect(captures.length).toBeLessThanOrEqual(1);
-    const worker = replacement?.alternatives[0] ?? selected;
-    const after = generateClockAlternatives(config, options);
-    expect(after.alternatives[after.selected_index]).toMatchObject({
-        id: worker.id, assessment: { wake_ups_per_minute: worker.assessment.wake_ups_per_minute },
-        result: { clock_windows: worker.result.clock_windows },
-    });
+    const expected = replacement === null
+        ? { id: taskInput.id, assessment: { wake_ups_per_minute: taskInput.wake_ups }, result: { clock_windows: taskInput.clock_windows } }
+        : { id: replacement.alternatives[0].id, assessment: { wake_ups_per_minute: replacement.alternatives[0].assessment.wake_ups_per_minute },
+            result: { clock_windows: replacement.alternatives[0].result.clock_windows } };
+    expect(after.alternatives[after.selected_index]).toMatchObject(expected);
     if (name === "accumulator") {
+        const worker = replacement!.alternatives[0];
         // the first pass narrows, the second reaches no wake-ups
         expect(confirmed).toHaveLength(MAX_TIGHTEN_PASSES);
         expect(captures).toHaveLength(1);
         expect(worker.assessment.wake_ups_per_minute).toBe(0);
-        expect(worker.description).toBe(selected.description);
+        expect(worker.description).toBe(taskInput.description);
 
         const check = trials.runAsBuiltCheck;
         const reject = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((...args) => {
@@ -76,7 +98,7 @@ export function expectWorkerParity(name: string, config: Config): WorkerParity {
                 : { ...checked, check: { ...checked.check, holds: false } };
         });
         try {
-            expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
+            expect(runTightenSelectedTask(config, taskInput, options)).toBeNull();
             const refused = reject.mock.calls.filter(args => args[4] === trials.FULL_CHECK_START_PHASES);
             expect(refused.length).toBeGreaterThan(0);
             expect(refused.length).toBeLessThanOrEqual(2 * MAX_TIGHTEN_CONFIRMS);
@@ -90,7 +112,7 @@ export function expectWorkerParity(name: string, config: Config): WorkerParity {
             return { ...checked, check: { ...checked.check, long_run_proven: args[4] === 1 } };
         });
         try {
-            expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
+            expect(runTightenSelectedTask(config, taskInput, options)).toBeNull();
             expect(proof.mock.calls.some(args => args[4] === trials.FULL_CHECK_START_PHASES)).toBe(true);
         } finally {
             proof.mockRestore();
@@ -98,7 +120,7 @@ export function expectWorkerParity(name: string, config: Config): WorkerParity {
 
         const loss = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: null });
         try {
-            expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
+            expect(runTightenSelectedTask(config, taskInput, options)).toBeNull();
         } finally {
             loss.mockRestore();
         }
@@ -107,10 +129,20 @@ export function expectWorkerParity(name: string, config: Config): WorkerParity {
             throw new routing.EntityRouteError("The narrowed clock cannot be routed.");
         });
         try {
-            expect(runTightenSelectedTask(config, task.input, options)).toBeNull();
+            expect(runTightenSelectedTask(config, taskInput, options)).toBeNull();
         } finally {
             routes.mockRestore();
         }
     }
-    return { before, after };
+}
+
+/**
+ * Checks that the worker task matches the CLI on the config; on "accumulator" also that it refuses a narrowed clock that fails a
+ * check. Returns the untightened selection and the CLI result it compared, so a case can check them further without generating again.
+ */
+export function expectWorkerParity(name: string, config: Config): WorkerParity {
+    const { result: after, untightened, input } = captureTightenSelectedInput(() => generateClockAlternatives(config, options));
+    expectWorkerParityOn(name, config, after, input);
+    expect(untightened).toBeDefined();
+    return { untightened: untightened!, after };
 }
