@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
 import type { Config } from "../config";
 import type { LossOutcome } from "./disturbance-trial";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { findClauseWithCopies, quiet } from "./generate-blueprint-test-helpers";
 import { copiesDisturbanceTrial } from "./shared-lane-trial";
 
 /**
@@ -45,6 +45,7 @@ describe("a partial copy that is not back at its share after a loss", () => {
         expect(verdict.short?.map(it => it.copy)).toEqual([2]);
         expect(verdict.partial_copies?.map(it => [it.copy, it.recovers, it.judged_at.expected_per_bin, it.evidence.loss, it.evidence.plan_index]))
             .toEqual([[2, false, 64, "supply:copper-plate", 0]]);
-        // Find (cut 12) fails such a clock on `copies_recovery`: the copies do not survive (pending cut 12)
+        // Find fails such a clock on `copies_recovery`: the copies do not survive
+        expect(findClauseWithCopies(row(), verdict, 72)).toBe("copies_recovery");
     });
 });

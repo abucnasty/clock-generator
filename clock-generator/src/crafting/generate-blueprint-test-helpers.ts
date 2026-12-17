@@ -8,9 +8,29 @@ import { generateClockAlternatives, type BlueprintGenerationResult, type ClockAl
 import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
 import { TargetProductionRate } from "./target-production-rate";
 import { fraction } from "../data-types/fraction";
+import { checkedLanesOf } from "./checked-lanes";
+import { findTopologyOf } from "./find-topology";
+import { findFailedClause, type FindFailedClause } from "./rank";
+import type { CopiesTrialVerdict } from "./shared-lane-trial";
 
 /** A logger for the generations whose log the test does not read */
 export const quiet = { log() { }, warn() { }, error() { }, debug() { } };
+
+/**
+ * Find's failed clause (`findFailedClause`) for a stable clock of the config whose one-copy trial recovers and whose shared
+ * lanes hold, with this verdict of the copies: undefined where Find takes the clock
+ */
+export function findClauseWithCopies(config: Config, on_copies: CopiesTrialVerdict, window_cycle_ticks: number): FindFailedClause | undefined {
+    const checked_lanes = checkedLanesOf({ config, holds: true, window_cycle_ticks, copies_trial: on_copies,
+        judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: on_copies.lanes } });
+    const disturbance_trial = { survives: true, broken_by: [], recovered_after_window_cycles: 2, on_copies };
+    return findFailedClause({
+        id: "takt_batches_observed", verdict: "stable",
+        ranking: { meets_target_rate: true, rate_off_target: 0, holds_expected_output: true, wake_ups_per_minute: null, window_count: 10 },
+        assessment: { holds: true, items_per_second: 2, wake_ups_per_minute: null, disturbance_trial, start_dependence: null },
+        ...(checked_lanes !== null && { checked_lanes }),
+    }, findTopologyOf(config));
+}
 
 /** The reason of each clock that has a cause on the shared lanes, by its id: its code and counts, or "none" */
 export const reasonsOf = (result: ClockAlternativesResult) => Object.fromEntries(result.alternatives.filter(it => it.checked_lanes?.cause)
