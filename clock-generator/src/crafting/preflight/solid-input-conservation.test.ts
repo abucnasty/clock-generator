@@ -14,6 +14,7 @@ import { withoutOutsideSupply } from "../../config/outside-supply";
 import { FactorioDataService } from "../../data";
 import type { FactorioData } from "../../data/factorio-data-types";
 import { FeasibilityError } from "../../config/errors";
+import { recipeRef } from "../../data/item-ref";
 import { assertFeasible } from "../feasibility/assert-feasible";
 import { installRunBackend } from "../plan/run-backend";
 import { withTickLedger, type TickLedgerCount } from "../tick-ledger";
@@ -678,6 +679,6 @@ describe("through the preflight (CEB-1)", () => {
 /** A build CEB-1's guards pass but whose planner graph cannot be built (`graphOf` null): its one machine's recipe is unknown */
 async function nullGraph(): Promise<Config> {
     const config = await sample("IRON_GEAR_WHEEL_BULK");
-    config.machines[0].recipe = item("no-such-recipe");
+    config.machines[0].recipe = recipeRef("no-such-recipe");
     return config;
 }
