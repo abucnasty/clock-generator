@@ -262,6 +262,7 @@ describe('priced proof replies', () => {
         expect(original.requests('plan').at(-1)?.keepProofReplay).toBe(true);
         original.send({ type: 'planned', runId: defaultId, context, tasks: [region], primarySignature: primary.signature,
             assumptions: { startDependenceRequested: false } });
+        original.send({ type: 'find-confirmed', runId: defaultId, confirmation: { clock: clock.id, windows: 'confirmed', ticks: 500 } });
         original.send({ type: 'primary-completed', runId: defaultId, primary, proofReplays: { 0: { identity, recipes } } });
         expect(original.requests('priced-proof')).toHaveLength(0);
         expect(original.requests('core-end')).toEqual([{ type: 'core-end' }]);
@@ -269,7 +270,9 @@ describe('priced proof replies', () => {
 
         generate(config, true);
         expect(original.requests('plan')).toHaveLength(1);
-        const resumeId = original.requests('task').at(-1)!.runId;
+        const resumedTask = original.requests('task').at(-1)!;
+        expect(resumedTask.findPreviewPass).toBeUndefined();
+        const resumeId = resumedTask.runId;
         finishTask(resumeId, region.id, null);
         expect(original.requests('priced-proof')).toEqual([{
             type: 'priced-proof', runId: resumeId, identity, replay: { ledger: clock.assessment.proof_ledger, recipes },
@@ -964,6 +967,8 @@ describe('tasks alongside the primary alternative', () => {
             } });
             const primary = { signature: signature('primary'), alternatives: [selectionClock('primary', 10)] };
             const runId = answerPlan([remaining, region], primary, { context });
+            expect(workers[0].requests('task').at(-1)?.findPreviewPass).toBe(0);
+            workers[0].send({ type: 'find-confirmed', runId, confirmation: { clock: 'fast', windows: 'confirmed', ticks: 500 } });
             finishTask(runId, remaining.id, { signature: signature('fast'), alternatives: [selectionClock('fast', 5)] });
             expect(latest().isRunning).toBe(false);
             expect(latest().skippedSearches).toEqual([label]);
@@ -973,6 +978,7 @@ describe('tasks alongside the primary alternative', () => {
             expect(requests.map(request => request.taskId)).toEqual([remaining.id, region.id]);
             const resumed = requests.at(-1)!;
             expect(resumed.runId).not.toBe(runId);
+            expect(resumed.findPreviewPass).toBeUndefined();
             expect(resumed.assessedSignatures).toEqual([signature('primary', true), signature('fast', true)]);
             expect(latest().alternatives.every(clock => clock.assumptions.overrides?.search_for_fewer_wake_ups === true)).toBe(true);
             finishTask(runId, remaining.id, null);
