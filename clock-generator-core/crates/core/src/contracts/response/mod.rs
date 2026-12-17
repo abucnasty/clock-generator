@@ -76,7 +76,13 @@ enum StockEncoding<'a> {
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 enum PricedSpanAnswer<'a> {
-    Proved { repeat: Value, stock: StockEncoding<'a>, ticks_added: i64 },
+    Proved {
+        repeat: Value,
+        stock: StockEncoding<'a>,
+        ticks_added: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        return_witness: Option<&'a crate::execution::return_witness::ReturnWitness>,
+    },
     Sampled { reason: Value, ticks_added: i64 },
 }
 
@@ -177,9 +183,11 @@ pub(crate) fn outcome_text_with(o: &run::RunOutcome, members: run::Members, loss
         priced_span: o.priced_span.as_ref().map(|span| {
             use crate::execution::outcome::PricedSpan;
             match span {
-                PricedSpan::Proved { repeat, stock, ticks_added } => PricedSpanAnswer::Proved {
-                    repeat: repeat_as_codec(repeat), stock: StockEncoding::Runs(Stock::from(stock.as_ref())),
+                PricedSpan::Proved { repeat, stock, ticks_added, return_witness } => PricedSpanAnswer::Proved {
+                    repeat: repeat_as_codec(repeat),
+                    stock: StockEncoding::Runs(Stock::from(stock.as_ref())),
                     ticks_added: *ticks_added,
+                    return_witness: return_witness.as_deref(),
                 },
                 PricedSpan::Sampled { reason, ticks_added } => PricedSpanAnswer::Sampled {
                     reason: json!(reason), ticks_added: *ticks_added,
@@ -287,6 +295,9 @@ pub fn fields_as_codec(f: &Fields) -> Value {
     });
     if let Some(proof) = f.repeat_proof {
         value["repeat_proof"] = json!(proof);
+    }
+    if let Some(witness) = &f.return_witness {
+        value["return_witness"] = json!(witness);
     }
     if let Some(observation) = f.repeat_certificate_observation {
         value["repeat_certificate_observation"] = json!(observation);

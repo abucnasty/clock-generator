@@ -670,6 +670,21 @@ impl Belts {
         }
     }
 
+    pub(crate) fn lanes_key_items(controls: &[u64]) -> Option<Vec<f64>> {
+        let count = usize::try_from(*controls.first()?).ok()?;
+        if count > controls.len() {
+            return None;
+        }
+        let mut at = 1usize;
+        let mut totals = Vec::with_capacity(count);
+        for _ in 0..count {
+            let (total, read) = SharedLane::key_items(&controls[at..])?;
+            totals.push(total);
+            at += read;
+        }
+        Some(totals)
+    }
+
     /// `snapshot(tick).length === 0` of stock `s` (the stop recorder's read, shared-lane-verdict.ts 232): it brings the
     /// stock up to the tick as the snapshot does. A backpressure stock shows a stack before its length, a moving one a
     /// stack between the first and the last it reaches with items left, a reach a stack of its lane in `(edge - length, edge]`

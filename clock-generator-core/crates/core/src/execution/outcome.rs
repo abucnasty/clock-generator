@@ -77,6 +77,7 @@ pub struct Fields {
     pub stability_check: Stability,
     pub state_repeat: Option<StateRepeat>,
     pub repeat_proof: Option<super::repeat_ledger::RepeatProof>,
+    pub return_witness: Option<Box<super::return_witness::ReturnWitness>>,
     pub repeat_certificate_observation: Option<super::repeat_certificate::RepeatEvidence>,
     /// With `machine_stock`: what the output inserters dropped in the span's first tick
     pub output_dropped_at_first_tick: Option<f64>,
@@ -237,7 +238,12 @@ pub struct RunOutcome {
 }
 
 pub(crate) enum PricedSpan {
-    Proved { repeat: StateRepeat, stock: Box<crate::stock::Stock>, ticks_added: i64 },
+    Proved {
+        repeat: StateRepeat,
+        stock: Box<crate::stock::Stock>,
+        ticks_added: i64,
+        return_witness: Option<Box<super::return_witness::ReturnWitness>>,
+    },
     Sampled { reason: super::repeat_ledger::ForkReason, ticks_added: i64 },
 }
 

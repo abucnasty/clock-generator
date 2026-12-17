@@ -2,6 +2,19 @@ import type { Config } from "../config";
 import type { GenerateClockOptions, RepeatCertificate } from "./plan/unclocked-run";
 import type { SpanProofInputs } from "./trial";
 
+export type {
+    ReturnWitness,
+    ReturnWitnessHand,
+    ReturnWitnessItemCount,
+    ReturnWitnessKind,
+    ReturnWitnessLane,
+    ReturnWitnessMachine,
+    ReturnWitnessPart,
+    ReturnWitnessPartialCopy,
+    ReturnWitnessPartialCopyPart,
+    ReturnWitnessScope,
+} from "./return-witness";
+
 export type SampleReason = "exact_key_failed" | "fork_failed" | "cap" | "no_stride" | "judgment_failed";
 
 export type RepeatProof =

@@ -9,5 +9,6 @@ pub(crate) mod prepare;
 pub(crate) mod repeat;
 pub(crate) mod repeat_certificate;
 mod repeat_ledger;
+pub(crate) mod return_witness;
 pub(crate) mod run;
 pub(crate) mod traces;

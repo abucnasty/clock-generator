@@ -6,6 +6,7 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 ### Added
 
+- contracts: publish a decoded `return_witness` on each proved repeat in long runs, loss trials and priced proofs
 - contracts: report short-period transfer plans and repeat evidence with `short_period` and `certify_repeat`
 - contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
 - contracts: the run option `log_timetable` marks the maker log's timetable; a session counts that answer toward its bounds as the same run without it

@@ -313,16 +313,17 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
     let needs_sampled_recovery = false;
     let copies_run = 0;
     const rows: RecoveryProof[] = [];
-    for (const { under, layouts } of readings) {
-        for (const layout of layouts) {
+    for (const [reading, { under, layouts }] of readings.entries()) {
+        for (const [layout_index, layout] of layouts.entries()) {
             copies_run++;
+            const at = { reading, layout_index };
             // `runOnSharedLanes(...).disturbance_trial`, through the run backend's hook above the seam where one is installed
             const runOf = (loss: DisturbanceTrial, skipped?: readonly SkippedTrial[]): LossOutcome => lossOutcomeOnSharedLanes(under, windows, window_cycle, layout, 1, logger,
                 { loss, window_cycle_ticks, expected_output_items, loss_limit_ticks: loss_limit?.ticks, observe_repeat_proof: true, ...(skipped !== undefined && { skipped_trials: skipped }) });
             // a loss a copy is not back from has every trial of its plan counted (withEveryTrialCounted)
             const outcomeOf = (loss: DisturbanceTrial): LossOutcome => {
                 const outcome = withEveryTrialCounted(runOf(loss), skipped => runOf(loss, skipped));
-                rows.push(...recoveryProofRows(outcome, copies_run));
+                rows.push(...recoveryProofRows(outcome, copies_run, false, at));
                 return outcome;
             };
             // the run with nothing cut, judged as the others: copies that are not at the expected output in every window
