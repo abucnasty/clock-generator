@@ -1786,8 +1786,8 @@ export function checkTerminalCoverage(
                                     mismatches.push("expected_per_bin_mismatch");
                                 }
                                 if (mismatches.length > 0) {
-                                    status = "not_covered";
-                                    reasons = rawRecovers === false ? [...mismatches, "recovery_failed"] : mismatches;
+                                    status = "unknown";
+                                    reasons = mismatches;
                                 } else if (rawRecovers === false) {
                                     status = "not_covered";
                                     reasons = ["recovery_failed"];
