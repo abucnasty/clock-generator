@@ -105,8 +105,14 @@ describe("qualifiesForFind", () => {
         return { topology, clock: { ...candidate({ ...recovery, on_copies }), checked_lanes } };
     }
 
+    /** The config with belt `belt` shared by every copy again: what the sample says when it states no sharing */
+    const sharedBelt = (belt: number) => (config: Config): Config => ({ ...config, belts: config.belts.map(it => it.id !== belt ? it
+        : { ...it, lanes: it.lanes.map(({ sharing: _sharing, ...lane }) => lane) as typeof it.lanes }) });
+
+    // Automation 120's belt 1 is a feed line inside each copy, stated per copy (FIO-7): the shape is kept here with the belt
+    // shared again, which is what the sample stated before
     it.each([
-        [ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, 1, (config: Config) => config],
+        [ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, 1, sharedBelt(1)],
         [ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS, 2, productionScienceSharedPickup],
     ] as const)("rejects an unchecked drop at %s without output routing", async (path, belt, configure) => {
         const config = configure(await loadConfigFromFile(path));
@@ -114,6 +120,13 @@ describe("qualifiesForFind", () => {
         expect(clock.checked_lanes.rows).toContainEqual(expect.objectContaining({ belt_id: belt,
             state: { kind: "not_checked", reason: { code: "build_drops_onto_belt" } } }));
         expect(findFailedClause(clock, topology)).toBe("checked_lane:build_drops_onto_belt");
+    });
+
+    it("has no row for Automation 120's belt 1, which each copy has a feed line of its own on, so it does not fail on that drop", async () => {
+        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const { clock, topology } = judgedCandidate(config);
+        expect(clock.checked_lanes.rows.filter(row => row.belt_id === 1)).toEqual([]);
+        expect(findFailedClause(clock, topology)).not.toBe("checked_lane:build_drops_onto_belt");
     });
 
     it("rejects Utility 320 if calculating output load fails even when all six shared pickup lanes held", async () => {

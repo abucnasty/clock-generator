@@ -422,6 +422,32 @@ export interface SharedLaneJudgement {
      * the case of #733 it does not judge yet, for which the comparison with the run of one copy alone judged the clock.
      */
     by_rate?: { spans: number[]; open_case?: undefined } | { open_case: RateJudgeOpenCase; spans?: undefined };
+    /**
+     * The step between neighbouring copies, in tiles along the copy direction, that the layouts of the runs of the copies
+     * used on each lane more than one copy shares, where the config gives no `copy_offset` (`sharedLaneLayoutOf`'s step):
+     * the evidence that a lane was run at an assumed copy spacing. Each lane's steps, sorted, once each. Absent where no
+     * run of the copies used an assumed step.
+     */
+    copy_steps?: CopyStepsOfLane[];
+}
+
+/** The steps an assumed copy spacing put the copies at on one lane, in the runs of the copies (`SharedLaneJudgement.copy_steps`) */
+interface CopyStepsOfLane {
+    belt_id: number;
+    lane: 1 | 2;
+    steps_tiles: number[];
+}
+
+/** The steps of the layouts' rows that hold the takers of more than one copy at a step the config does not give, added to `steps` by "belt/lane" */
+function noteAssumedSteps(steps: Map<string, { belt_id: number; lane: 1 | 2; tiles: Set<number> }>, layouts: readonly SharedLaneLayout[]): void {
+    for (const row of layouts.flatMap(layout => layout.rows)) {
+        // the step places the copies after the first: only a row with the takers of two or more copies on it used it
+        if (row.step_stated || new Set(row.takers.map(taker => taker.copy)).size < 2) continue;
+        const key = `${row.belt_id}/${row.lane}`;
+        const known = steps.get(key) ?? { belt_id: row.belt_id, lane: row.lane, tiles: new Set<number>() };
+        known.tiles.add(row.step_tiles);
+        steps.set(key, known);
+    }
 }
 
 /**
@@ -1591,6 +1617,8 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     };
     // with the rate judge on: how it judged the clock, or the open case that left it to the comparison with one copy alone
     let by_rate: SharedLaneJudgement["by_rate"];
+    // the steps the runs of the copies put the copies at where the config gives none: kept on the judgement as evidence
+    const assumed_steps = new Map<string, { belt_id: number; lane: 1 | 2; tiles: Set<number> }>();
     const judged = (found: Judged[], longer_run: boolean): SharedLaneJudgement => {
         // the worst first: the most items short of the run of one copy
         const sorted = found.map(({ loss, facts }) => ({ loss: { ...loss, text: describeSharedLaneLoss(loss, build) }, facts }))
@@ -1603,7 +1631,9 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
             ...(join_waits.size > 0 && { join_waits: [...join_waits].sort(([a], [b]) => a - b).map(([copy, waits]) => ({ copy, held_hands: waits.held_hands, hands: waits.hands })) }),
             ...(copies_made !== undefined && { copies_made }),
             ...(for_log && { for_log: { ...lanesForLog(readings_log, judged_runs), errors: [...log_errors] } }),
-            ...(by_rate !== undefined && { by_rate }) };
+            ...(by_rate !== undefined && { by_rate }),
+            ...(assumed_steps.size > 0 && { copy_steps: [...assumed_steps.values()].map(({ belt_id, lane, tiles }) => ({ belt_id, lane, steps_tiles: [...tiles].sort((a, b) => a - b) }))
+                .sort((a, b) => a.belt_id - b.belt_id || a.lane - b.lane) }) };
     };
     if (by_rate_on) {
         rates = ends === null ? null : targetRatesOf(config, ends);
@@ -1628,6 +1658,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
         let most = 1;
         for (const [reading, { under, layouts }] of sharedLaneRunsOf(config, copies_on_lanes, feeders).readings.entries()) {
             const taker_ids = [...new Set(layouts[0].rows.flatMap(row => row.takers.map(taker => taker.inserter_id)))];
+            noteAssumedSteps(assumed_steps, layouts);
             for (const layout of layouts) {
                 // one run of the copies, read at the end of the long run and of twice its window cycles, and on to four times
                 // as many only where a machine or an output inserter is behind there by more than the grain and that grew
@@ -1680,6 +1711,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
         return { judgement: judged(found, most > 1) };
     }
     for (const [reading, { under, layouts }] of sharedLaneRunsOf(config, copies_on_lanes, feeders).readings.entries()) {
+        noteAssumedSteps(assumed_steps, layouts);
         const facts = laneFactsOfConfig(under);
         const taker_ids = [...new Set(layouts[0].rows.flatMap(row => row.takers.map(taker => taker.inserter_id)))];
         const alone = aloneOf(reading, under, taker_ids, window_cycles);

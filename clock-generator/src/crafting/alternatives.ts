@@ -1602,7 +1602,7 @@ export function runAlternativeOf(
             const judgement = check?.judgement ?? null;
             const stopped = check?.losses.find(isNotChecked);
             checked_lanes_of.set(trial, checkedLanesOf({ config: on, holds: trial.held,
-                judged: stopped !== undefined ? { stopped } : judgement, window_cycle_ticks: trial.clock_window_cycle, copies_trial }));
+                judged: stopped !== undefined ? { stopped } : judgement, window_cycle_ticks: trial.clock_window_cycle, copies_trial, logger }));
         }
         return checked_lanes_of.get(trial)!;
     };
