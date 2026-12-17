@@ -10,7 +10,8 @@
 // that target's standard library is not installed by rustup, CLOCK_GENERATOR_CORE_SYSROOT names a sysroot folder that
 // holds it (passed to rustc as --sysroot for the WebAssembly build only). Without cargo the script stops with one line
 // and exit code 1, so a build of the site never goes on without its module. CARGO and RUSTC, where set, name the
-// programs to run, as cargo itself reads them.
+// programs to run, as cargo itself reads them. CARGO_TARGET_DIR, where set, is the folder cargo builds in (each CI runner
+// of the Mac has its own); the files are copied from there.
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -21,6 +22,8 @@ import { fileURLToPath } from 'node:url';
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repository = path.dirname(workspace);
 const manifest = path.join(workspace, 'Cargo.toml');
+// cargo runs in the workspace, so a relative CARGO_TARGET_DIR is relative to it
+const built = process.env.CARGO_TARGET_DIR ? path.resolve(workspace, process.env.CARGO_TARGET_DIR) : path.join(workspace, 'target');
 const kind = process.argv[2];
 if (kind !== 'wasm' && kind !== 'addon') {
     console.error('usage: node clock-generator-core/scripts/build.mjs wasm|addon');
@@ -63,7 +66,7 @@ if (kind === 'wasm') {
     run(['build', '--release', '--locked', '--target', 'wasm32-unknown-unknown', '-p', 'engine-wasm-session',
         '--manifest-path', manifest, '--config', `target.wasm32-unknown-unknown.rustflags=${JSON.stringify(flags)}`]);
     const core = path.join(repository, 'clock-generator-ui', 'src', 'worker', 'core');
-    copied(path.join(workspace, 'target', 'wasm32-unknown-unknown', 'release', 'engine_wasm_session.wasm'), path.join(core, 'engine_wasm_session.wasm'));
+    copied(path.join(built, 'wasm32-unknown-unknown', 'release', 'engine_wasm_session.wasm'), path.join(core, 'engine_wasm_session.wasm'));
 } else {
     // the profile `addon` unwinds a panic, so that the add-on returns it as a refusal
     run(['build', '--profile', 'addon', '--locked', '-p', 'engine-node', '--manifest-path', manifest]);
@@ -72,5 +75,5 @@ if (kind === 'wasm') {
         console.error(`clock-generator-core: no add-on file name for ${process.platform}`);
         process.exit(1);
     }
-    copied(path.join(workspace, 'target', 'addon', library), path.join(workspace, 'target', 'engine-node.node'));
+    copied(path.join(built, 'addon', library), path.join(workspace, 'target', 'engine-node.node'));
 }

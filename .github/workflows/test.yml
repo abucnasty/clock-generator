@@ -381,7 +381,12 @@ jobs:
     name: Gen ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: [changes, core]
     if: needs.core.result == 'success' && needs.changes.outputs.generation == 'true' && github.event.pull_request.draft != true
-    runs-on: ubuntu-latest
+    # The repository variable CG_HEAVY_RUNNER (a JSON list of runner labels, such as ["self-hosted","cg-mac"]) moves the
+    # shards to self-hosted runners; empty or missing, they run on ubuntu-latest (`gh variable delete CG_HEAVY_RUNNER`).
+    # A pull request from a fork always runs on ubuntu-latest. That gate is not the protection: a fork's pull request runs
+    # its own copy of this file. The protection is the approval the repository requires for outside contributors' runs
+    # and the job-started hook of the self-hosted runners, which refuses a fork's pull request.
+    runs-on: ${{ fromJSON((github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CG_HEAVY_RUNNER || '"ubuntu-latest"') }}
     # the builds that are jobs of the record are checked there (tests/game/builds/job-checks/), so the generation tests are the
     # options and searches the record does not run: on 2026-11-17 one of two shards took 20 to 25 minutes (the limit) and the
     # other 5 to 6, and the files took about 3,700 s of file time in all; with five shards the estimated slowest shard is 539 s of tests, and
@@ -399,7 +404,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # the Rust core job builds the add-on for Linux; a macOS runner builds its own below
       - name: Download the Rust core add-on
+        if: runner.os == 'Linux'
         uses: actions/download-artifact@v4
         with:
           name: linux-core-addon
@@ -408,6 +415,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      # The add-on for the Mac (darwin-arm64), with the Rust of rust-toolchain.toml, which the runner's rustup reads. A Node
+      # add-on on macOS leaves Node's symbols to be found when it is loaded. Each runner keeps its own cargo target folder
+      # (CARGO_TARGET_DIR in the runner's .env), so a shard rebuilds only what changed since that runner's last run.
+      - name: Build the Rust core add-on (macOS)
+        if: runner.os == 'macOS'
+        env:
+          RUSTFLAGS: -C link-arg=-undefined -C link-arg=dynamic_lookup
+        run: npm run build:core-addon
 
       # `npm ci` runs only when the cache holds no node_modules for these package files (exact key, no fallback to an older entry);
       # it saves the entry at once, before any tool writes into node_modules. The key is the same in every job of the engine.
@@ -447,13 +463,20 @@ jobs:
 
       # hosted runners differ in CPU, and the generation tests are CPU-bound: the same suite has taken 10 and 20 minutes
       - name: Runner CPU
-        run: lscpu | grep -E '^(Model name|CPU\(s\)):'
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            sysctl -n machdep.cpu.brand_string hw.ncpu
+          else
+            lscpu | grep -E '^(Model name|CPU\(s\)):'
+          fi
 
+      # the Mac's runners share one machine (10 performance cores), so each shard there runs two test files at once
       - name: Generation tests
-        run: >-
-          npm run test:generation -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
-          --reporter=json --outputFile.json=.scratch/test-results/generation.json
-          --reporter=junit --outputFile.junit=.scratch/test-results/generation.xml
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then export VITEST_MAX_WORKERS=2; fi
+          npm run test:generation -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default \
+            --reporter=json --outputFile.json=.scratch/test-results/generation.json \
+            --reporter=junit --outputFile.junit=.scratch/test-results/generation.xml
 
       - name: Generation timing report
         if: always()
