@@ -33,7 +33,7 @@
     "src/crafting/plan/unclocked-run.ts": ["exports"],
     // stays in src/ because hashed record-properties.ts and job-checks/ import it; 12 exports only tests read
     "src/crafting/generate-blueprint-test-helpers.ts": ["exports"],
-    // REF slice 2 file: generateQuietClockAlternatives, read by tests and by scripts/alternatives.js through dist/; reportObservedWindowCycleLimit, only tests read it
+    // REF slice 2 file: generateQuietClockAlternatives, read by tests and by scripts/alternatives.js through dist/
     "src/crafting/alternatives.ts": ["exports"],
     // REF slice 2 file: MAX_TIGHTEN_CONFIRMS, only tests read it
     "src/crafting/tighten-verified-clock.ts": ["exports"],
