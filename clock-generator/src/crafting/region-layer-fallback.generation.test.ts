@@ -3,7 +3,8 @@ import { generateClockAlternatives, type ClockAlternativesResult } from "./gener
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import { quiet } from "./generate-blueprint-test-helpers";
+import { quiet, withSearches } from "./generate-blueprint-test-helpers";
+import { REGION_LAYER_LABEL } from "./region-layer-task";
 import { regionOrbitsOfConfig } from "./graph/regions";
 import { shiftedWindows } from "./candidates/staggered-input-windows";
 import { clockFromWindows } from "./trial";
@@ -18,7 +19,7 @@ describe("one group's clock on every repeated group of machines", () => {
         const config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS));
         config.machines.find(it => it.id === 3)!.crafting_speed = 185;
         config.machines.find(it => it.id === 4)!.crafting_speed = 148.7405;
-        const generated = generate(config);
+        const generated = generate(withSearches(config));
         const selected = selectedOf(generated);
         expect([selected.id, selected.maker, selected.verdict]).toEqual(["coordinated_sources", "per-branch", "stable"]);
         expect(Number(selected.assessment.wake_ups_per_minute!.toFixed(2))).toBe(402.08);
@@ -28,7 +29,10 @@ describe("one group's clock on every repeated group of machines", () => {
 
     it("moves the other group by the offset of the build's own clock where the groups take from one machine at once", async () => {
         const config = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
-        const generated = generate(config);
+        const ordinary = generate(config);
+        expect(ordinary.skipped_searches).toContain(REGION_LAYER_LABEL);
+        expect(lifted(ordinary)).toEqual([]);
+        const generated = generate(withSearches(config));
         const selected = selectedOf(generated);
         expect([selected.maker, selected.verdict]).toEqual(["region-layer", "stable"]);
         expect(selected.result.region_layer?.shift).toEqual({ "machine:3/region:2": -56 });
@@ -37,7 +41,12 @@ describe("one group's clock on every repeated group of machines", () => {
         expect(selected.assessment.disturbance_trial?.recovered_after_window_cycles).toBe(2);
         // the drops onto the shared belt fit as they do on the build's own clock, and the lanes stay exactly full
         const spacing = selected.insights.find(it => it.id === "drop-spacing")!;
-        expect(spacing.table!.rows.map(row => [row[0], ...row.slice(-2)])).toEqual([["1 and 2", "0", "0"], ["7 and 8", "0", "0"]]);
+        expect(spacing.title).toBe("Drops onto the grenade belt fit between each other");
+        expect(spacing.table?.rows).toEqual([["1 and 2", "14", "12", "14", "0", "0"], ["7 and 8", "14", "12", "14", "0", "0"]]);
+        expect(spacing.explanation).toContain("The belt moves 14 tiles a window cycle, so each hand lands on one of 14 tiles. With the inserters (1 and 2) that drop grenade as they stand (3 tiles apart), "
+            + "the copies fit 12, 16, 18, 20, 22 or 24 tiles apart; 13, 15, 17, 19, 23 or 25 apart only with a copy's inserters 7 tiles apart; 14 or 21 apart never. "
+            + "The same holds at any of these spacings plus 14. Starting the inserter (inserter 2) that drops grenade 16, 32 or 48 ticks after the inserter (inserter 1) "
+            + "that drops grenade also fits (a tile every 8 ticks).");
         expect(selected.insights.some(it => it.id === "lanes-exactly-full")).toBe(true);
         // with no shift, the same windows do not hold as built: both groups' plate arms take from the foundry at once
         const period = selected.result.simulation_duration.ticks;
@@ -49,7 +58,7 @@ describe("one group's clock on every repeated group of machines", () => {
     });
 
     it("lists a clock of the group that holds on the whole build and costs more, and recommends the build's own", async () => {
-        const generated = generate(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));
+        const generated = generate(withSearches(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)));
         const selected = selectedOf(generated);
         expect(selected.maker).not.toBe("region-layer");
         const dearer = lifted(generated).filter(it => it.verdict === "stable");
@@ -61,6 +70,10 @@ describe("one group's clock on every repeated group of machines", () => {
         const config = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
         expect(config.output_belt).toBeDefined();
         expect(regionOrbitsOfConfig(config)?.some(it => it.kind === "orbit")).toBe(true);
-        expect(lifted(generate(config))).toEqual([]);
+        for (const options of [config, withSearches(config)]) {
+            const generated = generate(options);
+            expect(lifted(generated)).toEqual([]);
+            expect(generated.skipped_searches).not.toContain(REGION_LAYER_LABEL);
+        }
     });
 });

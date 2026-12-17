@@ -2,12 +2,14 @@ import chemicalSample from '../../../clock-generator/resources/config-samples/sc
 import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
 import utilitySample from '../../../clock-generator/resources/config-samples/science/utility/utility-120.json?raw';
 import utilityFoundrySample from '../../../clock-generator/resources/config-samples/science/utility/utility-480-lds-foundry-chain.json?raw';
+import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withoutOutsideSupply, type Config } from 'clock-generator/browser';
 import { generationReference, versionFree } from '../test/generationReference';
 import { generate, planThroughWorker } from '../test/coreGeneration';
 import { coreModule } from '../test/coreWasm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
+import { withDeeperSearch } from '../utils/deeperSearch';
 import type { CoreTaskCounts } from './coreTally';
 import type { CoreAssets, WorkerRequest } from './types';
 
@@ -48,6 +50,15 @@ const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse
 
 describe('generation through the WebAssembly simulator', () => {
     const utility = example(utilitySample);
+
+    it('plans no region task for the Military Science orbit the maker refuses in either search mode', async () => {
+        const ordinary = example(militarySample);
+        for (const config of [ordinary, withDeeperSearch(ordinary)]) {
+            const { context, tasks } = await planThroughWorker(config, core);
+            expect(context.regions?.orbits?.some(result => result.kind === 'orbit')).toBe(true);
+            expect(tasks.some(task => task.region_layer)).toBe(false);
+        }
+    }, 600_000);
 
     it('sends checked grouped windows from a refused task to the composition worker in order', async () => {
         const requests: Extract<WorkerRequest, { type: 'task' }>[] = [];

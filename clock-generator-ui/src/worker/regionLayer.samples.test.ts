@@ -6,6 +6,7 @@ import {
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, replaceAlternativeInRuns, searchesAreNeeded, searchesToRun, stableClockOnOffer, tightenSelectedTaskOf } from 'clock-generator/light';
 import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
+import { withDeeperSearch } from '../utils/deeperSearch';
 
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
 const rank = (clock: ClockAlternative) => clock.ranking;
@@ -18,7 +19,7 @@ const signaturesOfAll = (runs: (ClockAlternativeRun | null)[]) => runs.flatMap(r
 /** The generation of a build as the page runs it: the plan, each task in a worker of its own, the searches that wait and the per-branch
  * clock after them, then the region step and the selected clock tightening (useSimulationWorker.ts). Gives the page's ranking and the engine's own */
 async function pageAndEngine(file: string) {
-    const config = withoutOutsideSupply(await loadConfigFromFile(file));
+    const config = withDeeperSearch(withoutOutsideSupply(await loadConfigFromFile(file)));
     let context: Parameters<typeof runClockAlternativeTask>[1] | undefined;
     const plan = planClockAlternatives(config, { logger: quiet }, given => { context = posted(given); });
     const task = (id: string, assessed: string[]) => runClockAlternativeTask(config, context!, id, { logger: quiet }, assessed);

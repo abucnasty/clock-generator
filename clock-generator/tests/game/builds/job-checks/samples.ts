@@ -7,7 +7,7 @@ import type { JobCheck } from '../record-job-checks';
 import { disturbanceTrialOf, clockFromWindows, selectableAsStable, simulateClockOnly, validateConfig } from '../../../../src/crafting/generate-blueprint';
 import type { ClockAlternative, ClockAlternativesResult } from '../../../../src/crafting/generate-blueprint';
 import { windowDeciderCount } from '../../../../src/crafting/alternatives';
-import { decidersOf } from '../../../../src/crafting/candidates/region-copies';
+import { REGION_LAYER_LABEL } from '../../../../src/crafting/region-layer-task';
 import { itemRef, sameItem } from '../../../../src/data/item-ref';
 import { stockSeriesOf } from '../../../../src/crafting/machine-stock';
 import { lossId } from '../../../../src/crafting/disturbance-trial';
@@ -242,7 +242,9 @@ const steelWagon: JobCheck[] = [
 // The utility science 480 build (UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN): windows from the hands and the order of the chain hold in one cycle, so
 // the selected clock needs no search; targeted searches still run past it since #527
 const utility480: JobCheck[] = [
-    { name: 'the targeted searches that run past the short plan are the two skipped', run: ({ generated }) => { expect(generated.skipped_searches).toEqual(['Moved Output Swing', 'Pitch Pickups']); } },
+    { name: 'defers the two other searches and the repeated-group search', run: ({ generated }) => {
+        expect(generated.skipped_searches).toEqual(['Moved Output Swing', 'Pitch Pickups', REGION_LAYER_LABEL]);
+    } },
 ];
 
 // The utility science build at 320 a second over 3 copies (UTILITY_SCIENCE_320_METERED_TAKERS): two foundries each hand low density structure to
@@ -258,33 +260,11 @@ const utility320: JobCheck[] = [
             expect(metered.strategy).toMatchObject({ id: 'round_robin_polling', settings: { shared_windows: 'metered_takers' } });
         },
     },
-    {
-        // The two halves of the build are copies of one another about the cryogenic plant: the clock is made for one half alone and used on
-        // both, each arm of the other half with the window of its turn partner, so the halves share their enable deciders
-        name: 'copied regions share one clock',
-        run: ({ generated }) => {
-            const selected = selectedOf(generated);
-            const clock = selected.result;
-            expect([selected.id, selected.maker, selected.verdict, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
-                .toEqual(['coordinated_sources_region', 'region-layer', 'stable', '320.00', 324]);
-            const wake_ups = clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-            expect(wake_ups).toBeDefined();
-            expect(Number(wake_ups!.toFixed(2))).toBeLessThanOrEqual(500);
-            expect(selected.deciders).toBe(clock.schedule.inserter_combinators.length);
-            expect(decidersOf(clock.clock_windows, clock.simulation_duration.ticks), 'the copy step counts the deciders as the blueprint makes them').toBe(selected.deciders);
-            expect(selected.deciders).toBeLessThanOrEqual(11);
-            const PARTNERS: [number, number][] = [[1, 11], [2, 12], [3, 20], [4, 18], [5, 14], [6, 16], [9, 17], [10, 21], [13, 19]];
-            for (const [a, b] of PARTNERS) expect(clock.clock_windows[`inserter:${a}`], `inserter ${a} and ${b}`).toEqual(clock.clock_windows[`inserter:${b}`]);
-            // the region step reports the half the clock was made for and the arms of the other half that take their partner's windows; the
-            // plastic arm 15 takes arm 8's, and the coal arm 7 keeps its own. The copy step does not run on it
-            expect(clock.region_layer).toEqual({ region: 'machine:4/region:1', strategy: 'coordinated_sources',
-                lifted: [11, 12, 20, 18, 14, 16, 17, 21, 19, 15].map(id => `inserter:${id}`) });
-            expect(clock.region_copies).toBeUndefined();
-            expect([clock.metered_output_windows, clock.metered_input_windows, clock.staggered_input_windows]).toEqual([undefined, undefined, undefined]);
-            // the whole build's own clock of the same strategy is listed beside it
-            expect(byId(generated, 'coordinated_sources')).toBeDefined();
-        },
-    },
+    { name: 'defers the repeated-group search with a counted stable clock', run: ({ generated }) => {
+        expect(generated.skipped_searches).toContain(REGION_LAYER_LABEL);
+        expect(generated.alternatives.some(clock => clock.maker === 'region-layer')).toBe(false);
+        expect(selectedOf(generated).verdict).toBe('stable');
+    } },
 ];
 
 // Metallurgic science at the speeds the game gives its scaffold, its packs taken into a chest that removes them
@@ -489,21 +469,15 @@ const grenade: JobCheck[] = [
         },
     },
     {
-        name: 'every alternative says the lanes of the belt are exactly full, and the selected clock\'s hands fit between each other',
+        name: 'the default clocks report full lanes and the selected clock reports overlapping drops',
         run: ({ generated }) => {
             for (const alternative of generated.alternatives) {
                 expect(alternative.insights.find(it => it.id === 'lanes-exactly-full')?.title).toBe('The grenade lane (lane 1 of belt 1) and the grenade lane (lane 2 of belt 1) are exactly full');
                 expect(alternative.insights.find(it => it.id === 'drop-spacing')).toBeDefined();
             }
-            // the two inserters of a row start in the same tick: the 14 hands of a row land on 14 tiles of the belt's cycle of 14
-            const spacing = selectedOf(generated).insights.find(it => it.id === 'drop-spacing')!;
-            expect(spacing.title).toBe('Drops onto the grenade belt fit between each other');
-            expect(spacing.table?.rows).toEqual([['1 and 2', '14', '12', '14', '0', '0'], ['7 and 8', '14', '12', '14', '0', '0']]);
-            // and which spacings of the copies, and distances between a copy's inserters, would fit as well
-            expect(spacing.explanation).toContain('The belt moves 14 tiles a window cycle, so each hand lands on one of 14 tiles. With the inserters (1 and 2) that drop grenade as they stand (3 tiles apart), '
-                + 'the copies fit 12, 16, 18, 20, 22 or 24 tiles apart; 13, 15, 17, 19, 23 or 25 apart only with a copy\'s inserters 7 tiles apart; 14 or 21 apart never. '
-                + 'The same holds at any of these spacings plus 14. Starting the inserter (inserter 2) that drops grenade 16, 32 or 48 ticks after the inserter (inserter 1) '
-                + 'that drops grenade also fits (a tile every 8 ticks).');
+            expect(generated.skipped_searches).toContain(REGION_LAYER_LABEL);
+            expect(selectedOf(generated).insights.find(it => it.id === 'drop-spacing')?.title)
+                .toBe('Drops onto the grenade belt land on each other');
         },
     },
 ];

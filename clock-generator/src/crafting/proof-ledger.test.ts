@@ -12,7 +12,7 @@ import { currentRunMemo, withQuietSampledStarts, withoutShortStartMemo } from ".
 import { ShortStartMemo } from "./plan/short-start-memo";
 import * as planning from "./plan/unclocked-run";
 import { priceClockLedger } from "./priced-proof";
-import { lossProofRecipes } from "./proof-ledger";
+import { clockProofReplayOf, lossProofRecipes, restoreClockProofReplay } from "./proof-ledger";
 import { rankingOf } from "./rank";
 import { primitiveRecoveryRows } from "./round-robin-polling-primitive-policy";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
@@ -202,6 +202,26 @@ it.each([false, true])("explains a certified repeat that leaves a copy unjudged 
         expect(result?.proof_ledger[2]).toEqual(baseline
             ? { ...copies, status: "contradicted", evidence: repeatEvidence }
             : { ...copies, reason: "judgment_failed" });
+    } finally {
+        installed.mockRestore();
+    }
+});
+
+it("replays the selected proof after transferring its ledger and recipes to another worker", () => {
+    const pilot = { ...recovery };
+    lossProofRecipes.set(pilot, { request: JSON.stringify({ options: JSON.stringify({ disturbance_trial: {} }) }),
+        baseline: true, witness: false });
+    const ledger = [{ part: "long_run", ...proved }, pilot] as const;
+    const wire = structuredClone({ ledger, recipes: clockProofReplayOf(ledger) });
+    const run = vi.fn(() => pricedRecoveryAnswer());
+    const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
+    try {
+        const original = priceClockLedger(ledger);
+        expect(original?.priced_proof.pilot).toBe("proved");
+        expect(priceClockLedger(wire.ledger)).toBeUndefined();
+        restoreClockProofReplay(wire.ledger, wire.recipes);
+        expect(priceClockLedger(wire.ledger)).toEqual(original);
+        expect(run).toHaveBeenCalledTimes(2);
     } finally {
         installed.mockRestore();
     }

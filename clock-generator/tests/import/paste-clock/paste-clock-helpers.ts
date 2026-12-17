@@ -12,6 +12,7 @@ import { withConfigFormat } from "../../../src/config/format";
 import { parseConfig } from "../../../src/config/loader";
 import { clockIdentity } from "../../../src/crafting/clock-identity";
 import { generateClockAlternatives } from "../../../src/crafting/generate-blueprint";
+import { withSearches } from "../../../src/crafting/generate-blueprint-test-helpers";
 import { createHash } from "crypto";
 import { geometryDataOf, worldDataOf } from "../../../src/import/assemble";
 import { decodeBlueprint } from "../../../src/import/decode";
@@ -521,6 +522,7 @@ export type PasteClockInput = {
     answers?: Readonly<PasteAnswers>;
     /** Where the sample's ids are not the file's: the id map that pairs the import with the sample, instead of the pairing by position */
     idMap?: IdMap;
+    searchDeeper?: boolean;
     /** The record job of the sample */
     record: RecordedClock;
 };
@@ -564,7 +566,7 @@ export async function pasteClock(input: PasteClockInput): Promise<PasteClockRun>
     const started = Date.now();
     try {
         const config = await parseConfig(JSON.stringify(pasteConfigOf(settled.outcome, run.setpoint)));
-        run.summary = summaryOf(generateClockAlternatives(config, { logger: quiet }));
+        run.summary = summaryOf(generateClockAlternatives(input.searchDeeper ? withSearches(config) : config, { logger: quiet }));
     } catch (error) {
         run.error = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     }

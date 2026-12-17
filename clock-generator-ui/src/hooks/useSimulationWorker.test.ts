@@ -2,12 +2,14 @@
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
+import { observeFills, type FillReport } from 'clock-generator/light';
 import type {
     ClockAlternativeRunView, ClockAlternativeView, RepeatedUnitsRecovery, TaskCompletedResponse, WorkerRequest, WorkerResponse,
 } from '../worker/types';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '../utils/checkThenGenerate';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
+import { pendingClockName } from '../utils/strategyNames';
 import { useSimulationWorker } from './useSimulationWorker';
 import type { CoreTaskCounts } from '../worker/coreTally';
 import { statusOf } from '../utils/clockSummary';
@@ -243,6 +245,49 @@ describe('priced proof replies', () => {
         proving.send({ type: 'priced-proof-completed', runId: first, identity: target().proofIdentity, proof });
         expect(latest().alternatives).toBe(before);
         expect(statusOf(before[0]).proof?.status).toBe('sampled');
+    });
+
+    it('prices the same selected clock on Search deeper using the sample saved by default Generate', async () => {
+        cores(2);
+        await initialize();
+        const clock = target();
+        const { proofIdentity: identity, ...sampled } = clock;
+        const primary = { signature: 'primary', alternatives: [sampled] };
+        const context = { regions: {} } as ClockAlternativeContext;
+        const region = task('region-layer', 'Repeated groups', { region_layer: true });
+        const recipes = [null, { request: 'recovery', baseline: true, witness: false }];
+        generate();
+        const original = workers[0];
+        const defaultId = original.requests('plan').at(-1)!.runId;
+        expect(original.requests('plan').at(-1)?.keepProofReplay).toBe(true);
+        original.send({ type: 'planned', runId: defaultId, context, tasks: [region], primarySignature: primary.signature,
+            assumptions: { startDependenceRequested: false } });
+        original.send({ type: 'find-confirmed', runId: defaultId, confirmation: { clock: clock.id, windows: 'confirmed', ticks: 500 } });
+        original.send({ type: 'primary-completed', runId: defaultId, primary, proofReplays: { 0: { identity, recipes } } });
+        expect(original.requests('priced-proof')).toHaveLength(0);
+        expect(original.requests('core-end')).toEqual([{ type: 'core-end' }]);
+        expect(latest().alternatives[0].proofIdentity).toBeUndefined();
+
+        generate(config, true);
+        expect(original.requests('plan')).toHaveLength(1);
+        const resumedTask = original.requests('task').at(-1)!;
+        expect(resumedTask.findPreviewPass).toBeUndefined();
+        const resumeId = resumedTask.runId;
+        finishTask(resumeId, region.id, null);
+        expect(original.requests('priced-proof')).toEqual([{
+            type: 'priced-proof', runId: resumeId, identity, replay: { ledger: clock.assessment.proof_ledger, recipes },
+        }]);
+        original.send({ type: 'priced-proof-completed', runId: resumeId, identity, proof });
+        const resumed = latest().alternatives;
+
+        generate(config, true);
+        const freshPrimary = { ...primary, alternatives: [{ ...clock, assumptions: { ...clock.assumptions,
+            overrides: { search_for_fewer_wake_ups: true } } }] };
+        const freshId = answerPlan([region], freshPrimary, { planner: original, context });
+        finishTask(freshId, region.id, null);
+        expect(original.requests('priced-proof').at(-1)).toEqual({ type: 'priced-proof', runId: freshId, identity });
+        original.send({ type: 'priced-proof-completed', runId: freshId, identity, proof });
+        expect(latest().alternatives).toEqual(resumed);
     });
 
     it('runs a check on a replacement while the former check worker is pricing a proof', async () => {
@@ -776,7 +821,7 @@ describe('tasks alongside the primary alternative', () => {
                     finish(id, selectionClock(id, 5 - at));
                     finished.push(id);
                 }
-                // then the per-branch clock, and after it the region step
+                // Then the per-branch clock decides whether there is still a reason to run the region step.
                 finish('per-branch', selectionClock('per-branch', 2));
                 const sent = requests();
                 expect(sent.filter(it => searchIds.includes(it.taskId)).map(it => it.taskId).sort()).toEqual([...searchIds].sort());
@@ -789,9 +834,11 @@ describe('tasks alongside the primary alternative', () => {
                     }
                     expect(request.reportCuts).toBeUndefined();
                 }
-                expect(sent.map(it => it.taskId)).toEqual(expect.arrayContaining(['per-branch', 'region-layer']));
+                expect(sent.map(it => it.taskId)).toContain('per-branch');
+                expect(sent.map(it => it.taskId)).not.toContain('region-layer');
+                expect(latest().skippedSearches).toContain("One group's clock on every repeated group");
                 expect(sent.map(it => it.taskId)).not.toContain('planned-moving-belt');
-                expect(latest().isRunning).toBe(true);
+                expect(latest().isRunning).toBe(false);
             });
 
         it('is sent to no search, nor to the fallback after them, where no clock is stable when the searches start', async () => {
@@ -885,9 +932,9 @@ describe('tasks alongside the primary alternative', () => {
             expect(sent?.coordinatedSources).toEqual({ recommended_id: 'one', window_cycle_ids: ['one', 'two'], parts: [on('one', 10), on('two', 5)] });
         });
 
-        it('is followed by the region step where the build has repeated groups of machines, from the clock every run before it recommends', async () => {
+        it('runs the region step in deeper mode, from the clock every run before it recommends', async () => {
             await initialize();
-            generate();
+            generate(config, true);
             const regions = { orbits: [{ kind: 'orbit' as const, orbit: { group: 'machine:4', anchor: ['machine:4'], regions: [], maps: [{}, {}] } }],
                 copies_conversion: 'not-repeated' as const };
             const runId = answerPlan([task('one', 'One'), coordinatedSources, task('region-layer', 'One group\'s clock on every repeated group', { region_layer: true })],
@@ -906,6 +953,305 @@ describe('tasks alongside the primary alternative', () => {
             expect(done.skippedSearches).toEqual([]);
             expect(done.alternatives.map(it => it.id)).toEqual(['one', 'per-branch', 'per-branch_region']);
             expect(done.alternatives[done.selectedAlternativeIndex].id).toBe('per-branch_region');
+        });
+
+        it('offers a deferred region step and resumes with the independent slots already made', async () => {
+            cores(2);
+            await initialize();
+            generate();
+            const label = "One group's clock on every repeated group";
+            const region = task('region-layer', label, { region_layer: true });
+            const context = { regions: {} } as ClockAlternativeContext;
+            const signature = (clock: string, deeper = false) => JSON.stringify({ clock, config: {
+                overrides: { lcm: 2, ...(deeper && { search_for_fewer_wake_ups: true }) },
+            } });
+            const primary = { signature: signature('primary'), alternatives: [selectionClock('primary', 10)] };
+            const runId = answerPlan([remaining, region], primary, { context });
+            expect(workers[0].requests('task').at(-1)?.findPreviewPass).toBe(0);
+            workers[0].send({ type: 'find-confirmed', runId, confirmation: { clock: 'fast', windows: 'confirmed', ticks: 500 } });
+            finishTask(runId, remaining.id, { signature: signature('fast'), alternatives: [selectionClock('fast', 5)] });
+            expect(latest().isRunning).toBe(false);
+            expect(latest().skippedSearches).toEqual([label]);
+            generate(config, true);
+            const requests = workers[0].requests('task');
+            expect(workers[0].requests('plan')).toHaveLength(1);
+            expect(requests.map(request => request.taskId)).toEqual([remaining.id, region.id]);
+            const resumed = requests.at(-1)!;
+            expect(resumed.runId).not.toBe(runId);
+            expect(resumed.findPreviewPass).toBeUndefined();
+            expect(resumed.assessedSignatures).toEqual([signature('primary', true), signature('fast', true)]);
+            expect(latest().alternatives.every(clock => clock.assumptions.overrides?.search_for_fewer_wake_ups === true)).toBe(true);
+            finishTask(runId, remaining.id, null);
+            finishTask(resumed.runId, region.id, { signature: 'region', alternatives: [selectionClock('clock_region', 2)] });
+            expect(latest().isRunning).toBe(false);
+            expect(latest().alternatives.map(clock => clock.id)).toEqual(['primary', 'fast', 'clock_region']);
+        });
+
+        it('keeps a confirmation when Search deeper reuses an earlier slot with the same signature', async () => {
+            cores(2);
+            await initialize();
+            const earlier = task('swings-4', 'Four swings');
+            const confirmsFirst = task('swings-1', 'One swing');
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const context = { regions: {} } as ClockAlternativeContext;
+            const signature = 'shared-clock';
+            const worker = workers[0];
+
+            generate();
+            const defaultId = answerPlan([earlier, confirmsFirst, region], null, { context });
+            expect(worker.requests('task').map(request => request.taskId)).toEqual([confirmsFirst.id]);
+            const oneSwing = selectionClock('one-swing', 5);
+            worker.send({ type: 'find-confirmed', runId: defaultId, confirmation: { clock: oneSwing.id, windows: 'confirmed', ticks: 500 } });
+            finishTask(defaultId, confirmsFirst.id, { signature, alternatives: [oneSwing] });
+            expect(worker.requests('task').at(-1)).toMatchObject({ taskId: earlier.id });
+            expect(worker.requests('task').at(-1)?.findPreviewPass).toBeUndefined();
+            const fourSwings = selectionClock('four-swings', 5);
+            finishTask(defaultId, earlier.id, { signature, alternatives: [fourSwings] });
+            expect(latest().isRunning).toBe(false);
+            expect(latest().skippedSearches).toEqual(["One group's clock on every repeated group"]);
+
+            generate(config, true);
+            const resumed = worker.requests('task').find(request => request.runId !== defaultId)!;
+            expect(resumed).toMatchObject({ taskId: confirmsFirst.id, assessedSignatures: ['primary', signature] });
+            expect(latest().alternatives.map(clock => clock.id)).toEqual([fourSwings.id]);
+            // With its signature already assessed, the worker merges this task away without confirming again.
+            finishTask(resumed.runId, confirmsFirst.id, { signature, alternatives: [] });
+            const lifted = worker.requests('task').at(-1)!;
+            expect(lifted).toMatchObject({ runId: resumed.runId, taskId: region.id });
+            expect(lifted.findPreviewPass).toBeUndefined();
+            finishTask(resumed.runId, region.id, null);
+            expect(latest().isRunning).toBe(false);
+        });
+
+        it('matches fresh deeper results after out-of-order replies and a short attempt triggered by an unstable clock', async () => {
+            cores(4);
+            await initialize();
+            autoFinishShortPeriod = false;
+            const [first, second] = twoTasks;
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const tasks = [first, second, region];
+            const context = { regions: {} } as ClockAlternativeContext;
+            const unstable = (id: string) => {
+                const clock = selectionClock(id, 10);
+                return { ...clock, verdict: 'unstable' as const, assessment: { ...clock.assessment, holds: false },
+                    ranking: { ...clock.ranking, meets_target_rate: false, holds_expected_output: false } };
+            };
+            const run = (clock: ClockAlternativeView, deeper = false) => ({
+                signature: clock.id,
+                alternatives: [{ ...clock, assumptions: { ...clock.assumptions,
+                    ...(deeper && { overrides: { search_for_fewer_wake_ups: true } }) } }],
+            });
+            const primary = unstable('primary');
+            const later = unstable('later');
+            const earlier = selectionClock('earlier', 5);
+            const short = { ...selectionClock('short_period', 0), blueprintString: 'short-blueprint' };
+            const lifted = { ...selectionClock('earlier_region', 2), blueprintString: 'region-blueprint' };
+            const requests = () => workers.flatMap(worker => worker.requests('task'));
+            const shortRequests = () => workers.flatMap(worker => worker.requests('short-period'));
+            const view = () => {
+                expect(latest().isRunning).toBe(false);
+                const { alternatives, blueprintString, selectedAlternativeIndex, recommendedIndex,
+                    skippedSearches, notMade, generationAssumptions, searchedDeeper } = latest();
+                return { alternatives, blueprintString, selectedAlternativeIndex, recommendedIndex,
+                    skippedSearches, notMade, generationAssumptions, searchedDeeper };
+            };
+
+            generate();
+            const planner = workers[0];
+            const defaultId = planner.requests('plan').at(-1)!.runId;
+            planner.send({ type: 'planned', runId: defaultId, context, tasks, primarySignature: primary.id,
+                assumptions: { startDependenceRequested: false } });
+            expect(workers.filter(worker => worker.requests('task').some(request => request.runId === defaultId))).toHaveLength(2);
+            expect(requests().filter(request => request.runId === defaultId).map(request => request.assessedSignatures))
+                .toEqual([[primary.id], [primary.id]]);
+            finishTask(defaultId, second.id, run(later));
+            expect(shortRequests().map(request => request.runId)).toEqual([defaultId]);
+            finishShortPeriod(defaultId, short);
+            planner.send({ type: 'primary-completed', runId: defaultId, primary: run(primary) });
+            finishTask(defaultId, first.id, run(earlier));
+            expect(view().skippedSearches).toEqual(["One group's clock on every repeated group"]);
+
+            generate(config, true);
+            const resumedRequest = requests().find(request => request.runId !== defaultId)!;
+            const resumedId = resumedRequest.runId;
+            expect(resumedRequest).toMatchObject({ taskId: second.id, assessedSignatures: [primary.id, earlier.id] });
+            expect(shortRequests().map(request => request.runId)).toEqual([defaultId]);
+            expect(latest().alternatives.map(clock => clock.id)).toContain(short.id);
+            finishTask(resumedId, second.id, run(later, true));
+            finishTask(resumedId, region.id, run(lifted, true));
+            const resumed = view();
+
+            generate(config, true);
+            const freshId = answerPlan(tasks, run(primary, true), { context });
+            finishTask(freshId, first.id, run(earlier, true));
+            finishShortPeriod(freshId, run(short, true).alternatives[0]);
+            finishTask(freshId, second.id, run(later, true));
+            finishTask(freshId, region.id, run(lifted, true));
+            expect(view()).toEqual(resumed);
+        });
+
+        it('reports the fresh deeper progress stages and counts when slots are reused', async () => {
+            cores(2);
+            await initialize();
+            const first = task('swings-1', 'One swing');
+            const derived = task('derived', 'Observed', { only_when_needed: true });
+            const second = task('swings-2', 'Two swings');
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const context = { window_cycle_ticks: 1000, regions: {} } as ClockAlternativeContext;
+            const primary = { signature: 'primary', alternatives: [selectionClock('primary', 10)] };
+            const one = { signature: 'one', alternatives: [selectionClock('one', 9)] };
+            const two = { signature: 'two', alternatives: [selectionClock('two', 8)] };
+            const plan = [first, derived, second, region];
+            const targetPlan = [first, { ...derived, only_when_needed: false }, second, region];
+            const followProgress = () => {
+                const store = latest().progressStore;
+                const values: ReturnType<typeof store.get>[] = [];
+                const stop = store.subscribe(() => values.push(store.get()));
+                return { values, stop };
+            };
+
+            const fresh = followProgress();
+            generate(config, true);
+            const freshId = answerPlan(targetPlan, primary, { context });
+            finishTask(freshId, first.id, one);
+            finishTask(freshId, derived.id, null);
+            finishTask(freshId, second.id, two);
+            finishTask(freshId, region.id, null);
+            fresh.stop();
+
+            generate();
+            const defaultId = answerPlan(plan, primary, { context });
+            finishTask(defaultId, first.id, one);
+            finishTask(defaultId, second.id, two);
+            expect(latest().isRunning).toBe(false);
+
+            const resumed = followProgress();
+            generate(config, true);
+            const reusedId = workers[0].requests('task').at(-1)!.runId;
+            finishTask(reusedId, derived.id, null);
+            finishTask(reusedId, region.id, null);
+            resumed.stop();
+
+            const stages = (values: typeof fresh.values) => values.map(progress => progress && ({
+                step: progress.step, completed: progress.completed, total: progress.total,
+            }));
+            expect(stages(fresh.values)).toContainEqual({ step: pendingClockName(first), completed: 1, total: 5 });
+            expect(stages(fresh.values)).toContainEqual({ step: pendingClockName(second), completed: 3, total: 5 });
+            expect(stages(resumed.values)).toEqual(stages(fresh.values));
+        });
+
+        it('delivers the same fill rows with an observer after the default run as on fresh Search deeper', async () => {
+            cores(2);
+            await initialize();
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const context = { regions: {} } as ClockAlternativeContext;
+            const primary = { signature: 'primary', alternatives: [selectionClock('primary', 10)] };
+            const fast = { signature: 'fast', alternatives: [selectionClock('fast', 9)] };
+            const primaryFill: FillReport = { window_cycle_ticks: 60, held_off: 1, fill: { ticks: 120, end: 'repeat', period: 60, phase_ticks: 0 } };
+            const fastFill: FillReport = { window_cycle_ticks: 120, held_off: 2, kept_cold: 'nothing_clocked' };
+            const withObservedRows = () => {
+                const rows: FillReport[] = [];
+                const stop = observeFills(row => rows.push(row));
+                try {
+                    const plansBefore = workers[0].requests('plan').length;
+                    generate(config, true);
+                    const requests = workers[0].requests('plan');
+                    expect(requests).toHaveLength(plansBefore + 1);
+                    const { runId } = requests.at(-1)!;
+                    expect(requests.at(-1)).toMatchObject({ streamFills: true });
+                    const sendFill = (report: FillReport) => workers[0].send({ type: 'fill-report', runId, report });
+                    sendFill(primaryFill);
+                    answerPlan([remaining, region], primary, { context });
+                    expect(workers[0].requests('task').at(-1)).toMatchObject({ taskId: remaining.id, streamFills: true });
+                    sendFill(fastFill);
+                    finishTask(runId, remaining.id, fast);
+                    finishTask(runId, region.id, null);
+                    return rows;
+                } finally {
+                    stop();
+                }
+            };
+
+            const fresh = withObservedRows();
+            generate();
+            const defaultId = answerPlan([remaining, region], primary, { context });
+            finishTask(defaultId, remaining.id, fast);
+            expect(latest().isRunning).toBe(false);
+            expect(fresh).toEqual([primaryFill, fastFill]);
+            expect(withObservedRows()).toEqual(fresh);
+        });
+
+        it('reposts cut and skipped searches in slot order, recomputes composition, and ignores replies after Stop', async () => {
+            cores(2);
+            await initialize();
+            generate();
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const observed = task('derived', 'Observed', { only_when_needed: true });
+            const moved = task('uneven-output', 'Moved', { only_when_needed: true });
+            const context = { window_cycle_ticks: 120, regions: {} } as ClockAlternativeContext;
+            const primary = { signature: 'primary', alternatives: [selectionClock('primary', 10)] };
+            const runId = answerPlan([remaining, observed, moved, coordinatedSources, region], primary, { context });
+            const requests = () => workers.flatMap(worker => worker.requests('task'));
+            finishTask(runId, remaining.id, { signature: 'fast', alternatives: [selectionClock('fast', 9)], parts: [part('fast')] });
+            expect(requests().at(-1)?.confirmationCut?.incumbent.id).toBe('fast');
+            finishTask(runId, observed.id, { signature: 'observed', alternatives: [selectionClock('observed', 6)], parts: [part('observed')] });
+            expect(requests().at(-1)?.coordinatedSources?.recommended_id).toBe('observed');
+            finishTask(runId, coordinatedSources.id, null);
+            expect(latest().isRunning).toBe(false);
+
+            generate(config, true);
+            const resumed = requests().at(-1)!;
+            expect(resumed.taskId).toBe(observed.id);
+            expect(resumed.confirmationCut).toBeUndefined();
+            expect(resumed.assessedSignatures).toEqual(['primary', 'fast']);
+            // The observed search aliases the earlier fast clock in deeper mode.
+            finishTask(resumed.runId, observed.id, { signature: 'fast', alternatives: [] });
+            expect(requests().at(-1)).toMatchObject({ taskId: moved.id, assessedSignatures: ['primary', 'fast'] });
+            finishTask(resumed.runId, moved.id, { signature: 'moved', alternatives: [selectionClock('moved', 1)], parts: [part('moved')] });
+            expect(requests().at(-1)?.coordinatedSources?.recommended_id).toBe('moved');
+            expect(latest().progressStore.get()).toMatchObject({ completed: 4 });
+            call(hook => hook.cancel());
+            finishTask(resumed.runId, coordinatedSources.id, { signature: 'late', alternatives: [selectionClock('late', 0)] });
+            expect(latest().isRunning).toBe(false);
+            expect(latest().alternatives.map(clock => clock.id)).toEqual(['primary', 'fast', 'observed']);
+
+            generate({ ...config, setpoint: { ...config.setpoint, items_per_second: 2 } }, true);
+            expect(workers.flatMap(worker => worker.requests('plan')).at(-1)?.config).toMatchObject({
+                setpoint: { items_per_second: 2 }, overrides: { search_for_fewer_wake_ups: true },
+            });
+        });
+
+        it.each([false, true])('has no region input with only the short clock in deeper mode=%s', async deeper => {
+            await initialize();
+            autoFinishShortPeriod = false;
+            generate(config, deeper);
+            const runId = answerPlan([task('region-layer', 'Repeated groups', { region_layer: true })], null,
+                { context: { regions: {} } as ClockAlternativeContext });
+            finishWitness(runId);
+            finishShortPeriod(runId, selectionClock('short_period', 0));
+            expect(workers.flatMap(worker => worker.requests('task'))).toEqual([]);
+            expect(latest().skippedSearches).toEqual([]);
+        });
+
+        it('runs the region fallback before retrying the output wait and plans a new wait on resume', async () => {
+            cores(2);
+            await initialize();
+            generate();
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const placement = { belt: 1, tiles: 1, sender: 'a', receiver: 'b', copy: 1, upstream_copy: 1 };
+            const contextAt = (wait: number) => ({ regions: {}, output_swing_pass: { limit: { through_count: 4, wait: 900,
+                swing_ticks: 1200, placement }, wait }, swings: 1, window_cycle_ticks: 60 } as unknown as ClockAlternativeContext);
+            const primary = { signature: 'primary', alternatives: [{ ...selectionClock('primary', 10), insights: [], judged_output_wait: 300 }] };
+            const runId = answerPlan([region], primary, { context: contextAt(0) });
+            finishTask(runId, region.id, null);
+            expect(workers[0].requests('plan').at(-1)?.outputSwingWait).toBe(300);
+            answerPlan([region], primary, { context: contextAt(300) });
+            expect(latest().skippedSearches).toContain("One group's clock on every repeated group");
+            generate(config, true);
+            const resumed = workers[0].requests('task').at(-1)!;
+            expect(resumed.context.output_swing_pass?.wait).toBe(0);
+            finishTask(resumed.runId, region.id, { signature: 'region', alternatives: [{ ...selectionClock('region', 5), insights: [], judged_output_wait: 150 }] });
+            expect(workers[0].requests('plan').at(-1)).toMatchObject({ runId: resumed.runId, outputSwingWait: 150 });
         });
 
         it('is followed by no region step where the worker plans none', async () => {

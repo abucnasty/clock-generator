@@ -170,6 +170,7 @@ export function OverridesForm({
                             <HelpButton label="About Search for fewer wakeups">
                                 <Typography variant="body2">
                                     Runs the four searches for every build: {SEARCH_NAMES.time_study}, {SEARCH_NAMES.moved_output}, {SEARCH_NAMES.phase_shifted} and {SEARCH_NAMES.pitch}.
+                                    It also tries one group's clock on every repeated group where the build supports it.
                                     They take most of the time of a generation, so by default they only run when no clock made without a search is stable, except that {SEARCH_NAMES.time_study} and {SEARCH_NAMES.phase_shifted} also run on a short clock that still has wakeups.
                                     Where one is, a search can still find a stable clock with fewer wakeups: turn this on to look for it.
                                 </Typography>

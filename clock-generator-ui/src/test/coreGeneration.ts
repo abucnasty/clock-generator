@@ -1,7 +1,7 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, replaceAlternativeInRuns, taktWitnessTaskOf, tightenSelectedTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, regionSearchIsNeeded, searchesAreNeeded, searchesToRun, stableClockOnOffer, replaceAlternativeInRuns, taktWitnessTaskOf, tightenSelectedTaskOf } from 'clock-generator/light';
 import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import type { CoreTaskCounts } from '../worker/coreTally';
 import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
@@ -150,7 +150,8 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         if (searches.length > 0 && searchesAreNeeded(runs, it => it.ranking)) for (const task of fallbacks) await run(task);
         if (stableClockOnOffer(runs, it => it.ranking) === undefined) for (const task of orderAlternativeTasks(waiting.filter(it => it.wake_less_fallback === true))) await run(task);
         if (combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) for (const task of tasks.filter(it => it.coordinated_sources)) await run(task);
-        if (planned.context.regions !== undefined && combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) {
+        if (combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0
+            && regionSearchIsNeeded(runs, it => it.ranking, config.overrides?.search_for_fewer_wake_ups === true)) {
             for (const task of tasks.filter(it => it.region_layer)) await run(task);
         }
         const combined = () => combineClockAlternativeRuns(runs, it => it.ranking);

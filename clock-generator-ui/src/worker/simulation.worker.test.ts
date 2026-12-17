@@ -9,7 +9,7 @@ import advancedCircuitSample from '../../../clock-generator/resources/config-sam
 import shortCircuitChain from '../../../clock-generator/src/crafting/fixtures/short-period-circuit-chain.json?raw';
 import accumulatorSample from '../../../clock-generator/resources/config-samples/intermediates/accumulator/accumulator-320.json?raw';
 import utilityMeteredSample from '../../../clock-generator/resources/config-samples/science/utility/utility-320-metered-takers.json?raw';
-import utilityMeteredRecord from '../../../clock-generator/record/config-UTILITY_SCIENCE_320_METERED_TAKERS.json';
+import utilityRegionSelection from '../test/region-layer-tighten-result.json';
 import electricFurnaceSample from '../../../clock-generator/resources/config-samples/intermediates/electric-furnace/electric-furnace-20.json?raw';
 import militarySample from '../../../clock-generator/resources/config-samples/science/military/military-240.json?raw';
 import ironScaffold from '../../../clock-generator/resources/config-samples/smelting/iron-plate/iron-plate-80-car-chest.scaffold?raw';
@@ -22,7 +22,7 @@ import chestChainScaffold from '../../../clock-generator/resources/config-sample
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyResearch, BeltConfigSchema, decodeBlueprintFileBrowser, encodeBlueprintFileBrowser, ChestConfigSchema, ConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences,
     type Config, type FactorioData, type ImportInputs, type SerializableClockWindows } from 'clock-generator/browser';
-import { REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
+import { proofClocksOf, REFUSED_CONFIG_ERRORS, refusedConfigOf, type EngineAnswers, type EngineQuery, type LiveCoverage, type PrimaryCompletedResponse, type ValidationFailedResponse, type WorkerRequest, type WorkerResponse } from './types';
 import { readConfigFile, readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { readSavedBuild } from '../test/savedBuild';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
@@ -50,6 +50,26 @@ let posted: WorkerResponse[];
 /** Hands the worker a request and gives the last response it posted */
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
 const SHARED_PLAN = 'the five-copy military plan';
+
+it('forwards simulator fill reports only for requests with a subscriber', async () => {
+    const config = ConfigSchema.parse(JSON.parse(automationSample));
+    try {
+        const planned = await send({ type: 'plan', config, runId: 58, streamLogs: false, streamFills: true });
+        expect(planned.type).toBe('primary-completed');
+        const reports = posted.filter(response => response.type === 'fill-report');
+        expect(reports.length).toBeGreaterThan(0);
+        for (const response of reports) {
+            expect(response.runId).toBe(58);
+            expect(response.report).toMatchObject({ window_cycle_ticks: expect.any(Number), held_off: expect.any(Number) });
+        }
+
+        const unobserved = await send({ type: 'plan', config, runId: 59, streamLogs: false });
+        expect(unobserved.type).toBe('primary-completed');
+        expect(posted.filter(response => response.type === 'fill-report')).toEqual(reports);
+    } finally {
+        await send({ type: 'core-end' });
+    }
+}, 60_000);
 
 it('assesses the short clock on a separate request after the primary', async () => {
     const sample = ConfigSchema.parse(JSON.parse(shortCircuitChain));
@@ -412,7 +432,64 @@ it('replays a priced proof from a real deeper-search worker task', async () => {
     }
 }, 240_000);
 
-it.each([false, true])('posts the verified merge cost and refuses a Slice 3 cut through the worker task (Search deeper: %s)', async searchDeeper => {
+it('keeps unpriced proof recipes from a real default run for Search deeper', async () => {
+    const config = ConfigSchema.parse(JSON.parse(steelChestSample));
+    const generateSlots = async (runId: number, keepProofReplay?: true) => {
+        const offset = posted.length;
+        const request = { runId, config, streamLogs: false, ...(keepProofReplay && { keepProofReplay }) };
+        try {
+            const primary = await send({ type: 'plan', ...request });
+            if (primary.type !== 'primary-completed') throw new Error('The primary clock did not complete.');
+            const plan = posted.find((response): response is PlannedResponse => response.type === 'planned' && response.runId === runId);
+            expect(plan?.tasks.map(task => task.id)).toContain('derived');
+            const completed = await send({ type: 'task', ...request, taskId: 'derived', context: plan!.context });
+            if (completed.type !== 'task-completed') throw new Error('The Time Study task did not complete.');
+            const ticks = posted.slice(offset).flatMap(response => response.type === 'core-counts' ? [response.counts.ticks] : []);
+            expect(ticks).toHaveLength(2);
+            expect(ticks.every(tally => tally !== undefined && tally.judged > 0)).toBe(true);
+            return { primary, completed, ticks };
+        } finally {
+            await send({ type: 'core-end' });
+        }
+    };
+
+    const ordinary = await generateSlots(1);
+    const captured = await generateSlots(2, true);
+    expect(ordinary.primary.proofReplays).toBeUndefined();
+    expect(ordinary.completed.proofReplays).toBeUndefined();
+    expect(captured.primary.primary).toEqual(ordinary.primary.primary);
+    expect(captured.completed.run).toEqual(ordinary.completed.run);
+    expect(captured.ticks).toEqual(ordinary.ticks);
+    for (const clock of [...proofClocksOf(captured.primary.primary), ...proofClocksOf(captured.completed.run)]) {
+        expect(clock.proofIdentity).toBeUndefined();
+        expect(clock.assessment.priced_proof).toBeUndefined();
+    }
+    // The primary clock is already proved. Only the sampled Time Study clock needs replay recipes.
+    expect(captured.primary.proofReplays).toBeUndefined();
+    const clocks = proofClocksOf(captured.completed.run);
+    const slot = clocks.findIndex(clock => clock.id === 'time_study_windows');
+    const replay = captured.completed.proofReplays?.[slot];
+    const ledger = clocks[slot]?.assessment.proof_ledger;
+    expect(replay?.recipes.some(recipe => recipe !== null)).toBe(true);
+    expect(replay?.recipes).toHaveLength(ledger!.length);
+
+    const fresh = await startWorker([]);
+    try {
+        const { identity, recipes } = replay!;
+        const priced = await fresh({ type: 'priced-proof', runId: 3, identity, replay: structuredClone({ ledger: ledger!, recipes }) });
+        expect(priced).toMatchObject({ type: 'priced-proof-completed', runId: 3, identity });
+        if (priced.type !== 'priced-proof-completed') throw new Error('Pricing the saved proof did not complete.');
+        expect(priced.proof?.priced_proof.rerun_ticks).toBeGreaterThan(0);
+    } finally {
+        await fresh({ type: 'core-end' });
+    }
+}, 60_000);
+
+it.each([
+    { searchDeeper: false, keepProofReplay: false },
+    { searchDeeper: false, keepProofReplay: true },
+    { searchDeeper: true, keepProofReplay: false },
+])('posts verified merge cost and refuses a Slice 3 cut (deeper: $searchDeeper, capture: $keepProofReplay)', async ({ searchDeeper, keepProofReplay }) => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
     const { trial, generator, tightener, proof } = mergeTestEngine();
     // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
@@ -454,15 +531,23 @@ it.each([false, true])('posts the verified merge cost and refuses a Slice 3 cut 
         accept(tightened, selected, baseline.counters, true));
     const canPrice = vi.spyOn(proof, 'hasPricedProof').mockReturnValue(true);
     try {
-        const { primary: run } = await primaryOf(config);
+        const { primary: run, proofReplays } = await primaryOf(config, false, request =>
+            send(request.type === 'plan' && keepProofReplay ? { ...request, keepProofReplay: true } : request));
         const listed = run!.alternatives[0];
         const merged = run!.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
+        const identity = { id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) };
         if (searchDeeper) {
-            expect(merged?.proofIdentity).toEqual({ id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) });
+            expect(merged?.proofIdentity).toEqual(identity);
         } else {
             expect(merged?.proofIdentity).toBeUndefined();
-            expect(canPrice).not.toHaveBeenCalled();
+        }
+        if (keepProofReplay) {
+            const slot = proofClocksOf(run).indexOf(merged!);
+            expect(proofReplays?.[slot]).toEqual({ identity, recipes: expect.any(Array) });
+        } else {
+            expect(proofReplays).toBeUndefined();
+            if (!searchDeeper) expect(canPrice).not.toHaveBeenCalled();
         }
         const tighten = async (input: TightenSelectedInput) => {
             const response = await send({ type: 'tighten-selected', runId: 1, config, streamLogs: false, input: structuredClone(input) });
@@ -483,12 +568,11 @@ it.each([false, true])('posts the verified merge cost and refuses a Slice 3 cut 
     }
 });
 
-it('rebuilds the CLI selection in a fresh worker for Region Layer', async () => {
-    // The full sample test verifies this message before tightening. The CLI record supplies the final clock.
-    const config = ConfigSchema.parse(JSON.parse(utilityMeteredSample));
+it('rebuilds the deeper Region Layer selection in a fresh worker', async () => {
+    // The full deeper sample verifies the request before tightening. This fixture pins the verified result after tightening.
+    const config = withDeeperSearch(ConfigSchema.parse(JSON.parse(utilityMeteredSample)));
     const input: TightenSelectedInput = JSON.parse(regionLayerTightenInput);
-    const selected = utilityMeteredRecord.alternatives.find(clock => clock.id === utilityMeteredRecord.selected);
-    if (selected?.wake_ups == null) throw new Error('The CLI selection has no recorded wake-up count');
+    const selected = utilityRegionSelection;
     expect(input).toMatchObject({ id: selected.id, maker: 'region-layer' });
 
     try {
@@ -499,7 +583,7 @@ it('rebuilds the CLI selection in a fresh worker for Region Layer', async () => 
         expect(rebuilt).toMatchObject({ id: selected.id, verdict: 'stable', simulationDurationTicks: selected.window_cycle_ticks });
         const windows = Object.fromEntries(Object.entries(rebuilt.clockWindows).map(([id, ranges]) =>
             [id, ranges.map(({ start, end }) => `${start}-${end}`).join(',')]));
-        expect(windows).toEqual(utilityMeteredRecord.selected_windows);
+        expect(windows).toEqual(selected.windows);
         expect(rebuilt.assessment.wake_ups_per_minute!).toBeCloseTo(selected.wake_ups, 3);
         expect(rebuilt.assessment.wake_ups_per_minute!).toBeLessThan(input.wake_ups);
     } finally {

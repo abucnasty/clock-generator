@@ -67,7 +67,7 @@ import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups, tightenInPasses
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
-import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, isListedOrdinaryClock, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from "./rank";
+import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, isListedOrdinaryClock, rankingOf, rankingWindowCount, regionSearchIsNeeded, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { assessDisturbanceReport, clockRunProofOf, AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withRepeatCertificate, withSettledOutput, withStartPhaseProof } from "./trial";
@@ -1851,6 +1851,10 @@ export function outputCapacityPerSecond(config: Config): number {
         .reduce((sum, main) => sum + decimalOf(main.per_second), 0) * (config.setpoint.copies ?? 1);
 }
 
+function shouldRecordProof(config: Config, options: GenerateClockOptions): boolean {
+    return options.record_proof_replay === true || proofRequested(config, options);
+}
+
 /** Runs the primary (batched swings) alternative and lists the rest as independent tasks */
 export function planClockAlternatives(
     config: Config,
@@ -1869,7 +1873,7 @@ export function planClockAlternatives(
         // reads it (`currentBuildRegions`, the context)
         const regions = currentBuildRegions() ?? buildRegionsOf(build);
         return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(build, options, regions, on_tasks)));
-    }), undefined, undefined, proofRequested(config, options));
+    }), undefined, undefined, shouldRecordProof(config, options));
     reportClockArrival(plan.primary, options.on_clock_arrival);
     return plan;
 }
@@ -2061,7 +2065,7 @@ export function runClockAlternativeTaskWithParts(
         const build = withoutOutsideSupply(config);
         return withBuildRegions(context.regions ?? buildRegionsOf(build), () => withOutputSwingPass(build, context.output_swing_pass,
             () => runTask(build, context, task_id, options, assessed_signatures, cut)));
-    }), undefined, undefined, proofRequested(config, options));
+    }), undefined, undefined, shouldRecordProof(config, options));
 }
 
 function runTask(
@@ -2128,7 +2132,7 @@ export function runCoordinatedSourcesTask(
     return withRunMemo(() => withBuildFeeders(given, () => {
         const config = withoutOutsideSupply(given);
         return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () => composeWithHandRoomFallback(config, input, options, assessed_signatures));
-    }), undefined, undefined, proofRequested(given, options));
+    }), undefined, undefined, shouldRecordProof(given, options));
 }
 
 function composeWithHandRoomFallback(config: Config, input: CoordinatedSourcesInput, options: GenerateClockOptions,
@@ -2253,7 +2257,7 @@ export function runRegionLayerTask(
 ): ClockAlternativeRun | null {
     return withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
         regionLayerRunOf(withoutOutsideSupply(given), input, options, assessed_signatures))),
-        undefined, undefined, proofRequested(given, options));
+        undefined, undefined, shouldRecordProof(given, options));
 }
 
 function regionLayerRunOf(config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
@@ -2336,7 +2340,7 @@ export function runTaktWitnessTask(
     return withRunMemo(() => withBuildFeeders(configuration, () => {
         const config = withoutOutsideSupply(configuration);
         return withBuildRegions(buildRegionsOf(config), () => runTaktWitnessOnBuild(config, options, assessed_signatures));
-    }), undefined, undefined, proofRequested(configuration, options));
+    }), undefined, undefined, shouldRecordProof(configuration, options));
 }
 
 function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
@@ -2559,7 +2563,7 @@ export function runTightenSelectedTask(configuration: Config, selected: TightenS
         return withBuildRegions(buildRegionsOf(config), () => selected.output_swing_wait === undefined
             ? tightenSelectedOnBuild(config, selected, options)
             : withOutputWaitEvidence(config, () => tightenSelectedOnBuild(config, selected, options)));
-    }), undefined, undefined, proofRequested(configuration, options));
+    }), undefined, undefined, shouldRecordProof(configuration, options));
 }
 
 function signaturesOf(runs: readonly (ClockAlternativeRun | null)[]): string[] {
@@ -2639,7 +2643,7 @@ function reportClockArrival(run: ClockAlternativeRun | null, on_arrival?: ClockA
 export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
     const short = withRunMemo(() => currentLaneFeeders() === undefined
         ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options),
-        undefined, undefined, proofRequested(given, options));
+        undefined, undefined, shouldRecordProof(given, options));
     reportClockArrival(short, options.on_clock_arrival);
     return short;
 }
@@ -2736,7 +2740,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             }
             return { ...legacy, ...ranking };
         }), config, options)));
-    }), undefined, undefined, proofRequested(config, options)),
+    }), undefined, undefined, shouldRecordProof(config, options)),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }
 
@@ -2904,7 +2908,13 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     // then, where the build has repeated groups of machines, one group's clocks on every group (region-layer.ts), beside the clocks above;
     // not inside a group's own generation
     const region_input = !fluid && currentRegionScope() === undefined ? regionLayerInputOf(runs, plan.context.regions, it => it.ranking, recommendedForRegions) : null;
-    if (region_input !== null) {
+    const region_applicable = region_input !== null && regionCutOf(config, region_input.regions) !== null;
+    const region_deferred = region_applicable && !regionSearchIsNeeded(runs, searchRanking, config.overrides?.search_for_fewer_wake_ups === true);
+    if (region_deferred) {
+        logger.log(`Not searched (${REGION_LAYER_LABEL}): a stable clock with counted wakeups is on offer. `
+            + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");
+    }
+    if (region_applicable && !region_deferred) {
         current_step = REGION_LAYER_LABEL;
         total++;
         report();
@@ -2962,7 +2972,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         ...combined,
         ...(plan.context.output_swing_skipped === undefined ? {} : { output_swing_skipped: plan.context.output_swing_skipped }),
         lanes: buildLanesOf(config),
-        skipped_searches: not_searched.map(it => it.label),
+        skipped_searches: [...not_searched.map(it => it.label), ...(region_deferred ? [REGION_LAYER_LABEL] : [])],
         ...startDependenceSummary(config, combined.alternatives),
         not_made,
         why_not_stable: whyNotStableOf(config, combined.alternatives, combined.selected_index, not_made),

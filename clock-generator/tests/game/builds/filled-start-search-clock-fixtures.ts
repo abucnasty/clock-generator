@@ -26,6 +26,8 @@ export interface SearchFamilyCase {
     fell_short?: string;
     /** The id of the alternative the case records: the pick the switch on makes (clock-controls.test.ts checks it is the pin's) */
     alternative: string;
+    /** The default record defers the region search that produces this pick. */
+    regionDeferred?: true;
     /** The scenario of the family's own fixtures, which this case runs on ruling 60's start with the switch on */
     scenario: () => Promise<PickupClockScenario> | PickupClockScenario;
 }
@@ -37,11 +39,13 @@ const ALTERNATIVE = "coordinated_sources";
 export const SEARCH_FAMILY_CASES: SearchFamilyCase[] = [
     {
         name: "processing-unit-80-from-every-start", job: "config-PROCESSING_UNIT_80_CIRCUIT_EXPORT", config: "PROCESSING_UNIT_80_CIRCUIT_EXPORT", alternative: PROCESSING_UNIT_ALTERNATIVE,
+        regionDeferred: true,
         scenario: () => processingUnitCircuitExportClockScenario({name: "processing-unit-80-from-every-start", backed: false, alternative: PROCESSING_UNIT_ALTERNATIVE}),
     },
     {
         name: "processing-unit-80-backed-up-from-every-start", job: "variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP", config: "PROCESSING_UNIT_80_CIRCUIT_EXPORT",
         variant: config => withUnstatedLaneEnds(config, "dead_end"), alternative: PROCESSING_UNIT_ALTERNATIVE,
+        regionDeferred: true,
         scenario: () => processingUnitCircuitExportClockScenario({name: "processing-unit-80-backed-up-from-every-start", backed: true, alternative: PROCESSING_UNIT_ALTERNATIVE}),
     },
     {
@@ -65,7 +69,7 @@ export const SEARCH_FAMILY_CASES: SearchFamilyCase[] = [
  * Every pick of the search from every stable clock that is recorded in the game, whichever protocol records it: the entry's name, the record
  * job, and the config the pick is made for. A case with a named limit (`no_staged_start`) is not recorded and has no entry
  */
-export function searchPicks(): {name: string; job: string; config: keyof typeof ConfigPaths; variant?: (config: Config) => Config}[] {
+export function searchPicks(): Pick<SearchFamilyCase, "name" | "job" | "config" | "variant" | "regionDeferred">[] {
     return [...MISSING_RECORDING_CASES.filter(it => it.from_every_start && it.no_staged_start === undefined), ...SEARCH_FAMILY_CASES.filter(it => it.fell_short === undefined)];
 }
 

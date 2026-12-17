@@ -27,6 +27,7 @@ export type TierSuite = {
     units: number;
     leftOut: LeftOut;
     dropped?: Dropped;
+    searchDeeper?: boolean;
     /**
      * Pairs the paste with the sample one to one and holds its clock to the record's (moved: false, equal) or to another clock
      * (moved: true). Without it, the suite asks only for a clock for the whole build.
@@ -53,6 +54,7 @@ export function tierSuite(suite: TierSuite): () => PasteClockRun {
             sample: JSON.parse(read(sampleFile)) as SampleFile,
             units: suite.units,
             leftOut: suite.leftOut,
+            searchDeeper: suite.searchDeeper,
             ...(suite.dropped !== undefined && { dropped: suite.dropped }),
             record: recordOf(suite.record),
         });

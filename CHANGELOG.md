@@ -30,6 +30,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: while clocks are checked, show an early production preview of a clock on target, marked pending, and withdraw it if a check fails
 
 ### Changed
+- generation: builds with repeated machine groups list clocks sooner; Search deeper adds the rest
 - generation: clocks appear sooner for some builds where inserters share a machine
 - generation: quiet command-line clock listings return the same results faster
 - generation: clocks on more builds wake inserters less often

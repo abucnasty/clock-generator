@@ -180,6 +180,8 @@ export {
 export { runClockAlternativeTaskWithParts, runShortPeriodClock } from './crafting/alternatives';
 export type { CheckedGroupedPart } from './crafting/candidates/coordinated-sources-parts';
 export type { ConfirmationCutEvent, TaskConfirmationCut } from './crafting/confirmation-cut';
+export { observeFills } from './crafting/fill-report';
+export { regionCutOf } from './crafting/region-layer';
 export type { StableClockOnOffer } from './crafting/rank';
 
 export { combinatorLetters, CombinatorLetter, CombinatorGroups } from './crafting/combinator-letters';
@@ -439,5 +441,6 @@ export type { TickLedgerRow, TickStage } from "./crafting/tick-ledger";
 export { outputSwingLimitOf } from "./crafting/plan/output-swing-limit";
 export { outputArmsOf } from "./crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "./crafting/output-swing-pass";
+export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay } from "./crafting/proof-ledger";
 export { hasPricedProof, priceClockLedger } from "./crafting/priced-proof";
 export { clockIdentityInput } from "./crafting/clock-identity-input";
