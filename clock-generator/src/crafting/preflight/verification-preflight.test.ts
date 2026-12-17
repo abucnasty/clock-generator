@@ -98,7 +98,7 @@ describe("planner refusal", () => {
     });
 
     // an S2 refusal names the chest the shared hand fills: the preflight keeps the chest context, so its text is the generation's
-    it("S2 a shared-hand refusal keeps its chests and its text word for word", () => {
+    it("a shared-hand refusal (feasibility rule S2) keeps its chests and its text word for word", () => {
         const config = {
             setpoint: { item: { name: "electronic-circuit", quality: "normal" }, items_per_second: 0.1, copies: 1 },
             machines: [{ id: 1, recipe: { name: "processing-unit-recycling", quality: "normal" }, prototype: "recycler", crafting_speed: 1,
