@@ -28,6 +28,8 @@ export const CHECKED_LANES_COPY = {
     endFromRole: 'assumed from its role',
     carries: (perSecond: number) => `carries ${formatRateText(perSecond)}`,
     onLanes: (lanes: number[]) => `on lanes ${lanes.join(' and ')}`,
+    /** A row whose check ran the copies at a step the configuration does not give (`copy_spacing_assumed`) */
+    copySpacingAssumed: (tiles: number) => `Copy spacing assumed: copies ${Number.isInteger(tiles) ? tiles : tiles.toFixed(1)} ${tiles === 1 ? 'tile' : 'tiles'} apart`,
 };
 
 /** "Belt 1, lane 1": the numbers are kept */

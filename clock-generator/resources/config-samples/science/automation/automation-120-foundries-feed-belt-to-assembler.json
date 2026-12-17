@@ -90,14 +90,16 @@
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
-          }
+          },
+          "sharing": "per_copy"
         },
         {
           "ingredient": { "name": "iron-gear-wheel", "quality": "normal" },
           "stack_size": 4,
           "lane_end": {
             "kind": "dead_end"
-          }
+          },
+          "sharing": "per_copy"
         }
       ]
     },

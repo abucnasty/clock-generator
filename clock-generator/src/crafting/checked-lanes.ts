@@ -3,6 +3,7 @@ import { endsOfDrops } from "../config/output-lines-plan";
 import { outputLineDropKey, outputLineOf } from "../entities/belt/join/output-line";
 import type { OutputLinesEvidence } from "./plan/core-result";
 import type { Config } from "../config/schema";
+import { defaultLogger, type Logger } from "../common/logger";
 import { recipeForItemTransfers } from "../config/output-transfer";
 import { heaviestLoad, laneLoads, laneLoadsWithSides, outputLinesLoads } from "../config/lane-capacity-validator";
 import { isEitherLaneBelt } from "../entities/inserter/inserter";
@@ -16,7 +17,7 @@ import { machineNameInText } from "./machine-name";
 import { figure } from "./other-clocks";
 import { modelLanesOf, takenTogether, takerSpacingUnknown } from "./shared-lane-lanes";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
-import { droppedOntoSharedLanes, isNotChecked, sharedLanesNotChecked, type SharedLanesNotChecked, type MissedInWindowCycle, type MissedSwingCause, type MissedSwingStops, type SharedLaneJudgement, type SharedLaneLoss,
+import { assumedCopySpacings, droppedOntoSharedLanes, isNotChecked, sharedLanesNotChecked, type SharedLanesNotChecked, type MissedInWindowCycle, type MissedSwingCause, type MissedSwingStops, type SharedLaneJudgement, type SharedLaneLoss,
     type SharedLaneLossFacts, type TakerSwings, type CopiesMade } from "./shared-lane-verdict";
 
 /**
@@ -111,6 +112,13 @@ export interface CheckedLaneRow {
     label: string;
     /** The state's one sentence */
     sentence: string;
+    /**
+     * "Copy spacing assumed": the lane's check ran the copies at a step between them that the config does not give (no
+     * `copy_offset`), and `step_tiles` is the step between neighbouring copies, in tiles along the copy direction, that the
+     * layout of that run used. Only on a row whose lane is in `assumedCopySpacings` and whose check ran (`holds`, `short`
+     * or `takes_less` on a lane the check runs); absent otherwise. It changes no state, reason or verdict.
+     */
+    copy_spacing_assumed?: { step_tiles: number };
 }
 
 /** The line of a clock: what was checked, as data and as a sentence */
@@ -233,6 +241,8 @@ export interface CheckedLanesInput {
     window_cycle_ticks: number;
     /** The disturbance trials on the copies, where they were made */
     copies_trial: CopiesTrialVerdict | null;
+    /** Where an error of the copy spacing label goes (`withCopySpacingLabels`); the default logger where none is given */
+    logger?: Logger;
 }
 
 /** A rate as data: a decimal to the ninth place, so that a sum of float rates reads as the rate it is */
@@ -511,6 +521,8 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
     const unstable_on_lanes = losses.length > 0;
     const trial_failed = copies_trial !== null && !copies_trial.survives && copies_trial.not_tried === undefined;
 
+    // the rows whose lane the check ran with the copies: only these can carry the copy spacing label
+    const ran_rows = new Set<string>();
     const rows: CheckedLaneRow[] = lanes.map(lane => {
         const key = `${lane.belt_id}/${lane.lane}`;
         const terminal = terminal_loads.find(load => load.terminals.length === 1 && load.belt_id === lane.belt_id && load.lanes[0] === lane.lane);
@@ -561,8 +573,10 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
             }
             return { kind: "holds", not_the_cause: unstable_on_lanes, steady_run_only: trial_failed && !unstable_on_lanes };
         })();
+        if (lane.role !== "output" && run && ran_lanes.has(key) && (state.kind === "holds" || state.kind === "short" || state.kind === "takes_less")) ran_rows.add(key);
         return { belt_id: lane.belt_id, lane: lane.lane, together, state, ...wordsOf(state, copies) };
     });
+    withCopySpacingLabels(rows, ran_rows, config, judgement, input.logger ?? defaultLogger);
     // the lanes that are short or full first, then by belt and lane
     const first = (row: CheckedLaneRow) => row.state.kind === "short" || row.state.kind === "join_full" ? 0 : 1;
     rows.sort((a, b) => first(a) - first(b) || a.belt_id - b.belt_id || a.lane - b.lane);
@@ -571,6 +585,33 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
     const cause = run && losses.length > 0 ? causeOf({ config, build, losses, facts, window_cycle_ticks, loads, lanes: [...ran_lanes] }) : null;
     const made = run ? judgement!.copies_made : undefined;
     return { line, rows, cause, ...(made !== undefined && { copies_made: { items_per_second: rounded(made.items_per_second), window_cycles: made.window_cycles } }) };
+}
+
+/**
+ * Puts the "copy spacing assumed" label (`CheckedLaneRow.copy_spacing_assumed`) on each row of `ran` whose lane is in
+ * `assumedCopySpacings(config)`, with the step the judgement's runs used on it (`SharedLaneJudgement.copy_steps`). A row with
+ * no such step gets none. It runs after every row's state is made and touches nothing but the label: where it throws, or
+ * the runs used more than one step on a lane, no row gets one and the error goes to the logger.
+ */
+function withCopySpacingLabels(rows: CheckedLaneRow[], ran: ReadonlySet<string>, config: Config, judgement: SharedLaneJudgement | null, logger: Logger): void {
+    if (ran.size === 0 || judgement === null) return;
+    let labels: Map<CheckedLaneRow, { step_tiles: number }>;
+    try {
+        const assumed = new Set(assumedCopySpacings(config).map(it => `${it.belt_id}/${it.lane}`));
+        if (assumed.size === 0) return;
+        const steps = new Map<string, readonly number[]>((judgement.copy_steps ?? []).map(it => [`${it.belt_id}/${it.lane}`, it.steps_tiles]));
+        labels = new Map(rows.flatMap(row => {
+            const key = `${row.belt_id}/${row.lane}`;
+            const of_lane = steps.get(key);
+            if (!ran.has(key) || !assumed.has(key) || of_lane === undefined || of_lane.length === 0) return [];
+            if (of_lane.length > 1) throw new Error(`the runs of the copies put them at more than one step on lane ${row.lane} of belt ${row.belt_id}: ${of_lane.join(", ")} tiles`);
+            return [[row, { step_tiles: of_lane[0] }] as const];
+        }));
+    } catch (error) {
+        logger.error(`The lane rows carry no "copy spacing assumed" label: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+    }
+    for (const [row, label] of labels) row.copy_spacing_assumed = label;
 }
 
 function lineOf(input: { config: Config; build: BuildToName; rows: readonly CheckedLaneRow[]; run: boolean; holds: boolean; lane_losses: readonly SharedLaneLoss[];

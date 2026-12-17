@@ -31,8 +31,9 @@ function Cell({ value, sub }: { value: ReactNode; sub?: string }) {
 }
 
 /**
- * A row's state: the engine's label, then its sentence where it says more than the label and the tab (rowSentenceShown). For a
- * build of one copy (`oneCopy`) the page's words in their place: the engine's are about copies.
+ * A row's state: the engine's label, then its sentence where it says more than the label and the tab (rowSentenceShown), then
+ * "copy spacing assumed" with the step where the row has it. For a build of one copy (`oneCopy`) the page's words in their place:
+ * the engine's are about copies.
  */
 function State({ row, oneCopy }: { row: CheckedLaneRow; oneCopy: OneCopyRow | undefined }) {
     const sentence = rowSentenceShown(row, oneCopy);
@@ -41,6 +42,9 @@ function State({ row, oneCopy }: { row: CheckedLaneRow; oneCopy: OneCopyRow | un
             {TONE_ICON[stateTone(row.state)]}{stateLabelOf(row, oneCopy !== undefined)}
         </Box>
         {sentence !== null && <Typography variant="caption" component="div" color="text.secondary" data-state-sentence="">{sentence}</Typography>}
+        {row.copy_spacing_assumed !== undefined && <Typography variant="caption" component="div" color="text.secondary" data-copy-spacing-assumed="">
+            {CHECKED_LANES_COPY.copySpacingAssumed(row.copy_spacing_assumed.step_tiles)}
+        </Typography>}
     </>;
 }
 

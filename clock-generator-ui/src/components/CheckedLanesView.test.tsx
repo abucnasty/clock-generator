@@ -159,6 +159,18 @@ it('shows each checked lane state with its engine label and sentence', () => {
     }
 });
 
+it('shows "copy spacing assumed" with the step beside a labelled row\'s state, on the table and on a narrow page, and not on a row without it', () => {
+    const { row, lanes, copies } = Object.values(STATES).find(it => it.row.state.kind === 'holds')!;
+    const labelled = { ...row, copy_spacing_assumed: { step_tiles: 19 } };
+    for (const narrow of [false, true]) {
+        const checked = { line: { copies }, rows: [labelled, { ...row, lane: row.lane === 1 ? 2 : 1 }], cause: null } as unknown as CheckedLanes;
+        const { container, unmount } = show(<SharedLanesTable checked={checked} lanes={lanes} level={4} narrow={narrow} />, { names: gameNames });
+        const shown = [...container.querySelectorAll('[data-copy-spacing-assumed]')];
+        expect(shown.map(it => it.textContent)).toEqual(['Copy spacing assumed: copies 19 tiles apart']);
+        unmount();
+    }
+});
+
 describe("Lane diagnostics for one copy", () => {
     const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack' });
 
