@@ -8,6 +8,7 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import * as makers from "../maker-log";
 import { TIGHTEN_SELECTED_MAKER } from "../tighten-selected-task";
 import { runBuild } from "../plan/unclocked-run";
+import * as rank from "../rank";
 import * as regionLayer from "../region-layer";
 import { expandStateTransitionHistory, toPortable } from "./compact-history";
 import { askingMembers } from "../../../tests/core/core-backend";
@@ -138,6 +139,9 @@ describe("a run's sealed state transition history, read back", () => {
         };
         const registries = new Map<string, ReturnType<typeof createEntityRegistryFromConfig>>();
         const archive = trackUnarchivedRequests();
+        // Grenade's archive includes the region stage with the ordinary search schedule.
+        const archivedRegion = path === ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY
+            ? vi.spyOn(rank, "regionSearchIsNeeded").mockReturnValue(true) : undefined;
         const runLadder = backend.ladderLaneRun;
         const ladder = vi.spyOn(backend, "ladderLaneRun").mockImplementation((parts, judge) => {
             try {
@@ -177,6 +181,7 @@ describe("a run's sealed state transition history, read back", () => {
             });
         } finally {
             ladder.mockRestore();
+            archivedRegion?.mockRestore();
             archive.restore();
         }
         if (failure) throw failure;
