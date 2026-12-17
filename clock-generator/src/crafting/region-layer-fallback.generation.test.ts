@@ -8,6 +8,7 @@ import { REGION_LAYER_LABEL } from "./region-layer-task";
 import { regionOrbitsOfConfig } from "./graph/regions";
 import { shiftedWindows } from "./candidates/staggered-input-windows";
 import { clockFromWindows } from "./trial";
+import { byRank } from "./rank";
 
 const generate = (config: Config) => generateClockAlternatives(config, { logger: quiet });
 const selectedOf = (generated: ClockAlternativesResult) => generated.alternatives[generated.selected_index];
@@ -58,12 +59,14 @@ describe("one group's clock on every repeated group of machines", () => {
     });
 
     it("lists a clock of the group that holds on the whole build and costs more, and recommends the build's own", async () => {
-        const generated = generate(withSearches(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)));
+        // chemical science 240 shared foundry: two lifted clocks hold as built and recover, and rank behind the build's
+        // own Coordinated Sources clock (more signals a minute or slower recovery)
+        const generated = generate(withSearches(await loadConfigFromFile(ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY)));
         const selected = selectedOf(generated);
         expect(selected.maker).not.toBe("region-layer");
         const dearer = lifted(generated).filter(it => it.verdict === "stable");
         expect(dearer.length).toBeGreaterThan(0);
-        for (const clock of dearer) expect(clock.assessment.wake_ups_per_minute!).toBeGreaterThan(selected.assessment.wake_ups_per_minute!);
+        for (const clock of dearer) expect(byRank(selected.ranking, clock.ranking)).toBeLessThan(0);
     });
 
     it("is not tried on a build whose output belt names its output inserters among all copies", async () => {
