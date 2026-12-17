@@ -3315,6 +3315,86 @@
           "clock_sha256": "d978b5fdb3de3cc4f093acf6fa384275f440c3256e974a7fc50aa1f24cb81985"
         }
       }
+    ],
+    "metallurgic-science-45": [
+      {
+        "recorded": {
+          "pr": 1200,
+          "commit": "aad5580f4fe20abff36a8ed037be7ecfb1dff813",
+          "frozen_head": "aad5580f4fe20abff36a8ed037be7ecfb1dff813",
+          "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
+          "clock_sha256": "902379832b3001cd9b560c7c04e4f5d8024ec5aff398fa6a9aeccd426e78a32a",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 45,
+          "period": 64,
+          "window": 3600,
+          "expected": 2700,
+          "steady": 7184,
+          "baseline": {
+            "ticks": 3600,
+            "total": 2712,
+            "expected": 2700,
+            "min": 2710,
+            "max": 2713,
+            "held": true,
+            "meets": true,
+            "measured": {
+              "ticks": 3584,
+              "items": 2699,
+              "expected": 2688,
+              "stock_start": 6,
+              "stock_end": 17,
+              "net": 2688
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut tungsten-ore",
+              "start": 10784,
+              "drop": 10881,
+              "release": 10881,
+              "recovered": 14822
+            },
+            {
+              "kind": "block output",
+              "start": 14822,
+              "drop": 14823,
+              "release": 14823,
+              "recovered": 14824
+            },
+            {
+              "kind": "cut coal",
+              "start": 14824,
+              "drop": 14825,
+              "release": 14825,
+              "recovered": 14826
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 10,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 14826
+        },
+        "generation": {
+          "period": 64,
+          "expected": 48,
+          "verdict": "stable",
+          "selection": {
+            "id": "coordinated_sources",
+            "holds": true,
+            "rate": 45,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "902379832b3001cd9b560c7c04e4f5d8024ec5aff398fa6a9aeccd426e78a32a"
+        }
+      }
     ]
   }
 }

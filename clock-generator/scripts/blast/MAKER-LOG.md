@@ -22,7 +22,9 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-11`
+## Format `maker-log-12`
+
+`maker-log-12` added the maker `time_study_smaller` and the reason code `time_study_smaller_refused`.
 
 `maker-log-11` adds `windows` to `find_examined`. The other events of `maker-log-10` are as they were.
 
@@ -51,7 +53,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-11","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-12","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -386,6 +388,7 @@ The list is `MAKER_REASON_CODES` in `src/crafting/maker-log.ts`. A test checks t
 | `output_share_limit` | `hands_required` (exact text), `window_cycle_ticks` | `not_made`: the named machines or their output paths cannot fit the required whole hands in a balanced repeat |
 | `primitive_grouped_hand_limit` | `inserter` (inserter ID), `machine` (destination machine ID), `hands_required` (required consecutive hands), `hands_fit` (maximum consecutive hands under the machine's input limit) | `not_made`: every separate-window construction for Round-Robin Polling with a shorter window cycle hit the same consecutive hand limit |
 | `observed_window_cycle_limit` | `window_cycle_ticks` (the primary clock's window cycle), `limit_ticks` (the largest primary window cycle admitted) | `not_made`: Time-Study Windows and Moved Output Swing are left out when the primary window cycle exceeds the limit |
+| `time_study_smaller_refused` | `terminal_swing_count`, `lcm`, `cause` | `not_made`: the smaller Time Study trial could not be made, verified, or listed |
 | `takt_output_hands` | `stage`, `cycle`, `terminal_swing_count`, `window_cycle_ticks`, `inserter`, `item`, `allowed_hands`, `allowed_items`, `started`, `picked`, `dropped`, `first_excess_tick` | `not_made`: Takt physical output exceeded the item target. The tick and inserter identify the drop that crossed the target. The remaining counts describe that arm and its planner allocation for diagnosis. Also used for Pitch Pickups reusing that schedule and for grouped Takt |
 | `takt_output_trace` | `stage`, `cycle`, `terminal_swing_count`, `window_cycle_ticks`, `cause` | The same events when the reference ledger exceeds the setpoint or the observation is incomplete or disagrees with the simulator |
 | `lcm_repeat_plan_changed` | `expected_ticks`, `planned_ticks`, `expected_swings`, `planned_swings`, `expected_computed_lcm`, `planned_computed_lcm` | `not_made`: an LCM repeat plan changed the expected window cycle, output swing count or computed LCM |

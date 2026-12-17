@@ -16,7 +16,7 @@ import type { SharedLanesForLog } from "./shared-lane-log";
 import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledger";
 
 /** The format of the log, on the `job` event: a field's name and meaning do not change, a new field, a field less or a changed meaning is a new number */
-export const MAKER_LOG_FORMAT = "maker-log-11";
+export const MAKER_LOG_FORMAT = "maker-log-12";
 
 /** A reason as a code with numbers: the fields a code has are those `MAKER_REASON_CODES` lists for it */
 export interface MakerReason {
@@ -38,6 +38,7 @@ export const MAKER_REASON_CODES = {
     output_share_limit: ["hands_required", "window_cycle_ticks"],
     primitive_grouped_hand_limit: ["inserter", "machine", "hands_required", "hands_fit"],
     observed_window_cycle_limit: ["window_cycle_ticks", "limit_ticks"],
+    time_study_smaller_refused: ["terminal_swing_count", "lcm", "cause"],
     lcm_repeat_plan_changed: ["expected_ticks", "planned_ticks", "expected_swings", "planned_swings",
         "expected_computed_lcm", "planned_computed_lcm"],
     takt_output_hands: ["stage", "cycle", "terminal_swing_count", "window_cycle_ticks", "inserter", "item",

@@ -111,11 +111,16 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const planned = planning.find(it => it.type === 'planned') as PlannedResponse;
         const primary = planning.find(it => it.type === 'primary-completed');
         const tasks = planned.tasks;
-        let runs: (ClockAlternativeRunView | null)[] = [primary?.type === 'primary-completed' ? primary.primary : null, ...tasks.map(() => null)];
+        const smallerTimeStudySlot = 1 + tasks.filter(task => !task.coordinated_sources && !task.region_layer).length;
+        const runSlotOf = (taskId: string) => {
+            const slot = 1 + tasks.findIndex(it => it.id === taskId);
+            return slot >= smallerTimeStudySlot ? slot + 1 : slot;
+        };
+        let runs: (ClockAlternativeRunView | null)[] = [primary?.type === 'primary-completed' ? primary.primary : null, ...tasks.map(() => null), null];
         const compositionParts: (CheckedGroupedPart[] | undefined)[] = [primary?.compositionParts];
         // a search is sent the stable clock on offer when the stage of searches starts, as the page does
         const run = async (task: typeof tasks[number], incumbent?: ReturnType<typeof stableClockOnOffer>) => {
-            const index = 1 + tasks.findIndex(it => it.id === task.id);
+            const index = runSlotOf(task.id);
             const before = runs.slice(0, index);
             const assessed = [...new Set([...(planned.primarySignature === null ? [] : [planned.primarySignature]), ...before
                 .flatMap(it => task.coordinated_sources === true || task.region_layer === true ? (it === null ? [] : signaturesOf(it)) : it?.alternatives.length ? [it.signature] : [])])];
@@ -137,6 +142,10 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             const completed = answer.find(it => it.type === 'task-completed');
             runs[index] = completed?.run ?? null;
             compositionParts[index] = completed?.compositionParts;
+            if (completed?.smallerTimeStudy !== undefined) {
+                runs[smallerTimeStudySlot] = completed.smallerTimeStudy.run;
+                compositionParts[smallerTimeStudySlot] = completed.smallerTimeStudy.compositionParts;
+            }
         };
         const waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
         for (const task of orderAlternativeTasks(tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer))) await run(task);

@@ -422,6 +422,29 @@ export function combineClockAlternativeRuns<T>(
     return { alternatives, selected_index: order[0] ?? 0, order };
 }
 
+export interface ListedClockRun<T extends { id: string } = { id: string }> {
+    alternatives: readonly T[];
+    also?: readonly ListedClockRun<T>[];
+}
+
+/** Whether any listed clock ID in `candidate` (including its `also` runs) already appears in `runs` (including their `also` runs). */
+export function hasListedIdCollision<T extends { id: string }>(
+    runs: readonly (ListedClockRun<T> | null)[],
+    candidate: ListedClockRun<T> | null,
+): boolean {
+    if (candidate === null) return false;
+    const listed = new Set<string>();
+    const collect = (run: ListedClockRun<T> | null): void => {
+        if (run === null) return;
+        for (const clock of run.alternatives) listed.add(clock.id);
+        run.also?.forEach(collect);
+    };
+    runs.forEach(collect);
+    const collides = (run: ListedClockRun<T>): boolean =>
+        run.alternatives.some(clock => listed.has(clock.id)) || (run.also?.some(collides) ?? false);
+    return collides(candidate);
+}
+
 /**
  * The tier: a clock that meets goal 1 at exactly the target rate and was tried first; a rounded clock meets goal 1 a little
  * fast, after the exact ones; a clock whose recovery could not be tried is not known to meet it, after those that are; then

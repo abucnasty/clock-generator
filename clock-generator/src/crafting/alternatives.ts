@@ -10,7 +10,7 @@ import { outputLinesOfRun } from "./plan/core-result";
 import { composedPeriod, rateDecimal, rateText } from "../config/setpoint-rate";
 import assert from "../common/assert";
 import { judgedStartOf, type TargetCounts } from "../config/schema";
-import { planningPeriodOf, type PlanningConfig } from "../config/planning-period";
+import { planningPeriodOf, withPlanningPeriod, type PlanningConfig } from "../config/planning-period";
 import { fraction } from "../data-types/fraction";
 import { windowCycleTicks } from "../common/subtick-window-cycle";
 import { Config } from "../config";
@@ -69,7 +69,7 @@ import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups, tightenInPasses
 import { TAKT_WITNESS_LABEL, TAKT_WITNESS_MAKER, taktWitnessEligible, taktWitnessTaskOf } from "./takt-witness-task";
 import { TaktOutputHandsError } from "./plan/takt-output-hands";
 import { madeCompositionEvent, notMadeEvent, resultEvents } from "./maker-log-events";
-import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, isListedOrdinaryClock, rankingOf, rankingWindowCount, regionSearchIsNeeded, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from "./rank";
+import { byRank, canRecommendClock, clockCost, ClockRanking, combineClockAlternativeRuns, costKey, hasListedIdCollision, isListedOrdinaryClock, type ListedClockRun, rankingOf, rankingWindowCount, regionSearchIsNeeded, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from "./rank";
 import { TargetProductionRate } from "./target-production-rate";
 import { loopStockBoundOf } from "./candidates/loop-stock-bound";
 import { assessDisturbanceReport, clockRunProofOf, AsBuiltStabilityCheck, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, ClockVerdict, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, fractionalSwingsChangeChecksOf, isWakeLessLongRunPeriod, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withRepeatCertificate, withSettledOutput, withStartPhaseProof } from "./trial";
@@ -308,9 +308,24 @@ export interface ClockAlternativesPlan {
     tasks: ClockAlternativeTask[];
 }
 
+/** Serializable smaller Time Study allowance carried across output-swing passes by the worker coordinator. */
+export interface SmallerTimeStudyAllowanceState {
+    decided: boolean;
+    tried: string[];
+}
+
+interface SmallerTimeStudyTaskOptions {
+    allowance?: SmallerTimeStudyAllowanceState;
+    listed_ids?: readonly string[];
+}
+
 interface ClockAlternativeTaskResult {
     run: ClockAlternativeRun | null;
     composition_parts?: CheckedGroupedPart[];
+    /** The smaller Time Study trial run after the ordinary Time Study task, placed after ordinary definitions and before composition. */
+    smaller_time_study?: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] };
+    /** Updated smaller Time Study allowance from the `derived` task, carried to later output-swing passes. */
+    smaller_time_study_allowance?: SmallerTimeStudyAllowanceState;
 }
 
 /** The options Round-Robin Polling with a shorter window cycle is verified with, as the primary alternative's (see primaryDefinition) */
@@ -450,6 +465,171 @@ function nameOf(definition: DefinitionStrategyId): string {
 }
 
 const TIME_STUDY_WINDOWS_MAKER = { id: "derived", label: nameOf("time_study_windows"), strategy: "time_study_windows" } as const;
+const SMALLER_TIME_STUDY_MAKER = "time_study_smaller";
+const SMALLER_TIME_STUDY_DESCRIPTION = "Time Study with a smaller swing count and repeat.";
+
+interface SmallerTimeStudyTrial {
+    swings: number;
+    lcm: number;
+    swings_config: Config;
+    trial_options: GenerateClockOptions;
+}
+
+interface SmallerTimeStudyAllowance {
+    forced: boolean;
+    active_maker?: string;
+    tried: Set<string>;
+    decided: boolean;
+    pending?: SmallerTimeStudyTrial;
+}
+
+let smallerTimeStudyAllowance: SmallerTimeStudyAllowance | undefined;
+
+function withSmallerTimeStudyAllowance<T>(
+    config: Config,
+    work: () => T,
+    initial?: SmallerTimeStudyAllowanceState,
+): T {
+    if (smallerTimeStudyAllowance !== undefined) return work();
+    smallerTimeStudyAllowance = {
+        forced: userForcedTerminalSwingCount(config),
+        tried: new Set(initial?.tried),
+        decided: initial?.decided ?? false,
+    };
+    try {
+        return work();
+    } finally {
+        smallerTimeStudyAllowance = undefined;
+    }
+}
+
+function withSmallerTimeStudyMaker<T>(maker: string, work: () => T): T {
+    const allowance = smallerTimeStudyAllowance;
+    if (allowance === undefined) return work();
+    const previous = allowance.active_maker;
+    allowance.active_maker = maker;
+    try {
+        return work();
+    } finally {
+        allowance.active_maker = previous;
+    }
+}
+
+function largestProperDivisor(lcm: number): number | undefined {
+    if (!Number.isInteger(lcm) || lcm <= 1) return undefined;
+    for (let divisor = 2; divisor * divisor <= lcm; divisor++) {
+        if (lcm % divisor === 0) return lcm / divisor;
+    }
+    return undefined;
+}
+
+function observeTimeStudyResult(
+    swings_config: Config,
+    trial_options: GenerateClockOptions,
+    result: BlueprintGenerationResult,
+    pass: OutputSwingPass | undefined,
+    mode: "ordinary" | "wider",
+): void {
+    const allowance = smallerTimeStudyAllowance;
+    if (allowance === undefined || allowance.active_maker !== TIME_STUDY_WINDOWS_MAKER.id || currentRegionScope() !== undefined
+        || trial_options.shared_windows === true || trial_options.loop_windows !== undefined) return;
+    const { used_terminal_swing_count: incumbent_swings, used_lcm: incumbent_lcm } = result;
+    allowance.tried.add(`${incumbent_swings}×${incumbent_lcm}`);
+    if (mode !== "ordinary" || allowance.decided || !result.stability_check.holds) return;
+    allowance.decided = true;
+    if (allowance.forced || incumbent_swings <= 1) return;
+    const lcm = largestProperDivisor(incumbent_lcm);
+    if (lcm === undefined) return;
+    const swings = Math.floor(incumbent_swings / 2);
+    if (allowance.tried.has(`${swings}×${lcm}`) || !swingCountAllowed(pass, swings)) return;
+    allowance.pending = { swings, lcm, swings_config, trial_options };
+}
+
+function smallerTimeStudyRefusalError(swings: number, lcm: number, cause: string, detail: string): CodedError {
+    return new CodedError(
+        `Time Study at ${swings} swings and a repeat of ${lcm} output cycles could not be made: ${detail}`,
+        reasonOf("time_study_smaller_refused", { terminal_swing_count: swings, lcm, cause }),
+    );
+}
+
+function smallerTimeStudyCauseOf(error: unknown): { cause: string; detail: string } {
+    if (error instanceof Error) {
+        const reason = (error as { reason?: unknown }).reason;
+        const code = typeof reason === "object" && reason !== null && typeof (reason as { code?: unknown }).code === "string"
+            ? (reason as { code: string }).code : undefined;
+        return { cause: code ?? error.name, detail: error.message };
+    }
+    return { cause: "Error", detail: String(error) };
+}
+
+/**
+ * Runs the one pending smaller Time Study trial for the open top-level allowance, if one is waiting.
+ * Shared by Node generation (`generateAllAlternatives`) and the site's `derived` worker task (`runTask`).
+ */
+function runPendingSmallerTimeStudy(
+    config: Config,
+    logger: Logger,
+    report: ((detail: string) => void) | undefined,
+    assessed: ReadonlySet<string> | undefined,
+    verification_cache: Map<string, VerificationAssessment> | undefined,
+    on_not_made: ((clock: NotMadeClock) => void) | undefined,
+    settle_unstable: boolean,
+    existing_runs: readonly (ListedClockRun | null)[],
+): { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined {
+    if (currentRegionScope() !== undefined) return undefined;
+    const allowance = smallerTimeStudyAllowance;
+    const pending = allowance?.pending;
+    if (allowance === undefined || pending === undefined) return undefined;
+    allowance.pending = undefined;
+    const { swings, lcm, swings_config, trial_options } = pending;
+    if (allowance.tried.has(`${swings}×${lcm}`)) return undefined;
+    const trialConfig = withInternalTerminalSwingCount(withPlanningPeriod(swings_config, lcm), swings);
+    const definition: AlternativeDefinition = {
+        ...TIME_STUDY_WINDOWS_MAKER,
+        id: SMALLER_TIME_STUDY_MAKER,
+        description: SMALLER_TIME_STUDY_DESCRIPTION,
+        planned_on: trialConfig,
+        repeat_lcm: lcm,
+        run: () => {
+            let result: BlueprintGenerationResult;
+            try {
+                result = timeStudyWindowsClock(trialConfig, trial_options, "always");
+            } catch (error) {
+                const { cause, detail } = smallerTimeStudyCauseOf(error);
+                throw smallerTimeStudyRefusalError(swings, lcm, cause, detail);
+            }
+            if (result.used_terminal_swing_count !== swings || result.used_lcm !== lcm) {
+                throw smallerTimeStudyRefusalError(swings, lcm, "pair_mismatch",
+                    `used ${result.used_terminal_swing_count} swings and repeat ${result.used_lcm} instead of ${swings} and ${lcm}`);
+            }
+            return result;
+        },
+    };
+    const emitDirectRefusal = (refusal: CodedError) => {
+        logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
+        on_not_made?.({ id: SMALLER_TIME_STUDY_MAKER, label: definition.label, reason: refusal.message });
+        emitMakerLog(() => notMadeEvent(SMALLER_TIME_STUDY_MAKER, refusal.reason));
+    };
+    return timedMaker(SMALLER_TIME_STUDY_MAKER, () => {
+        try {
+            const held_not_made: NotMadeClock[] = [];
+            const { value: made, events } = heldMakerLog(() => runWithParts(definition, config, logger, report, assessed,
+                verification_cache, clock => { held_not_made.push(clock); }, settle_unstable));
+            if (made.run !== null && hasListedIdCollision(existing_runs, made.run)) {
+                emitDirectRefusal(smallerTimeStudyRefusalError(swings, lcm, "listed_id_collision",
+                    "reused an already listed clock ID"));
+                return undefined;
+            }
+            events.forEach(event => emitMakerLog(() => event));
+            held_not_made.forEach(clock => on_not_made?.(clock));
+            return made;
+        } catch (error) {
+            const { cause, detail } = smallerTimeStudyCauseOf(error);
+            emitDirectRefusal(smallerTimeStudyRefusalError(swings, lcm, cause, detail));
+            return undefined;
+        }
+    });
+}
 const MOVED_OUTPUT_SWING_MAKER = { id: "uneven-output", label: nameOf("moved_output_swing"), strategy: "moved_output_swing" } as const;
 
 function observedWindowCycleExceedsLimit(window_cycle_ticks: number): boolean {
@@ -847,8 +1027,12 @@ function alternativeDefinitionsFor(
         }];
     }
     const observed_windows_over_limit = observedWindowCycleExceedsLimit(context.window_cycle_ticks);
-    const observedWindows = (options: GenerateClockOptions) =>
-        generateClockWithSwingBackoff(base_config, options, (swings_config, trial_options) => timeStudyWindowsClock(swings_config, trial_options, "always"));
+    const observedWindows = (options: GenerateClockOptions, mode: "ordinary" | "wider") =>
+        generateClockWithSwingBackoff(base_config, options, (swings_config, trial_options) => {
+            const result = timeStudyWindowsClock(swings_config, trial_options, "always");
+            observeTimeStudyResult(swings_config, trial_options, result, activeOutputSwingPass(base_config), mode);
+            return result;
+        });
     const movedSwing = (options: GenerateClockOptions) => {
         // One search at the planned swing count. Swing backoff would repeat it at every lower count.
         const result = timeStudyWindowsClock(base_config, options, "moved_output_swing");
@@ -888,8 +1072,8 @@ function alternativeDefinitionsFor(
                 + `one per craft, so its inserters usually have more enable windows than in ${TAKT_BATCHES}, which groups several swings into one enable window. An inserter between two machines that waits at `
                 + "its source for a full hand gets short, evenly spaced enable windows instead when they stay stable, so it grabs a hand "
                 + "that is already there rather than staying enabled while the machine crafts.",
-            run: () => observedWindows(quiet),
-            run_wider: () => observedWindows(wider),
+            run: () => observedWindows(quiet, "ordinary"),
+            run_wider: () => observedWindows(wider, "wider"),
             search: true,
         }]),
         ...(observed_windows_over_limit ? [] : [{
@@ -1396,7 +1580,7 @@ export function runAlternativeOf(
     const copies = config.setpoint.copies ?? 1;
     let result: BlueprintGenerationResult;
     try {
-        result = inFindMaker(definition.id, () => definition.run());
+        result = withSmallerTimeStudyMaker(definition.id, () => inFindMaker(definition.id, () => definition.run()));
     } catch (error) {
         if (error === TILED_LCM_REPEAT || error instanceof NoAllowedOutputSwingCount) {
             withdrawFindMaker(definition.id, "skipped");
@@ -1734,7 +1918,7 @@ export function runAlternativeOf(
         const checked_lanes = lanes_run;
         const id = definition.id === SHORT_PERIOD_CLOCK_ID ? SHORT_PERIOD_CLOCK_ID
             : definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition);
-        const clock = { id, maker: row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
+        const clock = { id, maker: definition.id === SMALLER_TIME_STUDY_MAKER ? SMALLER_TIME_STUDY_MAKER : row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
             ...(checked_lanes !== null && { checked_lanes }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), ...(judged_output_wait !== undefined && { judged_output_wait }), deadlock_risks, belt, insights,
             strategy: listed_strategy, ...(definition.beside_sources !== undefined && { beside_sources: definition.beside_sources }) };
@@ -2119,12 +2303,15 @@ export function runClockAlternativeTask(
 export function runClockAlternativeTaskWithParts(
     config: Config, context: ClockAlternativeContext, task_id: string, options: GenerateClockOptions = {},
     assessed_signatures: readonly string[] = [], cut?: TaskConfirmationCut,
+    smaller_time_study?: SmallerTimeStudyTaskOptions,
 ): ClockAlternativeTaskResult {
-    return withRunMemo(() => withBuildFeeders(config, () => {
+    const execute = () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         return withBuildRegions(context.regions ?? buildRegionsOf(build), () => withOutputSwingPass(build, context.output_swing_pass,
-            () => runTask(build, context, task_id, options, assessed_signatures, cut)));
+            () => runTask(build, context, task_id, options, assessed_signatures, cut, smaller_time_study?.listed_ids)));
     }), undefined, undefined, shouldRecordProof(config, options));
+    return task_id === TIME_STUDY_WINDOWS_MAKER.id && currentRegionScope() === undefined
+        ? withSmallerTimeStudyAllowance(config, execute, smaller_time_study?.allowance) : execute();
 }
 
 function runTask(
@@ -2134,6 +2321,7 @@ function runTask(
     options: GenerateClockOptions,
     assessed_signatures: readonly string[],
     cut: TaskConfirmationCut | undefined,
+    listed_ids?: readonly string[],
 ): ClockAlternativeTaskResult {
     const logger = options.logger ?? defaultLogger;
     const definition = runnable(alternativeDefinitions(config, context, quietOptions(options, logger, options.on_progress_detail)), options)
@@ -2156,7 +2344,29 @@ function runTask(
             held_not_made.forEach(clock => options.on_not_made?.(clock));
         } };
     }, new Set(cut?.stable_signatures ?? []));
-    return { run, ...(composition_parts !== undefined && { composition_parts }) };
+    let smaller_time_study: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined;
+    let smaller_time_study_allowance: SmallerTimeStudyAllowanceState | undefined;
+    if (definition.id === TIME_STUDY_WINDOWS_MAKER.id) {
+        const smaller_assessed = run === null ? assessed : new Set([...assessed, run.signature]);
+        const existing_runs: (ListedClockRun | null)[] = [
+            run,
+            ...(listed_ids !== undefined && listed_ids.length > 0 ? [{ alternatives: listed_ids.map(id => ({ id })) }] : []),
+        ];
+        const smaller = runPendingSmallerTimeStudy(config, logger, options.on_progress_detail, smaller_assessed, undefined,
+            options.on_not_made, !context.primary_stable, existing_runs);
+        if (smaller !== undefined && (smaller.run !== null || smaller.composition_parts !== undefined)) {
+            smaller_time_study = smaller;
+        }
+        if (smallerTimeStudyAllowance !== undefined && currentRegionScope() === undefined) {
+            smaller_time_study_allowance = {
+                decided: smallerTimeStudyAllowance.decided,
+                tried: [...smallerTimeStudyAllowance.tried],
+            };
+        }
+    }
+    return { run, ...(composition_parts !== undefined && { composition_parts }),
+        ...(smaller_time_study !== undefined && { smaller_time_study }),
+        ...(smaller_time_study_allowance !== undefined && { smaller_time_study_allowance }) };
 }
 
 /** The id of the per-branch clock (DESIGN D7) */
@@ -2770,7 +2980,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
     // the verification preflight (shadow): once a job, on the config as submitted, before anything is planned; it reads the
     // config alone and nothing below reads it
     const preflight = preflightOf(config);
-    return { ...generateWithStartPhaseProof(config, options, owns_options), preflight };
+    return { ...withSmallerTimeStudyAllowance(config, () => generateWithStartPhaseProof(config, options, owns_options)), preflight };
 }
 
 function generateWithStartPhaseProof(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
@@ -2929,6 +3139,16 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
             completed++;
             runs[index] = run;
             reportClockArrival(run, on_arrival);
+            if (definition.id === TIME_STUDY_WINDOWS_MAKER.id) {
+                const smaller = runPendingSmallerTimeStudy(config, logger, report, undefined, verification_cache, on_not_made,
+                    !plan.context.primary_stable, runs);
+                if (smaller !== undefined && (smaller.run !== null || smaller.composition_parts !== undefined)) {
+                    const slot = runs.length;
+                    runs[slot] = smaller.run;
+                    refused_parts[slot] = smaller.composition_parts;
+                    if (smaller.run !== null) reportClockArrival(smaller.run, on_arrival);
+                }
+            }
         }
     };
 

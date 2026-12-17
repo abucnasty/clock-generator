@@ -1713,80 +1713,80 @@
   },
   "metallurgic-science-45": {
    "recorded": {
-    "pr": 0,
-    "commit": "aad5580f4fe20abff36a8ed037be7ecfb1dff813",
-    "frozen_head": "aad5580f4fe20abff36a8ed037be7ecfb1dff813",
-    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "902379832b3001cd9b560c7c04e4f5d8024ec5aff398fa6a9aeccd426e78a32a",
+    "pr": 1208,
+    "commit": "3557925db33517067db63a30dab400cbd6b5312f",
+    "frozen_head": "3557925db33517067db63a30dab400cbd6b5312f",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
+    "clock_sha256": "6475d7261b4c4acec7f6c281f01373097764cb3b77bddc3907a9665e8d7cf1e5",
     "clock_basis": "capture"
    },
    "native": {
     "protocol": "trailing-minute",
     "generationVerdict": "stable",
     "target": 45,
-    "period": 64,
+    "period": 640,
     "window": 3600,
     "expected": 2700,
-    "steady": 7184,
+    "steady": 6800,
     "baseline": {
      "ticks": 3600,
-     "total": 2712,
+     "total": 2700,
      "expected": 2700,
-     "min": 2710,
-     "max": 2713,
-     "held": true,
+     "min": 2698,
+     "max": 2702,
+     "held": false,
      "meets": true,
      "measured": {
-      "ticks": 3584,
-      "items": 2699,
-      "expected": 2688,
-      "stock_start": 6,
-      "stock_end": 17,
-      "net": 2688
+      "ticks": 3200,
+      "items": 2400,
+      "expected": 2400,
+      "stock_start": 1,
+      "stock_end": 1,
+      "net": 2400
      }
     },
     "disturbances": [
      {
       "kind": "cut tungsten-ore",
-      "start": 10784,
-      "drop": 10881,
-      "release": 10881,
-      "recovered": 14822
+      "start": 10400,
+      "drop": 10504,
+      "release": 10504,
+      "recovered": 14455
      },
      {
       "kind": "block output",
-      "start": 14822,
-      "drop": 14823,
-      "release": 14823,
-      "recovered": 14824
+      "start": 14455,
+      "drop": 14574,
+      "release": 14574,
+      "recovered": 18245
      },
      {
       "kind": "cut coal",
-      "start": 14824,
-      "drop": 14825,
-      "release": 14825,
-      "recovered": 14826
+      "start": 18245,
+      "drop": 18802,
+      "release": 18802,
+      "recovered": 22541
      }
     ],
     "stock": {
      "lowest": 0,
-     "end": 10,
+     "end": 21,
      "holds": true
     },
     "result": "holds",
-    "ended": 14826
+    "ended": 22541
    },
    "generation": {
-    "period": 64,
-    "expected": 48,
+    "period": 640,
+    "expected": 480,
     "verdict": "stable",
     "selection": {
-     "id": "coordinated_sources",
+     "id": "time_study_windows_lcm_5_subtick",
      "holds": true,
      "rate": 45,
      "supply": "backed_up"
     },
-    "clock_sha256": "902379832b3001cd9b560c7c04e4f5d8024ec5aff398fa6a9aeccd426e78a32a"
+    "clock_sha256": "6475d7261b4c4acec7f6c281f01373097764cb3b77bddc3907a9665e8d7cf1e5"
    }
   },
   "military-science-240": {
