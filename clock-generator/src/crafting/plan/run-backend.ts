@@ -7,10 +7,10 @@ import type { BuildRun, RunOptions } from "./unclocked-run";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
-import { tickLedgerOn, tickLedgerReadsShadows } from "../tick-ledger";
+import { tickLedgerOn } from "../tick-ledger";
 import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf,
     madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
-import { emitMakerLog, makerLogOn } from "../maker-log";
+import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { proofRequests } from "../proof-ledger";
 import { currentRunMemo } from "./run-memo";
@@ -110,11 +110,6 @@ export function withMembersUnread<T>(work: () => T): T {
     }
 }
 
-/** Whether a run made now asks for no final history and no transitions */
-function unreadNow(inside: boolean): boolean {
-    return inside && !makerLogOn() && !tickLedgerReadsShadows();
-}
-
 export function installRunBackend(next: RunBackend | undefined): void {
     endBackendProofCache();
     backend = next;
@@ -172,7 +167,8 @@ export function requestOf(config: Config, options: RunOptions, members?: Record<
     };
 }
 
-function ask(to: RunBackend, counted: RunCounts, request: string): any {
+/** One request; `shadow` false for the whole request of a run already asked, whose shadow was counted at that ask */
+function ask(to: RunBackend, counted: RunCounts, request: string, shadow = true): any {
     const ahead = prefetched?.get(request);
     let answer;
     const started = now();
@@ -187,7 +183,7 @@ function ask(to: RunBackend, counted: RunCounts, request: string): any {
     }
     if (typeof answer?.ok !== "boolean") throw new SimulatorExecutionError("Malformed simulator response: expected an ok flag.");
     if (answer.panic === true) counted.panics++;
-    if (answer.ok) recordWork(answer);
+    if (answer.ok) recordWork(answer, shadow);
     return answer;
 }
 
@@ -199,7 +195,7 @@ export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, Ru
     // A candidate option can be refused while forming the trial. Let the ordinary trial report that refusal in order.
     try {
         for (const [config, options, unread] of inputs()) {
-            const request = requestOf(config, options, membersAsked(options, unreadNow(unread === true), to.periodicStock));
+            const request = requestOf(config, options, membersAsked(options, unread === true, to.periodicStock));
             if (!request.live.length) unique.add(request.text);
         }
     } catch {
@@ -254,9 +250,9 @@ function readAnswer<T>(read: () => T): T {
     }
 }
 
-function recordWork(answer: any): void {
+function recordWork(answer: any, shadow = true): void {
     feedTheLoops(answer.loops ?? {}, answer.loop_ledger);
-    feedTheShadow(answer.shadow);
+    if (shadow) feedTheShadow(answer.shadow);
 }
 
 /**
@@ -292,7 +288,9 @@ export function historiesAskedAtOnce(config: Config): boolean {
 
 export function backendRun(config: Config, options: RunOptions, derive: RunDerivations, keeps?: (ticks: number) => boolean): BuildRun {
     const { to, counted } = session();
-    let unread = unreadNow(unread_scope) && options.cold_start === true;
+    // the maker log and a ledger that reads shadows leave a run unread too: a generation asks the same requests with a log
+    // as without one
+    let unread = unread_scope && options.cold_start === true;
     unread_scope = false;
     const first = requestOf(config, options, membersAsked(options, unread, to.periodicStock));
     if (first.live.length) throw new SimulatorExecutionError(`Cannot send ${first.live.join(", ")} to the simulator.`);
@@ -308,7 +306,7 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         // a later read asks the job that made the run, never one installed since (a Node job reopened on other game data)
         if (installs !== installed) throw new SimulatorExecutionError("The simulator job that made this run is gone.");
         answered_request = whole();
-        const answer = ask(to, counted, answered_request);
+        const answer = ask(to, counted, answered_request, false);
         requireAnswer(answer, inputs);
         return answer;
     };

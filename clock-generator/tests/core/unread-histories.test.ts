@@ -9,6 +9,7 @@ import { SimulatorExecutionError } from "../../src/crafting/plan/core-check";
 import { currentRunBackend, historiesAskedAtOnce, installRunBackend, replaceOwnedRunBackend, withMembersUnread, type RunBackend }
     from "../../src/crafting/plan/run-backend";
 import { withRunMemo } from "../../src/crafting/plan/run-memo";
+import { withMakerLog, type MakerLogEvent } from "../../src/crafting/maker-log";
 import { runBuild } from "../../src/crafting/plan/unclocked-run";
 import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";
 import { alwaysEnabledInserters } from "../../src/crafting/sequence/unplanned-inserter-clock";
@@ -218,5 +219,42 @@ describe("a history read after the job that made the run is gone", () => {
         replaceOwnedRunBackend(backend, backend);
         expect(() => span.transfer_history).toThrow("The simulator job that made this run is gone.");
         expect(asked).toHaveLength(1);
+    });
+});
+
+/** A generation's work and its log: under the maker log a run is asked as it is without it, and its shadow is counted once */
+describe("under the maker log", () => {
+    const logged = <T>(work: () => T) => {
+        const events: MakerLogEvent[] = [];
+        const result = withMakerLog(event => { events.push(event); }, work);
+        return { result, events };
+    };
+    const shadowRows = (events: readonly MakerLogEvent[]) => events.find(event => event.event === "shadow")?.rows;
+    const span = (config: Config) => firstClockSpan(config, openWindows(config, 212), SUBTICK, logger(), { factorio_states: false });
+
+    test("a run whose histories nothing reads sends the request it sends without the log, unread", async () => {
+        const config = await metallurgic();
+        const quiet = recording();
+        withMembersUnread(() => span(config));
+        const quiet_texts = [...quiet.texts];
+        const log = recording();
+        logged(() => withMembersUnread(() => span(config)));
+        expect(log.texts).toEqual(quiet_texts);
+        expect(log.asked).toHaveLength(1);
+        expect(whole(log.asked[0])).toBe(false);
+    });
+
+    test("a history read asks the whole request once, as without the log, and the shadow counts the run once", async () => {
+        const config = await metallurgic();
+        const eager = logged(() => span(config));
+        const quiet = recording();
+        void withMembersUnread(() => span(config)).transfer_history;
+        const quiet_texts = [...quiet.texts];
+        const log = recording();
+        const read = logged(() => withMembersUnread(() => span(config)).transfer_history);
+        expect(log.texts).toEqual(quiet_texts);
+        expect(log.asked.map(whole)).toEqual([false, true]);
+        expect(shadowRows(read.events)).toBeDefined();
+        expect(shadowRows(read.events)).toEqual(shadowRows(eager.events));
     });
 });
