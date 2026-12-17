@@ -49,7 +49,9 @@ it("checks Region Layer worker parity on the shared generation in region-layer.g
     expect(source).toMatch(/\n {4}it\("matches stateless worker inputs to the CLI on Region Layer", \(\) => \{\n {8}expectWorkerParityOn\("Region Layer", withSearches\(utility\), generated, tighten_input\);/);
 });
 
+// late opening, the slowest case, takes 37 s on a desktop and up to 65 s on a loaded one; a GitHub runner takes 2.4 to 3.9 times as
+// long (up to 253 s), so 600 s keeps each case under half its limit
 it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, configOf) => {
     const parity = expectWorkerParity(name, await configOf());
     narrowing[name]?.(parity);
-}, 300_000);
+}, 600_000);
