@@ -8,6 +8,8 @@ This log covers the Rust simulator, its Node and WebAssembly bindings, and the r
 
 - contracts: report short-period transfer plans and repeat evidence with `short_period` and `certify_repeat`
 - contracts: run answers report executed, omitted and credited loop ticks and loss cut outcomes
+- contracts: the run option `log_timetable` marks the maker log's timetable; a session counts that answer toward its bounds as the same run without it
+- simulation: the drill warm-up replay also runs where a run records its timetable, and records the cycles it leaves out
 
 - planning: balance ingredient transfers across imported splitter routes
 
