@@ -66,7 +66,11 @@ describe("one group's clock on every repeated group of machines", () => {
         expect(selected.maker).not.toBe("region-layer");
         const dearer = lifted(generated).filter(it => it.verdict === "stable");
         expect(dearer.length).toBeGreaterThan(0);
-        for (const clock of dearer) expect(byRank(selected.ranking, clock.ranking)).toBeLessThan(0);
+        for (const clock of dearer) {
+            // as many wake-ups as the build's own clock (81.82 a minute), ranked behind it by signals or recovery
+            expect(clock.assessment.wake_ups_per_minute!).toBeGreaterThanOrEqual(selected.assessment.wake_ups_per_minute!);
+            expect(byRank(selected.ranking, clock.ranking)).toBeLessThan(0);
+        }
     });
 
     it("is not tried on a build whose output belt names its output inserters among all copies", async () => {

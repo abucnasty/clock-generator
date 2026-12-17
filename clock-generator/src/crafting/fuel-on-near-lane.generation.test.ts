@@ -25,6 +25,7 @@ describe("a clock of a build that takes fuel off the near lane of a belt", () =>
         const without = generateClockForConfig({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } },
             { logger: quiet, verify_as_built: true, lane_hand_room: "always", loop_windows: false });
         expect(without.stability_check.as_built?.holds).toBe(false);
+        expect(without.stability_check.as_built?.actual_output_items).toBeCloseTo(799.38, 2);
         const primary = planClockAlternatives(config, { logger: quiet, loop_windows: false }).primary!.alternatives[0];
         expect(primary.result.fuel_hand_room_ticks).toEqual({ "inserter:1": 6, "inserter:2": 6, "inserter:11": 6 });
         // the description names the room and why the clock has it
