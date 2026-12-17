@@ -90,6 +90,9 @@ pub struct World {
 }
 
 #[cfg(test)]
+mod machine_pass_tests;
+
+#[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     mod physical_slots;

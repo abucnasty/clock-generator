@@ -1,0 +1,371 @@
+//! Game-backed checks for the order in which the machine pass's notices wake inserters (`Scheduling::hold_machine_pass`):
+//! machines are visited in config order, input notices are delivered last-visited machine first, and output notices are
+//! delivered first-visited machine first.
+use super::*;
+use serde_json::{json, Value};
+
+fn world_of_config(config: Value) -> (World, crate::config::Labels) {
+    use crate::config::{build_of, config_of_value, world_of, RadiusTable};
+    let config = config_of_value(config).unwrap();
+    let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+    world_of(&build_of(&config, &data).unwrap(), &data, &RadiusTable::builtin(), false).unwrap()
+}
+
+fn item(name: &str) -> Value {
+    json!({"name": name, "quality": "normal"})
+}
+
+fn item_by_name(world: &World, name: &str) -> Item {
+    world.items.iter().position(|r| r.name == name).unwrap_or_else(|| panic!("no item {name}")) as Item
+}
+
+/// The inserter of a config id
+fn inserter(labels: &crate::config::Labels, id: &str) -> usize {
+    labels.inserters.iter().position(|(label, _)| label == &format!("inserter:{id}")).unwrap_or_else(|| panic!("no inserter {id}: {:?}", labels.inserters))
+}
+
+/// The machine of a config id
+fn machine(labels: &crate::config::Labels, id: &str) -> usize {
+    labels.machines.iter().position(|label| label == &format!("machine:{id}")).unwrap_or_else(|| panic!("no machine {id}: {:?}", labels.machines))
+}
+
+fn active(world: &World, inserter: usize) -> bool {
+    world.sched.nodes[world.sched.member_of[inserter]].active
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SplitKind {
+    Pair,
+    Alone,
+    Again,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SplitCase {
+    frame: usize,
+    kind: SplitKind,
+    status: u8,
+    held: i64,
+    science: i64,
+    plate_payout: i64,
+    science_payout: i64,
+}
+
+fn status_name(status: u8) -> &'static str {
+    use crate::states::{GAME_DISABLED, GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SOURCE_ITEMS, GAME_WAITING_FOR_SPACE, GAME_WORKING};
+    match status {
+        GAME_WORKING => "working",
+        GAME_WAITING_FOR_SOURCE_ITEMS => "waiting_for_source_items",
+        GAME_WAITING_FOR_MORE_ITEMS => "waiting_for_more_items",
+        GAME_WAITING_FOR_SPACE => "waiting_for_space_in_destination",
+        GAME_DISABLED => "disabled_by_control_behavior",
+        _ => "other",
+    }
+}
+
+/// Metallurgic science 45 with M3 scaled to epic (19/25 = 137.37) and M4 scaled to normal (10/25 = 76.5924),
+/// unclocked cold start over the 3,306 frames overlapping the 3,600-tick capture (anchor offset 294).
+fn ms45_split_cases() -> Vec<SplitCase> {
+    use crate::states::{GAME_WAITING_FOR_MORE_ITEMS, GAME_WAITING_FOR_SOURCE_ITEMS};
+    let mut config: Value = serde_json::from_str(include_str!(
+        "../../../../../clock-generator/resources/config-samples/science/metallurgic/metallurgic-45.json")).unwrap();
+    config.as_object_mut().unwrap().remove("format");
+    config["setpoint"]["items_per_second"] = json!(10);
+    let m3_speed = config["machines"][2]["crafting_speed"].as_f64().unwrap() * 19.0 / 25.0;
+    let m4_speed = config["machines"][3]["crafting_speed"].as_f64().unwrap() * 10.0 / 25.0;
+    config["machines"][2]["crafting_speed"] = json!(m3_speed);
+    config["machines"][3]["crafting_speed"] = json!(m4_speed);
+    let (mut world, labels) = world_of_config(config);
+
+    let (m3, m4) = (machine(&labels, "3"), machine(&labels, "4"));
+    let (carbide_arm, science_arm, plate_arm) = (inserter(&labels, "2"), inserter(&labels, "3"), inserter(&labels, "8"));
+    let science_item = item_by_name(&world, "metallurgic-science-pack");
+    let plate_item = item_by_name(&world, "tungsten-plate");
+    let carbide_item = item_by_name(&world, "tungsten-carbide");
+
+    let frames = 3600 - 294; // in-range overlap with the 3,600-tick capture (anchor offset 294)
+    let mut x = Vec::with_capacity(frames);
+    let mut y = Vec::with_capacity(frames);
+    let mut g = Vec::with_capacity(frames);
+    let mut h = Vec::with_capacity(frames);
+    let mut u = Vec::with_capacity(frames);
+    let mut v = Vec::with_capacity(frames);
+    let mut c = Vec::with_capacity(frames);
+    let mut k = Vec::with_capacity(frames);
+    let mut p = Vec::with_capacity(frames);
+
+    for _ in 0..frames {
+        world.run_tick().unwrap();
+        x.push(shown_state(&world.inserters[science_arm], &world.machines, &world.containers, Some(world.sched.listing_of(science_arm))));
+        y.push(shown_state(&world.inserters[plate_arm], &world.machines, &world.containers, Some(world.sched.listing_of(plate_arm))));
+        g.push(world.inserters[science_arm].held.map_or(0.0, |(_, q)| q).round() as i64);
+        h.push(world.inserters[plate_arm].held.map_or(0.0, |(_, q)| q).round() as i64);
+        u.push(world.machines[m3].inventory.get(science_item).round() as i64);
+        v.push(world.machines[m4].inventory.get(plate_item).round() as i64);
+        c.push(world.inserters[carbide_arm].held.map_or(0.0, |(_, q)| q).round() as i64);
+        k.push(world.machines[m3].inventory.get(carbide_item).round() as i64);
+        p.push(world.machines[m3].inventory.get(plate_item).round() as i64);
+    }
+
+    let is_wait = |s: u8| s == GAME_WAITING_FOR_SOURCE_ITEMS || s == GAME_WAITING_FOR_MORE_ITEMS;
+    let diff = |a: &[i64], i: usize| a[i] - a[i - 1];
+    let paid = |a: &[i64], arm: &[i64], i: usize| diff(a, i) + diff(arm, i).max(0);
+    let idle = |i: usize| (-diff(&c, i)).max(0) == diff(&k, i) && (-diff(&h, i)).max(0) == diff(&p, i);
+
+    let mut out = Vec::new();
+    for t in 3..frames {
+        if !(is_wait(y[t - 2]) && h[t - 2] == h[t - 1] && h[t - 1] < h[t] && h[t] < 16 && idle(t - 1) && idle(t)) {
+            continue;
+        }
+        if !(v[t - 2] == 0 && paid(&v, &h, t - 1) > 0 && paid(&v, &h, t) >= 0) {
+            continue;
+        }
+        let fresh = paid(&v, &h, t) > 0;
+        let kind = if is_wait(x[t - 2]) && g[t - 2] == g[t - 1] && g[t - 1] < g[t] && u[t - 2] == 0 && paid(&u, &g, t - 1) > 0 {
+            if fresh { SplitKind::Again } else { SplitKind::Pair }
+        } else if diff(&g, t) == 0 && diff(&g, t - 1) == 0 {
+            if fresh { SplitKind::Again } else { SplitKind::Alone }
+        } else {
+            continue;
+        };
+        out.push(SplitCase {
+            frame: t,
+            kind,
+            status: y[t],
+            held: h[t],
+            science: g[t],
+            plate_payout: paid(&v, &h, t - 1),
+            science_payout: paid(&u, &g, t - 1),
+        });
+    }
+    out
+}
+
+/// Metallurgic science 45 split capture (M3 epic, M4 normal): when M3 and M4 both pay out in tick t-1 and neither
+/// starts M3 nor pays out again at t, the plate arm (inserter 8, woken by later-visited M4) grabs first and sleeps,
+/// then the science arm (inserter 3, woken by M3) takes from M3 and wakes the plate arm back to `working`.
+#[test]
+fn metallurgic_science_45_split_dual_payout_leaves_plate_arm_working() {
+    use crate::states::GAME_WORKING;
+    let cases = ms45_split_cases();
+    let pairs: Vec<SplitCase> = cases.iter().copied().filter(|c| c.kind == SplitKind::Pair).collect();
+    let working = pairs.iter().filter(|c| c.status == GAME_WORKING).count();
+    eprintln!("ms45 split pair: {working}/{} working (first: frame {}, game {}, status {})",
+        pairs.len(), pairs[0].frame, pairs[0].frame + 294, status_name(pairs[0].status));
+    assert_eq!(pairs.len(), 32, "expected 32 in-range dual-payout cases, got {}", pairs.len());
+    let first = pairs[0];
+    assert_eq!((first.frame, first.held, first.science, first.plate_payout, first.science_payout), (129, 6, 12, 1, 1));
+    assert_eq!(status_name(first.status), "working",
+        "game sample 423 (native frame 129): plate arm ended {}", status_name(first.status));
+    for c in &pairs {
+        assert_eq!(status_name(c.status), "working",
+            "game sample {} (native frame {}): plate arm ended {}", c.frame + 294, c.frame, status_name(c.status));
+    }
+    let alone_count = cases.iter().filter(|c| c.kind == SplitKind::Alone).count();
+    let again_count = cases.iter().filter(|c| c.kind == SplitKind::Again).count();
+    assert_eq!((alone_count, again_count), (184, 43), "in-range control counts under split");
+}
+
+/// Metallurgic science 45 split capture controls: lone plate payouts leave the partial plate hand waiting for more
+/// items (including game samples 419 and 427; 184/184 under split), while a fresh plate payout at t leaves it working
+/// (including game sample 449; 43/43 under split).
+#[test]
+fn metallurgic_science_45_split_controls_match_lone_and_fresh_payouts() {
+    use crate::states::{GAME_WAITING_FOR_MORE_ITEMS, GAME_WORKING};
+    let cases = ms45_split_cases();
+    let alone: Vec<SplitCase> = cases.iter().copied().filter(|c| c.kind == SplitKind::Alone).collect();
+    let again: Vec<SplitCase> = cases.iter().copied().filter(|c| c.kind == SplitKind::Again).collect();
+    let alone_wait = alone.iter().filter(|c| c.status == GAME_WAITING_FOR_MORE_ITEMS).count();
+    let again_work = again.iter().filter(|c| c.status == GAME_WORKING).count();
+    eprintln!("ms45 split controls: alone {alone_wait}/{} waiting_for_more_items, again {again_work}/{} working",
+        alone.len(), again.len());
+    assert!(alone.len() >= 184, "expected at least 184 alone controls, got {}", alone.len());
+    assert!(again.len() >= 42, "expected at least 42 again controls, got {}", again.len());
+
+    let at = |frame: usize| cases.iter().find(|c| c.frame == frame).unwrap_or_else(|| panic!("missing native frame {frame}"));
+    let c125 = at(125); // game 419
+    assert_eq!((c125.kind, c125.held, c125.science, c125.plate_payout, c125.science_payout), (SplitKind::Alone, 5, 9, 1, 0));
+    assert_eq!(status_name(c125.status), "waiting_for_more_items");
+    let c133 = at(133); // game 427
+    assert_eq!((c133.kind, c133.held, c133.science, c133.plate_payout, c133.science_payout), (SplitKind::Alone, 8, 14, 2, 0));
+    assert_eq!(status_name(c133.status), "waiting_for_more_items");
+    let c155 = at(155); // game 449
+    assert_eq!((c155.kind, c155.held, c155.science, c155.plate_payout, c155.science_payout), (SplitKind::Again, 14, 8, 1, 0));
+    assert_eq!(status_name(c155.status), "working");
+
+    for c in &alone {
+        assert_eq!(status_name(c.status), "waiting_for_more_items",
+            "alone control game sample {} (native frame {}): plate arm ended {}", c.frame + 294, c.frame, status_name(c.status));
+    }
+    for c in &again {
+        assert_eq!(status_name(c.status), "working",
+            "again control game sample {} (native frame {}): plate arm ended {}", c.frame + 294, c.frame, status_name(c.status));
+    }
+}
+
+/// One machine wakes two waiters: the order is the channel's, as before (the last waiter told is first on the list)
+#[test]
+fn one_machine_waking_two_waiters_keeps_the_channels_order() {
+    let gear = item("iron-gear-wheel");
+    let plate = item("iron-plate");
+    let (mut world, labels) = world_of_config(json!({
+        "setpoint": {"item": gear, "items_per_second": 1, "copies": 1},
+        "machines": [{"id": 1, "recipe": gear, "crafting_speed": 1, "productivity": 0}],
+        "chests": [
+            {"id": 1, "type": "infinity-chest", "item_filter": [{"item_name": plate, "request_count": 100}]},
+            {"id": 2, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true}
+        ],
+        "inserters": [
+            {"id": 1, "source": {"type": "chest", "id": 1}, "sink": {"type": "machine", "id": 1}, "stack_size": 4, "filters": [plate]},
+            {"id": 2, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 2}, "stack_size": 1, "filters": [gear]},
+            {"id": 3, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 2}, "stack_size": 1, "filters": [gear]}
+        ],
+        "belts": []
+    }));
+    let (a, b) = (inserter(&labels, "2"), inserter(&labels, "3"));
+    let (ma, mb) = (world.sched.member_of[a], world.sched.member_of[b]);
+    let channel = world.sched.members[ma].machine_source.expect("the taker's source channel");
+    let mut seen = 0;
+    while world.tick < 600 {
+        let waiters = world.sched.waiters(channel);
+        let asleep = !active(&world, a) && !active(&world, b);
+        world.run_tick().unwrap();
+        if asleep && active(&world, a) && active(&world, b) {
+            let told: Vec<usize> = waiters.iter().rev().copied().filter(|&m| m == ma || m == mb).collect();
+            let listed: Vec<usize> = world.sched.active_order().into_iter().filter(|&m| m == ma || m == mb).collect();
+            assert_eq!(listed, told, "tick {}: the last waiter told goes first", world.tick);
+            seen += 1;
+        }
+    }
+    assert!(seen >= 6, "the takers were woken together only {seen} times");
+}
+
+/// Electromagnetic science 240 recycler (the public sample's config), unclocked cold start: recycler M4 places
+/// electronic circuits straight into supercapacitor plant M3. When M3 is at its stop (264 circuits) and starts a craft
+/// at t while M4 holds circuits it could not place, M4 places 4 circuits in the same tick (lag 0) in config visit order
+/// (M3 before M4), matching the game capture (7,588/7,588 at lag 0). Swapping M3 and M4 in the machines list flips the
+/// visit order and moves every eligible placement to lag 1.
+#[test]
+fn electromagnetic_science_240_recycler_places_in_start_tick_in_config_order() {
+    for (swap_m3_m4, expected_lag) in [(false, 0usize), (true, 1usize)] {
+        let mut config: Value = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-240-recycler-belt-fed.json")).unwrap();
+        config.as_object_mut().unwrap().remove("format");
+        if swap_m3_m4 {
+            let machines = config["machines"].as_array_mut().unwrap();
+            machines.swap(2, 3);
+        }
+        let (mut world, labels) = world_of_config(config);
+        let (m3, m4) = (machine(&labels, "3"), machine(&labels, "4"));
+        let (f11, f12) = (inserter(&labels, "11"), inserter(&labels, "12"));
+        let ec = item_by_name(&world, "electronic-circuit");
+
+        // 0-based sample history matching the capture scorer (each frame recorded after run_tick)
+        let frames = 3600;
+        let mut h = Vec::with_capacity(frames);
+        for _ in 0..frames {
+            world.run_tick().unwrap();
+            let feeder_ec = [f11, f12].iter().any(|&a| world.inserters[a].held.is_some_and(|(it, q)| it == ec && q > 0.0));
+            h.push((
+                world.machines[m3].crafts_started,
+                world.machines[m3].inventory.get(ec),
+                world.machines[m4].products_finished,
+                world.machines[m4].inventory.get(ec),
+                feeder_ec,
+            ));
+        }
+
+        let started = |t: usize| h[t].0 - h[t - 1].0;
+        let delivered = |k: usize| {
+            let d3 = h[k].1 - h[k - 1].1 + 4.0 * started(k) as f64;
+            let d4 = 5.0 * (h[k].2 - h[k - 1].2) as f64 - (h[k].3 - h[k - 1].3);
+            (d3, d4)
+        };
+
+        let mut lags = std::collections::BTreeMap::new();
+        let mut first_events = Vec::new();
+        for t in 3..frames - 1 {
+            if started(t) != 1 || started(t - 1) != 0 {
+                continue;
+            }
+            if !(h[t - 2].3 >= 4.0 && h[t - 1].3 >= 4.0 && h[t - 1].1 >= 264.0) {
+                continue;
+            }
+            if h[t - 1].4 || h[t].4 || h[t + 1].4 {
+                continue;
+            }
+            let (d3_prev, d4_prev) = delivered(t - 1);
+            if d3_prev.abs() > 1e-9 || d4_prev.abs() > 1e-9 {
+                continue;
+            }
+            let mut found = None;
+            for k in t..frames {
+                if k > t && started(k) != 0 {
+                    break;
+                }
+                let (d3, d4) = delivered(k);
+                assert!((d3 - d4).abs() < 1e-9, "tick {k}: delivery sides differ ({d3} vs {d4})");
+                if d4 > 1e-9 {
+                    found = Some((k - t, d4));
+                    break;
+                }
+            }
+            let lag = found.map(|(l, _)| l);
+            *lags.entry(lag).or_insert(0usize) += 1;
+            if first_events.len() < 3 {
+                first_events.push((t, h[t - 1].1, found));
+            }
+        }
+        eprintln!("em240 swap_m3_m4={swap_m3_m4}: lags {lags:?}, first {first_events:?}");
+        assert!(lags.len() == 1 && lags.get(&Some(expected_lag)).is_some_and(|&n| n >= 300),
+            "em240 swap_m3_m4={swap_m3_m4}: expected all lag {expected_lag}, got {lags:?}");
+        if !swap_m3_m4 {
+            assert_eq!(first_events, vec![
+                (179, 264.0, Some((0, 4.0))),
+                (189, 264.0, Some((0, 4.0))),
+                (198, 264.0, Some((0, 4.0))),
+            ]);
+        }
+    }
+}
+
+/// Metallurgic science 45 (the public sample's config), free from a cold start: plate arm 8 (foundry M4 to foundry M3)
+/// reopens M4's ore gate when it takes 16 plates and M4's plate output falls from 24 or more to under 24. Where M3 and M4
+/// both started a craft at t-1 and no science pack was taken at t-1, the game's ore arm (7) grabs at t: M3's start (visited
+/// first) woke the plate arm, M4's start the ore arm, and the plate arm goes first. Where a science take at t-1 had
+/// already woken the plate arm in the inserter walk, the ore arm is in front and grabs later (the one-pack exception).
+#[test]
+fn metallurgic_science_45_reopens_the_ore_gate_in_the_tick_of_the_plate_take() {
+    let mut config: Value = serde_json::from_str(include_str!(
+        "../../../../../clock-generator/resources/config-samples/science/metallurgic/metallurgic-45.json")).unwrap();
+    config.as_object_mut().unwrap().remove("format");
+    let (mut world, labels) = world_of_config(config);
+    let (m3, m4) = (machine(&labels, "3"), machine(&labels, "4"));
+    let (science, ore, plate) = (inserter(&labels, "3"), inserter(&labels, "7"), inserter(&labels, "8"));
+    let plates = world.machines[m4].output_item.expect("tungsten plates");
+    // per tick: M4's plates, M3's and M4's starts, the takes of the science, ore and plate arms
+    let row = |w: &World| (w.machines[m4].inventory.get(plates), w.machines[m3].crafts_started, w.machines[m4].crafts_started,
+        w.inserters[science].items_picked_up, w.inserters[ore].items_picked_up, w.inserters[plate].items_picked_up);
+    let mut h = vec![row(&world)];
+    while world.tick < 3600 {
+        world.run_tick().unwrap();
+        h.push(row(&world));
+    }
+    let (mut eligible, mut exception) = (std::collections::BTreeMap::new(), std::collections::BTreeMap::new());
+    for t in 2..h.len() - 10 {
+        let taken = h[t].5 - h[t - 1].5;
+        if !(h[t - 1].0 >= 24.0 && h[t - 1].0 - taken < 24.0 && taken > 0.0) {
+            continue;
+        }
+        let both_started = h[t - 1].1 > h[t - 2].1 && h[t - 1].2 > h[t - 2].2;
+        let lag = (t..h.len()).find(|&k| h[k].4 > h[k - 1].4).map(|k| k - t);
+        if both_started && h[t - 1].3 == h[t - 2].3 {
+            *eligible.entry(lag).or_insert(0) += 1;
+        } else if both_started {
+            *exception.entry(lag).or_insert(0) += 1;
+        }
+    }
+    eprintln!("eligible {eligible:?}, one-pack {exception:?}");
+    assert!(eligible.len() == 1 && eligible.get(&Some(0)).is_some_and(|&n| n >= 6), "eligible reopenings by ore lag: {eligible:?}");
+    assert!(exception.keys().all(|&lag| lag != Some(0)), "one-pack reopenings by ore lag: {exception:?}");
+}
