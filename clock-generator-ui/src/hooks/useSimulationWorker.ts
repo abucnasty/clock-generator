@@ -187,11 +187,16 @@ function generationRequest({ runId, config, streamLogs, capture }: Generation, c
         ...(canReuse && capture !== undefined && { keepProofReplay: true as const }) };
 }
 
+interface KeptSlot<Response> {
+    response: Response;
+    findConfirmation?: string;
+}
+
 interface KeptPass {
     listing: PlanListing;
     planned: PlannedResponse;
-    primary?: PrimaryCompletedResponse;
-    tasks: Map<string, { response: TaskCompletedResponse; assessment: TaskAssessment }>;
+    primary?: KeptSlot<PrimaryCompletedResponse>;
+    tasks: Map<string, KeptSlot<TaskCompletedResponse> & { assessment: TaskAssessment }>;
 }
 
 interface DeeperSearchSource {
@@ -209,6 +214,7 @@ interface Generation {
     runId: number;
     findPass: number;
     findConfirmed: Set<string>;
+    findConfirmationsByWorker: Map<Worker, string>;
     findConfirmedListed: boolean;
     findPreviews: FindPreviewTracker;
     findPromotions: Map<Worker, Extract<FindPreviewEvent, { type: 'promoted' }>[]>;
@@ -335,6 +341,12 @@ function withdrawFindPreviews(generation: Generation, reason: FindWithdrawal): v
     }
 }
 
+function takeFindConfirmation(generation: Generation, worker: Worker): string | undefined {
+    const confirmation = generation.findConfirmationsByWorker.get(worker);
+    generation.findConfirmationsByWorker.delete(worker);
+    return confirmation;
+}
+
 function visibleFindPreviews(generation: Generation): FindPreviewEntry[] {
     return generation.findPreviews.visible(!generation.findConfirmedListed);
 }
@@ -459,7 +471,8 @@ function reusePlan(generation: Generation, reportProgress: (generation: Generati
     acceptPlan(generation, { ...kept.planned,
         primarySignature: primarySignature === null ? null : signatureForDeeperSearch(generation, primarySignature) });
     reportProgress(generation);
-    const primary = structuredClone(kept.primary);
+    const primary = structuredClone(kept.primary.response);
+    if (kept.primary.findConfirmation !== undefined) generation.findConfirmed.add(kept.primary.findConfirmation);
     rebaseReusedRun(generation, primary.primary);
     rememberReusedProofs(generation, primary.primary, primary.proofReplays);
     acceptPrimary(generation, primary);
@@ -912,6 +925,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 && previousSignatures.every((signature, index) => signatureForDeeperSearch(generation, signature) === assessedSignatures[index])) {
                 reportProgress(generation, task);
                 const response = structuredClone(kept.response);
+                if (kept.findConfirmation !== undefined) generation.findConfirmed.add(kept.findConfirmation);
                 rebaseReusedRun(generation, response.run);
                 rememberReusedProofs(generation, response.run, response.proofReplays);
                 acceptTask(generation, response);
@@ -1047,9 +1061,12 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 }
                 break;
             }
-            case 'find-confirmed':
-                generation.findConfirmed.add(response.confirmation.clock);
+            case 'find-confirmed': {
+                const { clock } = response.confirmation;
+                generation.findConfirmed.add(clock);
+                if (generation.capture !== undefined) generation.findConfirmationsByWorker.set(worker, clock);
                 break;
+            }
             case 'fill-report':
                 reportFill(response.report);
                 break;
@@ -1086,8 +1103,9 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 setProofOwners(proofOwnersRef.current, worker, response.primary);
                 const counts = takeCounts(generation, worker);
                 withRequestStats(response.primary, counts, { planning: true });
+                const findConfirmation = takeFindConfirmation(generation, worker);
                 const kept = generation.capture?.passes.get(generation.planWait);
-                if (kept !== undefined) kept.primary = structuredClone(response);
+                if (kept !== undefined) kept.primary = { response: structuredClone(response), findConfirmation };
                 acceptPrimary(generation, response);
                 finishFindPreview(generation, worker, response.primary);
                 generation.idle.push(worker);
@@ -1098,6 +1116,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             case 'task-completed': {
                 setProofOwners(proofOwnersRef.current, worker, response.run);
                 const counts = takeCounts(generation, worker);
+                const findConfirmation = takeFindConfirmation(generation, worker);
                 if (response.taskId === TIGHTEN_SELECTED_MAKER) {
                     const combined = rankedGeneration(generation);
                     const selected = combined.alternatives[combined.selected_index];
@@ -1113,7 +1132,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                     withRequestStats(response.run, counts);
                     const assessment = generation.taskAssessments.get(response.taskId);
                     if (assessment !== undefined) generation.capture?.passes.get(generation.planWait)?.tasks.set(response.taskId,
-                        { assessment, response: structuredClone(response) });
+                        { assessment, response: structuredClone(response), findConfirmation });
                     acceptTask(generation, response);
                     finishFindPreview(generation, worker, response.run);
                 }
@@ -1290,7 +1309,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const runId = ++runIdRef.current;
         setFindPreviews([]);
         const generation: Generation = {
-            runId, findPass: 0, findConfirmed: new Set(), findConfirmedListed: false,
+            runId, findPass: 0, findConfirmed: new Set(), findConfirmationsByWorker: new Map(), findConfirmedListed: false,
             findPreviews: new FindPreviewTracker(), findPromotions: new Map(),
             config: engineConfig, streamLogs, context: null, outputSwingWaits: new Set(), outputSwingSkipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], regionLast: [], regionDeferred: false, runs: [], compositionParts: [], notMade: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, shortPeriodStarted: false, assessedSignatures: [],
