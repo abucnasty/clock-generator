@@ -121,7 +121,7 @@ export function digestAlternative(alternative: any, expand: ExpandHistory | unde
     const as_built = run.stability_check?.as_built?.fluid_balance?.verdict;
     const { proof_ledger, priced_proof, ...assessment } = alternative.assessment ?? {};
     // Optimizations can step fewer ticks for the same proof. The raw job keeps those costs for measurement.
-    const { rerun_ticks: _rerun_ticks, fork_ticks: _fork_ticks, ...proof } = priced_proof ?? {};
+    const { rerun_ticks: _rerun_ticks, fork_ticks: _fork_ticks, credited_ticks: _credited_ticks, ...proof } = priced_proof ?? {};
     const digest = digestOf({
         label: alternative.label,
         description: alternative.description,

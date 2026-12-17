@@ -67,7 +67,9 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
         else Object.assign(options, pricing);
         const answer: CoreAnswer = JSON.parse(backend.core.run(JSON.stringify({ ...request, options: JSON.stringify(options) })));
         if (!answer.ok) return undefined;
-        feedTheLoops(answer.loops, answer.loop_ledger);
+        const credited = answer.loop_ledger?.loss?.continuation_credited ?? 0;
+        feedTheLoops(answer.loops, answer.loop_ledger, credited);
+        if (credited > 0) summary.credited_ticks = (summary.credited_ticks ?? 0) + credited;
         if (answer.loop_ledger !== undefined) {
             for (const work of Object.values(answer.loop_ledger)) {
                 if (work && "stepped" in work) summary.rerun_ticks += work.stepped;

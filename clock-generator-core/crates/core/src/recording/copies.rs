@@ -99,6 +99,19 @@ fn number_of(id: &str) -> Result<u64, String> {
 }
 
 impl CopiesRecord {
+    pub(crate) fn continuation_clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::slice_bytes;
+        let drops_bytes = |drops: &Drops| slice_bytes(&drops.hands) + slice_bytes(&drops.pickups) + slice_bytes(&drops.hand_ends);
+        std::mem::size_of::<Self>() + slice_bytes(&self.takers)
+            + self.takers.iter().map(|(_, id, drops)| id.len() + drops_bytes(drops)).sum::<usize>()
+            + slice_bytes(&self.rows) + self.rows.iter().map(|((_, _, item), takers)| item.name.len() + slice_bytes(takers)).sum::<usize>()
+            + slice_bytes(&self.machines) + self.machines.iter().map(|(_, _, _, _, readings)| slice_bytes(readings)).sum::<usize>()
+            + slice_bytes(&self.outputs) + self.outputs.iter().map(|(_, _, drops)| drops_bytes(drops)).sum::<usize>()
+            + slice_bytes(&self.stops) + self.stops.iter().map(|stops| stops.inserter_id.len()
+                + slice_bytes(&stops.reaches) + slice_bytes(&stops.stopped) + slice_bytes(&stops.pickups)
+                + stops.pickups.iter().map(|(_, ticks)| slice_bytes(ticks)).sum::<usize>()).sum::<usize>()
+    }
+
     /// Puts the recorders in, at tick 0, after the shared lanes: `config` is the one-copy config, `ends` the target's item
     /// and the config's output inserter numbers (`outputEndsOf`; None where they cannot be worked out)
     pub fn of(world: &World, labels: &Labels, config: &Config, rows: &[LaneRow], ends: Option<&(crate::ItemRef, Vec<u64>)>) -> Result<CopiesRecord, String> {

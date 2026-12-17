@@ -66,6 +66,7 @@ pub mod keys {
 /// subsequent output in `clock-generator-core/crates/core/src/execution/loss.rs`. The TypeScript trial
 /// descriptions and counting rules are in `clock-generator/src/crafting/disturbance-trial.ts`.
 pub mod loss {
+    pub use crate::execution::loss::continuation;
     pub use crate::execution::loss::{
         Args, Branch, CopiesOption, CopyAfterLoss, Judged, Loss, Outcome, Place, SharedEntry, Skipped,
         TickSums, Trial, TrialOptions, args_of, detach_history, loss_trials,

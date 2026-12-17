@@ -46,7 +46,7 @@ impl Default for ThresholdSides {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct ThresholdMargins {
     bonus: Vec<ThresholdSides>,
 }
@@ -246,6 +246,27 @@ pub(super) struct PairObservations {
 }
 
 impl PairObservations {
+    pub(super) fn clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::{hash_buckets, nested_bytes, slice_bytes};
+        let buckets = hash_buckets(self.keys.len());
+        // The table holds each key and group inline, one control byte per bucket,
+        // and one trailing SIMD control group. continuation_clone reserves by len.
+        let table_bytes = if buckets == 0 { 0 } else {
+            buckets * (std::mem::size_of::<(StateKey, usize)>() + 1) + 32
+        };
+        table_bytes + self.keys.keys().map(StateKey::continuation_clone_bytes).sum::<usize>()
+            + nested_bytes(&self.groups) + slice_bytes(&self.margins)
+            + self.margins.iter().map(|margin| slice_bytes(&margin.bonus)).sum::<usize>()
+            + slice_bytes(&self.boundaries) + self.boundaries.iter().map(|(_, values)| slice_bytes(values)).sum::<usize>()
+    }
+
+    pub(super) fn continuation_clone(&self) -> Self {
+        let mut keys = HashMap::with_capacity(self.keys.len());
+        keys.extend(self.keys.iter().map(|(key, group)| (key.clone(), *group)));
+        Self { stride: self.stride, bin_ticks: self.bin_ticks, margins: self.margins.clone(), keys,
+            groups: self.groups.clone(), boundaries: self.boundaries.clone() }
+    }
+
     pub fn new(stride: usize, bin_ticks: i64) -> Self {
         Self { stride, bin_ticks, margins: vec![], keys: HashMap::new(), groups: vec![], boundaries: vec![] }
     }

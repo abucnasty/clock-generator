@@ -21,6 +21,7 @@ export interface PricedProofSummary {
     pilot_bin_ticks?: number;
     projected_ticks?: number;
     rerun_ticks: number;
+    credited_ticks?: number;
     fork_ticks: number;
 }
 

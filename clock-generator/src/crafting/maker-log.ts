@@ -107,7 +107,7 @@ export interface MakerLogEvent {
 
 /** The events, in the order a log lists them (the order they are made in within a kind) */
 export const MAKER_LOG_EVENTS = ["job", "job_lanes", "clock", "windows", "lane_facts", "timetable", "ledger", "repeat_check", "composition", "part",
-    "region_stagger", "not_made", "takt_step", "takt_listed", "find_preview", "find_confirmed", "find_examined", "ticks", "shadow", "seconds"] as const;
+    "region_stagger", "not_made", "takt_step", "takt_listed", "find_preview", "find_confirmed", "find_examined", "ticks", "shadow", "proof_cache", "seconds"] as const;
 
 export type MakerLogSink = (event: MakerLogEvent) => void;
 
@@ -117,7 +117,8 @@ export type MakerLogSink = (event: MakerLogEvent) => void;
  */
 export function ticksEventOf(count: TickLedgerCount): MakerLogEvent {
     return { event: "ticks", rows: count.rows.map(row => ({ maker: row.maker, purpose: row.purpose, stage: row.stage,
-        loop: row.loop, runs: row.runs, ticks: row.ticks, left_out: row.left_out ?? 0 })), cut_reasons: count.cut_reasons,
+        loop: row.loop, runs: row.runs, ticks: row.ticks, left_out: row.left_out ?? 0,
+        ...(row.credited_ticks !== undefined && { credited_ticks: row.credited_ticks }) })), cut_reasons: count.cut_reasons,
         memo_hits: count.memo_hits.map(hit => ({ maker: hit.maker, purpose: hit.purpose, hits: hit.hits })) };
 }
 

@@ -420,13 +420,16 @@ it('replays a priced proof from a real deeper-search worker task', async () => {
         const completed = await send({ type: 'task', runId, config, streamLogs: false, taskId: 'derived', context: plan!.context });
         if (completed.type !== 'task-completed') throw new Error('The Time Study task did not complete.');
         const clock = completed.run?.alternatives.find(alternative => alternative.id === 'time_study_windows');
-        const { hasPricedProof } = await import('clock-generator/browser');
+        const { hasPricedProof, runBackendCounts } = await import('clock-generator/browser');
         expect(hasPricedProof(clock?.assessment.proof_ledger)).toBe(true);
+        expect(runBackendCounts()?.proof_cache?.saves ?? 0).toBe(0);
         const identity = clock?.proofIdentity;
         expect(identity).toBeDefined();
         const priced = await send({ type: 'priced-proof', runId, identity: identity! });
         expect(priced).toMatchObject({ type: 'priced-proof-completed', runId, identity,
             proof: { priced_proof: { rerun_ticks: expect.any(Number) } } });
+        if (priced.type !== 'priced-proof-completed') throw new Error('The worker did not price the proof.');
+        expect(priced.proof?.priced_proof).not.toHaveProperty('credited_ticks');
     } finally {
         await send({ type: 'core-end' });
     }

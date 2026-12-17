@@ -143,6 +143,28 @@ pub struct StateKey {
     pub(crate) probe: Option<u64>,
 }
 
+impl StateKey {
+    pub(crate) fn continuation_clone_bytes(&self) -> usize {
+        use super::clone_bytes::slice_bytes;
+        let containers = self.containers.iter().map(|c| {
+            slice_bytes(&c.inventory) + slice_bytes(&c.withheld) + slice_bytes(&c.refused)
+                + c.slots.as_deref().map_or(0, slice_bytes)
+        }).sum::<usize>();
+        let machines = self.machines.iter().map(|m| {
+            slice_bytes(&m.inventory) + slice_bytes(&m.self_inventory) + slice_bytes(&m.fuel) + slice_bytes(&m.carry)
+        }).sum::<usize>();
+        let hands = self.hands.iter().map(|h| slice_bytes(&h.inventory)).sum::<usize>();
+        let drills = self.drills.iter().map(|d| slice_bytes(&d.held)).sum::<usize>();
+        let scheduler = &self.scheduler;
+        let channels = scheduler.channels.iter().map(|(_, channel)| slice_bytes(channel)).sum::<usize>();
+        slice_bytes(&self.belts) + slice_bytes(&self.fluid_stock) + slice_bytes(&self.containers) + containers
+            + slice_bytes(&self.machines) + machines + slice_bytes(&self.hands) + hands + slice_bytes(&self.drills) + drills
+            + slice_bytes(&scheduler.active) + scheduler.remaining.as_deref().map_or(0, slice_bytes)
+            + slice_bytes(&scheduler.channels) + channels + slice_bytes(&scheduler.leaving)
+            + slice_bytes(&self.controls) + slice_bytes(&self.disturbances)
+    }
+}
+
 /// Taking a key advances the belt state to the current tick. The fill ignores control latches, budgets and shared lanes.
 pub fn key_into(world: &mut World, fill: bool, key: &mut StateKey) -> Result<(), String> {
     project(world, fill, !fill, key, &mut ProgressProjection::Rounded)

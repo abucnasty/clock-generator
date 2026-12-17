@@ -1498,6 +1498,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     });
     let loss_ticks = disturbance_trial.as_ref().map(|t: &crate::loss::Outcome| t.ticks as u64);
     let cut_work = disturbance_trial.as_ref().map(|trial| trial.cut_work.clone()).unwrap_or_default();
+    let continued = disturbance_trial.as_ref().map_or(0, |trial| trial.continuation_credited);
     let executed_prepare = input.prepared.is_none();
     let loop_ledger = LoopLedger {
         prepare: prepare_ticks.map(|ticks| LoopWork::preparation(ticks, executed_prepare)),
@@ -1512,8 +1513,8 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         span: LoopWork { stepped: span_ran, left_out: if state_repeat.is_some() { (ticks_until(span_start as f64, span_end) as u64).saturating_sub(span_ran) } else { 0 },
             proved: state_repeat.is_some(), ..LoopWork::default() },
         extra_span: extra_span.map(LoopWork::stepped),
-        loss: loss_ticks.map(|ticks| LoopWork { stepped: ticks - cut_work.left_out as u64, left_out: cut_work.left_out as u64,
-            proved: cut_work.proved, ..LoopWork::default() }),
+        loss: loss_ticks.map(|ticks| LoopWork { stepped: ticks - cut_work.left_out as u64 - continued, left_out: cut_work.left_out as u64,
+            proved: cut_work.proved, credited: continued, continuation_credited: continued }),
         cut_reasons: cut_work.reasons,
     };
     let fields = Fields {

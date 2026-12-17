@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod container;
+pub(crate) mod clone_bytes;
 pub(crate) mod control;
 mod drill;
 pub(crate) mod inserter;

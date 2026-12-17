@@ -10,7 +10,7 @@ import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwing
 import { tickLedgerOn, tickLedgerReadsShadows } from "../tick-ledger";
 import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf,
     madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
-import { makerLogOn } from "../maker-log";
+import { emitMakerLog, makerLogOn } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { proofRequests } from "../proof-ledger";
 import { currentRunMemo } from "./run-memo";
@@ -24,10 +24,26 @@ export interface CoreCall {
     batch?(requests: string[]): { answers: string[]; memberMs: number[] };
 }
 
+export interface ProofCacheCounts {
+    epoch: number;
+    saves: number;
+    hits: number;
+    trials: number;
+    retained_bytes: number;
+    peak_reserved_bytes: number;
+}
+
+export interface ProofCacheOwner {
+    begin(enabled: boolean): void;
+    end(): ProofCacheCounts | undefined;
+    counts(): ProofCacheCounts | undefined;
+}
+
 export interface RunBackend {
     core: CoreCall;
     /** The browser asks for period-compressed stock to reduce worker memory. */
     periodicStock?: boolean;
+    proof_cache?: ProofCacheOwner;
 }
 
 export type RunKind = "seam" | "copies" | "alone" | "span" | "takes" | "ladder" | "observation";
@@ -35,6 +51,7 @@ export interface RunCounts {
     answered: Record<RunKind, number>;
     panics: number;
     core_ms: number;
+    proof_cache?: ProofCacheCounts;
 }
 
 /**
@@ -99,10 +116,22 @@ function unreadNow(inside: boolean): boolean {
 }
 
 export function installRunBackend(next: RunBackend | undefined): void {
+    endBackendProofCache();
     backend = next;
     installs++;
     prefetched = undefined;
     counts = next && { answered: { seam: 0, copies: 0, alone: 0, span: 0, takes: 0, ladder: 0, observation: 0 }, panics: 0, core_ms: 0 };
+    beginBackendProofCache();
+}
+
+export function beginBackendProofCache(): void {
+    const memo = currentRunMemo();
+    if (memo !== undefined) backend?.proof_cache?.begin(memo.record_proof);
+}
+
+export function endBackendProofCache(): void {
+    const finished = backend?.proof_cache?.end();
+    if (finished !== undefined) emitMakerLog(() => ({ event: "proof_cache", ...finished }));
 }
 
 /** Discard this owner's prefetched answers without replacing a job another caller installed. */
@@ -111,7 +140,8 @@ export function replaceOwnedRunBackend(owner: RunBackend, next: RunBackend | und
 }
 
 export function runBackendCounts(): RunCounts | undefined {
-    return counts && { ...counts, answered: { ...counts.answered } };
+    const proof = backend?.proof_cache?.counts();
+    return counts && { ...counts, answered: { ...counts.answered }, ...(proof !== undefined && { proof_cache: proof }) };
 }
 
 export function orbitJudgingOn(): boolean {

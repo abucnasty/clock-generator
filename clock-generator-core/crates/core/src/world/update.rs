@@ -45,6 +45,14 @@ pub struct WakeTable {
     machine_drill_controls: Vec<(usize, bool)>,
 }
 
+impl WakeTable {
+    pub(crate) fn continuation_clone_bytes(&self) -> usize {
+        use crate::world::clone_bytes::slice_bytes;
+        slice_bytes(&self.due) + slice_bytes(&self.machines) + slice_bytes(&self.crafting)
+            + slice_bytes(&self.machine_drill_controls)
+    }
+}
+
 /// What a machine's visit reads that others write: the write counts of its three inventories, and of its result
 /// target's (a machine's inventory and self-kept ingredients, a container's inventory). Equal to a sleeper's seal, its
 /// visit reads what it read when it wrote nothing, and writes nothing again.

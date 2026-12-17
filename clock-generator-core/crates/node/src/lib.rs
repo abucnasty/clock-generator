@@ -143,3 +143,23 @@ pub fn panic_caught_for_test() -> String {
         Err(panic) => refused(format!("panic: {panic}"), true),
     }
 }
+
+#[napi]
+pub fn begin_proof_cache(handle: u32, epoch: u32, budget: u32, minimum_bin: u32) {
+    engine::loss::continuation::begin(handle, epoch, budget as usize, i64::from(minimum_bin));
+}
+
+#[napi]
+pub fn proof_cache_counts(handle: u32) -> String {
+    json!(engine::loss::continuation::counts(handle)).to_string()
+}
+
+#[napi]
+pub fn end_proof_cache(handle: u32) -> String {
+    json!(engine::loss::continuation::end(handle)).to_string()
+}
+
+#[napi]
+pub fn run_proof_request(handle: u32, request: String, key: String) -> String {
+    engine::loss::continuation::with_request(handle, key, || run_job(handle, request))
+}
