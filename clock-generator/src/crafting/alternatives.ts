@@ -1,3 +1,4 @@
+import { preflightOf, type PreflightResult } from "./preflight/verification-preflight";
 import { sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { activeOutputSwingPass, maximumOutputWait, NoAllowedOutputSwingCount, nextOutputSwingPass, qualifiesAtOutputWait, skippedOutputSwingCounts, swingCountAllowed,
@@ -188,6 +189,11 @@ export interface ClockAlternativesResult {
     explored?: ExploredClocks;
     /** Every lane of the build, once: its item, role, end and where the end comes from, sharing and supply (checked-lanes.ts) */
     lanes?: BuildLane[];
+    /**
+     * What the checker of the shared lanes can and cannot verify for the build, from the config alone (the verification
+     * preflight, shadow mode): reported only, it decides nothing. Set by a generation, once a job; not by a plan.
+     */
+    preflight?: PreflightResult;
 }
 
 /** The alternatives one generation run exports (a subtick and a rounded clock for a fractional window cycle) */
@@ -2700,6 +2706,13 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
 let nextFindLogRun = 0;
 
 function generateAlternativesWithOptions(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
+    // the verification preflight (shadow): once a job, on the config as submitted, before anything is planned; it reads the
+    // config alone and nothing below reads it
+    const preflight = preflightOf(config);
+    return { ...generateWithStartPhaseProof(config, options, owns_options), preflight };
+}
+
+function generateWithStartPhaseProof(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
     const logPreview = typeof process === "undefined" ? undefined : process.env.CLOCK_FIND_PREVIEW;
     const log = options.maker_log;
     const preview: FindPreviewObserver | undefined = options.find_preview ?? (log === undefined || (logPreview !== "0" && logPreview !== "1") ? undefined : {

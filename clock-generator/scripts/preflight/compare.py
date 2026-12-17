@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""The comparison of the verification preflight (CEB-1), outside the generator. It reads only the scan folders that
+preflight-scan.sh writes (the preflight result, and the published fields of each generated job) and joins them by job key
+and by Watson's lane key (belt/lane); a field the published results do not carry is not guessed.
+
+  compare.py obligations <scan>                   the controls of one obligations scan: zero native runs and zero ticks
+                                                  for every job, the calibration seen, hashes unchanged, the same result
+                                                  from the submitted and the normalized config, no internal error
+  compare.py plans <scan> <plans.json> [--json f] the obligations against Watson's plans.json, row for row, and the
+                                                  structural-gap and requirement counts
+  compare.py published <base> <branch> [--obligations <scan>] [--json f]
+                                                  the published fields of two generations of the jobs (preflight-scan.sh
+                                                  published): selected index, every alternative's id, clock identity,
+                                                  windows and checked_lanes, the ticks and the native Find events, job by
+                                                  job; with --obligations, the branch's top-level `preflight` against the
+                                                  isolated call
+Exit 1 on any difference or failed control.
+"""
+import hashlib
+import json
+import os
+import sys
+from collections import Counter
+
+
+def jobs_of(folder):
+    out = {}
+    for name in sorted(os.listdir(folder)):
+        if name.endswith('.json') and not name.startswith(('_', '.')):
+            with open(os.path.join(folder, name)) as f:
+                body = json.load(f)
+            out[body['key']] = body
+    return out
+
+
+def canon(x):
+    return json.dumps(x, sort_keys=True, separators=(',', ':'))
+
+
+def method_of(obligation):
+    code = obligation['requirements'][0]['code']
+    return 'unknown' if code == 'unresolved_lane' else code
+
+
+def key_of(row):
+    return f"{row['belt_id']}/{row['lane']}"
+
+
+def watson_view(preflight):
+    """The preflight in the shape of Watson's plans.json rows (plan.cjs describe), from its own fields only"""
+    scopes = [s for s in preflight['scopes'] if 'checks' in s]
+    obligations = []
+    for o in preflight['obligations']:
+        k = key_of(o)
+        row = {'k': k, 'role': o['role'], 'item': o['item'], 'method': method_of(o), 'step': o.get('assumed_step_tiles'),
+               'takers': o.get('takers'), 'droppers': o['droppers'], 'transfers': o.get('transfers'),
+               'members': [[s['reading'], s['layout'], s['copy'], s['partial'], c['taker_ids'], c['modelled_positions'], c['why']]
+                           for s in scopes for c in s['checks'] if key_of(c) == k],
+               'outside': o.get('outside_feeder_ids')}
+        obligations.append(row)
+    graph = preflight['terminals'] if isinstance(preflight['terminals'], list) else preflight['terminals']
+    return {'status': preflight['status'], 'copies': preflight['copies'], 'obligations': obligations, 'graph': graph}
+
+
+FIELDS = ['role', 'item', 'method', 'step', 'takers', 'droppers', 'transfers', 'members', 'outside']
+
+
+def plans(scan, plans_file):
+    ours = jobs_of(scan)
+    with open(plans_file) as f:
+        theirs = {p['key']: p for p in json.load(f)['result']}
+    diffs, missing = [], sorted(set(theirs) ^ set(ours))
+    gaps, requirement_codes, assumed = [], Counter(), []
+    for key in sorted(set(theirs) & set(ours)):
+        p = ours[key]['preflight']
+        if 'obligations' not in p:
+            diffs.append({'job': key, 'field': 'status', 'watson': theirs[key]['status'], 'ours': p})
+            continue
+        view, w = watson_view(p), theirs[key]
+        if view['status'] != w['status']:
+            diffs.append({'job': key, 'field': 'status', 'watson': w['status'], 'ours': view['status']})
+        if view['copies'] != w['copies']:
+            diffs.append({'job': key, 'field': 'copies', 'watson': w['copies'], 'ours': view['copies']})
+        a, b = {o['k']: o for o in w['obligations']}, {o['k']: o for o in view['obligations']}
+        if list(a) != list(b):
+            diffs.append({'job': key, 'field': 'lanes', 'watson': list(a), 'ours': list(b)})
+        for k in a.keys() & b.keys():
+            for field in FIELDS:
+                if canon(a[k].get(field)) != canon(b[k].get(field)):
+                    diffs.append({'job': key, 'lane': k, 'field': field, 'watson': a[k].get(field), 'ours': b[k].get(field)})
+        if canon(w['graph']) != canon(view['graph']):
+            diffs.append({'job': key, 'field': 'graph', 'watson': w['graph'], 'ours': view['graph']})
+        for o in p['obligations']:
+            for r in o['requirements']:
+                requirement_codes[f"{r['class']}:{r['code']}"] += 1
+            if o['structural_gap']:
+                gaps.append([key, key_of(o), [r['code'] for r in o['requirements']]])
+            elif any(r['code'] == 'within_copy_order_assumed' for r in o['requirements']):
+                assumed.append([key, key_of(o)])
+    summary = {'jobs': len(set(theirs) & set(ours)), 'missing_jobs': missing, 'differences': len(diffs),
+               'structural_gap_jobs': len({g[0] for g in gaps}), 'structural_gap_lanes': len(gaps), 'structural_gaps': gaps,
+               'within_copy_order_assumed_lanes': len(assumed), 'within_copy_order_assumed_jobs': len({a[0] for a in assumed}),
+               'obligations': sum(len(ours[k]['preflight'].get('obligations', [])) for k in ours),
+               'scopes': sum(len(ours[k]['preflight'].get('scopes', [])) for k in ours),
+               'graph_terminals': sum(len(ours[k]['preflight'].get('terminals', [])) for k in ours),
+               'requirements': dict(sorted(requirement_codes.items())),
+               'supported': requirement_codes.get('supported', 0)}
+    return summary, diffs
+
+
+def obligations(scan):
+    ours = jobs_of(scan)
+    failures = []
+    totals = Counter()
+    for key, body in ours.items():
+        if 'error' in body:
+            failures.append([key, 'error', body['error']])
+            continue
+        h = body['hashes']
+        if h['submitted_before'] != h['submitted_after'] or h['normalized_before'] != h['normalized_after']:
+            failures.append([key, 'input_mutated', h])
+        if body['calibration_ticks'] != 17:
+            failures.append([key, 'calibration', body['calibration_ticks']])
+        for side in ('submitted', 'normalized'):
+            n = body['native'][side]
+            if n['native_run_calls'] != 0 or n['ledger_rows']:
+                failures.append([key, f'{side}_native', n['native_run_calls'], n['ledger_rows']])
+            totals[f'{side}_geometry_queries'] += n['geometry_queries']
+            totals[f'{side}_native_run_calls'] += n['native_run_calls']
+            totals[f'{side}_ticks'] += sum(r['ticks'] for r in n['ledger_rows'])
+        if not body['same_on_normalized']:
+            failures.append([key, 'normalized_differs'])
+        p = body['preflight']
+        if p.get('reason') == 'internal_error':
+            failures.append([key, 'internal_error', p])
+        totals[p['status']] += 1
+    return {'jobs': len(ours), 'failures': len(failures), 'totals': dict(totals)}, failures
+
+
+def published(base, branch, scan=None):
+    a, b = jobs_of(base), jobs_of(branch)
+    diffs = []
+    for key in sorted(set(a) | set(b)):
+        if key not in a or key not in b:
+            diffs.append({'job': key, 'field': 'missing', 'base': key in a, 'branch': key in b})
+            continue
+        x, y = a[key], b[key]
+        if 'error' in x or 'error' in y:
+            if x.get('error') != y.get('error'):
+                diffs.append({'job': key, 'field': 'error', 'base': x.get('error'), 'branch': y.get('error')})
+            continue
+        for field in ('config_sha256', 'selected_index', 'why_not_stable', 'ticks', 'find_events'):
+            if canon(x[field]) != canon(y[field]):
+                diffs.append({'job': key, 'field': field, 'base': x[field], 'branch': y[field]})
+        strip = lambda alts: [{k: v for k, v in alt.items() if k != 'checked_lanes'} for alt in alts]
+        if canon(strip(x['alternatives'])) != canon(strip(y['alternatives'])):
+            diffs.append({'job': key, 'field': 'alternatives', 'base': strip(x['alternatives']), 'branch': strip(y['alternatives'])})
+        if 'preflight' in x:
+            diffs.append({'job': key, 'field': 'base_has_preflight'})
+        if scan is not None:
+            isolated = scan.get(key, {}).get('preflight')
+            if canon(y.get('preflight')) != canon(isolated):
+                diffs.append({'job': key, 'field': 'preflight_vs_isolated'})
+    totals = {'jobs': len(set(a) & set(b)),
+              'ticks_base': sum(x['ticks'] or 0 for x in a.values() if 'error' not in x),
+              'ticks_branch': sum(x['ticks'] or 0 for x in b.values() if 'error' not in x),
+              'find_events_base': sum(len(x.get('find_events', [])) for x in a.values()),
+              'find_events_branch': sum(len(x.get('find_events', [])) for x in b.values()),
+              'checked_lane_rows': sum(len((alt.get('checked_lanes') or {}).get('rows', [])) for x in b.values() for alt in x.get('alternatives', [])),
+              'branch_preflight_fields': sum(1 for x in b.values() if 'preflight' in x),
+              'differences': len(diffs)}
+    return totals, diffs
+
+
+def main(argv):
+    out = None
+    if '--json' in argv:
+        i = argv.index('--json')
+        out = argv[i + 1]
+        argv = argv[:i] + argv[i + 2:]
+    if argv[:1] == ['obligations'] and len(argv) == 2:
+        summary, diffs = obligations(argv[1])
+    elif argv[:1] == ['plans'] and len(argv) == 3:
+        summary, diffs = plans(argv[1], argv[2])
+    elif argv[:1] == ['published'] and len(argv) in (3, 5):
+        scan = jobs_of(argv[4]) if len(argv) == 5 and argv[3] == '--obligations' else None
+        summary, diffs = published(argv[1], argv[2], scan)
+    else:
+        print(__doc__)
+        return 2
+    print(json.dumps(summary, indent=1))
+    for d in diffs[:20]:
+        print(json.dumps(d)[:600])
+    if out:
+        with open(out, 'w') as f:
+            json.dump({'summary': summary, 'differences': diffs}, f, indent=1)
+    return 1 if diffs else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

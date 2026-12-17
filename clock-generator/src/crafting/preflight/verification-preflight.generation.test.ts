@@ -1,0 +1,21 @@
+// The Node entry of the verification preflight (CEB-1): a generation carries the preflight of the config as submitted in
+// its top-level `preflight`, once, and changes nothing else; a plan (`planClockAlternatives`, the worker's entry) carries none.
+import { describe, expect, it } from "vitest";
+import { loadConfigFromFile } from "../../config/loader";
+import { ConfigPaths } from "../../config/config-paths";
+import type { Config } from "../../config/schema";
+import { generateClockAlternatives, planClockAlternatives } from "../alternatives";
+import { preflightOf } from "./verification-preflight";
+
+const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
+
+describe("the Node entry", () => {
+    it.each(["IRON_GEAR_WHEEL_BULK", "ELECTRONIC_CIRCUIT_LONG_HANDED"] as const)("%s: the generation's preflight is the preflight of the submitted config", async name => {
+        const config = await loadConfigFromFile(ConfigPaths[name]) as Config;
+        const generated = generateClockAlternatives(config, { logger: quiet });
+        expect(generated.preflight).toEqual(preflightOf(config));
+        expect(generated.alternatives.length).toBeGreaterThan(0);
+        expect(generated.alternatives.every(clock => !("preflight" in clock))).toBe(true);
+        expect("preflight" in planClockAlternatives(config, { logger: quiet })).toBe(false);
+    });
+});
