@@ -43,9 +43,10 @@ const narrowing: Partial<Record<(typeof cases)[number][0], (parity: WorkerParity
 
 it("checks Region Layer worker parity on the shared generation in region-layer.generation.test.ts", () => {
     const source = fs.readFileSync(path.join(__dirname, "region-layer.generation.test.ts"), "utf8");
-    expect(source).toContain("ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS");
-    expect(source).toContain("captureTightenSelectedInput");
-    expect(source).toContain('expectWorkerParityOn("Region Layer",');
+    expect(source).toContain("utility = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);");
+    expect(source).toMatch(/captureTightenSelectedInput\(\(\) =>\s+generateClockAlternatives\(withSearches\(utility\),/);
+    // the test as a plain it(): a skipped or commented-out test fails here too
+    expect(source).toMatch(/\n {4}it\("matches stateless worker inputs to the CLI on Region Layer", \(\) => \{\n {8}expectWorkerParityOn\("Region Layer", withSearches\(utility\), generated, tighten_input\);/);
 });
 
 it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, configOf) => {
