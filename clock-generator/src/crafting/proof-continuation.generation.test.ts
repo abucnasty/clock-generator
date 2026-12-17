@@ -1,13 +1,20 @@
 import { resolve } from "node:path";
+import { Worker } from "node:worker_threads";
 import { expect, it } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
-import { parseConfig } from "../config/loader";
+import { ConfigPaths } from "../config/config-paths";
+import { loadConfigFromFile, parseConfig } from "../config/loader";
+import type { Config } from "../config";
 import { openNativeSession } from "../core-node";
-import { generateClockAlternatives } from "./alternatives";
+import { generateClockAlternatives, type ClockAlternative } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
+import type { MakerLogEvent, MakerLogSink } from "./maker-log";
 import { runBackendCounts } from "./plan/run-backend";
 import { withRunMemo } from "./plan/run-memo";
-import type { PricedProofSummary } from "./proof-ledger";
+import { clockProofReplayOf, type PricedProofSummary, type ProofLedgerRow } from "./proof-ledger";
+import type { TickLedgerRow } from "./tick-ledger";
+
+const budget = 64 * 1024 * 1024;
 
 const witness = async () => {
     const config = await parseConfig(decompressed(resolve(__dirname, "fixtures/takt-output-only.json.zst")));
@@ -15,12 +22,16 @@ const witness = async () => {
     return config;
 };
 
-type CacheCounts = { epoch: number; saves: number; hits: number; trials: number; retained_bytes: number };
-const cacheCounts = () => (runBackendCounts() as { proof_cache?: CacheCounts })?.proof_cache;
+const stoneBrick = () => loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+
+function deeperSearch(config: Config): void {
+    config.overrides = { ...config.overrides, search_for_fewer_wake_ups: true };
+}
+
+const cacheCounts = () => runBackendCounts()?.proof_cache;
 
 function withNativeBudget<T>(bytes: number, run: () => T): T {
-    const open: (options: { proof_cache_bytes: number }) => () => void = openNativeSession;
-    const close = open({ proof_cache_bytes: bytes });
+    const close = openNativeSession({ proof_cache_bytes: bytes });
     try {
         return run();
     } finally {
@@ -28,47 +39,109 @@ function withNativeBudget<T>(bytes: number, run: () => T): T {
     }
 }
 
-const decided = (proof: (PricedProofSummary & { credited_ticks?: number }) | undefined) => {
-    if (proof === undefined) throw new Error("The witness must ask for a priced proof");
+function run<T>(bytes: number, simulate: (log: MakerLogSink) => T) {
+    return withNativeBudget(bytes, () => {
+        const events: MakerLogEvent[] = [];
+        const result = simulate(event => {
+            if (event.event === "proof_cache" || event.event === "ticks") events.push(event);
+        });
+        return { result, counts: cacheCounts(), events };
+    });
+}
+
+const cacheEvents = (events: readonly MakerLogEvent[]) => events.filter(event => event.event === "proof_cache");
+
+function proofPrepareTicks(events: readonly MakerLogEvent[]): number {
+    const rows = events.find(event => event.event === "ticks")?.rows as readonly TickLedgerRow[] | undefined;
+    return (rows ?? []).filter(row => row.purpose === "priced_proof" && row.stage === "prepare")
+        .reduce((total, row) => total + row.ticks, 0);
+}
+
+interface ReferenceProof {
+    proof: { priced_proof: PricedProofSummary; proof_ledger: readonly ProofLedgerRow[] } | undefined;
+    events: MakerLogEvent[];
+    counts: ReturnType<typeof cacheCounts>;
+}
+
+function decided(proof: PricedProofSummary | undefined) {
+    if (proof === undefined) throw new Error("Expected a priced proof");
     const { credited_ticks = 0, rerun_ticks, ...decision } = proof;
     return { decision, replay: rerun_ticks + credited_ticks, credited_ticks };
-};
+}
 
-it("continues the selected witness with the same proofs and charges only newly simulated ticks", async () => {
+it("continues the selected witness with the same proofs and charges only newly simulated ticks", async ({ onTestFinished }) => {
     const config = await witness();
-    config.overrides = { ...config.overrides, search_for_fewer_wake_ups: true };
-    const run = () => {
-        const listing = generateClockAlternatives(config, { logger: quiet, maker_log() {} });
-        const selected = listing.alternatives[listing.selected_index];
-        return { selection: [listing.selected_index, selected.id], order: listing.order,
-            ledgers: listing.alternatives.map(clock => clock.assessment.proof_ledger),
-            proof: decided(selected.assessment.priced_proof), counts: cacheCounts() };
-    };
+    deeperSearch(config);
+    const witnessId = "takt_batches_observed_witness";
+    let reference: Promise<ReferenceProof> | undefined;
+    const on = run(budget, maker_log => {
+        let original: ClockAlternative | undefined;
+        const listing = generateClockAlternatives(config, { logger: quiet, maker_log,
+            on_clock_arrival(run) {
+                if (reference !== undefined) return;
+                original = run.alternatives.find(clock => clock.id === witnessId);
+                const ledger = original?.assessment.proof_ledger;
+                if (ledger === undefined) return;
 
-    const off = withNativeBudget(0, run);
-    const tiny = withNativeBudget(1, run);
-    const on = withNativeBudget(64 * 1024 * 1024, run);
-    expect(tiny.counts?.hits ?? 0).toBe(0);
-    expect(tiny.counts?.saves ?? 0).toBe(0);
+                // Replay the original requests in a fresh cache-disabled session while
+                // generation prices the selected clock from its saved recoveries.
+                const worker = new Worker(resolve(__dirname, "fixtures/uncached-proof.cjs"), {
+                    workerData: { ledger, recipes: clockProofReplayOf(ledger) },
+                });
+                onTestFinished(async () => { await worker.terminate(); });
+                reference = new Promise<ReferenceProof>((resolve, reject) => {
+                    worker.once("message", resolve);
+                    worker.once("error", reject);
+                    worker.once("exit", code => reject(new Error(`Uncached proof worker exited without a result (code ${code})`)));
+                });
+            },
+        });
+        const selected = listing.alternatives[listing.selected_index];
+        expect(selected.id).toBe(witnessId);
+        expect(original?.result).toBe(selected.result);
+        return { proof: decided(selected.assessment.priced_proof), priced_ledger: selected.assessment.proof_ledger };
+    });
+    if (reference === undefined) throw new Error("Expected the selected clock's sampled ledger");
+    const off = await reference;
+    const offProof = decided(off.proof?.priced_proof);
+
     expect(on.counts?.hits).toBeGreaterThanOrEqual(11);
     expect(on.counts?.trials).toBeGreaterThanOrEqual(176);
     expect(on.counts?.retained_bytes).toBe(0);
-    expect(on.proof.credited_ticks).toBeGreaterThan(0);
-    for (const result of [tiny, on]) {
-        expect(result.selection).toEqual(off.selection);
-        expect(result.order).toEqual(off.order);
-        expect(result.ledgers).toEqual(off.ledgers);
-        expect(result.proof.decision).toEqual(off.proof.decision);
-        expect(result.proof.replay).toEqual(off.proof.replay);
-    }
+    expect(on.result.proof.credited_ticks).toBeGreaterThan(0);
+    expect(on.result.priced_ledger).toEqual(off.proof?.proof_ledger);
+    expect(on.result.proof.decision).toEqual(offProof.decision);
+    // The fresh reference job may need to prepare worlds that generation already prepared.
+    expect(on.result.proof.replay - proofPrepareTicks(on.events)).toEqual(offProof.replay - proofPrepareTicks(off.events));
     expect(off.counts?.saves ?? 0).toBe(0);
+    expect(cacheEvents(off.events)).toEqual([]);
+    const onEvents = cacheEvents(on.events);
+    expect(onEvents).toHaveLength(1);
+    expect(onEvents[0]).toMatchObject({ hits: on.counts?.hits, retained_bytes: 0 });
+});
+
+it("replays the same proof when the budget is too small to save a recovery", async () => {
+    const config = await stoneBrick();
+    deeperSearch(config);
+    const simulate = (maker_log: MakerLogSink) => {
+        const listing = generateClockAlternatives(config, { logger: quiet, maker_log });
+        return { selection: listing.selected_index, order: listing.order,
+            ledgers: listing.alternatives.map(clock => clock.assessment.proof_ledger),
+            proof: decided(listing.alternatives[listing.selected_index].assessment.priced_proof) };
+    };
+    const on = run(budget, simulate);
+    const tiny = run(1, simulate);
+
+    expect(on.counts?.saves).toBeGreaterThan(0);
+    expect(tiny.counts).toMatchObject({ hits: 0, saves: 0 });
+    expect(tiny.result).toEqual(on.result);
 });
 
 it("clears an interrupted generation before reusing the same native job", async () => {
-    const config = await witness();
-    config.overrides = { ...config.overrides, search_for_fewer_wake_ups: true };
+    const config = await stoneBrick();
+    deeperSearch(config);
     const interrupted = new Error("stop after a recovery was saved");
-    withNativeBudget(64 * 1024 * 1024, () => {
+    withNativeBudget(budget, () => {
         expect(() => generateClockAlternatives(config, { logger: quiet, maker_log() {},
             on_clock_arrival() {
                 if ((cacheCounts()?.retained_bytes ?? 0) > 0) throw interrupted;
@@ -78,12 +151,9 @@ it("clears an interrupted generation before reusing the same native job", async 
         expect(previous.saves).toBeGreaterThan(0);
         expect(previous.retained_bytes).toBe(0);
         withRunMemo(() => {
-            expect(cacheCounts()!.epoch).toBe(previous.epoch + 1);
-            expect(cacheCounts()!.saves).toBe(0);
-            expect(cacheCounts()!.hits).toBe(0);
-            expect(cacheCounts()!.retained_bytes).toBe(0);
+            expect(cacheCounts()).toMatchObject({ epoch: previous.epoch + 1, saves: 0, hits: 0, retained_bytes: 0 });
             const second = generateClockAlternatives(config, { logger: quiet, maker_log() {} });
-            expect(second.alternatives[second.selected_index].assessment.priced_proof?.pilot).toBe("proved");
+            expect(second.alternatives[second.selected_index].assessment.priced_proof?.pilot).toBe("no_repeat");
             const counts = cacheCounts()!;
             expect(counts.hits).toBeLessThanOrEqual(counts.saves);
         });
@@ -92,11 +162,10 @@ it("clears an interrupted generation before reusing the same native job", async 
 });
 
 it("saves no recoveries in a default generation, with either budget", async () => {
-    const config = await witness();
-    for (const budget of [0, 64 * 1024 * 1024]) {
-        withNativeBudget(budget, () => {
-            generateClockAlternatives(config, { logger: quiet, maker_log() {} });
-            expect(cacheCounts()?.saves ?? 0).toBe(0);
-        });
+    const config = await stoneBrick();
+    for (const bytes of [0, budget]) {
+        const result = run(bytes, maker_log => generateClockAlternatives(config, { logger: quiet, maker_log }));
+        expect(result.counts?.saves ?? 0).toBe(0);
+        expect(cacheEvents(result.events)).toEqual([]);
     }
 });

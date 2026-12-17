@@ -34,6 +34,7 @@
  "src/crafting/outside-supply.generation.test.ts": 35.2,
  "src/crafting/per-minute-basis.generation.test.ts": 32.9,
  "src/crafting/pitch-pickups-subtick.generation.test.ts": 12.1,
+ "src/crafting/proof-continuation.generation.test.ts": 304.8,
  "src/crafting/public-default-generation-data.generation.test.ts": 54.8,
  "src/crafting/region-layer-fallback.generation.test.ts": 166.4,
  "src/crafting/region-layer-shared-export.generation.test.ts": 0.6,

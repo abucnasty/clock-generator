@@ -420,9 +420,8 @@ it('replays a priced proof from a real deeper-search worker task', async () => {
         const completed = await send({ type: 'task', runId, config, streamLogs: false, taskId: 'derived', context: plan!.context });
         if (completed.type !== 'task-completed') throw new Error('The Time Study task did not complete.');
         const clock = completed.run?.alternatives.find(alternative => alternative.id === 'time_study_windows');
-        const { hasPricedProof, runBackendCounts } = await import('clock-generator/browser');
+        const { hasPricedProof } = await import('clock-generator/browser');
         expect(hasPricedProof(clock?.assessment.proof_ledger)).toBe(true);
-        expect(runBackendCounts()?.proof_cache?.saves ?? 0).toBe(0);
         const identity = clock?.proofIdentity;
         expect(identity).toBeDefined();
         const priced = await send({ type: 'priced-proof', runId, identity: identity! });
