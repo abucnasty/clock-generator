@@ -174,6 +174,15 @@ describe("planner refusal", () => {
         expect(["guard_failed", "planner_graph_unavailable"]).toContain(result.reason);
         if (result.reason === "guard_failed") expect(result.guard).toBeDefined();
     });
+
+    it("a planner graph that cannot be built (graphOf null) is its own unknown, after the guards pass", async () => {
+        const config = await sample("IRON_GEAR_WHEEL_BULK");
+        const steps: string[] = [];
+        // the seam stands in for `graphOf`, which returns null where the planner's facts or graph cannot be built
+        const result = preflight(config, CURRENT_CHECKER_CAPABILITIES, { at: step => steps.push(step), graphOf: () => null });
+        expect(result).toEqual({ status: "unknown", reason: "planner_graph_unavailable", step: "planner" });
+        expect(steps).toEqual(["parse", "guards", "planner"]);
+    });
 });
 
 describe("injected failure", () => {
@@ -245,6 +254,24 @@ describe("a masked second requirement", () => {
         expect(after.lanes.filter(row => row.requirements.some(r => r.class !== "unknown")).map(row => [key(row), codes(row)]))
             .toEqual([["3/1", ["build_drops_onto_belt"]]]);
         expect(after.status).toBe("verification_gap");
+    });
+
+    it("scopesOf reads every requirement: Rocket Fuel 3/1 under unplaced_takers keeps build_drops_onto_belt in its scope checks", async () => {
+        const config = await sample("ROCKET_FUEL_60");
+        const checksOf = (result: Lanes) => result.scopes.flatMap(scope => "checks" in scope ? scope.checks : [])
+            .filter(check => key(check) === "3/1");
+        const today = checksOf(lanesOf(preflight(config)));
+        const capable = lanesOf(preflight(config, { build_fed_lanes: false, unplaced_takers: true }));
+        expect(codes(capable.lanes.find(row => key(row) === "3/1")!)).toEqual(["awaiting_judgement", "build_drops_onto_belt"]);
+        const checks = checksOf(capable);
+        expect(checks.length).toBe(today.length);
+        // where today's checker reads the spacing need first, a checker that places takers still meets the build-fed flow
+        const read = today.flatMap((check, index) => check.status === "needs_input" ? [checks[index]] : []);
+        expect(read.length).toBeGreaterThan(0);
+        for (const check of read) {
+            expect(check).toMatchObject({ status: "unsupported", why: "build_drops_onto_belt" });
+            expect(codes(check)).toEqual(["awaiting_judgement", "build_drops_onto_belt"]);
+        }
     });
 
     it("S9 unknown graph participation and mismatched model inputs stay unresolved; a capable checker waits instead", async () => {

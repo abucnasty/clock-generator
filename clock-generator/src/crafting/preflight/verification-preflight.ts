@@ -232,6 +232,8 @@ export type PreflightResult =
 export interface PreflightSeams {
     readonly at?: (step: PreflightStep) => void;
     readonly laneLoads?: (config: Config) => ReturnType<typeof laneLoadsWithSides>;
+    /** Stands in for `graphOf`, the planner's facts and graph of the stripped config (null where they cannot be built) */
+    readonly graphOf?: (config: Config) => ReturnType<typeof graphOf>;
 }
 
 const keyOf = (row: { belt_id: number; lane: 1 | 2 }): string => `${row.belt_id}/${row.lane}`;
@@ -409,8 +411,9 @@ function scopesOf(given: Config, lanes: readonly PreflightLane[], original: Conf
             });
             if (!known && (partial || lane.modelled_shared)) return unknown("layout_unresolved");
             if (known && members.length === 0) return unknown("no_local_taker");
-            const first = lane.requirements[0];
-            if (first.class === "needs_input" || first.class === "unsupported") return { ...base, status: first.class, why: first.code, requirements: lane.requirements };
+            // every requirement is read: an unknown first one (a capable checker waiting) never hides a later input or flow
+            const open = lane.requirements.find(requirement => requirement.class === "needs_input" || requirement.class === "unsupported");
+            if (open !== undefined) return { ...base, status: open.class, why: open.code, requirements: lane.requirements };
             return unknown(known ? "awaiting_judgement" : "layout_unresolved");
         });
         return { reading, layout, copy: index + 1, partial, checks };
@@ -523,7 +526,7 @@ export function preflightOf(given: unknown, capabilities: CheckerCapabilities = 
             }
         }
         at("planner");
-        const built = graphOf(planned);
+        const built = (seams.graphOf ?? graphOf)(planned);
         // a graph that cannot be built proves nothing: the generation refuses such a config elsewhere, as it does today
         if (built === null) return { status: "unknown", reason: "planner_graph_unavailable", step };
         const reading = feasibilityReadingOf(planned, built);
