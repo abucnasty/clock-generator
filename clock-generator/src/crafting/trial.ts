@@ -1389,9 +1389,10 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
 // Full confirmation, proof, published diagnostics and choices by output amount use the original order.
 type LoopScreen = "loop-placement" | "loop-margin" | "loop-candidate";
 type LongRunDiscard = (wakeups: number) => boolean;
-type CheckThrough = "long-run" | "starts" | LoopScreen | LongRunDiscard;
+type TighteningScreen = { screen: "tightening"; discard_after_long_run: LongRunDiscard };
+type CheckThrough = "long-run" | "starts" | LoopScreen | LongRunDiscard | TighteningScreen;
 
-export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through: LongRunDiscard]): AsBuiltRun | null;
+export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through: LongRunDiscard | TighteningScreen]): AsBuiltRun | null;
 export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long-run" | "starts" | LoopScreen]): AsBuiltRun;
 export function runAsBuiltCheck(
     config: Config,
@@ -1420,7 +1421,7 @@ export function runAsBuiltCheck(
     /**
      * "long-run" stops after the long run, before the other taker orders and the start phases: a check that holds there is
      * finished by `completedAsBuiltCheck`, with the same result as this check run through. "starts" (the default) runs it all.
-     * A named loop screen defers local taker orders until the sampled starts hold.
+     * A named screen defers local taker orders until the sampled starts hold.
      */
     through: CheckThrough = "starts",
 ): AsBuiltRun | null {
@@ -1532,8 +1533,9 @@ export function runAsBuiltCheck(
     }
     if (through === "long-run" && check.holds) return { result, check, stock };
     const wakeups = check.wake_ups?.wake_ups_per_minute;
-    if (typeof through === "function" && passed === undefined && check.holds && stock !== undefined
-        && wakeups !== undefined && Number.isFinite(wakeups) && through(wakeups)) return null;
+    const discard = typeof through === "function" ? through : typeof through === "object" ? through.discard_after_long_run : undefined;
+    if (discard !== undefined && passed === undefined && check.holds && stock !== undefined
+        && wakeups !== undefined && Number.isFinite(wakeups) && discard(wakeups)) return null;
     // the confirmation cut (confirmation-cut.ts), open only where GenerateClockOptions.confirmation_cut asks: a final check of
     // the hundred and twelve phases on a clock that costs more than a stable clock made before it checks the dozen
     const cut = start_phases === FULL_CHECK_START_PHASES && long_run_ticks > 0 && check.holds && stock !== undefined

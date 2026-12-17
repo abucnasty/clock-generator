@@ -23,6 +23,9 @@ import { canCloseWindow, hasLateOpenings, withLateOpenings, proposeTightenedWind
     MAX_TIGHTEN_PASSES } from "./tighten-verified-clock";
 import { replaceAlternativeInRuns, type TightenSelectedInput } from "./tighten-selected-task";
 
+const isTighteningScreen = (through: unknown): boolean =>
+    typeof through === "object" && through !== null && "screen" in through && through.screen === "tightening";
+
 const trace = (held: number[]): InserterHandSeries => ({
     inserter_id: "inserter:1", held, held_item: [], status: [],
     factorio_state: held.map(() => State.WORKING),
@@ -97,7 +100,7 @@ describe("zero-wake tightening", () => {
         const matches = (ranges: ReturnType<typeof windowRangesOf>, trim: number) =>
             JSON.stringify(ranges[id]) === JSON.stringify(closing(trim));
         const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_, ranges, ...rest) => {
-            const holds = matches(windowRangesOf(ranges), 1) && typeof rest.at(-1) === "function";
+            const holds = matches(windowRangesOf(ranges), 1) && isTighteningScreen(rest.at(-1));
             return { result: trial_result, check: { ...zero, holds }, stock: stockAt(holds ? 1 : 2, holds ? held_at_close : 0) };
         });
         const ledger = vi.spyOn(wakeLedger, "ledgerOfStock").mockReturnValue({
@@ -120,7 +123,7 @@ describe("zero-wake tightening", () => {
             }, options: {}, logger: quiet, recorded: { stock, check } })).toBeNull();
             expect(replay.mock.calls.some(([, ranges]) => matches(windowRangesOf(ranges), 1))).toBe(true);
             const proofs = replay.mock.calls.filter(args =>
-                typeof args.at(-1) !== "function" && matches(windowRangesOf(args[1]), 2));
+                !isTighteningScreen(args.at(-1)) && matches(windowRangesOf(args[1]), 2));
             expect(proofs).toHaveLength(margin ? 1 : 0);
             // a period of at most twice the dozen screens every phase of the period
             expect(replay.mock.calls.every(([, , , , phases]) => phases === period)).toBe(true);
@@ -1270,10 +1273,10 @@ it("proves a zero-wake second pass against the windows the first pass started fr
         JSON.stringify(ranges[0]) === JSON.stringify(first_pass[0]) && JSON.stringify(ranges[1]) !== JSON.stringify(first_pass[1]);
     const replay = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((_config, windows, ...rest) => {
         const ranges = windowRangesOf(windows)[id];
-        const screening = typeof rest.at(-1) === "function";
+        const screening = isTighteningScreen(rest.at(-1));
         return { result: {} as trials.AsBuiltRun["result"], check: checkOf(0, screening && second_only(ranges)), stock: stockFor(ranges, [9]) };
     });
-    const proofs = () => replay.mock.calls.filter(args => typeof args.at(-1) !== "function");
+    const proofs = () => replay.mock.calls.filter(args => !isTighteningScreen(args.at(-1)));
     try {
         const input = { config, selected: selectedOf(first_pass, 50), options: {}, logger: quiet, recorded: { stock, check: checkOf(50) } };
         expect(tightenVerifiedClock({ ...input, original: { [id]: original } })).toBeNull();

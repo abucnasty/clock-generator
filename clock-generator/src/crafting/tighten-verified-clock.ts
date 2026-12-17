@@ -785,7 +785,10 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
     };
     const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
-        const run = runAsBuiltCheck(...input(candidate, screen_phases), wakeups => costKey({ wake_ups_per_minute: wakeups }) >= below);
+        const run = runAsBuiltCheck(...input(candidate, screen_phases), {
+            screen: "tightening",
+            discard_after_long_run: wakeups => costKey({ wake_ups_per_minute: wakeups }) >= below,
+        });
         if (!run?.check.holds || run.check.wake_ups === undefined) return null;
         const cost = costKey(run.check.wake_ups);
         if (cost >= below || !edgeIsSafe(candidate, run, cost === 0)) return null;
