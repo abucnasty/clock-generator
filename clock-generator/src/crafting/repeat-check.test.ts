@@ -5,6 +5,8 @@ import type { SerializableClockWindows } from "./clock";
 import { narrowedWindows, repeatCheckOf, sharedSourcesOf } from "./repeat-check";
 import type { TimetableLine } from "./timetable";
 import { observeFills, type FillReport } from "./fill-report";
+import { openNativeSession } from "../core-node";
+import { currentRunBackend } from "./plan/run-backend";
 
 const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} } as unknown as Logger;
 const T = 120;
@@ -51,6 +53,28 @@ describe("the repeat check", () => {
         expect(check.first_difference).not.toBeNull();
         expect(["inserter:2", "inserter:3"]).toContain(check.first_difference!.inserter_id);
         expect(check.earlier_by).toBe(16);
+    });
+});
+
+describe("the repeat check's timetables", () => {
+    it("are the maker log's: each run that records one marks it (`log_timetable`), so the core counts the run as the same run without it", () => {
+        const close = openNativeSession();
+        const backend = currentRunBackend()!;
+        const original = backend.core;
+        const asked: Record<string, unknown>[] = [];
+        backend.core = { ...original, run: request => {
+            asked.push(JSON.parse((JSON.parse(request) as { options: string }).options) as Record<string, unknown>);
+            return original.run(request);
+        } };
+        try {
+            repeatCheckOf(runOf(gearConfig(), { "inserter:1": [{ start: 0, end: 100 }], "inserter:2": [{ start: 30, end: 90 }] }), null, quiet);
+        } finally {
+            backend.core = original;
+            close();
+        }
+        const recorded = asked.filter(options => options.record_timetable === true);
+        expect(recorded.length).toBeGreaterThan(0);
+        expect(recorded.filter(options => options.log_timetable !== true)).toEqual([]);
     });
 });
 
