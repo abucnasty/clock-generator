@@ -772,6 +772,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         }
         // A completed generation always opens its new recommendation, including after inspecting a clock mid-run.
         publishAlternatives(generation, true);
+        withdrawFindPreviews(generation, 'dropped');
         setFindPreviews([]);
         const made = resultsViewRef.current.alternatives;
         userSelectionRef.current = null;

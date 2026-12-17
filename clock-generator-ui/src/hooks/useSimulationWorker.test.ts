@@ -201,6 +201,29 @@ describe('priced proof replies', () => {
         expect(statusOf(latest().alternatives[index]).proof?.text).toBe('Proved to repeat. Safe for 10 hours and more.');
     });
 
+    it('retires a pending Find preview before the selected proof can contradict the sample', async () => {
+        await initialize();
+        generate();
+        const worker = workers[0];
+        const { runId } = worker.requests('plan').at(-1)!;
+        const id = { run: String(runId), pass: 0, task: 'primary', attempt: 1, windows: 'selected-windows' };
+        worker.send({ type: 'find-preview', runId, preview: { type: 'issued', id, copies: 1, items_per_second: 40, ticks: 200 } });
+        expect(latest().findPreviews).toHaveLength(1);
+
+        planSelection([target()]);
+        const request = worker.requests('priced-proof')[0];
+        expect(request.identity).toEqual(target().proofIdentity);
+        expect(latest().findPreviews).toEqual([]);
+
+        const contradicted = { ...proof, proof_ledger: [
+            { part: 'long_run', status: 'contradicted', window_cycles: 4, evidence },
+            proof.proof_ledger[1],
+        ] as const };
+        worker.send({ type: 'priced-proof-completed', runId, identity: request.identity, proof: contradicted });
+        expect(latest().alternatives[latest().selectedAlternativeIndex].assessment.proof_ledger).toEqual(contradicted.proof_ledger);
+        expect(latest().findPreviews).toEqual([]);
+    });
+
     it('replaces the pending proof worker so a new generation can finish before the old reply', async () => {
         await initialize();
         generate(config, true);

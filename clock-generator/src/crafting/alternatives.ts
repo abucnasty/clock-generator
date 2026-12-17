@@ -2703,10 +2703,11 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
         on_examined: examined => log({ event: "find_examined", ...examined }),
     });
     // the makers and searches below make their options again: each check reads the switch instead (startPhaseProofOn)
-    return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withFindPreview(preview, () => withRunMemo(() => withBuildFeeders(config, () => {
+    return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
-        return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => {
+        // Retire any pending Find previews before pricing can contradict the selected clock's sample.
+        return withBuildRegions(buildRegionsOf(build), () => withSharedRunPreflight(() => withSelectedProof(withFindPreview(preview, () => {
             let attempted: ClockAlternativeRun | null | undefined;
             const tryShortClock = () => {
                 if (attempted === undefined) {
@@ -2722,7 +2723,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             });
             // Try once at the end if the ordinary search listed no clock with enable windows.
             const short = tryShortClock();
-            if (short === null) return withSelectedProof(legacy, config, options);
+            if (short === null) return legacy;
             const index = legacy.alternatives.length;
             const alternatives = [...legacy.alternatives, ...short.alternatives];
             const ranking = canRecommendClock(SHORT_PERIOD_CLOCK_ID)
@@ -2731,9 +2732,9 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             if (makerLogOn()) {
                 for (const event of resultEvents(build, ranking, options.logger ?? defaultLogger, index)) emitMakerLog(() => event);
             }
-            return withSelectedProof({ ...legacy, ...ranking }, config, options);
-        }));
-    }))),
+            return { ...legacy, ...ranking };
+        }), config, options)));
+    })),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }
 
