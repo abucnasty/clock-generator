@@ -1,6 +1,6 @@
 {
   "grenade-240": {
-    "direction": "selected takt_batches_observed_region to round_robin_polling; windows differ",
+    "direction": "selected coordinated_sources to round_robin_polling; wake-ups a minute 127.768 to 128.571 (+0.6 %); windows differ",
     "cause": "The sample config sets what the build does not hold. Fields: drills[].productivity (the sample sets 80,010 %; the build takes 79,990 % from its research block) and setpoint.copy_offset (the sample sets x 12, y 0; the paste holds one unit and writes none). An infinity chest with no inserter is left out by the import. Round-Robin Polling ranks first on the pasted build with the same wake-ups per minute as the sample's selected clock."
   },
   "metallurgic-45": {
