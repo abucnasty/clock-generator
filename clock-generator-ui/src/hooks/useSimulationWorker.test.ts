@@ -203,7 +203,7 @@ describe('priced proof replies', () => {
 
     it('retires a pending Find preview before the selected proof can contradict the sample', async () => {
         await initialize();
-        generate();
+        generate(config, true);
         const worker = workers[0];
         const { runId } = worker.requests('plan').at(-1)!;
         const id = { run: String(runId), pass: 0, task: 'primary', attempt: 1, windows: 'selected-windows' };
