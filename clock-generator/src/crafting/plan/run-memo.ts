@@ -121,7 +121,12 @@ export class RunMemo {
     readonly short_starts?: { shifts: ShortStartMemo<SimulationStabilityCheck>; hands: ShortStartMemo<number> };
     reuse_short_starts = true;
 
-    constructor(readonly min_ticks: number = RUN_MEMO_MIN_TICKS, readonly max_ticks: number = RUN_MEMO_MAX_TICKS, reuse_sampled_starts = false) {
+    constructor(
+        readonly min_ticks: number = RUN_MEMO_MIN_TICKS,
+        readonly max_ticks: number = RUN_MEMO_MAX_TICKS,
+        reuse_sampled_starts = false,
+        readonly record_proof = true,
+    ) {
         if (reuse_sampled_starts) {
             this.sampled_starts = new SampledStartMemo();
             this.short_starts = { shifts: new ShortStartMemo(), hands: new ShortStartMemo() };
@@ -300,19 +305,20 @@ export function withoutShortStartMemo<T>(work: () => T): T {
 /**
  * Runs a generation with a memo of its runs, which is gone when it ends, however it ends. A generation inside one that
  * is already running shares its memo. The generation has to be synchronous: the memo is closed when `generate` returns.
+ * Omitting `record_proof` preserves proof recording.
  */
-export function withRunMemo<T>(generate: () => T, min_ticks?: number, max_ticks?: number): T {
-    return inRunMemo(generate, min_ticks, max_ticks);
+export function withRunMemo<T>(generate: () => T, min_ticks?: number, max_ticks?: number, record_proof?: boolean): T {
+    return inRunMemo(generate, min_ticks, max_ticks, false, record_proof);
 }
 
 /** The quiet command can keep sampled measurements when it owns the generation and its data. */
-export function withQuietSampledStarts<T>(generate: () => T): T {
-    return inRunMemo(generate, undefined, undefined, true);
+export function withQuietSampledStarts<T>(generate: () => T, record_proof?: boolean): T {
+    return inRunMemo(generate, undefined, undefined, true, record_proof);
 }
 
-function inRunMemo<T>(generate: () => T, min_ticks?: number, max_ticks?: number, reuse_sampled_starts = false): T {
+function inRunMemo<T>(generate: () => T, min_ticks?: number, max_ticks?: number, reuse_sampled_starts = false, record_proof?: boolean): T {
     if (open !== undefined) return generate();
-    open = new RunMemo(min_ticks, max_ticks, reuse_sampled_starts);
+    open = new RunMemo(min_ticks, max_ticks, reuse_sampled_starts, record_proof);
     try {
         return generate();
     } finally {

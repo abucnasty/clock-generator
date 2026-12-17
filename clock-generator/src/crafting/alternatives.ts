@@ -1869,7 +1869,7 @@ export function planClockAlternatives(
         // reads it (`currentBuildRegions`, the context)
         const regions = currentBuildRegions() ?? buildRegionsOf(build);
         return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(build, options, regions, on_tasks)));
-    }));
+    }), undefined, undefined, proofRequested(config, options));
     reportClockArrival(plan.primary, options.on_clock_arrival);
     return plan;
 }
@@ -2061,7 +2061,7 @@ export function runClockAlternativeTaskWithParts(
         const build = withoutOutsideSupply(config);
         return withBuildRegions(context.regions ?? buildRegionsOf(build), () => withOutputSwingPass(build, context.output_swing_pass,
             () => runTask(build, context, task_id, options, assessed_signatures, cut)));
-    }));
+    }), undefined, undefined, proofRequested(config, options));
 }
 
 function runTask(
@@ -2128,7 +2128,7 @@ export function runCoordinatedSourcesTask(
     return withRunMemo(() => withBuildFeeders(given, () => {
         const config = withoutOutsideSupply(given);
         return withBuildRegions(regions ?? currentBuildRegions() ?? buildRegionsOf(config), () => composeWithHandRoomFallback(config, input, options, assessed_signatures));
-    }));
+    }), undefined, undefined, proofRequested(given, options));
 }
 
 function composeWithHandRoomFallback(config: Config, input: CoordinatedSourcesInput, options: GenerateClockOptions,
@@ -2252,7 +2252,8 @@ export function runRegionLayerTask(
     assessed_signatures: readonly string[] = [],
 ): ClockAlternativeRun | null {
     return withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
-        regionLayerRunOf(withoutOutsideSupply(given), input, options, assessed_signatures))));
+        regionLayerRunOf(withoutOutsideSupply(given), input, options, assessed_signatures))),
+        undefined, undefined, proofRequested(given, options));
 }
 
 function regionLayerRunOf(config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
@@ -2335,7 +2336,7 @@ export function runTaktWitnessTask(
     return withRunMemo(() => withBuildFeeders(configuration, () => {
         const config = withoutOutsideSupply(configuration);
         return withBuildRegions(buildRegionsOf(config), () => runTaktWitnessOnBuild(config, options, assessed_signatures));
-    }));
+    }), undefined, undefined, proofRequested(configuration, options));
 }
 
 function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
@@ -2558,7 +2559,7 @@ export function runTightenSelectedTask(configuration: Config, selected: TightenS
         return withBuildRegions(buildRegionsOf(config), () => selected.output_swing_wait === undefined
             ? tightenSelectedOnBuild(config, selected, options)
             : withOutputWaitEvidence(config, () => tightenSelectedOnBuild(config, selected, options)));
-    }));
+    }), undefined, undefined, proofRequested(configuration, options));
 }
 
 function signaturesOf(runs: readonly (ClockAlternativeRun | null)[]): string[] {
@@ -2618,7 +2619,7 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     if (currentRunMemo() !== undefined || makerLogOn() || fillsAreObserved()
         || ["on_progress", "on_clock_arrival", "on_progress_detail", "on_not_made", "maker_log"].some(key => key in options)
         || !isPlainJsonConfiguration(configuration) || !FactorioDataService.hasPlainBundledData()) return generate();
-    return withQuietSampledStarts(generate);
+    return withQuietSampledStarts(generate, proofRequested(configuration, options));
 }
 
 // Try the initial count and at most one backoff.
@@ -2637,7 +2638,8 @@ function reportClockArrival(run: ClockAlternativeRun | null, on_arrival?: ClockA
 
 export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
     const short = withRunMemo(() => currentLaneFeeders() === undefined
-        ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options));
+        ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options),
+        undefined, undefined, proofRequested(given, options));
     reportClockArrival(short, options.on_clock_arrival);
     return short;
 }
@@ -2734,7 +2736,7 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             }
             return { ...legacy, ...ranking };
         }), config, options)));
-    })),
+    }), undefined, undefined, proofRequested(config, options)),
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
 }
 

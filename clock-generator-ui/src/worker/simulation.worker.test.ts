@@ -389,6 +389,29 @@ it.each(selectedClockSamples)('rebuilds the CLI selection in a fresh worker for 
     await fresh({ type: 'core-end' });
 }, 240_000);
 
+it('replays a priced proof from a real deeper-search worker task', async () => {
+    const config = withDeeperSearch(ConfigSchema.parse(JSON.parse(steelChestSample)));
+    const runId = 1;
+    try {
+        await primaryOf(config);
+        const plan = posted.find((message): message is PlannedResponse => message.type === 'planned' && message.runId === runId);
+        expect(plan).toBeDefined();
+        expect(plan!.tasks).toContainEqual(expect.objectContaining({ id: 'derived' }));
+        const completed = await send({ type: 'task', runId, config, streamLogs: false, taskId: 'derived', context: plan!.context });
+        if (completed.type !== 'task-completed') throw new Error('The Time Study task did not complete.');
+        const clock = completed.run?.alternatives.find(alternative => alternative.id === 'time_study_windows');
+        const { hasPricedProof } = await import('clock-generator/browser');
+        expect(hasPricedProof(clock?.assessment.proof_ledger)).toBe(true);
+        const identity = clock?.proofIdentity;
+        expect(identity).toBeDefined();
+        const priced = await send({ type: 'priced-proof', runId, identity: identity! });
+        expect(priced).toMatchObject({ type: 'priced-proof-completed', runId, identity,
+            proof: { priced_proof: { rerun_ticks: expect.any(Number) } } });
+    } finally {
+        await send({ type: 'core-end' });
+    }
+}, 240_000);
+
 it.each([false, true])('posts the verified merge cost and refuses a Slice 3 cut through the worker task (Search deeper: %s)', async searchDeeper => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
     const { trial, generator, tightener, proof } = mergeTestEngine();
