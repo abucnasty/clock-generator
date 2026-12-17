@@ -12,7 +12,7 @@ import { windowsHashOf } from '../../../src/crafting/maker-log-events';
 import { openNativeSession } from '../../../src/core-node';
 import { watchNativeTicks } from '../../core/core-backend';
 import { timedMaker, withMakerLog } from '../../../src/crafting/maker-log';
-import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn } from '../../../src/crafting/tick-ledger';
+import { beginTickLoop, countCutReasons, emptyCutReasons, tickLedgerOn, withTickPurpose } from '../../../src/crafting/tick-ledger';
 import { PRIMARY_PLANNING_MAKER } from '../../../src/crafting/alternatives';
 
 /** The kinds of event a job gives only where its copies share a lane */
@@ -354,24 +354,41 @@ it('puts stepped and left-out ticks and cut reasons in the job ledger with the m
     expect(work).toEqual([{ stepped: 30, left_out: 86, cut_left_out: 80, cut_reasons: reason }]);
 });
 
+it('gives the job checks after the generation a purpose of their own, so that no row of the log is no_purpose', () => {
+    const job = { key: 'config-job-check', group: 'config', name: 'job-check' };
+    generatedWithMakerLog({ BLAST_LOG: '1' }, SCRATCH, job, (sink, _repeat_check, jobChecked?: <T>(work: () => T) => T) => {
+        withMakerLog(sink, () => withTickPurpose('planning', () => beginTickLoop('warmup_step', () => 10)?.close()));
+        // the blast's properties and job checks (blast.blastrun.ts `clocksOf`), with their own purpose inside where they set one
+        const checked = jobChecked ?? (<T>(work: () => T) => work());
+        checked(() => beginTickLoop('warmup_step', () => 20)?.close());
+        checked(() => withTickPurpose('first_span', () => beginTickLoop('simulate_step', () => 30)?.close()));
+    });
+    const log = readLog(SCRATCH, job.key);
+    const rows = log.find(event => event.event === 'ticks')!.rows as { maker: string | null; purpose: string; loop: string; ticks: number }[];
+    expect(rows.filter(row => row.purpose === 'no_purpose')).toEqual([]);
+    expect(rows.map(row => [row.purpose, row.loop, row.ticks])).toEqual([
+        ['planning', 'warmup_step', 10], ['job_check', 'warmup_step', 20], ['job_check', 'simulate_step', 30]]);
+});
+
 it('counts the whole job in the job ledger and the ticks event with the maker log on, as with it off', () => {
     const job = { key: 'config-scope', group: 'config', name: 'scope' };
     const reason = { ...emptyCutReasons(), jumped: 1 };
-    const generate = (sink: MakerLogSink | undefined) => {
-        withMakerLog(sink, () => {
+    const generate = (sink: MakerLogSink | undefined, checked: <T>(work: () => T) => T) => {
+        withMakerLog(sink, () => withTickPurpose('planning', () => {
             beginTickLoop('warmup_step', () => 10, 6)?.close();
             countCutReasons(reason);
-        });
+        }));
         // the work of the job after its generation returns: the blast's properties and job checks
-        beginTickLoop('loss_trials', () => 20, 80)?.close();
+        checked(() => beginTickLoop('loss_trials', () => 20, 80)?.close());
     };
     const quiet: unknown[] = [];
     const logged: unknown[] = [];
-    generatedWithMakerLog({}, SCRATCH, job, sink => generate(sink), ledger => quiet.push(ledger));
-    generatedWithMakerLog({ BLAST_LOG: '1' }, SCRATCH, job, sink => generate(sink), ledger => logged.push(ledger));
+    generatedWithMakerLog({}, SCRATCH, job, (sink, _repeat_check, checked) => generate(sink, checked), ledger => quiet.push(ledger));
+    generatedWithMakerLog({ BLAST_LOG: '1' }, SCRATCH, job, (sink, _repeat_check, checked) => generate(sink, checked), ledger => logged.push(ledger));
     expect(quiet).toEqual([{ stepped: 30, left_out: 86, cut_left_out: 80, cut_reasons: reason }]);
     expect(logged).toEqual(quiet);
     const ticks = readLog(SCRATCH, job.key).filter(event => event.event === 'ticks');
     expect(ticks).toHaveLength(1);
     expect((ticks[0].rows as { ticks: number }[]).reduce((sum, row) => sum + row.ticks, 0)).toBe(30);
+    expect((ticks[0].rows as { purpose: string }[]).filter(row => row.purpose === 'no_purpose')).toEqual([]);
 });

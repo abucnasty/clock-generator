@@ -43,6 +43,8 @@ export const TICK_PURPOSES = [
     "margin_check", "window_derivation", "pitch_pickups", "fuel_view",
     // the check of a configuration alone (`validateConfig`), which makes no clock
     "config_check",
+    // what a blast job checks on a generation's result after it returns: its properties and job checks (blast-log.ts `jobChecked`)
+    "job_check",
     // a tick no scope gave a purpose: a fault of the ledger, the tests have none
     "no_purpose",
 ] as const;

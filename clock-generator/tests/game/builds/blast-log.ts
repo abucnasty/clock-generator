@@ -3,7 +3,7 @@
 // finds this file beside the builds' tests, and by the tests of the log. The record does not compare the job's loop ledger.
 import fs from 'fs'; import path from 'path';
 import { MAKER_LOG_EVENTS, shadowEventOf, ticksEventOf, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
-import { withTickLedger, type CutReasons, type TickLedgerRow } from '../../../src/crafting/tick-ledger';
+import { withTickLedger, withTickPurpose, type CutReasons, type TickLedgerRow } from '../../../src/crafting/tick-ledger';
 
 export interface JobLoopLedger {
     stepped: number;
@@ -39,15 +39,24 @@ export function makerLogFolder(out: string): string {
 }
 
 /**
+ * The blast's checks of a job's result after its generation returns (its properties and job checks): their runs are counted to
+ * the purpose `job_check`, all of them, with no maker. Only the ledger reads the purpose: the checks run as they run without it.
+ */
+export function jobChecked<T>(work: () => T): T {
+    return withTickPurpose('job_check', work, { claim: true });
+}
+
+/**
  * Runs a job's generation with a sink for the maker log and writes the job's log when it returns; where the switch is off the generation
  * is given no sink and nothing is written, not even the folder. A generation that throws writes no log. `repeat_check` says whether
- * the generation is asked for the repeat check (`repeatCheckSwitchedOn`).
+ * the generation is asked for the repeat check (`repeatCheckSwitchedOn`). `generate` runs its checks after the generation in
+ * `jobChecked`, given as its third argument.
  */
 export function generatedWithMakerLog<T>(env: Record<string, string | undefined>, out: string, job: { key: string; group: string; name: string },
-    generate: (sink: MakerLogSink | undefined, repeat_check: boolean) => T, on_work?: (work: JobLoopLedger) => void): T {
+    generate: (sink: MakerLogSink | undefined, repeat_check: boolean, checked: typeof jobChecked) => T, on_work?: (work: JobLoopLedger) => void): T {
     if (!makerLogSwitchedOn(env)) {
         return withTickLedger(on_work === undefined ? undefined : count => on_work(jobWork(count.rows, count.cut_reasons)),
-            () => generate(undefined, false), { read_shadows: false });
+            () => generate(undefined, false, jobChecked), { read_shadows: false });
     }
     // the ledger counts the whole job, as with the log off: the log's own ledger (`withMakerLog`) opens inside this one and
     // counts to it, and its `ticks` and `shadow` events are this one's
@@ -55,7 +64,7 @@ export function generatedWithMakerLog<T>(env: Record<string, string | undefined>
     const generated = withTickLedger(count => {
         events.push(ticksEventOf(count), shadowEventOf(count));
         on_work?.(jobWork(count.rows, count.cut_reasons));
-    }, () => generate(event => { events.push(event); }, repeatCheckSwitchedOn(env)));
+    }, () => generate(event => { events.push(event); }, repeatCheckSwitchedOn(env), jobChecked));
     writeMakerLog(out, job, events);
     return generated;
 }

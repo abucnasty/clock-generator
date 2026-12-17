@@ -25,7 +25,7 @@ Coordinated Sources makes by taking each source's windows from one part. A **rea
 ## Format `maker-log-10`
 
 
-`maker-log-10` counts the whole job in `ticks` and `shadow`: the blast's properties and job checks after the generation too, as the job's `loop_ledger` counts them. The other events of `maker-log-9` are as they were.
+`maker-log-10` counts the whole job in `ticks` and `shadow`: the blast's properties and job checks after the generation too (purpose `job_check`), as the job's `loop_ledger` counts them. The other events of `maker-log-9` are as they were.
 
 `maker-log-9` added omitted ticks and cut reasons to `ticks` and listed clock completion times to `seconds`.
 
@@ -303,7 +303,7 @@ The ticks of all the rows add up to every tick the job simulated. The rows are i
 | Field | Meaning |
 | --- | --- |
 | `maker` | the key of `seconds.makers` of the maker that asked for the run; null where no maker did (the repeat check is one) |
-| `purpose` | why the run was made: `planning`, `first_span`, `long_run`, `taker_order`, `start_phase`, `quick_trial`, `trial_one_copy`, `trial_copies`, `shared_lane_check`, `repeat_check`, `start_dependence`, `wakeups_from_starts`, `margin_check`, `window_derivation`, `pitch_pickups`, `fuel_view`, `config_check`. `no_purpose` is a fault of the log. The blast has none. A check with more than one kind of run (`quick_trial`, `trial_copies`) has all its runs in its own row |
+| `purpose` | why the run was made: `planning`, `first_span`, `long_run`, `taker_order`, `start_phase`, `quick_trial`, `trial_one_copy`, `trial_copies`, `shared_lane_check`, `repeat_check`, `start_dependence`, `wakeups_from_starts`, `margin_check`, `window_derivation`, `pitch_pickups`, `fuel_view`, `config_check`, `job_check`. `job_check` holds every run of the blast's properties and job checks after the generation, with no maker. `no_purpose` is a fault of the log. The blast has none. A check with more than one kind of run (`quick_trial`, `trial_copies`) has all its runs in its own row |
 | `stage` | `prepare`, `warm_up` or `judged`: where in the run the ticks fell |
 | `loop` | the tick loop that made them: `prepare_step`, `warmup_step`, `simulate_step`, `loss_trials` or `phase_proof`. The `stage` follows from the `loop`. `judged` also holds `loss_trials` and `phase_proof`. For the ticks of the recorded run alone, take `simulate_step` |
 | `runs`, `ticks` | the loops that were run, and their ticks. A warm-up that stops at its repeat counts the ticks it made, not the ticks asked for |
