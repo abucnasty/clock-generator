@@ -1367,7 +1367,9 @@ export function runAlternativeOf(
             withdrawFindMaker(definition.id, "skipped");
             return null;
         }
-        withdrawFindMaker(definition.id, error instanceof SkippedWindowVariant ? "skipped" : "exception");
+        const refused = error instanceof CodedError
+            && (error.reason.code === "keeps_recommended_clock" || error.reason.code === "no_search_pick");
+        withdrawFindMaker(definition.id, error instanceof SkippedWindowVariant || refused ? "skipped" : "exception");
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         logger.log(`Clock "${definition.label}" could not be generated: ${reason}`);

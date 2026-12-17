@@ -1782,6 +1782,7 @@ function afterTheLongRun(
     if (check.holds && local_start >= 0) {
         judge(orders.slice(local_start));
         if (!check.holds) {
+            withdrawFindCheck(check, "start failed");
             // A taker-order failure reports the unshifted clock.
             check.failed_start_offset = 0;
             check.start_phases_checked = 1;

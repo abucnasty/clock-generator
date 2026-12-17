@@ -3,6 +3,9 @@ import { join } from "node:path";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stack, steelHub } from "../../tests/crafting/container-output.fixture";
+import { OpenRange } from "../data-types";
+import type { FindPreviewEvent } from "./find-preview-events";
+import { inFindMaker, withFindPreview, withFindProductionTrial } from "./find-production-preview";
 import { quiet } from "./generate-blueprint-test-helpers";
 import * as crossing from "./plan/phase-crossings";
 import { currentRunBackend, installRunBackend } from "./plan/run-backend";
@@ -12,10 +15,9 @@ import { takerOrderName, type TakerOrder } from "./taker-order";
 import { otherTakerOrdersOf, runAsBuiltCheck } from "./trial";
 
 const period = 24;
-const windows = new Map();
 
-function build(mixed: boolean) {
-    const config = steelHub();
+function build(mixed: boolean, items_per_second = 26) {
+    const config = steelHub(items_per_second);
     for (const source of mixed ? [1, 2, 2] : [1, 1]) {
         const item = source === 1 ? "steel-plate" : "iron-plate";
         config.inserters.push(stack({ type: "machine", id: source }, { type: "chest", id: 2 }, [item]) as typeof config.inserters[number]);
@@ -26,10 +28,12 @@ function build(mixed: boolean) {
 const sampledScreens = ["loop-placement", "tightening"] as const;
 type CheckMode = typeof sampledScreens[number] | "starts";
 
-function check({ batch = false, mixed = true, shiftFails = false, lastFails = false, screen = "loop-placement" as CheckMode, proof = false } = {}) {
+function check({ batch = false, mixed = true, shiftFails = false, lastFails = false, screen = "loop-placement" as CheckMode, proof = false, preview = false } = {}) {
     vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
     vi.stubEnv("CLOCK_PROOF_PHASES", proof ? "1" : "0");
-    const config = build(mixed);
+    const config = build(mixed, preview ? 40 : 26);
+    if (preview) delete config.drills;
+    const windows = new Map<string, OpenRange[]>(preview ? [["inserter:3", [OpenRange.from(0, 11)]]] : []);
     const orders = otherTakerOrdersOf(config, windows, period).map(takerOrderName);
     const last = orders.at(-1);
     const observed: string[] = [];
@@ -59,18 +63,32 @@ function check({ batch = false, mixed = true, shiftFails = false, lastFails = fa
         if (shifted) observed.push("shift");
         if (!batch && order !== undefined) observed.push(order);
         const holds = !(shiftFails && shifted || lastFails && order === last);
+        const ticks = period * (options.simulate_window_cycles ?? 1);
+        // The export inserter drops exactly one hand each period of the recorded long run.
+        const held = Array.from({ length: preview && options.detect_repeat ? ticks : 0 }, (_, tick) => tick % period === 1 ? 16 : 0);
         return {
             stability_check: { holds, expected_output_items: 16, actual_output_items: holds ? 16 : 0, repeat_window_cycles: 1 },
+            ...(held.length > 0 && { output_dropped_at_first_tick: 0, recorded_duration: { ticks }, machine_stock: {
+                ticks, detail: "hands", machines: [], inserters: [
+                    { inserter_id: "inserter:3", held, held_item: [], status: [], factorio_state: [] },
+                ],
+            } }),
             ...(proof && { entity_registry: createEntityRegistryFromConfig(asBuilt), inserter_clocks: new Map(), total_expected_output: 16 }),
         } as planning.BuildRun;
     });
     vi.spyOn(planning, "trialRunOf").mockImplementation(run => run as unknown as planning.TrialRun);
     try {
-        const inputs = [config, windows, period, quiet, 3, undefined, 1, undefined, false, "hands", {}] as const;
-        const run = screen === "tightening" ? runAsBuiltCheck(...inputs, { screen, discard_after_long_run: () => false })
-            : runAsBuiltCheck(...inputs, screen);
-        if (run === null) throw new Error("the mock never discards on cost");
-        return { result: run.check, observed, orders };
+        const inputs = [config, windows, period, quiet, 3, undefined, preview ? 3 * period : 1, undefined, false, "hands", {}] as const;
+        const runCheck = () => {
+            const run = screen === "tightening" ? runAsBuiltCheck(...inputs, { screen, discard_after_long_run: () => false })
+                : runAsBuiltCheck(...inputs, screen);
+            if (run === null) throw new Error("the mock never discards on cost");
+            return run;
+        };
+        const events: FindPreviewEvent[] = [];
+        const run = preview ? withFindPreview({ run: "loop-screen", on_preview: event => events.push(event) },
+            () => inFindMaker("pitch_pickups", () => withFindProductionTrial(runCheck))) : runCheck();
+        return { result: run.check, observed, orders, events };
     } finally {
         installRunBackend(original);
         vi.restoreAllMocks();
@@ -101,6 +119,14 @@ describe.each([false, true])("dispatch with batch=%s", batch => {
         expect(observed).toEqual([...orders.slice(0, 2), "shift", "shift", ...orders.slice(2)]);
         expect(result).toMatchObject({ holds: false, failed_taker_order: orders.at(-1), failed_start_offset: 0,
             taker_orders_checked: orders.length + 1 });
+    });
+
+    it("withdraws the preview when a deferred local order fails", () => {
+        const { result, observed, orders, events } = check({ batch, lastFails: true, preview: true });
+        expect(observed.indexOf(orders[2])).toBeGreaterThan(observed.lastIndexOf("shift"));
+        expect(result).toMatchObject({ holds: false, failed_taker_order: orders.at(-1), failed_start_offset: 0 });
+        expect(events[0]).toMatchObject({ type: "issued", items_per_second: 40 });
+        expect(events[1]).toEqual({ type: "withdrawn", id: events[0].id, reason: "start failed" });
     });
 
     it("checks every taker order before the exhaustive start proof", () => {
