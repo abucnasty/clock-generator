@@ -46,8 +46,6 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the Setpoint research selector says Research profile without repeating its numbers
 - generation: builds with several inserters feeding output belts generate clocks faster
 - ui: build files store each item as a name and quality
-- ui: the LCM Override field and the Exclude from LCM column are removed
-- ui: files, links and saved builds with either do not open and name the setting
 - ui: saved builds with either stay in Your configurations to download or remove
 - ui: inserters that Exclude from LCM set to Always on stay Always on until changed
 - generation: the window cycle is always chosen by the generator, never set by hand
@@ -117,6 +115,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the setpoint no longer picks a recipe or its output; pick the item instead
 - ui: recipe setpoints must be replaced with an item or fluid
 - ui: build files, saved builds and share links from before 0.34.0 no longer load
+- ui: the LCM Override field and the Exclude from LCM column are removed
+- ui: files, links and saved builds with either do not open and name the setting
 - ui: item fields no longer take typed names; search in the picker instead
 - ui: drills no longer offer crude oil, lithium brine, fluorine vents or sulfuric acid geysers
 
