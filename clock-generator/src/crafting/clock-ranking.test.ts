@@ -38,7 +38,7 @@ describe("qualifiesForFind", () => {
     const independent = { ...shared, belts: [], inserters: [], setpoint: { ...shared.setpoint, copies: 3 } };
     const recovery: DisturbanceTrialVerdict = { survives: true, broken_by: [], recovered_after_window_cycles: 2 };
     const copies = { survives: true, lanes: ["1/1", "1/2"], expected_output_items: 288, recovered_after_window_cycles: 2 };
-    const lanes = checkedLanesOf({ config: shared, holds: true, window_cycle_ticks: 72, copies_trial: copies,
+    const lanes = checkedLanesOf({ config: shared, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, window_cycle_ticks: 72, copies_trial: copies,
         judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: copies.lanes } });
     const candidate = (disturbance_trial: DisturbanceTrialVerdict): Pick<ClockAlternative, "id" | "ranking" | "verdict" | "assessment" | "checked_lanes"> => ({
         id: "takt_batches_observed",
@@ -99,7 +99,7 @@ describe("qualifiesForFind", () => {
         if (topology === "unknown") throw new Error("Expected modelled lanes");
         const laneKeys = topology.modelled.map(({ belt_id, lane }) => `${belt_id}/${lane}`);
         const on_copies = { ...copies, lanes: laneKeys };
-        const checked_lanes = checkedLanesOf({ config, holds: true, window_cycle_ticks: 72, copies_trial: on_copies,
+        const checked_lanes = checkedLanesOf({ config, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, window_cycle_ticks: 72, copies_trial: on_copies,
             judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: laneKeys } });
         if (checked_lanes === null) throw new Error("Expected checked lanes");
         return { topology, clock: { ...candidate({ ...recovery, on_copies }), checked_lanes } };

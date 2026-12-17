@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- ui: list the lanes each copy feeds itself as not modelled, under the shared lanes
 - ui: mark shared-lane rows checked at a copy spacing the configuration does not give
 - generation: Search deeper checks the selected clock for a repeat when its proof line is sampled
 - ui: show whether stable clocks are proved to repeat or held for sampled window cycles

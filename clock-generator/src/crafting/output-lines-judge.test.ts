@@ -266,8 +266,16 @@ describe("output lines the run of the copies does not take", () => {
         expect(statuses.map(it => `${it.inserter}/${it.copy}`).sort()).toEqual(outputLines.drops.map(drop => `${drop.inserter}/${drop.copy}`).sort());
         expect(statuses.every(it => it.status === "fallback" && it.rule === "runtime-refused")).toBe(true);
         const { output_lines: _lines, ...without } = config as Config & { output_lines?: unknown };
-        const { output_lines: _member, ...rest } = judgement;
-        expect(rest).toEqual(judgeSharedLanes(without as Config, windows, WINDOW_CYCLE, quiet, { by_rate: true }));
+        const { output_lines: _member, provenance, ...rest } = judgement;
+        const { provenance: provenance_without, ...rest_without } = judgeSharedLanes(without as Config, windows, WINDOW_CYCLE, quiet, { by_rate: true });
+        expect(rest).toEqual(rest_without);
+        // the provenance names the section each run read: the output lines here, none without them; the rest of it is the same
+        expect(provenance!.output_lines_run).toBe(0);
+        expect(provenance!.runs[0].output_lines).toBe(true);
+        expect(provenance_without!.output_lines_run).toBeUndefined();
+        expect(provenance_without!.runs.some(run => run.output_lines)).toBe(false);
+        const sectionApart = (of: NonNullable<typeof provenance>) => ({ ...of, output_lines_run: undefined, runs: of.runs.map(run => ({ ...run, output_lines: false })) });
+        expect(sectionApart(provenance!)).toEqual(sectionApart(provenance_without!));
     });
 
     it("are refused with words in a run of other copies than they hold", () => {

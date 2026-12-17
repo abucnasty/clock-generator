@@ -20,7 +20,8 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { buildToNameOf } from "./build-names";
 import { capitalized, inserterNameInText, theName, lanesInSentence, NO_BUILD, textWords, type BuildToName } from "./entity-name";
 import { droppedOnto, ModelLane, modelLanesOf, takenLanesOf, takenTogether, takerSpacingUnknown } from "./shared-lane-lanes";
-import { copiesSpanSeamInput, HandDropped, LaidOutLane, LaneFeeders, ladderSeamInput, LaneRow, runOnSharedLanes, SharedLaneLayout, sharedLaneLayoutOf } from "./shared-lane-model";
+import { copiesSpanSeamInput, HandDropped, LaidOutLane, LaneFeeders, ladderSeamInput, LaneRow, type LaneRowLayout, rowMembersOf, runOnSharedLanes, SharedLaneLayout,
+    sharedLaneLayoutOf } from "./shared-lane-model";
 import type { OutputBeltRun } from "./output-belt-run";
 import { claimedStacksOf, clockLaneLoadOf, CopySpacing, FillOfOpening, laneFillOf, LoggedRun, pickupPhasesOf,
     SharedLanesForLog } from "./shared-lane-log";
@@ -429,6 +430,41 @@ export interface SharedLaneJudgement {
      * run of the copies used an assumed step.
      */
     copy_steps?: CopyStepsOfLane[];
+    /**
+     * What the lane rows of the result say each row's state comes from (checked-lanes.ts): the runs of the copies the verdict
+     * judged by, the run each loss stood in, and how each lane was laid out in the runs. Absent from a judgement the check of
+     * the shared lanes did not make (a test's own). It changes no loss and no verdict.
+     */
+    provenance?: SharedLaneProvenance;
+}
+
+/** One run of the copies the verdict judged by (`SharedLaneJudgement.provenance`) */
+export interface JudgedRunRecord {
+    /** The reading of the lanes of unknown end and the layout of that reading the run was made on (`LaneRowLayout`) */
+    reading: number;
+    layout_index: number;
+    /** The judged window cycles, by count and from the tick `from` up to, not including, the tick `to` */
+    window_cycles: number;
+    judged_window: [number, number];
+    /** Whether the run was judged by the rate judge, or by the comparison with the run of one copy alone */
+    judge_mode: "alone_comparison" | "rate_judge";
+    /** Whether the run held the config's output belt (its hand section) */
+    output_belt: boolean;
+    /** Whether the run read the config's output lines */
+    output_lines: boolean;
+    /** The lanes the run laid out, by "belt/lane"; none on a run of the output belt alone */
+    lanes: string[];
+}
+
+/** Where a judgement's figures come from (`SharedLaneJudgement.provenance`) */
+export interface SharedLaneProvenance {
+    runs: JudgedRunRecord[];
+    /** For each loss, in the order of `losses`, the run it stood in (an index of `runs`); null where none is known */
+    loss_runs: (number | null)[];
+    /** The run whose evidence of the output lines the judgement keeps (`output_lines`), an index of `runs` */
+    output_lines_run?: number;
+    /** How each lane was laid out in the runs, by "belt/lane": one for each reading and layout, in the order they ran */
+    row_layouts: Record<string, LaneRowLayout[]>;
 }
 
 /** The steps an assumed copy spacing put the copies at on one lane, in the runs of the copies (`SharedLaneJudgement.copy_steps`) */
@@ -1127,7 +1163,10 @@ function judgedOnOutputBelt(config: Config, clock_windows: SerializableClockWind
             outputBeltLossOf(config, run, referenceOf(), rates, ends.item, behind, window_cycle_ticks)) };
     const found = losses.map(({ loss, facts }) => ({ loss: { ...loss, text: describeSharedLaneLoss(loss, build) }, facts }));
     const copies_made = judgedCopiesMade([{ made: copiesMadeIn(run), losses: found.length }]);
-    return { losses: found.map(it => it.loss), loss_facts: found.map(it => it.facts), fast_check_passes: true, simulated: true, longer_run: false, lanes: [],
+    const provenance: SharedLaneProvenance = { runs: [{ reading: 0, layout_index: 0, window_cycles: run.window_cycles, judged_window: [run.from, run.to],
+        judge_mode: "alone_comparison", output_belt: config.output_belt !== undefined, output_lines: run.output_lines !== undefined, lanes: [] }],
+        loss_runs: found.map(() => 0), ...(output_lines !== undefined && { output_lines_run: 0 }), row_layouts: {} };
+    return { losses: found.map(it => it.loss), loss_facts: found.map(it => it.facts), fast_check_passes: true, simulated: true, longer_run: false, lanes: [], provenance,
         ...(run.join_waits !== undefined && run.join_waits.size > 0 && { join_waits: [...run.join_waits].sort(([a], [b]) => a - b).map(([copy, waits]) => ({ copy, ...waits })) }),
         ...(copies_made !== undefined && { copies_made }), ...(output_lines !== undefined && { output_lines }) };
 }
@@ -1528,6 +1567,16 @@ export function ladderInputsOf(config: Config, clock_windows: SerializableClockW
     return { lanes: modelLanesOf(config), windows, window_cycles, ends, output_ids };
 }
 
+/** The reading and layout a judged run of the copies was made on, and the lanes it laid out (`JudgedRunRecord`) */
+interface RunAt {
+    reading: number;
+    layout_index: number;
+    lanes: string[];
+}
+
+const runAt = (reading: number, layout_index: number, layout: SharedLaneLayout): RunAt =>
+    ({ reading, layout_index, lanes: layout.rows.map(row => `${row.belt_id}/${row.lane}`) });
+
 /**
  * `judgeSharedLanes`, with the runs of one copy alone kept in `alone_runs` by the reading and the window cycles they run:
  * such a run does not depend on the copies on the lanes, so a caller that judges one clock with several counts of copies
@@ -1595,7 +1644,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
         }
     };
     // the first run of each reading: the run of one copy, and the copies on each layout of the lanes, with their shortfalls
-    const first: { reading: number; under: Config; taker_ids: string[]; alone: AloneRun; runs: { layout: SharedLaneLayout; run: RunOfCopies }[] }[] = [];
+    const first: { reading: number; under: Config; taker_ids: string[]; alone: AloneRun; runs: { layout: SharedLaneLayout; at: RunAt; run: RunOfCopies }[] }[] = [];
     let fast_check_passes = true;
     // for the maker log: the lane load and the fill of each reading, from its run of one copy alone, and what could not be read
     const readings_log: SharedLanesForLog["readings"] = [];
@@ -1607,12 +1656,27 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     };
     // each run the verdict judged by, with the losses that stood in it: for the rate of the copies, read only where all
     // the copies are on the lanes
-    const judged_runs: { run: RunOfCopies; losses: number; lines?: OutputLinesEvidence }[] = [];
+    const judged_runs: { run: RunOfCopies; losses: number; lines?: OutputLinesEvidence; at: RunAt }[] = [];
+    // for the lane rows (`provenance`): the judged run each loss stood in, by its place in `judged_runs`, and how each lane was laid out
+    const run_of_loss = new WeakMap<Judged, number>();
+    const row_layouts = new Map<string, LaneRowLayout[]>();
+    const noteLayouts = (reading: number, layouts: readonly SharedLaneLayout[]) => {
+        layouts.forEach((layout, layout_index) => layout.rows.forEach(row => {
+            const key = `${row.belt_id}/${row.lane}`;
+            const lane = lanes.find(it => it.belt_id === row.belt_id && it.lane === row.lane);
+            const run_as = lane === undefined || lane.stated.kind === "unknown" ? (reading === 1 && lane?.shared === true ? "infinite" as const : "dead_end" as const) : lane.stated.kind;
+            const known = row_layouts.get(key) ?? [];
+            known.push({ reading, layout_index, run_as, flow: { x: row.flow.x + 0, y: row.flow.y + 0 }, copies: row.copies, step_tiles: row.step_tiles, step_stated: row.step_stated,
+                members: rowMembersOf(row) });
+            row_layouts.set(key, known);
+        }));
+    };
     /** The losses of a judged run with those of its output lines, kept with its evidence (`judgedWithLines`) */
-    const judgedIn = (run: RunOfCopies, found: Judged[], reference?: () => RunOfCopies): Judged[] => {
+    const judgedIn = (at: RunAt, run: RunOfCopies, found: Judged[], reference?: () => RunOfCopies): Judged[] => {
         if (run.output_lines !== undefined && rates === undefined) rates = ends === null ? null : targetRatesOf(config, ends);
         const { losses, lines } = judgedWithLines(config, run, found, reference, rates ?? null, ends?.item ?? null, window_cycle_ticks);
-        judged_runs.push({ run, losses: losses.length, ...(lines !== undefined && { lines }) });
+        losses.forEach(loss => run_of_loss.set(loss, judged_runs.length));
+        judged_runs.push({ run, losses: losses.length, ...(lines !== undefined && { lines }), at });
         return losses;
     };
     // with the rate judge on: how it judged the clock, or the open case that left it to the comparison with one copy alone
@@ -1621,11 +1685,21 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     const assumed_steps = new Map<string, { belt_id: number; lane: 1 | 2; tiles: Set<number> }>();
     const judged = (found: Judged[], longer_run: boolean): SharedLaneJudgement => {
         // the worst first: the most items short of the run of one copy
-        const sorted = found.map(({ loss, facts }) => ({ loss: { ...loss, text: describeSharedLaneLoss(loss, build) }, facts }))
+        const sorted = found.map(judged_loss => ({ loss: { ...judged_loss.loss, text: describeSharedLaneLoss(judged_loss.loss, build) }, facts: judged_loss.facts,
+            run: run_of_loss.get(judged_loss) ?? null }))
             .sort((a, b) => (b.loss.alone_items - b.loss.items) - (a.loss.alone_items - a.loss.items));
         const copies_made = copies_on_lanes === undefined ? judgedCopiesMade(judged_runs.map(it => ({ made: copiesMadeIn(it.run), losses: it.losses }))) : undefined;
         // the output lines' evidence of the run the verdict took its losses from: the first judged run with a loss, else the last
-        const lines = (judged_runs.find(it => it.losses > 0 && it.lines !== undefined) ?? [...judged_runs].reverse().find(it => it.lines !== undefined))?.lines;
+        const lines_run = judged_runs.find(it => it.losses > 0 && it.lines !== undefined) ?? [...judged_runs].reverse().find(it => it.lines !== undefined);
+        const lines = lines_run?.lines;
+        const judge_mode = by_rate?.spans !== undefined ? "rate_judge" as const : "alone_comparison" as const;
+        const provenance: SharedLaneProvenance = {
+            runs: judged_runs.map(({ run, at }) => ({ reading: at.reading, layout_index: at.layout_index, window_cycles: run.window_cycles, judged_window: [run.from, run.to],
+                judge_mode, output_belt: config.output_belt !== undefined, output_lines: run.output_lines !== undefined, lanes: at.lanes })),
+            loss_runs: sorted.map(it => it.run),
+            ...(lines_run !== undefined && { output_lines_run: judged_runs.indexOf(lines_run) }),
+            row_layouts: Object.fromEntries([...row_layouts].sort(([a], [b]) => a.localeCompare(b))),
+        };
         return { losses: sorted.map(it => it.loss), loss_facts: sorted.map(it => it.facts), fast_check_passes, simulated: true, longer_run, lanes: keys,
             ...(lines !== undefined && { output_lines: lines }),
             ...(join_waits.size > 0 && { join_waits: [...join_waits].sort(([a], [b]) => a - b).map(([copy, waits]) => ({ copy, held_hands: waits.held_hands, hands: waits.hands })) }),
@@ -1633,7 +1707,8 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
             ...(for_log && { for_log: { ...lanesForLog(readings_log, judged_runs), errors: [...log_errors] } }),
             ...(by_rate !== undefined && { by_rate }),
             ...(assumed_steps.size > 0 && { copy_steps: [...assumed_steps.values()].map(({ belt_id, lane, tiles }) => ({ belt_id, lane, steps_tiles: [...tiles].sort((a, b) => a - b) }))
-                .sort((a, b) => a.belt_id - b.belt_id || a.lane - b.lane) }) };
+                .sort((a, b) => a.belt_id - b.belt_id || a.lane - b.lane) }),
+            provenance };
     };
     if (by_rate_on) {
         rates = ends === null ? null : targetRatesOf(config, ends);
@@ -1643,6 +1718,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
         // the comparison with the run alone judges by its own runs only
         judged_runs.length = 0;
         join_waits.clear();
+        row_layouts.clear();
         by_rate = { open_case: rated.open_case };
         logger.log(`The rate judge leaves the lanes the copies share to the run of one copy alone: ${rated.open_case}`);
     }
@@ -1659,7 +1735,9 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
         for (const [reading, { under, layouts }] of sharedLaneRunsOf(config, copies_on_lanes, feeders).readings.entries()) {
             const taker_ids = [...new Set(layouts[0].rows.flatMap(row => row.takers.map(taker => taker.inserter_id)))];
             noteAssumedSteps(assumed_steps, layouts);
-            for (const layout of layouts) {
+            noteLayouts(reading, layouts);
+            for (const [layout_index, layout] of layouts.entries()) {
+                const at = runAt(reading, layout_index, layout);
                 // one run of the copies, read at the end of the long run and of twice its window cycles, and on to four times
                 // as many only where a machine or an output inserter is behind there by more than the grain and that grew
                 let at_once: BehindTarget[] = [], at_twice: BehindTarget[] = [];
@@ -1681,13 +1759,13 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
                 const referenceAt = (multiple: number) => madeOnce(() => copiesRunOf(withoutOutputBelt(under), layout, windows, window_cycle, multiple * window_cycles, logger, ends));
                 if (twice === undefined) {
                     waitsOf(once);
-                    found.push(...judgedIn(once, [], referenceAt(1)));
+                    found.push(...judgedIn(at, once, [], referenceAt(1)));
                     continue;
                 }
                 most = Math.max(most, 2);
                 if (ladder.four === undefined) {
                     waitsOf(twice);
-                    found.push(...judgedIn(twice, [], referenceAt(2)));
+                    found.push(...judgedIn(at, twice, [], referenceAt(2)));
                     continue;
                 }
                 most = 4;
@@ -1696,14 +1774,14 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
                 const reference = madeOnce(() => shortfallsOf(withoutOutputBelt(under), lanes, layout, alone, windows, window_cycle, 4 * window_cycles, logger, ends));
                 const grew_again = growing(at_twice, rateBehind(deliveredRunOf(four), rates!)).filter(it => grew.has(behindKey(it))).sort((a, b) => b.behind - a.behind);
                 if (grew_again.length === 0) {
-                    found.push(...judgedIn(four, [], reference));
+                    found.push(...judgedIn(at, four, [], reference));
                     continue;
                 }
                 const named = standing(four, four.shortfalls.filter(it => it.short > it.hand), alone, reference);
                 if (named.length === 0) return { open_case: "no_taker_short" };
                 // each loss with what grew at each doubling: of its own copy where one of it grew; with the output lines' misses of
                 // the inserters and copies no loss names
-                found.push(...judgedIn(four, named.map(it => ({ ...it, loss: { ...it.loss, behind: grew_again.find(g => g.copy === it.loss.copy) ?? grew_again[0] } })),
+                found.push(...judgedIn(at, four, named.map(it => ({ ...it, loss: { ...it.loss, behind: grew_again.find(g => g.copy === it.loss.copy) ?? grew_again[0] } })),
                     reference));
             }
         }
@@ -1712,6 +1790,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     }
     for (const [reading, { under, layouts }] of sharedLaneRunsOf(config, copies_on_lanes, feeders).readings.entries()) {
         noteAssumedSteps(assumed_steps, layouts);
+        noteLayouts(reading, layouts);
         const facts = laneFactsOfConfig(under);
         const taker_ids = [...new Set(layouts[0].rows.flatMap(row => row.takers.map(taker => taker.inserter_id)))];
         const alone = aloneOf(reading, under, taker_ids, window_cycles);
@@ -1735,7 +1814,7 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
             const logged = forLog(() => readingForLog(under, reading, groupRows, alone, pickups, clock_windows, window_cycle_ticks, from_tick), log_errors);
             if (logged !== undefined) readings_log.push(logged);
         }
-        first.push({ reading, under, taker_ids, alone, runs: layouts.map(layout => ({ layout,
+        first.push({ reading, under, taker_ids, alone, runs: layouts.map((layout, layout_index) => ({ layout, at: runAt(reading, layout_index, layout),
             run: shortfallsOf(under, lanes, layout, alone, windows, window_cycle, window_cycles, logger, ends, for_log ? { reading, errors: log_errors } : null) })) });
     }
     const shortfalls = first.flatMap(it => it.runs.flatMap(({ run }) => run.shortfalls));
@@ -1743,9 +1822,9 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     // each run's losses standing where a machine or an output inserter of that run is behind its target
     if (shortfalls.length === 0 || shortfalls.some(it => it.short > it.hand)) {
         first.forEach(it => it.runs.forEach(({ run }) => waitsOf(run)));
-        return judged(first.flatMap(it => it.runs.flatMap(({ layout, run }) => {
+        return judged(first.flatMap(it => it.runs.flatMap(({ layout, at, run }) => {
             const reference = madeOnce(() => shortfallsOf(withoutOutputBelt(it.under), lanes, layout, it.alone, windows, window_cycle, window_cycles, logger, ends));
-            return judgedIn(run, standing(run, run.shortfalls, it.alone, reference), reference);
+            return judgedIn(at, run, standing(run, run.shortfalls, it.alone, reference), reference);
         })), false);
     }
     // every taker short by at most one hand: the runs with a shortfall again, twice as long, and a loss where a taker is
@@ -1754,18 +1833,18 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
     const found: Judged[] = [];
     for (const { reading, under, taker_ids, runs } of first) {
         const short_runs = runs.filter(({ run }) => run.shortfalls.length > 0);
-        runs.filter(({ run }) => run.shortfalls.length === 0).forEach(({ layout, run }) => {
+        runs.filter(({ run }) => run.shortfalls.length === 0).forEach(({ layout, at, run }) => {
             waitsOf(run);
-            found.push(...judgedIn(run, [], madeOnce(() => shortfallsOf(withoutOutputBelt(under), lanes, layout, first.find(it => it.reading === reading)!.alone,
+            found.push(...judgedIn(at, run, [], madeOnce(() => shortfallsOf(withoutOutputBelt(under), lanes, layout, first.find(it => it.reading === reading)!.alone,
                 windows, window_cycle, window_cycles, logger, ends))));
         });
         if (short_runs.length === 0) continue;
         const alone = aloneOf(reading, under, taker_ids, 2 * window_cycles);
-        for (const { layout } of short_runs) {
+        for (const { layout, at } of short_runs) {
             const longer = shortfallsOf(under, lanes, layout, alone, windows, window_cycle, 2 * window_cycles, logger, ends, for_log ? { reading, errors: log_errors } : null);
             waitsOf(longer);
             const reference = madeOnce(() => shortfallsOf(withoutOutputBelt(under), lanes, layout, alone, windows, window_cycle, 2 * window_cycles, logger, ends));
-            found.push(...judgedIn(longer, standing(longer, longer.shortfalls.filter(shortfall => shortfall.short > shortfall.hand), alone, reference), reference));
+            found.push(...judgedIn(at, longer, standing(longer, longer.shortfalls.filter(shortfall => shortfall.short > shortfall.hand), alone, reference), reference));
         }
     }
     return judged(found, true);

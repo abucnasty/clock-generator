@@ -20,7 +20,7 @@ const lanesOf = (config: Config): Lanes => {
 };
 /** The rows the real checker publishes for a judgement: none, a stopped one, or a held or failed copy */
 const probe = (config: Config, holds: boolean, judged: unknown) =>
-    checkedLanesOf({ config, holds, judged: judged as never, window_cycle_ticks: 324, copies_trial: null })?.rows ?? [];
+    checkedLanesOf({ config, holds, judged_config: { judged_config_sha256: '0'.repeat(64) }, judged: judged as never, window_cycle_ticks: 324, copies_trial: null })?.rows ?? [];
 
 function stopped(config: Config, held: boolean, code?: string) {
     const error = { kind: 'not_checked', reason: 'fixture', text: 'fixture', code };

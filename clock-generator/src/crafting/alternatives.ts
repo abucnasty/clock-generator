@@ -84,8 +84,10 @@ import { StartDependence, startDependenceNote, startDependenceNotChecked } from 
 import { NotMadeClock, notTriedSentence, WhyNotStable, whyNotStable, whyNotStableClockOf } from "./why-not-stable";
 import { DEFAULT_KICK_START_ITEMS } from "./kick-start";
 import { ClockSharedLaneLoss, isNotChecked, judgeSharedLanes, sharedLaneRunsOf } from "./shared-lane-verdict";
-import { buildFeeders, currentLaneFeeders, isInternalError, SharedLaneCheck, verdictWithCopies, VerdictWithCopies,
+import { buildFeeders, type ClockOnCopies, currentLaneFeeders, isInternalError, SharedLaneCheck, verdictWithCopies, VerdictWithCopies,
     withBuildFeeders, type CopiesChecks } from "./copies-verdict";
+import { judgedConfigHashOf, type JudgedConfigHash } from "./judged-config-hash";
+import { emitLaneCheck, laneCheckObserved, withLaneCheckObserver, withLaneCheckScope } from "./lane-check-observer";
 import { lossOutcomeOnSharedLanes } from "./shared-lane-model";
 import { withTickPurpose } from "./tick-ledger";
 import { coreShortPeriodPlan } from "./plan/core-check";
@@ -95,7 +97,7 @@ import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type Cut
 import { confirmationCutApplies, confirmationCutNote, madeUnderConfirmationCut, mergedClockCheck, type TaskConfirmationCut } from "./confirmation-cut";
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOf, type RegionLayerInput } from "./region-layer-task";
 import { EntityRouteError } from "./enable-control-router";
-import { buildLanesOf, BuildLane, CheckedLanes, checkedLanesOf, withOtherClocks } from "./checked-lanes";
+import { buildLanesOf, BuildLane, CheckedLanes, checkedLanesOf, localFeedsOf, type LocalFeedEntry, withOtherClocks } from "./checked-lanes";
 import { buildToNameOf, entityNamesInSentence } from "./build-names";
 import { beltBufferChestIdsOf } from "../config/belt-buffer";
 import { capitalized, drillNameInText, insertersInSentence, textWords } from "./entity-name";
@@ -195,6 +197,23 @@ export interface ClockAlternativesResult {
      * preflight, shadow mode): reported only, it decides nothing. Set by a generation, once a job; not by a plan.
      */
     preflight?: PreflightResult;
+    /**
+     * The lanes each copy has its own of that the build drops onto and takes from, whose local delivery is not checked
+     * (`localFeedsOf`, checked-lanes.ts): beside the rows, never one; absent where there are none
+     */
+    local_feeds?: LocalFeedEntry[];
+}
+
+/** `local_feeds` of a result where the build has any (`localFeedsOf`); none where they cannot be read, the error logged: they change no clock */
+function localFeedsField(config: Config, logger: Logger): { local_feeds?: LocalFeedEntry[] } {
+    let local_feeds: LocalFeedEntry[];
+    try {
+        local_feeds = localFeedsOf(config);
+    } catch (error) {
+        logger.error(`The local feeds of the build could not be read: ${error instanceof Error ? error.message : String(error)}`);
+        return {};
+    }
+    return local_feeds.length === 0 ? {} : { local_feeds };
 }
 
 /** The alternatives one generation run exports (a subtick and a rounded clock for a fractional window cycle) */
@@ -1589,17 +1608,34 @@ export function runAlternativeOf(
      * them already.
      */
     const verdicts_with_copies_of = new Map<Trial, VerdictWithCopies>();
+    /** The clock a trial runs, as its checks with the copies judge it: on the config it is verified on, with its output swings and its wiring */
+    const judgedClockOf = (trial: Trial): ClockOnCopies => {
+        const on = used.planned_on ?? config;
+        return { config: withExportedWiring(withInternalTerminalSwingCount(on, trial.result.used_terminal_swing_count), trial.result, trial === rounded_trial),
+            windows: trial.result.clock_windows, window_cycle_ticks: trial.exact_window_cycle ?? trial.clock_window_cycle, expected_output_items: trial.result.stability_check.expected_output_items };
+    };
     const verdictWithCopiesOf = (trial: Trial): VerdictWithCopies | null => {
         if (!trial.held) return null;
         if (!verdicts_with_copies_of.has(trial)) {
-            const on = used.planned_on ?? config;
-            verdicts_with_copies_of.set(trial, verdictWithCopies({ config: withExportedWiring(
-                withInternalTerminalSwingCount(on, trial.result.used_terminal_swing_count), trial.result, trial === rounded_trial),
-                windows: trial.result.clock_windows, window_cycle_ticks: trial.exact_window_cycle ?? trial.clock_window_cycle, expected_output_items: trial.result.stability_check.expected_output_items },
+            verdicts_with_copies_of.set(trial, verdictWithCopies(judgedClockOf(trial),
             () => trial.loss.disturbance_trial?.survives === true, config.overrides?.disturbance_trials_on_copies !== false, label, logger,
             trial.result.output_witness?.feed_gates ? WITNESS_COPY_CHECKS : undefined));
         }
         return verdicts_with_copies_of.get(trial)!;
+    };
+    /**
+     * The hash of what the check of the shared lanes judged of a trial's clock (judged-config-hash.ts): the verdict's own, from what
+     * it gave the check; where no verdict was made (a clock that does not hold on one copy), from what it would have given it
+     */
+    const judged_configs_of = new Map<Trial, JudgedConfigHash>();
+    const judgedConfigOf = (trial: Trial): JudgedConfigHash => {
+        const made = verdicts_with_copies_of.get(trial);
+        if (made !== undefined) return made.judged_config();
+        if (!judged_configs_of.has(trial)) {
+            const clock = judgedClockOf(trial);
+            judged_configs_of.set(trial, judgedConfigHashOf({ config: clock.config, windows: clock.windows, window_cycle: clock.window_cycle_ticks, feeders: buildFeeders() }));
+        }
+        return judged_configs_of.get(trial)!;
     };
     const sharedLaneCheck = (trial: Trial): SharedLaneCheck | null => verdictWithCopiesOf(trial)?.lane_check ?? null;
     const sharedLaneLosses = (trial: Trial): readonly ClockSharedLaneLoss[] => sharedLaneCheck(trial)?.losses ?? [];
@@ -1612,7 +1648,7 @@ export function runAlternativeOf(
             const judgement = check?.judgement ?? null;
             const stopped = check?.losses.find(isNotChecked);
             checked_lanes_of.set(trial, checkedLanesOf({ config: on, holds: trial.held,
-                judged: stopped !== undefined ? { stopped } : judgement, window_cycle_ticks: trial.clock_window_cycle, copies_trial, logger }));
+                judged: stopped !== undefined ? { stopped } : judgement, window_cycle_ticks: trial.clock_window_cycle, copies_trial, judged_config: judgedConfigOf(trial), logger }));
         }
         return checked_lanes_of.get(trial)!;
     };
@@ -1696,6 +1732,12 @@ export function runAlternativeOf(
             ...(checked_lanes !== null && { checked_lanes }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), ...(judged_output_wait !== undefined && { judged_output_wait }), deadlock_risks, belt, insights,
             strategy: listed_strategy, ...(definition.beside_sources !== undefined && { beside_sources: definition.beside_sources }) };
+        // for the observer of the lane checks only (lane-check-observer.ts): the rows this listing made, or why it made none
+        if (laneCheckObserved()) emitLaneCheck(() => lanes_run !== null
+            ? { clock_id: id, maker: row.id, ...judgedConfigOf(tried_as), outcome: "rows", rows: lanes_run.rows,
+                ...(lanes_run.output_lines_statuses !== undefined && { output_lines_statuses: lanes_run.output_lines_statuses }) }
+            : { clock_id: id, maker: row.id, ...judgedConfigOf(tried_as), outcome: "null", rows: [],
+                null_reason: judged_listing || config.output_lines === undefined ? "single_copy_no_shared_lanes" : "unjudged_rounded_output_lines" });
         // for the maker log only: what the check of the shared lanes kept of this clock, by its result
         if (makerLogOn()) {
             noteClockLanes(clock.result, { held: tried_as.held, not_checked: shared_lane_losses.some(isNotChecked),
@@ -2266,9 +2308,9 @@ export function runRegionLayerTask(
     options: GenerateClockOptions = {},
     assessed_signatures: readonly string[] = [],
 ): ClockAlternativeRun | null {
-    return withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
+    return withLaneCheckObserver(options.on_lane_check, options.logger, () => withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
         regionLayerRunOf(withoutOutsideSupply(given), input, options, assessed_signatures))),
-        undefined, undefined, shouldRecordProof(given, options));
+        undefined, undefined, shouldRecordProof(given, options)));
 }
 
 function regionLayerRunOf(config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
@@ -2282,10 +2324,10 @@ function regionLayerRunOf(config: Config, input: RegionLayerInput, options: Gene
         const cut_options: GenerateClockOptions = { ...options, logger: silent, on_progress: undefined, on_clock_arrival: undefined, on_progress_detail: undefined, on_not_made: undefined,
             maker_log: undefined };
         // the cut group's generation, with the cut config's own detection, never the whole build's
-        const cut = withoutFindPreview(() => withRegionScope(region, () => withBuildFeeders(made.cut, () => {
+        const cut = withLaneCheckScope("region_cut", () => withoutFindPreview(() => withRegionScope(region, () => withBuildFeeders(made.cut, () => {
             const build = withoutOutsideSupply(made.cut);
             return withBuildRegions(buildRegionsOf(build), () => generateAllAlternatives(build, cut_options, false));
-        })));
+        }))));
         const besides = cut.order.map(index => cut.alternatives[index].strategy).find(it => it.id !== null && it.tuning_method !== null);
         const clocks: CutClock[] = cut.alternatives.map(it => ({ id: it.id, label: it.label, verdict: it.verdict, wake_ups: it.assessment.wake_ups_per_minute,
             strategy: it.strategy, result: it.result }));
@@ -2293,9 +2335,10 @@ function regionLayerRunOf(config: Config, input: RegionLayerInput, options: Gene
         const runs: ClockAlternativeRun[] = [];
         for (const clock of clocksToLift(clocks, cut.selected_index, input.recommended.wake_ups)) {
             options.on_progress_detail?.(clock.label);
-            const lifted = inFindMaker(REGION_LAYER_MAKER, () => liftedClockOf(config, made.lift, made.region, clock, input.recommended, { logger: silent, verify_as_built: true }));
+            const lifted = withLaneCheckScope("region_lift", () => inFindMaker(REGION_LAYER_MAKER,
+                () => liftedClockOf(config, made.lift, made.region, clock, input.recommended, { logger: silent, verify_as_built: true })));
             if (lifted === null) continue;
-            const run = listedLiftedClock(config, clock, lifted.result, besides, silent, assessed);
+            const run = withLaneCheckScope("region_lift", () => listedLiftedClock(config, clock, lifted.result, besides, silent, assessed));
             if (run === null) continue;
             assessed.add(run.signature);
             if (run.alternatives.length > 0) runs.push(run);
@@ -2525,6 +2568,12 @@ function keepsDecidersOf(selected: TightenSelectedInput, clock: ClockAlternative
 
 function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
     export_count?: number): ClockAlternativeRun | null {
+    // its checks of the shared lanes are the tightening's (lane-check-observer.ts)
+    return withLaneCheckScope("tighten", () => tightenSelectedOn(config, selected, options, export_count));
+}
+
+function tightenSelectedOn(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
+    export_count?: number): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => withoutShortStartMemo(() => {
         const logger = options.logger ?? defaultLogger;
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
@@ -2569,12 +2618,12 @@ function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, 
 /** A stateless worker runs just the selected whole-build clock. */
 export function runTightenSelectedTask(configuration: Config, selected: TightenSelectedInput, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
     if (currentRegionScope() !== undefined) return null;
-    return withRunMemo(() => withBuildFeeders(configuration, () => {
+    return withLaneCheckObserver(options.on_lane_check, options.logger, () => withRunMemo(() => withBuildFeeders(configuration, () => {
         const config = withoutOutsideSupply(configuration);
         return withBuildRegions(buildRegionsOf(config), () => selected.output_swing_wait === undefined
             ? tightenSelectedOnBuild(config, selected, options)
             : withOutputWaitEvidence(config, () => tightenSelectedOnBuild(config, selected, options)));
-    }), undefined, undefined, shouldRecordProof(configuration, options));
+    }), undefined, undefined, shouldRecordProof(configuration, options)));
 }
 
 function signaturesOf(runs: readonly (ClockAlternativeRun | null)[]): string[] {
@@ -2728,7 +2777,7 @@ function generateWithStartPhaseProof(config: Config, options: GenerateClockOptio
         on_examined: examined => log({ event: "find_examined", ...examined }),
     });
     // the makers and searches below make their options again: each check reads the switch instead (startPhaseProofOn)
-    return withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withRunMemo(() => withBuildFeeders(config, () => {
+    return withLaneCheckObserver(options.on_lane_check, options.logger, () => withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
         // Retire any pending Find previews before pricing can contradict the selected clock's sample.
@@ -2760,7 +2809,7 @@ function generateWithStartPhaseProof(config: Config, options: GenerateClockOptio
             return { ...legacy, ...ranking };
         }), config, options)));
     }), undefined, undefined, shouldRecordProof(config, options)),
-        { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives));
+        { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives)));
 }
 
 function withSelectedProof(result: ClockAlternativesResult, config: Config, options: GenerateClockOptions): ClockAlternativesResult {
@@ -2991,6 +3040,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         ...combined,
         ...(plan.context.output_swing_skipped === undefined ? {} : { output_swing_skipped: plan.context.output_swing_skipped }),
         lanes: buildLanesOf(config),
+        ...localFeedsField(config, logger),
         skipped_searches: [...not_searched.map(it => it.label), ...(region_deferred ? [REGION_LAYER_LABEL] : [])],
         ...startDependenceSummary(config, combined.alternatives),
         not_made,

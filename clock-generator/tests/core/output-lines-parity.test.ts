@@ -51,7 +51,17 @@ function withLines(config: Record<string, unknown>, lines: unknown): Record<stri
 /** A value without its `output_lines` member, and the member */
 function apart<T extends object>(value: T): { rest: T; member: unknown } {
     const { output_lines: member, ...rest } = value as T & { output_lines?: unknown };
-    return { rest: rest as T, member };
+    return { rest: withoutLinesProvenance(rest) as T, member };
+}
+
+/**
+ * A judgement, or the lanes checked of it, with its provenance set apart, and the statuses of the output inserters on the lines:
+ * the provenance names the section each run read (`output_belt` or `output_lines`), which differs by construction both ways
+ */
+function withoutLinesProvenance<T>(value: T): T {
+    if (value === null || typeof value !== 'object') return value;
+    const { output_lines_statuses: _statuses, provenance: _provenance, rows, ...rest } = value as Record<string, any>;
+    return { ...rest, ...(rows !== undefined && { rows: rows.map((row: any) => withoutLinesProvenance(row)) }) } as T;
 }
 
 /** Every drop of the section has the status `graph` in a member */
@@ -178,10 +188,10 @@ describe('the samples with their hand section written as output_lines', () => {
             expect(firstAnswerDifference(raw_hand.answers, raw_lines.answers)).toBeUndefined();
             expect(raw_hand.members.every(it => it === undefined)).toBe(true);
             const { rest, member } = apart(judged);
-            expect(firstDifference(hand, rest)).toBeUndefined();
+            expect(firstDifference(withoutLinesProvenance(hand), rest)).toBeUndefined();
             if (hand.simulated && lines.copies > 1) allGraph(member, lines);
-            const checked = (config: Config, of: typeof hand) => checkedLanesOf({ config, holds: true, judged: of, window_cycle_ticks: ticks, copies_trial: null });
-            const before = checked(by_hand, hand), after = checked(by_lines, judged);
+            const checked = (config: Config, of: typeof hand) => checkedLanesOf({ config, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, judged: of, window_cycle_ticks: ticks, copies_trial: null });
+            const before = withoutLinesProvenance(checked(by_hand, hand)), after = withoutLinesProvenance(checked(by_lines, judged));
             const graph = judged.output_lines?.statuses.some(row => row.status === 'graph') === true;
             if (!graph) {
                 expect(firstDifference(before, after)).toBeUndefined();
@@ -201,7 +211,7 @@ describe('the samples with their hand section written as output_lines', () => {
         const under = (config: Config) => runs === undefined ? config : ('output_lines' in config ? withLines(runs.under, lines) as Config : runs.under);
         const takes = (config: Config) => copyLaneTakes(under(config), ranges, ticks, layout, window_cycles, quiet, ends);
         const { rest, member } = apart(takes(by_lines));
-        expect(firstDifference(takes(by_hand), rest)).toBeUndefined();
+        expect(firstDifference(withoutLinesProvenance(takes(by_hand)), rest)).toBeUndefined();
         if (lines.copies > 1) allGraph(member, lines);
         // the planned run of one copy with the output belt (a run from a named start, trial.ts): a sample of more copies
         // runs without either section in it (the hand section's number skip, the lines' copies skip), as Utility 120's does

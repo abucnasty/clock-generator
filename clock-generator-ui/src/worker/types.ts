@@ -12,6 +12,7 @@ import type {
     AsBuiltStabilityCheck,
     BeltConfigSchema,
     BuildLane,
+    LocalFeedEntry,
     CheckedLanes,
     ChestConfigSchema,
     ClockAssessment,
@@ -265,6 +266,12 @@ export interface ClockModelAssumptions {
      * `buildLanesOf`); missing from views kept before they were carried
      */
     lanes?: BuildLane[];
+    /**
+     * The lanes where each copy has a feed of its own that the check of the shared lanes does not run (the engine's
+     * `localFeedsOf`, the result's `local_feeds`): each shown as not modelled; missing where the build has none, and from views
+     * kept before they were carried
+     */
+    localFeeds?: LocalFeedEntry[];
     /**
      * The machine each inserter that puts into one puts into, by the inserter's number: what the texts on a build of one copy
      * name an inserter with ("Inserter 8 into machine 2"); missing from views kept before it was carried

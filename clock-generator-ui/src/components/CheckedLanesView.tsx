@@ -1,7 +1,7 @@
 import { Cancel, CheckCircle, RemoveCircleOutline, Warning } from '@mui/icons-material';
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useId, type ReactNode } from 'react';
-import type { BuildLane, CheckedLaneRow, CheckedLanes, SharedLaneCause } from 'clock-generator/browser';
+import type { BuildLane, CheckedLaneRow, CheckedLanes, LocalFeedEntry, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView, ClockModelAssumptions } from '../worker/types';
 import { GameName } from './GameName';
 import {
@@ -164,6 +164,27 @@ export function SharedLaneCauseParts({ checked, lanes, assumptions, onSelectCloc
     </Box>;
 }
 
+/**
+ * The lanes where each copy has a feed of its own (the engine's `local_feeds`): the check of the shared lanes does not run them,
+ * so each is "Not modelled", with the engine's sentence. Nothing where the build has none.
+ */
+function LocalFeeds({ feeds }: { feeds: readonly LocalFeedEntry[] | undefined }) {
+    if (feeds === undefined || feeds.length === 0) return null;
+    return <Box sx={{ borderTop: 1, borderColor: 'divider', pt: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.75 }} data-local-feeds="">
+        <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>{CHECKED_LANES_COPY.localFeeds}</Typography>
+        {feeds.map(feed => <Box key={`${feed.belt_id}-${feed.lane}`} data-local-feed={`${feed.belt_id}/${feed.lane}`}>
+            <Typography variant="body2" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
+                <Box component="span" sx={{ fontWeight: 600 }}>{laneText(feed)}</Box>
+                <Box component="span" data-local-feed-item=""><GameName id={feed.item} iconSize={16} /></Box>
+                <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontWeight: 600 }} data-local-feed-label="">
+                    {TONE_ICON.quiet}{feed.label}
+                </Box>
+            </Typography>
+            <Typography variant="caption" component="div" color="text.secondary" data-local-feed-sentence="">{feed.sentence}</Typography>
+        </Box>)}
+    </Box>;
+}
+
 interface LaneDiagnosticsProps {
     clock: ClockAlternativeView;
     /** Selects the other clock that the cause's line names, by its id */
@@ -178,7 +199,13 @@ interface LaneDiagnosticsProps {
 export function LaneDiagnostics({ clock, onSelectClock }: LaneDiagnosticsProps) {
     const lanes = clock.assumptions?.lanes;
     const shown = lanesShownOf(clock);
-    if (shown.kind === 'sentence') return <Typography variant="body2" data-checked-lanes="" data-lanes-sentence="">{shown.text}</Typography>;
+    const feeds = clock.assumptions?.localFeeds;
+    if (shown.kind === 'sentence') return feeds === undefined || feeds.length === 0
+        ? <Typography variant="body2" data-checked-lanes="" data-lanes-sentence="">{shown.text}</Typography>
+        : <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1 }} data-checked-lanes="">
+            <Typography variant="body2" data-lanes-sentence="">{shown.text}</Typography>
+            <LocalFeeds feeds={feeds} />
+        </Box>;
     const line = shown.kind === 'line' ? lineShownText(shown.checked.line) : null;
     return <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1 }} data-checked-lanes="">
         {shown.kind === 'cause'
@@ -188,5 +215,6 @@ export function LaneDiagnostics({ clock, onSelectClock }: LaneDiagnosticsProps) 
             <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600, mb: 0.5 }}>{CHECKED_LANES_COPY.whatWasChecked}</Typography>
             <SharedLanesTable checked={shown.checked} lanes={lanes} assumptions={clock.assumptions} level={3} />
         </Box>
+        <LocalFeeds feeds={feeds} />
     </Box>;
 }

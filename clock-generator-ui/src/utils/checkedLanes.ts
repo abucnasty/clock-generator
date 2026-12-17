@@ -29,6 +29,8 @@ export const CHECKED_LANES_COPY = {
     carries: (perSecond: number) => `carries ${formatRateText(perSecond)}`,
     onLanes: (lanes: number[]) => `on lanes ${lanes.join(' and ')}`,
     /** A row whose check ran the copies at a step the configuration does not give (`copy_spacing_assumed`) */
+    /** The heading of the lanes where each copy has a feed of its own, which the check does not run (`local_feeds`) */
+    localFeeds: 'Local per-copy feeds',
     copySpacingAssumed: (tiles: number) => `Copy spacing assumed: copies ${Number.isInteger(tiles) ? tiles : tiles.toFixed(1)} ${tiles === 1 ? 'tile' : 'tiles'} apart`,
 };
 

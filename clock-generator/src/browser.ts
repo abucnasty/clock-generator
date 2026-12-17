@@ -400,8 +400,14 @@ export type { DisturbanceTrialVerdict, TrialCount } from './crafting/disturbance
 export type { OscillationFacts, OutputReason } from './crafting/long-run';
 export { whyNotStable, whyNotStableClockOf } from './crafting/why-not-stable';
 export type { NotMadeClock, SpareTime, WhyNotStable, WhyNotStableBuild, WhyNotStableCause, WhyNotStableClock } from './crafting/why-not-stable';
-export { buildLanesOf, withOtherClocks } from './crafting/checked-lanes';
-export type { BuildLane, CausePart, CheckedLaneRow, CheckedLanes, CheckedLaneState, CheckedLine, CopyMissed, LaneEndGivenBy, LaneNotCheckedReason, LaneTogether, MissedInWindowCycle, MissedSwingCause, MissedSwings, SharedLaneCause, SharedLaneReason, SharedLaneReasonCode } from './crafting/checked-lanes';
+export { buildLanesOf, localFeedsOf, rowStatusOf, withOtherClocks } from './crafting/checked-lanes';
+export type { BuildLane, CausePart, CheckedLaneProvenance, CheckedLaneRow, CheckedLaneRowStatus, CheckedLanes, CheckedLaneState, CheckedLine, CopyMissed, LaneEndGivenBy, LaneNotCheckedReason, LaneRunProvenance, LaneTogether, LocalFeedEntry, MissedInWindowCycle, MissedSwingCause, MissedSwings, SharedLaneCause, SharedLaneReason, SharedLaneReasonCode } from './crafting/checked-lanes';
+export { judgedConfigHashOf } from './crafting/judged-config-hash';
+export type { JudgedConfigHash, JudgedConfigInput, JudgedConfigUnavailable } from './crafting/judged-config-hash';
+export type { LaneCheckEvent, LaneCheckObserver, LaneCheckScope } from './crafting/lane-check-observer';
+export { rowMembersOf } from './crafting/shared-lane-model';
+export type { CopyLaneMembers, LaneRowLayout } from './crafting/shared-lane-model';
+export type { OutputLinesStatus } from './crafting/plan/core-result';
 export { deadlockRiskNote } from './crafting/deadlock-risk';
 export { machineNameInText, machineNameOf } from './crafting/machine-name';
 export type { MachineToName, MachineWords } from './crafting/machine-name';

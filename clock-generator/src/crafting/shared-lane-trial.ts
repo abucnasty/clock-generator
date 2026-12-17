@@ -142,21 +142,80 @@ export function copiesCheckKeys(config: Config, clock_windows: SerializableClock
     }
 }
 
-function checkKeysOf(config: Config, clock_windows: SerializableClockWindows, window_cycle: WindowCycle,
-    expected_output_items: number, feeders?: LaneFeeders): { shared_lanes: string | null; trials: string | null } {
+/** Why the key of a check of the shared lanes could not be made: building it threw, or it holds a value a key cannot write (`canonicalKey`) */
+export type JudgedKeyUnavailable = "key_threw" | "key_not_canonical";
+
+/** The key of one check of the shared lanes (`sharedLaneJudgedKeyOf`), or why there is none */
+export type JudgedCheckKey = { key: string } | { unavailable: JudgedKeyUnavailable };
+
+/** What the keys of both checks with the copies are made of, from one reading of the config (`checkKeysOf`) */
+interface CheckKeyParts {
+    runs: ReturnType<typeof sharedLaneRunsOf>;
+    /** The feeders of the lanes, sorted, where the build has any */
+    fed: { feeders?: [string, readonly unknown[]][] };
+    /** The windows as ranges, and the window cycle in ticks, as the runs of the copies build each reading */
+    windows: Map<string, OpenRange[]>;
+    window_cycle_ticks: number;
+}
+
+function checkKeyPartsOf(config: Config, clock_windows: SerializableClockWindows, window_cycle: WindowCycle, feeders?: LaneFeeders): CheckKeyParts {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
     const runs = sharedLaneRunsOf(config, undefined, feeders);
     // the feeders of the lanes, where the build has any, are part of both keys: the runs of the copies take their items from them
     const fed = feeders === undefined || feeders.size === 0 ? {} : { feeders: [...feeders].sort(([a], [b]) => a.localeCompare(b)) };
+    const windows = new Map(Object.entries(clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
+    return { runs, fed, windows, window_cycle_ticks };
+}
+
+/** The order the window deciders are built in on each reading of the lanes, as the runs of the copies build each reading (runOnSharedLanes) */
+function deciderOrdersOf(parts: CheckKeyParts): Record<string, number>[] {
+    return parts.runs.readings.map(({ under }) => deciderBuildOrderOf({ ...under, overrides: { ...under.overrides, derive_clock_windows: false } }, parts.windows, parts.window_cycle_ticks));
+}
+
+/**
+ * The run memo's key of the check of the shared lanes of a build that has a lane the check runs: which check it is, the lanes it
+ * runs, the config, the order of the window deciders on each reading of the lanes, the windows and the window cycle. Null where one
+ * of them cannot be written as a key (`canonicalKey`).
+ */
+function sharedLanesKeyOf(parts: CheckKeyParts, decider_orders: readonly Record<string, number>[], config: Config,
+    clock_windows: SerializableClockWindows, window_cycle: WindowCycle): string | null {
+    const modelled = parts.runs.lanes.map(lane => `${lane.belt_id}/${lane.lane}`);
+    // the judge of the lanes is part of the key only where it is switched on, so that the key stays as it was with it off
+    return canonicalKey([{ check: "shared_lanes", lanes: modelled, ...(SHARED_LANES_JUDGED_BY_RATE && { by_rate: true }), ...parts.fed }, config, decider_orders, clock_windows, window_cycle]);
+}
+
+/**
+ * The key of one check of the shared lanes, from what the check is given (lane-row provenance, `judgedConfigHashOf`): never throws.
+ * Where the build has a lane the check runs, it is the run memo's key of the check (`copiesCheckKeys`), the same text, so that two
+ * checks with one key are one check. Where it has none (the output belt alone, a plain output lane), the run memo keeps no key and
+ * this one is made in the same shape with no lane, the order of the window deciders read from the config as given, its wiring
+ * included (`deciderBuildOrderOf`): two such checks that differ only in their wiring have two keys. Where building the key throws,
+ * `key_threw`; where it holds a value a key cannot write, `key_not_canonical`.
+ */
+export function sharedLaneJudgedKeyOf(config: Config, clock_windows: SerializableClockWindows, window_cycle: WindowCycle, feeders?: LaneFeeders): JudgedCheckKey {
+    let key: string | null;
+    try {
+        const parts = checkKeyPartsOf(config, clock_windows, window_cycle, feeders);
+        if (parts.runs.lanes.length > 0) key = sharedLanesKeyOf(parts, deciderOrdersOf(parts), config, clock_windows, window_cycle);
+        else {
+            const order = deciderBuildOrderOf({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, parts.windows, parts.window_cycle_ticks);
+            key = canonicalKey([{ check: "shared_lanes", lanes: [], ...(SHARED_LANES_JUDGED_BY_RATE && { by_rate: true }), ...parts.fed }, config, [order], clock_windows, window_cycle]);
+        }
+    } catch {
+        return { unavailable: "key_threw" };
+    }
+    return key === null ? { unavailable: "key_not_canonical" } : { key };
+}
+
+function checkKeysOf(config: Config, clock_windows: SerializableClockWindows, window_cycle: WindowCycle,
+    expected_output_items: number, feeders?: LaneFeeders): { shared_lanes: string | null; trials: string | null } {
+    const parts = checkKeyPartsOf(config, clock_windows, window_cycle, feeders);
+    const { runs, fed } = parts;
     const lanes = runs.lanes.filter(lane => lane.shared).map(lane => `${lane.belt_id}/${lane.lane}`);
     if (runs.lanes.length === 0) return { shared_lanes: null, trials: null };
-    const windows = new Map(Object.entries(clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
-    // as the runs of the copies build each reading (runOnSharedLanes)
-    const decider_orders = runs.readings.map(({ under }) => deciderBuildOrderOf({ ...under, overrides: { ...under.overrides, derive_clock_windows: false } }, windows, window_cycle_ticks));
-    const modelled = runs.lanes.map(lane => `${lane.belt_id}/${lane.lane}`);
+    const decider_orders = deciderOrdersOf(parts);
     return {
-        // the judge of the lanes is part of the key only where it is switched on, so that the key stays as it was with it off
-        shared_lanes: canonicalKey([{ check: "shared_lanes", lanes: modelled, ...(SHARED_LANES_JUDGED_BY_RATE && { by_rate: true }), ...fed }, config, decider_orders, clock_windows, window_cycle]),
+        shared_lanes: sharedLanesKeyOf(parts, decider_orders, config, clock_windows, window_cycle),
         trials: lanes.length === 0 ? null : canonicalKey([{ trial: "copies", lanes, ...fed }, config, decider_orders, clock_windows, window_cycle, expected_output_items]),
     };
 }

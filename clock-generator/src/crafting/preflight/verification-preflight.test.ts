@@ -500,7 +500,7 @@ describe("graph outputs", () => {
 });
 
 describe("rulings Q605 and Q606", () => {
-    const probe = (config: Config) => checkedLanesOf({ config, holds: true, judged: null, window_cycle_ticks: 324, copies_trial: null })?.rows ?? [];
+    const probe = (config: Config) => checkedLanesOf({ config, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, judged: null, window_cycle_ticks: 324, copies_trial: null })?.rows ?? [];
 
     it("W:Q606 Automation 120 with belt 1 per copy: only the two belt 2 output obligations remain", async () => {
         const config = await sample("AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER");

@@ -61,7 +61,9 @@ describe("the verdict of a clock with the copies", () => {
         withRunMemo(() => {
             const first = verdictWithCopies(clock, one_copy, true, "Pitch Pickups", quiet, checks);
             const again = verdictWithCopies(clock, one_copy, true, "Coordinated Sources", quiet, checks);
-            expect(again).toEqual(first);
+            // the hash of the judged config is read, not compared as a function: the same check, the same hash
+            const read = (verdict: typeof first) => ({ ...verdict, judged_config: verdict.judged_config() });
+            expect(read(again)).toEqual(read(first));
             expect([currentRunMemo()!.shared_lane_check_hits, currentRunMemo()!.copies_trial_hits]).toEqual([1, 1]);
         });
         expect([runs.lanes, runs.trials]).toEqual([1, 1]);

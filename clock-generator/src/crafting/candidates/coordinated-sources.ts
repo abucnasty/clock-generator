@@ -15,7 +15,8 @@ import { partEvent, partKey, type CoordinatedSourcesInput, type CoordinatedSourc
 import type { EnableControl, SourceControl } from "../strategy-catalog";
 import { costKey } from "../rank";
 import { CodedError, emitMakerLog, makerLogOn, reasonOf, type MakerReason } from "../maker-log";
-import { verdictWithCopies, type VerdictWithCopies } from "../copies-verdict";
+import { noteMakerCopiesVerdict, verdictWithCopies, type VerdictWithCopies } from "../copies-verdict";
+import { withLaneCheckScope } from "../lane-check-observer";
 import { meteredOutputWindows } from "./metered-output-windows";
 import { chooseInputWindows, meteredInputWindows, type InputJointStage, type InputWindowJudge, type InputWindowProposal } from "./metered-input-windows";
 import { chooseStaggeredGroups, staggeredInputWindows } from "./staggered-input-windows";
@@ -472,10 +473,15 @@ export function coordinatedSourcesClock(
     };
     const copiesVerdictOf = (trial: Trial): VerdictWithCopies | null => {
         if (trial.with_copies === undefined) {
-            trial.with_copies = !holdsOf(trial) ? null : verdictWithCopies({
-                config: { ...config, overrides: { ...config.overrides, terminal_swing_count: trial.result.used_terminal_swing_count } },
-                windows: judgedWindowsOf(trial), window_cycle_ticks: shared_ticks, expected_output_items: trial.result.stability_check.expected_output_items,
-            }, () => lossOf(trial)?.survives === true, config.overrides?.disturbance_trials_on_copies !== false, "Coordinated Sources", quiet);
+            const clock = { config: { ...config, overrides: { ...config.overrides, terminal_swing_count: trial.result.used_terminal_swing_count } },
+                windows: judgedWindowsOf(trial), window_cycle_ticks: shared_ticks, expected_output_items: trial.result.stability_check.expected_output_items };
+            // the maker's own judgement, in the scope of its own for the observer of the lane checks (lane-check-observer.ts)
+            trial.with_copies = withLaneCheckScope("internal", () => {
+                const made = !holdsOf(trial) ? null : verdictWithCopies(clock, () => lossOf(trial)?.survives === true,
+                    config.overrides?.disturbance_trials_on_copies !== false, "Coordinated Sources", quiet);
+                noteMakerCopiesVerdict("Coordinated Sources", clock, made, quiet);
+                return made;
+            });
         }
         return trial.with_copies;
     };
