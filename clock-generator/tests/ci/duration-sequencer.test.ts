@@ -304,14 +304,8 @@ describe('Takt 80 reserved Gen 1 placement and coverage', () => {
         }
 
         // Mixed-project run (generation + unit) with count = 6
-        const mixedSpecs = [
-            makeSpec(TAKT_80_PATH, 'generation'),
-            makeSpec('src/crafting/proof-continuation.generation.test.ts', 'generation'),
-            makeSpec('src/crafting/tighten-worker-parity.generation.test.ts', 'generation'),
-            makeSpec('src/crafting/agricultural-science-loop-windows-ranking.generation.test.ts', 'generation'),
-            makeSpec('src/crafting/filled-start-search.generation.test.ts', 'generation'),
-            makeSpec('tests/ci/duration-sequencer.test.ts', 'unit'),
-        ];
+        // More files than shards, so a Gen 1 reservation would differ from the ordinary split
+        const mixedSpecs = [...discoveredSpecs, makeSpec('tests/ci/duration-sequencer.test.ts', 'unit')];
         const mixedShards = await runAllShards(mixedSpecs, 6);
         const mixedKeys = mixedShards.map(shard => shard.map(spec => specKey(spec)));
         const unitDurations: Record<string, number> = JSON.parse(
@@ -328,6 +322,8 @@ describe('Takt 80 reserved Gen 1 placement and coverage', () => {
             6,
         ).map(shard => shard.map(item => item.key));
         expect(mixedKeys).toEqual(expectedMixed);
+        const mixedTaktShard = mixedKeys.find(shard => shard.includes(TAKT_80_WITNESS_KEY))!;
+        expect(mixedTaktShard.length).toBeGreaterThan(1);
 
         // Ordinary unit + core-replay run (count = 4)
         const unitSpecs = [
@@ -472,8 +468,7 @@ describe('CORE_BATCH_THREADS selection and worker propagation', () => {
         }
     });
 
-    it('propagates CORE_BATCH_THREADS=4 into a real spawned Vitest worker only when eligible', () => {
-        expect(os.availableParallelism()).toBeGreaterThanOrEqual(4);
+    it.skipIf(os.availableParallelism() < 4)('propagates CORE_BATCH_THREADS=4 into a real spawned Vitest worker only when eligible', () => {
 
         const scratchBase = path.join(packageRoot, '.scratch');
         fs.mkdirSync(scratchBase, { recursive: true });
