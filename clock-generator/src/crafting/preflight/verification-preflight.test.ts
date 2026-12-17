@@ -70,6 +70,13 @@ const key = (row: { belt_id: number; lane: number }) => `${row.belt_id}/${row.la
 const codes = (row: { requirements: readonly { code: string }[] }) => row.requirements.map(requirement => requirement.code);
 const sample = async (name: keyof typeof ConfigPaths): Promise<Config> => structuredClone(await loadConfigFromFile(ConfigPaths[name])) as Config;
 const variant = async (name: string): Promise<Config> => structuredClone(await variantJobs().find(job => job.name === name)!.config()) as Config;
+/** Automation 120 foundries as it was before the sample stated belt 1 per copy (#1196): the build drops onto belt 1 and the
+ * checker judges it as shared, so both lanes are build-fed */
+const buildFedAutomation120 = async (): Promise<Config> => {
+    const config = await sample("AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER");
+    for (const lane of config.belts.find(belt => belt.id === 1)!.lanes) delete (lane as { sharing?: string }).sharing;
+    return config;
+};
 /** Synthetic path positions on every belt taker: metamorphic geometry for the tests, never an estimate of a build */
 function paths(config: Config): Config {
     for (const [n, arm] of config.inserters.entries()) {
@@ -275,7 +282,7 @@ describe("a masked second requirement", () => {
     });
 
     it("S9 unknown graph participation and mismatched model inputs stay unresolved; a capable checker waits instead", async () => {
-        const config = ConfigSchema.parse(await sample("AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER")) as Config;
+        const config = ConfigSchema.parse(await buildFedAutomation120()) as Config;
         const result = lanesOf(preflight(config));
         const { requirements: _requirements, ...lane } = result.lanes[0];
         expect(codes(result.lanes[0])).toEqual(["build_drops_onto_belt"]);
@@ -361,7 +368,7 @@ describe("reversed takers", () => {
 
 describe("scopes and partial copies", () => {
     it("S14 one scope per copy and reading, no guessed layout for build-fed lanes", async () => {
-        const result = lanesOf(preflight(await sample("AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER")));
+        const result = lanesOf(preflight(await buildFedAutomation120()));
         const scopes = result.scopes.flatMap(s => "checks" in s ? [s] : []);
         expect(scopes.map(s => s.copy)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
         expect(scopes.every(s => s.checks.length === 2 && s.checks.every(c => c.modelled_positions === null && c.status === "unsupported"))).toBe(true);
@@ -380,7 +387,7 @@ describe("scopes and partial copies", () => {
     });
 
     it("S18 bounded expansion falls back to one unknown scope, and the build keeps its obligations", async () => {
-        const config = await sample("AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER");
+        const config = await buildFedAutomation120();
         const lanes = lanesOf(preflight(config)).lanes.length;
         config.setpoint.copies = Math.floor(PREFLIGHT_EXPANSION_LIMIT / lanes) + 1;
         const result = lanesOf(preflight(config));
@@ -425,13 +432,12 @@ describe("structural gaps and missing takers", () => {
         expect(removed.status === "unknown" || ("obligations" in removed && removed.obligations.length === 0)).toBe(true);
     });
 
-    it("the 12 structural-gap lanes of the 5 jobs, and nothing of the assumed order among them", async () => {
+    it("the 10 structural-gap lanes of the 4 jobs, the 2 of a build-fed Automation 120, and nothing of the assumed order among them", async () => {
         const jobs = [
             [await sample("IRON_BACTERIA_380_CULTIVATION"), ["1/1", "1/2"]],
             [await sample("ROCKET_FUEL_60"), ["1/1", "1/2", "3/1"]],
             [await variant("ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP"), ["1/1", "1/2", "3/1"]],
             [await variant("PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP"), ["2/1", "2/2"]],
-            [await sample("AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER"), ["1/1", "1/2"]],
         ] as const;
         let lanes = 0;
         for (const [config, expected] of jobs) {
@@ -440,7 +446,14 @@ describe("structural gaps and missing takers", () => {
             expect(result.obligations.filter(o => o.structural_gap).map(key)).toEqual(expected);
             lanes += expected.length;
         }
-        expect(lanes).toBe(12);
+        expect(lanes).toBe(10);
+        // the sample states belt 1 per copy (#1196): no structural gap; the same build without it has its two
+        const automation = lanesOf(preflight(await sample("AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER")));
+        expect(automation.status).toBe("defer_to_judge");
+        expect(automation.obligations.filter(o => o.structural_gap)).toEqual([]);
+        const buildFed = lanesOf(preflight(await buildFedAutomation120()));
+        expect(buildFed.status).toBe("verification_gap");
+        expect(buildFed.obligations.filter(o => o.structural_gap).map(key)).toEqual(["1/1", "1/2"]);
         const assumed = lanesOf(preflight(await sample("INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK")));
         expect(assumed.obligations.filter(o => codes(o)[0] === "within_copy_order_assumed").every(o => !o.structural_gap)).toBe(true);
         expect(assumed.status).toBe("defer_to_judge");

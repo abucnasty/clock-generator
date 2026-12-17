@@ -40,7 +40,10 @@ describe('outcomes kept apart through the real row builder', () => {
         expect(Object.values(skip).every(code => code === 'one_copy_does_not_hold')).toBe(true);
         const masked = stopped(await sample('IRON_BACTERIA_380_CULTIVATION'), false);
         expect(Object.values(masked).every(code => code === 'taker_spacing_unknown')).toBe(true);
-        expect(stopped(await sample('AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER'), true)['1/1']).toBe('build_drops_onto_belt');
+        // Automation 120 as it was before the sample stated belt 1 per copy (#1196): the build drops onto a shared belt
+        const buildFed = await sample('AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER');
+        for (const lane of buildFed.belts.find(belt => belt.id === 1)!.lanes) delete (lane as { sharing?: string }).sharing;
+        expect(stopped(buildFed, true)['1/1']).toBe('build_drops_onto_belt');
     });
 
     it('W:absentRun with no run, the pickup lanes are outside the model and the output belt is not run', async () => {
