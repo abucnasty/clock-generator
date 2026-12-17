@@ -43,3 +43,28 @@ export async function isolatedPair(): Promise<Config> {
     }));
 }
 
+/**
+ * Three copies of the same assembler, each dropping onto a buffer line of its own that side-loads a main line of a chain to one loader:
+ * the output lines are judged, so its clocks carry a judged output wait, but the core gives a swing limit to two copies only, so the
+ * generation runs no output wait pass.
+ */
+export async function isolatedTrio(): Promise<Config> {
+    const pair = await isolatedPair();
+    const lines = pair.output_lines!;
+    if (!("drops" in lines)) throw new Error("isolatedTrio: the pair's output lines are not a graph");
+    return parseConfig(JSON.stringify({
+        ...pair,
+        setpoint: { ...pair.setpoint, copies: 3, items_per_second: 60 },
+        output_lines: {
+            ...lines,
+            copies: 3,
+            lines: [
+                { id: "buffer 1", length: 256 }, { id: "buffer 2", length: 256 }, { id: "buffer 3", length: 256 },
+                { id: "main 1", length: 256, feeds: "main 2" }, { id: "main 2", length: 256, feeds: "main 3" },
+                { id: "main 3", length: 1024, feeds: "loader" }, { id: "loader", length: 128, end: "loader" },
+            ],
+            side_loads: [1, 2, 3].map(copy => ({ sender: `buffer ${copy}`, receiver: `main ${copy}`, side: "downstream", onto: "belt" })),
+            drops: [1, 2, 3].map(copy => ({ copy, inserter: 2, entity: null, line: `buffer ${copy}`, spot: 128 })),
+        },
+    }));
+}

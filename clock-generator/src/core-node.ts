@@ -116,7 +116,13 @@ export function openNativeSession(options: NativeSessionOptions = {}): () => voi
     const owner: RunBackend = { core: {
         run: proof_cache === undefined ? request => current().call.run(request) : request => proof_cache.run(current(), request),
         batch: requests => current().call.batch!(requests),
-    }, ...(proof_cache !== undefined && { proof_cache }) };
+    }, ...(proof_cache !== undefined && { proof_cache }),
+    // a new job at the next request: nothing the old one kept (prepared builds, kept answers) is read again
+    fresh() {
+        if (closed) throw new Error("The native simulator session is closed.");
+        job?.close();
+        job = undefined;
+    } };
     function invalidate(): void {
         job?.close();
         job = undefined;

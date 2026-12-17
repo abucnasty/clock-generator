@@ -7,22 +7,27 @@
  * of every clock the makers made before any alias filter dropped it (by value and provenance), and the ticks by layer and pass and by
  * maker, read from the run's own maker log events. Capturing these adds no tick and changes no result (`staged-capture.ts`).
  *
+ * The coverage `exhaustive` runs that deeper run as layer 1, unchanged, then layer 2 (`staged-exhaustive.ts`): a worklist of output waits,
+ * each pass new work with every gate open and nothing tightened. The pool is the union of both layers; the result adds the waits and the
+ * comparison of the union's pick with layer 1's, both before tightening. Layer 1's selection stays the selection.
+ *
  * No result is labelled globally optimal: the selection is the legacy selection.
  */
 import { createHash } from "crypto";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
-import { makerLogOn, stageTicksEventOf, type MakerLogEvent, type MakerLogSink } from "./maker-log";
+import { makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./maker-log";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
 import { clockProofOf, type ClockProof } from "./proof-ledger";
 import type { ClockRanking } from "./rank";
 import type { JudgedOutputWait } from "./output-swing-pass";
-import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedSlotRow } from "./staged-capture";
+import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedRanked, type StagedSlotRow } from "./staged-capture";
+import { compareLayers, runLayerTwo, type StagedExhaustive } from "./staged-exhaustive";
 import { tickLedgerMark, tickLedgerSince } from "./tick-ledger";
 
 export type { StagedSlotRow, StagedSlotStatus, StagedLayer, StagedPass, StagedCaptureKind } from "./staged-capture";
 
-/** How much a staged generation runs: today's fresh deeper run (the default and the comparison anchor), or every search too (not built yet) */
+/** How much a staged generation runs: today's fresh deeper run (the default and the comparison anchor), or that run and layer 2 after it */
 export type StagedCoverage = "deeper-as-today" | "exhaustive";
 
 /** The stages a staged generation runs; a later stage adds `find` and `find+improve` */
@@ -137,6 +142,8 @@ export interface StagedResult {
     stage_results: StagedStageResult[];
     /** The selected clock of the last stage that finished, kept on a stop, a failure or a regression; null where none was selected */
     last_verified_export: ClockAlternative | null;
+    /** The exhaustive coverage's waits and its comparison of the union's pick with layer 1's (staged-exhaustive.ts); absent for deeper-as-today */
+    exhaustive?: StagedExhaustive;
 }
 
 /** The fields of the staged options that no generation reads */
@@ -197,15 +204,19 @@ export function valueKeyOf(value: unknown): string {
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
-/** The pool, from the captures in the order they were made: one entry per value, every provenance kept, credited to the earliest */
-function poolOf(captures: readonly StagedCapture[]): StagedPoolEntry[] {
-    const entries = new Map<string, StagedPoolEntry>();
+/** The value keys of one generation's objects (`valueKeyOf`), each object digested once */
+function valueKeys(): (value: object) => string {
     const keys = new WeakMap<object, string>();
-    const keyOf = (value: object) => {
+    return value => {
         let key = keys.get(value);
         if (key === undefined) keys.set(value, key = valueKeyOf(value));
         return key;
     };
+}
+
+/** The pool, from the captures in the order they were made: one entry per value, every provenance kept, credited to the earliest */
+function poolOf(captures: readonly StagedCapture[], keyOf: (value: object) => string): StagedPoolEntry[] {
+    const entries = new Map<string, StagedPoolEntry>();
     for (const capture of captures) {
         const value = capture.clock ?? capture.raw;
         if (value === undefined) continue;
@@ -274,7 +285,6 @@ function checkedCoverage(options: StagedOptions): StagedCoverage {
     if (options.policy?.version !== STAGED_POLICY_VERSION) throw refused(`the policy ${JSON.stringify(options.policy)} is not supported; the policy is { version: "${STAGED_POLICY_VERSION}" }`);
     const coverage = options.coverage ?? "deeper-as-today";
     if (coverage !== "deeper-as-today" && coverage !== "exhaustive") throw refused(`the coverage ${JSON.stringify(coverage)} is not supported`);
-    if (coverage === "exhaustive") throw refused("the exhaustive coverage is not built yet");
     return coverage;
 }
 
@@ -308,11 +318,25 @@ export function generateStaged(config: Config, options: StagedOptions, stage_nam
         if (event.event === "seconds") seconds = event;
         else callerLog?.(event);
     };
+    const ranked: StagedRanked[] = [];
+    let stated_wait: number | null = null;
+    const observer = { onCapture: (capture: StagedCapture) => { captures.push(capture); }, onSlot: (row: StagedSlotRow) => { manifest.push(row); },
+        onRanked: (it: StagedRanked) => { ranked.push(it); }, onActiveWait: (wait: number | null) => { stated_wait = wait; } };
+    const deeper = deeperConfigOf(config);
+    const layerOne = () => generateClockAlternatives(deeper, { ...generation, makerLog: sink });
+    let layer_two: ReturnType<typeof runLayerTwo> | undefined;
     // inside a ledger already open (the blast's, around each job) the run's own log counts to that one and gives no ticks: read what it
     // counted after this mark instead
     const mark = tickLedgerMark();
-    const legacy = withStagedCapture({ onCapture: capture => { captures.push(capture); }, onSlot: row => { manifest.push(row); } }, 1,
-        () => generateClockAlternatives(deeperConfigOf(config), { ...generation, makerLog: sink }));
+    const legacy = withStagedCapture(observer, 1, () => coverage === "deeper-as-today" ? layerOne()
+        // one maker log over both layers, so that its ticks are every tick of the run: layer 1's own log is this one (a nested log is the outer)
+        : withMakerLog(sink, () => {
+            const legacy = layerOne();
+            // layer 2 makes no explored strategy and keeps no log of its own: it reports beside layer 1's selection
+            const { explore_strategies: _explore, makerLog: _log, ...layer_options } = generation;
+            layer_two = runLayerTwo(deeper, layer_options, captures, manifest);
+            return legacy;
+        }, { repeat_check: generation.maker_log_repeat_check === true }, result => result.alternatives));
     if (mark !== undefined) {
         const counted = tickLedgerSince(mark);
         ticks = { event: "ticks", rows: counted.rows };
@@ -320,10 +344,15 @@ export function generateStaged(config: Config, options: StagedOptions, stage_nam
         if (stage_ticks !== undefined) callerLog?.(stage_ticks);
     }
     if (!opened || ticks === undefined) throw refused("the generation kept no maker log of its own: a staged generation does not run inside another generation");
-    const pool = poolOf(captures);
+    const keyOf = valueKeys();
+    const pool = poolOf(captures, keyOf);
     const ledger = ledgerOf(ticks, stage_ticks);
+    const exhaustive: StagedExhaustive | undefined = layer_two === undefined ? undefined : {
+        waits: layer_two.waits, comparison: compareLayers(ranked, stated_wait, layer_two.waits, layer_two.limit, keyOf),
+    };
     if (callerLog !== undefined) {
-        callerLog({ event: "staged_manifest", stages: options.stages, coverage, policy: options.policy.version, rows: manifest });
+        callerLog({ event: "staged_manifest", stages: options.stages, coverage, policy: options.policy.version, rows: manifest,
+            ...(exhaustive !== undefined && { exhaustive }) });
         callerLog(poolEventOf(pool));
         if (seconds !== undefined) callerLog(seconds);
     }
@@ -334,6 +363,7 @@ export function generateStaged(config: Config, options: StagedOptions, stage_nam
         manifest, pool, ledger,
         stage_results: [{ stage: stage_name, coverage, before: null, after: { alternatives: legacy.alternatives, selected_index: legacy.selected_index } }],
         last_verified_export: selected,
+        ...(exhaustive !== undefined && { exhaustive }),
     };
 }
 

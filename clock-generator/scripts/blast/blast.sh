@@ -29,7 +29,7 @@
 #                                           generateClockAlternatives; a coverage left out is deeper-as-today, which runs today's fresh deeper run
 #                                           (overrides.search_for_fewer_wake_ups). The job files keep the legacy fields under their keys, so compare and
 #                                           record check read them as they read any job, and add `staged`: the manifest and the tick ledger by layer and
-#                                           pass. With --log the maker log holds the staged events too (MAKER-LOG.md). The flags are the only switch: the
+#                                           pass, and with exhaustive the waits and the comparison of picks. With --log the maker log holds the staged events too (MAKER-LOG.md). The flags are the only switch: the
 #                                           variables they set (CLOCK_STAGES, CLOCK_COVERAGE, CLOCK_STAGED_POLICY) are ignored when the caller sets them, and
 #                                           key.py keys them with the policy version. Not with BLAST_OVERRIDES. `--stages improve` runs resumeStaged(config,
 #                                           "improve") instead, a fresh Improve: deeper-as-today under the stage's name, with no --coverage

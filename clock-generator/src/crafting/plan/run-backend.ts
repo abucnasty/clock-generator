@@ -44,6 +44,11 @@ export interface RunBackend {
     /** The browser asks for period-compressed stock to reduce worker memory. */
     periodic_stock?: boolean;
     proof_cache?: ProofCacheOwner;
+    /**
+     * Closes the backend's job and opens another at its next request, so that nothing the job kept (its prepared builds, its kept
+     * answers) reaches the work after it. Only between generations: never while a run memo is open. Absent where a backend cannot.
+     */
+    fresh?(): void;
 }
 
 export type RunKind = "seam" | "copies" | "alone" | "span" | "takes" | "ladder" | "observation";
@@ -108,6 +113,18 @@ export function withMembersUnread<T>(work: () => T): T {
     } finally {
         unread_scope = was;
     }
+}
+
+/**
+ * Starts the backend a fresh job (`RunBackend.fresh`) and drops the answers prefetched from the old one: the work after it is new work
+ * that no answer of the work before it reaches. False where the backend cannot; throws inside an open run memo.
+ */
+export function freshRunBackend(): boolean {
+    if (currentRunMemo() !== undefined) throw new Error("A fresh backend job is started only between generations, never inside one.");
+    if (backend?.fresh === undefined) return false;
+    backend.fresh();
+    prefetched = undefined;
+    return true;
 }
 
 export function installRunBackend(next: RunBackend | undefined): void {
