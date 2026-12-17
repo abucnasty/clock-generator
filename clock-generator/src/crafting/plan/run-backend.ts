@@ -13,6 +13,7 @@ import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf
 import { makerLogOn } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { proofRequests } from "../proof-ledger";
+import { currentRunMemo } from "./run-memo";
 
 /** The core, as its installer binds it: a request text in, a result text out (never a throw for a refusal) */
 export interface CoreCall {
@@ -305,7 +306,7 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         return complete;
     };
     const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer));
-    if (result.repeat_proof !== undefined) proofRequests.set(result.repeat_proof, answered_request);
+    if (result.repeat_proof !== undefined && currentRunMemo()?.record_proof !== false) proofRequests.set(result.repeat_proof, answered_request);
     if (result.disturbance_trial !== undefined) rememberLossProofRequests(result.disturbance_trial, answered_request);
     if (options.orbit_judging === true && answer.fills?.some((report: { fill?: { end?: string } }) => report.fill?.end === "cap")) {
         result.orbit_fill_failed = true;
@@ -356,6 +357,7 @@ export function copiesLossRun(input: CopiesSeamInput): LossOutcome {
 }
 
 function rememberLossProofRequests(outcome: LossOutcome, request: string): void {
+    if (currentRunMemo()?.record_proof === false) return;
     for (const trial of outcome.trials) {
         if (trial.repeat_proof !== undefined) proofRequests.set(trial, request);
     }
