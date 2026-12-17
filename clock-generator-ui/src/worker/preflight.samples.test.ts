@@ -65,4 +65,18 @@ describe('the worker entry', () => {
             if (!('lanes' in node)) throw new Error('no lanes');
             expect(node.outside_supply_ids.length).toBeGreaterThan(0);
         }, 300_000);
+
+    // CEB-3: the solid-input conservation rows the worker posts are the bytes Node's preflight gives
+    it.each([['Automation 240', automationSample], ['Electromagnetic 480', electromagneticSample]])(
+        '%s (outside supply): the posted solid-input conservation rows are byte for byte Node\'s', async (_name, text) => {
+            const config = engine.ConfigSchema.parse(JSON.parse(text));
+            const first = posted.length;
+            expect((await send({ type: 'plan', runId: 9, config, streamLogs: false })).type).toBe('primary-completed');
+            const [planned] = plannedOf(first);
+            const node = engine.preflightOf(engine.ConfigSchema.parse(JSON.parse(text)));
+            expect(node.solid_input_conservation.status).toBe('computed');
+            expect(JSON.stringify(planned.preflight?.solid_input_conservation)).toBe(JSON.stringify(node.solid_input_conservation));
+            expect(JSON.stringify(planned.preflight?.solid_input_conservation))
+                .toBe(JSON.stringify(engine.solidInputConservationOf(engine.ConfigSchema.parse(JSON.parse(text)))));
+        }, 300_000);
 });

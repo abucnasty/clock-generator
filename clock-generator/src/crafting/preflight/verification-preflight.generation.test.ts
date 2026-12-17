@@ -18,4 +18,12 @@ describe("the Node entry", () => {
         expect(generated.alternatives.every(clock => !("preflight" in clock))).toBe(true);
         expect("preflight" in planClockAlternatives(config, { logger: quiet })).toBe(false);
     });
+
+    // CEB-3: the generation's solid-input conservation rows are byte for byte those of the submitted config
+    it.each(["AUTOMATION_SCIENCE_240", "ELECTROMAGNETIC_SCIENCE_480"] as const)("%s (outside supply): the generation's solid-input conservation rows", async name => {
+        const config = await loadConfigFromFile(ConfigPaths[name]) as Config;
+        const generated = generateClockAlternatives(config, { logger: quiet });
+        expect(generated.preflight?.solid_input_conservation.status).toBe("computed");
+        expect(JSON.stringify(generated.preflight?.solid_input_conservation)).toBe(JSON.stringify(preflightOf(config).solid_input_conservation));
+    });
 });
