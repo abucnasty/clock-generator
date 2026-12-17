@@ -221,6 +221,16 @@ pub struct PartCopy {
     pub absent_branches: Vec<String>,
 }
 
+impl PartCopy {
+    /// Its heap, as a saved answer (`Outcome::clone_bytes`) counts it
+    pub(crate) fn heap_bytes(&self) -> usize {
+        use crate::world::clone_bytes::slice_bytes;
+        let strings = |of: &[String]| slice_bytes(of) + of.iter().map(String::len).sum::<usize>();
+        strings(&self.outputs) + strings(&self.absent_branches) + slice_bytes(&self.shares) + self.shares.iter()
+            .map(|part| part.branch.len() + part.sink.len() + part.product.len() + strings(&part.arms)).sum::<usize>()
+    }
+}
+
 /// One part of a partial copy: the arms of one branch that drop one product into one sink, held to their share of it
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PartShare {
@@ -347,12 +357,13 @@ impl Outcome {
             let copies = trial.copies.as_deref().unwrap_or_default();
             bytes += slice_bytes(&trial.output_per_bin) + slice_bytes(&trial.judged.ends_in)
                 + trial.judged.ends_in_on_the_clock.as_deref().map_or(0, slice_bytes)
-                + slice_bytes(&trial.copies_not_judged) + slice_bytes(&trial.export_shortfalls)
+                + slice_bytes(&trial.copies_not_judged) + slice_bytes(&trial.copies_not_judged_reasons) + slice_bytes(&trial.export_shortfalls)
                 + trial.export_shortfalls.iter().map(|export| {
                     export.item.name.len() + export.item_label.len() + slice_bytes(&export.inserter_ids)
                 }).sum::<usize>()
                 + slice_bytes(copies) + copies.iter().map(|copy| {
                     slice_bytes(&copy.ends_in) + copy.ends_in_on_the_clock.as_deref().map_or(0, slice_bytes)
+                        + copy.part.as_ref().map_or(0, PartCopy::heap_bytes)
                 }).sum::<usize>();
         }
         bytes

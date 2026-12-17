@@ -233,6 +233,17 @@ fn a_copy_with_no_output_group_is_named_missing() {
     assert!(copies_without_a_group(&[0, 1], 1).is_empty());
 }
 
+#[test]
+fn a_saved_answer_counts_the_heap_of_a_partial_copys_part() {
+    use crate::world::clone_bytes::slice_bytes;
+    let share = PartShare { branch: "output".into(), sink: "belt:3".into(), product: "utility-science-pack".into(),
+        arms: ids(&["inserter:3", "inserter:9"]), share: 0.25, per_bin: 96.0 };
+    let part = PartCopy { outputs: ids(&["inserter:3", "inserter:9"]), expected_per_bin: 96.0, shares: vec![share], absent_branches: ids(&["machine:1"]) };
+    let strings = |of: &[String]| slice_bytes(of) + of.iter().map(String::len).sum::<usize>();
+    let shares = slice_bytes(&part.shares) + "output".len() + "belt:3".len() + "utility-science-pack".len() + strings(&part.shares[0].arms);
+    assert_eq!(part.heap_bytes(), strings(&part.outputs) + shares + strings(&part.absent_branches));
+}
+
 /// Through the trial loop: a mock of two gear machines, each fed from one infinity chest and putting into another, so
 /// each machine's output inserter is a terminal branch of its own. Its second copy is a partial copy of `holds`.
 mod through_the_trial {
