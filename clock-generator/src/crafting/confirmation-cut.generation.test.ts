@@ -106,12 +106,30 @@ describe("a search task sent the stable clock on offer when the searches start (
 });
 
 describe("Node's generation of a build whose searches start with no stable clock on offer (metallurgic science 45)", () => {
-    it("cuts no search against a clock another search of the same stage made", async () => {
+    const cuts: ConfirmationCutEvent[] = [];
+    let generated: ReturnType<typeof generateClockAlternatives>;
+    beforeAll(async () => {
         // the planner's period of five cycles, which the sample pinned before the pin was retired: no clock its searches start with holds
         const config = withPlanningPeriod(await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45), 5);
-        const cuts: ConfirmationCutEvent[] = [];
-        const generated = generateClockAlternatives(config, { ...options, on_confirmation_cut: event => { cuts.push(event); } });
+        generated = generateClockAlternatives(config, { ...options, on_confirmation_cut: event => { cuts.push(event); } });
+    }, 600_000);
+
+    it("cuts no search against a clock another search of the same stage made", () => {
         expect(cuts).toEqual([]);
         expect(generated.alternatives.filter(it => it.result.stability_check.as_built?.confirmation_cut !== undefined)).toEqual([]);
-    }, 600_000);
+    });
+
+    it("selects observed windows that repeat a state in the long run", () => {
+        // the game makes 480 and every eighth window cycle 496, 100% of the target over 38 window cycles. The long run repeats a
+        // state once the keys hold the craft underway and the productivity bars to a billionth of a craft: the bars' rounding
+        // drift, which a payout never resets, kept the full doubles of one window cycle from equalling those of a later one
+        expect(generated.alternatives[generated.selected_index].result.stability_check.as_built?.long_run_proven).toBe(true);
+    });
+
+    it("lists 1-swing and 2-swing subtick clocks that do not hold the expected output", () => {
+        for (const swings of ["1 output swing", "2 output swings"]) {
+            const clock = generated.alternatives.find(it => it.label === `Takt Batches: ${swings} each output cycle, subtick clock`);
+            expect(clock?.ranking.holds_expected_output).toBe(false);
+        }
+    });
 });
