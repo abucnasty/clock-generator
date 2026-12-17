@@ -117,40 +117,51 @@ def carried(arm, config, data, accepted):
 def derive(machine, config, data):
     """The row of a machine, derived again from the stripped build and the game data"""
     reasons = set()
+    facts = {}
+
+    def note(reason, fact):
+        reasons.add(reason)
+        facts.setdefault(reason, [])
+        if fact not in facts[reason]:
+            facts[reason].append(fact)
     d = data.d
     proto = d['crafting_machine'].get(machine.get('prototype')) if machine.get('prototype') is not None else None
     if proto is None:
-        reasons.add('missing_or_unknown_prototype')
+        note('missing_or_unknown_prototype', f"prototype {machine.get('prototype')!r} is not a crafting machine in the data")
     elif proto['type'] != 'assembling-machine':
-        reasons.add('not_fixed_recipe')
+        note('not_fixed_recipe', f"{machine.get('prototype')} is a {proto['type']}")
     recipe = d['recipe'].get(machine['recipe']['name'])
     solids = None
     if recipe is None:
-        reasons.add('unknown_recipe')
+        note('unknown_recipe', f"recipe {machine['recipe']['name']} is not in the data")
     else:
         solids = [(i['name'], i['amount']) for i in items_of(recipe, 'ingredients') if i['type'] == 'item']
         if len({n for n, _ in solids}) != len(solids) or any(not isinstance(a, int) or a <= 0 for _, a in solids):
-            reasons.add('non_integer_ingredient_amount')
+            note('non_integer_ingredient_amount', f"item ingredients {solids}")
         if not solids:
-            reasons.add('no_solid_inputs')
+            note('no_solid_inputs', 'ingredients ' + ' '.join(i['name'] + ':' + i['type'] for i in items_of(recipe, 'ingredients')))
     fuels = set()
     if proto is not None and proto['energy_source'].get('type') == 'burner' and solids is not None:
         cats = proto['energy_source'].get('fuel_categories') or ['chemical']
-        if any('fuel_value' in data.fields(n) and set(data.fields(n).get('fuel_categories') or []) & set(cats) for n, _ in solids):
-            reasons.add('fuel_overlaps_ingredient')
+        for n, _ in solids:
+            if 'fuel_value' in data.fields(n) and set(data.fields(n).get('fuel_categories') or []) & set(cats):
+                note('fuel_overlaps_ingredient', f"burner categories {cats}; ingredient {n} is fuel of {sorted(set(data.fields(n).get('fuel_categories') or []) & set(cats))}")
         fuels = data.burner_fuels(cats)
     mid = machine['id']
-    if any(dr['target']['type'] == 'machine' and dr['target']['id'] == mid for dr in (config.get('drills') or {}).get('configs', [])):
-        reasons.add('unaccounted_drill_source')
-    if any((m.get('result_target') or {}).get('type') == 'machine' and m['result_target']['id'] == mid for m in config['machines']):
-        reasons.add('unaccounted_direct_placement')
-    if solids is not None and any((d['item'].get(n, {}).get('spoil_ticks') or 0) > 0 for n, _ in solids):
-        reasons.add('spoiling_ingredient')
+    for dr in (config.get('drills') or {}).get('configs', []):
+        if dr['target']['type'] == 'machine' and dr['target']['id'] == mid:
+            note('unaccounted_drill_source', f"drill {dr.get('id')} targets this machine")
+    for m in config['machines']:
+        if (m.get('result_target') or {}).get('type') == 'machine' and m['result_target']['id'] == mid:
+            note('unaccounted_direct_placement', f"machine {m['id']} places its results here")
+    for n, _ in (solids or []):
+        if (d['item'].get(n, {}).get('spoil_ticks') or 0) > 0:
+            note('spoiling_ingredient', f"{n} spoil_ticks {d['item'][n]['spoil_ticks']}")
     if solids is not None:
         made = {r['name'] for r in items_of(recipe, 'results') if r['type'] == 'item'
                 and (r.get('amount', 0) > 0 or (r.get('amount_max') or 0) > 0) and r.get('probability', 1) > 0}
         if made & {n for n, _ in solids}:
-            reasons.add('self_ingredient')
+            note('self_ingredient', f"recipe makes ingredient {sorted(made & {n for n, _ in solids})}")
     ingredients = []
     if solids and 'non_integer_ingredient_amount' not in reasons:
         accepted = {n for n, _ in solids} | fuels
@@ -163,14 +174,14 @@ def derive(machine, config, data):
         for name, amount in solids:
             carriers = [f for f in feeders if name in f[2]]
             if not carriers:
-                reasons.add('missing_feeder')
+                note('missing_feeder', f"no inserter into this machine carries {name}")
                 continue
             proven, hands, relax = True, [], []
             stack = d['item'][name]['stack_size']
             for _, arm, _ in carriers:
                 p = d['inserter'].get(arm.get('prototype', 'stack-inserter'))
                 if p is None or p['energy_source']['type'] == 'burner':
-                    reasons.add('unverified_feeder_hand')
+                    note('unverified_feeder_hand', f"inserter {arm.get('id')} prototype {arm.get('prototype', 'stack-inserter')}")
                     proven = False
                     continue
                 bulk = p.get('bulk') is True
@@ -181,11 +192,11 @@ def derive(machine, config, data):
                 if research is not None:
                     stated = research['bulk_inserter_capacity_bonus'] if bulk else research['inserter_stack_size_bonus']
                     if not explicit and stated != (data_research['bulk_inserter_capacity_bonus'] if bulk else data_research['inserter_stack_size_bonus']):
-                        reasons.add('conflicting_research_hand_size')
+                        note('conflicting_research_hand_size', f"inserter {arm.get('id')} {arm.get('prototype', 'stack-inserter')}: stated bonus {stated}, full research {data_research['bulk_inserter_capacity_bonus'] if bulk else data_research['inserter_stack_size_bonus']}")
                     if explicit and min(255, 1 + bonus + stated) < nominal:
-                        reasons.add('conflicting_research_hand_size')
+                        note('conflicting_research_hand_size', f"inserter {arm.get('id')} {arm.get('prototype', 'stack-inserter')}: stack_size {nominal} above stated capacity {1 + bonus + stated}")
                 if explicit and nominal > full:
-                    reasons.add('explicit_hand_above_capacity')
+                    note('explicit_hand_above_capacity', f"inserter {arm.get('id')} stack_size {nominal} above full capacity {full}")
                     proven = False
                     continue
                 if p.get('wait_for_full_hand') is not True and 'non_full_hand_feeder' not in relax:
@@ -201,12 +212,13 @@ def derive(machine, config, data):
             modulus = 1 if relax else math.gcd(*hands)
             ingredients.append({'item': name, 'per_craft': amount, 'delivery_modulus': modulus, 'relax_reasons': sorted(relax)})
     if ingredients and all(i['delivery_modulus'] == 1 for i in ingredients):
-        reasons.add('variable_deliveries_unconstrained')
+        note('variable_deliveries_unconstrained', 'every derived ingredient relaxed: ' + ', '.join(i['item'] + ' ' + '+'.join(i['relax_reasons']) for i in ingredients))
     period = 1
     for i in ingredients:
         m = i['delivery_modulus'] // math.gcd(i['delivery_modulus'], i['per_craft'])
         period = period * m // math.gcd(period, m)
-    return {'reasons': [r for r in REASONS if r in reasons], 'ingredients': ingredients, 'period': str(period)}
+    ordered = [r for r in REASONS if r in reasons]
+    return {'reasons': ordered, 'facts': {r: facts[r] for r in ordered}, 'ingredients': ingredients, 'period': str(period)}
 
 
 def machines_in_order(config):
@@ -274,7 +286,8 @@ def rows(scan, data_file, argv):
                     mismatches.append({'job': key, 'machine': row['machine_id'], 'field': 'independent_start_count_per_copy'})
             table.append({'job': key, 'machine': label, 'status': row['status'],
                           'detail': (f"period {row['lcm_period']}; " + ', '.join(f"{i['item']['name']} a={i['per_craft']} d={i['delivery_modulus']}" for i in row['ingredients']))
-                          if row['status'] == 'awaiting_state' else ', '.join(row['reasons'])})
+                          if row['status'] == 'awaiting_state' else ', '.join(row['reasons']),
+                          'facts': '' if row['status'] == 'awaiting_state' else '; '.join(f"{r}: {' / '.join(ours['facts'].get(r, ['NOT DERIVED']))}" for r in row['reasons'])})
     summary = {
         'jobs': len(jobs), 'machines': sum(by_status.values()), 'by_status': dict(by_status),
         'by_reason': {r: {'machines': by_reason[r], 'jobs': len(by_reason_jobs[r])} for r in REASONS if r in by_reason},
@@ -291,9 +304,9 @@ def rows(scan, data_file, argv):
     md = option(argv, '--md')
     if md:
         with open(md, 'w') as f:
-            f.write('| Job | Machine | Status | Rule or reasons |\n|---|---|---|---|\n')
+            f.write('| Job | Machine | Status | Rule or reasons | Fact behind each reason (derived here from the build and the game data) |\n|---|---|---|---|---|\n')
             for row in table:
-                f.write(f"| {row['job']} | {row['machine']} | {row['status']} | {row['detail']} |\n")
+                f.write(f"| {row['job']} | {row['machine']} | {row['status']} | {row['detail']} | {row['facts']} |\n")
     return 1 if failures or mismatches else 0
 
 
