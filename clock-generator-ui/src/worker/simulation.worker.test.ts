@@ -432,6 +432,59 @@ it('replays a priced proof from a real deeper-search worker task', async () => {
     }
 }, 240_000);
 
+it('keeps unpriced proof recipes from a real default run for Search deeper', async () => {
+    const config = ConfigSchema.parse(JSON.parse(steelChestSample));
+    const generateSlots = async (runId: number, keepProofReplay?: true) => {
+        const offset = posted.length;
+        const request = { runId, config, streamLogs: false, ...(keepProofReplay && { keepProofReplay }) };
+        try {
+            const primary = await send({ type: 'plan', ...request });
+            if (primary.type !== 'primary-completed') throw new Error('The primary clock did not complete.');
+            const plan = posted.find((response): response is PlannedResponse => response.type === 'planned' && response.runId === runId);
+            expect(plan?.tasks.map(task => task.id)).toContain('derived');
+            const completed = await send({ type: 'task', ...request, taskId: 'derived', context: plan!.context });
+            if (completed.type !== 'task-completed') throw new Error('The Time Study task did not complete.');
+            const ticks = posted.slice(offset).flatMap(response => response.type === 'core-counts' ? [response.counts.ticks] : []);
+            expect(ticks).toHaveLength(2);
+            expect(ticks.every(tally => tally !== undefined && tally.judged > 0)).toBe(true);
+            return { primary, completed, ticks };
+        } finally {
+            await send({ type: 'core-end' });
+        }
+    };
+
+    const ordinary = await generateSlots(1);
+    const captured = await generateSlots(2, true);
+    expect(ordinary.primary.proofReplays).toBeUndefined();
+    expect(ordinary.completed.proofReplays).toBeUndefined();
+    expect(captured.primary.primary).toEqual(ordinary.primary.primary);
+    expect(captured.completed.run).toEqual(ordinary.completed.run);
+    expect(captured.ticks).toEqual(ordinary.ticks);
+    for (const clock of [...proofClocksOf(captured.primary.primary), ...proofClocksOf(captured.completed.run)]) {
+        expect(clock.proofIdentity).toBeUndefined();
+        expect(clock.assessment.priced_proof).toBeUndefined();
+    }
+    // The primary clock is already proved. Only the sampled Time Study clock needs replay recipes.
+    expect(captured.primary.proofReplays).toBeUndefined();
+    const clocks = proofClocksOf(captured.completed.run);
+    const slot = clocks.findIndex(clock => clock.id === 'time_study_windows');
+    const replay = captured.completed.proofReplays?.[slot];
+    const ledger = clocks[slot]?.assessment.proof_ledger;
+    expect(replay?.recipes.some(recipe => recipe !== null)).toBe(true);
+    expect(replay?.recipes).toHaveLength(ledger!.length);
+
+    const fresh = await startWorker([]);
+    try {
+        const { identity, recipes } = replay!;
+        const priced = await fresh({ type: 'priced-proof', runId: 3, identity, replay: structuredClone({ ledger: ledger!, recipes }) });
+        expect(priced).toMatchObject({ type: 'priced-proof-completed', runId: 3, identity });
+        if (priced.type !== 'priced-proof-completed') throw new Error('Pricing the saved proof did not complete.');
+        expect(priced.proof?.priced_proof.rerun_ticks).toBeGreaterThan(0);
+    } finally {
+        await fresh({ type: 'core-end' });
+    }
+}, 60_000);
+
 it.each([
     { searchDeeper: false, keepProofReplay: false },
     { searchDeeper: false, keepProofReplay: true },

@@ -305,6 +305,7 @@ async function runStreaming(
         try {
             response = work({
                 logger,
+                ...(keepProofReplay && { record_proof_replay: true }),
                 on_progress_detail: (detail) => {
                     flushLogs();
                     postResponse({ type: 'progress', runId, detail });
