@@ -1,21 +1,14 @@
 import { expect, it, vi } from "vitest";
-import type { Config } from "../config";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
-import { generateClockAlternatives, generateQuietClockAlternatives } from "./alternatives";
+import { generateClockAlternatives, generateQuietClockAlternatives, type ClockAlternativesResult } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { currentRunBackend } from "./plan/run-backend";
 import { hasPricedProof } from "./priced-proof";
 import { lossProofRecipes, proofRequests, spanProofRecipes, type RecoveryProof } from "./proof-ledger";
 
-const fixture = () => loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
-
-it.each([
-    ["public", (config: Config) => generateClockAlternatives(config, { logger: quiet })],
-    ["quiet", generateQuietClockAlternatives],
-] as const)("records the pilot for deeper search and drops recording for the next %s generation", async (_, generate) => {
-    const [search, config] = await Promise.all([fixture(), fixture()]);
-    search.overrides = { ...search.overrides, search_for_fewer_wake_ups: true };
-    const deeper = generate(search);
+/** The deeper search priced its selected clock and recorded the recipe of its pilot recovery row */
+function expectPilotRecorded(deeper: ClockAlternativesResult): void {
     const { proof_ledger: ledger, priced_proof } = deeper.alternatives[deeper.selected_index].assessment;
     expect(priced_proof).toBeDefined();
     expect(hasPricedProof(ledger)).toBe(true);
@@ -23,12 +16,15 @@ it.each([
         && row.loss === "none" && row.copies_run === undefined);
     expect(pilot).toBeDefined();
     expect(lossProofRecipes.has(pilot!)).toBe(true);
+}
 
+/** The next generation, without deeper search, keeps a proof ledger and records no request or recipe for any row */
+function expectRecordingDropped(generate: () => ClockAlternativesResult): void {
     const requests = vi.spyOn(proofRequests, "set");
     const spans = vi.spyOn(spanProofRecipes, "set");
     const losses = vi.spyOn(lossProofRecipes, "set");
     try {
-        const { alternatives, selected_index } = generate(config);
+        const { alternatives, selected_index } = generate();
         expect(alternatives[selected_index].assessment.proof_ledger?.length).toBeGreaterThan(0);
         expect(requests.mock.calls.length).toBe(0);
         expect(spans.mock.calls.length).toBe(0);
@@ -45,4 +41,52 @@ it.each([
         spans.mockRestore();
         losses.mockRestore();
     }
+}
+
+/** A request for the pilot's priced repeat: its encoded options ask for a recovery to a certificate as the pilot */
+function isPilotCertificate(text: string): boolean {
+    if (!text.includes("recover_to_certificate")) return false;
+    try {
+        const request: unknown = JSON.parse(text);
+        if (typeof request !== "object" || request === null || !("options" in request) || typeof request.options !== "string") return false;
+        return JSON.parse(request.options)?.disturbance_trial?.recover_to_certificate?.pilot === true;
+    } catch {
+        return false;
+    }
+}
+
+it("records the pilot for deeper search and drops recording for the next public generation", async () => {
+    const [search, config] = await Promise.all([
+        loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240), loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240),
+    ]);
+    search.overrides = { ...search.overrides, search_for_fewer_wake_ups: true };
+    expectPilotRecorded(generateClockAlternatives(search, { logger: quiet }));
+    expectRecordingDropped(() => generateClockAlternatives(config, { logger: quiet }));
+});
+
+// The public case above prices a successful pilot. Here the simulator refuses the pilot's one priced repeat, the cheapest way
+// to a priced proof on a small build: everything else, the pilot's own recovery trial included, runs on the simulator.
+it("records the pilot for deeper search and drops recording for the next quiet generation", async () => {
+    const [search, config] = await Promise.all([
+        loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT), loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT),
+    ]);
+    search.overrides = { ...search.overrides, search_for_fewer_wake_ups: true };
+    const core = currentRunBackend()!.core;
+    const run = core.run;
+    let forks = 0;
+    core.run = function (this: unknown, text: string): string {
+        if (isPilotCertificate(text) && ++forks === 1) return JSON.stringify({ ok: false });
+        return run.call(this, text);
+    };
+    let deeper: ClockAlternativesResult;
+    try {
+        deeper = generateQuietClockAlternatives(search);
+    } finally {
+        core.run = run;
+    }
+    // exactly one pilot request was refused, and none was asked again
+    expect(forks).toBe(1);
+    expect(deeper.alternatives[deeper.selected_index].assessment.priced_proof?.pilot).toBe("fork_failed");
+    expectPilotRecorded(deeper);
+    expectRecordingDropped(() => generateQuietClockAlternatives(config));
 });
