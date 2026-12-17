@@ -621,6 +621,24 @@ const mixedQualityGears = (targetQuality: 'normal' | 'uncommon') => ConfigSchema
     overrides: { terminal_swing_count: 1 },
 });
 
+it('carries "copy membership assumed" on the copies verdict of the worker view', async () => {
+    const [fixture] = Object.values(import.meta.glob<{
+        automationRow(options: { machines: number; pitch: number; copies?: number; copy_offset?: { x: number; y: number }; items_per_second?: number }): Config;
+    }>('../../../clock-generator/tests/configs/automation-row.ts'));
+    const { automationRow } = await fixture();
+    // two assemblers at 1.5 copies whose takers on the lanes the copies share have no positions: the partial copy's
+    // takers follow the config's array order (FIO-6)
+    const row = automationRow({ machines: 2, pitch: 9, copies: 1.5, copy_offset: { x: 18, y: 0 }, items_per_second: 80 });
+    const config = { ...row, inserters: row.inserters.map(({ position: _p, ...inserter }, index) => ({ id: index + 1, ...inserter })) };
+    const { results: [generation] } = await generate(config, coreAssets);
+    const views = (run: ClockAlternativeRunView | null): ClockAlternativeView[] => run === null ? [] : [...run.alternatives, ...(run.also ?? []).flatMap(views)];
+    const clocks = (generation.slice(0, -1) as (PlannedResponse | PrimaryCompletedResponse | TaskCompletedResponse)[])
+        .flatMap(response => response.type === 'primary-completed' ? views(response.primary) : response.type === 'task-completed' ? views(response.run) : []);
+    const onCopies = clocks.flatMap(clock => clock.assessment.disturbance_trial?.on_copies ?? []);
+    expect(onCopies.length).toBeGreaterThan(0);
+    expect(onCopies.map(verdict => verdict.copy_membership_assumed)).toEqual(onCopies.map(() => true));
+});
+
 it('counts each selected gear quality and writes its game signal', async () => {
     for (const quality of ['normal', 'uncommon'] as const) {
         const config = mixedQualityGears(quality);
