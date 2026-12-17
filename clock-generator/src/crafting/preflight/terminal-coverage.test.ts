@@ -1259,28 +1259,38 @@ describe("CEB-2 terminal coverage at the requested share (shadow mode)", () => {
             });
         });
 
-        it("zero tolerance: 1-ULP perturbation to share, per_bin, or expected_per_bin yields not_covered with exact mismatch reason", () => {
+        it("zero tolerance: 1-ULP perturbation to share, per_bin, or expected_per_bin yields unknown with exact mismatch reason (never not_covered)", () => {
             const pf = preflightOf(autoRecoveryConfig);
 
             const badShare = structuredClone(autoRecoveryEvidence);
             badShare.on_copies!.partial_copies![0].judged_at.shares[0].share = nextUpFloat64(2 / 3);
             expect(partRows(checkTerminalCoverage(pf, badShare).rows, 2)[0]).toMatchObject({
-                status: "not_covered",
+                status: "unknown",
                 reasons: ["share_mismatch"],
             });
 
             const badPerBin = structuredClone(autoRecoveryEvidence);
             badPerBin.on_copies!.partial_copies![0].judged_at.shares[0].per_bin = nextUpFloat64(64);
             expect(partRows(checkTerminalCoverage(pf, badPerBin).rows, 2)[0]).toMatchObject({
-                status: "not_covered",
+                status: "unknown",
                 reasons: ["per_bin_mismatch"],
             });
 
             const badExpected = structuredClone(autoRecoveryEvidence);
             badExpected.on_copies!.partial_copies![0].judged_at.expected_per_bin = nextUpFloat64(64);
             expect(partRows(checkTerminalCoverage(pf, badExpected).rows, 2)[0]).toMatchObject({
-                status: "not_covered",
+                status: "unknown",
                 reasons: ["expected_per_bin_mismatch"],
+            });
+
+            // A failing receipt at a mismatched share also stays unknown (proves nothing at the requested share)
+            const badShareFailing = structuredClone(autoRecoveryEvidence);
+            badShareFailing.on_copies!.partial_copies![0].recovers = false;
+            badShareFailing.on_copies!.partial_copies![0].judged_at.shares[0].share = nextUpFloat64(2 / 3);
+            expect(partRows(checkTerminalCoverage(pf, badShareFailing).rows, 2)[0]).toMatchObject({
+                status: "unknown",
+                reasons: ["share_mismatch"],
+                recovers: false,
             });
         });
 
