@@ -1020,14 +1020,41 @@ describe("CEB-2 terminal coverage at the requested share (shadow mode)", () => {
                 status: "covered",
             });
 
-            // Fluid-output partial copy -> indeterminate_share (unknown)
+            // Fluid-output 1.5-copy candidate with shared lanes:
+            // Copy 1 (full copy) must take the full-copy path (partial: false, unknown / no_per_part_evidence),
+            // while copy 2 (partial copy) stays partial: true, unknown / indeterminate_share.
             const baseFluid = structuredClone(autoRecoveryEvidence);
             const fluidEv: TerminalCoverageCandidateEvidence = {
                 ...baseFluid,
-                plan: { ...baseFluid.plan, fluid_per_cycle: fraction(50) },
+                plan: { ...baseFluid.plan, fluid_per_cycle: fraction(50), expected_output_items: 50 },
+                on_copies: {
+                    survives: true,
+                    lanes: ["1/1", "1/2"],
+                    expected_output_items: 50,
+                    recovered_after_window_cycles: 1,
+                    copies_not_judged: [2],
+                    copies_not_judged_reasons: [{ copy: 2, reason: "indeterminate_share" }],
+                },
             };
             const fluidRes = checkTerminalCoverage(preflightOf(autoRecoveryConfig), fluidEv);
-            expect(fluidRes.rows.filter(r => r.copy === 2).every(r => r.status === "unknown" && r.reasons.includes("indeterminate_share"))).toBe(true);
+            const fluidCopy1 = fluidRes.rows.filter(r => r.copy === 1);
+            expect(fluidCopy1).toHaveLength(1);
+            expect(fluidCopy1[0]).toMatchObject({
+                kind: "copy",
+                copy: 1,
+                partial: false,
+                status: "unknown",
+                reasons: ["no_per_part_evidence"],
+            });
+            const fluidCopy2 = fluidRes.rows.filter(r => r.copy === 2);
+            expect(fluidCopy2).toHaveLength(1);
+            expect(fluidCopy2[0]).toMatchObject({
+                kind: "copy",
+                copy: 2,
+                partial: true,
+                status: "unknown",
+                reasons: expect.arrayContaining(["indeterminate_share"]),
+            });
 
             // Non-repeating subtick window_cycle (subtickClockForWindowCycle === null) -> unresolved_recovery_bin (unknown)
             const badSubtick: TerminalCoverageCandidateEvidence = {
