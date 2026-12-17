@@ -43,7 +43,7 @@ describe("a partial copy on the lanes the copies share", () => {
             recovers: true,
             evidence: { copies_run: 1, loss: "output:automation-science-pack", plan_index: 15, proven: true },
         }]);
-        // Find (cut 12, qualifiesForFind) reads `copies_not_judged`: with it empty and the copies back, the clock is not held
+        // Find (cut 12, `findFailedClause` in rank.ts) reads `copies_not_judged`: with it empty and the copies back, the clock is not held
         // back by the partial copy (the Find assertion itself is pending cut 12)
     });
 
