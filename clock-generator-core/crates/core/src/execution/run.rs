@@ -1811,6 +1811,39 @@ mod tests {
         assert_eq!(logged["stock"], quiet["stock"]);
     }
 
+    /// A run that records the maker log's timetable (`log_timetable`) is counted toward the session's bounds as the same
+    /// run without it, so a logged generation keeps and drops the answers a quiet one does. Its answer, reused too, keeps
+    /// the timetable. A timetable a run asks for itself counts
+    #[test]
+    fn a_session_counts_the_log_timetable_answer_as_the_quiet_answer() {
+        let session = || crate::session::Session::new(serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/data-filtered.json"
+        )).unwrap(), RadiusTable::builtin());
+        let config = witness_build().to_string();
+        let members = Members { stock: true, ..Default::default() };
+        let mut logged_options = quiet_witness_options();
+        logged_options["record_timetable"] = json!(true);
+        logged_options["log_timetable"] = json!(true);
+        let mut quiet = session();
+        let quiet_answer: Value = serde_json::from_str(&quiet.run(&config, &quiet_witness_options().to_string(), None, members).unwrap()).unwrap();
+        let mut logged = session();
+        let logged_text = logged.run(&config, &logged_options.to_string(), None, members).unwrap();
+        let logged_answer: Value = serde_json::from_str(&logged_text).unwrap();
+        assert_no_timetable(&quiet_answer);
+        assert_recorded_timetable(&logged_answer);
+        let mut without = logged_answer.clone();
+        without.as_object_mut().unwrap().remove("timetable");
+        assert_eq!(without, quiet_answer);
+        let (_, quiet_kept, quiet_bytes) = quiet.answers_kept();
+        assert_eq!(logged.answers_kept(), (0, quiet_kept, quiet_bytes));
+        let again: Value = serde_json::from_str(&logged.run(&config, &logged_options.to_string(), None, members).unwrap()).unwrap();
+        assert_eq!(logged.answers_kept().0, 1);
+        assert_eq!(again["timetable"], logged_answer["timetable"]);
+        let mut asked = session();
+        asked.run(&config, &witness_options().to_string(), None, members).unwrap();
+        assert!(asked.answers_kept().2 > quiet_bytes + logged_answer["timetable"].to_string().len());
+    }
+
     /// `align_fill` fills to a whole number of window cycles, with or without a timetable, and starts elsewhere than the
     /// ordinary fill
     #[test]

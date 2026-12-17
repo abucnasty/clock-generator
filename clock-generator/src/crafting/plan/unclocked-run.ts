@@ -561,6 +561,11 @@ export interface RunOptions {
     record_timetable?: boolean;
     /** Record only the judged span, using the compact timetable member. */
     timetable_span_only?: boolean;
+    /**
+     * With `record_timetable`: the timetable is the maker log's. The core's session counts the answer toward its bounds as the
+     * same run without the timetable, so a logged generation keeps and drops the answers a quiet one does.
+     */
+    log_timetable?: boolean;
     /** Judge the first cycle of a longer whole-tick run. */
     first_cycle_stability?: boolean;
     final_hand_drops?: string;

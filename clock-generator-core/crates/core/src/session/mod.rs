@@ -151,6 +151,9 @@ pub struct Session {
 /// The bytes of keys and texts a session keeps at most, and the largest text it keeps
 const ANSWERS_KEPT_BYTES: usize = 32 << 20;
 const ANSWER_KEPT_MAX: usize = 4 << 20;
+/// What the maker log's timetable adds to a request's options text: `"record_timetable":true` and `"log_timetable":true`,
+/// each with its comma
+const LOG_TIMETABLE_OPTION_BYTES: usize = r#""record_timetable":true,"#.len() + r#""log_timetable":true,"#.len();
 
 /// What a run's text is a function of within a session: its config's, options' and layout's exact texts, and the
 /// members asked
@@ -168,10 +171,12 @@ impl AnswerKey {
     }
 }
 
-/// Answer texts kept by their key, the least recently asked dropped first past `ANSWERS_KEPT_BYTES`
+/// Answer texts kept by their key, the least recently asked dropped first past `ANSWERS_KEPT_BYTES`. Each is counted by
+/// its bytes as the session gives them (`Session::run`): for a run that records the maker log's timetable, those of the
+/// same run without it.
 #[derive(Default)]
 struct Answers {
-    kept: HashMap<AnswerKey, (String, u64)>,
+    kept: HashMap<AnswerKey, (String, u64, usize)>,
     bytes: usize,
     clock: u64,
     /// Requests answered from a kept text
@@ -182,7 +187,7 @@ impl Answers {
     fn get(&mut self, key: &AnswerKey) -> Option<String> {
         self.clock += 1;
         let clock = self.clock;
-        let text = self.kept.get_mut(key).map(|(text, asked)| {
+        let text = self.kept.get_mut(key).map(|(text, asked, _)| {
             *asked = clock;
             text.clone()
         });
@@ -190,20 +195,20 @@ impl Answers {
         text
     }
 
-    fn keep(&mut self, key: AnswerKey, text: &str) {
-        let size = key.bytes() + text.len();
+    /// Keeps `text` counted as `size` bytes
+    fn keep(&mut self, key: AnswerKey, text: &str, size: usize) {
         if size > ANSWER_KEPT_MAX {
             return;
         }
         self.clock += 1;
         self.bytes += size;
-        if let Some((old, _)) = self.kept.insert(key.clone(), (text.to_string(), self.clock)) {
-            self.bytes -= key.bytes() + old.len();
+        if let Some((_, _, old)) = self.kept.insert(key, (text.to_string(), self.clock, size)) {
+            self.bytes -= old;
         }
         while self.bytes > ANSWERS_KEPT_BYTES {
-            let oldest = self.kept.iter().min_by_key(|(_, (_, asked))| *asked).map(|(k, _)| k.clone()).expect("a kept answer");
-            let (old, _) = self.kept.remove(&oldest).expect("the oldest kept answer");
-            self.bytes -= oldest.bytes() + old.len();
+            let oldest = self.kept.iter().min_by_key(|(_, (_, asked, _))| *asked).map(|(k, _)| k.clone()).expect("a kept answer");
+            let (_, _, old) = self.kept.remove(&oldest).expect("the oldest kept answer");
+            self.bytes -= old;
         }
     }
 }
@@ -244,8 +249,11 @@ impl Session {
             }
             return Ok(response::reused_outcome_text(&text));
         }
-        let text = self.run_unkept(config_text, options_text, copies_text, members)?;
-        self.answers.keep(key, &text);
+        let admitted = self.admit(config_text, options_text, copies_text, members)?;
+        let (text, text_bytes) = self.run_admitted_counted(&admitted)?;
+        let log_option_bytes = if admitted.options.log_timetable == Some(true) { LOG_TIMETABLE_OPTION_BYTES } else { 0 };
+        let size = key.bytes().saturating_sub(log_option_bytes) + text_bytes;
+        self.answers.keep(key, &text, size);
         Ok(text)
     }
 
@@ -308,6 +316,13 @@ impl Session {
     /// The second half of `run`: the run's ticks and its answer, reading the session only (so several admitted runs can
     /// tick at once on threads of their own, each run on one thread)
     pub fn run_admitted(&self, admitted: &Admitted) -> Result<String, String> {
+        self.run_admitted_counted(admitted).map(|(text, _)| text)
+    }
+
+    /// `run_admitted`, with the bytes its answers' bounds count for the text: its length, or for a run that records the
+    /// maker log's timetable (`log_timetable`) the length of the same answer without the timetable
+    fn run_admitted_counted(&self, admitted: &Admitted) -> Result<(String, usize), String> {
+        let counted = |text: String| { let bytes = text.len(); (text, bytes) };
         let Some(Ok((cfg, _))) = self.configs.get(&admitted.config_text) else {
             return Err("a run that was not admitted".into());
         };
@@ -315,7 +330,7 @@ impl Session {
         let input = RunInput { config: cfg, options: &admitted.options, data: &self.data, radius: &self.radius,
             prepared: self.prepared.get(&admitted.key), loss_series: feeds, members: admitted.members, copies: admitted.copies.as_ref() };
         if feeds {
-            return loss_feeds::answer(&input);
+            return loss_feeds::answer(&input).map(counted);
         }
         Ok(match run::clock_run(&input, None)? {
             run::ClockResult::Run(mut outcome) => {
@@ -324,9 +339,15 @@ impl Session {
                         *work = crate::execution::outcome::LoopWork::stepped(work.credited);
                     }
                 }
-                response::outcome_text(&outcome, admitted.members)
+                let text = response::outcome_text(&outcome, admitted.members);
+                if admitted.options.log_timetable == Some(true) && outcome.timetable.take().is_some() {
+                    let bytes = response::outcome_text(&outcome, admitted.members).len();
+                    (text, bytes)
+                } else {
+                    counted(text)
+                }
             }
-            run::ClockResult::PhaseCrossings(rows) => response::phase_crossings_text(rows),
+            run::ClockResult::PhaseCrossings(rows) => counted(response::phase_crossings_text(rows)),
         })
 
     }

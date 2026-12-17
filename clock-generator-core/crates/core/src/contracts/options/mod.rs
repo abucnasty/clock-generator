@@ -29,6 +29,10 @@ pub struct RunOptions {
     pub record_timetable: Option<bool>,
     /// Attach the timetable for the recorded span only.
     pub timetable_span_only: Option<bool>,
+    /// With `record_timetable`: the timetable is the maker log's. A session counts the answer toward its bounds as the
+    /// same run without the timetable (session/mod.rs `Answers`), so a logged generation keeps and drops the answers a
+    /// quiet one does
+    pub log_timetable: Option<bool>,
     /// Judge a one-cycle endpoint inside a longer, whole-cycle solid run.
     pub first_cycle_stability: Option<bool>,
     pub final_hand_drops: Option<String>,
