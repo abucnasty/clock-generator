@@ -1452,7 +1452,7 @@ export function checkTerminalCoverage(
                             : allOutputs.filter(a => holds.has(a.id));
                     const heldIds = new Set(heldArms.map(a => a.id));
                     const sortedOutputs = [...heldIds].sort(numericOrder);
-                    const isFullOutputCopy = !isFluid && (!partial || heldArms.length === allOutputs.length);
+                    const isFullOutputCopy = !partial || (!isFluid && allOutputs.length > 0 && heldArms.length === allOutputs.length);
 
                     // Full copies & full-output partial copies stay unknown (no_per_part_evidence) per CEB ruling
                     if (isFullOutputCopy) {
@@ -1464,7 +1464,23 @@ export function checkTerminalCoverage(
                             ...(onCopies == null ? ["missing_on_copies" as const] : []),
                             "no_per_part_evidence",
                         ];
-                        if (heldArms.length === 0) {
+                        if (isFluid) {
+                            rows.push(baseRow({
+                                kind: "copy",
+                                candidate: candidateContext,
+                                reading: r,
+                                layout: l,
+                                copies_run: copiesRun,
+                                copy,
+                                partial,
+                                copy_membership_assumed: assumed,
+                                members: expectedMembers,
+                                members_basis: membersBasis,
+                                outputs: [],
+                                status: "unknown",
+                                reasons: fullReasons,
+                            }));
+                        } else if (heldArms.length === 0) {
                             rows.push(baseRow({
                                 kind: "copy",
                                 candidate: candidateContext,
@@ -1569,7 +1585,7 @@ export function checkTerminalCoverage(
                             layout: l,
                             copies_run: copiesRun,
                             copy,
-                            partial: true,
+                            partial,
                             copy_membership_assumed: assumed,
                             members: expectedMembers,
                             members_basis: membersBasis,
