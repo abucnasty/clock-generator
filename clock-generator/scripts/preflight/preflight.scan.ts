@@ -3,7 +3,7 @@
 // into the worktree's tests/game/builds/.scratch/ beside the blast's job list (blast.blastrun.ts, whose own test is skipped
 // without BLAST_OUT) and runs it with the blast's vitest.scratch-dist.config.ts; it is not run from scripts/.
 //
-// Env: PREFLIGHT_OUT (folder; one JSON per job), PREFLIGHT_MODE (`obligations`, `published` or `conservation`), PREFLIGHT_SHARD (`i/n`, from
+// Env: PREFLIGHT_OUT (folder; one JSON per job), PREFLIGHT_MODE (`obligations`, `published`, `conservation` or `inflight`), PREFLIGHT_SHARD (`i/n`, from
 // 1: the jobs whose index in the sorted list is i-1 modulo n), BLAST_GROUPS (as the blast; preflight-scan.sh sets all eight).
 //
 // `obligations`: per job, the preflight of the submitted config and of its normalized copy, each called alone with every
@@ -17,6 +17,11 @@
 //   state, the check of an empty stock and of one item of each ingredient, each called with every native run refused and
 //   counted and the tick ledger open; the config deep-frozen and its canonical hash taken before and after; and the build
 //   without its outside supply as the rows read it, for the classification outside the generator (conservation-compare.py).
+// `inflight` (CEB-5): per job, the in-flight inventory bound rows of the normalized config beside CEB-3's rows and, for each row
+//   that awaits a state, checks on both sides of each bound (raw, and even where the row allows it) and pickup visits on both
+//   sides of each gate, each with the status it must have; every call with every native run refused and counted and the tick
+//   ledger open; the config and the proposals deep-frozen and hashed before and after; and the build without its outside
+//   supply, for the classification outside the generator (inflight-compare.py).
 import fs from 'fs'; import path from 'path'; import { createHash } from 'crypto';
 import { test } from 'vitest';
 import { loadJobs, keyOf } from './blast.blastrun';
@@ -122,6 +127,59 @@ async function conservationOf(config: any, options: unknown) {
     };
 }
 
+async function inflightOf(config: any, options: unknown) {
+    const file = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'preflight', 'in-flight-inventory-bound.ts');
+    if (!fs.existsSync(file)) throw new Error('this worktree has no in-flight inventory bound (src/crafting/preflight/in-flight-inventory-bound.ts)');
+    const { inFlightInventoryBoundOf, checkInFlightInventoryBound, pickupAdmittedAtVisit } = await import(file);
+    const { solidInputConservationOf } = await import(path.resolve(path.dirname(file), 'solid-input-conservation.ts'));
+    const config_sha256 = canonicalSha(options === undefined ? config : { config, options });
+    const normalized = deepFreeze(ConfigSchema.parse(config));
+    const normalized_before = canonicalSha(normalized);
+    const derived = blocked(() => inFlightInventoryBoundOf(normalized));
+    const conservation = solidInputConservationOf(normalized);
+    const rows: any[] = derived.result.status === 'computed' ? derived.result.machines : [];
+    const confirmations = { unchanged_setup: true, research_as_derived: true, complete_feeder_coverage: true, audited_pickup_gate: true, closed_history: true };
+    const proposals: { proposal: any; expected: string; what: string }[] = [];
+    const visits: { machine_id: number; input: any; visit: any; expected: string; what: string }[] = [];
+    for (const row of rows.filter(it => it.status === 'awaiting_state')) {
+        const hands = Object.fromEntries(row.incoming_arm_ids.map((id: number) => [String(id), null]));
+        const stocks = (given: Record<string, string | number>) => Object.fromEntries(row.inputs.map((it: any) => [it.item.name, BigInt(given[it.item.name] ?? 0).toString()]));
+        const add = (what: string, given: Record<string, string | number>, expected: string, even = false) => proposals.push({
+            what, expected, proposal: { machine_id: row.machine_id, initial: { kind: 'empty' }, proposed: { stocks: stocks(given), hands }, confirmations,
+                ...(even && { even_proof: { exclusively_even_deliveries: true } }) },
+        });
+        add('zero', {}, 'not_ruled_out');
+        add('every input at its raw ceiling', Object.fromEntries(row.inputs.map((it: any) => [it.item.name, it.raw_ceiling])), 'not_ruled_out');
+        for (const input of row.inputs) {
+            add(`${input.item.name} one above its raw ceiling`, { [input.item.name]: (BigInt(input.raw_ceiling) + 1n).toString() }, 'ruled_out');
+            if (input.even.eligible) {
+                add(`${input.item.name} at its even ceiling, with the even proof`, { [input.item.name]: input.even.ceiling }, 'not_ruled_out', true);
+                add(`${input.item.name} one above its even ceiling, with the even proof`, { [input.item.name]: (BigInt(input.even.ceiling) + 1n).toString() }, 'ruled_out', true);
+            }
+            const at = (what: string, stock: number, output: number, expected: string) =>
+                visits.push({ machine_id: row.machine_id, input: input.item, visit: { item: input.item, stock, output }, expected, what });
+            at('X = L − 1, O = B − 1', input.limit - 1, row.output_threshold - 1, 'admitted');
+            at('X = L', input.limit, 0, 'blocked');
+            at('O = B', 0, row.output_threshold, 'blocked');
+        }
+    }
+    // the proposals go in as plain JSON with string counts; numbers are converted to bigint by the check's own validation
+    const frozen = deepFreeze(proposals.map(it => ({ ...it, proposal: { ...it.proposal, proposed: { ...it.proposal.proposed,
+        stocks: Object.fromEntries(Object.entries(it.proposal.proposed.stocks).map(([k, v]) => [k, BigInt(v as string)])) } } })));
+    const proposals_before = canonicalSha(JSON.parse(JSON.stringify(frozen, (_k, v) => typeof v === 'bigint' ? `${v}n` : v)));
+    const checked = blocked(() => frozen.map(it => ({ what: it.what, machine_id: it.proposal.machine_id, expected: it.expected,
+        result: checkInFlightInventoryBound(derived.result, it.proposal) })));
+    const proposals_after = canonicalSha(JSON.parse(JSON.stringify(frozen, (_k, v) => typeof v === 'bigint' ? `${v}n` : v)));
+    const visited = blocked(() => visits.map(it => ({ ...it, result: pickupAdmittedAtVisit(rows.find(row => row.machine_id === it.machine_id), it.input, it.visit) })));
+    return {
+        config_sha256, calibration_ticks: calibration(),
+        hashes: { normalized_before, normalized_after: canonicalSha(normalized), proposals_before, proposals_after },
+        native: { derive: { ...derived, result: undefined }, check: { ...checked, result: undefined }, visit: { ...visited, result: undefined } },
+        in_flight: derived.result, conservation, checks: checked.result, visits: visited.result,
+        stripped: withoutOutsideSupply(normalized),
+    };
+}
+
 function publishedOf(config: any, options: Record<string, unknown> | undefined) {
     const events: any[] = [];
     let ticks: any;
@@ -165,7 +223,8 @@ test.skipIf(!OUT)('preflight scan', async () => {
         try {
             const config = await job.config();
             body = MODE === 'published' ? publishedOf(config, job.options as any)
-                : MODE === 'conservation' ? await conservationOf(config, job.options) : await obligationsOf(config, job.options);
+                : MODE === 'conservation' ? await conservationOf(config, job.options)
+                : MODE === 'inflight' ? await inflightOf(config, job.options) : await obligationsOf(config, job.options);
         } catch (error: any) {
             body = { error: `${error?.name}: ${error?.message}` };
         }
