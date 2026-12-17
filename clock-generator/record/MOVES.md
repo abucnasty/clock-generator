@@ -10,7 +10,7 @@ request adds to this file.
 
 ## fix: judge Automation 120's feed belt per copy, and label assumed copy spacing (#1196)
 
-- config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER — the sample states belt 1 per copy (each copy has its own foundry feed): its config hash moves, and each alternative's results hash moves with its insights (the two shared-lane warnings for belt 1 go, the per-copy feed insights come). Selection, verdicts, windows and clock hashes are unchanged.
+- config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER — the sample states belt 1 per copy (each copy has its own foundry feed): its config hash moves, and each listed clock's results hash moves with its insights (the two shared-lane warnings for belt 1 go, the per-copy feed insights come). Selection, verdicts, windows and clock hashes are unchanged.
 
 ## feature: list repeated-group clocks sooner (#1193)
 
