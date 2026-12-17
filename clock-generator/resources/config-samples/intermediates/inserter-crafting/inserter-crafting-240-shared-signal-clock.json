@@ -55,6 +55,7 @@
   ],
   "inserters": [
     {
+      "position": { "x": 624.5, "y": -454.5 },
       "source": {
         "type": "belt",
         "id": 1,
@@ -70,6 +71,7 @@
       ]
     },
     {
+      "position": { "x": 625.5, "y": -454.5 },
       "source": {
         "type": "belt",
         "id": 1,
@@ -85,6 +87,7 @@
       ]
     },
     {
+      "position": { "x": 624.5, "y": -438.5 },
       "source": {
         "type": "belt",
         "id": 4,
@@ -100,6 +103,7 @@
       ]
     },
     {
+      "position": { "x": 625.5, "y": -438.5 },
       "source": {
         "type": "belt",
         "id": 4,
@@ -157,6 +161,7 @@
       ]
     },
     {
+      "position": { "x": 623.5, "y": -448.5 },
       "source": {
         "type": "belt",
         "id": 2,

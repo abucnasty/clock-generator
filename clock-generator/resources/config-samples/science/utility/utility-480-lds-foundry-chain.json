@@ -105,6 +105,7 @@
  "inserters": [
   {
    "id": 1,
+   "position": { "x": -726.5, "y": -394.5 },
    "source": {
     "type": "belt",
     "id": 1
@@ -121,6 +122,7 @@
   },
   {
    "id": 2,
+   "position": { "x": -726.5, "y": -380.5 },
    "source": {
     "type": "belt",
     "id": 2,
@@ -267,6 +269,7 @@
   },
   {
    "id": 11,
+   "position": { "x": -719.5, "y": -388.5 },
    "source": {
     "type": "belt",
     "id": 5
@@ -315,6 +318,7 @@
   },
   {
    "id": 14,
+   "position": { "x": -718.5, "y": -394.5 },
    "source": {
     "type": "belt",
     "id": 1
@@ -331,6 +335,7 @@
   },
   {
    "id": 15,
+   "position": { "x": -718.5, "y": -380.5 },
    "source": {
     "type": "belt",
     "id": 2,
@@ -348,6 +353,7 @@
   },
   {
    "id": 16,
+   "position": { "x": -714.5, "y": -394.5 },
    "source": {
     "type": "belt",
     "id": 1
@@ -364,6 +370,7 @@
   },
   {
    "id": 17,
+   "position": { "x": -714.5, "y": -380.5 },
    "source": {
     "type": "belt",
     "id": 2,
@@ -543,6 +550,7 @@
   },
   {
    "id": 28,
+   "position": { "x": -706.5, "y": -394.5 },
    "source": {
     "type": "belt",
     "id": 1
@@ -559,6 +567,7 @@
   },
   {
    "id": 29,
+   "position": { "x": -706.5, "y": -380.5 },
    "source": {
     "type": "belt",
     "id": 2,
