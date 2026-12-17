@@ -693,6 +693,25 @@ describe("exclusions: unknown, never a pass", () => {
         expect(fluid.status === "computed" && fluid.machines.map(reasonsOf)).toEqual([["unsupported_output"]]);
     });
 
+    it("invalid thresholds and non-integer ingredient amounts stay unknown, never a bound", () => {
+        // the build is parsed first and the recipe data changed after, as for the fluid product above
+        const parsed = deepFreeze(ConfigSchema.parse(fixture("iron-gear-wheel", "assembling-machine-3", [["iron-plate", "iron-plate"]], [{ belt: 1 }])) as Config);
+        const withGear = (change: (gear: FactorioData["recipe"][string]) => FactorioData["recipe"][string]) =>
+            withData(data => ({ ...data, recipe: { ...data.recipe, "iron-gear-wheel": change(data.recipe["iron-gear-wheel"]) } }),
+                () => noTicks(() => inFlightInventoryBoundOf(parsed)));
+        const reasonsAll = (result: InFlightInventoryBoundPreflight) => result.status === "computed" ? result.machines.map(reasonsOf) : null;
+        // a zero craft time gives no crafting-speed ratio; the shared reading also fails on it (a 2/0 fraction), and the row stays unknown
+        const zero = withGear(gear => ({ ...gear, energy_required: 0 }));
+        expect(zero.status === "computed" && zero.machines[0].status).toBe("unknown");
+        expect(reasonsAll(zero)![0]).toContain("invalid_threshold");
+        // an ingredient amount so large that the pickup limit L leaves the safe integers
+        const huge = withGear(gear => ({ ...gear, ingredients: gear.ingredients.map(it => ({ ...it, amount: Number.MAX_SAFE_INTEGER })) }));
+        expect(reasonsAll(huge)).toEqual([["invalid_threshold"]]);
+        // a fractional or zero ingredient amount
+        expect(reasonsAll(withGear(gear => ({ ...gear, ingredients: gear.ingredients.map(it => ({ ...it, amount: 1.5 })) })))).toEqual([["non_integer_ingredient_amount"]]);
+        expect(reasonsAll(withGear(gear => ({ ...gear, ingredients: gear.ingredients.map(it => ({ ...it, amount: 0 })) })))).toEqual([["non_integer_ingredient_amount"]]);
+    });
+
     it("feeders: missing, ambiguous identity, a chest source, an unverified hand, research in conflict, an override above capacity", async () => {
         expect(reasonsOf(rowOf(fixture("small-electric-pole", "assembling-machine-3", [["wood", "copper-cable"]], [{ belt: 1, filters: ["copper-cable"] }]), 1))).toEqual(["missing_feeder"]);
         const twice = fixture("iron-gear-wheel", "assembling-machine-3", [["iron-plate", "iron-plate"]], [{ belt: 1 }, { belt: 1 }]);
