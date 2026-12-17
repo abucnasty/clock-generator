@@ -7,12 +7,14 @@ and by Watson's lane key (belt/lane); a field the published results do not carry
                                                   for every job, the calibration seen, hashes unchanged, the same result
                                                   from the submitted and the normalized config, no internal error
   compare.py plans <scan> <plans.json> [--json f] the obligations against Watson's plans.json, row for row, and the
-                                                  structural-gap and requirement counts
+                                                  structural-gap and requirement counts; a job on one side only, or any
+                                                  `supported` requirement, fails
   compare.py published <base> <branch> [--obligations <scan>] [--json f]
                                                   the published fields of two generations of the jobs (preflight-scan.sh
                                                   published): selected index, every alternative's id, clock identity,
-                                                  windows and checked_lanes, the ticks and the native Find events, job by
-                                                  job; with --obligations, the branch's top-level `preflight` against the
+                                                  windows and checked_lanes, the ticks and the ordered native Find events
+                                                  with each job's first confirmation or exhaustion and its Find ticks, job
+                                                  by job; with --obligations, the branch's top-level `preflight` against the
                                                   isolated call
 Exit 1 on any difference or failed control.
 """
@@ -114,7 +116,7 @@ def plans(scan, plans_file):
                'scopes': sum(len(ours[k]['preflight'].get('scopes', [])) for k in ours),
                'graph_terminals': sum(len(ours[k]['preflight'].get('terminals', [])) for k in ours),
                'requirements': dict(sorted(requirement_codes.items())),
-               'supported': requirement_codes.get('supported', 0)}
+               'supported': sum(n for code, n in requirement_codes.items() if code.startswith('supported:'))}
     return summary, diffs
 
 
@@ -147,6 +149,34 @@ def obligations(scan):
     return {'jobs': len(ours), 'failures': len(failures), 'totals': dict(totals)}, failures
 
 
+def find_first(events):
+    """A job's native Find outcome from its ordered find_* events: the first confirmation (its clock, windows, the clocks
+    examined up to it and its ticks, `ticksSoFar` when it was confirmed), an exhaustion (clocks examined, none confirmed),
+    or none (no clock examined)"""
+    examined = 0
+    for e in events:
+        if e.get('event') == 'find_examined':
+            examined += 1
+        elif e.get('event') == 'find_confirmed':
+            return {'outcome': 'confirmed', 'clock': e.get('clock'), 'windows': e.get('windows'), 'examined': examined, 'ticks': e.get('ticks')}
+    return {'outcome': 'exhausted', 'examined': examined} if examined else {'outcome': 'none'}
+
+
+def find_totals(jobs):
+    totals = Counter({'find_examined': 0, 'find_confirmed': 0, 'jobs_examined': 0, 'confirmed_jobs': 0, 'exhausted_jobs': 0, 'find_ticks': 0})
+    for body in jobs.values():
+        events = body.get('find_events', [])
+        for e in events:
+            if e.get('event') in ('find_examined', 'find_confirmed'):
+                totals[e['event']] += 1
+        first = find_first(events)
+        totals['jobs_examined'] += first['outcome'] != 'none'
+        totals['confirmed_jobs'] += first['outcome'] == 'confirmed'
+        totals['exhausted_jobs'] += first['outcome'] == 'exhausted'
+        totals['find_ticks'] += first.get('ticks') or 0
+    return dict(totals)
+
+
 def published(base, branch, scan=None):
     a, b = jobs_of(base), jobs_of(branch)
     diffs = []
@@ -165,6 +195,9 @@ def published(base, branch, scan=None):
         for field in ('config_sha256', 'selected_index', 'why_not_stable', 'ticks', 'find_events'):
             if canon(x[field]) != canon(y[field]):
                 diffs.append({'job': key, 'field': field, 'base': x[field], 'branch': y[field]})
+        first_x, first_y = find_first(x['find_events']), find_first(y['find_events'])
+        if canon(first_x) != canon(first_y):
+            diffs.append({'job': key, 'field': 'find_first', 'base': first_x, 'branch': first_y})
         strip = lambda alts: [{k: v for k, v in alt.items() if k != 'checked_lanes'} for alt in alts]
         if canon(strip(x['alternatives'])) != canon(strip(y['alternatives'])):
             diffs.append({'job': key, 'field': 'alternatives', 'base': strip(x['alternatives']), 'branch': strip(y['alternatives'])})
@@ -182,6 +215,7 @@ def published(base, branch, scan=None):
               'ticks_branch': sum(x['ticks'] or 0 for x in b.values() if 'error' not in x),
               'find_events_base': sum(len(x.get('find_events', [])) for x in a.values()),
               'find_events_branch': sum(len(x.get('find_events', [])) for x in b.values()),
+              'find': {'base': find_totals(a), 'branch': find_totals(b)},
               'checked_lane_rows': sum(len((alt.get('checked_lanes') or {}).get('rows', [])) for x in b.values() for alt in x.get('alternatives', [])),
               'branch_preflight_fields': sum(1 for x in b.values() if 'preflight' in x),
               'differences': len(diffs)}
@@ -240,7 +274,8 @@ def main(argv):
     if out:
         with open(out, 'w') as f:
             json.dump({'summary': summary, 'differences': diffs}, f, indent=1)
-    return 1 if diffs else 0
+    # a job on one side only, or any supported requirement (CEB-1 emits none), fails as a difference does
+    return 1 if diffs or summary.get('missing_jobs') or summary.get('supported') else 0
 
 
 if __name__ == '__main__':
