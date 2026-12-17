@@ -8,6 +8,10 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: mark shared lanes checked at an assumed copy spacing
+
+- config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER — the sample states belt 1 per copy (each copy has its own foundry feed): its config hash moves, and each alternative's results hash moves with its insights (the two shared-lane warnings for belt 1 go, the per-copy feed insights come). Selection, verdicts, windows and clock hashes are unchanged.
+
 ## feature: list repeated-group clocks sooner (#1193)
 
 - config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY — Search deeper now lists the region clock. The default still selects Coordinated Sources.
