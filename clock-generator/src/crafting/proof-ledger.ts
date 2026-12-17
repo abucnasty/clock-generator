@@ -1,6 +1,6 @@
 import type { Config } from "../config";
-import type { BuildRun, GenerateClockOptions, RepeatCertificate } from "./plan/unclocked-run";
-import type { StockRecording } from "./machine-stock";
+import type { GenerateClockOptions, RepeatCertificate } from "./plan/unclocked-run";
+import type { SpanProofInputs } from "./trial";
 
 export type SampleReason = "exact_key_failed" | "fork_failed" | "cap" | "no_stride" | "judgment_failed";
 
@@ -24,10 +24,9 @@ export interface PricedProofSummary {
     fork_ticks: number;
 }
 
-type StateRepeat = NonNullable<BuildRun["state_repeat"]>;
 type SpanRecipe = {
     request: string;
-    passes: (stock: StockRecording, repeat: StateRepeat) => boolean;
+    inputs: SpanProofInputs;
     baseline: boolean;
 };
 type LossRecipe = {
@@ -46,6 +45,25 @@ export const lossProofRecipes = new WeakMap<RecoveryProof, LossRecipe>();
 /** The only trigger for the selected clock's priced proof: Node, the browser worker and the hook all ask here. */
 export function proofRequested(config: Config, options: Pick<GenerateClockOptions, "prove_selected_clock">): boolean {
     return options.prove_selected_clock === true || config.overrides?.search_for_fewer_wake_ups === true;
+}
+
+/** The proof recipe for each row, in ledger order, so a reused clock can be priced on another worker. */
+export type ClockProofReplay = readonly (SpanRecipe | LossRecipe | null)[];
+
+export function clockProofReplayOf(ledger: readonly ProofLedgerRow[]): ClockProofReplay {
+    return ledger.map(row => {
+        if (row.part !== "recovery") return spanProofRecipes.get(row) ?? null;
+        return row.status === "not_tried" ? null : lossProofRecipes.get(row) ?? null;
+    });
+}
+
+export function restoreClockProofReplay(ledger: readonly ProofLedgerRow[], replay: ClockProofReplay): void {
+    ledger.forEach((row, index) => {
+        const recipe = replay[index];
+        if (recipe == null) return;
+        if (row.part !== "recovery" && "inputs" in recipe) spanProofRecipes.set(row, recipe);
+        if (row.part === "recovery" && row.status !== "not_tried" && "witness" in recipe) lossProofRecipes.set(row, recipe);
+    });
 }
 
 /** Summarize simulator evidence. The UI checks the clock verdict before displaying this result. */

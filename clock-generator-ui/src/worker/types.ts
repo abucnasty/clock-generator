@@ -336,10 +336,27 @@ export interface ProofIdentity {
     clock_sha256: string;
 }
 
+export const proofIdentityKey = (identity: ProofIdentity): string => JSON.stringify(identity);
+
+export function proofClocksOf(run: ClockAlternativeRunView | null): ClockAlternativeView[] {
+    if (run === null) return [];
+    return [...run.alternatives, ...Object.values(run.merged_windows ?? {}), ...(run.also ?? []).flatMap(proofClocksOf)];
+}
+
+/** Unpriced inputs indexed in the same order as proofClocksOf, for a later Search deeper. */
+export type ProofReplays = Record<number, {
+    identity: ProofIdentity;
+    recipes: import('clock-generator/browser').ClockProofReplay;
+}>;
+
 export interface PricedProofRequest {
     type: 'priced-proof';
     runId: number;
     identity: ProofIdentity;
+    replay?: {
+        ledger: NonNullable<ClockAlternativeView['assessment']['proof_ledger']>;
+        recipes: import('clock-generator/browser').ClockProofReplay;
+    };
 }
 
 interface FindObservationRequest {
@@ -354,6 +371,7 @@ interface GenerationRequest {
     streamLogs: boolean;
     /** Forward fill observations only while the page has a subscriber. */
     streamFills?: true;
+    keepProofReplay?: true;
 }
 
 export interface PlanRequest extends GenerationRequest, FindObservationRequest {
@@ -491,6 +509,7 @@ export interface PlannedResponse {
 }
 
 export interface PrimaryCompletedResponse {
+    proofReplays?: ProofReplays;
     type: 'primary-completed';
     runId: number;
     primary: ClockAlternativeRunView | null;
@@ -501,12 +520,14 @@ export interface PrimaryCompletedResponse {
 }
 
 export interface ShortPeriodCompletedResponse {
+    proofReplays?: ProofReplays;
     type: 'short-period-completed';
     runId: number;
     run: ClockAlternativeRunView | null;
 }
 
 export interface TaskCompletedResponse {
+    proofReplays?: ProofReplays;
     type: 'task-completed';
     runId: number;
     taskId: string;

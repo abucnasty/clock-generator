@@ -6,8 +6,9 @@ import { combineClockAlternativeRuns, coordinatedSourcesInputOf, deeperVerificat
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, StableClockOnOffer } from 'clock-generator/browser';
 import type { FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import { FindPreviewTracker } from 'clock-generator/light';
-import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, ProofIdentity, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
+import type { ClockAlternativeRunView, ClockAlternativeView, CraftingMachineData, FactorioLookups, FuelViewData, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, ShiftOptionsView, TaskRequest, WorkerRequest, WorkerResponse } from '../worker/types';
 import { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, qualifiesAtOutputWait } from 'clock-generator/light';
+import { proofClocksOf } from '../worker/types';
 import { askEngine, createSimulationWorker, loadFactorioData } from '../worker/engineClient';
 import { generationCore } from '../worker/coreClient';
 import { addCoreCounts, CORE_LOG_PREFIX, coreSummaryOf, newCoreTally, type CoreTally, type CoreTaskCounts } from '../worker/coreTally';
@@ -181,8 +182,9 @@ type PlanListing = PlanRequest['outputSwingListing'];
 
 type TaskAssessment = Pick<TaskRequest, 'assessedSignatures' | 'confirmationCut'>;
 
-function generationRequest({ runId, config, streamLogs }: Generation) {
-    return { runId, config, streamLogs, ...(fillsAreObserved() && { streamFills: true as const }) };
+function generationRequest({ runId, config, streamLogs, capture }: Generation, canReuse = false) {
+    return { runId, config, streamLogs, ...(fillsAreObserved() && { streamFills: true as const }),
+        ...(canReuse && capture !== undefined && { keepProofReplay: true as const }) };
 }
 
 interface KeptPass {
@@ -243,6 +245,7 @@ interface Generation {
     planWait: PlanWait;
     planListing: PlanListing;
     reusedPass?: KeptPass;
+    reusedProofs: WeakMap<ProofIdentity, NonNullable<PricedProofRequest['replay']>['recipes']>;
     deeperSignatures: Map<string, string>;
     taskAssessments: Map<string, TaskAssessment>;
     /** Primary run first, then one per task in display order */
@@ -281,11 +284,19 @@ function endCore(generation: Generation, workers: Worker[], outcome: 'done' | 's
 }
 
 function setProofOwners(owners: WeakMap<ProofIdentity, Worker>, worker: Worker, run: ClockAlternativeRunView | null): void {
-    if (run === null) return;
-    for (const clock of [...run.alternatives, ...Object.values(run.merged_windows ?? {})]) {
+    for (const clock of proofClocksOf(run)) {
         if (clock.proofIdentity !== undefined) owners.set(clock.proofIdentity, worker);
     }
-    for (const also of run.also ?? []) setProofOwners(owners, worker, also);
+}
+
+function rememberReusedProofs(generation: Generation, run: ClockAlternativeRunView | null, replays: ProofReplays | undefined): void {
+    if (replays === undefined || !proofRequested(generation.config, {})) return;
+    for (const [index, clock] of proofClocksOf(run).entries()) {
+        const replay = replays[index];
+        if (replay === undefined) continue;
+        clock.proofIdentity = replay.identity;
+        generation.reusedProofs.set(replay.identity, replay.recipes);
+    }
 }
 
 function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity): boolean {
@@ -450,6 +461,7 @@ function reusePlan(generation: Generation, reportProgress: (generation: Generati
     reportProgress(generation);
     const primary = structuredClone(kept.primary);
     rebaseReusedRun(generation, primary.primary);
+    rememberReusedProofs(generation, primary.primary, primary.proofReplays);
     acceptPrimary(generation, primary);
     return true;
 }
@@ -749,7 +761,9 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 // The ordinary clock triggers the short attempt, but the worker only uses the build config.
                 reportProgress(generation, task);
                 generation.shortPeriodStarted = true;
-                generation.shortPeriodClock = structuredClone(kept.run?.alternatives[0]);
+                const saved = structuredClone(kept);
+                rememberReusedProofs(generation, saved.run, saved.proofReplays);
+                generation.shortPeriodClock = saved.run?.alternatives[0];
                 if (generation.shortPeriodClock !== undefined) setDeeperOverrides(generation.shortPeriodClock);
                 publishAlternatives(generation);
                 return;
@@ -758,7 +772,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             if (worker === undefined) return;
             generation.shortPeriodStarted = true;
             generation.running.set(worker, task);
-            worker.postMessage({ type: 'short-period', ...generationRequest(generation) } satisfies WorkerRequest);
+            worker.postMessage({ type: 'short-period', ...generationRequest(generation, true) } satisfies WorkerRequest);
         };
         if (!generation.shortPeriodStarted && resultsViewRef.current.alternatives.some(isListedOrdinaryClock)) {
             startShortPeriod();
@@ -846,7 +860,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                                 return;
                             }
                             generation.planner = worker;
-                            worker.postMessage({ type: 'plan', ...generationRequest(generation),
+                            worker.postMessage({ type: 'plan', ...generationRequest(generation, true),
                                 outputSwingWait: next, outputSwingListing: listing,
                                 findPreviewPass: generation.findPass } satisfies WorkerRequest);
                             reportProgress(generation);
@@ -899,6 +913,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 reportProgress(generation, task);
                 const response = structuredClone(kept.response);
                 rebaseReusedRun(generation, response.run);
+                rememberReusedProofs(generation, response.run, response.proofReplays);
                 acceptTask(generation, response);
                 generation.done.add(task.id);
                 generation.completed++;
@@ -914,7 +929,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             generation.running.set(worker, task);
             worker.postMessage({
                 type: 'task',
-                ...generationRequest(generation),
+                ...generationRequest(generation, !task.fallback && !task.coordinated_sources && !task.region_layer),
                 context: generation.context!,
                 taskId: task.id,
                 ...(generation.findConfirmed.size === 0 && { findPreviewPass: generation.findPass }),
@@ -950,12 +965,17 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const picked = selectionAfterRun(made, null, recommended).index;
         updateResults({ pickGone: null, selectedAlternativeIndex: picked });
         keepShown({ results: keptResultsOf(generation, false), pick: null });
-        const identity = proofRequested(generation.config, {}) ? made[picked]?.proofIdentity : undefined;
-        const proofWorker = identity === undefined ? undefined : proofOwnersRef.current.get(identity);
-        endCore(generation, workersRef.current, 'done', proofWorker);
+        const selected = made[picked];
+        const identity = proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
+        const owner = identity === undefined ? undefined : proofOwnersRef.current.get(identity);
+        const recipes = identity === undefined ? undefined : generation.reusedProofs.get(identity);
+        const ledger = selected?.assessment.proof_ledger;
+        const replay = recipes !== undefined && ledger !== undefined ? { ledger, recipes } : undefined;
+        const proofWorker = owner ?? (replay === undefined ? undefined : workersRef.current[0]);
+        endCore(generation, workersRef.current, 'done', owner);
         if (identity !== undefined && proofWorker !== undefined) {
             finishedProofRef.current = { worker: proofWorker, runId: generation.runId, identity };
-            proofWorker.postMessage({ type: 'priced-proof', runId: generation.runId, identity } satisfies WorkerRequest);
+            proofWorker.postMessage({ type: 'priced-proof', runId: generation.runId, identity, ...(replay !== undefined && { replay }) } satisfies WorkerRequest);
         }
     }, [keepShown, keptResultsOf, progressStore, publishAlternatives, reportProgress, updateResults]);
 
@@ -1276,7 +1296,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             running: new Map(), done: new Set(), idle: [], completed: 0, primaryPending: false, shortPeriodStarted: false, assessedSignatures: [],
             previous: shownRef.current, generatedFor: run.generatedFor, pickRule: rule, searchedDeeper: run.searchedDeeper,
             capture: run.searchedDeeper ? undefined : { generatedFor: run.generatedFor, passes: new Map() },
-            resume, planWait: undefined, planListing: undefined, taskAssessments: new Map(), deeperSignatures: new Map(),
+            resume, planWait: undefined, planListing: undefined, taskAssessments: new Map(), deeperSignatures: new Map(), reusedProofs: new WeakMap(),
             core: newCoreTally(performance.now()),
             counted: new Map(),
         };
@@ -1287,7 +1307,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             dispatchTasks(generation);
         } else {
             generation.planner = worker;
-            worker.postMessage({ type: 'plan', ...generationRequest(generation), findPreviewPass: generation.findPass } satisfies WorkerRequest);
+            worker.postMessage({ type: 'plan', ...generationRequest(generation, true), findPreviewPass: generation.findPass } satisfies WorkerRequest);
         }
     }, [dispatchTasks, prepareWorkers, progressStore, publishAlternatives, reportProgress, updateResults]);
 

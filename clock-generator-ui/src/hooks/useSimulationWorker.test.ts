@@ -247,6 +247,46 @@ describe('priced proof replies', () => {
         expect(statusOf(before[0]).proof?.status).toBe('sampled');
     });
 
+    it('prices the same selected clock on Search deeper using the sample saved by default Generate', async () => {
+        cores(2);
+        await initialize();
+        const clock = target();
+        const { proofIdentity: identity, ...sampled } = clock;
+        const primary = { signature: 'primary', alternatives: [sampled] };
+        const context = { regions: {} } as ClockAlternativeContext;
+        const region = task('region-layer', 'Repeated groups', { region_layer: true });
+        const recipes = [null, { request: 'recovery', baseline: true, witness: false }];
+        generate();
+        const original = workers[0];
+        const defaultId = original.requests('plan').at(-1)!.runId;
+        expect(original.requests('plan').at(-1)?.keepProofReplay).toBe(true);
+        original.send({ type: 'planned', runId: defaultId, context, tasks: [region], primarySignature: primary.signature,
+            assumptions: { startDependenceRequested: false } });
+        original.send({ type: 'primary-completed', runId: defaultId, primary, proofReplays: { 0: { identity, recipes } } });
+        expect(original.requests('priced-proof')).toHaveLength(0);
+        expect(original.requests('core-end')).toEqual([{ type: 'core-end' }]);
+        expect(latest().alternatives[0].proofIdentity).toBeUndefined();
+
+        generate(config, true);
+        expect(original.requests('plan')).toHaveLength(1);
+        const resumeId = original.requests('task').at(-1)!.runId;
+        finishTask(resumeId, region.id, null);
+        expect(original.requests('priced-proof')).toEqual([{
+            type: 'priced-proof', runId: resumeId, identity, replay: { ledger: clock.assessment.proof_ledger, recipes },
+        }]);
+        original.send({ type: 'priced-proof-completed', runId: resumeId, identity, proof });
+        const resumed = latest().alternatives;
+
+        generate(config, true);
+        const freshPrimary = { ...primary, alternatives: [{ ...clock, assumptions: { ...clock.assumptions,
+            overrides: { search_for_fewer_wake_ups: true } } }] };
+        const freshId = answerPlan([region], freshPrimary, { planner: original, context });
+        finishTask(freshId, region.id, null);
+        expect(original.requests('priced-proof').at(-1)).toEqual({ type: 'priced-proof', runId: freshId, identity });
+        original.send({ type: 'priced-proof-completed', runId: freshId, identity, proof });
+        expect(latest().alternatives).toEqual(resumed);
+    });
+
     it('runs a check on a replacement while the former check worker is pricing a proof', async () => {
         await initialize();
         generate(config, true);
