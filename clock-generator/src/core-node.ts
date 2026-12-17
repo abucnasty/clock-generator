@@ -70,7 +70,8 @@ function proofRequestKey(text: string): string | undefined {
 function proofCacheOf(binding: CoreBinding, budget: number, current: () => ReturnType<typeof openCoreJob>) {
     const { beginProofCache, runProofRequest, endProofCache, proofCacheCounts } = binding;
     if (budget === 0 || !beginProofCache || !runProofRequest || !endProofCache || !proofCacheCounts) return undefined;
-    const minimumBin = process.env.CLOCK_PROOF_CACHE_UNFILTERED === "1" ? 0 : 10_000;
+    // The blast can restore the measured bin floor for a paired comparison.
+    const minimumBin = process.env.CLOCK_PROOF_CACHE_UNFILTERED === "0" ? 10_000 : 0;
     let handle: number | undefined;
     let epoch = 0;
     let last: ProofCacheCounts | undefined;
