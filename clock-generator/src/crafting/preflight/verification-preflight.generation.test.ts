@@ -26,4 +26,12 @@ describe("the Node entry", () => {
         expect(generated.preflight?.solid_input_conservation.status).toBe("computed");
         expect(JSON.stringify(generated.preflight?.solid_input_conservation)).toBe(JSON.stringify(preflightOf(config).solid_input_conservation));
     });
+
+    // CEB-5: the generation's in-flight inventory bound rows are byte for byte those of the submitted config
+    it.each(["AUTOMATION_SCIENCE_240", "ELECTROMAGNETIC_SCIENCE_480"] as const)("%s (outside supply): the generation's in-flight inventory bound rows", async name => {
+        const config = await loadConfigFromFile(ConfigPaths[name]) as Config;
+        const generated = generateClockAlternatives(config, { logger: quiet });
+        expect(generated.preflight?.in_flight_inventory_bound.status).toBe("computed");
+        expect(JSON.stringify(generated.preflight?.in_flight_inventory_bound)).toBe(JSON.stringify(preflightOf(config).in_flight_inventory_bound));
+    });
 });

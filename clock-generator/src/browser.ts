@@ -452,6 +452,11 @@ export { checkSolidInputConservation, solidInputConservationOf, SOLID_INPUT_EXCL
 export type { ExactInt, SolidInputCheck, SolidInputCheckUnknownReason, SolidInputConservationMachineRow, SolidInputConservationPreflight, SolidInputConservationSeams,
     SolidInputExcluded, SolidInputExclusionReason, SolidInputFeeder, SolidInputIngredient, SolidInputNotComputedReason, SolidInputPremises, SolidInputProposal,
     SolidInputRelaxReason } from "./crafting/preflight/solid-input-conservation";
+export { checkInFlightInventoryBound, inFlightInventoryBoundOf, IN_FLIGHT_EXCLUSION_REASONS, pickupAdmittedAtVisit } from "./crafting/preflight/in-flight-inventory-bound";
+export type { InFlightCheck, InFlightCheckedInput, InFlightCheckUnknownReason, InFlightConfirmations, InFlightEvenRefusal, InFlightExcluded, InFlightExclusionReason,
+    InFlightFeeder, InFlightHand, InFlightInput, InFlightInventoryBoundOptions, InFlightInventoryBoundPreflight, InFlightInventoryBoundSeams, InFlightMachineRow,
+    InFlightNotComputedReason, InFlightPremises, InFlightProposal, InFlightSnapshot, PickupAdmission, PickupGateFailure, PickupVisit,
+    PickupVisitUnknownReason } from "./crafting/preflight/in-flight-inventory-bound";
 export { outputArmsOf } from "./crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "./crafting/output-swing-pass";
 export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay } from "./crafting/proof-ledger";

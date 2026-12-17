@@ -206,7 +206,7 @@ const byName = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
  * `spoil_result` with the held item's quality (spoilage.ts follows one step), stops on an item it has seen (a cycle), and
  * counts a walk cut at the bound, or an item the data does not have, as reaching it.
  */
-function spoilsInto(held: ItemRef, ingredient: ItemRef): boolean {
+export function spoilsInto(held: ItemRef, ingredient: ItemRef): boolean {
     const seen = new Set<string>([held.name]);
     let current = held;
     for (let step = 0; step < SPOIL_WALK_LIMIT; step++) {
@@ -243,7 +243,7 @@ interface MachineFeeder {
 }
 
 /** The inserter facts a hand reads: null where the prototype is unknown or a burner (its hand is not vouched for) */
-function inserterFactsOf(prototype: string) {
+export function inserterFactsOf(prototype: string) {
     try {
         const data = FactorioDataService.findInserterOrThrow(prototype);
         if (data.energy_source.type === "burner") return null;

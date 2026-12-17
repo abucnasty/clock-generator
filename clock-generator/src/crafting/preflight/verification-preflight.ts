@@ -30,6 +30,7 @@ import { assertFlowAlongCopySpacing, droppedOnto, modelLanesOf, pathPositionOf, 
 import { laneFeedersOfConfig } from "../shared-lane-model";
 import { assumedCopySpacings, droppedOntoSharedLanes, sharedLaneRunsOf } from "../shared-lane-verdict";
 import { solidInputConservationOf, type SolidInputConservationPreflight } from "./solid-input-conservation";
+import { inFlightInventoryBoundOf, type InFlightInventoryBoundPreflight, type InFlightInventoryBoundSeams, type InFlightNotComputedReason } from "./in-flight-inventory-bound";
 
 /** The most lane-and-copy pairs the preflight lays out; past it the copies stay one `unknown` scope, never a limit on a build */
 export const PREFLIGHT_EXPANSION_LIMIT = 4096;
@@ -207,10 +208,14 @@ export interface PlannerRefusal {
 }
 
 /**
- * The preflight of a build. Each carries the solid-input conservation rows (CEB-3): computed once the planner reads the
- * build without refusing it, else `not_computed` with where CEB-1 stopped.
+ * The preflight of a build. Each carries the solid-input conservation rows (CEB-3) and the in-flight inventory bound
+ * (CEB-5), each its own field: computed once the planner reads the build without refusing it, else `not_computed` with
+ * where CEB-1 stopped.
  */
-export type PreflightResult = PreflightReading & { readonly solid_input_conservation: SolidInputConservationPreflight };
+export type PreflightResult = PreflightReading & {
+    readonly solid_input_conservation: SolidInputConservationPreflight;
+    readonly in_flight_inventory_bound: InFlightInventoryBoundPreflight;
+};
 
 /** What CEB-1 reads of a build */
 export type PreflightReading =
@@ -241,6 +246,8 @@ export interface PreflightSeams {
     readonly laneLoads?: (config: Config) => ReturnType<typeof laneLoadsWithSides>;
     /** Stands in for `graphOf`, the planner's facts and graph of the stripped config (null where they cannot be built) */
     readonly graphOf?: (config: Config) => ReturnType<typeof graphOf>;
+    /** CEB-5's seams, passed to the in-flight inventory bound */
+    readonly in_flight?: InFlightInventoryBoundSeams;
 }
 
 const keyOf = (row: { belt_id: number; lane: 1 | 2 }): string => `${row.belt_id}/${row.lane}`;
@@ -512,13 +519,28 @@ const GUARDS: readonly [string, (config: Config) => void][] = [
 export function preflightOf(given: unknown, capabilities: CheckerCapabilities = CURRENT_CHECKER_CAPABILITIES, seams: PreflightSeams = {}): PreflightResult {
     // CEB-3's rows, or where CEB-1 stopped before them; an error before they are made leaves `internal_error`
     let conservation: SolidInputConservationPreflight = { status: "not_computed", reason: "internal_error" };
-    const reading = preflightReadingOf(given, capabilities, seams, rows => { conservation = rows; });
-    return { ...reading, solid_input_conservation: conservation };
+    // CEB-5's rows, or where CEB-1 stopped before them; an error before they are made leaves `internal_error`
+    let in_flight: InFlightInventoryBoundPreflight = { status: "not_computed", reason: "internal_error" };
+    const reading = preflightReadingOf(given, capabilities, seams, rows => { conservation = rows; }, rows => { in_flight = rows; });
+    return { ...reading, solid_input_conservation: conservation, in_flight_inventory_bound: in_flight };
 }
 
-/** CEB-1's reading of the build; it hands CEB-3's rows to `conserve` as soon as they are known */
+/** CEB-5's rows of the build the planner read, beside CEB-3's; an error of its own stays in its field */
+function inFlightOf(planned: Config, conservation: SolidInputConservationPreflight, seams: InFlightInventoryBoundSeams | undefined): InFlightInventoryBoundPreflight {
+    try {
+        return inFlightInventoryBoundOf(planned, { conservation, ...(seams !== undefined && { seams }) });
+    } catch {
+        return { status: "not_computed", reason: "internal_error" };
+    }
+}
+
+/** CEB-1's reading of the build; it hands CEB-3's rows to `conserve` and CEB-5's to `bound` as soon as they are known */
 function preflightReadingOf(given: unknown, capabilities: CheckerCapabilities, seams: PreflightSeams,
-    conserve: (rows: SolidInputConservationPreflight) => void): PreflightReading {
+    conserve: (rows: SolidInputConservationPreflight) => void, bound: (rows: InFlightInventoryBoundPreflight) => void): PreflightReading {
+    const stopped = (reason: InFlightNotComputedReason) => {
+        conserve({ status: "not_computed", reason });
+        bound({ status: "not_computed", reason });
+    };
     let step: PreflightStep = "parse";
     const at = (next: PreflightStep) => {
         step = next;
@@ -530,7 +552,7 @@ function preflightReadingOf(given: unknown, capabilities: CheckerCapabilities, s
         try {
             normalized = ConfigSchema.parse(given) as Config;
         } catch (error) {
-            conserve({ status: "not_computed", reason: "parse_failure" });
+            stopped("parse_failure");
             return { status: "unknown", reason: "parse_failed", step, error: errorOf(error) };
         }
         const planned = withoutOutsideSupply(normalized);
@@ -539,7 +561,7 @@ function preflightReadingOf(given: unknown, capabilities: CheckerCapabilities, s
             try {
                 check(planned);
             } catch (error) {
-                conserve({ status: "not_computed", reason: "guard_failure" });
+                stopped("guard_failure");
                 return { status: "unknown", reason: "guard_failed", step, guard, error: errorOf(error) };
             }
         }
@@ -547,12 +569,12 @@ function preflightReadingOf(given: unknown, capabilities: CheckerCapabilities, s
         const built = (seams.graphOf ?? graphOf)(planned);
         // a graph that cannot be built proves nothing: the generation refuses such a config elsewhere, as it does today
         if (built === null) {
-            conserve({ status: "not_computed", reason: "null_graph" });
+            stopped("null_graph");
             return { status: "unknown", reason: "planner_graph_unavailable", step };
         }
         const reading = feasibilityReadingOf(planned, built);
         if (reading.issues.length > 0) {
-            conserve({ status: "not_computed", reason: "planner_refusal" });
+            stopped("planner_refusal");
             const error = new FeasibilityError([...reading.issues], reading.target, reading.shared_hand_chests);
             return {
                 status: "planner_refusal",
@@ -563,8 +585,10 @@ function preflightReadingOf(given: unknown, capabilities: CheckerCapabilities, s
                 },
             };
         }
-        // CEB-3: once, on the build the planner read, before CEB-1's lanes; it is total, and nothing below reads it
-        conserve(solidInputConservationOf(planned));
+        // CEB-3 and CEB-5: once, on the build the planner read, before CEB-1's lanes; both are total, and nothing below reads them
+        const conservation = solidInputConservationOf(planned);
+        conserve(conservation);
+        bound(inFlightOf(planned, conservation, seams.in_flight));
         at("lanes");
         const { outside_supply_ids, lanes } = lanesOf(normalized, capabilities);
         at("rates");
