@@ -13,6 +13,8 @@ import type { RegionOrbit } from "./graph/regions";
 import type { LaneCheckEvent } from "./lane-check-observer";
 import type { JudgedConfigHash } from "./judged-config-hash";
 import type { ClockOnCopies } from "./copies-verdict";
+import type { TightenSelectedInput } from "./tighten-selected-task";
+import { captureTightenSelectedInput, expectWorkerParityOn } from "../../tests/crafting/tighten-worker-parity";
 
 /** The first orbit of a detection that is not refused */
 const firstOrbitOf = (regions: BuildRegions | undefined): RegionOrbit | undefined =>
@@ -40,6 +42,7 @@ describe("the repeated groups of machines of a build", () => {
     let found_at_tasks: number | undefined;
     let context: ClockAlternativeContext | undefined;
     let generated: ClockAlternativesResult;
+    let tighten_input: TightenSelectedInput | undefined;
     let found_in_generation: number;
     const events: MakerLogEvent[] = [];
     const lane_checks: LaneCheckEvent[] = [];
@@ -67,8 +70,9 @@ describe("the repeated groups of machines of a build", () => {
             return memo_check.apply(this, args);
         });
         try {
-            generated = generateClockAlternatives(withSearches(utility), { logger: quiet, maker_log: event => { events.push(event); },
-                on_lane_check: event => { lane_checks.push(event); } });
+            ({ result: generated, input: tighten_input } = captureTightenSelectedInput(() =>
+                generateClockAlternatives(withSearches(utility), { logger: quiet, maker_log: event => { events.push(event); },
+                    on_lane_check: event => { lane_checks.push(event); } })));
         } finally {
             checks.mockRestore();
             memo.mockRestore();
@@ -178,5 +182,9 @@ describe("the repeated groups of machines of a build", () => {
             const checks = sites.filter(site => site.hash.judged_config_sha256 === hash).length;
             expect(lane_checks.filter(event => event.judged_config_sha256 === hash).length).toBeGreaterThanOrEqual(checks);
         }
+    });
+
+    it("matches stateless worker inputs to the CLI on Region Layer", () => {
+        expectWorkerParityOn("Region Layer", withSearches(utility), generated, tighten_input);
     });
 });
