@@ -36,20 +36,31 @@ function seedOf(game, gameMatch, config, clock, staged, sample) {
     const base = { applied: false, source: sample === 0 ? "the recording's first sample" : `the recording's sample ${sample}` };
     if (staged) return { ...base, reason: "staged start: the game began with the clock on empty machines, which the cold run starts from" };
     if (game.clock === undefined) return { ...base, reason: "the recording has no clock" };
+    const { createEntityRegistryFromConfig } = dist("crafting/sequence/config-registry.js");
+    const { itemLabel, itemRef } = dist("data/item-ref.js");
+    const { EntityId } = dist("entities/entity-id.js");
     const { Machine } = dist("entities/machine/machine.js");
     const { barAtFirstSample } = dist("verification/recorded-bar.js");
+    const registry = createEntityRegistryFromConfig(config);
+    const resolveItem = (candidates, name) => candidates.find(candidate => candidate.name === name) ?? itemRef(name);
     const start_stock = {}, fuel = [], both = [], bars_worked_back = [], bars_unknown = [];
     for (const machine of game.machines) {
         const id = gameMatch.machines.get(machine.id);
         if (id === undefined) continue;
-        const items = {};
+        const built = registry.getEntityById(EntityId.forMachine(id)) ?? Machine.fromConfig(config.machines.find(it => it.id === id));
+        const outputItems = built.outputs.map(output => output.item_name);
+        const inputItems = [...built.inputs.keys()];
+        const byName = new Map();
         const inputs = Object.keys(machine.samples.inputs), outputs = Object.keys(machine.samples.outputs);
-        for (const item of outputs) items[item] = machine.samples.outputs[item][sample];
+        for (const item of outputs) byName.set(item, { item: resolveItem(outputItems, item), quantity: machine.samples.outputs[item][sample] });
         // an item the machine takes and makes is kept apart from its output by the simulator, and the start names it once: the ingredient
-        for (const item of inputs) { if (outputs.includes(item)) both.push(`machine:${id} ${item}`); items[item] = machine.samples.inputs[item][sample]; }
+        for (const item of inputs) {
+            if (outputs.includes(item)) both.push(`machine:${id} ${item}`);
+            byName.set(item, { item: resolveItem(inputItems, item), quantity: machine.samples.inputs[item][sample] });
+        }
+        const items = [...byName.values()];
         if (machine.samples.fuel !== undefined && Object.keys(machine.samples.fuel).length > 0) fuel.push(`machine:${id} ${Object.entries(machine.samples.fuel).map(([item, list]) => `${item} ${list[sample]}`).join(", ")}`);
         // the game shows a full productivity bar as 1 and keeps what is over it: worked back from a later sample (verification/recorded-bar.ts)
-        const built = Machine.fromConfig(config.machines.find(it => it.id === id));
         const bar = barAtFirstSample(samplesFrom(machine.samples, sample), { crafts_per_tick: built.crafting_rate.crafts_per_tick, bonus_per_craft: built.bonus_productivity_rate.bonus_per_craft });
         if (bar.bar === null) bars_unknown.push(`machine:${id} (${bar.reason})`);
         else if (bar.from_sample > 0) bars_worked_back.push(`machine:${id} ${bar.bar} (shown ${machine.samples.bonus_progress[sample]}, worked back from sample ${sample + bar.from_sample})`);
@@ -61,9 +72,13 @@ function seedOf(game, gameMatch, config, clock, staged, sample) {
         const id = gameMatch.inserters.get(it.id);
         const held = it.samples.held_count[sample];
         const item = changeAt(it.samples.held_item, sample) || undefined;
-        if (id !== undefined && held > 0 && item !== undefined) start_hands[`inserter:${id}`] = { item_name: item, quantity: held };
+        if (id !== undefined && held > 0 && item !== undefined) {
+            const builtInserter = registry.getEntityById(EntityId.forInserter(id));
+            const carried = builtInserter ? [...builtInserter.filtered_items] : [];
+            start_hands[`inserter:${id}`] = { item: resolveItem(carried, item), quantity: held };
+        }
     }
-    const hands = Object.entries(start_hands).map(([id, hand]) => `${id} ${hand.quantity} ${hand.item_name}`);
+    const hands = Object.entries(start_hands).map(([id, hand]) => `${id} ${hand.quantity} ${itemLabel(hand.item)}`);
     const drills = (config.drills ?? []).length;
     const not_seeded = [
         `inserter swing: ${hands.length} of ${game.inserters.length} recorded inserters held items at the seed sample${hands.length ? ` (${hands.join(", ")})` : ""}; each hand is given and starts idle, since where an arm is in its swing is not recorded`,
