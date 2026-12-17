@@ -27,7 +27,7 @@ The check names are the `name` values in `test.yml`.
 | Code checks | knip, knip --production (`knip:prod`), type check, `npm run build` and lint in `clock-generator` | Each run. Not when Changed files finds only documentation. |
 | Unit tests | The result of the Unit shards and Code checks | Each run. Not when Changed files finds only documentation. |
 | Docs checks | The configuration file fields topic agrees with its source. The bold labels of the user topics are correct. On a pull request, the Markdown lines it adds use none of the glossary Avoid words. | Each run |
-| Gen 1/5 to Gen 5/5 | The generation tests, in five shards | When Changed files finds changes that are not documentation, and the pull request is not a draft |
+| Gen 1/6 to Gen 6/6 | The generation tests, in six shards | When Changed files finds changes that are not documentation, and the pull request is not a draft |
 | Gen summary | The result of the Gen shards | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true`. Correct when the changes are only documentation. |
 | Rec 1/3 to Rec 3/3 | The samples and fixtures of the blast, in three shards | Pull requests only, when Changed files finds changes that are not documentation, and the pull request is not a draft |
 | Rec summary | Compares the results with the record in `clock-generator/record/` | Pull requests to `master` or `hotfix/` only. Correct when the changes are only documentation. |

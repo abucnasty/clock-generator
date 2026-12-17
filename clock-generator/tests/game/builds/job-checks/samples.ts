@@ -47,6 +47,12 @@ const deciderDescriptions = (alternative: ClockAlternative) => alternative.resul
 const productivityChain: JobCheck[] = [
     { name: 'runs no search: some are skipped', run: ({ generated }) => { expect(generated.skipped_searches.length).toBeGreaterThan(0); } },
     {
+        // from tighten-verified-clock.generation.test.ts: narrowing one of two inserters that share a decider would split it, one more
+        // decider and more signals
+        name: 'the tightened selected clock keeps its decider grouping: 700 signals a minute',
+        run: ({ generated }) => { expect(selectedOf(generated).assessment.signals_per_minute).toBe(700); },
+    },
+    {
         name: 'the selected clock has 11 deciders, and a decider of inserters that carry different items outputs them all',
         run: ({ generated }) => {
             expect(selectedOf(generated).deciders).toBe(11);
@@ -265,6 +271,22 @@ const utility320: JobCheck[] = [
         expect(generated.alternatives.some(clock => clock.maker === 'region-layer')).toBe(false);
         expect(selectedOf(generated).verdict).toBe('stable');
     } },
+    {
+        // from time-study-period.generation.test.ts; the callback, the maker-log event and the log line of this reason are unit-tested in
+        // observed-window-cycle-limit.test.ts
+        name: 'leaves out both observed-window makers, with the reason, after the primary\'s 5,184-tick window cycle',
+        run: ({ generated }) => {
+            const makers = [{ id: 'derived', label: 'Time-Study Windows' }, { id: 'uneven-output', label: 'Moved Output Swing' }];
+            const observed = (id: unknown) => makers.some(maker => maker.id === id);
+            expect(byMaker(generated, 'planned-belt-slack')?.result.simulation_duration.ticks).toBe(5_184);
+            expect(generated.why_not_stable).toBeNull();
+            expect(generated.alternatives.filter(clock => observed(clock.maker))).toEqual([]);
+            expect(generated.skipped_searches.filter(label => makers.some(maker => maker.label === label))).toEqual([]);
+            expect(generated.not_made.filter(entry => observed(entry.id))).toEqual(makers.map(maker => ({
+                ...maker, reason: expect.stringMatching(/primary.+5,184.+cycle.+2,400.+limit/i),
+            })));
+        },
+    },
 ];
 
 // Metallurgic science at the speeds the game gives its scaffold, its packs taken into a chest that removes them
@@ -684,6 +706,14 @@ const flyingRobotFrame: JobCheck[] = [
 ];
 
 const militaryScience240: JobCheck[] = [{
+    // from tighten-verified-clock.generation.test.ts: tightening the selected clock keeps the copies' recovery
+    name: 'the selected clock survives the loss trials on copies and recovers within 9 window cycles',
+    run: ({ generated }) => {
+        const trial = selectedOf(generated).assessment.disturbance_trial?.on_copies;
+        expect(trial).toMatchObject({ survives: true });
+        expect(trial?.recovered_after_window_cycles).toBeLessThanOrEqual(9);
+    },
+}, {
     // from checked-lanes.generation.test.ts
     name: "on military science 240: its two plain output belts by rate, and its line",
     run: ({ generated }) => {
