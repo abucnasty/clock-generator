@@ -99,7 +99,14 @@ def carried(arm, config, data, accepted):
             source = {r['name'] for r in items_of(recipe, 'results') if r['type'] == 'item'}
         elif src['type'] == 'chest':
             chest = next((c for c in config.get('chests') or [] if c['id'] == src['id']), None)
-            source = {f['item_name']['name'] for f in (chest or {}).get('item_filter') or []} or set(accepted)
+            # an infinity chest's filters, a logistic chest's one item, else whatever the machine takes
+            filters = (chest or {}).get('item_filter')
+            if isinstance(filters, list):
+                source = {f['item_name']['name'] for f in filters} or set(accepted)
+            elif isinstance(filters, dict):
+                source = {filters['name']}
+            else:
+                source = set(accepted)
         else:
             source = set(accepted)
         if names:
