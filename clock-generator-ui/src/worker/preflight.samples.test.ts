@@ -79,4 +79,19 @@ describe('the worker entry', () => {
             expect(JSON.stringify(planned.preflight?.solid_input_conservation))
                 .toBe(JSON.stringify(engine.solidInputConservationOf(engine.ConfigSchema.parse(JSON.parse(text)))));
         }, 300_000);
+
+    // CEB-5: the in-flight inventory bound rows the worker posts are the bytes Node's preflight gives
+    it.each([['Automation 240', automationSample], ['Electromagnetic 480', electromagneticSample]])(
+        '%s (outside supply): the posted in-flight inventory bound rows are byte for byte Node\'s', async (_name, text) => {
+            const config = engine.ConfigSchema.parse(JSON.parse(text));
+            const first = posted.length;
+            expect((await send({ type: 'plan', runId: 10, config, streamLogs: false })).type).toBe('primary-completed');
+            const [planned] = plannedOf(first);
+            const node = engine.preflightOf(engine.ConfigSchema.parse(JSON.parse(text)));
+            expect(node.in_flight_inventory_bound.status).toBe('computed');
+            expect(JSON.stringify(planned.preflight?.in_flight_inventory_bound)).toBe(JSON.stringify(node.in_flight_inventory_bound));
+            expect(JSON.stringify(planned.preflight?.in_flight_inventory_bound))
+                .toBe(JSON.stringify(engine.inFlightInventoryBoundOf(engine.ConfigSchema.parse(JSON.parse(text)))));
+            expect(JSON.stringify(planned.preflight?.solid_input_conservation)).toBe(JSON.stringify(node.solid_input_conservation));
+        }, 300_000);
 });
