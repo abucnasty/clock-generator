@@ -190,11 +190,13 @@ def published(base, branch, scan=None):
 
 def join_checked_lanes(jobs):
     """Each published checked_lanes row of the branch joined to the obligation of its lane (belt/lane) in the same
-    generation's top-level preflight. A row with no obligation is unexplained. The judged configuration of a row is not
+    generation's top-level preflight, or to one of its graph terminals (an output-line lane). A row with neither is
+    unexplained. The judged configuration of a row is not
     published, so a row's step cannot be checked from these fields: every joined row is counted `step_unknown`."""
-    by_state, unexplained, joined, null_calls, alternatives = Counter(), [], 0, 0, 0
+    by_state, unexplained, joined, to_terminal, null_calls, alternatives = Counter(), [], 0, 0, 0, 0
     for key, body in jobs.items():
         lanes = {key_of(o) for o in (body.get('preflight') or {}).get('obligations', [])}
+        terminals = {key_of(t) for t in (body.get('preflight') or {}).get('terminals', [])}
         for alt in body.get('alternatives', []):
             alternatives += 1
             checked = alt.get('checked_lanes')
@@ -203,13 +205,15 @@ def join_checked_lanes(jobs):
                 continue
             for row in checked.get('rows', []):
                 k = key_of(row)
-                if k in lanes:
+                if k in lanes or k in terminals:
                     joined += 1
+                    to_terminal += k not in lanes
                     state = row['state']
                     by_state[state['kind'] + (':' + state['reason']['code'] if 'reason' in state else '')] += 1
                 else:
                     unexplained.append((key, alt['id'], k))
     return {'alternatives': alternatives, 'null_checked_lanes': null_calls, 'joined_rows': joined,
+            'joined_to_obligation': joined - to_terminal, 'joined_to_graph_terminal': to_terminal,
             'step_unknown': joined, 'by_state': dict(sorted(by_state.items())), 'unexplained_count': len(unexplained),
             'unexplained': unexplained}
 
