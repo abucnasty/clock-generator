@@ -1,14 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Duration, OpenRange } from "../data-types";
 import { automationRow } from "../../tests/configs/automation-row";
-import { runAlternativeOf } from "./alternatives";
+import { runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf } from "./alternatives";
 import * as copies from "./copies-verdict";
 import { confirmationCutOf, madeUnderConfirmationCut, type ConfirmationCutEvent } from "./confirmation-cut";
 import { needsSampledCounterRecovery, recoveryProofRows, withSampledCounterRecovery, type LossOutcome } from "./disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
+import { withMakerLog } from "./maker-log";
+import * as backend from "./plan/run-backend";
+import { currentRunMemo, withQuietSampledStarts, withoutShortStartMemo } from "./plan/run-memo";
+import { ShortStartMemo } from "./plan/short-start-memo";
 import * as planning from "./plan/unclocked-run";
 import { rankingOf } from "./rank";
 import { primitiveRecoveryRows } from "./round-robin-polling-primitive-policy";
+import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
+import * as tightening from "./tighten-verified-clock";
 import * as trial from "./trial";
 
 const base = automationRow({ machines: 3, pitch: 9, copies: 1, items_per_second: 80 });
@@ -20,6 +26,90 @@ const clockWindows = { "inserter:1": inputs, "inserter:3": inputs, "inserter:5":
     "inserter:2": outputs, "inserter:4": outputs, "inserter:6": outputs };
 const asBuiltWindows = new Map(Object.entries(clockWindows).map(([id, windows]) =>
     [id, windows.map(({ start, end }) => OpenRange.from(start, end))]));
+
+it("reuses exact short shifted measurements in a second as-built check", () => {
+    let ledger: TickLedgerCount | undefined;
+    const check = () => trial.runAsBuiltCheck(config, asBuiltWindows, 216, quiet, 4).check;
+    withTickLedger(count => { ledger = count; }, () => withQuietSampledStarts(() => {
+        const uncached = withoutShortStartMemo(check);
+        const first = check();
+        expect(first.start_phases_checked).toBeGreaterThan(1);
+        const rawHits = currentRunMemo()!.hits;
+        expect(check()).toEqual(uncached);
+        expect(currentRunMemo()!.hits).toBe(rawHits);
+    }), { read_shadows: false });
+    expect(ledger?.memo_hits).toContainEqual({ maker: null, purpose: "start_phase", hits: expect.any(Number) });
+});
+
+describe("completed short start checks", () => {
+    const seam = (build = config, windows = asBuiltWindows, logger = quiet) => trial.clockSeamInputs(
+        build, windows, 216, logger, { factorio_states: false, without_output_lines: true, main_clock_shift: 18 });
+    const answer = (run: () => planning.BuildRun) => planning.trialRunOf(run()).stability_check;
+    const memo = () => new ShortStartMemo<planning.SimulationStabilityCheck>();
+    const measure = (cache: ReturnType<typeof memo>, request = seam(), check = answer) => backend.withMembersUnread(() =>
+        planning.measureShortStart(cache, ...request, 18, check));
+
+    it("misses when a clock window or the configuration changes", () => {
+        const cache = memo();
+        const changedWindows = new Map(asBuiltWindows).set("inserter:1", [OpenRange.from(1, 23), ...asBuiltWindows.get("inserter:1")!.slice(1)]);
+        const changedConfig = { ...config, setpoint: { ...config.setpoint, items_per_second: 79 } };
+        const check = vi.fn(answer);
+        for (const request of [seam(), seam(config, changedWindows), seam(changedConfig)]) {
+            const first = measure(cache, request, check);
+            expect(first.holds).toBe(true);
+            expect(measure(cache, request, check)).toEqual(first);
+        }
+        expect(check).toHaveBeenCalledTimes(3);
+    });
+
+    it.each(["failed", "compound"] as const)("reruns a %s stability check", kind => {
+        const cache = memo();
+        const request = seam();
+        const check = vi.fn((run: () => planning.BuildRun) => {
+            const result = answer(run);
+            return kind === "failed" ? { ...result, holds: false } : {
+                ...result, observation_span: { ticks: 216, window_cycles: 1, output_items: result.actual_output_items },
+            };
+        });
+        expect(measure(cache, request, check)).toEqual(measure(cache, request, check));
+        expect(check).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(["maker log", "shadow reader"] as const)("bypasses a populated cache for a %s", reader => {
+        const cache = memo();
+        const request = seam();
+        const check = vi.fn(answer);
+        const expected = measure(cache, request, check);
+        expect(measure(cache, request, check)).toEqual(expected);
+        expect(check).toHaveBeenCalledTimes(1);
+        const rerun = () => measure(cache, request, check);
+        const observed = reader === "maker log"
+            ? withTickLedger(() => {}, () => withMakerLog(() => {}, rerun), { read_shadows: false })
+            : withTickLedger(() => {}, rerun, { read_shadows: true });
+        expect(observed).toEqual(expected);
+        expect(check).toHaveBeenCalledTimes(2);
+    });
+
+    it("reruns a check that logged an error", () => {
+        const cache = memo();
+        const error = vi.fn();
+        const request = seam(config, asBuiltWindows, { ...quiet, error });
+        const original = backend.backendRun;
+        const failOnce = vi.spyOn(backend, "backendRun").mockImplementationOnce((build, options, ...args) => {
+            options.logger!.error("sampled start diagnostic");
+            return original(build, options, ...args);
+        });
+        const check = vi.fn(answer);
+        try {
+            const logged = measure(cache, request, check);
+            expect(error).toHaveBeenCalledWith("sampled start diagnostic");
+            expect(measure(cache, request, check)).toEqual(logged);
+            expect(check).toHaveBeenCalledTimes(2);
+        } finally {
+            failOnce.mockRestore();
+        }
+    });
+});
 
 const repeatEvidence = {
     first_bin: 0, closing_bin: 3, repeat_ticks: 648, observed_repeats: 1,
@@ -42,6 +132,32 @@ function buildClock() {
         observation.mockRestore();
     }
 }
+
+it("keeps short start cache hits outside the tighten-selected maker", () => {
+    const alternative = runAlternativeOf({
+        id: "short-start-test", label: "Test clock", description: "", strategy: "time_study_windows", run: buildClock,
+    }, config, quiet)!.alternatives[0];
+    const selected = tightenSelectedInputOf(alternative)!;
+    expect(selected).toBeDefined();
+    const check = () => trial.runAsBuiltCheck(config, asBuiltWindows, 216, quiet, 4).check;
+    const passes = vi.spyOn(tightening, "tightenInPasses").mockImplementation(() => {
+        expect(check().start_phases_checked).toBeGreaterThan(1);
+        return null;
+    });
+    let ledger: TickLedgerCount | undefined;
+    try {
+        withTickLedger(count => { ledger = count; }, () => withQuietSampledStarts(() => {
+            const initial = check();
+            runTightenSelectedTask(config, selected, { logger: quiet });
+            expect(check()).toEqual(initial);
+        }), { read_shadows: false });
+        expect(passes).toHaveBeenCalledOnce();
+        expect(ledger?.memo_hits).toContainEqual({ maker: null, purpose: "start_phase", hits: expect.any(Number) });
+        expect(ledger?.memo_hits.filter(row => row.maker === "tighten-selected" && row.purpose === "start_phase")).toEqual([]);
+    } finally {
+        passes.mockRestore();
+    }
+});
 
 const recovery = {
     part: "recovery", loss: "none", plan_index: 0, status: "sampled", window_cycles: 40,

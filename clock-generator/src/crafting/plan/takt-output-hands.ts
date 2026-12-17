@@ -7,10 +7,11 @@ import { CodedError, reasonOf } from "../maker-log";
 import { plannedTerminalSwingCount, plannedWithFractionalSwings, usesEqualOutputShares } from "../sequence/cycle/output-cycle";
 import { targetItemOf } from "../sequence/cycle/target-ends";
 import type { InserterClock } from "../sequence/unplanned-inserter-clock";
-import { withTickPurpose } from "../tick-ledger";
-import { AS_BUILT_START_PHASES, runClockOnBuild, startShiftsOf } from "../trial";
+import { countRunMemoHit, withTickPurpose } from "../tick-ledger";
+import { AS_BUILT_START_PHASES, clockSeamInputs, runClockOnBuild, startShiftsOf } from "../trial";
 import { counterOverLimitOf } from "./clock-window-cycle-limit";
-import { checkedClock, clockWindowsForExport, runBuild } from "./unclocked-run";
+import { currentReusableShortStarts } from "./run-memo";
+import { checkedClock, clockWindowsForExport, measureShortStart, runBuild, trialRunOf } from "./unclocked-run";
 import type { BuildRun, GenerateClockOptions, PlannedClock, TrialRun, UnclockedRun } from "./unclocked-run";
 
 type Stage = "planning" | "replay";
@@ -312,16 +313,26 @@ export function checkTaktReplayHands(plan: UnclockedRun, windows: Map<string, Op
         ...handRecordingOptions(ticks, { keepOutputLines: true }),
     };
     const purpose = options.main_clock_shift === undefined ? "first_span" : "start_phase";
-    const replay = withTickPurpose(purpose, () => runClockOnBuild(plan.config, windows, ticks, plan.logger,
-        { ...replayOptions, simulate_window_cycles: 1 }, inserter_clocks));
+    const memo = purpose === "start_phase" ? currentReusableShortStarts()?.hands : undefined;
+    if (memo === undefined) return auditReplayHands(span, cycles => withTickPurpose(purpose, () =>
+        runClockOnBuild(plan.config, windows, ticks, plan.logger, { ...replayOptions, simulate_window_cycles: cycles }, inserter_clocks)));
+
+    const [built, asked] = clockSeamInputs(plan.config, windows, ticks, plan.logger,
+        { ...replayOptions, simulate_window_cycles: 1 }, inserter_clocks);
+    return measureShortStart(memo, built, asked, [options.main_clock_shift, span], run =>
+        auditReplayHands(span, cycles => withTickPurpose(purpose, () => trialRunOf(run(cycles)))),
+        () => withTickPurpose(purpose, countRunMemoHit));
+}
+
+function auditReplayHands(span: ReturnType<typeof plannedSpanOf>, replayOf: (cycles: number) => TrialRun): number {
+    const replay = replayOf(1);
     const actualOutput = replay.stability_check.actual_output_items;
     const first = checkTaktRecordedAllowance({ ...span, recording: replay, actualOutput });
     if (!first.some(item => item.needsCarryCheck || (item.opening > 0 && item.closing > item.opening))) return actualOutput;
 
     // Observe the same final controls for a further complete bin. The native meter on the
     // extended run gives the combined count. Equal carry here is evidence for this bin only.
-    const continued = withTickPurpose(purpose, () => runClockOnBuild(plan.config, windows, ticks, plan.logger,
-        { ...replayOptions, simulate_window_cycles: 2 }, inserter_clocks));
+    const continued = replayOf(2);
     const totalOutput = continued.stability_check.actual_output_items;
     const next = checkTaktRecordedAllowance({ ...span, firstCycle: 1, recording: continued, actualOutput: totalOutput - actualOutput });
     if (next.some((item, index) => item.opening !== first[index].closing)) {

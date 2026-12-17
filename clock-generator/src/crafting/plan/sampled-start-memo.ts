@@ -16,6 +16,15 @@ export interface SampledStart {
     offset: number;
 }
 
+/** Such a window can warn directly to the console on every run. */
+export function hasOutOfCycleControl(configuration: Config): boolean {
+    const exceeds = ({ overrides }: { overrides?: { enable_control?: EnableControlOverrideConfig } }) => {
+        const control = overrides?.enable_control;
+        return control?.mode === "CLOCKED" && (control.window_cycle_ticks === undefined || control.ranges.some(range => range.end > control.window_cycle_ticks!));
+    };
+    return configuration.inserters.some(exceeds) || configuration.drills?.configs.some(exceeds) === true;
+}
+
 /** The current ordered enable windows, resolved configuration and run options. */
 export function sampledStartInputs(start: SampledStart, configuration: Config, options: Omit<RunOptions, "logger">): unknown[] | null {
     const enable_windows = start.enable_windows;
@@ -23,12 +32,7 @@ export function sampledStartInputs(start: SampledStart, configuration: Config, o
         || !isPlainData(configuration, MAX_SAMPLED_START_KEY_CHARACTERS) || !isPlainData(options, MAX_SAMPLED_START_KEY_CHARACTERS)) return null;
     const setpoint = Object.getOwnPropertyDescriptor(configuration, "setpoint")?.value;
     if (setpoint === null || typeof setpoint !== "object" || Object.getOwnPropertyDescriptor(setpoint, "counts")?.value === "destroyed") return null;
-    // An enable window past its window cycle can warn directly to the console on every run.
-    const exceeds_window_cycle = ({ overrides }: { overrides?: { enable_control?: EnableControlOverrideConfig } }) => {
-        const control = overrides?.enable_control;
-        return control?.mode === "CLOCKED" && (control.window_cycle_ticks === undefined || control.ranges.some(range => range.end > control.window_cycle_ticks!));
-    };
-    if (configuration.inserters.some(exceeds_window_cycle) || configuration.drills?.configs.some(exceeds_window_cycle)) return null;
+    if (hasOutOfCycleControl(configuration)) return null;
     const ordered: [string, [number, number][]][] = [];
     let remaining = MAX_SAMPLED_START_KEY_CHARACTERS;
     for (const [entity, ranges] of enable_windows) {
