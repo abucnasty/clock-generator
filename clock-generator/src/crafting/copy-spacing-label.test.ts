@@ -73,11 +73,14 @@ describe("the copy spacing assumed label", () => {
         expect(labels(checked({ config })).map(it => it[2])).toEqual([null, null, null]);
     });
 
-    it("is not on a build of one copy", () => {
+    it("is not on a build of one copy, though two of its inserters share the lane and the run carries a step", () => {
         const config = gears({ copies: 1 });
+        // two takers of the lane, a tile apart: a row of one copy
+        config.inserters = [{ ...take(1, 1), position: { x: 0, y: 0 } }, { ...take(3, 1), position: { x: 1, y: 0 } }, put(2, 2)] as Config["inserters"];
         expect(assumedCopySpacings(config)).toEqual([]);
-        const rows = checkedLanesOf({ config, holds: true, judged: ran([2]), window_cycle_ticks: 60, copies_trial: null, logger: quiet() });
-        expect(rows?.rows.every(row => row.copy_spacing_assumed === undefined) ?? true).toBe(true);
+        const row = checked({ config }).rows.find(it => it.belt_id === 1 && it.lane === 1)!;
+        expect(row.state.kind).toBe("holds");
+        expect(row).not.toHaveProperty("copy_spacing_assumed");
     });
 
     it("is not on a plain output row checked by the sum of the drops", () => {

@@ -432,7 +432,7 @@ export interface SharedLaneJudgement {
 }
 
 /** The steps an assumed copy spacing put the copies at on one lane, in the runs of the copies (`SharedLaneJudgement.copy_steps`) */
-export interface CopyStepsOfLane {
+interface CopyStepsOfLane {
     belt_id: number;
     lane: 1 | 2;
     steps_tiles: number[];
