@@ -19,7 +19,7 @@
 import type { Config, MachineConfiguration } from "../../config/schema";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { FactorioDataService } from "../../data";
-import { sameItem, type ItemRef, type ItemSet, type RecipeRef } from "../../data/item-ref";
+import { itemRefOf, sameItem, type ItemRef, type ItemSet, type RecipeRef } from "../../data/item-ref";
 import { AutomatedInsertionLimit } from "../../entities/machine/input/automated-insertion-limit";
 import { OutputBlock } from "../../entities/machine/output/output-block";
 import { RecipeMetadata, recipeWithItemQuality } from "../../entities/machine/recipe";
@@ -253,7 +253,7 @@ function mainOutputOf(results: readonly Record<string, unknown>[], fluid_results
     const result = results[0];
     if (result.type !== "item" || !Number.isSafeInteger(result.amount) || (result.amount as number) <= 0) return null;
     if (Object.keys(result).some(key => !DETERMINISTIC_RESULT_FIELDS.has(key))) return null;
-    const name = result.name as ItemRef;
+    const name = itemRefOf(result.name, "the recipe's main product");
     return { item: { name: name.name, quality: name.quality }, amount: result.amount as number };
 }
 

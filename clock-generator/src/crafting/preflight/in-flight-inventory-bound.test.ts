@@ -13,7 +13,7 @@ import { ConfigSchema, type Config } from "../../config/schema";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { FactorioDataService } from "../../data";
 import type { FactorioData } from "../../data/factorio-data-types";
-import { recipeRef } from "../../data/item-ref";
+import { recipeRef, type ItemQuality, type ItemRef } from "../../data/item-ref";
 import { installRunBackend } from "../plan/run-backend";
 import { withTickLedger, type TickLedgerCount } from "../tick-ledger";
 import { checkSolidInputConservation, solidInputConservationOf, type SolidInputConservationPreflight } from "./solid-input-conservation";
@@ -92,8 +92,8 @@ const armOf = (config: Config, id: number) => {
     if (arm === undefined) throw new Error(`no arm ${id}`);
     return arm;
 };
-const item = (name: string, quality = "normal") => ({ name, quality });
-const hand = (name: string, count: ExactInt, quality = "normal"): InFlightHand => ({ item: item(name, quality), count });
+const item = (name: string, quality: ItemQuality = "normal"): ItemRef => ({ name, quality });
+const hand = (name: string, count: ExactInt, quality: ItemQuality = "normal"): InFlightHand => ({ item: item(name, quality), count });
 
 const ALL = { unchanged_setup: true, research_as_derived: true, complete_feeder_coverage: true, audited_pickup_gate: true, closed_history: true } as const;
 const emptyHands = (row: Awaiting): Record<string, InFlightHand | null> => Object.fromEntries(row.incoming_arm_ids.map(id => [String(id), null]));
