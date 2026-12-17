@@ -746,6 +746,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             const task = { id: SHORT_PERIOD_CLOCK_ID, label: 'Short-period clock', only_when_needed: false };
             const kept = fillsAreObserved() ? undefined : generation.resume?.shortPeriod;
             if (kept !== undefined) {
+                // The ordinary clock triggers the short attempt, but the worker only uses the build config.
                 reportProgress(generation, task);
                 generation.shortPeriodStarted = true;
                 generation.shortPeriodClock = structuredClone(kept.run?.alternatives[0]);
