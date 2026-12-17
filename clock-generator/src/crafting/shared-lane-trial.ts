@@ -116,13 +116,24 @@ const listed = (values: readonly (number | string)[]) => values.length <= 1 ? va
  * the entry ends at 288, 288 and 304 a window cycle, where one copy makes 352." One fact a sentence. With `infinite_end`,
  * the output blockage of a config that states its output belt: "Automation science pack is not taken away at the infinite
  * end of the output belt: the infinite end is shut, and every lane upstream backs up from there. Then the infinite end
- * opens again. ..." A lane is named by its item (entity-name.ts, `build`: the config's).
+ * opens again. ..." A lane is named by its item (entity-name.ts, `build`: the config's). A short partial copy (`partial`) is named
+ * so, with its share as the output it is short of: "Copy 2 from the entry, the partial copy, ends at 64 and 48 a window
+ * cycle, where its share makes 64. One copy makes 96."
  */
 export function describeCopiesShort(loss: DisturbanceTrial, lanes: readonly string[], copies: number, short: readonly CopyShortAfterLoss[], expected: number,
-    infinite_end = false, build: BuildToName = NO_BUILD): string {
+    infinite_end = false, build: BuildToName = NO_BUILD, partial: readonly Pick<PartialCopyVerdict, "copy" | "judged_at">[] = []): string {
     const label = lossLabel(loss);
-    const each = short.map(it => `Copy ${it.copy} from the entry ends at ${listed(it.items_per_window_cycle.map(items => items.toLocaleString("en-US")))} a window cycle`);
-    const ends = `${each.join(". ")}, where one copy makes ${expected.toLocaleString("en-US")}.`;
+    const figure = (items: number) => items.toLocaleString("en-US");
+    const shareOf = (copy: number) => partial.find(it => it.copy === copy)?.judged_at.expected_per_bin;
+    const each = short.map(it => {
+        const share = shareOf(it.copy);
+        const ends = `ends at ${listed(it.items_per_window_cycle.map(figure))} a window cycle`;
+        return share === undefined ? `Copy ${it.copy} from the entry ${ends}` : `Copy ${it.copy} from the entry, the partial copy, ${ends}, where its share makes ${figure(share)}`;
+    });
+    // a partial copy is short of its share, not of one copy's output
+    const ends = short.some(it => shareOf(it.copy) !== undefined)
+        ? `${each.join(". ")}. One copy makes ${figure(expected)}.`
+        : `${each.join(". ")}, where one copy makes ${figure(expected)}.`;
     if (infinite_end) {
         return `${label[0].toUpperCase()}${label.slice(1)} at the infinite end of the output belt: the infinite end is shut, and every lane `
             + `upstream backs up from there. Then the infinite end opens again. ${ends}`;
@@ -326,7 +337,8 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
                         ...(count !== null && { trial_counts: [count] }),
                         ...judgedCopies(),
                         text: describeCopiesShort(loss, loss_lanes.length > 0 ? loss_lanes : shared_keys, copies, short, expected_output_items,
-                            loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && sameItem(loss.item, under.setpoint.item), buildToNameOf(config)) }, rows);
+                            loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && sameItem(loss.item, under.setpoint.item), buildToNameOf(config),
+                            [...partial.values()]) }, rows);
                 }
                 recovered = Math.max(recovered, (outcome.recovered_after_bins ?? 0) * outcome.window_cycles_per_bin);
                 needs_sampled_recovery ||= recoveredOnSampledCounter(outcome);

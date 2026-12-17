@@ -41,6 +41,8 @@ describe("a partial copy that is not back at its share after a loss", () => {
             recovers: false,
             evidence: { copies_run: 1, loss: "supply:copper-plate", plan_index: 15, proven: true },
         }]);
+        // the sentence names the partial copy's share, not one copy's output
+        expect(verdict.text).toMatch(/^Copper plate stops arriving at the entry of the copper plate lane, which the 1\.5 copies share, and comes back\. Copy 2 from the entry, the partial copy, ends at [0-9, and]+ a window cycle, where its share makes 64\. One copy makes 96\.$/);
         // Find fails such a clock on `copies_recovery`: the copies do not survive
         expect(findClauseWithCopies(row(), verdict, 72)).toBe("copies_recovery");
     });
