@@ -21,6 +21,8 @@ const LANE_KINDS = ['job_lanes', 'lane_facts'];
 const REGION_KINDS = ['region_stagger'];
 /** The kinds of event a job gives only where a whole-tick Takt Batches call runs the window room step, which depends on the build */
 const STEP_KINDS = ['takt_step'];
+/** The kinds of event a job gives only when CLOCK_FIND_PREVIEW is "0" or "1" (find_preview only on "1"); asserted in find-production-preview.test.ts */
+const FIND_KINDS = ['find_preview', 'find_confirmed', 'find_examined'];
 
 /** The fields of each kind of event that format maker-log-1 had, which maker-log-2 keeps as they were */
 const FIRST_FORMAT_FIELDS: Record<string, string[]> = {
@@ -74,8 +76,9 @@ describe('the maker log of a blast job', () => {
     }, 240_000);
 
     it('has every event of the schema but those of the lanes the copies share and of repeated groups, each line of the job', () => {
-        for (const kind of MAKER_LOG_EVENTS.filter(it => !LANE_KINDS.includes(it) && !REGION_KINDS.includes(it) && !STEP_KINDS.includes(it))) expect(events.filter(it => it.event === kind).length, `no ${kind} event`).toBeGreaterThan(0);
+        for (const kind of MAKER_LOG_EVENTS.filter(it => !LANE_KINDS.includes(it) && !REGION_KINDS.includes(it) && !STEP_KINDS.includes(it) && !FIND_KINDS.includes(it))) expect(events.filter(it => it.event === kind).length, `no ${kind} event`).toBeGreaterThan(0);
         for (const kind of REGION_KINDS) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
+        if (process.env.CLOCK_FIND_PREVIEW === undefined) for (const kind of FIND_KINDS) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
         expect(events.every(it => it.job === 'config-ACCUMULATOR_320')).toBe(true);
         expect(events.every(it => (MAKER_LOG_EVENTS as readonly string[]).includes(it.event))).toBe(true);
     });
