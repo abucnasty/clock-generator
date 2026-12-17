@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { BaseSequencer } from 'vitest/node';
 import type { TestSpecification } from 'vitest/node';
@@ -16,6 +17,12 @@ export interface ShardItem {
     key: string;
     seconds: number;
 }
+
+/** Exact shard key of the Takt 80 witness generation test reserved on Gen 1 in 6-shard generation runs */
+export const TAKT_80_WITNESS_KEY = 'generation:src/crafting/takt-output-witness-80.generation.test.ts';
+const TAKT_80_SHARD_COUNT = 6;
+const TAKT_80_BATCH_THREADS = 4;
+const PR_BATCH_THREADS_ENV = 'CI_GENERATION_BATCH_THREADS_PR';
 
 /** Test files a CI shard runs at once: its runner has 4 vCPUs and vitest.config.ts runs one fewer files at once */
 export const WORKERS = 3;
@@ -55,6 +62,97 @@ export function assignShards(items: readonly ShardItem[], count: number, workers
     return shards;
 }
 
+/**
+ * Plans shard assignments for `items` across `count` shards. For a 6-shard generation-only run that contains
+ * `TAKT_80_WITNESS_KEY`, Gen 1 is reserved solely for that file and the remaining files are balanced across Gen 2–6
+ * with `assignShards(rest, 5)`. Placement depends only on items, projects, and shard count. Throws on duplicate keys.
+ */
+export function planShards(
+    items: readonly ShardItem[],
+    count: number,
+    projects: ReadonlySet<string> = new Set(items.map(item => (item.key.includes(':') ? item.key.slice(0, item.key.indexOf(':')) : ''))),
+    workers = WORKERS,
+): ShardItem[][] {
+    const seen = new Set<string>();
+    for (const item of items) {
+        if (seen.has(item.key)) {
+            throw new Error(`Duplicate shard key: ${item.key}`);
+        }
+        seen.add(item.key);
+    }
+
+    if (count === TAKT_80_SHARD_COUNT && projects.size === 1 && projects.has('generation')) {
+        const takt = items.find(item => item.key === TAKT_80_WITNESS_KEY);
+        if (takt) {
+            const rest = items.filter(item => item.key !== TAKT_80_WITNESS_KEY);
+            return [[takt], ...assignShards(rest, count - 1, workers)];
+        }
+    }
+
+    return assignShards(items, count, workers);
+}
+
+export interface BatchThreadsContext {
+    selected: readonly ShardItem[];
+    env?: NodeJS.ProcessEnv;
+    availableParallelism?: number;
+}
+
+export interface BatchThreadsDecision {
+    override: string | undefined;
+    effective: string | undefined;
+    logLabel: string;
+}
+
+/**
+ * Decides whether `CORE_BATCH_THREADS` should be set for the selected shard before worker startup.
+ * Sets `4` only when the shard is solely `TAKT_80_WITNESS_KEY`, the PR `Generation tests` gate is active,
+ * at least 4 usable CPUs are available, and `CORE_BATCH_THREADS` is not already set.
+ */
+export function resolveCoreBatchThreads({
+    selected,
+    env = process.env,
+    availableParallelism = os.availableParallelism(),
+}: BatchThreadsContext): BatchThreadsDecision {
+    if (env.CORE_BATCH_THREADS !== undefined) {
+        return {
+            override: undefined,
+            effective: env.CORE_BATCH_THREADS,
+            logLabel: `CORE_BATCH_THREADS=${env.CORE_BATCH_THREADS} (preset)`,
+        };
+    }
+
+    const isPrGeneration = env[PR_BATCH_THREADS_ENV] === 'true' && env.GITHUB_EVENT_NAME === 'pull_request';
+    const isTaktSingleton = selected.length === 1 && selected[0].key === TAKT_80_WITNESS_KEY;
+    if (isPrGeneration && isTaktSingleton && availableParallelism >= TAKT_80_BATCH_THREADS) {
+        const value = String(TAKT_80_BATCH_THREADS);
+        return {
+            override: value,
+            effective: value,
+            logLabel: `CORE_BATCH_THREADS=${value}`,
+        };
+    }
+
+    return {
+        override: undefined,
+        effective: undefined,
+        logLabel: 'CORE_BATCH_THREADS=unset (default)',
+    };
+}
+
+/** Applies `resolveCoreBatchThreads` to `env` before worker startup, returning the decision for logging. */
+export function applyCoreBatchThreads(
+    selected: readonly ShardItem[],
+    env: NodeJS.ProcessEnv = process.env,
+    availableParallelism = os.availableParallelism(),
+): BatchThreadsDecision {
+    const decision = resolveCoreBatchThreads({ selected, env, availableParallelism });
+    if (decision.override !== undefined) {
+        env.CORE_BATCH_THREADS = decision.override;
+    }
+    return decision;
+}
+
 /** The measured seconds of the known keys; a key that is not known (a new or renamed file) counts as the median */
 export function secondsOf(keys: readonly string[], known: Readonly<Record<string, number>>): Map<string, number> {
     const measured = Object.values(known).sort((a, b) => a - b);
@@ -84,15 +182,17 @@ export default class DurationSequencer extends BaseSequencer {
         // the durations files are keyed by path: a file's seconds are its path's, in each project it runs in
         const pathSeconds = secondsOf([...new Set(files.map(pathOf))], byPath);
         const seconds = new Map(files.map(spec => [keyOf(spec), pathSeconds.get(pathOf(spec))!]));
-        const shards = assignShards([...byKey.keys()].map(key => ({ key, seconds: seconds.get(key)! })), count);
+        const shards = planShards([...byKey.keys()].map(key => ({ key, seconds: seconds.get(key)! })), count, projects);
         const dealt = shards.reduce((n, shard) => n + shard.length, 0);
         if (byKey.size !== files.length || dealt !== files.length) {
             throw new Error(`The shards hold ${dealt} test files of ${files.length} (${byKey.size} distinct): none may be missed or run twice`);
         }
         const mine = shards[index - 1];
+        const batchThreads = applyCoreBatchThreads(mine);
         const unknown = [...byKey.keys()].filter(key => byPath[pathOf(byKey.get(key)!)] === undefined);
-        console.log(`Shard ${index} of ${count}: ${mine.length} of ${files.length} test files, about ${Math.round(estimatedSeconds(mine))} s of tests (the slowest shard: `
-            + `${Math.round(Math.max(...shards.map(shard => estimatedSeconds(shard))))} s)`
+        const selectedLabel = mine.length === 1 ? ` (${pathOf(byKey.get(mine[0].key)!)})` : '';
+        console.log(`Shard ${index} of ${count}: ${mine.length} of ${files.length} test files${selectedLabel}, about ${Math.round(estimatedSeconds(mine))} s of tests (the slowest shard: `
+            + `${Math.round(Math.max(...shards.map(shard => estimatedSeconds(shard))))} s); ${batchThreads.logLabel}`
             + (unknown.length > 0 ? `; not in ci/generation-durations.json, counted as the median: ${unknown.join(', ')}` : ''));
         return mine.map(item => byKey.get(item.key)!);
     }

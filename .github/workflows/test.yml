@@ -450,7 +450,10 @@ jobs:
       - name: Runner CPU
         run: lscpu | grep -E '^(Model name|CPU\(s\)):'
 
+      # On pull requests, DurationSequencer gives the sole Takt 80 shard four native batch threads when 4+ CPUs are available
       - name: Generation tests
+        env:
+          CI_GENERATION_BATCH_THREADS_PR: ${{ github.event_name == 'pull_request' }}
         run: >-
           npm run test:generation -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default
           --reporter=json --outputFile.json=.scratch/test-results/generation.json
