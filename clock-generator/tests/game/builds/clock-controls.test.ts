@@ -294,7 +294,7 @@ describe("the record", () => {
 
     describe("the picks of the search from every stable clock", () => {
         const controls = readControls(SEARCH_FAMILY).cases;
-        const jobs = new Map(searchPicks().map(it => [it.name, it.job]));
+        const jobs = new Map(searchPicks().map(it => [it.name, it]));
         test("every entry is a case of the search from every stable clock, and every case has an entry", () => {
             expect(Object.keys(controls).sort()).toEqual([...jobs.keys()].sort());
         });
@@ -306,24 +306,26 @@ describe("the record", () => {
             const record: RecordJob = {job: "job", selected: "coordinated_sources",
                 alternatives: [alternative("coordinated_sources", "a".repeat(64)), alternative("round_robin_polling_swings_1_region", "b".repeat(64))]};
             const pin = (id: string, clock_sha256: string) => ({generation: {clock_sha256, selection: {id}}}) as unknown as ClockControl;
-            const check = (control: ClockControl) => searchPickMismatches({one: control}, new Map([["one", "job"]]), () => record);
+            const jobs = new Map([["one", {job: "job"}]]);
+            const check = (control: ClockControl) => searchPickMismatches({one: control}, jobs, () => record);
             expect(check(pin("coordinated_sources", "c".repeat(64)))).toEqual([]);
             expect(check(pin("coordinated_sources", "a".repeat(64)))).toEqual(["one: the pin is the clock the record selects for job: the switch does not move it"]);
             expect(check(pin("takt_batches_observed_swings_6", "c".repeat(64)))).toEqual(["one: record job job lists no alternative takt_batches_observed_swings_6"]);
-            expect(searchPickMismatches({one: pin("coordinated_sources", "c".repeat(64))}, new Map([["one", "job"]]), () => undefined)).toEqual(["one: record job job has no result in the record"]);
+            expect(searchPickMismatches({one: pin("coordinated_sources", "c".repeat(64))}, jobs, () => undefined)).toEqual(["one: record job job has no result in the record"]);
         });
-        test("a pin of the region layer's lift of a strategy the record's job lists is of an alternative the job makes; a lift of one it does not list is found", () => {
+        test("a region pin needs a listed base strategy and a region search that runs or is deferred", () => {
             const alternative = (id: string, clock_sha256: string) => ({id, verdict: "stable", holds: true, rate: 80, supply: null, window_cycle_ticks: 24, clock_sha256});
             const record: RecordJob = {job: "job", selected: "coordinated_sources",
                 alternatives: [alternative("coordinated_sources", "a".repeat(64)), alternative("round_robin_polling_swings_1_region", "b".repeat(64))]};
             const pin = (id: string) => ({generation: {clock_sha256: "c".repeat(64), selection: {id}}}) as unknown as ClockControl;
-            const check = (control: ClockControl) => searchPickMismatches({one: control}, new Map([["one", "job"]]), () => record);
-            expect(check(pin("coordinated_sources_region"))).toEqual([]);
-            expect(check(pin("takt_batches_observed_swings_6_region"))).toEqual(["one: record job job lists no alternative takt_batches_observed_swings_6_region"]);
-            // a lift is listed only where the region step runs on the job: a record with no region alternative does not vouch for one
+            const check = (id: string, made: RecordJob, regionDeferred?: true) =>
+                searchPickMismatches({one: pin(id)}, new Map([["one", {job: "job", regionDeferred}]]), () => made);
+            expect(check("coordinated_sources_region", record)).toEqual([]);
+            expect(check("takt_batches_observed_swings_6_region", record)).toEqual(["one: record job job lists no alternative takt_batches_observed_swings_6_region"]);
             const without: RecordJob = {...record, alternatives: [alternative("coordinated_sources", "a".repeat(64))]};
-            expect(searchPickMismatches({one: pin("coordinated_sources_region")}, new Map([["one", "job"]]), () => without))
-                .toEqual(["one: record job job lists no alternative coordinated_sources_region"]);
+            expect(check("coordinated_sources_region", without)).toEqual(["one: record job job lists no alternative coordinated_sources_region"]);
+            expect(check("coordinated_sources_region", without, true)).toEqual([]);
+            expect(check("takt_batches_observed_swings_6_region", without, true)).toEqual(["one: record job job lists no alternative takt_batches_observed_swings_6_region"]);
         });
     });
 
