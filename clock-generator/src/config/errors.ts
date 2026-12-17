@@ -21,6 +21,8 @@ export interface ConfigValidationIssue {
     received?: unknown;
     /** Why the engine refused a setpoint (its code and data), for the page to word; `message` is its technical string */
     reason?: SetpointReason;
+    /** The message names what is wrong itself, in the user's words: it is said without its path */
+    standalone?: true;
 }
 
 /**
@@ -110,6 +112,7 @@ export class ConfigValidationError extends Error {
                 path,
                 message: issue.message ?? "Invalid value"
             };
+            if (issue.code === "custom" && issue.params?.standalone === true) formattedIssue.standalone = true;
             const reason = issue.code === "custom" ? setpointReasonOf(issue.params?.reason) : undefined;
             if (reason !== undefined) {
                 formattedIssue.reason = reason;
@@ -152,6 +155,7 @@ export class ConfigValidationError extends Error {
 
         if (issues.length === 1) {
             const issue = issues[0];
+            if (issue.standalone) return issue.message;
             let msg = `Configuration check failed at '${issue.path}': ${issue.message}`;
             if (issue.expected) {
                 msg += ` (expected ${issue.expected}`;
@@ -168,7 +172,7 @@ export class ConfigValidationError extends Error {
         ];
 
         for (const issue of issues) {
-            let line = `  - ${issue.path}: ${issue.message}`;
+            let line = issue.standalone ? `  - ${issue.message}` : `  - ${issue.path}: ${issue.message}`;
             if (issue.expected) {
                 line += ` (expected ${issue.expected}`;
                 if (issue.received !== undefined) {

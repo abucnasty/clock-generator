@@ -1,3 +1,4 @@
+import { type PlanningOverrides, withPlanningPeriod } from "../../config/planning-period";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
@@ -30,16 +31,15 @@ describe("the metered takers maker", () => {
         expect(MAKER_REASON_CODES.no_metered_takers).toEqual(["target_machines"]);
     });
 
-    it("refuses an explicit recipe LCM outside the metered whole-craft plan", async () => {
-        const configuration = await loadConfigFromFile(ConfigPaths.LDS_240);
+    it("refuses a planner period outside the metered whole-craft plan", async () => {
+        const configuration = withPlanningPeriod(await loadConfigFromFile(ConfigPaths.LDS_240), 3);
         const error = refusalOf(() => meteredTakersClock(configuration, quiet));
         expect(reasonOfError(error)).toEqual({ code: "metered_plan_override", terminal_swing_count: null, lcm: 3 });
     });
 
     it("refuses a source with another drawer on an uncontrolled route", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.LDS_240);
         // The cryogenic plant supplies the same plastic through chests as well as direct arms.
-        const configuration = { ...sample, overrides: { ...sample.overrides, lcm: 1 } };
+        const configuration = await loadConfigFromFile(ConfigPaths.LDS_240);
         const error = refusalOf(() => meteredTakersClock(configuration, quiet));
         expect(reasonOfError(error)).toEqual({ code: "metered_window_unproved", inserter: 3, cause: "shared_route" });
     });
@@ -60,7 +60,7 @@ describe("metered taker enable window bounds", () => {
         { id: 5, stack_size: 1, rate: 270, cause: "return" }, // a last-tick fill needs 8 more ticks, the cadence is 8
     ])("refuses an unproved $cause bound on a changed utility route", async ({ id, stack_size, rate, cause }) => {
         const configuration = await utility();
-        configuration.overrides = { ...configuration.overrides, terminal_swing_count: 6, lcm: 1 };
+        configuration.overrides = { ...configuration.overrides, terminal_swing_count: 6, lcm: 1 } as PlanningOverrides;
         configuration.setpoint.items_per_second = rate;
         configuration.inserters.find(it => it.id === id)!.stack_size = stack_size;
         const error = refusalOf(() => meteredTakersClock(configuration, quiet));

@@ -1,3 +1,4 @@
+import { withPlanningPeriod } from "../../src/config/planning-period";
 import { describe, expect, it, vi } from "vitest";
 import { itemRef, recipeRef } from "../../src/data/item-ref";
 import type { Config } from "../../src/config";
@@ -191,7 +192,7 @@ describe("Round-Robin Polling with output shares", () => {
 
     it("reports the named refusal when the same repeat is forced by the config", () => {
         const config = roundedInputHands();
-        expect(() => generateClockForConfig({ ...config, overrides: { ...config.overrides, lcm: 1 } }, { logger: quiet }))
+        expect(() => generateClockForConfig(withPlanningPeriod(config, 1), { logger: quiet }))
             .toThrow(expect.objectContaining({ reason: { code: "output_share_limit", hands_required: "4", window_cycle_ticks: 96 } }));
     });
 });
@@ -213,7 +214,7 @@ describe("equal output shares at the final repeating period", () => {
     it.each([typeScriptPlan, nativePlan])("%# declines a period with fractional upstream hands though all terminal caps fit", plan => {
         const config = roundedInputHands();
         expect(plan(config, true)).toEqual({ period: 288, requested: 2, hands: [6, 6] });
-        const forced = { ...config, overrides: { ...config.overrides, lcm: 1, ignored_lcm_ingredients: [itemRef("iron-plate")] } };
+        const forced = withPlanningPeriod(config, 1);
         expect(() => plan(forced, true)).toThrow(/Equal shares need whole transfers.*inserter:[13].*iron-plate/);
     });
 });

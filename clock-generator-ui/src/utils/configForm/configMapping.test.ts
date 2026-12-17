@@ -53,7 +53,7 @@ const imported = {
             overrides: { enable_control: { mode: 'ALWAYS' } },
         }],
     },
-    overrides: { lcm: 60 },
+    overrides: { terminal_swing_count: 6 },
 } as unknown as Config;
 
 /** `imported` with these fields in place of its own */
@@ -94,15 +94,14 @@ describe('canonical repeated-unit form application', () => {
                 { id: i * 2 + 1, source: { type: 'belt', id: 1, near_lane: i < 4 ? 1 : 2 }, sink: { type: 'machine', id: i + 1 },
                     overrides: { enable_control: { mode: 'ALWAYS' } }, filters: [fixtureItem(i < 4 ? 'iron-plate' : 'copper-plate')] },
                 { id: i * 2 + 2, source: { type: 'machine', id: i + 1 }, sink: { type: 'belt', id: 2 }, filters: [fixtureItem(i < 4 ? 'iron-gear-wheel' : 'copper-cable')] },
-            ]).flat(), chests: [], overrides: { ignored_lcm_ingredients: [fixtureItem("iron-plate"), fixtureItem("copper-plate")], kick_start_items: 0 },
+            ]).flat(), chests: [], overrides: { kick_start_items: 0 },
         } as Config);
-        form.inserters[0]._forced_always = true;
         const before = structuredClone(form), plan = planRepeatedUnitConversion(formDataToConfig(form));
         expect(plan.kind).toBe('available');
         if (plan.kind !== 'available') return;
         const next = applyRepeatedUnitConversion(form, plan)!;
         expect(next.machines.map(it => [it._uuid, it.id])).toEqual([0, 1, 4].map((index, i) => [form.machines[index]._uuid, i + 1]));
-        expect(next.inserters[0]._forced_always).toBe(true);
+        expect(next.inserters[0].overrides).toEqual({ enable_control: { mode: 'ALWAYS' } });
         expect(next.inserters[4].source).toEqual({ ...form.inserters[8].source, id: 1 });
         expect(next.inserters[4].sink.id).toBe(3);
         expect(next.setpoint).toEqual({ ...form.setpoint, copies: 1 });
@@ -349,9 +348,8 @@ describe('formDataToConfig', () => {
         expect(config.overrides).toEqual(imported.overrides);
     });
 
-    it('leaves out the forced flag of an inserter and keeps its ALWAYS rule', () => {
-        const config = formDataToConfig(build({ inserters: [inserter(1, { overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true })] }));
-        expect(JSON.stringify(config)).not.toContain('_forced_always');
+    it('keeps the ALWAYS rule of an inserter', () => {
+        const config = formDataToConfig(build({ inserters: [inserter(1, { overrides: { enable_control: { mode: 'ALWAYS' } } })] }));
         expect(config.inserters[0].overrides).toEqual({ enable_control: { mode: 'ALWAYS' } });
     });
 });

@@ -1,3 +1,4 @@
+import { planningPeriodOf, type PlanningOverrides } from "../../config/planning-period";
 import { itemLabel } from "../../data/item-ref";
 import type { Config } from "../../config";
 import { defaultLogger, Logger } from "../../common/logger";
@@ -246,12 +247,15 @@ function notHeldFields(trial: Trial): { check: string; items: number | null; exp
  */
 function sharedPlan(config: Config, recommended: CoordinatedSourcesPart): UnclockedRun {
     const plan = recommended.plan ?? {};
-    const planned = (lcm?: number) => unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false,
-        ...(plan.terminal_swing_count !== undefined && { terminal_swing_count: plan.terminal_swing_count }),
-        ...(lcm !== undefined && { lcm }) } }, { logger: quiet, fractional_swings: plan.fractional_swings, equal_output_shares: plan.equal_output_shares });
+    const planned = (lcm?: number) => {
+        const overrides: PlanningOverrides = { ...config.overrides, derive_clock_windows: false,
+            ...(plan.terminal_swing_count !== undefined && { terminal_swing_count: plan.terminal_swing_count }),
+            ...(lcm !== undefined && { lcm }) };
+        return unclockedRun({ ...config, overrides }, { logger: quiet, fractional_swings: plan.fractional_swings, equal_output_shares: plan.equal_output_shares });
+    };
     let made = planned(plan.lcm);
     const window_cycle_ticks = recommended.window_cycle_ticks;
-    if (made.run.duration.ticks !== window_cycle_ticks && config.overrides?.lcm === undefined) {
+    if (made.run.duration.ticks !== window_cycle_ticks && planningPeriodOf(config) === undefined) {
         const cycles = window_cycle_ticks / (made.run.duration.ticks / made.run.recipe_lcm);
         if (Number.isInteger(cycles) && cycles >= 1) made = planned(cycles);
     }
@@ -273,7 +277,7 @@ export function coordinatedSourcesClock(
     if (recommended === undefined) refuse(`the recommended clock ${input.recommended_id} is not among the clocks made for the build`, reasonOf("recommended_not_a_part"));
     const shared_ticks = recommended.window_cycle_ticks;
     // the parts of one fractional window cycle compose as they are, but the selection they make there is not yet
-    // recorded in the game (the steel build with its iron ore out of the window cycle moves to one)
+    // recorded in the game
     if (!Number.isInteger(shared_ticks)) refuse(`not offered on a fractional window cycle (${shared_ticks} ticks)`,
         reasonOf("window_cycle_not_whole", { window_cycle_ticks: shared_ticks }));
     const made = sharedPlan(config, recommended);

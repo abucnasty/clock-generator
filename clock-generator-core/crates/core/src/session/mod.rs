@@ -78,7 +78,7 @@ fn plan_facts_with_short_period(cfg: &Config, data: &config::FactorioGameData, r
             "window_cycle_ticks": codec_number(plan.window_cycle_ticks()?),
         });
         if short_period && !setpoint.destroyed && b.fluid_layout.is_none() && !fractional_swings
-            && overrides.lcm.is_none() && overrides.ignored_lcm_ingredients.is_empty()
+            && overrides.lcm.is_none()
         {
             let short = crate::planning::plan::output_shares::ShortPeriod { build: &b, output: &plan.all_output_inserters, exact: setpoint.exact };
             facts["short_period"] = json!({

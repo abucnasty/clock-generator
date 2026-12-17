@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
@@ -16,7 +17,7 @@ describe("primitive primary integration and legacy sibling compatibility", () =>
     beforeAll(async () => {
         config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
         // A small in-budget clock supplies real export/result structure; candidate selection below is isolated by spies.
-        base = generation.generateClockForConfig({ ...config, overrides: { ...config.overrides, terminal_swing_count: 1, lcm: 1 } }, options);
+        base = generation.generateClockForConfig({ ...config, overrides: { ...config.overrides, terminal_swing_count: 1, lcm: 1 } as PlanningOverrides }, options);
     });
     afterEach(() => vi.restoreAllMocks());
 

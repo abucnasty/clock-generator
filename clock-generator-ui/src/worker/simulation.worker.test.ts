@@ -618,7 +618,7 @@ const mixedQualityGears = (targetQuality: 'normal' | 'uncommon') => ConfigSchema
                 prototype: 'fast-inserter', stack_size: 1, ...control },
         ];
     }),
-    overrides: { terminal_swing_count: 1, lcm: 1 },
+    overrides: { terminal_swing_count: 1 },
 });
 
 it('counts each selected gear quality and writes its game signal', async () => {
@@ -1895,7 +1895,7 @@ it('checks and plans the exact entered rate after a structured-clone handoff', a
         ], belts: [],
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: fixtureItem("iron-plate"), request_count: 100 }] },
             { id: 2, type: 'buffer-chest', prototype: 'steel-chest', item_filter: fixtureItem("iron-gear-wheel"), storage_size: 4800 }],
-        overrides: { terminal_swing_count: 1, lcm: 1 },
+        overrides: { terminal_swing_count: 1 },
     } satisfies Config);
     expect(await send({ type: 'validate', requestId: 323, config })).toMatchObject({ type: 'validated' });
     const { primary } = await primaryOf(config);
@@ -2143,6 +2143,41 @@ describe("the format key at the site's doors", () => {
             const response = await send({ type: 'query', requestId: 92, query: { kind: 'config-file', config: { format: 2, ...build, overrides } } });
             expect(response.type, key).toBe('query-failed');
             expect((response as { message: string }).message, key).toContain(`\`overrides.${key}\` is not read. State the end of each lane instead`);
+        }
+    });
+
+    const retiredOverrides = [
+        [{ lcm: 3 }, 'LCM Override'],
+        [{ ignored_lcm_ingredients: [fixtureItem('coal')] }, 'Exclude from LCM'],
+        [{ ignored_lcm_ingredients: [] }, 'Exclude from LCM'],
+    ] as const;
+    const retiredMessage = (name: string) => `This build uses the ${name} setting, which this version removed. Remove it from the file to load the build.`;
+
+    it('refuses a build file of this format that states a retired period setting, in one sentence naming the setting', async () => {
+        for (const [overrides, name] of retiredOverrides) {
+            const response = await send({ type: 'query', requestId: 93, query: { kind: 'config-file', config: { format: 2, ...build, overrides } } });
+            expect(response.type, name).toBe('query-failed');
+            expect((response as { message: string }).message, name).toBe(retiredMessage(name));
+        }
+    });
+
+    it('refuses Check and Generate of a build that carries a retired period setting: no hidden field reaches the planner', async () => {
+        for (const [overrides, name] of retiredOverrides.slice(0, 2)) {
+            const config = { ...build, overrides } as unknown as Config;
+            const checked = await send({ type: 'validate', requestId: 94, config });
+            expect(checked.type, name).not.toBe('validated');
+            expect(JSON.stringify(checked), name).toContain(retiredMessage(name));
+            const planned = await send({ type: 'plan', runId: 95, config, streamLogs: false });
+            expect(planned.type, name).toBe('error');
+            expect((planned as { message: string }).message, name).toContain(retiredMessage(name));
+        }
+    });
+
+    it('answers a saved build of this format that states a retired period setting with the setting\'s message', async () => {
+        for (const [overrides, name] of retiredOverrides.slice(0, 2)) {
+            const answer = await ask({ kind: 'saved-config', config: { format: 2, ...build, overrides } });
+            // the site refuses it before it asks (savedFormatProblem); the worker refuses it too
+            expect(answer.problem, name).toContain(retiredMessage(name));
         }
     });
 

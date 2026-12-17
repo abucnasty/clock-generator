@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import { expect, it } from "vitest";
 import path from "node:path";
 import { askingMembers } from "../../tests/core/core-backend";
@@ -28,7 +29,7 @@ it("certifies the one-stage clock with a bonus bar that drifts upward", async ()
             { ...sample.inserters[1], stack_size: 4, sink: { type: "chest", id: 2 } },
             { ...sample.inserters[0], id: 3, source: { type: "chest", id: 1 } },
         ],
-        overrides: { terminal_swing_count: 1, lcm: 1 },
+        overrides: { terminal_swing_count: 1, lcm: 1 } as PlanningOverrides,
     };
     const steps: string[] = [];
     const repeats: unknown[] = [];

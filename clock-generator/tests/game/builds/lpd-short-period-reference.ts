@@ -1,4 +1,6 @@
 import path from "node:path";
+import {loadConfigFromFile} from "../../../src/config/loader";
+import {type PlanningConfig, withPlanningPeriod} from "../../../src/config/planning-period";
 import type {Config} from "../../../src/config/schema";
 import {stockSeriesOf, type StockRecording} from "../../../src/crafting/machine-stock";
 import {itemRef, type ItemRef} from "../../../src/data/item-ref";
@@ -10,6 +12,11 @@ import {heldBackPickup, type InputId, type Position, watchedInputs} from "./lpd-
 
 export const shortClockFixture = path.join(__dirname, "fixtures", "lpd-short-period");
 export const recordedRepeats = 3;
+
+/** The short clock's config. Its period of 11 output cycles is the planner's (a short-period clock), so it goes on the planner's copy. */
+export async function shortClockConfig(): Promise<PlanningConfig> {
+    return withPlanningPeriod(await loadConfigFromFile(path.join(shortClockFixture, "two-stage-short-clock.config.json")), 11);
+}
 
 export function shortClockInputs(config: Config) {
     const input = (id: InputId) => {

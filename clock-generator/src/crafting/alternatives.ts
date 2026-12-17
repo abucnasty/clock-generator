@@ -10,6 +10,7 @@ import { outputLinesOfRun } from "./plan/core-result";
 import { composedPeriod, rateDecimal, rateText } from "../config/setpoint-rate";
 import assert from "../common/assert";
 import { judgedStartOf, type TargetCounts } from "../config/schema";
+import { planningPeriodOf, type PlanningConfig } from "../config/planning-period";
 import { fraction } from "../data-types/fraction";
 import { windowCycleTicks } from "../common/subtick-window-cycle";
 import { Config } from "../config";
@@ -705,7 +706,7 @@ function repeatWindowsOf(result: BlueprintGenerationResult): RepeatWindows {
 
 function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, quiet: QuietAlternativeOptions): AlternativeDefinition[] {
     const plan = context.lcm_repeat;
-    if (plan === undefined || config.overrides?.lcm !== undefined || config.overrides?.terminal_swing_count !== undefined) return [];
+    if (plan === undefined || planningPeriodOf(config) !== undefined || config.overrides?.terminal_swing_count !== undefined) return [];
     const { terminal_swing_count, computed_lcm } = plan;
     if (!swingCountAllowed(context.output_swing_pass, terminal_swing_count)) return [];
     const containerDrills = new Set(config.drills?.configs
@@ -714,7 +715,8 @@ function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, 
         const ticks = context.window_cycle_ticks * multiplier;
         if (observedWindowCycleExceedsLimit(ticks)) return [];
         const lcm = computed_lcm * multiplier;
-        const planned_on = withInternalTerminalSwingCount({ ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm } }, terminal_swing_count);
+        const repeated: PlanningConfig = { ...config, overrides: { ...config.overrides, derive_clock_windows: false, lcm } };
+        const planned_on = withInternalTerminalSwingCount(repeated, terminal_swing_count);
         return [{
             id: `lcm-${lcm}`,
             label: `${TAKT_BATCHES}, ${multiplier}× repeat`,
@@ -768,8 +770,8 @@ export function isWakeLessSwingsCandidate(config: Config, count: number): boolea
         const target = TargetProductionRate.fromConfig(candidate.setpoint);
         const cycle = OutputCyclePlan.create(target, registry, candidate, fraction(count), candidate.overrides);
         if (usesMachineOutputShares(cycle)) return false;
-        const ignored = ignoredLcmItemsOf(candidate, cycle);
-        const effective_lcm = candidate.overrides?.lcm
+        const ignored = ignoredLcmItemsOf(cycle);
+        const effective_lcm = planningPeriodOf(candidate)
             ?? EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
         const period = composedPeriod(cycle.total_duration_ticks, effective_lcm, target.exact_setpoint);
         const exact = target.exact_setpoint ? { numerator: period.getNumerator, denominator: period.getDenominator } : undefined;
@@ -1170,7 +1172,9 @@ function withParts(run: ClockAlternativeRun, config: Config, ways: readonly Coor
 /** An alternative as a part of the per-branch clock, with how its clock is planned */
 function alternativePart(config: Config, alternative: ClockAlternative): CoordinatedSourcesPart {
     const { result } = alternative;
-    const { overrides } = verificationPlanningConfigOf(config, result);
+    const planning = verificationPlanningConfigOf(config, result);
+    const { overrides } = planning;
+    const period = planningPeriodOf(planning);
     return {
         name: alternative.id, alternative_id: alternative.id, verdict: alternative.verdict, holds: alternative.assessment.holds, wake_ups_per_minute: clockCost(alternative.ranking),
         window_cycle_ticks: result.simulation_duration.ticks, windows: result.clock_windows,
@@ -1178,7 +1182,7 @@ function alternativePart(config: Config, alternative: ClockAlternative): Coordin
         ...(result.metered_takers !== undefined && { metered_takers: result.metered_takers }),
         ...(result.always_on_reasons !== undefined && { always_on: result.always_on_reasons }),
         plan: { ...(overrides?.terminal_swing_count !== undefined && { terminal_swing_count: overrides.terminal_swing_count }),
-            ...(overrides?.lcm !== undefined && { lcm: overrides.lcm }),
+            ...(period !== undefined && { lcm: period }),
             ...fractionalSwingsOf(result.output_cycle_plan) },
     };
 }
@@ -1934,11 +1938,12 @@ function planPrimaryAndTasks(
         && !observedWindowCycleExceedsLimit(ticks * 2)
         && !plannedWithFractionalSwings(result.output_cycle_plan) && !isFluidSetpoint(config)
         && config.setpoint.counts !== "destroyed" && result.exhaust === undefined && result.primitive_round_robin_polling === undefined
-        && config.overrides?.lcm === undefined && config.overrides?.terminal_swing_count === undefined;
+        && planningPeriodOf(config) === undefined && config.overrides?.terminal_swing_count === undefined;
     const primary_plan = can_repeat && options.shared_windows !== true ? timedMaker(PRIMARY_PLANNING_MAKER, () => {
         try {
-            const planned = uncheckedRepeatWindows({ ...config, overrides: { ...config.overrides, derive_clock_windows: false,
-                terminal_swing_count, lcm: result.used_lcm } },
+            const repeated: PlanningConfig = { ...config, overrides: { ...config.overrides, derive_clock_windows: false,
+                terminal_swing_count, lcm: result.used_lcm } };
+            const planned = uncheckedRepeatWindows(repeated,
             { ...options, fuel_hand_room: Object.keys(result.fuel_hand_room_ticks).length > 0 });
             return planned.simulation_duration.ticks === ticks ? repeatWindowsOf(planned) : undefined;
         } catch (error) {
@@ -2657,7 +2662,7 @@ export function runShortPeriodClock(given: Config, options: GenerateClockOptions
 
 function shortPeriodClockOf(given: Config, options: GenerateClockOptions): ClockAlternativeRun | null {
     if (given.setpoint.counts === "destroyed" || isFluidSetpoint(given) || options.fractional_swings === true
-        || given.overrides?.lcm !== undefined || given.overrides?.ignored_lcm_ingredients?.length
+        || planningPeriodOf(given) !== undefined
         || currentRegionScope() !== undefined) return null;
     const config = withoutOutsideSupply(given);
     const logger = options.logger ?? defaultLogger;
@@ -2678,7 +2683,7 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
         const plan = swings === initial.swings ? initial : selectPlan(atCount);
         const divisor = plan?.divisor;
         if (divisor === undefined || divisor === null) continue;
-        const candidate = { ...atCount, overrides: { ...atCount.overrides, lcm: divisor, derive_clock_windows: false } };
+        const candidate: PlanningConfig = { ...atCount, overrides: { ...atCount.overrides, lcm: divisor, derive_clock_windows: false } };
         const short = withShortPeriodPlan(() => withRepeatCertificate(() => {
             const definition: AlternativeDefinition = {
                 id: SHORT_PERIOD_CLOCK_ID,

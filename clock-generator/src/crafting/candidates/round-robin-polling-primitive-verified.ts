@@ -1,3 +1,4 @@
+import { planningPeriodOf, type PlanningConfig } from "../../config/planning-period";
 import { sameItem } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { defaultLogger } from "../../common/logger";
@@ -29,7 +30,7 @@ export interface VerifiedPrimitiveRoundRobinPollingResult {
 export function primitiveRoundRobinPollingOptionsSupported(config: Config, options: GenerateClockOptions): boolean {
     return options.verify_as_built === true && options.shared_windows !== true
         && options.lane_hand_room !== "never" && options.fuel_hand_room !== true
-        && config.overrides?.derive_clock_windows !== true && config.overrides?.lcm === undefined
+        && config.overrides?.derive_clock_windows !== true && planningPeriodOf(config) === undefined
         && config.overrides?.terminal_swing_count === undefined && options.fractional_swings !== true
         && config.setpoint.counts !== "destroyed";
 }
@@ -69,7 +70,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
     const detail = options.on_progress_detail;
     detail?.("Preparing primitive grouped verification context");
     // This derived policy is internal. Original AUTO intent and every physical field remain untouched.
-    const derived: Config = { ...config, overrides: { ...config.overrides,
+    const derived: PlanningConfig = { ...config, overrides: { ...config.overrides,
         terminal_swing_count: construction.terminal_swing_count, lcm: construction.grouped_cycles } };
     let made;
     try { made = unclockedRun(derived, options); }

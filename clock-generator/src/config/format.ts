@@ -41,3 +41,47 @@ export class ConfigFormatError extends Error {
         this.name = "ConfigFormatError";
     }
 }
+
+/**
+ * The period settings of the overrides that were retired with this format: "LCM Override" (`lcm`) and "Exclude from LCM"
+ * (`ignored_lcm_ingredients`). The generator now chooses every window cycle itself. A configuration that states either,
+ * with any value, is refused at every door with one message that names the setting as the site named it: it is never read
+ * and never dropped without a word.
+ */
+export const RETIRED_PERIOD_SETTINGS = ["lcm", "ignored_lcm_ingredients"] as const;
+
+export type RetiredPeriodSetting = typeof RETIRED_PERIOD_SETTINGS[number];
+
+/** Each retired setting by the name the site gave it */
+const RETIRED_PERIOD_SETTING_NAMES: Readonly<Record<RetiredPeriodSetting, string>> = {
+    lcm: "LCM Override",
+    ignored_lcm_ingredients: "Exclude from LCM",
+};
+
+/** "This build uses the LCM Override setting, which this version removed.": each setting named once, by its name on the site */
+export function retiredPeriodSettingsSentence(keys: readonly RetiredPeriodSetting[]): string {
+    const names = keys.map(key => RETIRED_PERIOD_SETTING_NAMES[key]);
+    return `This build uses the ${names.join(" and ")} setting${names.length === 1 ? "" : "s"}, which this version removed.`;
+}
+
+/** The message of a file, or of text read as one, that states a retired setting: the sentence, then what to do */
+export function retiredPeriodSettingMessage(keys: readonly RetiredPeriodSetting[]): string {
+    return `${retiredPeriodSettingsSentence(keys)} Remove ${keys.length === 1 ? "it" : "them"} from the file to load the build.`;
+}
+
+/** The retired period settings `overrides` states (its raw keys, before any schema), in their order */
+export function retiredPeriodSettingsIn(overrides: unknown): RetiredPeriodSetting[] {
+    if (typeof overrides !== "object" || overrides === null || Array.isArray(overrides)) return [];
+    return RETIRED_PERIOD_SETTINGS.filter(key => key in overrides);
+}
+
+/** The retired period settings a configuration states, in their order */
+export function retiredPeriodSettingsOf(config: unknown): RetiredPeriodSetting[] {
+    return retiredPeriodSettingsIn(typeof config === "object" && config !== null ? (config as Record<string, unknown>).overrides : undefined);
+}
+
+/** The file's message for a configuration that states a retired period setting; null when it states none */
+export function retiredPeriodSettingsProblem(config: unknown): string | null {
+    const retired = retiredPeriodSettingsOf(config);
+    return retired.length === 0 ? null : retiredPeriodSettingMessage(retired);
+}

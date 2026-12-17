@@ -140,11 +140,11 @@ export interface PlanComposition {
         readonly cycle_ticks: FactsRatio;
         /** The cycles of each group's window cycle at the main count */
         readonly group_cycles: readonly { readonly group: string; readonly cycles: number }[];
-        /** Items whose hands are left out of the lcm: the config's, and results carried from one window to the next */
+        /** Items whose hands are left out of the lcm: results carried from one window to the next */
         readonly ignored_items: readonly ItemRef[];
         /** The lcm of the cycles of every hand a cycle of the build, the groups' among them */
         readonly computed_lcm: number;
-        /** The config's own lcm (`overrides.lcm`) */
+        /** The period the planner set on its copy of the config (`planningPeriodOf`), where it set one */
         readonly override_lcm: number | null;
         readonly effective_lcm: number;
     };

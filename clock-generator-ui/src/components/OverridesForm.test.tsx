@@ -43,7 +43,7 @@ describe('the cold start switch', () => {
 
 it('keeps a fractional override visible without writing a truncated count (16)', async () => {
     const { user, onUpdate } = showForm();
-    const field = screen.getByLabelText<HTMLInputElement>('LCM Override');
+    const field = screen.getByLabelText<HTMLInputElement>('Force Output Swings');
     await user.click(field);
     await user.paste('2.5');
     await user.tab();

@@ -73,53 +73,54 @@ function withThreeTakers(rate: { numerator: number; denominator: number }): Conf
     return {
         ...config,
         setpoint: { ...config.setpoint, items_per_second: rate },
-        overrides: { ignored_lcm_ingredients: [{ name: "iron-gear-wheel", quality: "normal" }] },
         inserters: [...config.inserters, { ...first_taker, id: 5 }, { ...first_taker, id: 6 }],
     };
 }
 
 it("lists a genuine share refusal between a duration rejection and the usable count", () => {
-    const config = withThreeTakers({ numerator: 3, denominator: 1225 });
+    const config = withThreeTakers({ numerator: 9, denominator: 1225 });
     const refusal = durationRefusal(config);
     expect(refusal.rejection).toMatchObject({ terminal_swing_count: 11, window_cycle_ticks: 539_000 });
     expect(() => runBuild({ ...config, overrides: { ...config.overrides, terminal_swing_count: 10 } }, { logger: quiet }))
-        .toThrow(expect.objectContaining({ reason: { code: "output_share_limit", hands_required: "20", window_cycle_ticks: 490_000 } }));
+        .toThrow(expect.objectContaining({ reason: { code: "output_share_limit", hands_required: "60", window_cycle_ticks: 490_000 } }));
 
     const { facts, graph } = graphOf(config)!;
     const registry = createEntityRegistryFromConfig(config);
     const plan = planBuild(facts, graph, feasibilityOf(facts, graph), { config, registry, max_swings: () => fraction(11) });
-    expect(plan.composition).toMatchObject({ swings: 9, main_window_cycle: { ticks: 441_000 } });
+    expect(plan.composition).toMatchObject({ swings: 9, main_window_cycle: { ticks: 147_000 } });
     expect(plan.groups.flatMap(group => group.window_cycles)).toContainEqual(expect.objectContaining({
-        swings: 10, pruned: { rule: "cycle-refused", terms: { reason: expect.stringMatching(/Output shares cannot fit 20 hands/) } },
+        swings: 10, pruned: { rule: "cycle-refused", terms: { reason: expect.stringMatching(/Output shares cannot fit 60 hands/) } },
     }));
 
     const result = generateClockWithSwingBackoff(config, { logger: quiet });
     expect(result.used_terminal_swing_count).toBe(9);
-    expect(result.simulation_duration.ticks).toBe(441_000);
+    expect(result.simulation_duration.ticks).toBe(147_000);
     expect(Object.keys(result.clock_windows).length).toBeGreaterThan(0);
 }, 120_000);
 
 it("lowers an automatic first count that cannot allocate hands within the period limit", () => {
-    const config = withThreeTakers({ numerator: 1, denominator: 375 });
-    const failure = expect.objectContaining({ reason: { code: "output_share_limit", hands_required: "22", window_cycle_ticks: 495_000 } });
+    const config = withThreeTakers({ numerator: 1, denominator: 125 });
+    const failure = expect.objectContaining({ reason: { code: "output_share_limit", hands_required: "66", window_cycle_ticks: 495_000 } });
     expect(() => runBuild(config, { logger: quiet })).toThrow(failure);
     expect(() => generateClockWithSwingBackoff({ ...config, overrides: { ...config.overrides, terminal_swing_count: 11 } }, { logger: quiet }))
         .toThrow(failure);
     const result = generateClockWithSwingBackoff(config, { logger: quiet });
     expect(result.used_terminal_swing_count).toBe(9);
-    expect(result.simulation_duration.ticks).toBe(405_000);
+    expect(result.simulation_duration.ticks).toBe(135_000);
 }, 120_000);
 
-it("keeps period backoff available when the primitive grouped count refuses shares", () => {
-    const config = withThreeTakers({ numerator: 3, denominator: 1225 });
+// Every item counts for the window cycle, so the gear makes inserter 2 move 3 hands a cycle: the primitive refuses before shares.
+it("keeps period backoff available when the primitive grouped count is inapplicable", () => {
+    const config = withThreeTakers({ numerator: 9, denominator: 1225 });
     const result = generateClockWithSwingBackoff(config, { logger: quiet, verify_as_built: true });
     expect(result.swing_backoff_report).toMatchObject({
         initial_terminal_swing_count: 9,
-        primitive_grouped_attempt: { outcome: "inapplicable", reason: expect.stringMatching(/Output shares cannot fit/) },
+        primitive_grouped_attempt: { outcome: "inapplicable", reason: expect.stringMatching(/moves 3 hands each window cycle, not one/) },
     });
+    expect([result.used_terminal_swing_count, result.simulation_duration.ticks]).toEqual([9, 147_000]);
 }, 120_000);
 
 it("validates at a usable count when the automatic first allocation is refused", () => {
-    const config = withThreeTakers({ numerator: 1, denominator: 375 });
-    expect(validateConfig(config)).toMatchObject({ output_swings_per_cycle: 9, window_cycle_ticks: 405_000 });
+    const config = withThreeTakers({ numerator: 1, denominator: 125 });
+    expect(validateConfig(config)).toMatchObject({ output_swings_per_cycle: 9, window_cycle_ticks: 135_000 });
 });

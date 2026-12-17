@@ -1,3 +1,4 @@
+import { planningPeriodOf, type PlanningConfig } from "../config/planning-period";
 import { EnableControlMode, type Config } from "../config/schema";
 import { isFluidSetpoint } from "../config/setpoint-check";
 import { OpenRange } from "../data-types";
@@ -751,8 +752,8 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
     if (!Number.isInteger(period) || period <= 0 || selected.wake_ups <= 0 || !selected.as_built_holds || isFluidSetpoint(config)) return null;
     const swings = { fractional_swings: selected.fractional_swings, equal_output_shares: selected.equal_output_shares,
         exact_window_cycle: selected.exact_window_cycle };
-    const planned: Config = { ...config, overrides: { ...config.overrides, derive_clock_windows: false,
-        terminal_swing_count: selected.used_terminal_swing_count, lcm: config.overrides?.lcm ?? selected.used_lcm } };
+    const planned: PlanningConfig = { ...config, overrides: { ...config.overrides, derive_clock_windows: false,
+        terminal_swing_count: selected.used_terminal_swing_count, lcm: planningPeriodOf(config) ?? selected.used_lcm } };
     const wired = new Set(selected.wired_inserters.map(id => `inserter:${id}`));
     const build = withTrialWiring(planned, () => wired);
     const observed = selected.strategy.id === "moved_output_swing" || selected.strategy.id === "time_study_windows";

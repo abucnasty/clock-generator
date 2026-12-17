@@ -79,8 +79,8 @@ export type { Ratio } from "./entities/traits/ratio";
 export * as Option from "fp-ts/Option";
 
 export { COPIES_DECIMAL_ERROR, isShortDecimalCopies, multipliedCopies } from "./config/copies-value";
-export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, withConfigFormat } from "./config/format";
-export type { ConfigFormatProblem } from "./config/format";
+export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from "./config/format";
+export type { ConfigFormatProblem, RetiredPeriodSetting } from "./config/format";
 export { fraction } from "./data-types/fraction";
 export { remapSplitterFeeds } from "./config/splitter-feeds";
 export { fluidSetpointProductOf, modeledFluidProducts, reasonString, refusalOfPickIn } from "./config/setpoint-refusal";

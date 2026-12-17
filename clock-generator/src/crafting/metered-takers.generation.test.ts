@@ -1,3 +1,4 @@
+import { type PlanningOverrides, withPlanningPeriod } from "../config/planning-period";
 import { createHash } from "crypto";
 import path from "path";
 import { OpenRange } from "../data-types";
@@ -149,7 +150,7 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
     it("uses the compatible requested count and LCM even with a different primary count", () => {
         const context = { swings: 6, primary_stable: false, window_cycle_ticks: 324,
             secondary_planning: { source: "primitive-primary" as const, terminal_swing_count: 1 } };
-        const result = runClockAlternativeTask({ ...configuration, overrides: { ...configuration.overrides, terminal_swing_count: 6, lcm: 1 } },
+        const result = runClockAlternativeTask({ ...configuration, overrides: { ...configuration.overrides, terminal_swing_count: 6, lcm: 1 } as PlanningOverrides },
             context, "metered-takers", { logger: quiet });
         const clock = result?.alternatives[0]?.result;
         expect([clock?.used_terminal_swing_count, clock?.used_lcm]).toEqual([6, 1]);
@@ -408,7 +409,7 @@ function placementConfiguration(
     const chest = (id: number) => ({ type: "chest", id });
     const { ingredients, result, ...source_machine } = source;
     const target_ids = [2, 3];
-    return ConfigSchema.parse({
+    return withPlanningPeriod(ConfigSchema.parse({
         setpoint: { item: itemRef(target.recipe.name), items_per_second: 40, copies: 1 },
         machines: [{ id: 1, ...source_machine, productivity: 0, result_target: buffer_item === undefined ? undefined : chest(3) },
             ...target_ids.map(id => ({ id, ...target, productivity: 0 }))],
@@ -421,8 +422,8 @@ function placementConfiguration(
         chests: [{ id: 1, type: "infinity-chest", item_filter: ingredients.map(name => ({ item_name: itemRef(name), request_count: 100 })) },
             { id: 2, type: "infinity-chest", remove_unfiltered_items: true },
             ...(buffer_item === undefined ? [] : [{ id: 3, type: "buffer-chest", item_filter: itemRef(buffer_item), storage_size: 1 }])],
-        belts: [], overrides: { terminal_swing_count: output_swings, lcm: 1 },
-    });
+        belts: [], overrides: { terminal_swing_count: output_swings },
+    }), 1);
 }
 
 describe("source and target placement on a metered route", () => {

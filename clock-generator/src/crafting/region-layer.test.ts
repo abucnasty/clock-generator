@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
@@ -248,7 +249,7 @@ describe("the stagger step inside a repeated group's generation", () => {
     let plan: UnclockedRun;
     beforeAll(async () => {
         config = await loadConfigFromFile(path.join(__dirname, "fixtures", "utility-science-320-metered-takers.json"));
-        plan = unclockedRun({ ...config, overrides: { terminal_swing_count: 6, lcm: 1, derive_clock_windows: false } }, { logger: quiet });
+        plan = unclockedRun({ ...config, overrides: { terminal_swing_count: 6, lcm: 1, derive_clock_windows: false } as PlanningOverrides }, { logger: quiet });
     });
     const TURNS: Record<number, number> = { 5: 0, 6: 36, 9: 72, 14: 18, 16: 54, 17: 90 };
     const takers = new Set(ids(5, 6, 9, 14, 16, 17));

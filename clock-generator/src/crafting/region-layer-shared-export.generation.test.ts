@@ -1,3 +1,4 @@
+import { withPlanningPeriod } from "../config/planning-period";
 import { expect, it } from "vitest";
 import { ConfigSchema } from "../config/schema";
 import { ConfigPaths } from "../config/config-paths";
@@ -27,8 +28,8 @@ it("keeps whole-build candidates when equal arm counts give an infeasible shared
         build.inserters.push(second);
     }
     // Fix the planning choices so this phase regression need not search for the primary clock's window cycle.
-    build.overrides = { ...build.overrides, terminal_swing_count: 1, lcm: 1, derive_clock_windows: false };
-    const config = ConfigSchema.parse(build);
+    build.overrides = { ...build.overrides, terminal_swing_count: 1, derive_clock_windows: false };
+    const config = withPlanningPeriod(ConfigSchema.parse(build), 1);
     expect(() => assertFeasible(config)).not.toThrow();
     // Exercise the real primary planner and the same region phase entry used by generation and the worker.
     // The prior independent searches are unnecessary to decide whether this optional cut can be planned.

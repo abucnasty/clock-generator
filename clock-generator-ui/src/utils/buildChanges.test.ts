@@ -63,7 +63,7 @@ describe('buildChangesOf', () => {
             ['names two edited inserters together',
                 (config) => edits.updateInserter(edits.updateInserter(config, 0, { stack_size: 7 }), 2, { stack_size: 12 }), ['Inserters 1, 3']],
             ['names the deeper-search switch', (config) => edits.updateOverrides(config, 'search_for_fewer_wake_ups', true), ['Search for fewer wakeups (off → on)']],
-            ['calls any other override "Advanced Overrides"', (config) => edits.updateOverrides(config, 'lcm', 120), ['Advanced Overrides']],
+            ['calls any other override "Advanced Overrides"', (config) => edits.updateOverrides(config, 'terminal_swing_count', 3), ['Advanced Overrides']],
             ['names the drill whose productivity changed', (config) => edits.updateDrill(config, 0, { productivity: 30 }), ['Drill 1'], edits.addDrill(form())],
         ];
         for (const [, edit, expected, base] of cases) {
@@ -98,8 +98,8 @@ describe('buildChangesOf', () => {
     it('lists the changes in the form\'s order, the same each time', () => {
         const edit = (config: ConfigFormData) => edits.updateOverrides(
             edits.updateInserter(edits.updateSetpoint(edits.addBelt(config), 'items_per_second', 200), 1, { stack_size: 3 }),
-            'lcm',
-            120,
+            'terminal_swing_count',
+            3,
         );
         const expected = ['Items per second (240 → 200)', 'Inserter 2', 'Belts (1 → 2)', 'Advanced Overrides'];
         expect(changes(edit)).toEqual(expected);
@@ -111,8 +111,8 @@ describe('buildChangesText', () => {
     const five: Edit = (config) => edits.updateOverrides(
         edits.updateOverrides(
             edits.updateSetpoint(edits.updateSetpoint(edits.addInserter(config), 'items_per_second', 200), 'copies', 2),
-            'lcm',
-            120,
+            'terminal_swing_count',
+            3,
         ),
         'search_for_fewer_wake_ups',
         true,

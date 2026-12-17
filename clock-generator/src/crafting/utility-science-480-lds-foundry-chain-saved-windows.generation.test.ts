@@ -1,17 +1,17 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
-import type { Config } from "../config/schema";
+import { withPlanningPeriod, type PlanningConfig } from "../config/planning-period";
 import { clockFromWindows, clockVerdictOf, type BlueprintGenerationResult, type SerializableClockWindows } from "./generate-blueprint";
 import { disturbanceTrialOf } from "./trial";
 import { verdictOf } from "./disturbance-trial";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // the utility science 480 build has a coal inserter that moves 15/8 hands a cycle, which stretches the window cycle of every clock made from
-// the plan to eight cycles (1,344 ticks); no clock for it is stable at 480 a second. Without the coal in the window cycle (the
-// config's `ignored_lcm_ingredients`) it is two cycles (336 ticks), the coal inserter staying clocked. The observed-windows
-// search finds a clock for that window cycle in about ten minutes, which a test does not wait for: these are the windows it
-// found on 2026-10-16, saved, and judged here as the generator judges its own.
+// the plan to eight cycles (1,344 ticks); no clock for it is stable at 480 a second. With the coal out of the window cycle (a
+// setting since retired) it was two cycles (336 ticks), the coal inserter staying clocked. The observed-windows search found a
+// clock for that window cycle on 2026-10-16: these are its windows, saved, and judged here as the generator judges its own,
+// on the planner's period of two cycles, which the plan no longer chooses itself.
 const COAL_OUT_OF_WINDOW_CYCLE_WINDOWS: Record<string, string> = {
     "inserter:3": "1-35,57-91,113-147,169-203,225-259,281-315",
     "inserter:4": "1-35,57-91,113-147,169-203,225-259,281-315",
@@ -53,14 +53,14 @@ const windowsOf = (text: string) => text.split(",").map(range => {
 });
 
 describe("a saved clock for a shorter period, on the utility science 480 sample", () => {
-    let config: Config;
+    let config: PlanningConfig;
     let result: BlueprintGenerationResult;
     const windows: SerializableClockWindows = Object.fromEntries(Object.entries(COAL_OUT_OF_WINDOW_CYCLE_WINDOWS).map(([id, text]) => [id, windowsOf(text)]));
 
     beforeAll(async () => {
         const sample = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
-        // the config the clock was planned on: the coal is out of the window cycle, and the output swings each output cycle are those of the clock
-        config = { ...sample, overrides: { ...sample.overrides, ignored_lcm_ingredients: [{ name: "coal", quality: "normal" }], terminal_swing_count: 3 } };
+        // the period the clock was planned on, two cycles, set on the planner's copy; the output swings each output cycle are those of the clock
+        config = withPlanningPeriod({ ...sample, overrides: { ...sample.overrides, terminal_swing_count: 3 } }, 2);
         result = clockFromWindows(config, windows, WINDOW_CYCLE, quiet);
     });
 

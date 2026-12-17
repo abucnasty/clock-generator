@@ -354,7 +354,7 @@ export function buildFlowGraph(
                         : []
                     : filters.length > 0 ? filters : inferredFromRoute();
         const filterIcons = inferred.length > 0 ? (machineOutput ? inferred : inferred.slice(0, 3)) : undefined;
-        const rule = describeEnableRule(inserter.overrides?.enable_control, { forcedAlways: inserter._forced_always });
+        const rule = describeEnableRule(inserter.overrides?.enable_control);
         const height = Math.max(nodeHeight, INSERTER_NODE_HEIGHT + (rule.quiet ? 0 : INSERTER_CHIP_HEIGHT), measurements[inserterNodeId]?.height ?? 0);
         const width = rule.quiet ? INSERTER_NODE_WIDTH : INSERTER_NODE_CHIP_WIDTH;
         if (!in_loop) {

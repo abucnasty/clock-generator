@@ -51,6 +51,21 @@ describe('readSavedConfig', () => {
         },
     );
 
+    it('keeps the Always rule of a saved inserter that the retired "Exclude from LCM" marked, and drops the mark from the export', () => {
+        const saved = JSON.stringify({
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
+            machines: [{ id: 1, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }],
+            inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 16,
+                overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true }],
+            chests: [{ type: ChestType.BUFFER_CHEST, id: 1, storage_size: 2, item_filter: { name: "iron-gear-wheel", quality: "normal" } }],
+        });
+        const form = readSavedConfig(saved)!;
+        expect(form.inserters[0]).not.toHaveProperty('_forced_always');
+        expect(form.inserters[0].overrides).toEqual({ enable_control: { mode: 'ALWAYS' } });
+        expect(JSON.stringify(formDataToConfig(form))).not.toContain('_forced_always');
+        expect(serializeConfig(form)).not.toContain('_forced_always');
+    });
+
     it('reads the saved form state, each row with its UUID', () => {
         const saved = JSON.stringify({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 1, copies: 1 },
@@ -125,13 +140,13 @@ describe('readSavedConfig', () => {
 });
 
 describe('serializeConfig', () => {
-    it('keeps the forced flag of an inserter through a save and a reload, and leaves out the uuids', () => {
+    it('keeps the Always rule of an inserter through a save and a reload, and leaves out the uuids', () => {
         const form: ConfigFormData = {
             ...createDefaultConfig(),
             inserters: [
                 {
                     id: 1, _uuid: 'inserter-1', source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16,
-                    overrides: { enable_control: { mode: 'ALWAYS' } }, _forced_always: true,
+                    overrides: { enable_control: { mode: 'ALWAYS' } },
                 },
                 { id: 2, _uuid: 'inserter-2', source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1 }, stack_size: 16 },
             ],
@@ -139,8 +154,8 @@ describe('serializeConfig', () => {
         const text = serializeConfig(form);
         expect(text).not.toContain('_uuid');
         const reloaded = readSavedConfig(text);
-        expect(reloaded?.inserters[0]._forced_always).toBe(true);
-        expect('_forced_always' in reloaded!.inserters[1]).toBe(false);
+        expect(reloaded?.inserters[0].overrides?.enable_control).toEqual({ mode: 'ALWAYS' });
+        expect(reloaded?.inserters[1].overrides).toBeUndefined();
     });
 });
 

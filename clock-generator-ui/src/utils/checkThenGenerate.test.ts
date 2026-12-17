@@ -128,14 +128,12 @@ describe('checkKeyOf', () => {
         expect(checkKeyOf(searched)).toBe(base);
         expect(configOf().overrides).toBeUndefined();
 
-        expect(keyOf(withOverrides({ search_for_fewer_wake_ups: true, lcm: 2 }))).toBe(keyOf(withOverrides({ lcm: 2 })));
+        expect(keyOf(withOverrides({ search_for_fewer_wake_ups: true, terminal_swing_count: 3 }))).toBe(keyOf(withOverrides({ terminal_swing_count: 3 })));
     });
 
     it('changes the Check key after a relevant edit', () => {
         const cases: [string, Edit][] = [
-            ['the LCM override', withOverrides({ lcm: 2 })],
             ['the forced output swings', withOverrides({ terminal_swing_count: 3 })],
-            ['the ingredients left out of the LCM', withOverrides({ ignored_lcm_ingredients: [{ name: "iron-plate", quality: "normal" }] })],
             ['a machine recipe', (c) => edits.updateMachine(c, 0, 'recipe', { name: 'automation-science-pack', quality: 'normal' })],
             ['the target rate', (c) => edits.updateSetpoint(c, 'items_per_second', 200)],
             ['an inserter enable rule', (c) => edits.updateInserter(c, 0, { overrides: { enable_control: { mode: 'ALWAYS' } } })],
@@ -146,7 +144,7 @@ describe('checkKeyOf', () => {
     });
 
     it('does not change the config it is given', () => {
-        const config = configOf(withOverrides({ lcm: 2, search_for_fewer_wake_ups: true }));
+        const config = configOf(withOverrides({ terminal_swing_count: 3, search_for_fewer_wake_ups: true }));
         const before = structuredClone(config);
         checkKeyOf(config);
         expect(config).toEqual(before);

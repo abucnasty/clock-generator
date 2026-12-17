@@ -1,9 +1,8 @@
 import path from "node:path";
 import {expect, test} from "vitest";
-import {loadConfigFromFile} from "../../../src/config/loader";
 import {readCommittedJson} from "../../committed-data.cjs";
 import {type ClockSample, type InputId, type Position, gamePickupSample, heldBackPickup, judgeShortClock, watchedInputs} from "./lpd-short-period-judgement";
-import {recordedRepeats, shortClockFixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
+import {recordedRepeats, shortClockConfig, shortClockFixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
 
 // Factorio 2.1.24, run-8YWKne on e7d7267b. Keep all 33 windows, including the sample at the last boundary.
 const capture: {samples: ClockSample[]; pickup: Record<InputId, Position>} =
@@ -12,7 +11,7 @@ const capture: {samples: ClockSample[]; pickup: Record<InputId, Position>} =
 const recordedHeldBack: Record<InputId, number[]> = readCommittedJson(path.join(shortClockFixture, "game-held-back-updates.json.zst"));
 
 async function replay() {
-    const config = await loadConfigFromFile(path.join(shortClockFixture, "two-stage-short-clock.config.json"));
+    const config = await shortClockConfig();
     const feeds = shortClockInputs(config);
     const reference = shortClockReference(config, feeds);
     const rule = shortClockRule(feeds, capture.pickup, reference);

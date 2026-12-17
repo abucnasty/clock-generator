@@ -254,7 +254,6 @@ describe("parseConfig", () => {
                 "inserters": [],
                 "machines": [],
                 "overrides": {
-                    "lcm": 120,
                     "terminal_swing_count": 10
                 },
                 "setpoint": {
@@ -266,7 +265,6 @@ describe("parseConfig", () => {
 
             const config = await parseConfig(json);
 
-            expect(config.overrides?.lcm).toBe(120);
             expect(config.overrides?.terminal_swing_count).toBe(10);
         });
 

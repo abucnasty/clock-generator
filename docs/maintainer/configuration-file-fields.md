@@ -386,7 +386,6 @@ The engine supplies the value of an omitted field with a default.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `overrides` | object | no | Settings that replace what the generator chooses for the configuration. |
-| `overrides.lcm` | integer > 0 | no | The number of output cycles in one window cycle; without it, the generator calculates the number. |
 | `overrides.terminal_swing_count` | integer > 0 | no | The number of output swings in each output cycle; without it, the generator chooses the number. |
 | `overrides.search_for_fewer_wake_ups` | boolean | no | Whether the generator always does the four searches, to find a clock with fewer wakeups. |
 | `overrides.check_start_dependence` | boolean | no | Whether the generator tests each clock from more starts than the one it is judged from (judged_start). |
@@ -394,9 +393,6 @@ The engine supplies the value of an omitted field with a default.
 | `overrides.disturbance_trials_on_copies` | boolean | no | Whether the generator makes the disturbance trials again on the copies that share a lane. |
 | `overrides.kick_start_items` | integer ≥ 0 | no | The kick start: the number of its own product that a machine gets before its clock starts, when its recipe uses that product. |
 | `overrides.derive_clock_windows` | boolean | no | Whether the generator finds the enable windows of other inserters from a run in which only the output inserters have a clock. |
-| `overrides.ignored_lcm_ingredients` | array of objects | no | The items that do not change the window cycle time; set each inserter that moves only these items to ALWAYS. |
-| `overrides.ignored_lcm_ingredients[].name` | string, not empty | yes | The prototype name of the item or fluid in the game data, for example "iron-plate". |
-| `overrides.ignored_lcm_ingredients[].quality` | one of `normal`, `uncommon`, `rare`, `epic`, `legendary`, default `normal` | no | The quality of the item; "normal" when left out. |
 
 ## output_belt
 

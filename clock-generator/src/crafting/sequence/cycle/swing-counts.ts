@@ -50,7 +50,7 @@ export interface SerializableEntityTransferCount {
 
 export interface SerializableTransferPlan {
     entities: SerializableEntityTransferCount[];
-    /** The computed LCM before any manual override from config.overrides.lcm */
+    /** The computed LCM before a period the planner set (`planningPeriodOf`) */
     computed_lcm: number;
 }
 

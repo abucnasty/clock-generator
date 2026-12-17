@@ -243,7 +243,7 @@ pub(super) fn check_equal_transfers(
 ) -> Res<()> {
     let cycles = match overrides.lcm {
         Some(cycles) => cycles,
-        None => lcm_of(&balance.transfers, &overrides.ignored_lcm_ingredients, exact)?,
+        None => lcm_of(&balance.transfers, exact)?,
     };
     let period = match exact {
         Some(rate) => exact_period(rate, &[ticks.numerator(), cycles], &[ticks.denominator()], "window cycle")?,
@@ -326,7 +326,7 @@ impl ShortPeriod<'_> {
                 }
             }
         }
-        Ok((lcm_of(transfers, &[], self.exact)?, required))
+        Ok((lcm_of(transfers, self.exact)?, required))
     }
 
     pub(crate) fn smallest(&self, transfers: &[Transfer]) -> Res<Option<f64>> {
@@ -353,9 +353,8 @@ pub(super) fn allocate_output_transfers<'a>(
         }
         return Ok(legacy);
     }
-    let ignored = &overrides.ignored_lcm_ingredients;
     let forced = overrides.lcm;
-    let first = match forced { Some(cycles) => cycles, None => lcm_of(&legacy, ignored, exact)? };
+    let first = match forced { Some(cycles) => cycles, None => lcm_of(&legacy, exact)? };
     let period_of = |cycles| match exact {
         Some(rate) => exact_period(rate, &[ticks.numerator(), cycles], &[ticks.denominator()], "window cycle"),
         None => ticks.mul(&parse(cycles)?),
@@ -397,7 +396,7 @@ pub(super) fn allocate_output_transfers<'a>(
                 continue;
             }
             let transfers = balance(&shares)?;
-            let computed = lcm_of(&transfers, ignored, exact)?;
+            let computed = lcm_of(&transfers, exact)?;
             let fits = if let Some(short) = &short {
                 short.allows(&transfers, cycles)?
             } else if forced.is_some() {

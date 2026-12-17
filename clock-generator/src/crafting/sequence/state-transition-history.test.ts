@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../../config/planning-period";
 import { describe, expect, it, vi } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
@@ -93,8 +94,8 @@ function trackUnarchivedRequests() {
     const precheck = vi.spyOn(generation, "generateClockForConfig").mockImplementation((config, options) => {
         // The primary's tiling precheck runs before the repeat tasks, with its own pinned plan.
         const overrides = config.overrides;
-        const tiling = overrides?.lcm !== undefined && overrides.terminal_swing_count !== undefined
-            && overrides.derive_clock_windows === false && options?.verify_as_built === false
+        const tiling = planningPeriodOf(config) !== undefined && overrides?.terminal_swing_count !== undefined
+            && overrides?.derive_clock_windows === false && options?.verify_as_built === false
             && options.lane_hand_room === "always" && options.fuel_consumption_view === false && options.modulo_blueprint === false;
         return tiling ? outsideArchive(() => generate(config, options)) : generate(config, options);
     });

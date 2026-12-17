@@ -98,10 +98,6 @@ export interface InserterFormData {
     /** Where it stands and the way it faces in the game; Sidecar exports them, nothing reads them */
     position?: Config['inserters'][number]['position'];
     direction?: Config['inserters'][number]['direction'];
-    /** UI-only, never part of the exported config: set when Exclude from LCM forced this inserter's rule to ALWAYS
-     *  (its items are all excluded), so that including one of them again may take that ALWAYS away. Replacing the
-     *  rule clears it. */
-    _forced_always?: true;
 }
 
 /**

@@ -103,7 +103,7 @@ const InserterRow = memo(function InserterRow({ focusRequest, refused, value, in
         {dragHandle =>
             <InserterEditor {...editor} value={value} label={label} layout="workbench" onChange={onChange}
                 routeSummary={<Typography variant="caption" sx={{ display: 'block', lineHeight: 1.35, fontSize: 12.5 }}>
-                    Stack {Number.isFinite(effectiveInserterStackSize(value)) ? effectiveInserterStackSize(value) : 'unavailable'} · {value._forced_always ? 'Always on (forced)' : describeEnableRule(value.overrides?.enable_control).chip}
+                    Stack {Number.isFinite(effectiveInserterStackSize(value)) ? effectiveInserterStackSize(value) : 'unavailable'} · {describeEnableRule(value.overrides?.enable_control).chip}
                 </Typography>}
                 identity={<>
                     {selecting && <Checkbox checked={checked} onClick={event => onSelect(value._uuid, event)}

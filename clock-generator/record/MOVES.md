@@ -8,6 +8,12 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: retire the LCM Override and Exclude from LCM settings
+
+- config-LDS_240 — The sample's LCM Override of 3 is removed with the setting, so the generator chooses the window cycle. It selects Coordinated Sources at 187.5 wake-ups/min on a 96-tick window cycle, up from 87.5 at 288 ticks. Approved by abucnasty.
+- config-METALLURGIC_SCIENCE_45 — The sample's LCM Override of 5 is removed with the setting, so the generator chooses the window cycle. It selects Coordinated Sources at 701.719 wake-ups/min on a 64-tick window cycle, up from 472.5 at 640 ticks. Its stable verdict comes from sampled window cycles, not a proved repeat as the pinned clock had; the game recording holds. Approved by abucnasty.
+- variants-STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD — Retired with Exclude from LCM, the setting it tested; its record file is removed.
+
 ## fix: judge Automation 120's feed belt per copy, and label assumed copy spacing (#1196)
 
 - config-AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER — the sample states belt 1 per copy (each copy has its own foundry feed): its config hash moves, and each listed clock's results hash moves with its insights (the two shared-lane warnings for belt 1 go, the per-copy feed insights come). Selection, verdicts, windows and clock hashes are unchanged.

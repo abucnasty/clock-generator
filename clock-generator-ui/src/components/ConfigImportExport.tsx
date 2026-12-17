@@ -2,7 +2,7 @@ import type { MachineFormData } from '../utils/configForm/formData';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune, ContentCopy } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { copiesText, formatRateText } from '../utils/numberText';
-import { canonicalRate, configFormatProblem, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, withConfigFormat, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, retiredPeriodSettingsProblem, sameItem, withConfigFormat, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
@@ -886,9 +886,13 @@ export function ConfigImportExport({
             setRefused(format);
             return null;
         }
-        // a build file of this format is opened with Open; any other JSON is an export of the Sidecar mod, no longer read
+        // a build file of this format is opened with Open, unless it states a retired setting, which Open refuses too: its
+        // message names the field. Any other JSON is an export of the Sidecar mod, no longer read
         if (value === undefined) return PASTE_PROMPTS['not-json'];
-        if (isBuildFile(value)) return PASTE_PROMPTS['build-file'];
+        if (isBuildFile(value)) {
+            const retired = retiredPeriodSettingsProblem(value);
+            return retired === null ? PASTE_PROMPTS['build-file'] : { severity: 'warning', text: retired };
+        }
         setRefused('sidecar');
         return null;
     }, [startBlueprintPaste]);

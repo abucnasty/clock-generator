@@ -1,5 +1,5 @@
 import { isItemRef, sameItem } from 'clock-generator/light';
-import { canonicalRate, configFormatProblem, isRatePair, withConfigFormat, type ConfigFormatProblem } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { ChestType } from 'clock-generator/light';
 import { askEngine } from '../worker/engineClient';
@@ -16,6 +16,7 @@ import {
     openLibrary,
     refusedOpenNotice,
     refusedStartNotice,
+    type SavedBuildProblem,
     otherTabProblemMessage,
     readIndex,
     removeBuild,
@@ -69,17 +70,19 @@ export function readConfigFile(content: string): unknown {
 }
 
 /**
- * Why a saved build is not read for its format (made before this format, or by a newer version of the site), before
- * any other test of it; null when it is of this format, or is not a JSON object at all (then it is not a build)
+ * Why a saved build is not read (made before this format, or by a newer version of the site, or stating a setting this
+ * version removed), before any other test of it; null when it can be read, or is not a JSON object at all (then it is
+ * not a build). A build that is not read stays listed as it is, to download or remove.
  */
-export function savedFormatProblem(stored: string): ConfigFormatProblem | null {
+export function savedFormatProblem(stored: string): SavedBuildProblem | null {
     let parsed: unknown;
     try {
         parsed = JSON.parse(stored);
     } catch {
         return null;
     }
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? configFormatProblem(parsed) : null;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+    return configFormatProblem(parsed) ?? (retiredPeriodSettingsOf(parsed).length > 0 ? 'retired' : null);
 }
 
 function isSavedGroundInserter(value: unknown): value is GroundInserterNote {
@@ -106,7 +109,13 @@ function prepareSavedConfig(stored: string): Record<string, unknown> | null {
             || (typeof target.items_per_second !== 'number' && !isRatePair(target.items_per_second))) return null;
         parsed.chests = parsed.chests.map(chestRow);
         parsed.machines = parsed.machines.map(withUuid);
-        if (Array.isArray(parsed.inserters)) parsed.inserters = parsed.inserters.map(withUuid);
+        // `_forced_always` marked an Always rule that the retired "Exclude from LCM" wrote: the rule stays, the mark goes
+        if (Array.isArray(parsed.inserters)) parsed.inserters = parsed.inserters.map(row => {
+            const inserter = withUuid(row);
+            const fields = recordOf(inserter);
+            if (fields) delete fields._forced_always;
+            return inserter;
+        });
         if (Array.isArray(parsed.belts)) parsed.belts = parsed.belts.map(withUuid);
         const drills = recordOf(parsed.drills);
         if (drills && Array.isArray(drills.configs)) drills.configs = drills.configs.map(withUuid);
@@ -152,7 +161,7 @@ interface StoredConfig {
     /** Null when it cannot be read as the form state, or is refused */
     config: Record<string, unknown> | null;
     /** Not read for its format: kept as it is, listed, and never loaded or saved over */
-    refused: ConfigFormatProblem | null;
+    refused: SavedBuildProblem | null;
 }
 
 /** `form`, read from the saved `text`, as the worker's 'saved-config' check takes it: with the `format` the text holds */
@@ -168,7 +177,7 @@ export function withSavedFormat(text: string, form: object): unknown {
 
 /** A saved build that is not read for its format, as Your configurations lists it */
 export interface RefusedBuild {
-    problem: ConfigFormatProblem;
+    problem: SavedBuildProblem;
     /** As saved, for Download */
     text: string;
 }
@@ -335,7 +344,7 @@ export function usePersistedConfigForm() {
     const [loadError, setLoadError] = useState<string | null>(null);
     // one that cannot be read at all is backed up at once, before the first save (doing it twice does no harm)
     const [loadNotice, setLoadNotice] = useState(() => {
-        if (stored?.refused) return refusedStartNotice(stored.refused);
+        if (stored?.refused) return refusedStartNotice(stored.refused, stored.text);
         if (stored?.config !== null) return null;
         console.warn('Saved config in localStorage is not the form state, using defaults');
         return backUpSavedConfig(pageLocal, stored.text, backupKey(opened.activeId));
@@ -589,10 +598,10 @@ export function usePersistedConfigForm() {
             // listed but never saved: a new build is saved on its first change
             return { form: createDefaultConfig(), text: null };
         }
-        // not read for its format: kept as it is, never backed up or saved over
+        // not read for its format or a removed setting: kept as it is, never backed up or saved over
         const format = savedFormatProblem(text);
         if (format !== null) {
-            if (current()) setLoadNotice(refusedOpenNotice(format));
+            if (current()) setLoadNotice(refusedOpenNotice(format, text));
             return null;
         }
         const prepared = prepareSavedConfig(text);

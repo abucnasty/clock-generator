@@ -72,14 +72,13 @@ function OverrideCountField({ id, label, help, value, onChange, description }: O
 
 interface OverridesFormProps {
     importedChecks?: ConfigFormData['overrides'];
-    lcm?: number;
     terminalSwingCount?: number;
     /** What the target counts: for the item destroyed, the forced count is of hands brought into a machine, not of output swings */
     counts?: TargetCounts;
     searchForFewerWakeUps?: boolean;
     /** The start every clock is judged from; none named is the backpressure start */
     judgedStart?: NonNullable<ConfigFormData['overrides']>['judged_start'];
-    onUpdate: (field: 'lcm' | 'terminal_swing_count' | 'search_for_fewer_wake_ups' | 'judged_start', value: number | boolean | NonNullable<ConfigFormData['overrides']>['judged_start'] | undefined) => void;
+    onUpdate: (field: 'terminal_swing_count' | 'search_for_fewer_wake_ups' | 'judged_start', value: number | boolean | NonNullable<ConfigFormData['overrides']>['judged_start'] | undefined) => void;
     /** The swing plan of the last check, under the fields */
     planSlot?: ReactNode;
     /** Closed on a first visit, and again when the build is replaced (Import, Paste, Reset) */
@@ -91,7 +90,6 @@ interface OverridesFormProps {
 
 export function OverridesForm({
     importedChecks,
-    lcm,
     terminalSwingCount,
     counts = 'made',
     searchForFewerWakeUps,
@@ -103,7 +101,6 @@ export function OverridesForm({
     setCount,
 }: OverridesFormProps) {
     const summaryId = useId();
-    const lcmId = useId();
     const forceId = useId();
     const searchId = useId();
     const startId = useId();
@@ -143,13 +140,6 @@ export function OverridesForm({
                 </Typography>
                 
                 <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                    <OverrideCountField
-                        id={lcmId}
-                        label="LCM Override"
-                        value={lcm}
-                        onChange={value => onUpdate('lcm', value)}
-                        description="Output cycles per window cycle (overrides the calculated LCM). The swing plan below shows the calculated value."
-                    />
                     <OverrideCountField
                         id={forceId}
                         label={force.label}

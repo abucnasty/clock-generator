@@ -1,6 +1,7 @@
+import { type PlanningOverrides } from "../../../config/planning-period";
 import { itemLabel, RecipeMap } from "../../../data/item-ref";
 import { composedPeriod, periodAtLimit } from "../../../config/setpoint-rate";
-import type { Config, ConfigOverrides } from "../../../config";
+import type { Config } from "../../../config";
 import Fraction, { fraction, gcdNumberSigned } from "../../../data-types/fraction";
 import { Entity, handSizeFor, type Machine, type ReadableEntityRegistry } from "../../../entities";
 import { ratioOf } from "../../../entities/traits/ratio";
@@ -149,10 +150,10 @@ function divisors(value: number): number[] {
 /** Check the equal ledger at its ordinary repeat, or at the explicit repeat when one is set. */
 export function checkEqualOutputTransfers(
     config: Config, target: TargetProductionRate, groups: RecipeShare[], swings: Fraction, ticks: Fraction, hand: number,
-    overrides: Partial<ConfigOverrides>, balance: Balance, transfers: EntityTransferCountMap,
+    overrides: Partial<PlanningOverrides>, balance: Balance, transfers: EntityTransferCountMap,
 ): void {
     const exact = target.exact_setpoint;
-    const cycles = overrides.lcm ?? EntityTransferCountMap.lcm(transfers, overrides.ignored_lcm_ingredients, exact);
+    const cycles = overrides.lcm ?? EntityTransferCountMap.lcm(transfers, undefined, exact);
     const period = composedPeriod(ticks, cycles, exact);
     const hands = swings.multiply(cycles);
     const attempts = groups.map(group => ({
@@ -194,15 +195,14 @@ export function checkEqualOutputTransfers(
 /** Try the ordinary repeat first. Where shares change its ingredients' LCM, try whole transfer batches and then longer repeats. */
 export function allocateOutputTransfers(
     target: TargetProductionRate, groups: RecipeShare[], swings: Fraction, ticks: Fraction, hand: number,
-    overrides: Partial<ConfigOverrides>, fractional_swings: boolean,
+    overrides: Partial<PlanningOverrides>, fractional_swings: boolean,
     balance: (shares?: ReadonlyMap<string, Fraction>) => EntityTransferCountMap,
 ): EntityTransferCountMap {
     const legacy = balance();
     if (groups.length === 0) return legacy;
     const exact = target.exact_setpoint;
-    const ignored = overrides.ignored_lcm_ingredients;
     const forced = overrides.lcm;
-    const first = forced ?? EntityTransferCountMap.lcm(legacy, ignored, exact);
+    const first = forced ?? EntityTransferCountMap.lcm(legacy, undefined, exact);
     const batch_sizes = Number.isSafeInteger(first) && first > 0 ? divisors(first) : [1];
     let last: { demand: Fraction; period: Fraction; limits: HandLimit[] } | undefined;
     for (let cycles = first; Number.isSafeInteger(cycles) && cycles > 0; cycles += first) {
@@ -229,7 +229,7 @@ export function allocateOutputTransfers(
             }
             if (shares.size !== attempts.reduce((sum, { limits }) => sum + limits.length, 0)) continue;
             const transfers = balance(shares);
-            const computed = EntityTransferCountMap.lcm(transfers, ignored, exact);
+            const computed = EntityTransferCountMap.lcm(transfers, undefined, exact);
             if (forced === undefined ? computed === cycles : cycles % computed === 0) return transfers;
         }
         if (forced !== undefined || attempts.some(({ group, demand }) => group.rate.multiply(period).divide(60 * hand).subtract(demand).getNumerator < 0)) break;

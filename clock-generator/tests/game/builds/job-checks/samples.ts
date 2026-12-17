@@ -289,27 +289,6 @@ const utility320: JobCheck[] = [
     },
 ];
 
-// Metallurgic science at the speeds the game gives its scaffold, its packs taken into a chest that removes them
-const metallurgic: JobCheck[] = [
-    {
-        name: 'the observed windows repeat a state in the long run',
-        run: ({ generated }) => {
-            // the game makes 480 and every eighth window cycle 496, 100% of the target over 38 window cycles. The long run repeats a
-            // state once the keys hold the craft underway and the productivity bars to a billionth of a craft: the bars' rounding
-            // drift, which a payout never resets, kept the full doubles of one window cycle from equalling those of a later one
-            expect(selectedOf(generated).result.stability_check.as_built?.long_run_proven).toBe(true);
-        },
-    },
-    {
-        name: 'the 1-swing and 2-swing subtick clocks do not hold the expected output',
-        run: ({ generated }) => {
-            for (const clock of [byLabel(generated, 'Takt Batches: 1 output swing each output cycle, subtick clock'), byLabel(generated, 'Takt Batches: 2 output swings each output cycle, subtick clock')]) {
-                expect(clock.ranking.holds_expected_output).toBe(false);
-            }
-        },
-    },
-];
-
 // Original electromagnetic science with curved inputs and belt disposal (ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED): the sample is
 // automatic, no window, count or Always is given
 const electromagnetic240: JobCheck[] = [
@@ -932,7 +911,6 @@ export const SAMPLE_CHECKS: Record<string, JobCheck[]> = {
     'config-STEEL_PLATE_26_WAGON_CHEST': steelWagon,
     'config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN': utility480,
     'config-UTILITY_SCIENCE_320_METERED_TAKERS': utility320,
-    'config-METALLURGIC_SCIENCE_45': metallurgic,
     'config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED': electromagnetic240,
     'config-ELECTROMAGNETIC_SCIENCE_330': electromagnetic330,
     'config-LITHIUM_PLATE_80_SILO_CHEST': lithium,

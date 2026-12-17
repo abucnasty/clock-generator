@@ -4,13 +4,12 @@ import {expect, test} from "vitest";
 import {type FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {Direction} from "../../../src/blueprints/components";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
-import {loadConfigFromFile} from "../../../src/config/loader";
 import {rateDecimal} from "../../../src/config/setpoint-rate";
 import {type GeneratedClock, type HarnessOptions, recordInFactorio} from "../../../src/harness/factorio-harness";
 import {writeCommitted} from "../../committed-data.cjs";
 import {composeProbeSource} from "../helpers/probe-source";
 import {type ClockSample, judgeShortClock} from "./lpd-short-period-judgement";
-import {shortClockFixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
+import {shortClockConfig, shortClockFixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
 
 const fixture = path.join(shortClockFixture, "two-stage-short-clock");
 const minute = 3600;
@@ -86,7 +85,7 @@ interface Capture {
 }
 
 test("short-period circuit chain matches one settled repeat", async context => {
-    const config = await loadConfigFromFile(fixture + ".config.json");
+    const config = await shortClockConfig();
     const clock: GeneratedClock = {
         blueprint: fs.readFileSync(fixture + ".blueprint.txt", "utf8").trim(),
         schedule: JSON.parse(fs.readFileSync(fixture + ".schedule.json", "utf8")),

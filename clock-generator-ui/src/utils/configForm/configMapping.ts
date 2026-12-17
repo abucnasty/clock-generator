@@ -197,14 +197,12 @@ export function formDataToConfig(form: ConfigFormData): Config {
         const row = machines.get(profile.machine_id)!;
         return { ...profile, crafting_speed: row.crafting_speed, productivity: row.productivity };
     }) } : undefined;
-    // Strip the UI-only fields (every entity's _uuid, an inserter's _forced_always) before handing the config to any
-    // external consumer.
+    // Strip the UI-only fields (every entity's _uuid) before handing the config to any external consumer.
     return {
         ...canonical,
         ...(fluidTopology !== undefined && { fluid_topology: fluidTopology }),
         machines: config.machines.map(({ _prototype_source: _s, ...machine }) => { void _s; return toConfig(machine); }),
-        inserters: config.inserters.map(({ _forced_always: _f, ...ins }) => {
-            void _f;
+        inserters: config.inserters.map(ins => {
             const listed = ins.source.type === 'belt' && config.belts.some(belt => belt.id === ins.source.id);
             return toConfig({ ...ins, source: withDefaultPickupType(ins.source, listed) });
         }),

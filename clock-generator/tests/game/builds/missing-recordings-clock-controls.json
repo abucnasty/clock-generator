@@ -1494,20 +1494,20 @@
   "lds-240": {
    "recorded": {
     "pr": 0,
-    "commit": "0f8eff7e10c919854754e440f433b02b4df124b8",
-    "frozen_head": "0f8eff7e10c919854754e440f433b02b4df124b8",
+    "commit": "aad5580f4fe20abff36a8ed037be7ecfb1dff813",
+    "frozen_head": "aad5580f4fe20abff36a8ed037be7ecfb1dff813",
     "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
-    "clock_sha256": "efa746ba8342a9172484bd2e5c22c1c30af374c50e8da704402c39f6cab0a31d",
+    "clock_sha256": "22bcce2c0667536c315f9530687b4828f0237a3a88b6b4dafad91244c2c12a52",
     "clock_basis": "capture"
    },
    "native": {
     "protocol": "trailing-minute",
     "generationVerdict": "stable",
     "target": 240,
-    "period": 288,
+    "period": 96,
     "window": 3600,
     "expected": 14400,
-    "steady": 7056,
+    "steady": 7152,
     "baseline": {
      "ticks": 3600,
      "total": 14368,
@@ -1517,49 +1517,49 @@
      "held": false,
      "meets": true,
      "measured": {
-      "ticks": 3456,
-      "items": 13824,
-      "expected": 13824,
-      "stock_start": 60,
-      "stock_end": 60,
-      "net": 13824
+      "ticks": 3552,
+      "items": 14208,
+      "expected": 14208,
+      "stock_start": 100,
+      "stock_end": 100,
+      "net": 14208
      }
     },
     "disturbances": [
      {
       "kind": "cut coal",
-      "start": 10656,
-      "drop": 10798,
-      "release": 10798,
-      "recovered": 14804
+      "start": 10752,
+      "drop": 11007,
+      "release": 11007,
+      "recovered": 14896
      },
      {
       "kind": "block output",
-      "start": 14804,
-      "drop": 14938,
-      "release": 14938,
-      "recovered": 18740
+      "start": 14896,
+      "drop": 15039,
+      "release": 15039,
+      "recovered": 18832
      }
     ],
     "stock": {
-     "lowest": 0,
-     "end": 52,
+     "lowest": 12,
+     "end": 148,
      "holds": true
     },
     "result": "holds",
-    "ended": 18740
+    "ended": 18832
    },
    "generation": {
-    "period": 288,
-    "expected": 1152,
+    "period": 96,
+    "expected": 384,
     "verdict": "stable",
     "selection": {
-     "id": "takt_batches_observed_swings_6",
+     "id": "coordinated_sources",
      "holds": true,
      "rate": 240,
      "supply": "backed_up"
     },
-    "clock_sha256": "efa746ba8342a9172484bd2e5c22c1c30af374c50e8da704402c39f6cab0a31d"
+    "clock_sha256": "22bcce2c0667536c315f9530687b4828f0237a3a88b6b4dafad91244c2c12a52"
    }
   },
   "logistic-science-240": {
@@ -1713,80 +1713,80 @@
   },
   "metallurgic-science-45": {
    "recorded": {
-    "pr": 850,
-    "commit": "214bd7ad",
-    "frozen_head": "214bd7ad",
-    "note": "recorded under the protocol in game ticks from ruling 60's start (the harness's backpressure start), in Factorio 2.1.24; pr is set when the PR is opened",
-    "clock_sha256": "6475d7261b4c4acec7f6c281f01373097764cb3b77bddc3907a9665e8d7cf1e5",
+    "pr": 0,
+    "commit": "aad5580f4fe20abff36a8ed037be7ecfb1dff813",
+    "frozen_head": "aad5580f4fe20abff36a8ed037be7ecfb1dff813",
+    "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24. Set pr when the pull request opens.",
+    "clock_sha256": "902379832b3001cd9b560c7c04e4f5d8024ec5aff398fa6a9aeccd426e78a32a",
     "clock_basis": "capture"
    },
    "native": {
     "protocol": "trailing-minute",
     "generationVerdict": "stable",
     "target": 45,
-    "period": 640,
+    "period": 64,
     "window": 3600,
     "expected": 2700,
-    "steady": 6800,
+    "steady": 7184,
     "baseline": {
      "ticks": 3600,
-     "total": 2700,
+     "total": 2712,
      "expected": 2700,
-     "min": 2698,
-     "max": 2702,
-     "held": false,
+     "min": 2710,
+     "max": 2713,
+     "held": true,
      "meets": true,
      "measured": {
-      "ticks": 3200,
-      "items": 2400,
-      "expected": 2400,
-      "stock_start": 1,
-      "stock_end": 1,
-      "net": 2400
+      "ticks": 3584,
+      "items": 2699,
+      "expected": 2688,
+      "stock_start": 6,
+      "stock_end": 17,
+      "net": 2688
      }
     },
     "disturbances": [
      {
       "kind": "cut tungsten-ore",
-      "start": 10400,
-      "drop": 10504,
-      "release": 10504,
-      "recovered": 14455
+      "start": 10784,
+      "drop": 10881,
+      "release": 10881,
+      "recovered": 14822
      },
      {
       "kind": "block output",
-      "start": 14455,
-      "drop": 14574,
-      "release": 14574,
-      "recovered": 18245
+      "start": 14822,
+      "drop": 14823,
+      "release": 14823,
+      "recovered": 14824
      },
      {
       "kind": "cut coal",
-      "start": 18245,
-      "drop": 18802,
-      "release": 18802,
-      "recovered": 22541
+      "start": 14824,
+      "drop": 14825,
+      "release": 14825,
+      "recovered": 14826
      }
     ],
     "stock": {
      "lowest": 0,
-     "end": 21,
+     "end": 10,
      "holds": true
     },
     "result": "holds",
-    "ended": 22541
+    "ended": 14826
    },
    "generation": {
-    "period": 640,
-    "expected": 480,
+    "period": 64,
+    "expected": 48,
     "verdict": "stable",
     "selection": {
-     "id": "time_study_windows_subtick",
+     "id": "coordinated_sources",
      "holds": true,
      "rate": 45,
      "supply": "backed_up"
     },
-    "clock_sha256": "6475d7261b4c4acec7f6c281f01373097764cb3b77bddc3907a9665e8d7cf1e5"
+    "clock_sha256": "902379832b3001cd9b560c7c04e4f5d8024ec5aff398fa6a9aeccd426e78a32a"
    }
   },
   "military-science-240": {

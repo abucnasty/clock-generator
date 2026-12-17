@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../../config/planning-period";
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
@@ -16,7 +17,7 @@ describe("retaining output controls without a service witness", () => {
     let plan: UnclockedRun;
     beforeAll(async () => {
         const config = await loadConfigFromFile(path.join(__dirname, "..", "fixtures", "utility-science-320-metered-takers.json"));
-        plan = unclockedRun({ ...config, overrides: { terminal_swing_count: 6, lcm: 1, derive_clock_windows: false },
+        plan = unclockedRun({ ...config, overrides: { terminal_swing_count: 6, lcm: 1, derive_clock_windows: false } as PlanningOverrides,
             inserters: config.inserters.map(arm => arm.id === 4
                 ? { ...arm, overrides: { ...arm.overrides, enable_control: { mode: "ALWAYS" } } } : arm) }, { logger: quiet });
     });

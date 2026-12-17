@@ -45,4 +45,12 @@ describe('a share link', () => {
         await openWith(await encodeShareLink({ name: 'Gears', config: build as never }, 'https://example.test/'));
         await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
     });
+
+    it.each([['lcm', 3, 'LCM Override'], ['ignored_lcm_ingredients', [{ name: 'coal', quality: 'normal' }], 'Exclude from LCM']] as const)(
+        'that states the retired overrides.%s opens nothing and says so in one sentence naming the setting', async (key, value, name) => {
+            await openWith(await encodeShareLink({ name: 'Gears', config: { ...build, overrides: { [key]: value } } as never }, 'https://example.test/'));
+            await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+            expect(ask).not.toHaveBeenCalled();
+            expect(notify.mock.calls[0][0].text).toBe(`This share link was not opened. Its build uses the ${name} setting, which this version removed.`);
+        });
 });

@@ -67,8 +67,8 @@ describe('the model texts', () => {
     it('leaves the start out of the run overrides: modeledStartText says it', () => {
         const assumptions = { kickStarts: [], outputDrops: [], machineFuel: [] };
         expect(modeledDetails({ assumptions: { ...assumptions, overrides: { judged_start: 'cold' } } } as unknown as ClockAlternativeView)).toEqual([]);
-        expect(modeledDetails({ assumptions: { ...assumptions, overrides: { judged_start: 'cold', lcm: 2 } } } as unknown as ClockAlternativeView))
-            .toEqual(['Explicit run overrides: {"lcm":2}.']);
+        expect(modeledDetails({ assumptions: { ...assumptions, overrides: { judged_start: 'cold', kick_start_items: 2 } } } as unknown as ClockAlternativeView))
+            .toEqual(['Explicit run overrides: {"kick_start_items":2}.']);
     });
 });
 

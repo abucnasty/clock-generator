@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../config';
 import { ConfigPaths } from '../config/config-paths';
@@ -56,7 +57,7 @@ const acceptedReport: PrimitiveRoundRobinPollingAttemptReport = {
 
 let original: Config;
 
-function config(overrides?: Config['overrides'], counts: Config['setpoint']['counts'] = original.setpoint.counts): Config {
+function config(overrides?: PlanningOverrides, counts: Config['setpoint']['counts'] = original.setpoint.counts): Config {
     return { ...original, setpoint: { ...original.setpoint, counts }, overrides,
         inserters: original.inserters.map(inserter => ({ ...inserter, overrides: undefined })) };
 }

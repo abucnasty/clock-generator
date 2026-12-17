@@ -1,3 +1,4 @@
+import { planningPeriodOf } from "../config/planning-period";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigPaths } from "../config/config-paths";
@@ -79,7 +80,7 @@ describe("count-only secondary planning provenance", () => {
         expect(generated).toHaveBeenCalledOnce();
         const [planned, asked] = generated.mock.calls[0];
         expect(planned.overrides?.terminal_swing_count).toBe(1);
-        expect(planned.overrides?.lcm).toBeUndefined();
+        expect(planningPeriodOf(planned)).toBeUndefined();
         expect(asked?.fractional_swings).toBe(true);
         expect(config).toEqual(untouched);
     });

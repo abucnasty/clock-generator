@@ -1,4 +1,6 @@
+import { withPlanningPeriod, type PlanningConfig, type PlanningOverrides } from "../config/planning-period";
 import { itemRef } from "../data/item-ref";
+import { openNativeSession } from "../core-node";
 import { expect, test, vi } from "vitest";
 import { ConfigPaths, ConfigSchema, loadConfigFromFile, type Config } from "../config";
 import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternative } from "./alternatives";
@@ -70,12 +72,35 @@ function expectRepeat(clock: ClockAlternative | undefined, lcm: number): asserts
 }
 
 test.each(twins)("recovers the original repeat with an explicit LCM on $name", ({ arms, lcm, period, output, pinnedWakeups, explicitStartPhases }) => {
-    const config = { ...twin(arms), overrides: { lcm } };
+    const config = withPlanningPeriod(twin(arms), lcm);
     const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
     const control = alternatives[selected_index];
     expectRepeat(control, lcm);
     expectClockToHold(config, control, period, output, explicitStartPhases);
     expect(Math.round(control.assessment.wake_ups_per_minute! * 10) / 10).toBe(pinnedWakeups);
+});
+
+// The period travels on the planner's copy of the config: two periods of one build in one native session give the clocks
+// each gives in a fresh session (the core keeps its prepared plans apart by the config text, the run memo by its key).
+test("makes the same clocks for two periods of one build in one session as in fresh sessions", () => {
+    const clockOf = (lcm: number) => {
+        const { alternatives, selected_index } = generateClockAlternatives(withPlanningPeriod(twin([5]), lcm), { logger: quiet });
+        const { id, result, assessment } = alternatives[selected_index];
+        return JSON.stringify({ id, used_lcm: result.used_lcm, ticks: result.simulation_duration.ticks, windows: result.clock_windows,
+            wake_ups: assessment.wake_ups_per_minute });
+    };
+    const fresh = (lcm: number) => {
+        const close = openNativeSession();
+        try { return clockOf(lcm); } finally { close(); }
+    };
+    const [two, three] = [fresh(2), fresh(3)];
+    expect(two).not.toBe(three);
+    const close = openNativeSession();
+    try {
+        expect([clockOf(2), clockOf(3), clockOf(2)]).toEqual([two, three, two]);
+    } finally {
+        close();
+    }
 });
 
 test.each(twins)("automatically offers and selects a repeat on $name", ({ arms, lcm, period, output, ceiling }) => {
@@ -157,11 +182,11 @@ test("offers multiples of a computed LCM greater than one even if the repeat pla
 
 const base = twin([5]);
 test.each([
-    { mode: "an explicit LCM", config: { ...base, overrides: { lcm: 1 } } },
+    { mode: "an explicit LCM", config: { ...base, overrides: { lcm: 1 } as PlanningOverrides } },
     { mode: "a forced swing count", config: { ...base, overrides: { terminal_swing_count: 1 } } },
     { mode: "a fractional period", config: gearSetpoint() },
     { mode: "fractional swing planning", config: gearSetpoint(), options: { fractional_swings: true } },
-] satisfies { mode: string; config: Config; options?: GenerateClockOptions }[])("adds no repeats for $mode", ({ mode, config, options }) => {
+] satisfies { mode: string; config: PlanningConfig; options?: GenerateClockOptions }[])("adds no repeats for $mode", ({ mode, config, options }) => {
     const { primary, tasks } = planClockAlternatives(config, { ...options, logger: quiet });
     if (mode === "a fractional period") expect(primary?.alternatives[0]?.result.simulation_duration.exact_ticks?.denominator).toBe(4);
     if (mode === "fractional swing planning") expect(plannedWithFractionalSwings(primary!.alternatives[0].result.output_cycle_plan)).toBe(true);

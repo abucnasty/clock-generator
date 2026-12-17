@@ -1,4 +1,5 @@
 import type { RecoveryProof } from "./proof-ledger";
+import { planningPeriodOf, type PlanningConfig } from "../config/planning-period";
 import type { DisturbanceTrialVerdict } from "./disturbance-trial";
 import type { StartDependence } from "./start-dependence";
 import type { Config } from "../config";
@@ -23,7 +24,7 @@ export class SecondaryPlanningInvariantError extends Error {
 
 export function secondaryPlanningCountOf(config: Config, context: { secondary_planning?: SecondaryPlanningCount }): SecondaryPlanningCount | undefined {
     // A stale context cannot replace an explicit caller policy. Internal family overrides are applied afterwards.
-    const policy = config.overrides?.terminal_swing_count === undefined && config.overrides?.lcm === undefined
+    const policy = config.overrides?.terminal_swing_count === undefined && planningPeriodOf(config) === undefined
         && config.setpoint.counts !== "destroyed"
         ? context.secondary_planning : undefined;
     if (policy !== undefined && (policy.source !== "primitive-primary" || !Number.isFinite(policy.terminal_swing_count) || policy.terminal_swing_count <= 0)) {
@@ -84,7 +85,7 @@ export function verificationTerminalCountOf(result: VerificationPlanningResult):
     return result.primitive_round_robin_polling?.terminal_swing_count ?? result.secondary_planning?.terminal_swing_count ?? result.used_terminal_swing_count;
 }
 
-export function verificationPlanningConfigOf(config: Config, result: VerificationPlanningResult): Config {
+export function verificationPlanningConfigOf(config: Config, result: VerificationPlanningResult): PlanningConfig {
     if (result.output_cycle_plan?.fluid_per_cycle !== undefined) return config;
     const cycles = result.primitive_round_robin_polling?.grouped_cycles ?? result.secondary_planning?.effective_lcm;
     return { ...config, overrides: { ...config.overrides, terminal_swing_count: verificationTerminalCountOf(result),

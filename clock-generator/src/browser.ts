@@ -47,8 +47,8 @@ export {
 } from './config/config-browser';
 
 export { suggestedTargetOf } from './config/suggested-target';
-export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, withConfigFormat } from './config/format';
-export type { ConfigFormatProblem } from './config/format';
+export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from './config/format';
+export type { ConfigFormatProblem, RetiredPeriodSetting } from './config/format';
 export { refusalOfPick, refusalOfSetpoint } from './config/setpoint-check';
 export { FluidModelError } from './config/fluid-topology';
 export { setpointOutputOf, setpointOutputOfRecipe } from './data/setpoint-output';

@@ -16,7 +16,6 @@ import { loadConfigFromFile } from '../../../src/config/loader';
 import { productionScienceSharedPickup } from '../../../src/crafting/generate-blueprint-test-helpers';
 import { steelHub } from '../../crafting/container-output.fixture';
 import { withJellyHandsOf15 } from '../../configs/rocket-fuel-hands';
-import { steelWagonCases, steelWagonConfig } from './steel-plate-26-wagon-chest-clock-fixtures';
 import { circuitPlantChain } from './advanced-circuit-240-circuit-plant-chain';
 
 export interface VariantJob {
@@ -66,9 +65,6 @@ export function variantJobs(): VariantJob[] {
             qualifies: 'game recording generated-backed-up-one-copy (inserter-crafting-240-shared-signal-clock-controls.json)' },
         { name: 'PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP', config: sample(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, backedUp),
             qualifies: 'game recording generated-backed-up (processing-unit-80-circuit-export-clock-controls.json); processing-unit-80-circuit-export-backed' },
-        { name: 'STEEL_PLATE_26_WAGON_CHEST_IRON_ORE_OUT_OF_PERIOD',
-            config: () => steelWagonConfig(steelWagonCases().find(it => it.ignored_lcm_ingredients !== undefined)!),
-            qualifies: 'game recording steel-wagon-iron-ore-out-of-period (steel-plate-26-wagon-chest-clock-controls.json)' },
         // tests
         { name: 'ADVANCED_CIRCUIT_240_BACKED_UP', config: sample(ConfigPaths.ADVANCED_CIRCUIT_240, backedUp),
             qualifies: 'small-batches-fallback.generation.test.ts' },

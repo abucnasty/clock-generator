@@ -250,7 +250,6 @@ function App() {
         updateDrill,
         removeDrill,
         updateOverrides,
-        updateIgnoredIngredients,
         importConfig,
         engineConfig,
         exportableConfig,
@@ -682,7 +681,7 @@ function App() {
     useEffect(() => () => { conversionTokenRef.current++; }, []);
     // both buttons are off while a check or a generation runs
     const busy = isRunning || validation.status === 'running' || checkingFor !== null || conversionPending;
-    // a check the swing plan's Exclude chips start shows on Check only, as one of its own
+    // a running check that Generate did not start shows on Check only
     const checking = conversionPending ? 'generate' : validation.status === 'running' ? (checkingFor ?? 'check-only') : null;
     const note = blankBuild ? barNoteOf({ problems, busy, checkStatus, blank: true, entryRoute: builtByHand ? 'manual' : 'routes' }) : null;
     // the one filled button of the bar and the card: Generate, or the Copy of the clocks it made
@@ -968,15 +967,6 @@ function App() {
         onAddChest: addChest,
         onAddDrill: addDrill,
     };
-    const handleExcludeChange = useCallback((items: ItemRef[]) => {
-        // an out-of-date plan numbers the inserters as they were, which a delete or reorder has since moved
-        if (validation.status === 'valid' && checkStatus === 'valid') {
-            revalidateOnChangeRef.current = true;
-            setCheckedForGenerate(false);
-            updateIgnoredIngredients(items, validation.validation.transfer_plan);
-        }
-    }, [validation, checkStatus, updateIgnoredIngredients]);
-
     const handleImportConfig = useCallback((imported: Config, prototypeSource?: 'sample') => {
         importConfig(imported, prototypeSource);
     }, [importConfig]);
@@ -1554,7 +1544,6 @@ function App() {
                                 sx={{ mt: 0.75, scrollMarginTop: 64 }}>
                                 <OverridesForm
                                     importedChecks={config.overrides}
-                                    lcm={config.overrides?.lcm}
                                     terminalSwingCount={config.overrides?.terminal_swing_count}
                                     counts={targetCounts}
                                     searchForFewerWakeUps={config.overrides?.search_for_fewer_wake_ups}
@@ -1573,8 +1562,6 @@ function App() {
                                             busy={busy}
                                             onCheckOnly={handleCheckOnly}
                                             note={note}
-                                            excludedIngredients={config.overrides?.ignored_lcm_ingredients ?? []}
-                                            onExcludeChange={handleExcludeChange}
                                         />
                                     )}
                                 />

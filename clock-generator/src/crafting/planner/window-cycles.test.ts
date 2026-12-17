@@ -1,3 +1,4 @@
+import { type PlanningOverrides, withPlanningPeriod } from "../../config/planning-period";
 import { describe, expect, it } from "vitest";
 import { ConfigPaths } from "../../config/config-paths";
 import type { WindowCycleChoice } from "../../data-types/build-plan";
@@ -99,8 +100,8 @@ describe("the main-period choices of a build", () => {
 });
 
 describe("the composition into the main period", () => {
-    it("metallurgic science: 256/3 ticks a cycle and 25 cycles for whole hands, but the config's lcm of 5 sets 1280/3 ticks", async () => {
-        const { plan } = await planOfSample(ConfigPaths.METALLURGIC_SCIENCE_45);
+    it("metallurgic science: 256/3 ticks a cycle and 25 cycles for whole hands, but a planner period of 5 sets 1280/3 ticks", async () => {
+        const { plan } = planOfConfig(withPlanningPeriod(await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45), 5));
         expect(plan.composition).toMatchObject({
             swings: 4,
             main_window_cycle: { exact: { numerator: 1280, denominator: 3 } },
@@ -108,7 +109,7 @@ describe("the composition into the main period", () => {
                 override_lcm: 5, effective_lcm: 5 },
             over_limit_action: { action: "none" },
         });
-        // the config's lcm sets the group's window cycle too
+        // the planner period sets the group's window cycle too
         expect(plan.groups[0].window_cycles[0]).toMatchObject({ cycles: 5 });
     });
 });
@@ -116,9 +117,9 @@ describe("the composition into the main period", () => {
 
 it("cancels a period denominator when composing the main window and refuses an oversized composition", () => {
     const config = gearSetpoint();
-    config.overrides = { terminal_swing_count: 1, lcm: 4 };
+    config.overrides = { terminal_swing_count: 1, lcm: 4 } as PlanningOverrides;
     expect(planOfConfig(config).plan.composition?.main_window_cycle.exact).toEqual({ numerator: 105, denominator: 1 });
     const large = gearSetpoint({ numerator: 342857142857143, denominator: 150000000000000 });
-    large.overrides = { terminal_swing_count: 1, lcm: 4 };
+    large.overrides = { terminal_swing_count: 1, lcm: 4 } as PlanningOverrides;
     expect(() => validateConfig(large)).toThrow(/precision|period.*exact/i);
 });

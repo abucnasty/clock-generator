@@ -122,7 +122,7 @@ describe('atomic selective Paste', () => {
 
     it('matches the preview replacement policy for every category selection without mutating the raw destination', () => {
         const incoming = populated(), form: ConfigFormData = {
-            ...current(), machines: [formMachine(1, { recipe: null })], inserters: [formInserter(2, { _forced_always: true })],
+            ...current(), machines: [formMachine(1, { recipe: null })], inserters: [formInserter(2, { overrides: { enable_control: { mode: 'ALWAYS' } } })],
             belts: [belt(4, { lanes: [{ ingredient: null, stack_size: 1 }, { ingredient: null, stack_size: 1 }] })], drills: { configs: [formDrill(3)] },
             chests: [infinityChest(5, { _chest_settings: { buffer_filter: fixtureItem("coal"), storage_size: 2 } })],
             setpoint: { item: null, copies: 0, items_per_second: 0 }, overrides: { kick_start_items: 3 },

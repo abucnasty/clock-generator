@@ -1,3 +1,4 @@
+import { type PlanningOverrides } from "../config/planning-period";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigPaths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
@@ -25,7 +26,7 @@ describe("long-run output through finite buffers", () => {
         // pickup of the holmium and superconductor belt is on a bend: here it is straight.)
         config = {
             ...sample,
-            overrides: { ...sample.overrides, terminal_swing_count: 1, lcm: 1 },
+            overrides: { ...sample.overrides, terminal_swing_count: 1, lcm: 1 } as PlanningOverrides,
             inserters: sample.inserters.map(inserter => inserter.id === 11 ? {
                 ...inserter,
                 source: { type: "belt", id: 4, pickup_layout: "side-straight", pickup_length: 1, near_lane: 1 },

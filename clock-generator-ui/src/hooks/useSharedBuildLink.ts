@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Config } from 'clock-generator/browser';
 import { askEngine } from '../worker/engineClient';
 import { refusedConfigOf } from '../worker/types';
-import type { ConfigFormatProblem } from 'clock-generator/light';
-import { decodeShareLink, readShareHash, shareInvalidMessage, SHARE_PROBLEM_MESSAGES, type SharedBuild } from '../utils/shareLink';
+import { retiredPeriodSettingsOf, retiredPeriodSettingsSentence, type ConfigFormatProblem } from 'clock-generator/light';
+import { decodeShareLink, readShareHash, shareInvalidMessage, shareRetiredMessage, SHARE_PROBLEM_MESSAGES, type SharedBuild } from '../utils/shareLink';
 import { readConfigFile } from './usePersistedConfigForm';
 import { useNotify } from './useMessages';
 
@@ -68,6 +68,12 @@ export function useSharedBuildLink(ready: boolean) {
             if (!alive) return;
             if (decoded.kind === 'problem') {
                 notify({ severity: 'error', text: SHARE_PROBLEM_MESSAGES[decoded.problem] });
+                return;
+            }
+            // a removed setting is named on its own: the file message's "remove it from the file" is not something a link allows
+            const retired = retiredPeriodSettingsOf(decoded.config);
+            if (retired.length > 0) {
+                notify({ severity: 'error', text: shareRetiredMessage(retiredPeriodSettingsSentence(retired)) });
                 return;
             }
             let config: Config;
