@@ -34,7 +34,7 @@ The selected results digests include the priced proof outcome. Each move updates
 - config-STONE_BRICK_120_DRILL_DIRECT_INSERT — `priced_proof` and `proof_ledger`.
 - config-STONE_BRICK_HALF_DRILL_BELT — `priced_proof` and `proof_ledger`.
 - config-UTILITY_SCIENCE_320_METERED_TAKERS — `priced_proof` and `proof_ledger`.
-- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — `priced_proof` and `proof_ledger`.
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — `priced_proof` and `proof_ledger`. Records `judgment_failed` on 65 sampled rows.
 - containers-container-car-mixed — `priced_proof` and `proof_ledger`.
 - containers-container-tank-mixed — `priced_proof` and `proof_ledger`.
 - containers-container-wagon-filtered — `priced_proof` and `proof_ledger`.
