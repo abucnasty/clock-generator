@@ -1,7 +1,7 @@
 import type { BuildRun, RepeatCertificate } from "./plan/unclocked-run";
 import type { StockRecording } from "./machine-stock";
 
-export type SampleReason = "exact_key_failed" | "fork_failed" | "cap" | "no_stride";
+export type SampleReason = "exact_key_failed" | "fork_failed" | "cap" | "no_stride" | "judgment_failed";
 
 export type RepeatProof =
     | { status: "proved"; evidence: RepeatCertificate }

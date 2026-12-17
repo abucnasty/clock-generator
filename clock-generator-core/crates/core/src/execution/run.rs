@@ -1709,6 +1709,41 @@ mod tests {
     }
 
     #[test]
+    fn long_run_can_certify_in_sampled_bins_past_a_shorter_pilot_budget() {
+        use super::super::repeat_ledger::FAIL_EXACT_READS;
+        let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/fractional-loss.json")).unwrap();
+        let mut config = request["config"].take();
+        // Idle hands give an exact repeat. The whole-tick bin still spans four fractional window cycles.
+        for inserter in config["inserters"].as_array_mut().unwrap() {
+            inserter["overrides"]["enable_control"]["ranges"] = json!([]);
+        }
+        let mut options = request["options"].take();
+        options.as_object_mut().unwrap().remove("disturbance_trial");
+        options["detect_repeat"] = json!(true);
+        options["observe_repeat_proof"] = json!(true);
+        options["simulate_window_cycles"] = json!(8);
+        options["machine_stock"] = json!(true);
+        let cap_cycles = 1;
+        let previous = FAIL_EXACT_READS.replace(true);
+        let ordinary = witness_run(&config, &options, false);
+        options["prove_repeat_cycles"] = json!(cap_cycles);
+        let priced = witness_run(&config, &options, false);
+        FAIL_EXACT_READS.set(previous);
+
+        let ordinary = ordinary.unwrap();
+        let mut priced = priced.unwrap();
+        let span = priced.as_object_mut().unwrap().remove("priced_span").unwrap();
+        assert_eq!(ordinary["fields"]["repeat_proof"]["status"], "sampled");
+        assert_eq!(span["status"], "proved", "{span}");
+        assert_eq!(span["ticks_added"], 0);
+        let repeat = &span["repeat"];
+        let closing_bin = repeat["certification"]["closing_bin"].as_i64().unwrap() as f64;
+        assert!(closing_bin * repeat["window_cycles_per_bin"].as_f64().unwrap() > cap_cycles as f64);
+        assert!(closing_bin * repeat["bin_ticks"].as_f64().unwrap() <= ordinary["fields"]["recorded_duration.ticks"].as_f64().unwrap());
+        assert_eq!(priced, ordinary);
+    }
+
+    #[test]
     fn witness_narrow_stock_preserves_aligned_fill_and_hands() {
         let config = witness_build();
         let mut options = witness_options();

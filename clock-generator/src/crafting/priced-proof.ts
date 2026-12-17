@@ -38,7 +38,7 @@ function recoveryPasses(trial: LossTrial, expected: number, witness: boolean): b
 
 function checked<Row extends Sample>(row: Row, evidence: RepeatCertificate, before: boolean, after: boolean): ProofLedgerRow {
     if (before !== after) return { ...row, status: "contradicted", evidence };
-    if (!after) return row;
+    if (!after) return { ...row, reason: "judgment_failed" };
     const { window_cycles: _cycles, reason: _reason, ...part } = row;
     return { ...part, status: "proved", evidence };
 }
