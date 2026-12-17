@@ -75,6 +75,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
+- generation: check whether a partial copy recovers from a loss, at its share of the output
 - ui: warn when the simulator leaves out an output belt side load
 - ui: pasted sections explain supply omissions caused by unused items or unsupported splitters
 - ui: keep the timeline controls in place during playback

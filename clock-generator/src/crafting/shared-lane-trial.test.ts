@@ -88,4 +88,17 @@ describe("the sentence of a trial on the copies after which a copy is not back",
             .toBe("Automation science pack is not taken away from the 9 copies, and is taken away again. "
                 + "Copy 4 from the entry ends at 96 and 80 a window cycle, where one copy makes 96.");
     });
+
+    it("names a partial copy's share as the output it is short of, not one copy's", () => {
+        const copper = { kind: "supply", item: { name: "copper-plate", quality: "normal" } } as const;
+        const part = { copy: 2, judged_at: { outputs: ["inserter:2", "inserter:4"], expected_per_bin: 64, shares: [] } };
+        expect(describeCopiesShort(copper, ["1/2"], 1.5, [{ copy: 2, items_per_window_cycle: [64, 48] }], 96, false, undefined, [part]))
+            .toBe("Copper plate stops arriving at the entry of lane 2 of belt 1, which the 1.5 copies share, and comes back. "
+                + "Copy 2 from the entry, the partial copy, ends at 64 and 48 a window cycle, where its share makes 64. One copy makes 96.");
+        expect(describeCopiesShort(copper, ["1/2"], 2.5, [{ copy: 1, items_per_window_cycle: [96, 80] }, { copy: 3, items_per_window_cycle: [64, 48] }], 96,
+            false, undefined, [{ ...part, copy: 3 }]))
+            .toBe("Copper plate stops arriving at the entry of lane 2 of belt 1, which the 2.5 copies share, and comes back. "
+                + "Copy 1 from the entry ends at 96 and 80 a window cycle. "
+                + "Copy 3 from the entry, the partial copy, ends at 64 and 48 a window cycle, where its share makes 64. One copy makes 96.");
+    });
 });

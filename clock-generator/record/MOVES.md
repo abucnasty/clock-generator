@@ -8,6 +8,13 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: judge the recovery of a partial copy (#1202)
+
+- config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN — the sample states the shared-lane takers' positions (config hash moves), and copy 4 (the partial copy) is now judged at its share instead of left unjudged; the results hash moves on the four stable alternatives (`round_robin_polling`, `round_robin_polling_per_hand`, `coordinated_sources`, `short_period`) with the judged partial-copy assessment and proof ledger. Selection, verdicts, windows and clock hashes are unchanged.
+- config-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK — the sample states the shared-lane takers' positions; only `config_sha256` moves.
+- variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP — built from the Inserter crafting 240 sample; only `config_sha256` moves.
+- variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS — built from the Inserter crafting 240 sample; only `config_sha256` moves.
+
 ## feature: retire the LCM Override and Exclude from LCM settings
 
 - config-LDS_240 — The sample's LCM Override of 3 is removed with the setting, so the generator chooses the window cycle. It selects Coordinated Sources at 187.5 wake-ups/min on a 96-tick window cycle, up from 87.5 at 288 ticks. Approved by abucnasty.

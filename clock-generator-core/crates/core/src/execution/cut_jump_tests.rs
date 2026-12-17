@@ -251,7 +251,7 @@ fn a_partial_cut_that_proves_a_repeat_still_records_quiet_stretches() {
     // Make inactivity shorter than the clock, to exercise the check across the proof boundary.
     let args = crate::loss::Args { bin_ticks: 105, window_cycles: 4, quiet_ticks: 2.0, proof_stride: Some(1),
         terminal_branches: vec![], clock_counts_one_at: None, start_tick: world.tick,
-        output_ids: vec!["inserter:2".into()], fluid_output: false, watched_exports: vec![] };
+        output_ids: vec!["inserter:2".into()], output_arms: vec![], fluid_output: false, watched_exports: vec![] };
     let plan = build.plan_build();
     let run = |jump| super::loss_trials_with_jump(&mut world.clone(), &labels, &plan, &[1], &trial, &args,
         None, false, false, &mut |_, _| {}, jump).unwrap().0;

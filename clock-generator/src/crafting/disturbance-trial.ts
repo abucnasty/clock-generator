@@ -287,7 +287,14 @@ export interface DisturbanceTrialOptions {
      * The run holds every copy of the build on the lanes they share (shared-lane-trial.ts): a supply stop closes the entry of
      * each of those lanes that carries the item, and the output of each copy is judged on its own
      */
-    copies?: { lanes: [] };
+    copies?: {
+        lanes: [];
+        /**
+         * The takers of a shared lane were placed by the config's array order (no positions): a partial copy's members are
+         * assumed, so the core leaves a partial copy it would judge at its share unjudged (`membership_unknown`)
+         */
+        membership_assumed?: true;
+    };
     /**
      * Trials of the plan that are not run (by their place in the plan, LossTrial.plan_index): the next trial starts from the
      * state the run was in before such a trial, at the end of the last bin of the trial before it (or at the start of the
@@ -314,7 +321,27 @@ export interface CopyAfterLoss {
     ends_in_on_the_clock?: number[];
     /** When the copy recovered on its sampled counter, in bins from the first tick after restoration */
     recovered_after_bins?: number;
+    /** A partial copy (one that holds only some of the output inserters): what it was judged at; absent on a full copy */
+    part?: PartCopyJudged;
 }
+
+/** What a partial copy was judged at: each part of a branch it holds, at the share of that branch its arms carry */
+export interface PartCopyJudged {
+    /** The output inserters it holds, by the ids of their twins in the config's own copy */
+    outputs: string[];
+    /** Its target a bin: its parts' summed */
+    expected_per_bin: number;
+    /**
+     * One part per branch, sink and product: the arms that may trade work, held to the branch's target a bin times the
+     * planned items they carry over the branch's (`share`, frozen from the plan before the loss)
+     */
+    shares: { branch: string; sink: string; product: string; arms: string[]; share: number; per_bin: number }[];
+    /** The branches none of its arms belong to: not judged for it */
+    absent_branches?: string[];
+}
+
+/** Why a copy of a run of the copies is not judged */
+export type CopyNotJudgedReason = "membership_unknown" | "missing_group" | "no_scorable_output" | "indeterminate_share";
 
 export interface LossTrial {
     /** The trial's place in the plan of the loss, from 0 */
@@ -370,8 +397,10 @@ export interface LossTrial {
      * one copy. `output_per_bin` is then the output of those copies together.
      */
     copies?: CopyAfterLoss[];
-    /** In a run of the copies: the copies that hold only part of the output inserters, whose output is not judged */
+    /** In a run of the copies: the copies whose output is not judged (a partial copy whose share or members are not known, or a copy with no output inserter) */
     copies_not_judged?: number[];
+    /** Each of `copies_not_judged` with why */
+    copies_not_judged_reasons?: { copy: number; reason: CopyNotJudgedReason }[];
     /**
      * The export belts that received less than their consumers take in those bins; absent when none did. A build that
      * is at its expected output and shortchanges an export has not recovered.
@@ -386,8 +415,8 @@ export type PricedRecovery = { bins: number; ticks_added: number } & (
     | { status: "proved"; evidence: RepeatCertificate; judgment: TrialCountAtRate & { proven: boolean }; copies: CopyAfterLoss[] | null }
 );
 
-/** A witness promises whole hands in every judged counter bin. */
-export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean }, copies: readonly TrialCountAtRate[] | undefined,
+/** A witness promises whole hands in every judged counter bin: a full copy's `expected`, a partial copy its own target. */
+export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean }, copies: readonly (TrialCountAtRate & Pick<CopyAfterLoss, "part">)[] | undefined,
     expected: number): boolean {
     const judged = copies ?? [trial];
     return trial.recovers && judged.length > 0 && judged.every(copy => {
@@ -395,7 +424,8 @@ export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean },
         if (judged.length > 1 && counter === undefined) return false;
         const tail = counter ?? copy.ends_in;
         const bins = trial.proven ? tail : tail.slice(-8);
-        return copy.recovers && bins.length >= (trial.proven ? 1 : 8) && bins.every(items => items === expected);
+        const target = ("part" in copy ? copy.part?.expected_per_bin : undefined) ?? expected;
+        return copy.recovers && bins.length >= (trial.proven ? 1 : 8) && bins.every(items => items === target);
     });
 }
 

@@ -27,11 +27,11 @@ import { OpenRange } from "../data-types";
 import { buildToNameOf } from "./build-names";
 import { SerializableClockWindows } from "./clock";
 import { lanesInSentence, NO_BUILD, type BuildToName } from "./entity-name";
-import { DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossLabel, lossLimitOf, recoveredOnSampledCounter, type SkippedTrial, trialCountOf,
+import { type CopyNotJudgedReason, DisturbanceTrial, disturbanceTrialsOf, LossOutcome, lossId, lossLabel, type PartCopyJudged, lossLimitOf, recoveredOnSampledCounter, type SkippedTrial, trialCountOf,
     type TrialCount, recoveryProofRows, rememberCopiesRecovery, withEveryTrialCounted, withSampledCounterRecovery } from "./disturbance-trial";
 import { canonicalKey } from "./plan/run-memo";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
-import { LaneFeeders, lossOutcomeOnSharedLanes } from "./shared-lane-model";
+import { copyMembershipAssumed, LaneFeeders, lossOutcomeOnSharedLanes, type SharedLaneLayout } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
 import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
 import { deciderBuildOrderOf } from "./trial";
@@ -66,14 +66,46 @@ export interface CopiesTrialVerdict {
     trial_counts?: TrialCount[];
     /** The copies not back after it, from the lanes' entry */
     short?: CopyShortAfterLoss[];
-    /** The copies that hold only part of the output inserters (a part copy), whose output is not judged */
+    /** The copies whose output is not judged: a partial copy whose members or share are not known, or a copy with no output inserter */
     copies_not_judged?: number[];
+    /** Each of `copies_not_judged` with why (the core's reasons) */
+    copies_not_judged_reasons?: { copy: number; reason: CopyNotJudgedReason }[];
+    /**
+     * "Copy membership assumed": the takers of a lane the copies share have no positions, or two of them stand at one place
+     * along the flow on either side of the partial copy's edge, so the partial copy's takers follow the config's array order. A partial copy is then not judged at its share; a copy judged before keeps its verdict.
+     */
+    copy_membership_assumed?: true;
+    /** Each partial copy judged at its share, with its members and its verdict */
+    partial_copies?: PartialCopyVerdict[];
     /** The most window cycles a copy took to be back over the trials; null where one is not back */
     recovered_after_window_cycles: number | null;
     /** Why the trials were not made on the copies; absent where they were */
     not_tried?: string;
     /** The sentence the result shows, where a copy is not back */
     text?: string;
+}
+
+/** A partial copy judged at its share of each branch it holds, over the trials on the copies */
+export interface PartialCopyVerdict {
+    /** The copy, counted from the lanes' entry */
+    copy: number;
+    /** Its takers on each lane the copies share, in order along the flow */
+    members: { lane: string; takers: string[] }[];
+    /** What it was judged at: its output inserters, its parts and their shares (normalized once), the branches it does not hold */
+    judged_at: PartCopyJudged;
+    /** It was back at its share after every trial it was judged in */
+    recovers: boolean;
+    /**
+     * The trial that decides the verdict, as the proof ledger's recovery rows name it (`copies_run`, `loss` by `lossId`,
+     * `plan_index`): the first it is not back from, else the last it was judged in
+     */
+    evidence: { copies_run: number; loss: string; plan_index: number; proven: boolean };
+}
+
+/** The takers a copy (from 1) holds on each lane the copies share, in order along the flow */
+function membersOf(layout: SharedLaneLayout, copy: number): PartialCopyVerdict["members"] {
+    return layout.rows.filter(row => row.copies > 1).map(row => ({ lane: `${row.belt_id}/${row.lane}`,
+        takers: row.takers.filter(taker => taker.copy === copy - 1).map(taker => taker.inserter_id) }));
 }
 
 /** "3" or "3 and 4" or "3, 4 and 5" */
@@ -84,13 +116,24 @@ const listed = (values: readonly (number | string)[]) => values.length <= 1 ? va
  * the entry ends at 288, 288 and 304 a window cycle, where one copy makes 352." One fact a sentence. With `infinite_end`,
  * the output blockage of a config that states its output belt: "Automation science pack is not taken away at the infinite
  * end of the output belt: the infinite end is shut, and every lane upstream backs up from there. Then the infinite end
- * opens again. ..." A lane is named by its item (entity-name.ts, `build`: the config's).
+ * opens again. ..." A lane is named by its item (entity-name.ts, `build`: the config's). A short partial copy (`partial`) is named
+ * so, with its share as the output it is short of: "Copy 2 from the entry, the partial copy, ends at 64 and 48 a window
+ * cycle, where its share makes 64. One copy makes 96."
  */
 export function describeCopiesShort(loss: DisturbanceTrial, lanes: readonly string[], copies: number, short: readonly CopyShortAfterLoss[], expected: number,
-    infinite_end = false, build: BuildToName = NO_BUILD): string {
+    infinite_end = false, build: BuildToName = NO_BUILD, partial: readonly Pick<PartialCopyVerdict, "copy" | "judged_at">[] = []): string {
     const label = lossLabel(loss);
-    const each = short.map(it => `Copy ${it.copy} from the entry ends at ${listed(it.items_per_window_cycle.map(items => items.toLocaleString("en-US")))} a window cycle`);
-    const ends = `${each.join(". ")}, where one copy makes ${expected.toLocaleString("en-US")}.`;
+    const figure = (items: number) => items.toLocaleString("en-US");
+    const shareOf = (copy: number) => partial.find(it => it.copy === copy)?.judged_at.expected_per_bin;
+    const each = short.map(it => {
+        const share = shareOf(it.copy);
+        const ends = `ends at ${listed(it.items_per_window_cycle.map(figure))} a window cycle`;
+        return share === undefined ? `Copy ${it.copy} from the entry ${ends}` : `Copy ${it.copy} from the entry, the partial copy, ${ends}, where its share makes ${figure(share)}`;
+    });
+    // a partial copy is short of its share, not of one copy's output
+    const ends = short.some(it => shareOf(it.copy) !== undefined)
+        ? `${each.join(". ")}. One copy makes ${figure(expected)}.`
+        : `${each.join(". ")}, where one copy makes ${figure(expected)}.`;
     if (infinite_end) {
         return `${label[0].toUpperCase()}${label.slice(1)} at the infinite end of the output belt: the infinite end is shut, and every lane `
             + `upstream backs up from there. Then the infinite end opens again. ${ends}`;
@@ -220,6 +263,38 @@ function checkKeysOf(config: Config, clock_windows: SerializableClockWindows, wi
     };
 }
 
+/**
+ * What the trials on the copies say of the copies not judged (with the core's reasons) and of each partial copy judged at
+ * its share, gathered over the runs of the copies: `note` each outcome with its layout and run (from 1), then `fields` gives
+ * them for the verdict. A partial copy's verdict is its first trial it is not back from, else the last it was judged in.
+ */
+export function copiesJudged(): {
+    note(outcome: LossOutcome, layout: SharedLaneLayout, copies_run: number): void;
+    fields(): Pick<CopiesTrialVerdict, "copies_not_judged" | "copies_not_judged_reasons" | "partial_copies">;
+} {
+    const not_judged = new Set<number>();
+    const reasons = new Map<number, CopyNotJudgedReason>();
+    const partial = new Map<number, PartialCopyVerdict>();
+    return {
+        note: (outcome, layout, copies_run) => outcome.trials.forEach(trial => {
+            trial.copies_not_judged?.forEach(copy => not_judged.add(copy));
+            trial.copies_not_judged_reasons?.forEach(({ copy, reason }) => { if (!reasons.has(copy)) reasons.set(copy, reason); });
+            for (const judged of trial.copies ?? []) {
+                if (judged.part === undefined) continue;
+                const prior = partial.get(judged.copy);
+                if (prior !== undefined && !prior.recovers) continue;
+                partial.set(judged.copy, { copy: judged.copy, members: membersOf(layout, judged.copy), judged_at: judged.part, recovers: judged.recovers,
+                    evidence: { copies_run, loss: lossId(outcome.loss), plan_index: trial.plan_index, proven: trial.proven } });
+            }
+        }),
+        fields: () => ({
+            ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
+            ...(reasons.size > 0 && { copies_not_judged_reasons: [...reasons].sort(([a], [b]) => a - b).map(([copy, reason]) => ({ copy, reason })) }),
+            ...(partial.size > 0 && { partial_copies: [...partial.values()].sort((a, b) => a.copy - b.copy) }),
+        }),
+    };
+}
+
 function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf>["lanes"], readings: ReturnType<typeof sharedLaneRunsOf>["readings"],
     clock_windows: SerializableClockWindows, window_cycle: WindowCycle, expected_output_items: number, logger: Logger): CopiesTrialVerdict {
     const window_cycle_ticks = windowCycleTicks(window_cycle);
@@ -228,8 +303,12 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
     const registry = createEntityRegistryFromConfig(config);
     const losses = disturbanceTrialsOf(registry, config.setpoint.item);
     const loss_limit = lossLimitOf(registry);
-    const base: CopiesTrialVerdict = { survives: true, lanes: shared_keys, expected_output_items, recovered_after_window_cycles: 0 };
-    const not_judged = new Set<number>();
+    const assumed = readings.some(({ under, layouts }) => layouts.some(layout => copyMembershipAssumed(under, layout)));
+    const base: CopiesTrialVerdict = { survives: true, lanes: shared_keys, expected_output_items, recovered_after_window_cycles: 0,
+        ...(assumed && { copy_membership_assumed: true as const }) };
+    const judged = copiesJudged();
+    const noted = (outcome: LossOutcome, layout: SharedLaneLayout) => judged.note(outcome, layout, copies_run);
+    const judgedCopies = () => judged.fields();
     let recovered = 0;
     let needs_sampled_recovery = false;
     let copies_run = 0;
@@ -249,7 +328,7 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
             // the run with nothing cut, judged as the others: copies that are not at the expected output in every window
             // cycle without a loss cannot be judged after one
             const undisturbed = outcomeOf({ kind: "none" });
-            undisturbed.trials.forEach(trial => trial.copies_not_judged?.forEach(copy => not_judged.add(copy)));
+            noted(undisturbed, layout);
             if (!undisturbed.recovers) {
                 const short = (undisturbed.trials[0]?.copies ?? []).filter(it => !it.recovers).map(it => it.copy);
                 return rememberCopiesRecovery({ ...base, recovered_after_window_cycles: null,
@@ -257,7 +336,7 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
             }
             for (const loss of losses) {
                 const outcome = outcomeOf(loss);
-                outcome.trials.forEach(trial => trial.copies_not_judged?.forEach(copy => not_judged.add(copy)));
+                noted(outcome, layout);
                 if (!outcome.recovers) {
                     const trial = outcome.trials[outcome.trials.length - 1];
                     const count = trialCountOf(outcome);
@@ -271,9 +350,10 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
                         trial: { cut_at: trial.cut_at, loss_ticks: trial.loss_ticks, until_stopped: trial.until_stopped, proven: trial.proven,
                             window_cycles_after: trial.output_per_bin.length * outcome.window_cycles_per_bin }, short,
                         ...(count !== null && { trial_counts: [count] }),
-                        ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
+                        ...judgedCopies(),
                         text: describeCopiesShort(loss, loss_lanes.length > 0 ? loss_lanes : shared_keys, copies, short, expected_output_items,
-                            loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && sameItem(loss.item, under.setpoint.item), buildToNameOf(config)) }, rows);
+                            loss.kind === "output" && (under.output_belt !== undefined || plannedOutputLinesOf(under) !== null) && sameItem(loss.item, under.setpoint.item), buildToNameOf(config),
+                            judged.fields().partial_copies) }, rows);
                 }
                 recovered = Math.max(recovered, (outcome.recovered_after_bins ?? 0) * outcome.window_cycles_per_bin);
                 needs_sampled_recovery ||= recoveredOnSampledCounter(outcome);
@@ -282,6 +362,6 @@ function triedOnCopies(config: Config, lanes: ReturnType<typeof sharedLaneRunsOf
     }
     return rememberCopiesRecovery(withSampledCounterRecovery({
         ...base, recovered_after_window_cycles: recovered,
-        ...(not_judged.size > 0 && { copies_not_judged: [...not_judged].sort((a, b) => a - b) }),
+        ...judgedCopies(),
     }, needs_sampled_recovery), rows);
 }
