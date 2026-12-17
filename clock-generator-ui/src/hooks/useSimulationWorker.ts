@@ -197,6 +197,7 @@ interface KeptPass {
     planned: PlannedResponse;
     primary?: KeptSlot<PrimaryCompletedResponse>;
     tasks: Map<string, KeptSlot<TaskCompletedResponse> & { assessment: TaskAssessment }>;
+    confirmedSignatures: Set<string>;
 }
 
 interface DeeperSearchSource {
@@ -341,10 +342,32 @@ function withdrawFindPreviews(generation: Generation, reason: FindWithdrawal): v
     }
 }
 
-function takeFindConfirmation(generation: Generation, worker: Worker): string | undefined {
+function takeFindConfirmation(generation: Generation, worker: Worker, run: ClockAlternativeRunView | null): string | undefined {
     const confirmation = generation.findConfirmationsByWorker.get(worker);
     generation.findConfirmationsByWorker.delete(worker);
+    const signatures = generation.capture?.passes.get(generation.planWait)?.confirmedSignatures;
+    if (confirmation !== undefined && signatures !== undefined && run !== null) {
+        const remember = (part: ClockAlternativeRunView): void => {
+            if (part.alternatives.some(clock => clock.id === confirmation)) signatures.add(part.signature);
+            part.also?.forEach(remember);
+        };
+        remember(run);
+    }
     return confirmation;
+}
+
+/** A reordered slot may list the confirmed clock under its own alternative ID. Match before rebasing the signature. */
+function restoreFindConfirmation(generation: Generation, run: ClockAlternativeRunView | null, confirmation: string | undefined): void {
+    if (confirmation !== undefined) generation.findConfirmed.add(confirmation);
+    const signatures = generation.reusedPass?.confirmedSignatures;
+    if (run === null || signatures === undefined || signatures.size === 0) return;
+    const restore = (part: ClockAlternativeRunView): void => {
+        if (signatures.has(part.signature)) {
+            part.alternatives.forEach(clock => generation.findConfirmed.add(clock.id));
+        }
+        part.also?.forEach(restore);
+    };
+    restore(run);
 }
 
 function visibleFindPreviews(generation: Generation): FindPreviewEntry[] {
@@ -472,7 +495,7 @@ function reusePlan(generation: Generation, reportProgress: (generation: Generati
         primarySignature: primarySignature === null ? null : signatureForDeeperSearch(generation, primarySignature) });
     reportProgress(generation);
     const primary = structuredClone(kept.primary.response);
-    if (kept.primary.findConfirmation !== undefined) generation.findConfirmed.add(kept.primary.findConfirmation);
+    restoreFindConfirmation(generation, primary.primary, kept.primary.findConfirmation);
     rebaseReusedRun(generation, primary.primary);
     rememberReusedProofs(generation, primary.primary, primary.proofReplays);
     acceptPrimary(generation, primary);
@@ -925,7 +948,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 && previousSignatures.every((signature, index) => signatureForDeeperSearch(generation, signature) === assessedSignatures[index])) {
                 reportProgress(generation, task);
                 const response = structuredClone(kept.response);
-                if (kept.findConfirmation !== undefined) generation.findConfirmed.add(kept.findConfirmation);
+                restoreFindConfirmation(generation, response.run, kept.findConfirmation);
                 rebaseReusedRun(generation, response.run);
                 rememberReusedProofs(generation, response.run, response.proofReplays);
                 acceptTask(generation, response);
@@ -1082,7 +1105,8 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             }
             case 'planned': {
                 acceptPlan(generation, response);
-                generation.capture?.passes.set(generation.planWait, { listing: generation.planListing, planned: structuredClone(response), tasks: new Map() });
+                generation.capture?.passes.set(generation.planWait, { listing: generation.planListing, planned: structuredClone(response),
+                    tasks: new Map(), confirmedSignatures: new Set() });
                 // the planning worker goes on with the primary alternative
                 generation.idle = workersRef.current.filter(it => it !== worker);
                 dispatchTasks(generation);
@@ -1103,7 +1127,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
                 setProofOwners(proofOwnersRef.current, worker, response.primary);
                 const counts = takeCounts(generation, worker);
                 withRequestStats(response.primary, counts, { planning: true });
-                const findConfirmation = takeFindConfirmation(generation, worker);
+                const findConfirmation = takeFindConfirmation(generation, worker, response.primary);
                 const kept = generation.capture?.passes.get(generation.planWait);
                 if (kept !== undefined) kept.primary = { response: structuredClone(response), findConfirmation };
                 acceptPrimary(generation, response);
@@ -1116,7 +1140,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             case 'task-completed': {
                 setProofOwners(proofOwnersRef.current, worker, response.run);
                 const counts = takeCounts(generation, worker);
-                const findConfirmation = takeFindConfirmation(generation, worker);
+                const findConfirmation = takeFindConfirmation(generation, worker, response.run);
                 if (response.taskId === TIGHTEN_SELECTED_MAKER) {
                     const combined = rankedGeneration(generation);
                     const selected = combined.alternatives[combined.selected_index];

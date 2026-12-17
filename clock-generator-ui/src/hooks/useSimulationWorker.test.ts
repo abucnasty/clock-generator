@@ -987,6 +987,42 @@ describe('tasks alongside the primary alternative', () => {
             expect(latest().alternatives.map(clock => clock.id)).toEqual(['primary', 'fast', 'clock_region']);
         });
 
+        it('keeps a confirmation when Search deeper reuses an earlier slot with the same signature', async () => {
+            cores(2);
+            await initialize();
+            const earlier = task('swings-4', 'Four swings');
+            const confirmsFirst = task('swings-1', 'One swing');
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            const context = { regions: {} } as ClockAlternativeContext;
+            const signature = 'shared-clock';
+            const worker = workers[0];
+
+            generate();
+            const defaultId = answerPlan([earlier, confirmsFirst, region], null, { context });
+            expect(worker.requests('task').map(request => request.taskId)).toEqual([confirmsFirst.id]);
+            const oneSwing = selectionClock('one-swing', 5);
+            worker.send({ type: 'find-confirmed', runId: defaultId, confirmation: { clock: oneSwing.id, windows: 'confirmed', ticks: 500 } });
+            finishTask(defaultId, confirmsFirst.id, { signature, alternatives: [oneSwing] });
+            expect(worker.requests('task').at(-1)).toMatchObject({ taskId: earlier.id });
+            expect(worker.requests('task').at(-1)?.findPreviewPass).toBeUndefined();
+            const fourSwings = selectionClock('four-swings', 5);
+            finishTask(defaultId, earlier.id, { signature, alternatives: [fourSwings] });
+            expect(latest().isRunning).toBe(false);
+            expect(latest().skippedSearches).toEqual(["One group's clock on every repeated group"]);
+
+            generate(config, true);
+            const resumed = worker.requests('task').find(request => request.runId !== defaultId)!;
+            expect(resumed).toMatchObject({ taskId: confirmsFirst.id, assessedSignatures: ['primary', signature] });
+            expect(latest().alternatives.map(clock => clock.id)).toEqual([fourSwings.id]);
+            // With its signature already assessed, the worker merges this task away without confirming again.
+            finishTask(resumed.runId, confirmsFirst.id, { signature, alternatives: [] });
+            const lifted = worker.requests('task').at(-1)!;
+            expect(lifted).toMatchObject({ runId: resumed.runId, taskId: region.id });
+            expect(lifted.findPreviewPass).toBeUndefined();
+            finishTask(resumed.runId, region.id, null);
+            expect(latest().isRunning).toBe(false);
+        });
+
         it('matches fresh deeper results after out-of-order replies and a short attempt triggered by an unstable clock', async () => {
             cores(4);
             await initialize();
