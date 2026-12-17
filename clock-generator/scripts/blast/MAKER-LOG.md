@@ -22,10 +22,12 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-9`
+## Format `maker-log-10`
 
 
-`maker-log-9` adds omitted ticks and cut reasons to `ticks` and listed clock completion times to `seconds`.
+`maker-log-10` counts the whole job in `ticks` and `shadow`: the blast's properties and job checks after the generation too (purpose `job_check`), as the job's `loop_ledger` counts them. The other events of `maker-log-9` are as they were.
+
+`maker-log-9` added omitted ticks and cut reasons to `ticks` and listed clock completion times to `seconds`.
 
 `maker-log-8` added the events `takt_step` and `takt_listed`. The events of `maker-log-7` are as they were.
 `maker-log-7` keeps the one-copy timetable, lane loads, fills and claimed stacks. The detailed hand-condition observations were retired.
@@ -48,7 +50,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-9","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-10","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -295,13 +297,13 @@ clock. A clock with no note has `note: null` and `cause: "not_noted"`.
 
 ### `ticks`: one a job
 
-The ticks the generation simulated, by `maker`, `purpose` and `stage`. A row is made only for a loop that was run. There is no line for a tick or for a run.
-The ticks of all the rows add up to every tick the generation simulated. The rows are in the order of `maker` (null first, then by name), `purpose` and `loop`.
+The ticks the job simulated, by `maker`, `purpose` and `stage`: its generation and the blast's properties and job checks after it, as the job's `loop_ledger` counts them with the log off. A row is made only for a loop that was run. There is no line for a tick or for a run.
+The ticks of all the rows add up to every tick the job simulated. The rows are in the order of `maker` (null first, then by name), `purpose` and `loop`.
 
 | Field | Meaning |
 | --- | --- |
 | `maker` | the key of `seconds.makers` of the maker that asked for the run; null where no maker did (the repeat check is one) |
-| `purpose` | why the run was made: `planning`, `first_span`, `long_run`, `taker_order`, `start_phase`, `quick_trial`, `trial_one_copy`, `trial_copies`, `shared_lane_check`, `repeat_check`, `start_dependence`, `wakeups_from_starts`, `margin_check`, `window_derivation`, `pitch_pickups`, `fuel_view`, `config_check`. `no_purpose` is a fault of the log. The blast has none. A check with more than one kind of run (`quick_trial`, `trial_copies`) has all its runs in its own row |
+| `purpose` | why the run was made: `planning`, `first_span`, `long_run`, `taker_order`, `start_phase`, `quick_trial`, `trial_one_copy`, `trial_copies`, `shared_lane_check`, `repeat_check`, `start_dependence`, `wakeups_from_starts`, `margin_check`, `window_derivation`, `pitch_pickups`, `fuel_view`, `config_check`, `job_check`. `job_check` holds every run of the blast's properties and job checks after the generation, with no maker. `no_purpose` is a fault of the log. The blast has none. A check with more than one kind of run (`quick_trial`, `trial_copies`) has all its runs in its own row |
 | `stage` | `prepare`, `warm_up` or `judged`: where in the run the ticks fell |
 | `loop` | the tick loop that made them: `prepare_step`, `warmup_step`, `simulate_step`, `loss_trials` or `phase_proof`. The `stage` follows from the `loop`. `judged` also holds `loss_trials` and `phase_proof`. For the ticks of the recorded run alone, take `simulate_step` |
 | `runs`, `ticks` | the loops that were run, and their ticks. A warm-up that stops at its repeat counts the ticks it made, not the ticks asked for |
@@ -323,7 +325,7 @@ The example is shortened: five rows.
 Each run warms up before the cycle that is judged. The shadow reads that warm-up against the judged cycle: the first window cycle of the recorded run.
 For each window cycle of the warm-up, and for the judged cycle, it counts the items that each output inserter dropped in it. The two are equal when every output gave the same count.
 The warm-up is not changed, and no window cycle of it is skipped. The shadow gives the window cycle in which the warm-up first gave the judged cycle's output.
-A row is a count of warm-up runs, not a line for a run. The rows are in the order of `maker` (null first, then by name), `purpose`, `outcome` and `cycle`.
+The runs are those of the whole job, as in `ticks`. A run whose histories are read after it was asked is asked again whole, and steps its warm-up again: that is a second run in both. A row is a count of warm-up runs, not a line for a run. The rows are in the order of `maker` (null first, then by name), `purpose`, `outcome` and `cycle`.
 The runs of the rows of one `maker` and `purpose` add up to the `runs` of its `warmup_step` rows in `ticks`.
 
 | Field | Meaning |

@@ -622,7 +622,8 @@ function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]>, wind
             detect_repeat, ...(detect_repeat && certifyRepeat && { certify_repeat: true }),
             ...(observation_ticks !== undefined && { observation_ticks }),
             stock_detail, record_histories: false, without_output_lines: true,
-            ...(record_timetable && { record_timetable: true }) });
+            // the one-copy log's timetable (`keepTimetable`): the core counts the run as the same run without it
+            ...(record_timetable && { record_timetable: true, log_timetable: true }) });
     return { built, repeat, orbit, optionsOf,
         first: optionsOf(orbit === undefined ? window_cycles : orbit.end / window_cycle_ticks, orbit?.end, orbit?.seek_repeat) };
 }

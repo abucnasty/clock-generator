@@ -7,10 +7,10 @@ import type { BuildRun, RunOptions } from "./unclocked-run";
 import type { LossOutcome } from "../disturbance-trial";
 import { encodeCorpus } from "./run-corpus";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount } from "../output-swing-pass";
-import { tickLedgerOn, tickLedgerReadsShadows } from "../tick-ledger";
+import { tickLedgerOn } from "../tick-ledger";
 import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf, feedTheFills, feedTheLoops, feedTheShadow, lossOutcomeOf,
     madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
-import { emitMakerLog, makerLogOn } from "../maker-log";
+import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
 import { proofRequests } from "../proof-ledger";
 import { currentRunMemo } from "./run-memo";
@@ -110,11 +110,6 @@ export function withMembersUnread<T>(work: () => T): T {
     }
 }
 
-/** Whether a run made now asks for no final history and no transitions */
-function unreadNow(inside: boolean): boolean {
-    return inside && !makerLogOn() && !tickLedgerReadsShadows();
-}
-
 export function installRunBackend(next: RunBackend | undefined): void {
     endBackendProofCache();
     backend = next;
@@ -172,6 +167,10 @@ export function requestOf(config: Config, options: RunOptions, members?: Record<
     };
 }
 
+/**
+ * One request. Its work and its shadow are counted: the whole request of a run already asked steps its warm-up again, and
+ * the shadow reads that warm-up too (MAKER-LOG.md `shadow`: the runs add up to the `warmup_step` runs)
+ */
 function ask(to: RunBackend, counted: RunCounts, request: string): any {
     const ahead = prefetched?.get(request);
     let answer;
@@ -199,7 +198,7 @@ export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, Ru
     // A candidate option can be refused while forming the trial. Let the ordinary trial report that refusal in order.
     try {
         for (const [config, options, unread] of inputs()) {
-            const request = requestOf(config, options, membersAsked(options, unreadNow(unread === true), to.periodicStock));
+            const request = requestOf(config, options, membersAsked(options, unread === true, to.periodicStock));
             if (!request.live.length) unique.add(request.text);
         }
     } catch {
@@ -292,7 +291,9 @@ export function historiesAskedAtOnce(config: Config): boolean {
 
 export function backendRun(config: Config, options: RunOptions, derive: RunDerivations, keeps?: (ticks: number) => boolean): BuildRun {
     const { to, counted } = session();
-    let unread = unreadNow(unread_scope) && options.cold_start === true;
+    // the maker log and a ledger that reads shadows leave a run unread too: a generation asks the same requests with a log
+    // as without one
+    let unread = unread_scope && options.cold_start === true;
     unread_scope = false;
     const first = requestOf(config, options, membersAsked(options, unread, to.periodicStock));
     if (first.live.length) throw new SimulatorExecutionError(`Cannot send ${first.live.join(", ")} to the simulator.`);

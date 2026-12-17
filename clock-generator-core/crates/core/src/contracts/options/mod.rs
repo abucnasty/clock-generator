@@ -24,9 +24,15 @@ pub struct RunOptions {
     pub cold_start: Option<bool>,
     pub output_block_trace: Option<crate::output_block_trace::Request>,
     pub phase_crossings: Option<crate::phase_crossings::Request>,
+    /// Record every inserter's timetable. It changes nothing in the run: the fill ends where it ends without one
+    /// (`align_fill` aligns it)
     pub record_timetable: Option<bool>,
     /// Attach the timetable for the recorded span only.
     pub timetable_span_only: Option<bool>,
+    /// With `record_timetable`: the timetable is the maker log's. A session counts the answer toward its bounds as the
+    /// same run without the timetable (session/mod.rs `Answers`), so a logged generation keeps and drops the answers a
+    /// quiet one does
+    pub log_timetable: Option<bool>,
     /// Judge a one-cycle endpoint inside a longer, whole-cycle solid run.
     pub first_cycle_stability: Option<bool>,
     pub final_hand_drops: Option<String>,

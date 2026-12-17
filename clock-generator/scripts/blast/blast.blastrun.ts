@@ -276,7 +276,8 @@ async function makerLogModule(): Promise<typeof import('../blast-log') | undefin
 
 /** Every alternative of a config, each exported clock hashed, and the selected one; with the properties and the per-job checks of the result, where the modules are there */
 function clocksOf(config: any, job_options: JobOptions | undefined, expand: ExpandHistory | undefined, key: string, properties: Awaited<ReturnType<typeof propertyModule>>,
-    jobChecks: Awaited<ReturnType<typeof jobChecksModule>>, maker_log?: MakerLogSink, repeat_check = false) {
+    jobChecks: Awaited<ReturnType<typeof jobChecksModule>>, maker_log?: MakerLogSink, repeat_check = false,
+    jobCheck: <T>(work: () => T) => T = work => work()) {
     const generated = generateClockAlternatives(config, { logger: quiet, ...job_options, ...(EXPLORE && { explore_strategies: true as const }), ...(maker_log && { maker_log }),
         ...(repeat_check && { maker_log_repeat_check: true }), ...(CONFIRM_CUT_OFF && { confirmation_cut: false as const }), ...(CUT_LOG && { on_confirmation_cut: (cut: object) => {
             fs.mkdirSync(CUT_LOG, { recursive: true }); fs.appendFileSync(path.join(CUT_LOG, `${key}.jsonl`), JSON.stringify({ job: key, ...cut }) + '\n');
@@ -315,12 +316,12 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
     // what the module finds on the live results, which no job file keeps; the seconds it took are measured here, beside the job's
     const started = Date.now();
     let checked: unknown;
-    try { checked = properties?.checkProperties(key, config, generated); }
+    try { checked = jobCheck(() => properties?.checkProperties(key, config, generated)); }
     catch (error: any) { checked = { error: `${error?.name}: ${error?.message}` }; }
     // the checks of the job on the same result (never a second generation); the seconds likewise
     const checks_started = Date.now();
     let job_checks: unknown;
-    try { job_checks = jobChecks?.runJobChecks(key, config, generated); }
+    try { job_checks = jobCheck(() => jobChecks?.runJobChecks(key, config, generated)); }
     catch (error: any) { job_checks = { error: `${error?.name}: ${error?.message}` }; }
     return {
         selected_index: generated.selected_index, results_sha256, job_results,
@@ -369,7 +370,9 @@ test.skipIf(!OUT)('blast', async () => {
             if (fills) fills.job = key;
             // the maker log, only where BLAST_LOG asks for it: a generation with no sink builds no event and times nothing. It is written
             // before the job's result, as the footprint is: a result without its log is not made, and a log without a result is overwritten
-            const generate = (sink?: MakerLogSink, repeat_check = false) => clocksOf(config, job.options, expand, key, properties, jobChecks, sink, repeat_check);
+            // the checks after the generation are counted to their own purpose (blast-log.ts `jobChecked`)
+            const generate = (sink?: MakerLogSink, repeat_check = false, checked?: <T>(work: () => T) => T) =>
+                clocksOf(config, job.options, expand, key, properties, jobChecks, sink, repeat_check, checked);
             const clocks = makerLog ? makerLog.generatedWithMakerLog(process.env, OUT!, { key, group: job.group, name: job.name },
                 generate, work => { loop_ledger = work; }) : generate();
             body = { group: job.group, name: job.name, ...clocks };

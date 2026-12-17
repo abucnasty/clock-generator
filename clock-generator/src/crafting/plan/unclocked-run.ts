@@ -14,7 +14,7 @@ import { assertOutputTransferGenerationSupported } from "../../config/output-tra
 import assert from "../../common/assert";
 import type { NotMadeClock } from "../why-not-stable";
 import type { ClockAlternativeRun } from "../alternatives";
-import { CodedError, makerLogOn, reasonOf, type MakerLogSink } from "../maker-log";
+import { CodedError, reasonOf, type MakerLogSink } from "../maker-log";
 import { createWitnessBlueprint } from "../witness-blueprint";
 import type { WitnessProgram } from "./witness-feed-gates";
 import { backendRun, orbitJudgingOn } from "./run-backend";
@@ -78,7 +78,7 @@ import { AlwaysOnReason, AlwaysOnReasons, alwaysOnReasonsOf, classifyEntities } 
 import { canonicalKey, RUN_MEMO_MIN_TICKS, RunMemo, currentRunMemo, shortSampledStart } from "./run-memo";
 import { MAX_SAMPLED_START_KEY_CHARACTERS, sampledStartInputs, type SampledStart } from "./sampled-start-memo";
 import { shortStartKey, type ShortStartMemo } from "./short-start-memo";
-import { countRunMemoHit, runsThatMakeWindows, tickLedgerReadsShadows, withSampledRunWork, withTickPurpose } from "../tick-ledger";
+import { countRunMemoHit, runsThatMakeWindows, withSampledRunWork, withTickPurpose } from "../tick-ledger";
 import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, completedAsBuiltCheck, laneHandRoomTrial, runAsBuiltCheck, runClockOnBuild, trialWithLoopWindows, withTrialWiring } from "../trial";
 
 export { SIMULATION_BUDGET_TICKS };
@@ -557,9 +557,15 @@ export interface RunOptions {
     orbit_judging?: boolean;
     /** Step the full wait during loss trials when false. */
     cut_wait_jump?: boolean;
+    /** Record every inserter's timetable. It changes nothing in the run: the fill ends where it ends without one (`align_fill` aligns it). */
     record_timetable?: boolean;
     /** Record only the judged span, using the compact timetable member. */
     timetable_span_only?: boolean;
+    /**
+     * With `record_timetable`: the timetable is the maker log's. The core's session counts the answer toward its bounds as the
+     * same run without the timetable, so a logged generation keeps and drops the answers a quiet one does.
+     */
+    log_timetable?: boolean;
     /** Judge the first cycle of a longer whole-tick run. */
     first_cycle_stability?: boolean;
     final_hand_drops?: string;
@@ -908,7 +914,8 @@ export function measureShortStart<T extends number | SimulationStabilityCheck>(m
     hit: () => void = countRunMemoHit): T {
     const eager = () => check(cycles => runStart(configuration, options, cycles));
     const { logger, ...read } = options;
-    if (options.cold_start !== true || logger === undefined || fillsAreObserved() || makerLogOn() || tickLedgerReadsShadows()) return eager();
+    // the maker log and its ledger read the run and change none of it: a check kept here is handed out with them on too
+    if (options.cold_start !== true || logger === undefined || fillsAreObserved()) return eager();
     const key = shortStartKey(configuration, read, audit, FactorioDataService.dataRevision);
     if (key === null) return eager();
     const saved = memo.get(key);
@@ -929,7 +936,7 @@ export function measureSampledStart(configuration: Config, asked: RunOptions, st
     const options = seamOptionsOf(configuration, asked);
     const eager = () => trialRunOf(runBuildFrom(configuration, options)).stability_check;
     const memo = currentRunMemo();
-    if (memo?.sampled_starts === undefined || memo.min_ticks !== RUN_MEMO_MIN_TICKS || fillsAreObserved() || makerLogOn()
+    if (memo?.sampled_starts === undefined || memo.min_ticks !== RUN_MEMO_MIN_TICKS || fillsAreObserved()
         || !RunMemo.accepts(options) || options.cold_start !== true) return eager();
     const { logger, ...read } = options;
     if (logger === undefined || !Object.keys(read).every(key => sampled_options.has(key))) return eager();

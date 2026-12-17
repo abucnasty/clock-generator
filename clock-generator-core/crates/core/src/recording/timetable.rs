@@ -80,6 +80,22 @@ impl Record {
         Some(runs)
     }
 
+    /// Whether the rows of the last `period` ticks can stand for `cycles` more periods: there are that many rows, and
+    /// each clock's window cycle divides the period, so a repeated row opens and reads as it did
+    pub(crate) fn can_repeat(&self, period: usize) -> bool {
+        self.rows.len() >= period && self.window_cycle_ticks.is_none_or(|window| window > 0 && period as i64 % window == 0)
+    }
+
+    /// The rows of the drill warm-up replay's left-out cycles: the last `period` rows, `cycles` times, as the steps the
+    /// replay leaves out would record them (`can_repeat` first)
+    pub(crate) fn repeat_last(&mut self, period: usize, cycles: usize) {
+        let last = self.rows[self.rows.len() - period..].to_vec();
+        self.rows.reserve(period * cycles);
+        for _ in 0..cycles {
+            self.rows.extend_from_slice(&last);
+        }
+    }
+
     pub fn of(world: &World, labels: &Labels) -> Vec<Self> {
         world.inserters.iter().zip(&labels.inserters).map(|(hand, (id, _))| Record {
             id: id.clone(), first_tick: -1, window_cycle_ticks: None, rows: Vec::new(),

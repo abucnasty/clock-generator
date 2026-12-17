@@ -67,7 +67,7 @@ it("keeps the same aligned hands, inputs, start phase and settled grid without a
     const windows = new Map([["inserter:4", [OpenRange.from(5, 25), OpenRange.from(125, 145)]]]);
     const options = { timeline_recording: { window_cycle_ticks: period, settle_ticks: 300, max_ticks: 0 },
         simulate_window_cycles: 3, machine_stock: true };
-    const full = trial.runClockOnBuild(config, windows, period, quiet, { ...options, record_timetable: true });
+    const full = trial.runClockOnBuild(config, windows, period, quiet, { ...options, align_fill: true, record_timetable: true });
     const narrow = trial.runClockOnBuild(config, windows, period, quiet, {
         ...options, align_fill: true, stock_detail: "hand-inputs",
     });

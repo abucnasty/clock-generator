@@ -148,7 +148,8 @@ export function repeatCheckOf(run: ClockRunForLog, timetable: TimetableLine | nu
     // every run for all the window cycles of the long run: the long run stops where its state repeats, a narrowed run need not
     const runWith = (windows: SerializableClockWindows) =>
         withTickPurpose("repeat_check", () => runClockOnBuild(config, withChestDrillWindows(config, mapOf(windows), T), T, logger, { simulate_window_cycles: cycles, machine_stock: true, factorio_states: false,
-            ...run.swings, stock_detail: "hands", record_histories: false, record_timetable: true }), { claim: true }).timetable!;
+            // the log's timetable, as the one-copy log's (`log_timetable`): the core counts the run as the same run without it
+            ...run.swings, stock_detail: "hands", record_histories: false, record_timetable: true, log_timetable: true }), { claim: true }).timetable!;
     // the first run, as the long run of the clock is made
     const first = runWith(run.windows);
     const from = Math.min(...first.map(record => record.first_tick));

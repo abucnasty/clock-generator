@@ -109,7 +109,6 @@ impl DrillWarmup {
             && world.states.as_ref().is_none_or(|s| !s.game_states && !s.recording)
             && world.copies_record.is_none()
             && world.drops_record.is_none()
-            && world.timetable.is_none()
             && world.containers.iter().all(|c| match c.kind {
                 ContainerKind::Constant => true,
                 ContainerKind::Single { capacity, .. } => integral(capacity),
@@ -166,6 +165,13 @@ impl DrillWarmup {
             (integral(a) && integral(b) && integral(end) && a <= b).then_some(end)
         }).collect();
         let Some(credits) = credits else { return Ok(false) };
+        // a recorded timetable takes the left-out cycles as repeats of the last observed one
+        if world.timetable.as_ref().is_some_and(|records| records.iter().any(|record| !record.can_repeat(period as usize))) {
+            return Ok(false);
+        }
+        if let Some(records) = &mut world.timetable {
+            for record in records.iter_mut() { record.repeat_last(period as usize, cycles); }
+        }
         let mut credits = credits.into_iter();
         counters(world, |_| Some(credits.next().unwrap()));
         world.drills[0].progress = bar;
@@ -264,5 +270,65 @@ mod tests {
             value
         };
         assert!(answer(&full) == answer(&replayed), "the replay changed the clock answer");
+    }
+
+    /// The replay records the cycles it leaves out into a run's timetable, so a run that records one leaves out the same
+    /// warm-up as the same run without one, and its timetable is the one the whole warm-up stepped records
+    #[test]
+    fn a_recorded_timetable_keeps_the_drill_warmup_replay_and_records_the_replayed_cycles() {
+        use crate::config::{self, RadiusTable};
+        use crate::contracts::{options::RunOptions, request::Members};
+        use crate::execution::outcome::ClockResult;
+        use crate::execution::run::{clock_run, RunInput};
+        use serde_json::{json, Value};
+
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-half-drill-belt.json"
+        )).unwrap();
+        value.as_object_mut().unwrap().remove("format");
+        value["overrides"] = json!({"terminal_swing_count": 24});
+        value["drills"]["configs"][0]["overrides"] = json!({"enable_control": {"mode": "ALWAYS"}});
+        for (arm, ranges) in [
+            (0, json!([{"start":482,"end":490},{"start":1250,"end":1258},{"start":2018,"end":2026},{"start":2786,"end":2794}])),
+            (1, json!([{"start":1,"end":576}])),
+        ] {
+            value["inserters"][arm]["overrides"] = json!({
+                "enable_control": {"mode": "CLOCKED", "ranges": ranges, "window_cycle_ticks": 2880}
+            });
+        }
+        let config = config::config_of_value(value).unwrap();
+        let data = serde_json::from_str(include_str!("../../../../../clock-generator/resources/data-filtered.json")).unwrap();
+        let members = Members { stock: true, ..Default::default() };
+        // a reader turns the replay off: the run steps its whole warm-up
+        let run = |record_timetable: Option<bool>, stepped: bool| {
+            let options = RunOptions { cold_start: Some(true), factorio_states: Some(false), window_cycle_ticks: Some(2880.0),
+                machine_stock: Some(true), record_timetable, ..Default::default() };
+            let input = RunInput { config: &config, options: &options, data: &data, radius: &RadiusTable::builtin(),
+                prepared: None, loss_series: false, members, copies: None };
+            let mut reader = |_: &str, _: &crate::world::World| {};
+            let ClockResult::Run(run) = clock_run(&input, if stepped { Some(&mut reader) } else { None }).unwrap() else {
+                panic!("expected a clock run")
+            };
+            run
+        };
+        let quiet = run(None, false);
+        let recorded = run(Some(true), false);
+        let stepped = run(Some(true), true);
+        assert!(quiet.timetable.is_none());
+        assert!(quiet.loop_ledger.warm_up.left_out > 0, "the quiet run must replay its drill warm-up");
+        assert_eq!(quiet.loop_ledger.warm_up.stepped + quiet.loop_ledger.warm_up.left_out, 28800);
+        assert_eq!(stepped.loop_ledger.warm_up.stepped, 28800);
+        assert_eq!(stepped.loop_ledger.warm_up.left_out, 0);
+        assert_eq!((recorded.loop_ledger.warm_up.stepped, recorded.loop_ledger.warm_up.left_out),
+            (quiet.loop_ledger.warm_up.stepped, quiet.loop_ledger.warm_up.left_out));
+        let table = |run: &crate::execution::outcome::RunOutcome| run.timetable.clone().expect("a recorded timetable");
+        assert!(!table(&stepped).is_empty());
+        assert!(table(&recorded) == table(&stepped), "the replayed cycles differ from the stepped ones in the timetable");
+        let answer = |run| {
+            let mut value = serde_json::from_str::<Value>(&crate::answer_text::outcome_text(run, members)).unwrap();
+            value.as_object_mut().unwrap().remove("loop_ledger");
+            value
+        };
+        assert!(answer(&recorded) == answer(&stepped), "the replay changed the recorded answer");
     }
 }
