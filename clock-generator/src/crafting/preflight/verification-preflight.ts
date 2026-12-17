@@ -30,6 +30,7 @@ import { assertFlowAlongCopySpacing, droppedOnto, modelLanesOf, pathPositionOf, 
 import { laneFeedersOfConfig } from "../shared-lane-model";
 import { assumedCopySpacings, droppedOntoSharedLanes, sharedLaneRunsOf } from "../shared-lane-verdict";
 import { solidInputConservationOf, type SolidInputConservationPreflight } from "./solid-input-conservation";
+import type { InFlightInventoryBoundPreflight, InFlightInventoryBoundSeams } from "./in-flight-inventory-bound";
 
 /** The most lane-and-copy pairs the preflight lays out; past it the copies stay one `unknown` scope, never a limit on a build */
 export const PREFLIGHT_EXPANSION_LIMIT = 4096;
@@ -210,7 +211,10 @@ export interface PlannerRefusal {
  * The preflight of a build. Each carries the solid-input conservation rows (CEB-3): computed once the planner reads the
  * build without refusing it, else `not_computed` with where CEB-1 stopped.
  */
-export type PreflightResult = PreflightReading & { readonly solid_input_conservation: SolidInputConservationPreflight };
+export type PreflightResult = PreflightReading & {
+    readonly solid_input_conservation: SolidInputConservationPreflight;
+    readonly in_flight_inventory_bound: InFlightInventoryBoundPreflight;
+};
 
 /** What CEB-1 reads of a build */
 export type PreflightReading =
@@ -241,6 +245,8 @@ export interface PreflightSeams {
     readonly laneLoads?: (config: Config) => ReturnType<typeof laneLoadsWithSides>;
     /** Stands in for `graphOf`, the planner's facts and graph of the stripped config (null where they cannot be built) */
     readonly graphOf?: (config: Config) => ReturnType<typeof graphOf>;
+    /** CEB-5's seams, passed to the in-flight inventory bound */
+    readonly in_flight?: InFlightInventoryBoundSeams;
 }
 
 const keyOf = (row: { belt_id: number; lane: 1 | 2 }): string => `${row.belt_id}/${row.lane}`;
@@ -513,7 +519,7 @@ export function preflightOf(given: unknown, capabilities: CheckerCapabilities = 
     // CEB-3's rows, or where CEB-1 stopped before them; an error before they are made leaves `internal_error`
     let conservation: SolidInputConservationPreflight = { status: "not_computed", reason: "internal_error" };
     const reading = preflightReadingOf(given, capabilities, seams, rows => { conservation = rows; });
-    return { ...reading, solid_input_conservation: conservation };
+    return { ...reading, solid_input_conservation: conservation, in_flight_inventory_bound: { status: "not_computed", reason: "internal_error" } };
 }
 
 /** CEB-1's reading of the build; it hands CEB-3's rows to `conserve` as soon as they are known */
