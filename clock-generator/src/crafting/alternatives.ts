@@ -1,4 +1,3 @@
-import { preflightOf, type PreflightResult } from "./preflight/verification-preflight";
 import { sameItem } from "../data/item-ref";
 import { type ItemRef } from "../data/item-ref";
 import { activeOutputSwingPass, maximumOutputWait, NoAllowedOutputSwingCount, nextOutputSwingPass, qualifiesAtOutputWait, skippedOutputSwingCounts, swingCountAllowed,
@@ -195,11 +194,6 @@ export interface ClockAlternativesResult {
     explored?: ExploredClocks;
     /** Every lane of the build, once: its item, role, end and where the end comes from, sharing and supply (checked-lanes.ts) */
     lanes?: BuildLane[];
-    /**
-     * What the checker of the shared lanes can and cannot verify for the build, from the config alone (the verification
-     * preflight, shadow mode): reported only, it decides nothing. Set by a generation, once a job; not by a plan.
-     */
-    preflight?: PreflightResult;
     /**
      * The lanes each copy has its own of that the build drops onto and takes from, whose local delivery is not checked
      * (`localFeedsOf`, checked-lanes.ts): beside the rows, never one; absent where there are none
@@ -2982,11 +2976,8 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
 let nextFindLogRun = 0;
 
 function generateAlternativesWithOptions(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
-    // the verification preflight (shadow): once a job, on the config as submitted, before anything is planned; it reads the
-    // config alone and nothing below reads it
-    const preflight = preflightOf(config);
     try {
-        return { ...withSmallerTimeStudyAllowance(config, () => generateWithStartPhaseProof(config, options, owns_options)), preflight };
+        return withSmallerTimeStudyAllowance(config, () => generateWithStartPhaseProof(config, options, owns_options));
     } finally {
         releaseReturnWitnessInterning();
     }

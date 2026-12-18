@@ -37,7 +37,6 @@
  "src/crafting/outside-supply.generation.test.ts": 42.8,
  "src/crafting/per-minute-basis.generation.test.ts": 27.7,
  "src/crafting/pitch-pickups-subtick.generation.test.ts": 16.1,
- "src/crafting/preflight/verification-preflight.generation.test.ts": 269.6,
  "src/crafting/priced-proof-gate.generation.test.ts": 8.8,
  "src/crafting/proof-continuation.generation.test.ts": 494.8,
  "src/crafting/proof-recording.generation.test.ts": 193.8,
