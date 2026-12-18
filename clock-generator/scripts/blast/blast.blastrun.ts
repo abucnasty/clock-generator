@@ -19,6 +19,10 @@
 // starts a process for every job, so that no job meets what an earlier one left in the engine's memory, a memo for one),
 // BLAST_LEDGER (a file: the process appends `<job> <pid>` for each job it claims; blast.sh's claims check reads it),
 // BLAST_ORDER (a file of seconds by job that orders the jobs before ci/record-durations.json does; see measuredSeconds),
+// CLOCK_STAGES, CLOCK_COVERAGE and CLOCK_STAGED_POLICY (set by blast.sh --stages and --coverage, never by the caller: the staged generation,
+// `generateStaged` in src/crafting/staged.ts, with every per-job option; the job file keeps the legacy fields under their keys and adds `staged`,
+// the manifest and the tick ledger by layer and pass; with BLAST_LOG the maker log also holds the staged events, the pool among them. key.py keys
+// all three, so a staged run never shares a cache entry with a default one),
 // CLOCK_EXPLORE (1: generate with `explore_strategies`, the explore mode; every job file then also holds `explored`, see below; key.py
 // keys it, so the run has an entry of its own and never mixes with the normal ones),
 // BLAST_LOG (1: also write the maker log of each job to <BLAST_OUT>/maker-log/<job>.jsonl, see MAKER-LOG.md; it changes no job file, so it is not keyed),
@@ -26,7 +30,10 @@
 // BLAST_OVERRIDES (a JSON object merged into each config's `overrides` before it is generated: the side of a flag pair that is on, e.g.
 // {"judged_start":"backpressure"}; it is not in the job list's config hashes, and not keyed, so a run with it is never stored: use --no-store),
 // BLAST_FILL_LOG (a folder: one JSON line a run that asked for the fill of the backpressure start, with the job's key, written to
-// <folder>/<pid>.jsonl; none in a worktree from before the fill).
+// <folder>/<pid>.jsonl; none in a worktree from before the fill),
+// BLAST_DUMP (a folder: the whole result the entry returned for each job, as canonical JSON compressed with zstd, <folder>/<job>.result.json.zst,
+// for a comparison of two runs by value; with CLOCK_STAGES also the staged parts, <folder>/<job>.staged.json.zst: the manifest, the tick ledger,
+// the pool without its clocks and the pool key of each listed clock's result; it changes no job file, so it is not keyed; see dumpOf).
 //
 // With CLOCK_EXPLORE=1 every job file also holds `explored`: the clock the shipped strategies selected and the best clock of the explored
 // strategies, each with its strategy, verdict and wake-ups a minute, whether the best beats the selected one by the ranking, and every explored
@@ -40,6 +47,7 @@
 // blast.sh uses footprints to rerun only the jobs a change reaches.
 import fs from 'fs'; import path from 'path'; import type { Profiler } from 'node:inspector';
 import { createHash } from 'crypto';
+import { zstdCompressSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { generateClockAlternatives, type GenerateClockOptions } from '../../../../src/crafting/generate-blueprint';
@@ -69,6 +77,9 @@ const EXPLORE = process.env.CLOCK_EXPLORE === '1';
 // key.py keys it) and BLAST_CUT_LOG (a folder: with it, one JSON line a cut, with the job's key, written to <folder>/<job>.jsonl;
 // it changes no job file)
 const CONFIRM_CUT_OFF = process.env.CLOCK_CONFIRM_CUT === '0';
+/** The staged generation's flags (blast.sh --stages, --coverage); unset, the job runs generateClockAlternatives as before */
+const STAGES = process.env.CLOCK_STAGES;
+const STAGED = STAGES === undefined ? undefined : { stages: STAGES, coverage: process.env.CLOCK_COVERAGE, policy: { version: process.env.CLOCK_STAGED_POLICY } };
 const CUT_LOG = process.env.BLAST_CUT_LOG;
 const ONLY = process.env.BLAST_ONLY ? process.env.BLAST_ONLY.split(',') : undefined;
 const SKIP = (process.env.BLAST_SKIP ?? '').split(',').filter(Boolean);
@@ -192,6 +203,42 @@ function canonical(x: unknown): unknown {
     return Object.fromEntries([...Object.entries(named), ...Object.keys(x).sort().map(k => [k, canonical((x as any)[k])])]);
 }
 
+/**
+ * A value as canonical JSON for a comparison by value (BLAST_DUMP): as `canonical`, and also what JSON would lose or merge: an undefined
+ * value, a number that is not finite, a bigint. A cycle stops the dump, so that it never compares as equal by leaving something out.
+ */
+function dumpOf(x: unknown, open: Set<object> = new Set()): unknown {
+    if (x === undefined) return '<undefined>';
+    if (typeof x === 'number') return Number.isFinite(x) ? x : `<number ${x}>`;
+    if (typeof x === 'bigint') return `<bigint ${x}>`;
+    if (typeof x === 'symbol') return `<symbol ${x.description}>`;
+    if (x === null || typeof x !== 'object') return typeof x === 'function' ? `<function ${(x as any).name}>` : x;
+    if (open.has(x)) throw new Error('BLAST_DUMP: the result has a cycle');
+    open.add(x);
+    try {
+        if (Array.isArray(x)) return x.map(it => dumpOf(it, open));
+        if (ArrayBuffer.isView(x)) return { '<view>': x.constructor.name, values: Array.from(x as unknown as ArrayLike<number | bigint>, it => dumpOf(it, open)) };
+        if (x instanceof Map) return { '<Map>': [...x.entries()].map(([k, v]) => [dumpOf(k, open), dumpOf(v, open)]) };
+        if (x instanceof Set) return { '<Set>': [...x.values()].map(it => dumpOf(it, open)) };
+        const proto = Object.getPrototypeOf(x);
+        const named = proto && proto !== Object.prototype ? { '<class>': proto.constructor?.name } : {};
+        return Object.fromEntries([...Object.entries(named), ...Object.keys(x).sort().map(k => [k, dumpOf((x as any)[k], open)])]);
+    } finally {
+        open.delete(x);
+    }
+}
+
+const DUMP = process.env.BLAST_DUMP;
+/** Writes the whole result of a job to BLAST_DUMP, atomically */
+function writeDump(key: string, result: unknown, kind = 'result') {
+    if (!DUMP) return;
+    fs.mkdirSync(DUMP, { recursive: true });
+    const file = path.join(DUMP, `${key}.${kind}.json.zst`);
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, zstdCompressSync(Buffer.from(JSON.stringify(dumpOf(result)))));
+    fs.renameSync(tmp, file);
+}
+
 /** The job list and each job's input, which blast.sh puts in the cache key (rewritten, atomically, when it differs): its config, and with
  * it its options where the job sets any, so that a job without options keeps the hash of its config alone */
 async function writeJobList(jobs: Job[]) {
@@ -275,14 +322,33 @@ async function makerLogModule(): Promise<typeof import('../blast-log') | undefin
     return fs.existsSync(file) ? import(file) : undefined;
 }
 
+/** The staged generation (src/crafting/staged.ts), where CLOCK_STAGES asks for it; a worktree without it refuses the run. A path, as below */
+async function stagedModule(): Promise<{ generateStaged: (config: any, options: any) => any; resumeStaged: (config: any, to: string, options: any) => any;
+    valueKeyOf: (value: unknown) => string } | undefined> {
+    if (STAGED === undefined) return undefined;
+    const file = path.resolve(__dirname, '../../../..', 'src', 'crafting', 'staged.ts');
+    if (!fs.existsSync(file)) throw new Error('CLOCK_STAGES is set, but this worktree has no staged generation (src/crafting/staged.ts)');
+    return import(file);
+}
+
 /** Every alternative of a config, each exported clock hashed, and the selected one; with the properties and the per-job checks of the result, where the modules are there */
 function clocksOf(config: any, job_options: JobOptions | undefined, expand: ExpandHistory | undefined, key: string, properties: Awaited<ReturnType<typeof propertyModule>>,
     job_checks_module: Awaited<ReturnType<typeof jobChecksModule>>, maker_log?: MakerLogSink, repeat_check = false,
-    jobCheck: <T>(work: () => T) => T = work => work()) {
-    const generated = generateClockAlternatives(config, { logger: quiet, ...job_options, ...(EXPLORE && { explore_strategies: true as const }), ...(maker_log && { makerLog: maker_log }),
+    jobCheck: <T>(work: () => T) => T = work => work(), staged?: Awaited<ReturnType<typeof stagedModule>>) {
+    // every per-job option, the same through both entries
+    const options: GenerateClockOptions = { logger: quiet, ...job_options, ...(EXPLORE && { explore_strategies: true as const }), ...(maker_log && { makerLog: maker_log }),
         ...(repeat_check && { maker_log_repeat_check: true }), ...(CONFIRM_CUT_OFF && { confirmation_cut: false as const }), ...(CUT_LOG && { onConfirmationCut: (cut: object) => {
             fs.mkdirSync(CUT_LOG, { recursive: true }); fs.appendFileSync(path.join(CUT_LOG, `${key}.jsonl`), JSON.stringify({ job: key, ...cut }) + '\n');
-        } }) });
+        } }) };
+    // `--stages improve`: resumeStaged's fresh Improve, which takes the generation's options alone
+    const run = staged === undefined ? undefined : STAGES === 'improve' ? staged.resumeStaged(config, 'improve', options)
+        : staged.generateStaged(config, { ...options, ...STAGED });
+    const generated = run === undefined ? generateClockAlternatives(config, options) : run.legacy;
+    writeDump(key, generated);
+    // and the staged parts beside it, each pool entry without its clock, with the pool key of every listed clock's result
+    if (run !== undefined) writeDump(key, { manifest: run.manifest, ledger: run.ledger,
+        pool: run.pool.map(({ clock: _clock, raw: _raw, ...entry }: any) => entry),
+        listed: generated.alternatives.map((clock: any) => ({ id: clock.id, result_key: staged!.valueKeyOf(clock.result) })) }, 'staged');
     const summary = (a: any) => {
         const exported = a.result.subtick ?? a.result;
         const with_text = { blueprint: encodeBlueprintFile({ blueprint: exported.blueprint }), schedule: exported.schedule };
@@ -326,6 +392,8 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
     catch (error: any) { job_checks = { error: `${error?.name}: ${error?.message}` }; }
     return {
         selected_index: generated.selected_index, results_sha256, job_results,
+        // the staged generation's own parts, under a key of their own (the pool is in the maker log)
+        ...(run !== undefined && { staged: { stages: run.stages, coverage: run.coverage, policy: run.policy.version, manifest: run.manifest, ledger: run.ledger } }),
         ...(checked !== undefined && { properties: { ...checked as object, seconds: (checks_started - started) / 1000 } }),
         ...(job_checks !== undefined && { checks: { ...job_checks as object, seconds: (Date.now() - checks_started) / 1000 } }),
         selected: alternatives[generated.selected_index], alternatives,
@@ -343,6 +411,7 @@ test.skipIf(!OUT)('blast', async () => {
     const properties = await propertyModule();
     const job_checks = await jobChecksModule();
     const maker_log = await makerLogModule();
+    const staged = await stagedModule();
     const recorder = functionRecorder();
     const fills = await fillLog();
     const openCore = await runCore();
@@ -373,7 +442,7 @@ test.skipIf(!OUT)('blast', async () => {
             // before the job's result, as the footprint is: a result without its log is not made, and a log without a result is overwritten
             // the checks after the generation are counted to their own purpose (blast-log.ts `jobChecked`)
             const generate = (sink?: MakerLogSink, repeat_check = false, checked?: <T>(work: () => T) => T) =>
-                clocksOf(config, job.options, expand, key, properties, job_checks, sink, repeat_check, checked);
+                clocksOf(config, job.options, expand, key, properties, job_checks, sink, repeat_check, checked, staged);
             const clocks = maker_log ? maker_log.generatedWithMakerLog(process.env, OUT!, { key, group: job.group, name: job.name },
                 generate, work => { loop_ledger = work; }) : generate();
             body = { group: job.group, name: job.name, ...clocks };

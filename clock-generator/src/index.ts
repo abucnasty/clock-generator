@@ -8,3 +8,7 @@ import './data/factorio-data-file';
 export * from './browser';
 
 export type { SetpointRate } from "./config/setpoint-rate";
+
+// Node only: the staged generation, for tests, blasts and scripts (the browser export is not part of it)
+export { generateStaged, resumeStaged, STAGED_POLICY_VERSION } from './crafting/staged';
+export type { StagedCoverage, StagedOptions, StagedPolicy, StagedPoolEntry, StagedProvenance, StagedResult, StagedSlotRow, StagedStageResult, StagedTickLedger } from './crafting/staged';

@@ -1,0 +1,352 @@
+/**
+ * The staged generation (Node only): one headless entry for tests, blasts, the record, pricing and experiments.
+ *
+ * `generateStaged` with the stages `full` and the coverage `deeper-as-today` (the default) runs exactly the fresh deeper run of
+ * `generateClockAlternatives` (`overrides.search_for_fewer_wake_ups`), with every per-job option forwarded unchanged. Its legacy result
+ * is that run's result. Beside it the staged result keeps what the run's makers did: a manifest row for every slot of every pass, the pool
+ * of every clock the makers made before any alias filter dropped it (by value and provenance), and the ticks by layer and pass and by
+ * maker, read from the run's own maker log events. Capturing these adds no tick and changes no result (`staged-capture.ts`).
+ *
+ * No result is labelled globally optimal: the selection is the legacy selection.
+ */
+import { createHash } from "crypto";
+import type { Config } from "../config/schema";
+import { generateClockAlternatives, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
+import { makerLogOn, stageTicksEventOf, type MakerLogEvent, type MakerLogSink } from "./maker-log";
+import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
+import { clockProofOf, type ClockProof } from "./proof-ledger";
+import type { ClockRanking } from "./rank";
+import type { JudgedOutputWait } from "./output-swing-pass";
+import { stagedCaptureOn, tickBucketOf, withStagedCapture, type StagedCapture, type StagedCaptureKind, type StagedLayer, type StagedPass, type StagedSlotRow } from "./staged-capture";
+import { tickLedgerMark, tickLedgerSince } from "./tick-ledger";
+
+export type { StagedSlotRow, StagedSlotStatus, StagedLayer, StagedPass, StagedCaptureKind } from "./staged-capture";
+
+/** How much a staged generation runs: today's fresh deeper run (the default and the comparison anchor), or every search too (not built yet) */
+export type StagedCoverage = "deeper-as-today" | "exhaustive";
+
+/** The stages a staged generation runs; a later stage adds `find` and `find+improve` */
+export type StagedStages = "full";
+
+/** The policy version: no switch yet, every later cut off by default */
+export interface StagedPolicy {
+    version: "fio-1";
+}
+
+export const STAGED_POLICY_VERSION = "fio-1";
+
+/** The options of a staged generation: the stages, the coverage and the policy, and every option of a generation, forwarded unchanged */
+export interface StagedOptions extends GenerateClockOptions {
+    stages: StagedStages;
+    /** Omitted means `deeper-as-today` */
+    coverage?: StagedCoverage;
+    policy: StagedPolicy;
+}
+
+/** Where a pool entry was made: one per time it was made, the earliest first */
+export interface StagedProvenance {
+    kind: StagedCaptureKind;
+    slot: string;
+    /** The definition that made it (a child run's id differs from its slot) */
+    maker: string;
+    layer: StagedLayer;
+    pass: StagedPass;
+    /** For an alias: the sha256 of the run signature of the clock it is the same as */
+    aliases?: string;
+    /**
+     * For a window merge or a tightened clock: the result key (`result_key`) of the clock it replaces. A result key, not a value key: a
+     * listing can rename the clock it replaces (a region clock is listed as `<id>_region`), and the pool holds it as it was made
+     */
+    replaces?: string;
+}
+
+/** A clock the makers made, by value; `provenance[0]` is the one it is credited to */
+export interface StagedPoolEntry {
+    /** The value key: the sha256 of the whole clock as captured (an unassessed alias: of its raw output). Two entries never share one */
+    key: string;
+    /** The sha256 of the clock's generation result, which a listed clock keeps when the listing renames it */
+    result_key: string;
+    /** False for an alias returned before it was assessed: it borrows no assessment, adds no tick, and is never selectable */
+    assessed: boolean;
+    selectable: boolean;
+    /** The sha256 of the run signature it was made with */
+    signature: string;
+    id: string | null;
+    verdict: string | null;
+    /** The output wait its checks judged; null where none was judged */
+    judged_output_wait: JudgedOutputWait | null;
+    /** The raw rank inputs (rank.ts), so that a pricing policy can rank the pool again without simulating; null for an unassessed alias */
+    ranking: ClockRanking | null;
+    /** Its proof status (proof-ledger.ts); null for an unassessed alias */
+    proof: ClockProof | null;
+    /** The sha256 of its clock windows */
+    windows: string;
+    provenance: StagedProvenance[];
+    /** The clock in memory (an assessed entry) */
+    clock?: ClockAlternative;
+    /** The raw output in memory (an unassessed alias) */
+    raw?: BlueprintGenerationResult;
+}
+
+/** The ticks of one layer and pass and maker (maker log `stage_ticks`) */
+export interface StagedTickRow {
+    layer: StagedLayer | null;
+    pass: StagedPass | null;
+    maker: string | null;
+    ticks: number;
+}
+
+/** The ticks a staged generation simulated, from its maker log's `ticks` and `stage_ticks` events */
+export interface StagedTickLedger {
+    /** Every tick of the run: the sum of the `ticks` event's rows */
+    total: number;
+    rows: StagedTickRow[];
+    /** By layer and pass: disjoint buckets */
+    by_pass: { layer: StagedLayer | null; pass: StagedPass | null; ticks: number }[];
+    /** By maker kind: the second, cross-cutting view */
+    by_maker: { maker: string | null; ticks: number }[];
+    /** Whether both views sum to the total */
+    reconciled: boolean;
+}
+
+/** What a stage left: its clocks, and the selection of them */
+export interface StagedExports {
+    alternatives: ClockAlternative[];
+    selected_index: number;
+}
+
+export interface StagedStageResult {
+    stage: StagedStages | "improve" | "optimize";
+    coverage: StagedCoverage;
+    /** The clocks and exports before the stage; null for the first */
+    before: StagedExports | null;
+    after: StagedExports;
+}
+
+export interface StagedResult {
+    stages: StagedStages;
+    coverage: StagedCoverage;
+    policy: StagedPolicy;
+    /** The legacy fields, exactly as `ClockAlternativesResult`: listed clocks, selection, order, exports, why-not-stable, skipped and not-made lists */
+    legacy: ClockAlternativesResult;
+    /** The legacy selection and order, kept apart: in this piece they are the selection */
+    selection: { selected_index: number; order: number[] };
+    manifest: StagedSlotRow[];
+    pool: StagedPoolEntry[];
+    ledger: StagedTickLedger;
+    stage_results: StagedStageResult[];
+    /** The selected clock of the last stage that finished, kept on a stop, a failure or a regression; null where none was selected */
+    last_verified_export: ClockAlternative | null;
+}
+
+/** The fields of the staged options that no generation reads */
+const STAGED_KEYS = ["stages", "coverage", "policy"] as const;
+
+function refused(message: string): Error {
+    return new Error(`generateStaged: ${message}`);
+}
+
+/**
+ * A value's sha256 by value: object keys in sorted order, Maps and Sets by their entries, an undefined value and a number that is not
+ * finite kept apart from null. Each object is digested once a call (a result shares parts between its clocks).
+ */
+export function valueKeyOf(value: unknown): string {
+    const seen = new WeakMap<object, string>();
+    const open = new Set<object>();
+    const digest = (x: unknown): string => {
+        if (x === undefined) return "u";
+        if (x === null) return "n";
+        switch (typeof x) {
+            case "number": return Number.isFinite(x) ? `d${x}` : `D${String(x)}`;
+            case "string": return `s${JSON.stringify(x)}`;
+            case "boolean": return x ? "t" : "f";
+            case "bigint": return `b${x}`;
+            case "symbol": return `y${x.description ?? ""}`;
+            case "function": return `F${x.name}`;
+        }
+        const object = x as object;
+        const known = seen.get(object);
+        if (known !== undefined) return known;
+        if (open.has(object)) throw new Error("valueKeyOf: the value has a cycle");
+        open.add(object);
+        const hash = createHash("sha256");
+        if (Array.isArray(object)) {
+            hash.update("A");
+            for (const item of object) hash.update(digest(item) + ",");
+        } else if (ArrayBuffer.isView(object)) {
+            hash.update(`V${object.constructor.name}`);
+            for (const item of Array.from(object as unknown as ArrayLike<number | bigint>)) hash.update(digest(item) + ",");
+        } else if (object instanceof Map) {
+            hash.update("M");
+            for (const [k, v] of object) hash.update(digest(k) + ":" + digest(v) + ",");
+        } else if (object instanceof Set) {
+            hash.update("S");
+            for (const item of object) hash.update(digest(item) + ",");
+        } else {
+            const proto = Object.getPrototypeOf(object);
+            hash.update(proto && proto !== Object.prototype ? `C${proto.constructor?.name}` : "O");
+            for (const key of Object.keys(object).sort()) hash.update(JSON.stringify(key) + ":" + digest((object as Record<string, unknown>)[key]) + ",");
+        }
+        open.delete(object);
+        const made = `h${hash.digest("hex")}`;
+        seen.set(object, made);
+        return made;
+    };
+    return createHash("sha256").update(digest(value)).digest("hex");
+}
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+/** The pool, from the captures in the order they were made: one entry per value, every provenance kept, credited to the earliest */
+function poolOf(captures: readonly StagedCapture[]): StagedPoolEntry[] {
+    const entries = new Map<string, StagedPoolEntry>();
+    const keys = new WeakMap<object, string>();
+    const keyOf = (value: object) => {
+        let key = keys.get(value);
+        if (key === undefined) keys.set(value, key = valueKeyOf(value));
+        return key;
+    };
+    for (const capture of captures) {
+        const value = capture.clock ?? capture.raw;
+        if (value === undefined) continue;
+        const key = keyOf(value);
+        const provenance: StagedProvenance = { kind: capture.kind, slot: capture.slot, maker: capture.maker, layer: capture.layer, pass: capture.pass,
+            ...(capture.aliases !== undefined && { aliases: sha256(capture.aliases) }),
+            ...(capture.replaces !== undefined && { replaces: keyOf(capture.replaces.result) }) };
+        const known = entries.get(key);
+        if (known !== undefined) {
+            known.provenance.push(provenance);
+            continue;
+        }
+        const clock = capture.clock;
+        const result = clock?.result ?? capture.raw!;
+        const assessed = clock !== undefined;
+        entries.set(key, {
+            key, result_key: keyOf(result), assessed, selectable: assessed, signature: sha256(capture.signature),
+            id: clock?.id ?? null, verdict: clock?.verdict ?? null, judged_output_wait: clock?.judged_output_wait ?? null,
+            ranking: clock?.ranking ?? null, proof: clock === undefined ? null : clockProofOf(clock.assessment),
+            windows: valueKeyOf(result.clock_windows), provenance: [provenance],
+            ...(clock !== undefined ? { clock } : { raw: capture.raw }),
+        });
+    }
+    return [...entries.values()];
+}
+
+/** The layer and pass of a tick bucket (`tickBucketOf`); null for a tick outside every bucket */
+function bucketPlace(bucket: string | null): { layer: StagedLayer | null; pass: StagedPass | null } {
+    if (bucket === null) return { layer: null, pass: null };
+    const match = /^layer([12]):(.+)$/.exec(bucket);
+    if (match === null) throw new Error(`generateStaged: an unknown tick bucket ${bucket}`);
+    return { layer: Number(match[1]) as StagedLayer, pass: match[2] as StagedPass };
+}
+
+function ledgerOf(ticks: MakerLogEvent | undefined, stage_ticks: MakerLogEvent | undefined): StagedTickLedger {
+    const total = ((ticks?.rows ?? []) as { ticks: number }[]).reduce((sum, row) => sum + row.ticks, 0);
+    const rows: StagedTickRow[] = ((stage_ticks?.rows ?? []) as { bucket: string | null; maker: string | null; ticks: number }[])
+        .map(row => ({ ...bucketPlace(row.bucket), maker: row.maker, ticks: row.ticks }));
+    const by_pass = new Map<string, { layer: StagedLayer | null; pass: StagedPass | null; ticks: number }>();
+    const by_maker = new Map<string, { maker: string | null; ticks: number }>();
+    for (const row of rows) {
+        const place = `${row.layer}:${row.pass}`;
+        const pass = by_pass.get(place) ?? by_pass.set(place, { layer: row.layer, pass: row.pass, ticks: 0 }).get(place)!;
+        pass.ticks += row.ticks;
+        const maker = `${row.maker}`;
+        const made = by_maker.get(maker) ?? by_maker.set(maker, { maker: row.maker, ticks: 0 }).get(maker)!;
+        made.ticks += row.ticks;
+    }
+    const sum = (list: Iterable<{ ticks: number }>) => [...list].reduce((total, row) => total + row.ticks, 0);
+    return { total, rows, by_pass: [...by_pass.values()], by_maker: [...by_maker.values()],
+        reconciled: ticks !== undefined && stage_ticks !== undefined && sum(by_pass.values()) === total && sum(by_maker.values()) === total };
+}
+
+/** The `staged_pool` event: each entry without the clock in memory */
+function poolEventOf(pool: readonly StagedPoolEntry[]): MakerLogEvent {
+    return { event: "staged_pool", entries: pool.map(({ clock: _clock, raw: _raw, ...entry }) => entry) };
+}
+
+/** The deeper run as the blast's flag pair makes it (`BLAST_OVERRIDES`): the override merged into the config's own */
+function deeperConfigOf(config: Config): Config {
+    return { ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } };
+}
+
+function checkedCoverage(options: StagedOptions): StagedCoverage {
+    if (options.stages !== "full") throw refused(`the stages ${JSON.stringify(options.stages)} are not supported; this piece runs "full"`);
+    if (options.policy?.version !== STAGED_POLICY_VERSION) throw refused(`the policy ${JSON.stringify(options.policy)} is not supported; the policy is { version: "${STAGED_POLICY_VERSION}" }`);
+    const coverage = options.coverage ?? "deeper-as-today";
+    if (coverage !== "deeper-as-today" && coverage !== "exhaustive") throw refused(`the coverage ${JSON.stringify(coverage)} is not supported`);
+    if (coverage === "exhaustive") throw refused("the exhaustive coverage is not built yet");
+    return coverage;
+}
+
+function generationOptionsOf(options: StagedOptions): GenerateClockOptions {
+    const forwarded: Record<string, unknown> = { ...options };
+    for (const key of STAGED_KEYS) delete forwarded[key];
+    return forwarded as GenerateClockOptions;
+}
+
+/**
+ * Runs the staged generation (see the module). Every per-job option is forwarded to the generation unchanged; an option the staged path
+ * cannot honour is refused with an error, never dropped. The run always keeps a maker log of its own, for its tick ledger; the caller's
+ * `makerLog`, where given, gets every event of it, the staged events included, and `seconds` last.
+ */
+export function generateStaged(config: Config, options: StagedOptions, stage_name: StagedStageResult["stage"] = "full"): StagedResult {
+    const coverage = checkedCoverage(options);
+    if (makerLogOn() || stagedCaptureOn()) throw refused("a staged generation does not run inside another generation: it keeps a maker log and a capture of its own");
+    const generation = generationOptionsOf(options);
+    const callerLog: MakerLogSink | undefined = generation.makerLog;
+    const captures: StagedCapture[] = [];
+    const manifest: StagedSlotRow[] = [];
+    let ticks: MakerLogEvent | undefined;
+    let stage_ticks: MakerLogEvent | undefined;
+    let seconds: MakerLogEvent | undefined;
+    let opened = false;
+    const sink: MakerLogSink = event => {
+        opened = true;
+        if (event.event === "ticks") ticks = event;
+        if (event.event === "stage_ticks") stage_ticks = event;
+        // the seconds come last, after the staged events below
+        if (event.event === "seconds") seconds = event;
+        else callerLog?.(event);
+    };
+    // inside a ledger already open (the blast's, around each job) the run's own log counts to that one and gives no ticks: read what it
+    // counted after this mark instead
+    const mark = tickLedgerMark();
+    const legacy = withStagedCapture({ onCapture: capture => { captures.push(capture); }, onSlot: row => { manifest.push(row); } }, 1,
+        () => generateClockAlternatives(deeperConfigOf(config), { ...generation, makerLog: sink }));
+    if (mark !== undefined) {
+        const counted = tickLedgerSince(mark);
+        ticks = { event: "ticks", rows: counted.rows };
+        stage_ticks = stageTicksEventOf(counted);
+        if (stage_ticks !== undefined) callerLog?.(stage_ticks);
+    }
+    if (!opened || ticks === undefined) throw refused("the generation kept no maker log of its own: a staged generation does not run inside another generation");
+    const pool = poolOf(captures);
+    const ledger = ledgerOf(ticks, stage_ticks);
+    if (callerLog !== undefined) {
+        callerLog({ event: "staged_manifest", stages: options.stages, coverage, policy: options.policy.version, rows: manifest });
+        callerLog(poolEventOf(pool));
+        if (seconds !== undefined) callerLog(seconds);
+    }
+    const selected = legacy.alternatives[legacy.selected_index] ?? null;
+    return {
+        stages: options.stages, coverage, policy: options.policy, legacy,
+        selection: { selected_index: legacy.selected_index, order: legacy.order },
+        manifest, pool, ledger,
+        stage_results: [{ stage: stage_name, coverage, before: null, after: { alternatives: legacy.alternatives, selected_index: legacy.selected_index } }],
+        last_verified_export: selected,
+    };
+}
+
+/**
+ * The public Node wrapper for a later stage: it runs fresh, reading no earlier stage's state (Improve v1 is a fresh deeper run), with
+ * every per-job option forwarded as `generateStaged` forwards them. `optimize` is today's run too, its tightening included, until a later
+ * change makes it a stage of its own.
+ */
+export function resumeStaged(config: Config, to: "improve" | "optimize", options: GenerateClockOptions = {}): StagedResult {
+    if (to !== "improve" && to !== "optimize") throw refused(`resumeStaged takes "improve" or "optimize", not ${JSON.stringify(to)}`);
+    for (const key of STAGED_KEYS) if (key in options) throw refused(`resumeStaged takes no ${key}: it runs ${to} at the deeper-as-today coverage`);
+    return generateStaged(config, { ...options, stages: "full", coverage: "deeper-as-today", policy: { version: STAGED_POLICY_VERSION } }, to);
+}
+
+/** The bucket names of a staged generation's tick ledger, for a reader of the maker log */
+export { tickBucketOf };

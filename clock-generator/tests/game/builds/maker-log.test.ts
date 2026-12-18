@@ -26,6 +26,8 @@ const STEP_KINDS = ['takt_step'];
 const FIND_KINDS = ['find_preview', 'find_confirmed', 'find_examined'];
 /** The kinds of event a job gives only when its generation asks for a priced proof (Search deeper) through the Node core */
 const PROOF_KINDS = ['proof_cache'];
+/** The kinds of event only a staged generation gives (src/crafting/staged.ts; asserted in staged.generation.test.ts) */
+const STAGED_KINDS = ['stage_ticks', 'staged_manifest', 'staged_pool'];
 
 /** The fields of each kind of event that format maker-log-1 had, which maker-log-2 keeps as they were */
 const FIRST_FORMAT_FIELDS: Record<string, string[]> = {
@@ -79,8 +81,8 @@ describe('the maker log of a blast job', () => {
     }, 240_000);
 
     it('has every event of the schema but those of the lanes the copies share and of repeated groups, each line of the job', () => {
-        for (const kind of MAKER_LOG_EVENTS.filter(it => !LANE_KINDS.includes(it) && !REGION_KINDS.includes(it) && !STEP_KINDS.includes(it) && !FIND_KINDS.includes(it) && !PROOF_KINDS.includes(it))) expect(events.filter(it => it.event === kind).length, `no ${kind} event`).toBeGreaterThan(0);
-        for (const kind of REGION_KINDS) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
+        for (const kind of MAKER_LOG_EVENTS.filter(it => !LANE_KINDS.includes(it) && !REGION_KINDS.includes(it) && !STEP_KINDS.includes(it) && !FIND_KINDS.includes(it) && !PROOF_KINDS.includes(it) && !STAGED_KINDS.includes(it))) expect(events.filter(it => it.event === kind).length, `no ${kind} event`).toBeGreaterThan(0);
+        for (const kind of [...REGION_KINDS, ...STAGED_KINDS]) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
         for (const kind of PROOF_KINDS) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
         if (process.env.CLOCK_FIND_PREVIEW === undefined) for (const kind of FIND_KINDS) expect(events.filter(it => it.event === kind), `a ${kind} event`).toEqual([]);
         expect(events.every(it => it.job === 'config-ACCUMULATOR_320')).toBe(true);

@@ -51,7 +51,10 @@ PATHS = ['clock-generator/src', 'clock-generator/resources', 'clock-generator/pa
 # CLOCK_SEARCH_FROM_EVERY_START=1 is read by the engine (the starts of Coordinated Sources' local choice) and moves picks.
 # CLOCK_CONFIRM_CUT=0 is read by blast.blastrun.ts, which then passes `confirmation_cut` false: the confirmation cut, on by default, is off
 # CLOCK_CUT_WAIT_JUMP=0 runs the full cut wait even when a repeat is proved.
-ENV_KEYED: list[str] = ['CLOCK_EXPLORE', 'CLOCK_SEARCH_FROM_EVERY_START', 'CLOCK_CORE_ADDON', 'CLOCK_CONFIRM_CUT', 'CLOCK_ORBIT_JUDGING', 'CLOCK_CUT_WAIT_JUMP', 'CLOCK_PROOF_CACHE_UNFILTERED']
+# CLOCK_STAGES, CLOCK_COVERAGE and CLOCK_STAGED_POLICY are set by blast.sh from --stages and --coverage (never taken from the caller): the jobs run
+# the staged generation, whose job files hold `staged` too; the policy version is keyed with them.
+ENV_KEYED: list[str] = ['CLOCK_EXPLORE', 'CLOCK_SEARCH_FROM_EVERY_START', 'CLOCK_CORE_ADDON', 'CLOCK_CONFIRM_CUT', 'CLOCK_ORBIT_JUDGING', 'CLOCK_CUT_WAIT_JUMP', 'CLOCK_PROOF_CACHE_UNFILTERED',
+                        'CLOCK_STAGES', 'CLOCK_COVERAGE', 'CLOCK_STAGED_POLICY']
 # changes generation too, but the runner clears it (blast.sh runs every process with `env -u`), so it is never in effect
 ENV_CLEARED = ['CLOCK_PROOF_PHASES']
 # read by the harness or the scripts, not by generation: the game recording store (src/harness) and the sweep scripts' checkout;

@@ -3,7 +3,7 @@ import { steelHub } from "../../tests/crafting/container-output.fixture";
 import { runBuild } from "./plan/unclocked-run";
 import { beginPrefetchedRuns, currentRunBackend, installRunBackend } from "./plan/run-backend";
 import { feedTheLoops } from "./plan/core-result";
-import { beginShadow, beginTickLoop, countRunMemoHit, emptyCutReasons, shadowOf, tickLedgerOn, withTickLedger, withTickMaker, withTickPurpose, type TickLedgerCount, type TickPurpose } from "./tick-ledger";
+import { beginShadow, beginTickLoop, countRunMemoHit, emptyCutReasons, shadowOf, tickLedgerMark, tickLedgerOn, tickLedgerSince, withTickBucket, withTickLedger, withTickMaker, withTickPurpose, type TickLedgerCount, type TickLedgerPart, type TickPurpose } from "./tick-ledger";
 
 const counted = (work: () => void): TickLedgerCount => {
     let count: TickLedgerCount | undefined;
@@ -12,6 +12,33 @@ const counted = (work: () => void): TickLedgerCount => {
 };
 
 const rowOf = (count: TickLedgerCount, purpose: TickPurpose, loop: string) => count.rows.find(row => row.purpose === purpose && row.loop === loop);
+
+describe("what an open ledger counted after a mark", () => {
+    it("reads the rows and the buckets counted after the mark, and leaves the open ledger's count whole", () => {
+        let after: TickLedgerPart | undefined;
+        const count = counted(() => {
+            withTickPurpose("planning", () => feedTheLoops({ prepare: 5, warm_up: 60, span: 100 }));
+            const mark = tickLedgerMark()!;
+            withTickBucket("layer1:unrestricted", () => withTickPurpose("planning", () => feedTheLoops({ prepare: 1, warm_up: 60, span: 7 })));
+            after = tickLedgerSince(mark);
+        });
+        expect(after!.rows).toEqual([
+            { maker: null, purpose: "planning", stage: "prepare", loop: "prepare_step", runs: 1, ticks: 1 },
+            { maker: null, purpose: "planning", stage: "warm_up", loop: "warmup_step", runs: 1, ticks: 60 },
+            { maker: null, purpose: "planning", stage: "judged", loop: "simulate_step", runs: 1, ticks: 7 },
+        ]);
+        expect(after!.buckets).toEqual([{ bucket: "layer1:unrestricted", maker: null, runs: 3, ticks: 68 }]);
+        expect(count.buckets).toEqual([
+            { bucket: null, maker: null, runs: 3, ticks: 165 },
+            { bucket: "layer1:unrestricted", maker: null, runs: 3, ticks: 68 },
+        ]);
+        expect(count.rows.map(row => [row.loop, row.runs, row.ticks])).toEqual([["prepare_step", 2, 6], ["warmup_step", 2, 120], ["simulate_step", 2, 107]]);
+    });
+
+    it("has no mark where no ledger is open", () => {
+        expect(tickLedgerMark()).toBeUndefined();
+    });
+});
 
 describe("the tick ledger of a build run by hand", () => {
     // a warm-up asked for 10 window cycles that stops at the second boundary, and a recorded run asked for 500 ticks that its
