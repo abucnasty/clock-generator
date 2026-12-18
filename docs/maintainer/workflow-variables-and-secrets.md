@@ -20,6 +20,12 @@ The variables, secrets and inputs that the workflows in `.github/workflows/` rea
 
 The check names are the `name` values in `test.yml`.
 
+On each push to `master`, Test checks the pushed commit independently of Release. `Changed files` sets `generation`
+to `true` before it looks at any files. All checks below run except the record checks and the pull request step
+that checks Avoid words. The names of `Unit tests`, `Gen summary`, `UI build`, `UI browser`, `UI samples` and the skipped
+`Rec summary` start with `Master push / ` in this run. The table shows the names and conditions for pull requests,
+manual runs and Release calls.
+
 | Check | Tests | When it starts |
 | --- | --- | --- |
 | Changed files | Finds if a pull request changes only documentation: Markdown files, `docs/` and `clock-generator/docs/` | Pull requests to `master` or `hotfix/`, and runs with `generation` set to `true` |

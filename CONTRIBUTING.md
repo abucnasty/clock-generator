@@ -288,6 +288,16 @@ is never loosened because a job fails it.
 | `Rust core` | `cargo test` of `clock-generator-core` | every pull request that changes more than documentation |
 | `Docs checks` | The configuration file fields topic is current, the bold labels of the user topics are strings of the site or the game, and each relative link in the Markdown files names a file or folder that exists ([docs/README.md](docs/README.md#checks)) | every pull request |
 
+**Master pushes.** Each push to `master` gets its own Test run for the pushed commit. Even a documentation change runs
+the `Unit tests`, Rust core, UI, docs and generation checks. Record checks run only on pull requests, so a change that affects
+only the record can pass this run. The prefix `Master push / ` keeps the six required check names separate from those
+on pull requests.
+
+After you merge, find the run with `gh run list --workflow test.yml --event push --branch master --commit <sha>`
+and follow it through completion. If it fails, is cancelled or is missing, tell the other maintainers the SHA, the run
+link if available and the first failing job. Check the latest `master`, fix a confirmed failure promptly in a follow-up
+pull request and check its push run.
+
 **Drafts.** GitHub's free plan runs 20 jobs at once and a pull request starts about 24, so the heavy suites (the generation shards and the
 record shards) do not run on a draft pull request; unit tests, the Rust core's tests, the UI build, the UI samples and the browser job do. On a draft the checks
 "Gen summary" and "Rec summary" run and fail with "not run on a draft: mark the pull request ready, or run
@@ -354,8 +364,9 @@ only when that pull request is merged, from a branch of this repository, and is 
 | release | `master` | `release/<slug>` | `release: <version>, ...` |
 | hotfix | `hotfix/<version>` | any branch, normally `fix/<slug>` | `hotfix: <version>, ...` |
 
-A push whose tree a pull request already tested skips the re-test (`.github/scripts/tested-tree.sh`), so merge a pull
-request that is up to date with `master`.
+Release saves its own test run when the pushed tree matches a tree already tested by a successful same-repository pull
+request (`.github/scripts/tested-tree.sh`). On a lookup miss, Release runs its tests. The standalone Test run checks every
+push to `master` independently of that lookup.
 
 On the merge, `release.yml` tags and releases a generator version that has no tag, and deploys that tag to production.
 A release or hotfix merge where the generator version is not new fails.
