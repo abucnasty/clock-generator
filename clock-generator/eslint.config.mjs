@@ -3,10 +3,136 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
+const wcagStrip = /\bWCAG\s+\d+\.\d+(?:\.\d+)?\b|\b\d+\.\d+\.\d+\s+for\s+(?:text|controls)\b/gi
+const historyRegex =
+  /(?:^|[\s([,;:])#(?!\d{6}\b)\d{2,}\b|\b(?:issue|pr|pull request)\s+#?\d+\b|\bv\d+\.\d+(?:\.\d+)?\b|\b\d+\.\d+\.\d+\b|\b(?:version|factorio|sidecar)\s+\d+\.\d+\b|\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}[-/]\d{1,2}[-/]\d{4}\b/i
+
+const noHistoryRule = {
+  create(context) {
+    return {
+      Program() {
+        for (const token of context.sourceCode.getAllComments()) {
+          const cleaned = token.value.replace(wcagStrip, '')
+          if (historyRegex.test(cleaned)) {
+            context.report({
+              loc: token.loc,
+              message: 'Do not keep issue/PR numbers, versions, or dates in code comments.',
+            })
+          }
+        }
+      },
+    }
+  },
+}
+
+// Exported const values that share a name with an exported type or interface
+const TYPE_COMPANION_CONSTS = [
+  'ArithmeticCombinatorEntity',
+  'AutomatedInsertionLimit',
+  'Belt',
+  'BeltSpeed',
+  'BeltStackSize',
+  'BeltStrategy',
+  'BeltType',
+  'BonusProductivityRate',
+  'BurnerEnergySource',
+  'Chest',
+  'ChestType',
+  'CircuitNetworkSelection',
+  'ComparatorString',
+  'CompareType',
+  'ComparisonOperator',
+  'ConstantCombinatorEntity',
+  'ConsumptionRate',
+  'CraftingRate',
+  'CraftingStatus',
+  'DeciderCombinatorCondition',
+  'DeciderCombinatorEntity',
+  'DeciderCombinatorOutput',
+  'Direction',
+  'DrillStatus',
+  'DrillStatusCode',
+  'EnableControlMode',
+  'Entity',
+  'EntityReference',
+  'EntityType',
+  'FactorioDrillState',
+  'FactorioInserterState',
+  'FactorioMachineState',
+  'FuelConsumption',
+  'FuelSlot',
+  'InserterAnimation',
+  'InserterAnimationMetadata',
+  'InserterMetadata',
+  'InserterPhase',
+  'InserterStackSize',
+  'InserterStatus',
+  'InserterType',
+  'InsertionDuration',
+  'MachineStatus',
+  'MachineType',
+  'MiningDrill',
+  'MiningDrillType',
+  'OutputBlock',
+  'OutputCyclePlan',
+  'OverloadMultiplier',
+  'Position',
+  'ProductionRate',
+  'QualityIdType',
+  'RecipeMetadata',
+  'RuleOperator',
+  'SignalId',
+  'SignalIdType',
+  'SimulationMode',
+  'SlotContainerType',
+  'StatusCategory',
+  'SwingDistribution',
+  'TargetProductionRate',
+  'TargetType',
+  'ValueReferenceType',
+]
+
+const pascalConstRegex = `^(?:.+Schema|${TYPE_COMPANION_CONSTS.join('|')})$`
+
+function baseNamingRules() {
+  return [
+    // Functions and methods
+    { selector: 'function', format: ['camelCase'] },
+    { selector: ['classMethod', 'typeMethod'], format: ['camelCase'] },
+    { selector: ['variable', 'parameter'], types: ['function'], format: ['camelCase'], leadingUnderscore: 'allow' },
+    { selector: ['parameterProperty', 'classProperty', 'typeProperty'], types: ['function'], format: ['camelCase'] },
+    // Types
+    { selector: ['class', 'interface', 'typeAlias', 'typeParameter'], format: ['PascalCase'] },
+    // Variables, parameters, properties, accessors, enums
+    { selector: ['variable', 'parameter'], format: ['snake_case'], leadingUnderscore: 'allow' },
+    { selector: 'variable', modifiers: ['const'], format: ['snake_case', 'UPPER_CASE'], leadingUnderscore: 'allow' },
+    {
+      selector: 'variable',
+      modifiers: ['const'],
+      filter: { regex: pascalConstRegex, match: true },
+      format: ['PascalCase'],
+    },
+    {
+      selector: ['parameterProperty', 'classProperty', 'typeProperty', 'classicAccessor', 'autoAccessor'],
+      format: ['snake_case'],
+    },
+    { selector: 'classProperty', modifiers: ['readonly'], format: ['snake_case', 'UPPER_CASE'] },
+    { selector: ['enum', 'enumMember'], format: ['snake_case'] },
+    // Non-owned name exemptions
+    { selector: ['objectLiteralProperty', 'objectLiteralMethod'], format: null },
+    { selector: ['variable', 'parameter'], modifiers: ['destructured'], format: null },
+    {
+      selector: ['classProperty', 'typeProperty', 'classMethod', 'typeMethod', 'classicAccessor', 'autoAccessor'],
+      modifiers: ['requiresQuotes'],
+      format: null,
+    },
+  ]
+}
+
 export default defineConfig([
   globalIgnores(['dist']),
   {
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
@@ -14,11 +140,95 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.node,
+      parserOptions: {
+        project: './tsconfig.eslint.json',
+        tsconfigRootDir: import.meta.dirname,
+      },
     },
     rules: {
       // the ports and observers implement interfaces whose methods take what they may not need
       '@typescript-eslint/no-unused-vars': ['error', { args: 'none', ignoreRestSiblings: true }],
       '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
+  {
+    files: ['**/*.{ts,tsx}'],
+    ignores: ['src/data/generated/**'],
+    plugins: {
+      standard: { rules: { 'no-history': noHistoryRule } },
+    },
+    rules: {
+      '@typescript-eslint/naming-convention': ['error', ...baseNamingRules()],
+      'standard/no-history': 'error',
+    },
+  },
+  {
+    files: ['{src,ci,scripts}/**/*.{ts,tsx}'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}', '**/{test,tests,__tests__}/**', 'src/data/generated/**'],
+    rules: {
+      'max-lines': ['error', { max: 800, skipBlankLines: false, skipComments: false }],
+    },
+  },
+  // Native-addon (N-API) boundary (napi-derive exports camelCase `memberMs`)
+  {
+    files: ['src/core-node.ts', 'src/crafting/plan/run-backend.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^memberMs$', match: true }, format: null },
+      ],
+    },
+  },
+  // UI worker view fields read by engine helper
+  {
+    files: ['src/crafting/tighten-selected-task.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(tightenInput|blueprintString)$', match: true }, format: null },
+      ],
+    },
+  },
+  // Persisted *-clock-controls.json, retained generated-clock.json, and Lua probe options/reports
+  {
+    files: [
+      'tests/game/builds/clock-controls.ts',
+      'tests/game/builds/pickup-clock-capture.ts',
+      'tests/game/builds/blocked-output-clock-fixtures.ts',
+      'tests/game/builds/missing-recordings-clock-row2.ts',
+      'tests/game/builds/missing-recordings-clock-row3.ts',
+    ],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(generationVerdict|generationSeconds|clockSha256|stackSize)$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: [
+      'tests/game/builds/lpd-short-period-clock.game.test.ts',
+      'tests/game/builds/lpd-short-period-judgement.ts',
+    ],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(bufferSlots|firstTick|terminalHand)$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['tests/game/mechanics/belt-pickup/splitter-entry-window.game.test.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(fromUpstream|inputLast|otherFull)$', match: true }, format: null },
+      ],
     },
   },
   {
