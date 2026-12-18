@@ -159,6 +159,11 @@ function refused(message: string): Error {
     return new Error(`generateStaged: ${message}`);
 }
 
+function compactHistory(value: unknown): value is CompactStateTransitionHistory {
+    return typeof value === "object" && value !== null && "entities" in value && Array.isArray(value.entities)
+        && value.entities.every(entity => entity?.columns?.reason instanceof Uint32Array);
+}
+
 /**
  * A value's sha256 by value: object keys in sorted order, Maps and Sets by their entries, an undefined value and a number that is not
  * finite kept apart from null. Each object is digested once a call (a result shares parts between its clocks).
@@ -201,10 +206,8 @@ export function valueKeyOf(value: unknown): string {
             for (const key of Object.keys(object).sort()) {
                 const item = (object as Record<string, unknown>)[key];
                 // Compact histories use process-local reason ids. Digest the portable names and local numbering.
-                const history = item as CompactStateTransitionHistory | undefined;
-                const compact = (key === "serializable_state_transition_history" || key === "state_transition_history")
-                    && Array.isArray(history?.entities) && history.entities.every(entity => entity.columns?.reason instanceof Uint32Array);
-                hash.update(JSON.stringify(key) + ":" + digest(compact ? toPortable(history!) : item) + ",");
+                const history = key === "serializable_state_transition_history" || key === "state_transition_history";
+                hash.update(JSON.stringify(key) + ":" + digest(history && compactHistory(item) ? toPortable(item) : item) + ",");
             }
         }
         open.delete(object);
