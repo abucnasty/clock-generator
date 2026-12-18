@@ -3,7 +3,7 @@ import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import type { PixelRect } from '../utils/layoutBoxHits';
 import { LAYOUT_GROUND } from '../utils/layoutColours';
 import type { RouteAnswer } from '../utils/layoutRouteCanvas';
-import { placeCallouts, visibleTiles, type CalloutTag, type RouteActive, type RouteCamera, type RouteSubject, type ViewSize } from '../utils/layoutRouteCamera';
+import { placeCallouts, visibleTiles, type CalloutObstacle, type CalloutTag, type RouteActive, type RouteCamera, type RouteSubject, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, stretchOf, undergroundLinksOf, type RouteScene, type TileRect } from '../utils/layoutRouteScene';
 
 /** The theme's amber: the current subject and its active lane */
@@ -37,6 +37,8 @@ interface OverlayProps {
     taken: readonly { unit: number; rect: TileRect }[];
     /** The machines the box being drawn holds, outlined while it is drawn */
     preview: readonly TileRect[];
+    /** Boxes on the view the tags keep clear of: the locator */
+    obstacles?: readonly CalloutObstacle[];
 }
 
 /** A unit of the paste: kept (true), repeated (false, faded) or the whole build (null), with its legend name */
@@ -50,7 +52,7 @@ const ARROWS: Record<number, string> = { 0: '↑', 4: '→', 8: '↓', 12: '←'
  * the hover outline, the few callout tags, the box being drawn and the keyboard's focus ring. Nothing here takes focus or a
  * pointer; the diagram's one tab stop handles both.
  */
-export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focus, hover, marquee, mode, answers, frames, taken, preview }: OverlayProps) {
+export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focus, hover, marquee, mode, answers, frames, taken, preview, obstacles = [] }: OverlayProps) {
     const scale = camera.zoom * LAYOUT_TILE_PX;
     const box = (rect: TileRect, pad = 0) => ({ x: rect.min_x * scale + camera.x - pad, y: rect.min_y * scale + camera.y - pad, width: (rect.max_x - rect.min_x) * scale + 2 * pad, height: (rect.max_y - rect.min_y) * scale + 2 * pad });
     const at = (point: { x: number; y: number }) => ({ x: point.x * scale + camera.x, y: point.y * scale + camera.y });
@@ -58,7 +60,7 @@ export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focu
     const reference = active === null ? null : referenceOf({ route_pieces: stretch, lines: [] }, active.first, active.reference);
     const links = active === null ? [] : undergroundLinksOf(scene, active.first);
     const lane_half = reference === null || active?.lane === undefined ? null : laneHalfOf(reference, active.lane);
-    const tags = calloutsOf({ scene, size, camera, active, reference, subjects, mode, at, answers });
+    const tags = calloutsOf({ scene, size, camera, active, reference, subjects, mode, at, answers, obstacles });
     return (
         <svg width="100%" height="100%" aria-hidden="true" focusable="false" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} data-route-overlay="">
             {frames.map(frame => {
@@ -121,10 +123,11 @@ interface CalloutInput {
     mode: 'questions' | 'scope';
     answers: ReadonlyMap<number, RouteAnswer> | undefined;
     at(point: { x: number; y: number }): { x: number; y: number };
+    obstacles: readonly CalloutObstacle[];
 }
 
 /** The few tags of the view: the active belt's, the unpaired output entrances in view and, in scope mode, the sections */
-function calloutsOf({ scene, size, camera, active, reference, subjects, mode, at, answers }: CalloutInput) {
+function calloutsOf({ scene, size, camera, active, reference, subjects, mode, at, answers, obstacles }: CalloutInput) {
     const tags: (CalloutTag & { text: string })[] = [];
     const tag = (key: string, text: string, anchor: { x: number; y: number }, priority: number) => {
         const point = at(anchor);
@@ -144,5 +147,5 @@ function calloutsOf({ scene, size, camera, active, reference, subjects, mode, at
         tag(`entrance:${entrance.entity_number}`, end === undefined ? name : `${name}: ${end}`, entrance, entrance.line === active?.first ? 2 : 1);
     });
     if (mode === 'scope') for (const subject of subjects) if (subject.kind === 'section' && inside(subject)) tag(subject.key, subject.label, subject, 1);
-    return placeCallouts(tags, size).map(placed => ({ ...placed, text: tags.find(it => it.key === placed.key)!.text }));
+    return placeCallouts(tags, size, obstacles).map(placed => ({ ...placed, text: tags.find(it => it.key === placed.key)!.text }));
 }

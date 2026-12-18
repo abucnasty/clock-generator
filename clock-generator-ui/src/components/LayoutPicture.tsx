@@ -1,5 +1,5 @@
 import { isItemRef, type ItemRef } from "clock-generator/light";
-import { memo, useId, useState, type KeyboardEvent, type ReactNode, type Ref, type SVGProps } from 'react';
+import { memo, useId, useState, type KeyboardEvent, type ReactNode, type SVGProps } from 'react';
 import type { GroundInserter } from 'clock-generator/browser';
 import type { Layout, LayoutBeltTile, LayoutBox, LayoutInserter, LayoutNotClocked } from '../utils/layoutOf';
 import { TILE_GRID_SHADE } from '../theme/tileGrid';
@@ -12,7 +12,6 @@ import type { RegionTints } from '../utils/layoutRegions';
 import { useGameNames } from '../hooks/useGameNames';
 import { groundInserterLine } from '../utils/blueprintPaste';
 import { entityLabel } from '../utils/entityLabel';
-import { tileKey, type LaneEditorBelt } from '../utils/layoutLanes';
 import { factorioIconPath } from '../utils/factorioIcon';
 import { WithQuality } from './QualityBadge';
 import type { EntityClickType } from './ConfigFlowDiagram';
@@ -55,11 +54,6 @@ interface LayoutPictureProps {
      * inserter's number of another region
      */
     combinators?: ReadonlyMap<string, LayoutCombinator> | null;
-    /**
-     * The lane editor mode: the belts drawn with their two lanes, and the tile of the belt in `anchorBelt` that hands its
-     * element to `onAnchor`. Null: every belt is drawn as it is without the mode
-     */
-    lanes?: LaneDrawing | null;
     /** Highlight the inserters on at the playhead and track entities the user points at. */
     playback?: LayoutPlayback | null;
 }
@@ -75,22 +69,15 @@ export interface LayoutPlayback {
 const ON_FILL = '#F0E442';
 const OUTLINE = '#FFA600';
 
-/** What the picture draws of the lanes of the belts of a lane editor */
-interface LaneDrawing {
-    belts: ReadonlyMap<number, LaneEditorBelt>;
-    anchor_belt: number | null;
-    onAnchor(element: SVGGElement | null): void;
-}
-
 /** An entity of the picture that a click or Enter selects */
-function Pickable({ label, description, selected, onPick, anchor_ref, onPoint, children }: { label: string; description?: string; selected: boolean; onPick(): void; anchor_ref?: Ref<SVGGElement>; onPoint?(on: boolean): void; children: ReactNode }) {
+function Pickable({ label, description, selected, onPick, onPoint, children }: { label: string; description?: string; selected: boolean; onPick(): void; onPoint?(on: boolean): void; children: ReactNode }) {
     const onKeyDown = (event: KeyboardEvent<SVGGElement>) => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick(); }
     };
     // a ring for a keyboard user only: a pointer click focuses the entity too, and the selection shows that
     const [focused, setFocused] = useState(false);
     return (
-        <g ref={anchor_ref} role="button" tabIndex={0} aria-label={label} aria-description={description} aria-pressed={selected} onClick={onPick} onKeyDown={onKeyDown}
+        <g role="button" tabIndex={0} aria-label={label} aria-description={description} aria-pressed={selected} onClick={onPick} onKeyDown={onKeyDown}
             onFocus={event => setFocused(event.currentTarget.matches(':focus-visible'))} onBlur={() => setFocused(false)}
             onMouseEnter={onPoint && (() => onPoint(true))} onMouseLeave={onPoint && (() => onPoint(false))}
             data-focused={focused ? '' : undefined}
@@ -289,46 +276,12 @@ function Arrow({ direction, size, fill }: { direction: number; size: number; fil
     return <polygon points={`0,${-size} ${size * 0.8},${size * 0.7} ${-size * 0.8},${size * 0.7}`} transform={`rotate(${direction * 22.5})`} fill={fill} stroke={INK} strokeWidth={1} />;
 }
 
-/** The two lanes of a belt tile, each half of the tile on its side of the way the belt runs, with its item's picture where it has one */
-function BeltLanes({ belt, direction }: { belt: LaneEditorBelt; direction: number }) {
-    const vector = DIRECTION_VECTOR[direction];
-    if (vector === undefined) return null;
-    // the left of the way of travel, on a picture with north up
-    const left: [number, number] = [vector[1], -vector[0]];
-    const horizontal = vector[0] !== 0;
-    const along = PX - 4, across = PX / 2 - 2;
-    return (
-        <g pointerEvents="none">
-            {belt.lanes.map(lane => {
-                const sign = lane.side === 'left' ? 1 : -1;
-                const cx = left[0] * sign * PX * 0.25, cy = left[1] * sign * PX * 0.25;
-                const width = horizontal ? along : across, height = horizontal ? across : along;
-                return (
-                    <g key={lane.id}>
-                        <rect x={cx - width / 2} y={cy - height / 2} width={width} height={height} data-lane={lane.id} data-lane-side={lane.side}
-                            fill={lane.item ? '#f1f1f1' : '#2e2e2e'} fillOpacity={0.9} stroke={INK} strokeWidth={0.8} strokeDasharray={lane.item ? undefined : '2 2'} />
-                        {lane.item
-                            ? <SvgIcon name={lane.item} x={cx - 6} y={cy - 6} size={12}
-                                fallback={<text x={cx} y={cy + 3} textAnchor="middle" fontSize={9} fontWeight={700} fill={INK}>{lane.id}</text>} />
-                            : <text x={cx} y={cy + 3} textAnchor="middle" fontSize={9} fontWeight={700} fill="#ffffff">{lane.id}</text>}
-                    </g>
-                );
-            })}
-            <g transform={`translate(${vector[0] * PX * 0.42} ${vector[1] * PX * 0.42})`}><Arrow direction={direction} size={3.5} fill="#ffffff" /></g>
-        </g>
-    );
-}
-
-function BeltTile({ tile, onPick, description, selected, lanes, anchor_ref, onPoint }: { tile: LayoutBeltTile; onPick(): void; description?: string; selected: boolean; lanes?: LaneEditorBelt; anchor_ref?: Ref<SVGGElement>; onPoint?(on: boolean): void }) {
+function BeltTile({ tile, onPick, description, selected, onPoint }: { tile: LayoutBeltTile; onPick(): void; description?: string; selected: boolean; onPoint?(on: boolean): void }) {
     const colour = beltColour(tile.belt_id);
-    // a tile is drawn with its lanes where the mode knows the way the belt runs there
-    const direction = lanes === undefined ? null : (lanes.directions.get(tileKey(tile.x, tile.y)) ?? tile.direction);
     return (
-        <Pickable label={entityLabel('belt', tile.belt_id)} description={description} selected={selected} onPick={onPick} anchor_ref={anchor_ref} onPoint={onPoint}>
+        <Pickable label={entityLabel('belt', tile.belt_id)} description={description} selected={selected} onPick={onPick} onPoint={onPoint}>
             <Rect x={tile.x} y={tile.y} width={1} height={1} fill={colour} stroke={selected ? SELECTED : RIM} strokeWidth={selected ? 3.5 : 1.5} />
-            {lanes !== undefined && direction !== null ? (
-                <g transform={`translate(${px(tile.x)} ${px(tile.y)})`}><BeltLanes belt={lanes} direction={direction} /></g>
-            ) : tile.direction !== null && (
+            {tile.direction !== null && (
                 <g transform={`translate(${px(tile.x)} ${px(tile.y)})`}><Arrow direction={tile.direction} size={PX * 0.3} fill="#ffffff" /></g>
             )}
         </Pickable>
@@ -431,15 +384,13 @@ function JoinLine({ layout, combinator }: { layout: Layout; combinator: LayoutCo
  * with its number. It draws what the config holds and no more. Of a clock that is current for the build it also draws the
  * letter and colour of each combinator on the inserters and drills it switches on.
  */
-function LayoutPictureComponent({ docked, layout, marks, names, tints, outline = null, taken = null, selection, onSelect, description, combinators = null, lanes = null, playback = null }: LayoutPictureProps) {
+function LayoutPictureComponent({ docked, layout, marks, names, tints, outline = null, taken = null, selection, onSelect, description, combinators = null, playback = null }: LayoutPictureProps) {
     const point = (kind: EntityClickType, id: number) => playback?.onPoint ? (on: boolean) => playback.onPoint?.(on ? { kind, id } : null) : undefined;
     const isSelected = (kind: EntityClickType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
     const marked = (same_place: readonly unknown[]) => same_place.length > 0;
     const selected = selection === null || combinators === null ? undefined : combinators.get(`${selection.kind}:${selection.id}`);
     const { itemLabel } = useGameNames();
-    // the editor of a belt is anchored on its first tile
-    const anchor_tile = lanes?.anchor_belt == null ? undefined : layout.belt_tiles.find(tile => tile.belt_id === lanes.anchor_belt);
     return (
         <g>
             {/* halos first, so no region tint covers an entity */}
@@ -465,7 +416,7 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
             })}
             {layout.belt_tiles.map(tile => (
                 <BeltTile key={`${tile.belt_id}|${tile.x}|${tile.y}`} tile={tile} selected={isSelected('belt', tile.belt_id)} onPick={() => onSelect('belt', tile.belt_id)} description={description}
-                    lanes={lanes?.belts.get(tile.belt_id)} anchor_ref={tile === anchor_tile ? lanes?.onAnchor : undefined} onPoint={point('belt', tile.belt_id)} />
+                    onPoint={point('belt', tile.belt_id)} />
             ))}
             {layout.inserters.map((inserter, index) => (
                 <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} description={description} selected={isSelected('inserter', inserter.id)} onPick={() => onSelect('inserter', inserter.id)} onPoint={point('inserter', inserter.id)}>

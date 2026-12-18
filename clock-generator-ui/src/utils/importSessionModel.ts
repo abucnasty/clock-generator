@@ -124,11 +124,14 @@ export function referenceOf(layout: { route_pieces?: readonly SessionRoutePiece[
     return ranked.length === 0 ? null : of(ranked[0]);
 }
 
-/** The lane pair of the belt printed as `place`: its line, the reference of its stretch and the order of its lanes */
-export function beltPair(layout: SessionLayout, place: number): (LaneOrder & { place: number; first: number; reference: StretchReference | null }) | null {
+/**
+ * The lane pair of the belt printed as `place`: its line, the reference of its stretch and the order of its lanes. With
+ * `pick`, the stretch is the one picked on the map, so a bent belt keeps the way and order the map shows there.
+ */
+export function beltPair(layout: SessionLayout, place: number, pick?: { x: number; y: number }): (LaneOrder & { place: number; first: number; reference: StretchReference | null }) | null {
     const first = lineAtPlace({ layout }, place);
     if (first === null) return null;
-    const reference = referenceOf(layout, first);
+    const reference = referenceOf(layout, first, pick);
     return { place, first, reference, ...laneOrder(reference?.direction ?? null) };
 }
 
@@ -140,7 +143,7 @@ type SessionKind = ImportQuestion['kind'] | 'lane-supply';
 /** Where a value came from and whether the user can change it; no probability is made up */
 type SessionSourceState = 'open' | 'answered' | 'inferred' | 'default' | 'fixed' | 'conflict';
 
-interface SessionRow {
+export interface SessionRow {
     /** The importer's key: `drill-ore:<drill>`, `lane-item:<line>:<lane>`, `lane-export:<line>:<lane>`, `lane-sharing:<line>`, `output-end:<entrance>`, `lane-supply:<line>:<lane>` */
     key: string;
     kind: SessionKind;
@@ -228,7 +231,7 @@ export function sessionRows(source: SessionSource, seen: ReadonlyMap<string, Imp
 // Retention after a recheck
 
 /** Whether a shown question that the import no longer asks is still the user's to edit, by the selected result's geometry */
-function stillApplies(source: SessionSource, question: ImportQuestion, answers: Answers): boolean {
+function stillApplies(source: SessionSource, question: ImportQuestion, answers: Answers, copies: number): boolean {
     const { layout } = source;
     const number = question.subject.entity_number;
     const answered = answers[question.key] !== undefined;
@@ -236,7 +239,8 @@ function stillApplies(source: SessionSource, question: ImportQuestion, answers: 
     const lane = question.subject.lane;
     switch (question.kind) {
         case 'drill-ore': return answered && layout.drills.some(drill => drill.entity_number === number);
-        case 'lane-sharing': return answered && line !== undefined;
+        // one copy shares nothing: the answer goes with the copies that asked it
+        case 'lane-sharing': return answered && line !== undefined && copies > 1;
         case 'lane-item':
             return line !== undefined && lane !== undefined && line.drop_fed_lanes?.includes(lane) !== true
                 && (answered || inferredLaneDefault(source, question, answers) !== null);
@@ -257,17 +261,18 @@ function stillApplies(source: SessionSource, question: ImportQuestion, answers: 
  * The shown questions of one selection to keep after a reply: every question asked now, as the import gives it, and each
  * earlier one that still applies (its drill, line, lane, item or entrance is still there). `stale` lists the answers to
  * drop: those of this selection's shown keys that no longer apply, and of the supplies the previous cut offered
- * (`previousSupplies`) that the current one does not. Answers of other selections are left alone. A question missing from
- * the reply proves nothing by itself.
+ * (`previousSupplies`) that the current one does not, and every sharing answer once the setpoint has one copy (`copies`).
+ * Answers of other selections are left alone. A question missing from the reply proves nothing by itself.
  */
 export function reconcileSeen(seen: ReadonlyMap<string, ImportQuestion>, source: SessionSource, answers: Answers,
-    previous_supplies: readonly string[] = []): { seen: Map<string, ImportQuestion>; stale: string[] } {
+    previous_supplies: readonly string[] = [], copies = Number.POSITIVE_INFINITY): { seen: Map<string, ImportQuestion>; stale: string[] } {
     const kept = new Map(source.questions.map(question => [question.key, question]));
     for (const [key, question] of seen) {
-        if (!kept.has(key) && stillApplies(source, question, answers)) kept.set(key, question);
+        if (!kept.has(key) && stillApplies(source, question, answers, copies)) kept.set(key, question);
     }
     const supplies = new Set((source.selection?.lanes ?? []).flatMap(lane => lane.supply_key === undefined ? [] : [lane.supply_key]));
-    const stale = [...seen.keys(), ...previous_supplies.filter(key => !supplies.has(key))]
+    const sharing_stale = copies <= 1 ? Object.keys(answers).filter(key => key.startsWith('lane-sharing:')) : [];
+    const stale = [...seen.keys(), ...previous_supplies.filter(key => !supplies.has(key)), ...sharing_stale]
         .filter(key => answers[key] !== undefined && !kept.has(key) && !supplies.has(key));
     return { seen: kept, stale: [...new Set(stale)] };
 }
@@ -288,7 +293,7 @@ export type Stop =
     | { kind: 'review' }
     | { kind: 'settings' };
 
-interface StopState {
+export interface StopState {
     stop: Stop;
     keys: readonly string[];
     /** It holds an unresolved key or a rate entry that keeps Import off */
@@ -348,7 +353,7 @@ export function nextStop(stops: readonly StopState[], current: Stop | null): { s
 // Visits and Back
 
 interface ViewBox { x: number; y: number; zoom: number }
-type ReviewFilter = 'open' | 'inferred' | 'defaults' | 'all';
+export type ReviewFilter = 'open' | 'inferred' | 'defaults' | 'all';
 
 /** What a visit restores on Back: the subject, the reference tile, the camera, the list filter and the Review scroll */
 interface Visit {
@@ -398,6 +403,11 @@ export function goBack(navigation: Navigation): Navigation {
 
 export interface DraftContext { paste: string; scope: string }
 export interface RateDraft { text: string; error: string | null }
+/** The rate fields' kept entries, by key and the item the field depends on */
+export interface DraftAccess {
+    get(key: string, item: ItemRef | null): RateDraft | null;
+    set(key: string, item: ItemRef | null, draft: RateDraft | null): void;
+}
 export type DraftStore = ReadonlyMap<string, RateDraft & { context: DraftContext; key: string; item: string | null }>;
 
 const itemId = (item: ItemRef | null | undefined) => item == null ? null : `${item.name}:${item.quality}`;

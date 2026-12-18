@@ -26,8 +26,9 @@ interface AppDialogProps {
     /** The whole screen, for a dialog with a wide table on a phone */
     full_screen?: boolean;
     /**
-     * A fixed-size column (at most 1320 by 844 pixels, 24 pixels inside the window) whose title and actions stay put while
-     * the content takes the rest: the content is a flex column that scrolls its own regions, not the dialog
+     * A bounded column, 24 pixels inside the window (1320 by 844 pixels in a 1400 by 900 window, more on a bigger screen),
+     * whose title and actions stay put while the content takes the rest: the content is a flex column that scrolls its own
+     * regions, not the dialog
      */
     bounded?: boolean;
     /** Rules above and below the content, for content that scrolls */
@@ -67,7 +68,7 @@ export function AppDialog({ open = true, onClose, title, description, described_
     const marked: object = { 'data-bounded': '' };
     const bounded_paper = !bounded ? undefined : full_screen ? { ...marked, sx: { display: 'flex', flexDirection: 'column' as const } } : {
         ...marked,
-        sx: { width: 'min(1320px, calc(100vw - 48px))', height: 'min(844px, calc(100dvh - 48px))', maxWidth: 'none', maxHeight: 'none', m: 3, display: 'flex', flexDirection: 'column' as const },
+        sx: { width: 'min(calc(100vw - 48px), max(1320px, calc(100vw - 80px)))', height: 'min(calc(100dvh - 48px), max(844px, calc(100dvh - 56px)))', maxWidth: 'none', maxHeight: 'none', m: 3, display: 'flex', flexDirection: 'column' as const },
     };
     return <Dialog ref={ref} open={open} onClose={onClose} maxWidth={bounded ? false : max_width} fullScreen={full_screen} fullWidth scroll={scroll} disableRestoreFocus={disable_restore_focus}
         aria-labelledby={`${id}-title`} aria-describedby={description_ids}

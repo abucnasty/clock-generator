@@ -197,6 +197,8 @@ export function nextSubjectOf(subjects: readonly RouteSubject[], from: Pick<Rout
 /** A tag to place at screen text size by its anchor, in view pixels; a higher priority is placed first */
 export interface CalloutTag { key: string; x: number; y: number; width: number; height: number; priority: number }
 interface PlacedCallout extends CalloutTag { left: number; top: number }
+/** A box on the view that no tag may cover (the locator), in view pixels */
+export interface CalloutObstacle { left: number; top: number; width: number; height: number }
 
 /** At most this many tags are placed: the active belt, its entrances and the sections of a scope, never every tile */
 const MAX_CALLOUTS = 24;
@@ -204,17 +206,19 @@ const GAP = 6;
 
 /**
  * Places the few tags of the view so that none covers another: each tries above its anchor, then below, right, left and
- * further out, and keeps inside the view. Only the handful of tags given are compared with each other.
+ * further out, and keeps inside the view. Only the handful of tags given are compared with each other, and with the
+ * `obstacles`: a tag next to one moves to its left or above it.
  */
-export function placeCallouts(tags: readonly CalloutTag[], { width, height }: ViewSize): PlacedCallout[] {
+export function placeCallouts(tags: readonly CalloutTag[], { width, height }: ViewSize, obstacles: readonly CalloutObstacle[] = []): PlacedCallout[] {
     const ordered = tags.map((tag, index) => ({ tag, index })).sort((a, b) => b.tag.priority - a.tag.priority || a.index - b.index).slice(0, MAX_CALLOUTS);
     const placed: PlacedCallout[] = [];
-    const clear = (left: number, top: number, tag: CalloutTag) => placed.every(other =>
+    const clear = (left: number, top: number, tag: CalloutTag) => [...placed, ...obstacles].every(other =>
         left + tag.width <= other.left || other.left + other.width <= left || top + tag.height <= other.top || other.top + other.height <= top);
     for (const { tag } of ordered) {
         const candidates = [
             [tag.x - tag.width / 2, tag.y - tag.height - GAP], [tag.x - tag.width / 2, tag.y + GAP], [tag.x + GAP, tag.y - tag.height / 2], [tag.x - tag.width - GAP, tag.y - tag.height / 2],
             [tag.x - tag.width / 2, tag.y - 2 * tag.height - 2 * GAP], [tag.x - tag.width / 2, tag.y + tag.height + 2 * GAP],
+            ...obstacles.flatMap(box => [[box.left - tag.width - GAP, tag.y - tag.height / 2], [tag.x - tag.width / 2, box.top - tag.height - GAP]]),
         ].map(([left, top]) => [Math.min(Math.max(0, left), Math.max(0, width - tag.width)), Math.min(Math.max(0, top), Math.max(0, height - tag.height))]);
         const free = candidates.find(([left, top]) => clear(left, top, tag)) ?? candidates[0];
         placed.push({ ...tag, left: free[0], top: free[1] });

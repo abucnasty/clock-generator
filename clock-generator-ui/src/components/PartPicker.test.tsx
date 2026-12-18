@@ -209,8 +209,8 @@ describe('the cut lanes in section and product pickers', () => {
         const cases = [
             { name: 'a question for the other lane', fields: {}, questions: [itemQuestion(24, 1)], label: 'item unknown' },
             { name: 'a question for another belt', fields: {}, questions: [itemQuestion(25, 2)], label: 'item unknown' },
-            { name: 'an item question for this lane', fields: {}, questions: [itemQuestion(24, 2)], label: 'its item is asked below' },
-            { name: 'a drill question for this lane', fields: { awaits_drill_ore: true as const }, questions: [drill], label: 'its item is asked below' },
+            { name: 'an item question for this lane', fields: {}, questions: [itemQuestion(24, 2)], label: 'Item needed' },
+            { name: 'a drill question for this lane', fields: { awaits_drill_ore: true as const }, questions: [drill], label: 'Waiting for drill' },
             { name: 'a settled empty lane', fields: { empty: true as const }, questions: [], label: 'empty' },
             { name: 'a lane after its item was answered', fields: { item: fixtureItem('electronic-circuit') }, questions: [], label: 'Electronic circuit' },
         ];
@@ -227,6 +227,28 @@ describe('the cut lanes in section and product pickers', () => {
             }
             cleanup();
         }
+    });
+});
+
+describe('the open question of a cut lane', () => {
+    const lane = { line: 24, place: 1, lane: 2 as const, role: 'takes' as const, item: null, capacity: 120, target: false };
+    const asked: PastedBlueprint['questions'] = [{ key: 'lane-item:24:2', kind: 'lane-item', subject: { label: 'Belt 1', entity_number: 24, lane: 2 }, candidates: [] }];
+    const none: PastedBlueprint['questions'] = [];
+
+    it.each([
+        ['an item question', {}, asked, 'Item needed', 'item'],
+        ['a drill question', { awaits_drill_ore: true as const }, none, 'Waiting for drill', 'drill'],
+    ] as const)('links %s to its question where the dialog can open it', async (_name, fields, questions, label, kind) => {
+        const onOpenLane = vi.fn();
+        const { user } = show(<CutLanes lanes={[{ ...lane, ...fields }]} questions={questions} answers={{}} onAnswer={vi.fn()} onOpenLane={onOpenLane} />, { names: NAMES });
+        await user.click(screen.getByRole('button', { name: label }));
+        expect(onOpenLane).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ line: 24, lane: 2 }), kind);
+    });
+
+    it('names an open question in words where nothing can open it', () => {
+        show(<CutLanes lanes={[lane]} questions={asked} answers={{}} onAnswer={vi.fn()} />, { names: NAMES });
+        expect(screen.queryByRole('button', { name: 'Item needed' })).toBeNull();
+        expect(screen.getByText('Item needed')).toBeDefined();
     });
 });
 

@@ -127,6 +127,13 @@ describe('the scene of a whole paste', () => {
     });
 });
 
+it('keeps a tag clear of the locator: it moves to the locator\'s left or above it', () => {
+    const locator = { left: 290, top: 236, width: 90, height: 58 };
+    const [tag] = placeCallouts([{ key: 'belt:1', x: 330, y: 270, width: 80, height: 18, priority: 3 }], { width: 390, height: 302 }, [locator]);
+    const covers = tag.left < locator.left + locator.width && locator.left < tag.left + tag.width && tag.top < locator.top + locator.height && locator.top < tag.top + tag.height;
+    expect(covers).toBe(false);
+});
+
 describe('the marks of boxes and inserters', () => {
     const picture = { width: 32, height: 32 } as unknown as CanvasImageSource;
     const scene = routeSceneOf({
@@ -288,6 +295,14 @@ describe('levels of detail', () => {
 describe('the locator', () => {
     const scene = routeSceneOf({ pieces: [piece(1, 0.5, 0.5, 4, 1), piece(2, 99.5, 49.5, 4, 2)], lines: [{ first: 1, place: 1 }, { first: 2, place: 2 }] });
     const make = (width: number, height: number) => ({ canvas: { width, height } as HTMLCanvasElement, context: recordingContext() });
+
+    it('is drawn compact, at most 88 by 56 pixels, for a phone, and kept apart from the full one', () => {
+        const compact = routeLocatorOf(scene, make, true)!;
+        expect(routeLocatorOf(scene, make, true)).toBe(compact);
+        expect(compact.width).toBeLessThanOrEqual(88);
+        expect(compact.height).toBeLessThanOrEqual(56);
+        expect(routeLocatorOf(scene, make)!.width).toBeGreaterThan(88);
+    });
 
     it('is drawn once per scene, about 150 by 100 pixels', () => {
         const locator = routeLocatorOf(scene, make)!;

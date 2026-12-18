@@ -87,6 +87,18 @@ describe('lane order on the picked stretch', () => {
         expect(beltPair(layout(), 6)).toMatchObject({ first: 60, order: [2, 1], heading: 'south', reference: { entity_number: 60 } });
     });
 
+    it('orders the pair of a bent belt by the stretch picked on the map', () => {
+        const bent = layout({ route_pieces: [
+            { entity_number: 51, name: 'transport-belt', line: 50, kind: 'belt', x: 8.5, y: 3.5, width: 1, height: 1, direction: 8, shape: 'straight' },
+            { entity_number: 52, name: 'transport-belt', line: 50, kind: 'belt', x: 5.5, y: 5.5, width: 1, height: 1, direction: 12, shape: 'straight' },
+            { entity_number: 53, name: 'transport-belt', line: 50, kind: 'belt', x: 2.5, y: 5.5, width: 1, height: 1, direction: 4, shape: 'straight' },
+        ] } as Partial<SessionLayout>);
+        expect(beltPair(bent, 5)).toMatchObject({ heading: 'south', order: [2, 1], reference: { entity_number: 51 } });
+        expect(beltPair(bent, 5, { x: 5.5, y: 5.5 })).toMatchObject({ heading: 'west', axis: 'rows', order: [2, 1], reference: { entity_number: 52 } });
+        expect(beltPair(bent, 5, { x: 2.5, y: 5.5 })).toMatchObject({ heading: 'east', axis: 'rows', order: [1, 2], reference: { entity_number: 53 } });
+        expect(beltPair(bent, 5, { x: 40, y: 40 })).toMatchObject({ reference: { entity_number: 51 } });
+    });
+
     it('falls back to numbered rows for a belt with no placed piece', () => {
         expect(beltPair(layout({ route_pieces: undefined }), 7)).toMatchObject({ first: 70, axis: null, order: [1, 2], reference: null });
     });
@@ -158,7 +170,7 @@ describe('the unresolved count', () => {
             blueprint: { questions: unresolvedCount([asked[0]]), failed: false, asking: false }, acknowledged: false,
             lane_rate_drafts: blockingDraftKeys(drafts, context, rows).length });
         expect(blockers.map(cause => cause.code)).toEqual(['questions', 'lane-rate']);
-        expect(blockers.find(cause => cause.code === 'questions')?.text).toBe('Answer the 1 question below.');
+        expect(blockers.find(cause => cause.code === 'questions')?.text).toBe('Answer the 1 open question.');
     });
 
     it('keeps an invalid draft verbatim across Back, a jump and Review, until it is corrected or no longer applies', () => {
@@ -336,6 +348,16 @@ describe('the selected result and the whole picture', () => {
     });
 });
 
+describe('sharing answers and copies', () => {
+    it('drops an answered sharing question of a belt still there once the setpoint has one copy', () => {
+        const seen = seenOf(question('lane-sharing:10'));
+        const answers = { 'lane-sharing:10': 'shared' };
+        const kept = source([], { layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)])] }) });
+        expect(reconcileSeen(seen, kept, answers, [], 3).stale).toEqual([]);
+        expect(reconcileSeen(seen, kept, answers, [], 1).stale).toEqual(['lane-sharing:10']);
+    });
+});
+
 describe('answers of another selection', () => {
     it('leaves the answers of keys this selection never showed, and of supplies it never offered, alone', () => {
         const answers = { 'lane-item:40:1': copper, 'lane-supply:20:1': '3', 'lane-item:10:1': iron };
@@ -405,5 +427,13 @@ describe('a supply draft', () => {
         expect(blockingDraftKeys(drafts, context, rowsFor(iron))).toEqual(['lane-supply:10:1']);
         expect(blockingDraftKeys(drafts, context, rowsFor(copper))).toEqual([]);
         expect(blockingDraftKeys(drafts, context, rowsFor(null))).toEqual([]);
+    });
+});
+
+describe('sharing answers across scopes', () => {
+    it('drops every sharing answer when copies falls to 1 even outside the current scope', () => {
+        const answers = { 'lane-sharing:10': 'shared', 'lane-item:99:1': iron };
+        expect(reconcileSeen(new Map(), source([]), answers, [], 1).stale).toEqual(['lane-sharing:10']);
+        expect(reconcileSeen(new Map(), source([]), answers, [], 2).stale).toEqual([]);
     });
 });

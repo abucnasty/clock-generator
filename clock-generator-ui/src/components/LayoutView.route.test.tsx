@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { fireEvent, within } from '@testing-library/react';
+import { Menu, MenuItem } from '@mui/material';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { build, inserter, machine, show } from '../test/fixtures';
@@ -221,6 +222,20 @@ describe('the import route mode of the Layout view', () => {
         expect(onCommit).toHaveBeenCalledTimes(1);
     });
 
+    it('leaves Escape to a menu or popover open above the view, and ends the box mode on the next one', () => {
+        const { diagram, getByRole } = draw({ view: { x: 0, y: 0, zoom: 1 } }, FORM, { box: { onPreview: vi.fn(), onCommit: vi.fn() } });
+        const toggle = getByRole('button', { name: 'Draw a box' });
+        fireEvent.click(toggle);
+        const onClose = vi.fn();
+        const menu = show(<Menu open anchorEl={diagram} onClose={onClose}><MenuItem>Research profile</MenuItem></Menu>);
+        fireEvent.keyDown(menu.getByRole('menuitem', { name: 'Research profile' }), { key: 'Escape' });
+        expect(onClose).toHaveBeenCalledOnce();
+        expect(toggle.getAttribute('aria-pressed')).toBe('true');
+        menu.unmount();
+        fireEvent.keyDown(diagram, { key: 'Escape' });
+        expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    });
+
     it('frames the units a selection takes and the paste\'s units, as the picture of the build does', () => {
         const unit_outline = { of: new Map([['machine:1', 1]]), twins: new Map(), count: 1, frames: [{ unit: 1, kept: true, label: 'Group 1' }] };
         const { container } = draw({ view: { x: 0, y: 0, zoom: 1 } }, FORM, { taken: new Map([['machine:1', 2]]), unit_outline });
@@ -284,6 +299,10 @@ describe('the import route mode of the Layout view', () => {
         // the reference tile (0.5, 0.5) is in the middle of a 400 by 300 view
         expect(0.5 * after.zoom * LAYOUT_TILE_PX + after.x).toBeCloseTo(200);
         expect(0.5 * after.zoom * LAYOUT_TILE_PX + after.y).toBeCloseTo(150);
+        // the view shrinks as the dialog's rows settle: the frame follows, while the user has not moved it
+        act(() => observers.forEach(callback => callback([{ contentRect: { width: 400, height: 160 } } as ResizeObserverEntry], {} as ResizeObserver)));
+        const settled = onViewChange.mock.lastCall![0];
+        expect(0.5 * settled.zoom * LAYOUT_TILE_PX + settled.y).toBeCloseTo(80);
         vi.unstubAllGlobals();
     });
 
@@ -296,6 +315,20 @@ describe('the import route mode of the Layout view', () => {
     it('shows the locator with the viewport only while the view is cropped', () => {
         expect(draw().container.querySelector('[data-route-locator]')).toBeNull();
         expect(draw({ view: { x: 0, y: 0, zoom: 3 } }).container.querySelector('[data-route-locator]')).not.toBeNull();
+    });
+
+    it('shows a compact locator in a view as narrow as a phone, and the full one in a wide view', () => {
+        const observers: ResizeObserverCallback[] = [];
+        vi.stubGlobal('ResizeObserver', class { constructor(callback: ResizeObserverCallback) { observers.push(callback); } observe() {} disconnect() {} });
+        const { container } = draw({ view: { x: 0, y: 0, zoom: 3 } });
+        const measure = (width: number) => act(() => observers.forEach(callback => callback([{ contentRect: { width, height: 300 } } as ResizeObserverEntry], {} as ResizeObserver)));
+        const box = () => container.querySelector<HTMLElement>('[data-route-locator]');
+        measure(340);
+        expect(box()).not.toBeNull();
+        expect(parseFloat(box()!.style.width || getComputedStyle(box()!).width)).toBeLessThanOrEqual(88);
+        measure(800);
+        expect(parseFloat(box()!.style.width || getComputedStyle(box()!).width)).toBeGreaterThan(88);
+        vi.unstubAllGlobals();
     });
 
     it('mounts a bounded number of elements for a 12,000-entity paste of 640 belts', () => {

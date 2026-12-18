@@ -1,8 +1,7 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
-import { placeOfQuestion, questionLanes, questionLayoutFeed, pictureOf, type FeedQuestion, type FeedSource } from './questionLayoutFeed';
+import { placeOfQuestion, questionLayoutFeed, pictureOf, type FeedQuestion, type FeedSource } from './questionLayoutFeed';
 import { madeBuild } from '../test/madeBuild';
-import { tileKey } from './layoutLanes';
 
 const machine = (id: number) => ({ id, recipe: { name: 'iron-gear-wheel', quality: 'normal' as const }, productivity: 0, crafting_speed: 1, position: { x: id * 4, y: 0 } });
 const belt = (id: number, [first, second]: [string, string]): FeedSource['belts'][number] => ({
@@ -50,11 +49,6 @@ const paste = (): FeedSource => ({
     } as unknown as FeedSource['layout'],
 });
 
-/** The paste, with one lane of line 10 filled by the import from its sibling lane's answer */
-const filledOn = (lane: 1 | 2): FeedSource => {
-    const pasted = paste();
-    return { ...pasted, layout: { ...pasted.layout, lines: pasted.layout.lines.map(line => line.first === 10 ? { ...line, filled_lanes: [lane] } : line) } };
-};
 
 const ids = (rows: readonly { id: number }[]) => rows.map(row => row.id);
 
@@ -98,140 +92,6 @@ describe('the lists the layout view is given while the import is asked', () => {
     });
 });
 
-const question = (first: number, lane: 1 | 2, candidates = ['iron-plate', 'copper-plate']): FeedQuestion =>
-    ({ key: `lane-item:${first}:${lane}`, kind: 'lane-item', subject: { label: `Belt ${first}`, entity_number: first, lane }, candidates: candidates.map(name => fixtureItem(name)) });
-const shownOf = (...questions: FeedQuestion[]) => new Map(questions.map(q => [q.key, q]));
-
-/** The paste of the feed, with the questions that are asked now */
-const asking = (...asked: FeedQuestion[]) => ({ ...paste(), questions: asked });
-
-describe('the lanes the layout view edits, from a paste, the questions the panel has shown and the answers', () => {
-    it('maps each asked lane of a line to the key of its question, with its candidates, on the belt of the line\'s place', () => {
-        const asked = [question(40, 1), question(40, 2, ['steel-plate'])];
-        const { belts, keyOf } = questionLanes(asking(...asked), shownOf(...asked), {});
-        expect(belts.get(1)?.lanes.map(lane => [lane.id, lane.side, lane.item, lane.candidates])).toEqual([[1, 'left', null, [fixtureItem('iron-plate'), fixtureItem('copper-plate')]], [2, 'right', null, [fixtureItem('steel-plate')]]]);
-        expect(keyOf(1, 1)).toEqual({ first: 40, key: 'lane-item:40:1' });
-        expect(keyOf(1, 2)).toEqual({ first: 40, key: 'lane-item:40:2' });
-        expect(keyOf(9, 1)).toBeNull();
-    });
-
-    it('gives a lane that is answered, and no longer asked, its answer as the item and the candidates of its shown question', () => {
-        const first = question(40, 1);
-        const { belts } = questionLanes(asking(question(40, 2)), shownOf(first, question(40, 2)), { 'lane-item:40:1': { name: "copper-plate", quality: "normal" } });
-        expect(belts.get(1)?.lanes.map(lane => [lane.item, lane.candidates])).toEqual([[fixtureItem('copper-plate'), [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]], [null, [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]]]);
-    });
-
-    it('keeps a lane inferred from its sibling answer editable with the inferred item as default and original candidates', () => {
-        // lane 1 of the line is answered; lane 2 was asked in the first round and is inferred now
-        const filled = { ...filledOn(2), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
-        const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
-        expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates])).toEqual([
-            [1, fixtureItem('copper-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
-            [2, fixtureItem('iron-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
-        ]);
-    });
-
-    it('keeps lane 1 editable when lane 2 is answered first and lane 1 is inferred', () => {
-        const filled = { ...filledOn(1), questions: [], belts: [belt(1, ['iron-plate', 'copper-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
-        const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:2': { name: "copper-plate", quality: "normal" } });
-        expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates])).toEqual([
-            [1, fixtureItem('iron-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
-            [2, fixtureItem('copper-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
-        ]);
-    });
-
-    it('keeps non-inferred lanes read-only: drop-fed, empty, or with an unanswered sibling', () => {
-        // drop-fed provenance: drop_fed_lanes includes lane 2 even though lane 2 was previously shown and lane 1 answered
-        const drop_fed_layout = {
-            ...paste().layout,
-            lines: paste().layout.lines.map(line => line.first === 10 ? { ...line, drop_fed_lanes: [2] as (1 | 2)[] } : line),
-        };
-        const drop_fed = { ...paste(), layout: drop_fed_layout, questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
-        const { belts: drop_fed_belts } = questionLanes(drop_fed as never, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
-        expect(drop_fed_belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
-            [1, fixtureItem('copper-plate'), true],
-            [2, fixtureItem('iron-plate'), false],
-        ]);
-        // empty sibling lane stays read-only even when lane 1 is answered
-        const empty_sibling = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', '']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
-        const { belts: empty_belts } = questionLanes(empty_sibling, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
-        expect(empty_belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
-            [1, fixtureItem('copper-plate'), true],
-            [2, null, false],
-        ]);
-        // sibling unanswered: previously shown lane not currently asked stays read-only
-        const { belts: unanswered_belts } = questionLanes(
-            { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] },
-            shownOf(question(10, 1), question(10, 2)),
-            {},
-        );
-        expect(unanswered_belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
-            [1, fixtureItem('copper-plate'), false],
-            [2, fixtureItem('iron-plate'), false],
-        ]);
-    });
-
-    it('keeps a lane with an item that the import did not fill read-only, as one fed by the other lane', () => {
-        // lane 2 of line 10 holds an item, its sibling is answered, and it is neither drop-fed nor filled
-        const other_lane = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
-        const { belts } = questionLanes(other_lane, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
-        expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
-            [1, fixtureItem('copper-plate'), true],
-            [2, fixtureItem('iron-plate'), false],
-        ]);
-    });
-
-    it('gives a lane with an item and no shown question a fixed item, and a lane with neither no item and no control', () => {
-        const { belts } = questionLanes(asking(), shownOf(), {});
-        // belt 3 is a line whose lanes are the one lane 2
-        expect(belts.get(3)?.lanes.map(lane => [lane.id, lane.item, lane.candidates])).toEqual([[1, null, null], [2, fixtureItem('copper-plate'), null]]);
-    });
-
-    describe('the rate of a lane', () => {
-        const rateQuestion = (first: number, lane: 1 | 2): FeedQuestion => ({ key: `lane-export:${first}:${lane}`, kind: 'lane-export', subject: { label: 'Belt 1', entity_number: first, lane, item: { name: "iron-plate", quality: "normal" } }, candidates: [] });
-
-        it('gives a lane its rate where its question is shown and asked, empty until it is answered, with the key of that question', () => {
-            const asked = [rateQuestion(40, 1)];
-            const { belts, rateKeyOf } = questionLanes(asking(...asked), shownOf(...asked), {});
-            expect(belts.get(1)?.lanes.map(lane => [lane.id, lane.rate])).toEqual([[1, null], [2, undefined]]);
-            expect(rateKeyOf(1, 1)).toEqual({ first: 40, key: 'lane-export:40:1' });
-            expect(rateKeyOf(1, 2)).toEqual({ first: 40, key: 'lane-export:40:2' });
-            expect(rateKeyOf(9, 1)).toBeNull();
-        });
-
-        it('gives a lane that is answered, and no longer asked, the rate answered', () => {
-            const { belts } = questionLanes(asking(), shownOf(rateQuestion(40, 1)), { 'lane-export:40:1': '40' });
-            expect(belts.get(1)?.lanes.map(lane => lane.rate)).toEqual([40, undefined]);
-        });
-
-        it('gives a lane no rate where its question was never shown, or is neither asked nor answered, and leaves the lane\'s item key as it was', () => {
-            expect(questionLanes(asking(), shownOf(), {}).belts.get(1)?.lanes.map(lane => lane.rate)).toEqual([undefined, undefined]);
-            expect(questionLanes(asking(), shownOf(rateQuestion(40, 1)), {}).belts.get(1)?.lanes.map(lane => lane.rate)).toEqual([undefined, undefined]);
-            expect(questionLanes(asking(), shownOf(), {}).keyOf(1, 1)).toEqual({ first: 40, key: 'lane-item:40:1' });
-        });
-
-        it('takes an answer that is no positive number for an empty field', () => {
-            const asked = [rateQuestion(40, 1)];
-            expect(questionLanes(asking(...asked), shownOf(...asked), { 'lane-export:40:1': 'abc' }).belts.get(1)?.lanes[0].rate).toBeNull();
-        });
-    });
-
-    it('gives each tile a piece covers the direction of the piece: one tile, and two for a piece whose centre is on a tile edge', () => {
-        const lines = [{ first: 10, place: 1, belt: null, lane_lines: [1, 2], pieces: [
-            { entity_number: 10, x: 0.5, y: 0.5, direction: 4, shape: 'straight' }, { entity_number: 11, x: 2, y: 0.5, direction: 0, shape: null }, { entity_number: 12, x: 4.5, y: 3, direction: 8, shape: null },
-        ] }];
-        const { belts } = questionLanes({ ...asking(), layout: { ...paste().layout, lines } } as never, shownOf(), {});
-        expect([...belts.get(1)!.directions].sort()).toEqual([
-            [tileKey(0.5, 0.5), 4], [tileKey(1.5, 0.5), 0], [tileKey(2.5, 0.5), 0], [tileKey(4.5, 2.5), 8], [tileKey(4.5, 3.5), 8],
-        ].sort());
-    });
-
-    it('has no belt for a line that no inserter end reaches', () => {
-        const lines = [{ first: 10, place: 1, belt: null, lane_lines: [1, 2], pieces: [] }];
-        expect(questionLanes({ ...asking(), layout: { ...paste().layout, lines } } as never, shownOf(), {}).belts.size).toBe(0);
-    });
-});
-
 describe('the picture of a selection is the whole paste', () => {
     const whole = madeBuild();
     const cut = madeBuild({ selection: [100, 105, 110] });
@@ -249,16 +109,11 @@ describe('the picture of a selection is the whole paste', () => {
         expect(questionLayoutFeed(cut).machines).toHaveLength(3);
     });
 
-    it('numbers the lines of the picture by the whole paste\'s places, with the cut\'s questions on its lanes', () => {
-        const questions = new Map(cut.questions.map(question => [question.key, question] as const));
-        expect(questions.size).toBeGreaterThan(0);
-        const lanes = questionLanes({ ...pictureOf(cut), questions: cut.questions }, questions, {});
-        const whole_lanes = questionLanes({ ...pictureOf(whole), questions: [] }, new Map(), {});
-        expect([...lanes.belts.keys()]).toEqual([...whole_lanes.belts.keys()]);
+    it('numbers the lines of the picture by the whole paste\'s places, with the cut\'s questions on them', () => {
         const asked = cut.questions.find(question => question.kind === 'lane-item')!;
-        const place = pictureOf(cut).layout.lines.find(line => line.first === asked.subject.entity_number)!.place;
-        expect(lanes.keyOf(place, asked.subject.lane!)).toEqual({ first: asked.subject.entity_number, key: asked.key });
-        expect(lanes.belts.get(place)!.lanes.find(lane => lane.id === asked.subject.lane)!.candidates).not.toBeNull();
+        expect(asked).toBeDefined();
+        const whole_place = pictureOf(whole).layout.lines.find(line => line.first === asked.subject.entity_number)!.place;
+        expect(placeOfQuestion(pictureOf(cut).layout, asked)).toMatchObject({ kind: 'belt', place: whole_place, first: asked.subject.entity_number });
     });
 });
 

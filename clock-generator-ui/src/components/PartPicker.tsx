@@ -1,5 +1,5 @@
 import { RecipeSet } from 'clock-generator/light';
-import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
+import { Box, Button, Checkbox, Chip, FormControlLabel, Link, Radio, RadioGroup, Typography } from '@mui/material';
 import { useId } from 'react';
 import { formatNumberText } from '../utils/numberText';
 import type { ImportCutLane, ImportInputs, ImportPart, ImportUnit } from 'clock-generator/browser';
@@ -8,6 +8,7 @@ import { useGameNames } from '../hooks/useGameNames';
 import { beltLaneLabel, entityListLabel } from '../utils/entityLabel';
 import { regionColour } from '../utils/layoutColours';
 import { IMPORT_CAUSE_WORDS, PLEASE_CHECK, PRODUCT_UNAVAILABLE } from '../utils/blueprintPaste';
+import type { DraftAccess } from '../utils/importSessionModel';
 import { pictureOf } from '../utils/questionLayoutFeed';
 import type { PastedBlueprint } from '../worker/types';
 import { GameName } from './GameName';
@@ -37,6 +38,10 @@ interface PartPickerProps {
     product_scope?: readonly number[];
     /** The regions to show, in their own order; all of them by default */
     regions?: readonly PartRegion[];
+    /** Opens the question a cut lane with no item waits on; without it the lane names it in words */
+    onOpenLane?: (lane: ImportCutLane, asked: CutLaneAsk) => void;
+    /** The kept entries of the supply fields: an entry with a problem survives leaving the field and keeps Import off */
+    drafts?: DraftAccess;
 }
 
 type PartCutLane = ImportCutLane & {
@@ -55,25 +60,35 @@ function Swatch({ part }: { part: number }) {
     return <Box component="span" sx={{ display: 'inline-block', width: 14, height: 14, bgcolor: regionColour(part), border: '1px solid', borderColor: 'text.primary', borderRadius: '2px', verticalAlign: 'text-bottom', mr: 0.75 }} />;
 }
 
+/** What a cut lane with no item waits on: the ore of the drill that feeds it, or its own item question */
+export type CutLaneAsk = 'drill' | 'item';
+const ASK_WORDS: Record<CutLaneAsk, string> = { drill: 'Waiting for drill', item: 'Item needed' };
+
 /** One lane where the selection is cut: where items come in (with the supply the user can state) or go out */
-function CutLane({ lane, item_asked, answer, onAnswer, onClearAnswer }: {
+function CutLane({ lane, asked, answer, onAnswer, onClearAnswer, onOpen, drafts }: {
     lane: PartCutLane;
-    item_asked: boolean;
+    asked: CutLaneAsk | null;
     answer: string | ItemRef | null | undefined;
     onAnswer: (key: string, value: string) => void;
     onClearAnswer?: (key: string) => void;
+    /** Opens the question the lane waits on, where the dialog can */
+    onOpen?: (asked: CutLaneAsk) => void;
+    drafts?: DraftAccess;
 }) {
     const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
     const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
     const shown = stated ? typed : lane.capacity;
-    const blank_label = lane.empty ? 'empty' : item_asked ? 'its item is asked below' : 'item unknown';
-    const item = lane.item === null ? <Typography variant="body2" color="text.secondary">{blank_label}</Typography> : <>
+    const blank = lane.empty || asked === null ? <Typography variant="body2" color="text.secondary">{lane.empty ? 'empty' : 'item unknown'}</Typography>
+        : onOpen ? <Link component="button" type="button" variant="body2" onClick={() => onOpen(asked)}>{ASK_WORDS[asked]}</Link>
+        : <Typography variant="body2" color="text.secondary">{ASK_WORDS[asked]}</Typography>;
+    const item = lane.item === null ? blank : <>
         <ItemIcon item={lane.item} size={20} alt="" /><Typography variant="body2" sx={{ minWidth: 120 }}><GameName id={lane.item} with_quality_pip /></Typography></>;
     return <Box data-cut-lane={lane.supply_key ?? `drops:${lane.line}:${lane.lane}`} sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
         <Typography variant="body2" sx={{ minWidth: 190 }}>{lane.role === 'takes' ? 'Takes from' : 'Drops on'} {laneText(lane)}</Typography>
         {item}
         {lane.role === 'takes' && lane.supply_key !== undefined && <>
             <LaneRateField label="Supply, items a second" sx={{ width: 190 }} value={shown} input_aria_label={`Supply of ${laneText(lane)}`}
+                {...drafts && { draft: drafts.get(lane.supply_key, lane.item), onDraftChange: draft => drafts.set(lane.supply_key!, lane.item, draft) }}
                 onChange={value => {
                     if (value !== undefined) onAnswer(lane.supply_key!, String(value));
                     else if (onClearAnswer) onClearAnswer(lane.supply_key!);
@@ -90,7 +105,7 @@ function CutLane({ lane, item_asked, answer, onAnswer, onClearAnswer }: {
 }
 
 /** Where the selection is cut: each lane it takes from (with the supply the user can state) or drops on */
-export function CutLanes({ lanes, questions, answers, onAnswer, onClearAnswer }: Pick<PartPickerProps, 'answers' | 'onAnswer' | 'onClearAnswer'> & {
+export function CutLanes({ lanes, questions, answers, onAnswer, onClearAnswer, onOpenLane, drafts }: Pick<PartPickerProps, 'answers' | 'onAnswer' | 'onClearAnswer' | 'onOpenLane' | 'drafts'> & {
     lanes: readonly ImportCutLane[];
     questions: PastedBlueprint['questions'];
 }) {
@@ -98,13 +113,14 @@ export function CutLanes({ lanes, questions, answers, onAnswer, onClearAnswer }:
     return <Box role="group" aria-label="Where the selection is cut" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, p: 1, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
         <Typography variant="subtitle2">Where the selection is cut: the belts it touches</Typography>
         {lanes.map(lane => <CutLane key={`${lane.role}:${lane.line}:${lane.lane}`} lane={lane}
-            item_asked={lane.awaits_drill_ore === true
-                || questions.some(question => question.kind === 'lane-item' && question.subject.entity_number === lane.line && question.subject.lane === lane.lane)}
-            answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} onClearAnswer={onClearAnswer} />)}
+            asked={lane.awaits_drill_ore === true ? 'drill'
+                : questions.some(question => question.kind === 'lane-item' && question.subject.entity_number === lane.line && question.subject.lane === lane.lane) ? 'item' : null}
+            answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} onClearAnswer={onClearAnswer}
+            onOpen={onOpenLane && (asked => onOpenLane(lane, asked))} drafts={drafts} />)}
     </Box>;
 }
 
-export function ProductPicker({ pasted, answers, onAnswer, onClearAnswer, requested, onSelect, within_section = false, regions = PRODUCT_REGIONS }: Pick<PartPickerProps, 'pasted' | 'answers' | 'onAnswer' | 'onClearAnswer'> & {
+export function ProductPicker({ pasted, answers, onAnswer, onClearAnswer, onOpenLane, drafts, requested, onSelect, within_section = false, regions = PRODUCT_REGIONS }: Pick<PartPickerProps, 'pasted' | 'answers' | 'onAnswer' | 'onClearAnswer' | 'onOpenLane' | 'drafts'> & {
     requested: ItemRef | null;
     within_section?: boolean;
     onSelect: (item: ItemRef | null) => void;
@@ -134,7 +150,7 @@ export function ProductPicker({ pasted, answers, onAnswer, onClearAnswer, reques
             <Button size="small" onClick={() => onSelect(null)}>{within_section ? 'Clear product selection' : 'Clear selection'}</Button>
         </Box>}
         </>}
-        {regions.includes('cut') && selected !== null && <CutLanes lanes={pasted.selection?.lanes ?? []} questions={pasted.questions} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} />}
+        {regions.includes('cut') && selected !== null && <CutLanes lanes={pasted.selection?.lanes ?? []} questions={pasted.questions} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} onOpenLane={onOpenLane} drafts={drafts} />}
     </Box>;
 }
 
@@ -142,7 +158,7 @@ export function ProductPicker({ pasted, answers, onAnswer, onClearAnswer, reques
  * The picker of the part to clock, on a paste that is cut at its belts into two or more parts. When a product narrows
  * the import, the picker stays on the manual scope. Every control asks for a set of unit keys.
  */
-export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onSelect, counted = null, product_scope, regions = PART_REGIONS }: PartPickerProps) {
+export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onOpenLane, drafts, onSelect, counted = null, product_scope, regions = PART_REGIONS }: PartPickerProps) {
     const { recipeLabel } = useGameNames();
     const note_id = useId();
     if (pasted.parts.length < 2) return null;
@@ -217,6 +233,6 @@ export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onSelect,
             </Box>)}
         </Box>)}
         </>}
-        {regions.includes('cut') && product_scope === undefined && selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} />}
+        {regions.includes('cut') && product_scope === undefined && selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} onOpenLane={onOpenLane} drafts={drafts} />}
     </Box>;
 }

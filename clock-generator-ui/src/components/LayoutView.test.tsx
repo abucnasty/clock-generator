@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem, recipeRef } from 'clock-generator/light';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
@@ -15,7 +15,6 @@ import { beltColour, regionColour } from '../utils/layoutColours';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import { overlap } from '../utils/layoutMarks';
 import { LayoutView } from './LayoutView';
-import { type LaneEditor, type LaneEditorBelt, tileKey } from '../utils/layoutLanes';
 import { installOf, UTILITY_320_WIRING } from '../test/utilityWiring';
 import { COMBINATOR_COLOURS } from '../utils/combinatorColours';
 
@@ -540,131 +539,6 @@ describe('a machine that is not clocked', () => {
         expect(within(container).queryAllByRole('button', { name: /^Machine/ })).toEqual([]);
         if (mark) fireEvent.click(mark);
         expect(onSelectionChange).not.toHaveBeenCalled();
-    });
-});
-
-describe("Layout lane editing", () => {
-    const LEFT_OF: Record<number, [number, number]> = { 0: [-1, 0], 4: [0, -1], 8: [1, 0], 12: [0, 1] };
-
-    /** The tile of belt 1 at (0.5, 0.5), picked from by an inserter that takes its items to a chest */
-    const lists = () => ({
-        machines: [], drills: [],
-        inserters: [inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 }, position: { x: 1.5, y: 0.5 }, direction: 12 })],
-        belts: [belt(1)],
-        chests: [bufferChest(1, { position: { x: 2.5, y: 0.5 } })],
-    });
-
-    const lanesOf = (directions: ReadonlyMap<string, number>, candidates: readonly string[] | null = ['iron-plate', 'copper-plate']): LaneEditorBelt => ({
-        lanes: [{ id: 1, side: 'left', item: null, candidates: candidates?.map(name => fixtureItem(name)) ?? null }, { id: 2, side: 'right', item: { name: "iron-plate", quality: "normal" }, candidates: null }],
-        directions,
-    });
-    const editor = (belts: ReadonlyMap<number, LaneEditorBelt>, onEdit: LaneEditor['onEdit'] = () => {}, marked_lane: number | null = null): LaneEditor =>
-        ({ belts, item_names: ['iron-plate', 'copper-plate', 'steel-plate'], marked_lane, onEdit });
-
-    const draw = (lane_editor: LaneEditor | null | undefined, props: Partial<Parameters<typeof LayoutView>[0]> = {}, shown = lists()) => show(
-        <LayoutView {...shown} orbits={null} selection={null} onSelectionChange={() => {}} lane_editor={lane_editor} {...props} />,
-    );
-    const lane = (tile: Element, side: 'left' | 'right') => tile.querySelector(`[data-lane-side="${side}"]`)!;
-    const centre = (element: Element): [number, number] =>
-        [Number(element.getAttribute('x')) + Number(element.getAttribute('width')) / 2, Number(element.getAttribute('y')) + Number(element.getAttribute('height')) / 2];
-
-    describe('the lane editor mode of the Layout view', () => {
-        it('places the left lane on the left of travel with native SVG icons in all four directions', () => {
-for (const direction of [0, 4, 8, 12]) {
-                const { container } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), direction]]))]])));
-                const tile = within(container).getByRole('button', { name: 'Belt 1' });
-                const [left, right] = [centre(lane(tile, 'left')), centre(lane(tile, 'right'))];
-                const [dx, dy] = LEFT_OF[direction];
-                expect(Math.sign(left[0])).toBe(dx);
-                expect(Math.sign(left[1])).toBe(dy);
-                expect(right[0]).toBeCloseTo(-left[0]);
-                expect(right[1]).toBeCloseTo(-left[1]);
-                expect(lane(tile, 'left').getAttribute('data-lane')).toBe('1');
-                expect(lane(tile, 'right').getAttribute('data-lane')).toBe('2');
-                expect(tile.querySelector('foreignObject')).toBeNull();
-                expect(tile.querySelector('image')?.getAttribute('href')).toBe('/icons/iron-plate.png');
-                cleanup();
-            }
-        });
-
-        it('draws an underground entrance and its exit of one belt id, each with its two lanes and one number', () => {
-            const two = lists();
-            two.inserters.push(inserter(2, { source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 2 }, position: { x: 11.5, y: 0.5 }, direction: 12 }));
-            two.chests.push(bufferChest(2, { position: { x: 12.5, y: 0.5 } }));
-            const directions = new Map([[tileKey(0.5, 0.5), 4], [tileKey(10.5, 0.5), 4]]);
-            const { container } = draw(editor(new Map([[1, lanesOf(directions)]])), {}, two);
-            const tiles = within(container).getAllByRole('button', { name: 'Belt 1' });
-            expect(tiles).toHaveLength(2);
-            for (const tile of tiles) expect(tile.querySelectorAll('[data-lane]')).toHaveLength(2);
-            expect([...container.querySelectorAll('[data-belt-label]')].map(label => label.textContent)).toEqual(['b1', 'b1']);
-        });
-
-        it('draws no lane with the mode off, or on a belt the mode has no lanes for', () => {
-            expect(draw(undefined).container.querySelector('[data-lane]')).toBeNull();
-            expect(draw(null).container.querySelector('[data-lane]')).toBeNull();
-            expect(draw(editor(new Map())).container.querySelector('[data-lane]')).toBeNull();
-        });
-
-        it('shows the editor of the selected belt: the candidates and "Another item" for a lane that has them, the item alone for a fixed lane', () => {
-            const { container } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]])), { selection: { kind: 'belt', id: 1 } });
-            const group = within(container).getByRole('group', { name: 'Lanes of Belt 1' });
-            expect(within(group).getByRole('button', { name: 'iron-plate for lane 1' })).toBeDefined();
-            expect(within(group).getByRole('button', { name: 'copper-plate for lane 1' })).toBeDefined();
-            expect(within(group).getByRole('button', { name: 'Another item for lane 1' })).toBeDefined();
-            // lane 2 carries iron plate and has no control
-            expect(within(group).queryByRole('button', { name: /for lane 2/ })).toBeNull();
-            expect(within(group).queryByRole('combobox', { name: /lane 2/ })).toBeNull();
-            expect(group.querySelector('[data-lane-editor="2"]')?.textContent).toContain('iron-plate');
-        });
-
-        it('shows a fixed lane item with its pip and plain name', () => {
-            const belt_lanes = lanesOf(new Map([[tileKey(0.5, 0.5), 4]]));
-            const fixed = { ...belt_lanes, lanes: belt_lanes.lanes.map(lane =>
-                lane.id === 2 ? { ...lane, item: fixtureItem('iron-plate', 'uncommon') } : lane) };
-            const { container } = draw(editor(new Map([[1, fixed]])), { selection: { kind: 'belt', id: 1 } });
-            const row = container.querySelector('[data-lane-editor="2"]')!;
-            expect.soft(row.querySelector('img[src$="/badge-uncommon.png"]')).not.toBeNull();
-            expect.soft(within(row as HTMLElement).queryByText('iron-plate')?.getAttribute('aria-hidden')).toBe('true');
-            expect.soft(within(row as HTMLElement).queryByTitle('Uncommon iron-plate (iron-plate)')).not.toBeNull();
-        });
-
-        it('opens the item picker of "Another item" over the editor with the focus in it, and calls back with the item and quality', async () => {
-            const onEdit = vi.fn();
-            const { container, user } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]]), onEdit), { selection: { kind: 'belt', id: 1 } });
-            const group = within(container).getByRole('group', { name: 'Lanes of Belt 1' });
-            await user.click(within(group).getByRole('button', { name: 'Another item for lane 1' }));
-            const picker = screen.getByRole('dialog', { name: 'Choose an item for Another item for lane 1' });
-            expect(picker.contains(document.activeElement)).toBe(true);
-            await user.click(within(picker).getByRole('radio', { name: 'Uncommon' }));
-            await user.click(within(picker).getByRole('button', { name: 'copper-plate' }));
-            await user.click(within(picker).getByRole('button', { name: 'Apply' }));
-            expect(onEdit).toHaveBeenCalledExactlyOnceWith(1, 1, fixtureItem('copper-plate', 'uncommon'));
-        });
-
-        it('calls back with the belt id, the lane and the item on an edit, and changes none of the lists it was given', async () => {
-            const onEdit = vi.fn();
-            const shown = lists();
-            const before = JSON.stringify(shown);
-            const { container, user } = draw(editor(new Map([[1, lanesOf(new Map([[tileKey(0.5, 0.5), 4]]))]]), onEdit), { selection: { kind: 'belt', id: 1 } }, shown);
-            await user.click(within(container).getByRole('button', { name: 'copper-plate for lane 1' }));
-            expect(onEdit).toHaveBeenCalledTimes(1);
-            expect(onEdit).toHaveBeenCalledWith(1, 1, fixtureItem('copper-plate'));
-            expect(JSON.stringify(shown)).toBe(before);
-        });
-
-        it('calls back with the belt id, the lane and the rate typed, when the field is left', async () => {
-            const onRate = vi.fn();
-            const rated: LaneEditorBelt = { directions: new Map([[tileKey(0.5, 0.5), 4]]), lanes: [
-                { id: 1, side: 'left', item: { name: "iron-plate", quality: "normal" }, candidates: null, rate: 40 }, { id: 2, side: 'right', item: { name: "iron-plate", quality: "normal" }, candidates: null },
-            ] };
-            const { container, user } = draw({ ...editor(new Map([[1, rated]])), onRate }, { selection: { kind: 'belt', id: 1 } });
-            const field = within(container).getByRole('spinbutton', { name: 'Items a second for lane 1' }) as HTMLInputElement;
-            expect(field.value).toContain('40');
-            await user.clear(field);
-            await user.type(field, '25');
-            await user.tab();
-            expect(onRate).toHaveBeenLastCalledWith(1, 1, 25);
-        });
     });
 });
 

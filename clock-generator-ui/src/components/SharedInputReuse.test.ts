@@ -6,9 +6,18 @@ async function source(file: string) {
     return await components[`./${file}.tsx`]() as string;
 }
 
-it.each(['BlueprintImportPanel', 'LayoutLanePopover'])('%s uses the shared immediate item suggestions', async file => {
+it.each(['ImportPairedEditor'])('%s uses the shared immediate item suggestions', async file => {
     expect(await source(file)).toMatch(/<ItemPickerSuggestions\b/);
 });
+
+it('chooses the research profile in the import dialog with the shared profile select', async () => {
+    expect(await source('BlueprintImportPanel')).toMatch(/<ResearchProfileSelect\b/);
+});
+
+it.each(['BlueprintImportPanel', 'ImportPairedEditor', 'ImportPanelParts', 'ImportReviewPanel', 'ImportSettingsPanel', 'PartPicker'])(
+    '%s builds no field of its own: its inputs are the shared components', async file => {
+        expect(await source(file)).not.toMatch(/<(?:TextField|Select|NativeSelect|Autocomplete|input|MenuItem)\b/);
+    });
 
 it('uses the shared quality control for the inserter Automatic choice', async () => {
     expect(await source('InserterKindFields')).toMatch(/<QualityField\b[^>]*\bautomatic\b/);

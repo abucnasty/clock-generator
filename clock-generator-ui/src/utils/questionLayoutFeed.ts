@@ -1,10 +1,9 @@
 import * as O from 'fp-ts/Option';
-import { isItemRef, type ItemRef } from "clock-generator/light";
+import type { ItemRef } from "clock-generator/light";
 import type { ImportInputs, ImportQuestion } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '../hooks/useConfigForm';
 import type { PastedBlueprint, PastedWhole } from '../worker/types';
 import { createDefaultConfig } from './configForm/formData';
-import { tileKey, type LaneEditorBelt, type LaneEditorLane } from './layoutLanes';
 import { notClockedText } from './blueprintPaste';
 import type { NotClockedRow } from './layoutOf';
 import { applyPaste } from './pastePreview';
@@ -68,22 +67,6 @@ export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
 
 /** What the lanes read of a question */
 export type FeedQuestion = Pick<ImportQuestion, 'key' | 'kind' | 'subject' | 'candidates'>;
-
-/** The lanes of the lines of a pasted blueprint, for the layout view's lane editor */
-interface QuestionLanes {
-    /** By belt id of the lists of `questionLayoutFeed`, which is the place of the line */
-    belts: ReadonlyMap<number, LaneEditorBelt>;
-    /** The line, by its first piece, and the key of the question of a lane of a belt of the view; null for a belt that is none */
-    keyOf(beltId: number, lane: number): { first: number; key: string } | null;
-    /** The same for the question of the lane's rate */
-    rateKeyOf(beltId: number, lane: number): { first: number; key: string } | null;
-}
-
-/** The tiles a piece covers: one at a whole tile's centre, and two across a tile's edge (a splitter, a loader) */
-const tilesOf = (x: number, y: number): [number, number][] => {
-    const around = (at: number) => Number.isInteger(at) ? [at - 0.5, at + 0.5] : [Math.floor(at) + 0.5];
-    return around(x).flatMap(column => around(y).map((row): [number, number] => [column, row]));
-};
 
 /** What the lanes of a line are read from: the belt rows, and the lines and held-back rows of the layout */
 interface LaneSource {
@@ -154,43 +137,4 @@ export function inferredLaneDefault(pasted: LaneSource, question: FeedQuestion, 
     const line = pasted.layout.lines.find(candidate => candidate.first === question.subject.entity_number);
     if (line === undefined || line.filled_lanes?.includes(lane) !== true) return null;
     return laneItemOf(pasted, line, lane);
-}
-
-/**
- * The lanes of each belt line that an inserter end reaches, as the layout view's lane editor reads them. Lane 1 of a line is
- * the left side of the way it runs, lane 2 the right. A lane is edited where the panel has shown its question and the
- * question is asked now, has an answer, or was inferred from its sibling lane's answer; the answer (or inferred item) is its
- * item then, else the item the import gives it. A lane that has an item and no such question is fixed (the import filled it),
- * and a lane with neither has no item and no control.
- */
-export function questionLanes(pasted: FeedSource & Pick<PastedBlueprint, 'questions'>, shown: ReadonlyMap<string, FeedQuestion>, answers: ImportInputs["answers"]): QuestionLanes {
-    const { lines } = pasted.layout;
-    const asked = new Set(pasted.questions.map(question => question.key));
-    const keys = new Map<string, { first: number; key: string }>();
-    const rate_keys = new Map<string, { first: number; key: string }>();
-    const belts = new Map<number, LaneEditorBelt>();
-    for (const line of lines) {
-        if (line.pieces.length === 0) continue;
-        const lanes = ([1, 2] as const).map((lane): LaneEditorLane => {
-            const key = `lane-item:${line.first}:${lane}`;
-            keys.set(`${line.place}:${lane}`, { first: line.first, key });
-            const question = shown.get(key);
-            const answer = answers[key];
-            const inferred = question === undefined ? null : inferredLaneDefault(pasted, question, answers);
-            const edited = question !== undefined && (asked.has(key) || answer !== undefined || inferred !== null);
-            const given = laneItemOf(pasted, line, lane);
-            const item = edited && (answer === null || isItemRef(answer)) ? answer : inferred ?? given;
-            // a lane is given a rate where its rate question was shown and is asked now or has an answer
-            const rate_key = `lane-export:${line.first}:${lane}`;
-            rate_keys.set(`${line.place}:${lane}`, { first: line.first, key: rate_key });
-            const rated = shown.has(rate_key) && (asked.has(rate_key) || answers[rate_key] !== undefined);
-            const rate_answer = answers[rate_key];
-            const typed = rate_answer == null || isItemRef(rate_answer) ? NaN : Number(rate_answer);
-            const rate = rated ? (Number.isFinite(typed) && typed > 0 ? typed : null) : undefined;
-            return { id: lane, side: lane === 1 ? 'left' : 'right', item, candidates: edited ? question.candidates.filter(isItemRef) : null, ...(rate !== undefined && { rate }) };
-        });
-        const directions = new Map(line.pieces.flatMap(piece => tilesOf(piece.x, piece.y).map(([x, y]) => [tileKey(x, y), piece.direction] as const)));
-        belts.set(line.place, { lanes, directions });
-    }
-    return { belts, keyOf: (belt_id, lane) => keys.get(`${belt_id}:${lane}`) ?? null, rateKeyOf: (belt_id, lane) => rate_keys.get(`${belt_id}:${lane}`) ?? null };
 }
