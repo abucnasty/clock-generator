@@ -68,6 +68,19 @@ export function LaneEndField({ value, engineEnd, ownerName, onChange, sx }: {
         unknown={{ value: 'unknown', text: LANE_FACT_COPY.unknownChoice, note: LANE_FACT_COPY.unknownNote }} sx={sx} />;
 }
 
+/** Shared radio confirmation group for import questions with a fixed set of named choices. */
+export function ConfirmationChoiceField<T extends string>({ value, options, ownerName, onChange }: {
+    value: T | undefined;
+    options: readonly { value: T; label: string }[];
+    ownerName: string;
+    onChange: (value: T) => void;
+}) {
+    return <RadioGroup row aria-label={ownerName} value={value ?? ''}
+        onChange={(_, answer) => onChange(answer as T)}>
+        {options.map(({ value, label }) => <FormControlLabel key={value} value={value} control={<Radio size="small" />} label={label} />)}
+    </RadioGroup>;
+}
+
 /** Whether the copies share the lane: Shared or Per copy, or not stated with the engine's default in grey */
 export function LaneSharingField({ value, engineSharing, ownerName, onChange, sx, confirmation }: {
     value: LaneSharing | undefined;
@@ -79,10 +92,8 @@ export function LaneSharingField({ value, engineSharing, ownerName, onChange, sx
     confirmation?: Record<LaneSharing, string>;
 }) {
     if (confirmation) {
-        return <RadioGroup row aria-label={ownerName} value={value ?? ''}
-            onChange={(_, answer) => onChange(answer as LaneSharing)}>
-            {SHARING_OPTIONS.map(({ value }) => <FormControlLabel key={value} value={value} control={<Radio size="small" />} label={confirmation[value]} />)}
-        </RadioGroup>;
+        return <ConfirmationChoiceField value={value} ownerName={ownerName}
+            options={SHARING_OPTIONS.map(({ value }) => ({ value, label: confirmation[value] }))} onChange={onChange} />;
     }
     return <FactSelect<LaneSharing> label={LANE_FACT_COPY.sharing} inputAriaLabel={`${LANE_FACT_COPY.sharing}, ${ownerName}`} value={value}
         options={SHARING_OPTIONS} defaultText={engineSharing === undefined ? undefined : LANE_FACT_COPY.sharings[engineSharing]} onChange={onChange} sx={sx} />;

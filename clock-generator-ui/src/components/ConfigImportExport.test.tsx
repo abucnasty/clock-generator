@@ -2455,9 +2455,11 @@ describe('a pasted blueprint', () => {
         expect(apply().disabled).toBe(true);
 
         await user.click(within(question(1)!).getByRole('button', { name: /^inserter$/i }));
-        await vi.waitFor(() => expect(question(2)).toBeNull());
-        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-item:1:1': fixtureItem("inserter") });
         await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(lastBlueprintQuery().inputs.answers).toEqual({ 'lane-item:1:1': fixtureItem("inserter") });
+        expect(question(2)).not.toBeNull();
+        expect(question(2)!.getAttribute('data-answered')).toBeNull();
+        expect(within(question(2)!).getByRole('button', { name: /^transport-belt$/i }).getAttribute('aria-pressed')).toBe('true');
         await user.click(apply());
         const next = vi.mocked(props.onApplyPaste).mock.calls[0][0];
         expect(next.belts.map(belt => belt.lanes.map(lane => lane.ingredient))).toEqual([[{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }]]);
@@ -3813,4 +3815,87 @@ describe('a configuration of another format', () => {
             expect(await screen.findByText(new RegExp(`This build uses the ${name} setting, which this version removed\\. Remove it from the file to load the build\\.`))).toBeDefined();
             expect(screen.queryByText(PASTE_PROMPTS['build-file'].text)).toBeNull();
         });
+});
+
+describe('non-blocking output-end question on paste', () => {
+    const GAME = JSON.parse(factorioData) as FactorioData;
+    const RESEARCH = JSON.parse(allResearchJson) as ImportInputs['research'];
+    const mockBp = encodeBlueprintFileBrowser({
+        blueprint: {
+            item: 'blueprint',
+            label: 'minimal output underground end',
+            version: 562954250027018,
+            entities: [
+                { entity_number: 1, name: 'infinity-chest', position: { x: 1.5, y: 0.5 }, infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'exactly' }] } },
+                { entity_number: 2, name: 'stack-inserter', quality: 'legendary', position: { x: 2.5, y: 0.5 }, direction: 12 },
+                { entity_number: 3, name: 'assembling-machine-3', position: { x: 4.5, y: 0.5 }, recipe: 'iron-gear-wheel' },
+                { entity_number: 4, name: 'stack-inserter', quality: 'legendary', position: { x: 6.5, y: 0.5 }, direction: 12 },
+                { entity_number: 5, name: 'turbo-transport-belt', position: { x: 7.5, y: 0.5 }, direction: 8 },
+                { entity_number: 6, name: 'turbo-transport-belt', position: { x: 6.5, y: 1.5 }, direction: 4 },
+                { entity_number: 7, name: 'turbo-transport-belt', position: { x: 7.5, y: 1.5 }, direction: 4 },
+                { entity_number: 8, name: 'turbo-underground-belt', position: { x: 8.5, y: 1.5 }, direction: 4, type: 'input' },
+            ],
+        },
+    } as never);
+
+    const setupPaste = () => {
+        FactorioDataService.initialize(GAME);
+        window.localStorage.clear();
+        window.localStorage.setItem(PROFILES_KEY, JSON.stringify({ version: 1, profiles: [], lastUsed: 'no-research' }));
+        props.currentForm = createDefaultConfig();
+        props.target = props.currentForm.setpoint;
+        props.itemNames = ['iron-plate', 'iron-gear-wheel'];
+        const queries: EngineQuery[] = [];
+        validate.mockImplementation(async (query: EngineQuery) => {
+            queries.push(query);
+            if (query.kind !== 'pasted-blueprint') return incoming;
+            const outcome = importBlueprint(query.text, { ...query.inputs, research: RESEARCH }, GAME);
+            if (outcome.kind !== 'build') throw new Error(`unexpected: ${JSON.stringify(outcome)}`);
+            return { ...outcome, guidance: Option.none, suggested_target: Option.fromNullable(outcome.suggested_target) };
+        });
+        return queries;
+    };
+
+    it('does not block import when only an output-end question is open, and applies the draining default', async () => {
+        setupPaste();
+        const { user } = Render();
+        await navigator.clipboard.writeText(mockBp);
+        act(() => entry.current!.pasteFromFactorio());
+        const dialog = await screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
+        const qRow = await waitFor(() => {
+            const el = dialog.querySelector<HTMLElement>('[data-question="output-end:8"]');
+            expect(el).not.toBeNull();
+            return el!;
+        });
+        expect(within(qRow).getByRole<HTMLInputElement>('radio', { name: /drains/i }).checked).toBe(true);
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        await user.click(apply());
+        const applied = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(applied.output_lines && 'lines' in applied.output_lines && applied.output_lines.lines.find(l => l.id === 'drain/8/2')).toEqual({ id: 'drain/8/2', length: 128, end: 'loader' });
+    });
+
+    it('re-queries and applies end: shut when Stops here (shut) is selected', async () => {
+        const queries = setupPaste();
+        const { user } = Render();
+        await navigator.clipboard.writeText(mockBp);
+        act(() => entry.current!.pasteFromFactorio());
+        const dialog = await screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
+        const qRow = await waitFor(() => {
+            const el = dialog.querySelector<HTMLElement>('[data-question="output-end:8"]');
+            expect(el).not.toBeNull();
+            return el!;
+        });
+        await user.click(within(qRow).getByRole('radio', { name: /stops here/i }));
+        await waitFor(() => expect(queries.some(q => q.kind === 'pasted-blueprint' && q.inputs.answers['output-end:8'] === 'shut')).toBe(true));
+        // With the output end shut, the suggested rate drops to 0; typing a positive rate lets the user still import the shut graph.
+        const rate = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
+        await waitFor(() => expect(rate.value).toBe('0'));
+        await user.clear(rate);
+        await user.type(rate, '1');
+        await user.tab();
+        await waitFor(() => expect(apply().disabled).toBe(false));
+        await user.click(apply());
+        const applied = vi.mocked(props.onApplyPaste).mock.calls[0][0];
+        expect(applied.output_lines && 'lines' in applied.output_lines && applied.output_lines.lines.find(l => l.id === '8/2')).toMatchObject({ end: 'shut' });
+    });
 });

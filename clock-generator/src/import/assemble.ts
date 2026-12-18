@@ -28,8 +28,8 @@ import { modeledFluidProducts } from "../config/setpoint-refusal";
 import { decodedItemRef, flowsOf, knownLaneItem, laneSettledEmpty, resolveInserterFilters, type BuildFlows, type FlowsData, type FlowsInputs } from "./flows";
 import { foldedLaneTiesOf, geometryOf, pickupPathOf, type Basis, type Based, type BuildGeometry, type EndEntity, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
-import type { DropLane, DropPosition, GeometryNoteField, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportProduct, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
-import { isPleaseCheck, NOT_CLOCKED_CODES, READ_KINDS, SHARING_ANSWERS } from "./outcome";
+import type { DropLane, DropPosition, GeometryNoteField, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportProduct, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputEndAnswer, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
+import { isPleaseCheck, NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, READ_KINDS, SHARING_ANSWERS } from "./outcome";
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, productSections, removedEntities, selectedUnits, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
@@ -202,7 +202,7 @@ const byNumber = (a: number, b: number) => a - b;
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** The game's filters that block a slot: no item may go into it */
 const BLOCKING_FILTERS: readonly string[] = ["no-item", "deconstruction-planner"];
-const QUESTION_ORDER: readonly QuestionKind[] = ["drill-ore", "lane-item", "lane-export", "lane-sharing"];
+const QUESTION_ORDER: readonly QuestionKind[] = ["drill-ore", "lane-item", "lane-export", "lane-sharing", "output-end"];
 const SPEED_LISTS: readonly ImportSpeed["list"][] = ["machines", "drills", "chests"];
 const MACHINE_TYPES: readonly string[] = ["assembling-machine", "furnace"];
 const CHEST_TYPES: readonly string[] = ["container", "logistic-container", "linked-container", "infinity-container"];
@@ -1130,6 +1130,13 @@ function assemble(
     const walkTarget = fluidTarget ? null : target;
     const beltOfLine = new Map(ids.lines.map((l) => [l.line, l.belt]));
     const beltIds = new Map(ids.belts.map((b) => [b.id, b]));
+    const outputEndAnswers = new Map<number, OutputEndAnswer>();
+    for (const [key, value] of Object.entries(answers)) {
+        if (!key.startsWith("output-end:") || isItemRef(value)) continue;
+        const entrance = Number(key.slice("output-end:".length));
+        const choice = OUTPUT_END_ANSWERS.find((candidate) => candidate === value);
+        if (Number.isInteger(entrance) && choice !== undefined) outputEndAnswers.set(entrance, choice);
+    }
     const walked = walkOutputLines({
         world, geometry, flows, read: entityOf, geometryData, target: walkTarget,
         stack: Math.min(4, 1 + inputs.research.bonuses.belt_stack_size_bonus),
@@ -1145,8 +1152,24 @@ function assemble(
             return name.charAt(0).toLowerCase() + name.slice(1);
         },
         ...(cut !== undefined && { whole_edges: cut.wholeEdges, whole_dead_ends: cut.wholeDeadEnds }),
+        ...(outputEndAnswers.size > 0 && { output_end_answers: outputEndAnswers }),
     });
     const lines = outputLinesOf(walked, listed.belts, listed.inserters, new Map(keptInserters.map((i) => [i.id, i.entity_number])));
+    for (const entrance of lines.unpaired_entrances) {
+        if (outputEndAnswers.has(entrance)) continue;
+        const first = lineOfPiece.get(entrance);
+        const place = first === undefined ? undefined : beltPlaces.get(first);
+        questions.push({
+            key: `output-end:${entrance}`,
+            kind: "output-end",
+            subject: { label: `Belt ${place ?? entrance}`, entity_number: entrance },
+            candidates: [...OUTPUT_END_ANSWERS],
+            default_answer: "drain",
+        });
+    }
+    if (lines.unpaired_entrances.length > 0) {
+        questions.sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
+    }
     for (const fallback of lines.fallbacks) {
         if (fallback.entity === null) continue;
         notes.remove("drop:side-loaded", fallback.entity);
@@ -1533,12 +1556,15 @@ export function outputLinesOf(walked: OutputWalk, belts: BeltConfig[], inserters
     dropped: number[];
     /** The loaders that end the written lines, by entity number */
     loaders: number[];
+    /** Unpaired underground entrances ending the written lines, by entity number */
+    unpaired_entrances: number[];
 } {
     const fallbacks: OutputLinesFallback[] = [...walked.fallbacks];
     const graph: OutputLinesWalk = { lines: [], side_loads: [], splitters: [], drops: [], copies: 1, fallbacks: [] };
     const terminal_sources = new Map<string, OutputLineSource>();
     const dropped: number[] = [];
     const loaders: number[] = [];
+    const unpairedEntrances = new Set<number>();
     for (const component of walked.components) {
         const alone = writeOutputLines({ belts, inserters, notes: [], inserter_entities, terminal_sources: component.terminal_sources, graph: component.walk });
         const problems = alone.output_lines === undefined ? [] : outputLinesProblems(alone.output_lines, { inserters, belts });
@@ -1555,8 +1581,9 @@ export function outputLinesOf(walked: OutputWalk, belts: BeltConfig[], inserters
         for (const [id, source] of component.terminal_sources) terminal_sources.set(id, source);
         dropped.push(...component.drops.map((d) => d.entity));
         loaders.push(...component.loaders);
+        for (const entrance of component.unpaired_entrances) unpairedEntrances.add(entrance);
     }
     graph.fallbacks = fallbacks.sort((a, b) => a.inserter - b.inserter || a.copy - b.copy);
     const written = writeOutputLines({ belts, inserters, notes: [], inserter_entities, terminal_sources, graph });
-    return { section: written.output_lines ?? null, fallbacks: graph.fallbacks, dropped, loaders };
+    return { section: written.output_lines ?? null, fallbacks: graph.fallbacks, dropped, loaders, unpaired_entrances: [...unpairedEntrances].sort((a, b) => a - b) };
 }

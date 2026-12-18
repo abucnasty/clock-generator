@@ -209,7 +209,7 @@ export {
 // The import of a pasted blueprint
 // ============================================================================
 
-export { importBlueprint, isPleaseCheck, NOTE_CODES, SHARING_ANSWERS, READ_KINDS } from './import';
+export { importBlueprint, isBlockingQuestion, isPleaseCheck, NOTE_CODES, OUTPUT_END_ANSWERS, SHARING_ANSWERS, READ_KINDS } from './import';
 export type {
     DropLane,
     DropPosition,
@@ -236,6 +236,7 @@ export type {
     LayoutLine,
     LayoutPiece,
     NoteCode,
+    OutputEndAnswer,
     OutputLine,
     QuestionKind,
     ReadKind,

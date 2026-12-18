@@ -13,7 +13,8 @@ import { itemRef } from "../data/item-ref";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "./index";
 import { pasteConfigOf } from "../../tests/import/paste-clock/paste-clock-helpers";
 import { lanesCapacityOf } from "../config/lane-capacity-validator";
-import type { Config } from "../config/schema";
+import { ConfigSchema, type Config } from "../config/schema";
+import { validateConfig } from "../crafting/plan/validate-config";
 
 const FIXTURES = path.join(__dirname, "fixtures", "output-lines");
 const DATA = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../..", "resources", "data-filtered.json"), "utf8")) as FactorioData;
@@ -300,15 +301,103 @@ describe("the notes", () => {
 });
 
 describe("the ends", () => {
-    it("drains a whole paste's line that leaves the blueprint (g), voids into a loader (a), shuts an unpaired entrance (g2)", () => {
-        expect((section(build(fixture("g"))) as OutputLinesGraph).lines.find((l) => l.id === "drain/4/2")).toEqual({ id: "drain/4/2", length: 128, end: "loader" });
+    it("drains a whole paste's line that leaves the blueprint (g) with no question, voids into a loader (a), asks with drain default for an unpaired entrance (g2)", () => {
+        const g = build(fixture("g"));
+        expect((section(g) as OutputLinesGraph).lines.find((l) => l.id === "drain/4/2")).toEqual({ id: "drain/4/2", length: 128, end: "loader" });
+        expect(g.questions).toEqual([]);
         expect((section(build(fixture("a"))) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "loader" });
-        expect((section(build(fixture("g2"))) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "shut" });
+
+        const g2Default = build(fixture("g2"));
+        expect((section(g2Default) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ feeds: "drain/4/2" });
+        expect((section(g2Default) as OutputLinesGraph).lines.find((l) => l.id === "drain/4/2")).toEqual({ id: "drain/4/2", length: 128, end: "loader" });
+        expect(g2Default.belts.length).toBeGreaterThan(0);
+        expect(g2Default.inserters.length).toBeGreaterThan(0);
+        expect(g2Default.questions).toEqual([{
+            key: "output-end:4",
+            kind: "output-end",
+            subject: { label: "Belt 1", entity_number: 4 },
+            candidates: ["drain", "shut"],
+            default_answer: "drain",
+        }]);
+
+        const g2Shut = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "shut" } });
+        expect((section(g2Shut) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "shut" });
+        expect(g2Shut.questions).toEqual([]);
+
+        const g2Drain = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "drain" } });
+        expect((section(g2Drain) as OutputLinesGraph).lines.find((l) => l.id === "drain/4/2")).toEqual({ id: "drain/4/2", length: 128, end: "loader" });
+        expect(g2Drain.questions).toEqual([]);
     });
 
-    it("stops a line at an entity in front that takes nothing from it (a dead end)", () => {
+    it("stops a line at an entity in front that takes nothing from it (a dead end) with no question", () => {
         const b = build(edited(fixture("g"), "g with a chest in front of its last belt", (es) => added(es, [{ name: "wooden-chest", position: { x: 4.5, y: 0.5 } }])));
         expect((section(b) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "shut" });
+        expect(b.questions).toEqual([]);
+    });
+
+    it("validates a minimal mock ending in an unpaired output underground entrance by default, fails with 0/s when answered shut or physically obstructed, and leaves input lane_end defaults untouched", () => {
+        const UNCOMMON_COAL = itemRef("coal", "uncommon");
+        const UNCOMMON_IRON = itemRef("iron-plate", "uncommon");
+        const UNCOMMON_GRENADE = itemRef("grenade", "uncommon");
+        // Assembler making uncommon grenades:
+        // - takes from an unfed turbo input belt (entities 1..2, ending in an unpaired underground entrance at 2)
+        // - also has an infinity chest (entity 11) supplying uncommon iron plate so setting both belt lanes to uncommon coal is viable
+        // - drops onto a side-loaded output belt (entity 6 -> 7 -> 8 -> 9) ending in an unpaired underground entrance (entity 9)
+        const mockEntities = (endPiece: Entity, obstruction?: Entity): Entity[] => [
+            { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 8 },
+            { entity_number: 2, name: "turbo-underground-belt", position: { x: 0.5, y: 1.5 }, direction: 8, type: "input" },
+            { entity_number: 3, name: "stack-inserter", quality: "legendary", position: { x: 1.5, y: 0.5 }, direction: 12 },
+            { entity_number: 4, name: "assembling-machine-3", position: { x: 3.5, y: 0.5 }, recipe: "grenade", recipe_quality: "uncommon" },
+            { entity_number: 5, name: "stack-inserter", quality: "legendary", position: { x: 5.5, y: 0.5 }, direction: 12 },
+            { entity_number: 6, name: "turbo-transport-belt", position: { x: 6.5, y: 0.5 }, direction: 8 },
+            { entity_number: 7, name: "turbo-transport-belt", position: { x: 5.5, y: 1.5 }, direction: 4 },
+            { entity_number: 8, name: "turbo-transport-belt", position: { x: 6.5, y: 1.5 }, direction: 4 },
+            endPiece,
+            { entity_number: 10, name: "stack-inserter", quality: "legendary", position: { x: 3.5, y: 2.5 }, direction: 8 },
+            {
+                entity_number: 11,
+                name: "infinity-chest",
+                position: { x: 3.5, y: 3.5 },
+                infinity_settings: {
+                    remove_unfiltered_items: false,
+                    filters: [{ index: 1, name: "iron-plate", quality: "uncommon", count: 50, mode: "exactly" }],
+                },
+            },
+            ...(obstruction ? [obstruction] : []),
+        ];
+        const bpOf = (endPiece: Entity, obstruction?: Entity): Blueprint => ({
+            blueprint: { item: "blueprint", label: "minimal output underground end mock", version: fixture("g2").blueprint.version, entities: mockEntities(endPiece, obstruction) },
+        });
+        const undergroundEnd: Entity = { entity_number: 9, name: "turbo-underground-belt", position: { x: 7.5, y: 1.5 }, direction: 4, type: "input" };
+        const plainEnd: Entity = { entity_number: 9, name: "turbo-transport-belt", position: { x: 7.5, y: 1.5 }, direction: 4 };
+        const blocker: Entity = { entity_number: 12, name: "wooden-chest", position: { x: 8.5, y: 1.5 } };
+        const toConfig = (b: ImportBuild): Config => ConfigSchema.parse(pasteConfigOf(b, { item: UNCOMMON_GRENADE, items_per_second: 0.1, copies: 1 }));
+
+        // 1. Default (no answer to output-end:9) with split input lanes -> drains, passes validateConfig, input entrance stays dead_end with no question
+        const split = build(bpOf(undergroundEnd), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL } });
+        expect(split.questions).toEqual([expect.objectContaining({ key: "output-end:9", kind: "output-end", default_answer: "drain" })]);
+        // Input belt's unpaired underground entrance (entity 2) keeps dead_end default and asks no output-end question
+        expect(split.questions.some((q) => q.subject.entity_number === 2)).toBe(false);
+        expect(split.belts[0].lanes.map((l) => l.lane_end?.kind)).toEqual(["dead_end", "dead_end"]);
+        expect((section(split) as OutputLinesGraph).lines.find((l) => l.id === "drain/9/2")).toEqual({ id: "drain/9/2", length: 128, end: "loader" });
+        expect(() => validateConfig(toConfig(split))).not.toThrow();
+
+        // 2. Both input lanes set to uncommon coal -> still drains and passes validateConfig
+        const bothCoal = build(bpOf(undergroundEnd), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL, "lane-item:1:2": UNCOMMON_COAL } });
+        expect(bothCoal.belts[0].lanes.map((l) => l.ingredient)).toEqual([UNCOMMON_COAL, UNCOMMON_COAL]);
+        expect(() => validateConfig(toConfig(bothCoal))).not.toThrow();
+
+        // 3. Answering "shut" on output-end:9 -> end: "shut", capacity 0, validateConfig fails with "The output can carry 0 a second"
+        const shut = build(bpOf(undergroundEnd), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL, "lane-item:1:2": UNCOMMON_IRON, "output-end:9": "shut" } });
+        expect(shut.questions).toEqual([]);
+        expect((section(shut) as OutputLinesGraph).lines.find((l) => l.id === "9/2")).toMatchObject({ end: "shut" });
+        expect(() => validateConfig(toConfig(shut))).toThrow(/The output can carry 0 a second/);
+
+        // 4. Real in-blueprint obstruction ahead of plain end -> end: "shut", capacity 0, no output-end question
+        const obstructed = build(bpOf(plainEnd, blocker), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL, "lane-item:1:2": UNCOMMON_IRON } });
+        expect(obstructed.questions).toEqual([]);
+        expect((section(obstructed) as OutputLinesGraph).lines.find((l) => l.id === "9/2")).toMatchObject({ end: "shut" });
+        expect(() => validateConfig(toConfig(obstructed))).toThrow(/The output can carry 0 a second/);
     });
 });
 

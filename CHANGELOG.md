@@ -76,6 +76,8 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
+- ui: both belt lanes can use the same item during blueprint import
+- ui: pasted output belts leaving via an underground entrance keep their carrying capacity
 - simulation: inserters two machines wake in one tick are now updated in the game's order
 - generation: check whether a partial copy recovers from a loss, at its share of the output
 - ui: warn when the simulator leaves out an output belt side load

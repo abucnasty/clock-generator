@@ -1,5 +1,5 @@
 import { isItemQuality, itemLabel as defaultItemLabel, type ItemRef } from "clock-generator/light";
-import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, ResearchBonuses } from 'clock-generator/browser';
+import type { ImportBuild, ImportEntity, ImportNote, ImportProblem, ImportQuestion, ImportSpeed, NoteCode, OutputEndAnswer, ResearchBonuses } from 'clock-generator/browser';
 import { beltLaneLabel, entityLabel, entityLabelIn, nameInSentence } from './entityLabel';
 import { asksCopyOffset, copyOffsetShown } from './copyOffset';
 import { FLOW_DIRECTIONS } from './laneFacts';
@@ -102,6 +102,7 @@ export function questionText(question: ImportQuestion, itemLabel: (item: ItemRef
         case 'lane-item': return `${question.subject.label}, lane ${question.subject.lane} holds`;
         case 'lane-export': return `How many ${question.subject.item ? itemLabel(question.subject.item) : 'items'} a second leave ${question.subject.label}, lane ${question.subject.lane}?`;
         case 'lane-sharing': return `${question.subject.label}: do all copies use this belt?`;
+        case 'output-end': return `${question.subject.label}: does its underground entrance continue past the blueprint?`;
     }
 }
 
@@ -109,6 +110,12 @@ export function questionText(question: ImportQuestion, itemLabel: (item: ItemRef
 export const SHARING_ANSWER_TEXT: Record<'shared' | 'per_copy', string> = {
     shared: 'Yes, one belt for all copies',
     per_copy: 'No, each copy has its own',
+};
+
+/** The two answers of an output-end question (unpaired underground entrance at the edge of an output line) */
+export const OUTPUT_END_ANSWER_TEXT: Record<OutputEndAnswer, string> = {
+    drain: 'Drains (the belt goes on past the blueprint)',
+    shut: 'Stops here (shut)',
 };
 
 export const ANOTHER_ITEM = 'Another item';

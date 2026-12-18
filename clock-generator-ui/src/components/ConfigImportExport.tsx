@@ -2,7 +2,7 @@ import type { MachineFormData } from '../utils/configForm/formData';
 import { Check, Download, Upload, ContentPaste, MoreVert, RestartAlt, Science, MenuBook, Link, DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined, Tune, ContentCopy } from '@mui/icons-material';
 import { Box, Button, Alert, Tooltip, FormControlLabel, Checkbox, Typography, IconButton, Menu, MenuItem, ListItemIcon, ListItemText, Divider, TextField, useMediaQuery, useTheme } from '@mui/material';
 import { copiesText, formatRateText } from '../utils/numberText';
-import { canonicalRate, configFormatProblem, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, retiredPeriodSettingsProblem, sameItem, withConfigFormat, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import { canonicalRate, configFormatProblem, isBlockingQuestion, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, retiredPeriodSettingsProblem, sameItem, withConfigFormat, type ItemRef, type SetpointRate } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { ratePrecisionProblem } from '../utils/ratePrecision';
 import { useRef, useState, useCallback, useEffect, useImperativeHandle, type ReactNode, type Ref } from 'react';
@@ -329,9 +329,9 @@ export function ConfigImportExport({
     // the panel of a pasted blueprint shows the layout once a question was asked, so the dialog is wider then
     const blueprintAsked = pendingImport?.blueprint !== undefined && !pendingImport.reduction
         && (pendingImport.blueprint.pasted.questions.length > 0 || Object.keys(pendingImport.blueprint.answers).length > 0);
-    // a pasted blueprint imports nothing while a question is open, after its last ask failed, or while its last ask is out
+    // a pasted blueprint imports nothing while a blocking question is open, after its last ask failed, or while its last ask is out
     const blueprintState: PasteState['blueprint'] = pendingImport?.blueprint
-        ? { questions: pendingImport.blueprint.pasted.questions.length, failed: pendingImport.blueprint.failed, asking: blueprintAskOut,
+        ? { questions: pendingImport.blueprint.pasted.questions.filter(isBlockingQuestion).length, failed: pendingImport.blueprint.failed, asking: blueprintAskOut,
             missingCircuitRecipes: pendingImport.blueprint.pasted.missing_circuit_recipes,
             requesterBlockers: pendingImport.blueprint.pasted.requester_blockers,
             choosingProduct: productMode && !currentProduct ? (sectionProductMode ? 'section' : 'blueprint') : undefined } : null;
