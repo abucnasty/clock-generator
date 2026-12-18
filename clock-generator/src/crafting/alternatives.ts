@@ -528,9 +528,9 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     const not_searched = searches.filter(it => !searched.includes(it));
     total += searched.length;
     generate(searched, confirmationIncumbent(runs, searchRanking));
-    not_searched.forEach(definition => noteSlot(definition.id, "deferred", "a clock made without a search is stable (searchesToRun)"));
+    not_searched.forEach(definition => noteSlot(definition.id, "deferred", "a clock made without a search qualifies for Find (searchesToRun)"));
     if (not_searched.length > 0) {
-        logger.log(`Not searched (${not_searched.map(it => it.label).join(", ")}): a clock made without a search is stable. `
+        logger.log(`Not searched (${not_searched.map(it => it.label).join(", ")}): a clock made without a search qualifies for Find. `
             + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");
     }
     // last, a clock for another belt than the config's, where nothing made so far can be selected as stable
