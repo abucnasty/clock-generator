@@ -181,19 +181,19 @@ function failedFindLaneRow(rows: CheckedLaneRow[]): FindFailedClause | undefined
     if (state !== undefined) return `checked_lane:${"reason" in state ? state.reason.code : state.kind}`;
 }
 
-type FindCandidate = Pick<ClockAlternative, "ranking" | "qualification" | "judged_output_wait" | "verdict">;
+type FindListingClock = Pick<ClockAlternative, "ranking" | "qualification" | "judged_output_wait" | "verdict">;
 
 /** Apply the same alias and verified window rules at every arrival, including shared runs. */
-export function listedForFind<T extends FindCandidate>(runs: (ClockAlternativeRun<T> | null)[], pass?: OutputSwingPass) {
+export function listedForFind<T extends FindListingClock>(runs: (ClockAlternativeRun<T> | null)[], pass?: OutputSwingPass) {
     return combineClockAlternativeRuns(runs, clock => outputSwingRanking(clock, pass), true,
         pass === undefined ? undefined : clock => qualifiesAtOutputWait(clock, pass.wait));
 }
 
 /** Only the fields needed to decide whether the worker should try the smaller study. */
-export function findContextOf(runs: (ClockAlternativeRun<FindCandidate> | null)[], index: number) {
-    const project = ({ ranking, qualification, judged_output_wait, verdict }: FindCandidate) =>
+export function findContextOf(runs: (ClockAlternativeRun<FindListingClock> | null)[], index: number) {
+    const project = ({ ranking, qualification, judged_output_wait, verdict }: FindListingClock) =>
         ({ ranking, qualification, judged_output_wait, verdict });
-    const compact = (run: ClockAlternativeRun<FindCandidate>): ClockAlternativeRun<FindCandidate> => ({
+    const compact = (run: ClockAlternativeRun<FindListingClock>): ClockAlternativeRun<FindListingClock> => ({
         signature: run.signature, alternatives: run.alternatives.map(project), also: run.also?.map(compact),
         merged_windows: run.merged_windows && Object.fromEntries(Object.entries(run.merged_windows).map(([i, clock]) => [i, project(clock)])),
     });
