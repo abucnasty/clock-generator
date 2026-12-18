@@ -9,6 +9,7 @@ import type { Config } from "../../config";
 import { FactorioDataService } from "../../data/factorio-data-service";
 import type { BuildRun, ClockOnlyRun, RawTransferRecord, RunOptions, TrialRun } from "./unclocked-run";
 import { decodeCorpus } from "./run-corpus";
+import { rememberWireWitness } from "../return-witness";
 import { WireCyclePlan, WireFuel, WireItem, WireLossOutcome, WireNumber, WirePlanMarks, WireRunFields, WireStability, WireTransferPlan, WireTransitions } from "./core-run-wire";
 import { Duration, OpenRange } from "../../data-types";
 import { fractionOf, ratioOf } from "../../entities/traits/ratio";
@@ -538,11 +539,30 @@ function rawTransfersOf(transfers: unknown): Map<string, RawTransferRecord[]> {
     return new Map(entities.map(([id, rows]) => [id, rows.map(([item, start, end, amount]) => ({ item, start, end, amount: Number(amount) }))]));
 }
 
+function rememberLossWireWitnesses(raw: unknown, outcome: LossOutcome): void {
+    if (typeof raw !== "object" || raw === null) return;
+    const trials = (raw as Record<string, unknown>).trials;
+    if (!Array.isArray(trials)) return;
+    for (let i = 0; i < outcome.trials.length && i < trials.length; i++) {
+        const rawTrial = trials[i];
+        if (typeof rawTrial !== "object" || rawTrial === null) continue;
+        const record = rawTrial as Record<string, unknown>;
+        const parsedTrial = outcome.trials[i];
+        rememberWireWitness(parsedTrial, record.return_witness);
+        if (parsedTrial.priced_repeat !== undefined && typeof record.priced_repeat === "object" && record.priced_repeat !== null) {
+            rememberWireWitness(parsedTrial.priced_repeat, (record.priced_repeat as Record<string, unknown>).return_witness);
+        }
+    }
+}
+
 /** Read the loss trials from the native answer, including each trial's per-copy results. */
 export function lossOutcomeOf(answer: unknown): LossOutcome {
     const value = recordOf(recordOf(answer).fields).disturbance_trial;
     if (value === undefined) throw new Error("the core's answer has no disturbance_trial");
-    return WireLossOutcome.parse(decoded(value));
+    const raw = decoded(value);
+    const outcome = WireLossOutcome.parse(raw);
+    rememberLossWireWitnesses(raw, outcome);
+    return outcome;
 }
 
 const WireHand = z.object({
@@ -1004,6 +1024,23 @@ function stabilityOf(registry: EntityRegistry, value: z.infer<typeof WireStabili
     };
 }
 
+function parseRunFields(value: unknown) {
+    const raw = decoded(value);
+    const fields = WireRunFields.parse(raw);
+    if (typeof raw === "object" && raw !== null) {
+        const record = raw as Record<string, unknown>;
+        if (fields.repeat_proof?.status === "proved") {
+            rememberWireWitness(fields.repeat_proof, record.return_witness);
+        } else if (fields.state_repeat?.certification !== undefined) {
+            rememberWireWitness(fields.state_repeat, record.return_witness);
+        }
+        if (fields.disturbance_trial !== undefined) {
+            rememberLossWireWitnesses(record.disturbance_trial, fields.disturbance_trial);
+        }
+    }
+    return fields;
+}
+
 /** Rebuild the plan with registry-owned entity IDs and retain the native start and duration of this run. */
 export function builtRunOf(config: Config, options: RunOptions, value: unknown, derive: RunDerivations, historyAnswer: () => unknown): BuildRun {
     const answer = recordOf(value);
@@ -1020,7 +1057,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         return entity;
     };
     const idOf = (id: string): EntityId => entityOf(id).entity_id;
-    const fields = WireRunFields.parse(decoded(answer.fields));
+    const fields = parseRunFields(answer.fields);
     const plan_member = WireCyclePlan.parse(decoded(answer.output_cycle_plan));
     const marks = WirePlanMarks.parse(decoded(answer.plan_marks));
     const transfer_plan = WireTransferPlan.parse(decoded(answer.transfer_plan));

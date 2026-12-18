@@ -593,6 +593,54 @@ impl SharedLane {
             }
         }
     }
+
+    pub(crate) fn key_items(words: &[u64]) -> Option<(f64, usize)> {
+        let mut at = 0usize;
+        let take_one = |at: &mut usize| -> Option<u64> {
+            let &w = words.get(*at)?;
+            *at += 1;
+            Some(w)
+        };
+        let take_len = |at: &mut usize| -> Option<usize> { usize::try_from(take_one(at)?).ok() };
+        let skip = |at: &mut usize, count: usize| -> Option<()> {
+            let end = at.checked_add(count)?;
+            if end > words.len() {
+                return None;
+            }
+            *at = end;
+            Some(())
+        };
+        let entry_closed = take_one(&mut at)?;
+        if entry_closed > 1 {
+            return None;
+        }
+        let feeders = take_len(&mut at)?;
+        skip(&mut at, feeders.checked_mul(2)?)?;
+        skip(&mut at, 2)?; // supply_bank, infinite_end_bank
+        let stacks = take_len(&mut at)?;
+        let stacks_end = at.checked_add(stacks.checked_mul(2)?)?;
+        if stacks_end > words.len() {
+            return None;
+        }
+        let mut total = 0.0_f64;
+        for pair in words[at..stacks_end].chunks_exact(2) {
+            total += f64::from_bits(pair[1]);
+        }
+        at = stacks_end;
+        match take_one(&mut at)? {
+            0 => {}
+            1 => {
+                let active = take_len(&mut at)?;
+                skip(&mut at, active)?;
+                let taken = take_len(&mut at)?;
+                skip(&mut at, taken)?;
+                let put_on = take_len(&mut at)?;
+                skip(&mut at, put_on)?;
+            }
+            _ => return None,
+        }
+        Some((total, at))
+    }
 }
 
 fn sort_descending(values: &mut [f64]) {

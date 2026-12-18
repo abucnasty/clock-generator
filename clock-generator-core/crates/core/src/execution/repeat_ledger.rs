@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use super::repeat_certificate::{RepeatEvidence, RepeatObservations};
+use super::return_witness::{ReturnWitness, WitnessMeta};
 use crate::world::{repeat_key as keys, World};
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -79,6 +80,17 @@ impl ExactBoundaries {
         RepeatProof::Sampled { window_cycles, reason: self.failed.then_some(SampleReason::ExactKeyFailed) }
     }
 
+    pub fn witness(
+        &self,
+        closing: i64,
+        bin_ticks: i64,
+        evidence: RepeatEvidence,
+        meta: &WitnessMeta,
+    ) -> Option<Box<ReturnWitness>> {
+        let (key, bonus) = self.by_bin.get(&closing)?;
+        ReturnWitness::from_key(key, bonus, meta, evidence, bin_ticks).map(Box::new)
+    }
+
     fn exact_match(&self, first: i64, closing: i64, bin_ticks: i64) -> Option<RepeatEvidence> {
         let (before, before_bonus) = self.by_bin.get(&first)?;
         let (after, after_bonus) = self.by_bin.get(&closing)?;
@@ -89,6 +101,7 @@ impl ExactBoundaries {
         let mut repeat = RepeatObservations::default();
         repeat.observe(before.clone(), before_bonus.clone(), first, bin_ticks, Default::default());
         repeat.observe(after.clone(), after_bonus.clone(), closing, bin_ticks, Default::default())
+            .map(|(evidence, _, _)| evidence)
     }
 }
 
@@ -147,13 +160,23 @@ mod proof_ledger_tests {
         let RepeatProof::Proved { evidence } = exact.proof(Some(0), 1, 120, 1.0) else {
             panic!("bit-equal boundaries must prove");
         };
+        let labels = crate::config::Labels {
+            machines: (1..=world.machines.len()).map(|i| format!("machine:{i}")).collect(),
+            inserters: (1..=world.inserters.len()).map(|i| (format!("inserter:{i}"), i as u64)).collect(),
+            ..Default::default()
+        };
+        let meta = WitnessMeta::of(&world, &labels, None);
+        let witness = exact.witness(1, 120, evidence, &meta).expect("exact match decodes a witness");
+        assert_eq!(witness.machines[0].productivity_progress, 0.25);
         assert_eq!((evidence.first_bin, evidence.closing_bin, evidence.repeat_ticks, evidence.observed_repeats),
             (0, 1, 120, 1));
         world.machines[0].bonus_progress += 2f64.powi(-49);
         keys::key_into(&mut world, false, &mut b).unwrap();
         assert_eq!(a, b);
         exact.capture(&world, 2, false);
-        assert_eq!(exact.proof(Some(0), 2, 120, 2.0), RepeatProof::Sampled { window_cycles: 2.0, reason: None });
+        let sampled = exact.proof(Some(0), 2, 120, 2.0);
+        assert_eq!(sampled, RepeatProof::Sampled { window_cycles: 2.0, reason: None });
+        assert!(!matches!(sampled, RepeatProof::Proved { .. }));
     }
 
     #[test]
@@ -172,5 +195,20 @@ mod proof_ledger_tests {
         assert_eq!(exact.proof(Some(0), 1, 120, 1.0), RepeatProof::Sampled {
             window_cycles: 1.0, reason: Some(SampleReason::ExactKeyFailed),
         });
+        let labels = crate::config::Labels {
+            machines: (1..=observed.machines.len()).map(|i| format!("machine:{i}")).collect(),
+            inserters: (1..=observed.inserters.len()).map(|i| (format!("inserter:{i}"), i as u64)).collect(),
+            ..Default::default()
+        };
+        let meta = WitnessMeta::of(&observed, &labels, None);
+        let dummy = RepeatEvidence {
+            first_bin: 0, closing_bin: 1, repeat_ticks: 120, observed_repeats: 1,
+            certificate: crate::execution::repeat_certificate::RepeatCertificate {
+                epsilon: 0.0, margin: None, drift_per_repeat: 0.0, safe_repeats: None,
+                margin_below: None, margin_above: None, ulp_per_repeat: 0.0,
+                safe_ticks: None, safe_ticks_two_sided: None, safe_ticks_strict: None,
+            },
+        };
+        assert!(exact.witness(1, 120, dummy, &meta).is_none());
     }
 }

@@ -466,5 +466,17 @@ export type { CopyLaneMembersRow, ExactRational, FrozenCandidatePlan, FrozenPlan
 export { outputArmsOf } from "./crafting/sequence/cycle/target-ends";
 export type { JudgedOutputWait, OutputSwingListing, OutputSwingPass, OutputSwingReport } from "./crafting/output-swing-pass";
 export { clockProofReplayOf, restoreClockProofReplay, type ClockProofReplay } from "./crafting/proof-ledger";
+export type {
+    ReturnWitness,
+    ReturnWitnessHand,
+    ReturnWitnessItemCount,
+    ReturnWitnessKind,
+    ReturnWitnessLane,
+    ReturnWitnessMachine,
+    ReturnWitnessPart,
+    ReturnWitnessPartialCopy,
+    ReturnWitnessPartialCopyPart,
+    ReturnWitnessScope,
+} from "./crafting/return-witness";
 export { hasPricedProof, priceClockLedger } from "./crafting/priced-proof";
 export { clockIdentityInput } from "./crafting/clock-identity-input";

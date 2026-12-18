@@ -106,10 +106,12 @@ pub struct CopiesOption {
     membership_assumed: Option<bool>,
 }
 
-/// A lane the copies share, as the trial of the copies holds it: the belt of its row ("belt:<id>") and its item
+/// A lane the copies share, as the trial of the copies holds it: the belt of its row ("belt:<id>"), belt_id, lane and its item
 #[derive(Debug, Clone, PartialEq)]
 pub struct SharedEntry {
     pub belt: String,
+    pub belt_id: u64,
+    pub lane: u8,
     pub item: crate::ItemRef,
 }
 
@@ -120,7 +122,12 @@ pub fn trial_lanes(rows: &[LaneRow], config: &Config) -> Res<Vec<crate::loss::Sh
         .map(|row| {
             let belt = config.belts.iter().find(|b| b.id == row.belt_id).ok_or(format!("a row of belt {}, which the config has not", row.belt_id))?;
             let lane = (row.lane as usize).checked_sub(1).and_then(|k| belt.lanes.get(k)).ok_or(format!("Lane {} of belt {} is not in the config", row.lane, row.belt_id))?;
-            Ok(crate::loss::SharedEntry { belt: format!("belt:{}", row.belt_id), item: lane.ingredient.clone().ok_or("shared lane has no item")? })
+            Ok(crate::loss::SharedEntry {
+                belt: format!("belt:{}", row.belt_id),
+                belt_id: row.belt_id,
+                lane: row.lane,
+                item: lane.ingredient.clone().ok_or("shared lane has no item")?,
+            })
         })
         .collect()
 }
@@ -273,6 +280,8 @@ pub struct Trial {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repeat_proof: Option<super::repeat_ledger::RepeatProof>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub return_witness: Option<Box<super::return_witness::ReturnWitness>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub priced_repeat: Option<PricedRecovery>,
     /// In a trial of the copies, each copy judged (`CopyAfterLoss`: copy from 1, recovers, ends_in)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -303,6 +312,8 @@ enum PricedRecoveryResult {
         evidence: RepeatEvidence,
         judgment: Judged,
         copies: Option<Vec<CopyAfterLoss>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        return_witness: Option<Box<super::return_witness::ReturnWitness>>,
     },
     Sampled { reason: ForkReason },
 }
@@ -354,9 +365,11 @@ impl Outcome {
         let mut bytes = value_bytes(&self.loss) + slice_bytes(&self.trials);
         for trial in &self.trials {
             debug_assert!(trial.priced_repeat.is_none());
+            debug_assert!(trial.return_witness.is_none());
             let copies = trial.copies.as_deref().unwrap_or_default();
             bytes += slice_bytes(&trial.output_per_bin) + slice_bytes(&trial.judged.ends_in)
                 + trial.judged.ends_in_on_the_clock.as_deref().map_or(0, slice_bytes)
+                + trial.return_witness.as_deref().map_or(0, super::return_witness::ReturnWitness::clone_bytes)
                 + slice_bytes(&trial.copies_not_judged) + slice_bytes(&trial.copies_not_judged_reasons) + slice_bytes(&trial.export_shortfalls)
                 + trial.export_shortfalls.iter().map(|export| {
                     export.item.name.len() + export.item_label.len() + slice_bytes(&export.inserter_ids)
@@ -1399,15 +1412,24 @@ pub(super) fn loss_trials_with_jump(
             }
         }).collect())
     };
-    let certified_recovery = |world: &World, r: &mut Recovery, evidence: RepeatEvidence, ticks_added| {
+    let certified_recovery = |world: &World, r: &mut Recovery, evidence: RepeatEvidence,
+        witness_key: keys::StateKey, witness_bonus: Vec<f64>, ticks_added| {
         let start = evidence.closing_bin - evidence.repeat_ticks / bin;
         let previous = r.repeats_from.replace(start as usize);
         let (each, judged) = judged_run(world, r, hold_bins, true);
         let (each, judgment, _) = final_judgment(world, r, hold_bins, each, judged);
         r.repeats_from = previous;
+        let meta = super::return_witness::WitnessMeta::of(world, labels, copies);
+        let return_witness = super::return_witness::ReturnWitness::from_key(
+            &witness_key, &witness_bonus, &meta, evidence, bin,
+        ).map(Box::new);
+        #[cfg(test)]
+        super::return_witness::live_check::record(world, labels, copies, super::return_witness::WitnessBins {
+            from: start, to: evidence.closing_bin, bin_ticks: bin, period_ticks: evidence.repeat_ticks,
+        }, return_witness.as_deref());
         PricedRecovery {
             bins: evidence.closing_bin as usize, ticks_added,
-            result: PricedRecoveryResult::Proved { evidence, judgment, copies: copies_of(each, true) },
+            result: PricedRecoveryResult::Proved { evidence, judgment, copies: copies_of(each, true), return_witness },
         }
     };
     let sampled_recovery = |r: &Recovery, ticks_added, reason| PricedRecovery {
@@ -1427,8 +1449,8 @@ pub(super) fn loss_trials_with_jump(
             while fork.output_per_bin.len() < cap {
                 observed_bin(fork_world, &mut None, fork, obs, true)?;
                 if obs.at_boundary() {
-                    if let Some(evidence) = obs.capture(fork_world, true)? {
-                        return Ok(certified_recovery(fork_world, fork, evidence, fork_world.tick - start));
+                    if let Some((evidence, witness_key, witness_bonus)) = obs.capture(fork_world, true)? {
+                        return Ok(certified_recovery(fork_world, fork, evidence, witness_key, witness_bonus, fork_world.tick - start));
                     }
                 }
             }
@@ -1454,7 +1476,9 @@ pub(super) fn loss_trials_with_jump(
             let event = observed_bin(world, series, r, obs, false)?;
             if obs.at_boundary() {
                 match obs.capture(world, true) {
-                    Ok(Some(evidence)) => *priced = Some(certified_recovery(world, r, evidence, 0)),
+                    Ok(Some((evidence, witness_key, witness_bonus))) => {
+                        *priced = Some(certified_recovery(world, r, evidence, witness_key, witness_bonus, 0));
+                    }
                     Ok(None) => (),
                     Err(_) => *priced = Some(sampled_recovery(r, 0, ForkReason::ForkFailed)),
                 }
@@ -1633,9 +1657,20 @@ pub(super) fn loss_trials_with_jump(
         let ran_on_bins = r.output_per_bin.len() - window_bins;
         let (each, judged, export_shortfalls) = final_judgment(world, &r, judged_hold_bins, each, judged);
         let recovers = judged.recovers;
+        let mut return_witness = None;
         let repeat_proof = r.exact.take().map(|exact| {
             let bins = r.output_per_bin.len();
-            exact.proof(r.repeats_from.map(|first| first as i64), bins as i64, bin, bins as f64 * wc)
+            let proof = exact.proof(r.repeats_from.map(|first| first as i64), bins as i64, bin, bins as f64 * wc);
+            if let RepeatProof::Proved { evidence } = proof {
+                let meta = super::return_witness::WitnessMeta::of(world, labels, copies);
+                return_witness = exact.witness(bins as i64, bin, evidence, &meta);
+                #[cfg(test)]
+                super::return_witness::live_check::record(world, labels, copies, super::return_witness::WitnessBins {
+                    from: evidence.closing_bin - evidence.repeat_ticks / bin, to: evidence.closing_bin, bin_ticks: bin,
+                    period_ticks: evidence.repeat_ticks,
+                }, return_witness.as_deref());
+            }
+            proof
         });
         let cap = cap.max(r.output_per_bin.len().min(observation_cap));
         if let Some(request) = &mut capture {
@@ -1666,6 +1701,7 @@ pub(super) fn loss_trials_with_jump(
             judged,
             ran_on_bins: (ran_on_bins > 0).then_some(ran_on_bins as f64),
             repeat_proof,
+            return_witness,
             priced_repeat,
             copies: copies_of(each, false),
             copies_not_judged: copies_not_judged.clone(),
@@ -1934,11 +1970,13 @@ mod tests {
             else { panic!("expected a loss run") };
         let trial = &run.fields.disturbance_trial.unwrap().trials[0];
         assert!(matches!(trial.repeat_proof, Some(super::super::repeat_ledger::RepeatProof::Sampled { .. })));
+        assert!(trial.return_witness.is_none());
         let proof = trial.priced_repeat.as_ref().unwrap();
         assert!(proof.ticks_added > 0);
         assert!(proof.bins > trial.output_per_bin.len());
-        let PricedRecoveryResult::Proved { judgment, .. } = &proof.result else { panic!("expected a certified fork") };
+        let PricedRecoveryResult::Proved { judgment, return_witness, .. } = &proof.result else { panic!("expected a certified fork") };
         assert!(judgment.proven && judgment.recovers && trial.judged.recovers);
+        assert!(return_witness.is_some(), "proved priced recovery must carry return_witness");
     }
 
     #[test]
@@ -1991,6 +2029,8 @@ mod tests {
             FAIL_EXACT_READS.set(previous);
             assert_eq!(plain, observed_worlds);
             let proof = observed.as_object_mut().unwrap().remove("repeat_proof").expect("long-run row");
+            let witness = observed.as_object_mut().unwrap().remove("return_witness");
+            assert_eq!(witness.is_some(), proof["status"] == "proved");
             if forced {
                 assert_eq!(proof["reason"], "exact_key_failed");
             }
@@ -1998,6 +2038,8 @@ mod tests {
             let cycles_per_bin = loss["window_cycles_per_bin"].as_f64().unwrap();
             for trial in loss["trials"].as_array_mut().unwrap() {
                 let proof = trial.as_object_mut().unwrap().remove("repeat_proof").expect("recovery row");
+                let witness = trial.as_object_mut().unwrap().remove("return_witness");
+                assert_eq!(witness.is_some(), proof["status"] == "proved");
                 if forced {
                     assert_eq!(proof["reason"], "exact_key_failed");
                 }
@@ -2007,6 +2049,32 @@ mod tests {
             }
             assert_eq!(baseline, observed);
         }
+    }
+
+    #[test]
+    fn outcome_clone_bytes_adds_no_witness_term_for_sampled_trials() {
+        let result = gear_run(|request| {
+            request["config"]["inserters"][0]["overrides"]["enable_control"]["window_cycle_ticks"] = json!(52.5);
+            request["options"]["disturbance_trial"]["loss"] = json!({"kind": "none"});
+            request["options"]["disturbance_trial"]["observe_repeat_proof"] = json!(true);
+        }, &mut |_, _| {}).unwrap();
+        let ClockResult::Run(run) = result else { panic!("expected a clock run") };
+        let outcome = run.fields.disturbance_trial.unwrap();
+        assert!(outcome.trials.iter().all(|t| matches!(t.repeat_proof, Some(super::super::repeat_ledger::RepeatProof::Sampled { .. }))));
+        assert!(outcome.trials.iter().all(|t| t.return_witness.is_none()));
+        let expected_without_witness = {
+            use crate::world::clone_bytes::slice_bytes;
+            let mut bytes = slice_bytes(&outcome.trials);
+            // loss is {"kind":"none"} -> object with 1 key "kind" and value "none"
+            bytes += 1 * (12 * (std::mem::size_of::<(String, Value)>() + std::mem::size_of::<usize>()) + 64) + 4 + 4;
+            for trial in &outcome.trials {
+                bytes += slice_bytes(&trial.output_per_bin) + slice_bytes(&trial.judged.ends_in)
+                    + trial.judged.ends_in_on_the_clock.as_deref().map_or(0, slice_bytes)
+                    + slice_bytes(&trial.copies_not_judged) + slice_bytes(&trial.export_shortfalls);
+            }
+            bytes
+        };
+        assert_eq!(outcome.clone_bytes(), expected_without_witness);
     }
 
     #[test]

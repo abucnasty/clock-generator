@@ -406,6 +406,136 @@ fn project(world: &mut World, fill: bool, controls: bool, key: &mut StateKey, ra
     Ok(())
 }
 
+/// Decode the machine, hand and shared-lane state of a certificate `StateKey` using only static build metadata.
+pub(crate) fn witness_state(
+    key: &StateKey,
+    bonus: &[f64],
+    meta: &crate::execution::return_witness::WitnessMeta,
+) -> Option<crate::execution::return_witness::WitnessState> {
+    use crate::execution::return_witness::{
+        WitnessHand, WitnessItemCount, WitnessKind, WitnessLane, WitnessMachine, WitnessState,
+    };
+
+    let expected_bonus = if meta.casting { 0 } else { meta.machines.len() };
+    if key.machines.len() != meta.machines.len()
+        || key.hands.len() != meta.hands.len()
+        || bonus.len() != expected_bonus
+    {
+        debug_assert!(
+            false,
+            "return witness shape mismatch: machines={} vs {}, hands={} vs {}, bonus={} vs {}",
+            key.machines.len(),
+            meta.machines.len(),
+            key.hands.len(),
+            meta.hands.len(),
+            bonus.len(),
+            expected_bonus,
+        );
+        return None;
+    }
+
+    let lookup = |records: &[(Item, u64)], target: Item| -> f64 {
+        records
+            .iter()
+            .find(|&&(item, _)| item == target)
+            .map_or(0.0, |&(_, bits)| f64::from_bits(bits))
+    };
+
+    let mut machines = Vec::with_capacity(meta.machines.len());
+    for (i, (m_key, m_meta)) in key.machines.iter().zip(&meta.machines).enumerate() {
+        let mut inputs = Vec::with_capacity(m_meta.inputs.len());
+        for &(item_idx, self_kept) in &m_meta.inputs {
+            let item = meta.items.get(item_idx)?.clone();
+            let count = if self_kept {
+                lookup(&m_key.self_inventory, item_idx)
+            } else {
+                lookup(&m_key.inventory, item_idx)
+            };
+            inputs.push(WitnessItemCount { item, count });
+        }
+        let mut outputs = Vec::with_capacity(m_meta.outputs.len());
+        for &item_idx in &m_meta.outputs {
+            let item = meta.items.get(item_idx)?.clone();
+            let count = lookup(&m_key.inventory, item_idx);
+            outputs.push(WitnessItemCount { item, count });
+        }
+        let crafting_progress = if m_meta.recipe_seconds == 0.0 {
+            0.0
+        } else {
+            f64::from_bits(m_key.progress) / m_meta.recipe_seconds
+        };
+        let productivity_progress = if meta.casting {
+            f64::from_bits(m_key.bonus)
+        } else {
+            bonus[i]
+        };
+        machines.push(WitnessMachine {
+            entity_id: m_meta.entity_id.clone(),
+            copy: m_meta.copy,
+            inputs,
+            outputs,
+            crafting_progress,
+            productivity_progress,
+        });
+    }
+
+    let mut hands = Vec::with_capacity(meta.hands.len());
+    for (h_key, h_meta) in key.hands.iter().zip(&meta.hands) {
+        let (item, count) = match h_key.held {
+            None => (None, 0.0),
+            Some((item_idx, bits)) => {
+                let count = f64::from_bits(bits);
+                if count == 0.0 {
+                    (None, 0.0)
+                } else {
+                    (Some(meta.items.get(item_idx)?.clone()), count)
+                }
+            }
+        };
+        hands.push(WitnessHand {
+            inserter_id: h_meta.inserter_id.clone(),
+            copy: h_meta.copy,
+            item,
+            count,
+        });
+    }
+
+    let mut covered = Vec::with_capacity(3);
+    covered.push(WitnessKind::Machines);
+    covered.push(WitnessKind::Hands);
+    let mut lanes = Vec::new();
+    if let Some(meta_lanes) = meta.lanes.as_deref().filter(|l| !l.is_empty()) {
+        match crate::world::belts::Belts::lanes_key_items(&key.controls) {
+            Some(totals) if totals.len() == meta_lanes.len() => {
+                lanes.reserve_exact(meta_lanes.len());
+                for (l_meta, total) in meta_lanes.iter().zip(totals) {
+                    let mut items = Vec::with_capacity(1);
+                    items.push(WitnessItemCount {
+                        item: l_meta.item.clone(),
+                        count: total,
+                    });
+                    lanes.push(WitnessLane {
+                        belt_id: l_meta.belt_id,
+                        lane: l_meta.lane,
+                        items,
+                    });
+                }
+                covered.push(WitnessKind::Lanes);
+            }
+            other => {
+                debug_assert!(
+                    false,
+                    "return witness shared lane decode mismatch: expected {} lanes, got {:?}",
+                    meta_lanes.len(),
+                    other.as_ref().map(Vec::len),
+                );
+            }
+        }
+    }
+
+    Some(WitnessState { machines, hands, lanes, covered })
+}
+
 /// Exact projection for the single electric belt drill warm-up. The ordinary bar is replayed separately.
 pub(crate) fn drill_warmup_key(world: &mut World, whole_items: fn(f64) -> bool) -> Result<Option<StateKey>, String> {
     let mut key = StateKey::default();

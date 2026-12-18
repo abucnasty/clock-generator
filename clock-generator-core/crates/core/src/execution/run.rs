@@ -1012,13 +1012,19 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     }
     let priced_tracking = priced_observations.as_ref().map(|_| MarginTracking::start(world.machines.len()));
     let earlier_indices = priced_tracking.as_ref().map(|_| MarginTracking::index_machines(&mut world));
-    let priced_cycle = |evidence: RepeatEvidence, stock: crate::stock::Stock, time, items: &[crate::ItemRef]| {
+    let priced_cycle = |evidence: RepeatEvidence, witness_key: keys::StateKey, witness_bonus: Vec<f64>,
+        stock: crate::stock::Stock, time, world: &World| {
         let (bin, cycles, _) = priced_stop.expect("the paid span has a stop bin");
         let cycle_bins = evidence.repeat_ticks / bin;
+        let meta = super::return_witness::WitnessMeta::of(world, &labels, None);
+        let return_witness = super::return_witness::ReturnWitness::from_key(
+            &witness_key, &witness_bonus, &meta, evidence, bin,
+        ).map(Box::new);
         PricedSpan::Proved {
             repeat: StateRepeat { bin_ticks: bin as f64, window_cycles_per_bin: cycles, from_bin: (evidence.closing_bin - cycle_bins) as f64,
                 cycle_bins: cycle_bins as f64, certification: Some(evidence) },
-            stock: Box::new(stock.named(&labels, items)), ticks_added: time,
+            stock: Box::new(stock.named(&labels, &world.items)), ticks_added: time,
+            return_witness,
         }
     };
     let span_end = span_start as f64 + recorded;
@@ -1098,6 +1104,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     if wake_activations.is_some() {
         world.sched.events = Some(Vec::new());
     }
+    let mut return_witness: Option<Box<super::return_witness::ReturnWitness>> = None;
     while (world.tick as f64) < span_end {
         crate::step(&mut world)?;
         let ticks = world.tick - span_start;
@@ -1163,7 +1170,13 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                 keys::certificate_key_into(&mut world, &mut key, &mut values)?;
                 let margin = margin_tracking.as_ref().expect("certificate tracks the comparisons").take();
                 tracker.observe(std::mem::take(&mut key), values, boundary, bin, margin)
-                    .map(|evidence| (boundary - evidence.repeat_ticks / bin, Some(evidence)))
+                    .map(|(evidence, witness_key, witness_bonus)| {
+                        let meta = super::return_witness::WitnessMeta::of(&world, &labels, None);
+                        return_witness = super::return_witness::ReturnWitness::from_key(
+                            &witness_key, &witness_bonus, &meta, evidence, bin,
+                        ).map(Box::new);
+                        (boundary - evidence.repeat_ticks / bin, Some(evidence))
+                    })
             } else {
                 keys::key_into(&mut world, false, &mut key)?;
                 if let Some(exact) = &mut exact_boundaries {
@@ -1194,9 +1207,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         {
             obs.push_margin(priced_tracking.as_ref().expect("paid span margins").take());
             match obs.capture(&world, false) {
-                Ok(Some(evidence)) => {
+                Ok(Some((evidence, witness_key, witness_bonus))) => {
                     let stock = recording.as_ref().and_then(|stock| stock.as_ref().ok()).expect("paid span has stock");
-                    priced_span = Some(priced_cycle(evidence, stock.clone(), 0, &world.items));
+                    priced_span = Some(priced_cycle(evidence, witness_key, witness_bonus, stock.clone(), 0, &world));
                     priced_observations = None;
                 }
                 Ok(None) => (),
@@ -1247,7 +1260,12 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let recorded = recorded.min(span_ran as f64);
     let repeat_proof = exact_boundaries.zip(stop_bin).map(|(exact, (bin, cycles, _))| {
         let closing = (recorded as i64) / bin;
-        exact.proof(state_repeat.as_ref().map(|repeat| repeat.from_bin as i64), closing, bin, closing as f64 * cycles)
+        let proof = exact.proof(state_repeat.as_ref().map(|repeat| repeat.from_bin as i64), closing, bin, closing as f64 * cycles);
+        if let RepeatProof::Proved { evidence } = proof {
+            let meta = super::return_witness::WitnessMeta::of(&world, &labels, None);
+            return_witness = exact.witness(closing, bin, evidence, &meta);
+        }
+        proof
     });
     if matches!(repeat_proof, Some(RepeatProof::Proved { .. })) {
         priced_span = None;
@@ -1274,8 +1292,8 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
                             }
                         });
                         obs.push_margin(tracking.take());
-                        if let Some(evidence) = obs.capture(&fork, false)? {
-                            return Ok(priced_cycle(evidence, stock, fork.tick - span_last_tick, &fork.items));
+                        if let Some((evidence, witness_key, witness_bonus)) = obs.capture(&fork, false)? {
+                            return Ok(priced_cycle(evidence, witness_key, witness_bonus, stock, fork.tick - span_last_tick, &fork));
                         }
                     }
                 }
@@ -1524,6 +1542,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         stability_check,
         state_repeat,
         repeat_proof,
+        return_witness,
         repeat_certificate_observation,
         output_dropped_at_first_tick,
         ticks_simulated: warm_up_ticks + recorded,
@@ -1957,6 +1976,75 @@ mod tests {
         assert!(closing_bin * repeat["window_cycles_per_bin"].as_f64().unwrap() > cap_cycles as f64);
         assert!(closing_bin * repeat["bin_ticks"].as_f64().unwrap() <= ordinary["fields"]["recorded_duration.ticks"].as_f64().unwrap());
         assert_eq!(priced, ordinary);
+    }
+
+    #[test]
+    fn return_witness_wired_for_exact_certified_and_priced_long_runs() {
+        use super::super::repeat_ledger::FAIL_EXACT_READS;
+
+        // S1: IRON_GEAR_WHEEL_BULK with a simple clocked run
+        let mut config: Value = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/config-samples/intermediates/iron-gear-wheel/iron-gear-wheel-bulk.json"
+        )).unwrap();
+        config.as_object_mut().unwrap().remove("format");
+        config["inserters"][0]["overrides"] = json!({"enable_control": {"mode": "ALWAYS"}});
+        config["inserters"][1]["overrides"] = json!({
+            "enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 360, "ranges": [{"start": 0, "end": 59}]}
+        });
+        let mut options = json!({
+            "cold_start": true,
+            "window_cycle_ticks": 360,
+            "warmup_window_cycles": 2,
+            "detect_repeat": true,
+            "observe_repeat_proof": true,
+            "simulate_window_cycles": 20,
+            "machine_stock": true,
+        });
+
+        let exact = witness_run(&config, &options, false).unwrap();
+        assert_eq!(exact["fields"]["repeat_proof"]["status"], "proved");
+        let evidence = &exact["fields"]["repeat_proof"]["evidence"];
+        let witness = exact["fields"].get("return_witness").expect("exact long run must publish return_witness");
+        let bins = &witness["bins"];
+        let period = bins["period_ticks"].as_i64().unwrap();
+        let bin_ticks = bins["bin_ticks"].as_i64().unwrap();
+        assert_eq!(period, evidence["repeat_ticks"].as_i64().unwrap());
+        assert_eq!((bins["to"].as_i64().unwrap() - bins["from"].as_i64().unwrap()) * bin_ticks, period);
+        assert_eq!(witness["covered"], json!(["machines", "hands"]));
+        assert_eq!(witness["lanes"], json!([]));
+
+        // FAIL_EXACT_READS -> sampled, no return_witness
+        let previous = FAIL_EXACT_READS.replace(true);
+        let sampled = witness_run(&config, &options, false).unwrap();
+        FAIL_EXACT_READS.set(previous);
+        assert_eq!(sampled["fields"]["repeat_proof"]["status"], "sampled");
+        assert!(sampled["fields"].get("return_witness").is_none());
+
+        // Certified long run (certify_repeat: true)
+        options["certify_repeat"] = json!(true);
+        let certified = witness_run(&config, &options, false).unwrap();
+        assert!(certified["fields"]["state_repeat"].get("certification").is_some(), "{certified}");
+        assert!(certified["fields"].get("return_witness").is_some(), "certified long run must publish return_witness");
+
+        // Priced span (prove_repeat_cycles) on fractional-loss fixture
+        let mut request: Value = serde_json::from_str(include_str!("../../tests/fixtures/fractional-loss.json")).unwrap();
+        let mut frac_config = request["config"].take();
+        for inserter in frac_config["inserters"].as_array_mut().unwrap() {
+            inserter["overrides"]["enable_control"]["ranges"] = json!([]);
+        }
+        let mut frac_opts = request["options"].take();
+        frac_opts.as_object_mut().unwrap().remove("disturbance_trial");
+        frac_opts["detect_repeat"] = json!(true);
+        frac_opts["observe_repeat_proof"] = json!(true);
+        frac_opts["simulate_window_cycles"] = json!(8);
+        frac_opts["machine_stock"] = json!(true);
+        frac_opts["prove_repeat_cycles"] = json!(1);
+        let previous = FAIL_EXACT_READS.replace(true);
+        let priced = witness_run(&frac_config, &frac_opts, false).unwrap();
+        FAIL_EXACT_READS.set(previous);
+        assert_eq!(priced["priced_span"]["status"], "proved");
+        assert!(priced["priced_span"].get("return_witness").is_some(), "proved priced_span must publish return_witness");
+        assert!(priced["fields"].get("return_witness").is_none(), "sampled exact proof must not publish fields.return_witness");
     }
 
     #[test]

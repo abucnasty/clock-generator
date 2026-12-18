@@ -32,6 +32,7 @@ import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TO
 import type { RepeatCertificate } from "./plan/unclocked-run";
 import type { ClockRunProof, PricedProofSummary, ProofLedgerRow, RecoveryProof } from "./proof-ledger";
 import { clockProofOf, proofRequests, spanProofRecipes, type ClockProof } from "./proof-ledger";
+import { attachRowWitness, SINGLE_COPY_SCOPE } from "./return-witness";
 export { clockProofOf, type ClockProof };
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from "./candidates/loop-windows";
 import { loopStockShortOf, type LoopStockBound } from "./candidates/loop-stock-bound";
@@ -836,6 +837,9 @@ function longRunOfFreeRunningBuild(
     const row: ClockRunProof = { part: "long_run", ...(proof?.status === "proved" ? proof
         : { status: "sampled", window_cycles: run.state_repeat === undefined ? sampled_cycles : proof?.window_cycles ?? sampled_cycles,
             ...(proof?.reason !== undefined && { reason: proof.reason }) }) };
+    if (row.status === "proved") {
+        attachRowWitness(row, repeat_certification !== undefined ? run.state_repeat : run.repeat_proof, SINGLE_COPY_SCOPE);
+    }
     const fluid_ok = run.stability_check.fluid_balance === undefined || run.stability_check.holds;
     const keeps_up = fluid_ok && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
     const request = run.repeat_proof === undefined ? undefined : proofRequests.get(run.repeat_proof);

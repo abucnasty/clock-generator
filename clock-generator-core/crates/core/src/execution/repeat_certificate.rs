@@ -275,7 +275,7 @@ impl PairObservations {
         self.margins.push(margin);
     }
 
-    pub fn capture(&mut self, world: &crate::world::World, loss: bool) -> Result<Option<RepeatEvidence>, String> {
+    pub fn capture(&mut self, world: &crate::world::World, loss: bool) -> Result<Option<(RepeatEvidence, StateKey, Vec<f64>)>, String> {
         let mut key = StateKey::default();
         let mut values = Vec::new();
         let read = if loss { crate::world::repeat_key::loss_certificate_key_into } else { crate::keys::certificate_key_into };
@@ -287,13 +287,16 @@ impl PairObservations {
         self.margins.len() % self.stride == 0
     }
 
-    fn observe(&mut self, key: StateKey, values: Vec<f64>) -> Option<RepeatEvidence> {
+    fn observe(&mut self, key: StateKey, values: Vec<f64>) -> Option<(RepeatEvidence, StateKey, Vec<f64>)> {
         let closing = self.boundaries.len();
         debug_assert_eq!(closing * self.stride, self.margins.len());
-        let group = *self.keys.entry(key).or_insert_with(|| {
-            self.groups.push(vec![]);
-            self.groups.len() - 1
-        });
+        let Some(&group) = self.keys.get(&key) else {
+            let group = self.groups.len();
+            self.keys.insert(key, group);
+            self.groups.push(vec![closing]);
+            self.boundaries.push((group, values));
+            return None;
+        };
         let same_structure = &mut self.groups[group];
         let evidence = |earlier, observed_repeats, certificate| RepeatEvidence {
             first_bin: (earlier * self.stride) as i64,
@@ -304,7 +307,7 @@ impl PairObservations {
         };
         for &earlier in same_structure.iter().rev() {
             if exact(&self.boundaries[earlier].1, &values) {
-                return Some(evidence(earlier, 1, exact_certificate()));
+                return Some((evidence(earlier, 1, exact_certificate()), key, values));
             }
         }
         for &earlier in same_structure.iter().rev().take_while(|&&earlier| earlier >= 2) {
@@ -319,10 +322,14 @@ impl PairObservations {
             let ticks = period as i64 * self.bin_ticks;
             let margins = &self.margins[(earlier - 2) * self.stride..];
             if let Some(certificate) = measure_drift(changes, margins, period, ticks, true).filter(|proof| proof.covers()) {
-                return Some(RepeatEvidence {
-                    first_bin: ((earlier - 2) * self.stride) as i64,
-                    ..evidence(earlier, 3, certificate)
-                });
+                return Some((
+                    RepeatEvidence {
+                        first_bin: ((earlier - 2) * self.stride) as i64,
+                        ..evidence(earlier, 3, certificate)
+                    },
+                    key,
+                    values,
+                ));
             }
         }
         same_structure.push(closing);
@@ -350,14 +357,28 @@ pub(super) struct RepeatObservations {
 }
 
 impl RepeatObservations {
-    pub fn observe(&mut self, key: StateKey, values: Vec<f64>, boundary: i64, bin_ticks: i64, margin: ThresholdMargins) -> Option<RepeatEvidence> {
+    pub fn observe(
+        &mut self,
+        key: StateKey,
+        values: Vec<f64>,
+        boundary: i64,
+        bin_ticks: i64,
+        margin: ThresholdMargins,
+    ) -> Option<(RepeatEvidence, StateKey, Vec<f64>)> {
         self.margins.push(margin);
-        let same_structure = self.boundaries.entry(key).or_default();
+        let Some(same_structure) = self.boundaries.get_mut(&key) else {
+            self.boundaries.insert(key, vec![(boundary, values)]);
+            return None;
+        };
         if let Some((earlier, _)) = same_structure.iter().rev().find(|(_, previous)| exact(previous, &values)) {
-            return Some(RepeatEvidence {
-                first_bin: *earlier, closing_bin: boundary, repeat_ticks: (boundary - earlier) * bin_ticks,
-                observed_repeats: 1, certificate: exact_certificate(),
-            });
+            return Some((
+                RepeatEvidence {
+                    first_bin: *earlier, closing_bin: boundary, repeat_ticks: (boundary - earlier) * bin_ticks,
+                    observed_repeats: 1, certificate: exact_certificate(),
+                },
+                key,
+                values,
+            ));
         }
         let sample = |at: i64| {
             same_structure.binary_search_by_key(&at, |(bin, _)| *bin).ok().map(|index| same_structure[index].1.as_slice())
@@ -399,7 +420,7 @@ impl RepeatObservations {
             };
             let evidence = RepeatEvidence { first_bin: first, closing_bin: boundary, repeat_ticks, observed_repeats: 3, certificate };
             if certificate.covers() {
-                return Some(evidence);
+                return Some((evidence, key, values));
             }
             if self.best.is_none_or(|best| {
                 certificate.safe_ticks.unwrap_or(0.0) > best.certificate.safe_ticks.unwrap_or(0.0)
@@ -432,9 +453,22 @@ mod tests {
             }
             let proof = readings.observe(key, vec![0.5 + (boundary / 33) as f64 * drift]);
             if boundary == 35 {
-                let proof = proof.unwrap();
+                let (proof, witness_key, witness_bonus) = proof.unwrap();
                 assert_eq!((proof.first_bin, proof.closing_bin, proof.repeat_ticks), (0, 35, 3960));
                 assert_eq!(proof.certificate.drift_per_repeat, drift);
+                let labels = crate::config::Labels {
+                    machines: (1..=world.machines.len()).map(|i| format!("machine:{i}")).collect(),
+                    inserters: (1..=world.inserters.len()).map(|i| (format!("inserter:{i}"), i as u64)).collect(),
+                    ..Default::default()
+                };
+                let meta = crate::execution::return_witness::WitnessMeta::of(&world, &labels, None);
+                let witness = crate::execution::return_witness::ReturnWitness::from_key(
+                    &witness_key, &witness_bonus, &meta, proof, 120,
+                ).expect("drifting proof witness decodes");
+                assert_eq!(witness.machines[0].productivity_progress.to_bits(), (0.5 + drift).to_bits());
+                assert_eq!(witness.bins.from, 2);
+                assert_eq!(witness.bins.to, 35);
+                assert_eq!(witness.bins.period_ticks, 3960);
             } else {
                 assert!(proof.is_none());
             }
@@ -462,7 +496,7 @@ mod tests {
         assert!(readings.observe(StateKey::default(), vec![0.5]).is_none());
         readings.push_margin(Default::default());
         readings.push_margin(Default::default());
-        let exact = readings.observe(StateKey::default(), vec![0.5]).unwrap();
+        let (exact, _, _) = readings.observe(StateKey::default(), vec![0.5]).unwrap();
         assert_eq!((exact.closing_bin, exact.repeat_ticks, exact.observed_repeats), (2, 120, 1));
         assert_eq!(exact.certificate.safe_ticks, None);
 
@@ -529,7 +563,7 @@ mod tests {
     fn identical_boundaries_certify_on_the_first_match() {
         let mut readings = RepeatObservations::default();
         assert!(readings.observe(StateKey::default(), vec![0.5], 0, 528, Default::default()).is_none());
-        let proof = readings.observe(StateKey::default(), vec![0.5], 1, 528, Default::default()).unwrap();
+        let (proof, _, _) = readings.observe(StateKey::default(), vec![0.5], 1, 528, Default::default()).unwrap();
         assert_eq!(proof.observed_repeats, 1);
         assert_eq!(proof.certificate.safe_ticks, None);
         assert!(proof.certificate.covers());
@@ -575,7 +609,7 @@ mod tests {
         for boundary in 0..3 {
             assert!(observe(boundary).is_none());
         }
-        assert_eq!(observe(3).unwrap().observed_repeats, 3);
+        assert_eq!(observe(3).unwrap().0.observed_repeats, 3);
     }
 
     #[test]

@@ -5,6 +5,7 @@ import { WirePricedSpan } from "./plan/core-run-wire";
 import { currentRunBackend } from "./plan/run-backend";
 import type { RepeatCertificate } from "./plan/unclocked-run";
 import { clockProofOf, lossProofRecipes, spanProofRecipes, type PricedProofSummary, type ProofLedgerRow, type RecoveryProof } from "./proof-ledger";
+import { attachRowWitness, copiesScopeOf, releaseReturnWitnessInterning, rememberWireWitness, rowLayouts, SINGLE_COPY_SCOPE, wireWitnesses } from "./return-witness";
 import { spanProofPasses } from "./trial";
 import { beginTickLoop, withTickPurpose } from "./tick-ledger";
 
@@ -88,6 +89,17 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
         if (priced === undefined) return false;
         const next = priced.status === "sampled" ? { ...row, reason: priced.reason }
             : checked(row, priced.evidence, source.baseline, recoveryPasses(trial!, expected, source.witness));
+        if (next.status === "proved" && priced.status === "proved") {
+            if (row.copies_run === undefined) {
+                attachRowWitness(next, priced, SINGLE_COPY_SCOPE);
+            } else {
+                const at = rowLayouts.get(row);
+                const rawWitness = wireWitnesses.get(priced);
+                if (at !== undefined && rawWitness !== undefined) {
+                    attachRowWitness(next, priced, copiesScopeOf(rawWitness, row.copies_run, at, priced.copies ?? [], trial!.copies_not_judged));
+                }
+            }
+        }
         rows.set(row, next);
         return next.status === "contradicted";
     };
@@ -144,11 +156,17 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
         const answer = ask(span.request, { prove_repeat_cycles: cap * first.window_cycles_per_bin }, false);
         if (answer === undefined) rows.set(row, { ...row, reason: "fork_failed" });
         if (answer?.priced_span === undefined) continue;
-        const priced = WirePricedSpan.parse(answer.priced_span);
+        const rawPriced = answer.priced_span;
+        const priced = WirePricedSpan.parse(rawPriced);
+        if (typeof rawPriced === "object" && rawPriced !== null) {
+            rememberWireWitness(priced, (rawPriced as Record<string, unknown>).return_witness);
+        }
         countFork(priced.ticks_added);
         if (priced.status === "sampled") rows.set(row, { ...row, reason: priced.reason });
         else if (priced.repeat.certification !== undefined) {
-            rows.set(row, checked(row, priced.repeat.certification, span.baseline, spanProofPasses(span.inputs, verifiedStockOf(priced.stock), priced.repeat)));
+            const next = checked(row, priced.repeat.certification, span.baseline, spanProofPasses(span.inputs, verifiedStockOf(priced.stock), priced.repeat));
+            if (next.status === "proved") attachRowWitness(next, priced, SINGLE_COPY_SCOPE);
+            rows.set(row, next);
         }
     }
     return result();
@@ -157,5 +175,10 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
 export function priceClockLedger(ledger: readonly ProofLedgerRow[]): ProofUpdate | undefined {
     const pilot = pilotOf(ledger);
     if (pilot === undefined || clockProofOf({ proof_ledger: ledger }).status !== "sampled") return undefined;
-    return timedMaker("priced_proof", () => withTickPurpose("priced_proof", () => priceProof(ledger, pilot)));
+    try {
+        return timedMaker("priced_proof", () => withTickPurpose("priced_proof", () => priceProof(ledger, pilot)));
+    } finally {
+        // the rows priced here keep their witnesses; the caches that shared them are not kept (the worker prices alone)
+        releaseReturnWitnessInterning();
+    }
 }

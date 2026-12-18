@@ -106,6 +106,7 @@ import { modelLanesOf } from "./shared-lane-lanes";
 import { carryFindPreview, inFindMaker, nextFindPreviewPass, noteFindJudgement, publishFindRun, withFindPreview, withdrawFindCheck, withdrawFindMaker, withoutFindPreview, type FindPreviewObserver } from "./find-production-preview";
 import { fillsAreObserved } from "./fill-report";
 import { mergeCloseWindows } from "./merge-close-windows";
+import { materializeReturnWitnesses, releaseReturnWitnessInterning, type ReturnWitness } from "./return-witness";
 
 
 export interface ClockAlternative {
@@ -148,6 +149,8 @@ export interface ClockAlternative {
      * stable on a shared lane the parts of its cause; absent for a build of one copy
      */
     checked_lanes?: CheckedLanes;
+    /** Decoded return witnesses for each proved row of `assessment.proof_ledger`, keyed by `clock` and `ledger_index`. */
+    return_witnesses?: ReturnWitness[];
     /**
      * The sentences of the description on a loss on the lanes its copies share, word for word as the description has them
      * after a space ("It is not stable on a lane its copies share. ..."), so that a page that shows the parts of the cause
@@ -1534,16 +1537,17 @@ const WITNESS_COPY_CHECKS: CopiesChecks = {
         const rows: RecoveryProof[] = [];
         // the copies not judged and each partial copy judged at its share, published as the trials on the copies publish them
         const judged = copiesJudged();
-        for (const { under, layouts } of model.readings) {
-            for (const layout of layouts) {
+        for (const [reading, { under, layouts }] of model.readings.entries()) {
+            for (const [layout_index, layout] of layouts.entries()) {
                 copies_run++;
+                const at = { reading, layout_index };
                 for (const loss of [{ kind: "none" as const }, ...losses]) {
                     const run = (skipped?: readonly SkippedTrial[]) => lossOutcomeOnSharedLanes(under, windows, window_cycle, layout, 1, logger, {
                         loss, window_cycle_ticks: period, expected_output_items: expected, loss_limit_ticks: limit?.ticks, observe_repeat_proof: true,
                         ...(skipped !== undefined && { skipped_trials: skipped }),
                     });
                     const outcome = withEveryTrialCounted(run(), skipped => run(skipped));
-                    rows.push(...recoveryProofRows(outcome, copies_run, true));
+                    rows.push(...recoveryProofRows(outcome, copies_run, true, at));
                     judged.note(outcome, layout, copies_run);
                     if (!outcome.recovers || (loss.kind !== "none" && !exactWitnessRecovery(outcome, period))
                         || outcome.trials.some(trial => Boolean(trial.copies_not_judged?.length))) {
@@ -1918,8 +1922,9 @@ export function runAlternativeOf(
         const checked_lanes = lanes_run;
         const id = definition.id === SHORT_PERIOD_CLOCK_ID ? SHORT_PERIOD_CLOCK_ID
             : definition.tightened_listing?.id ?? alternativeIdOf(listed_strategy, definition);
+        const return_witnesses = materializeReturnWitnesses(id, proof_ledger);
         const clock = { id, maker: definition.id === SMALLER_TIME_STUDY_MAKER ? SMALLER_TIME_STUDY_MAKER : row.id, label: row.label, description, result: row.result, ...(row.rounded && { rounded: row.rounded }),
-            ...(checked_lanes !== null && { checked_lanes }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
+            ...(checked_lanes !== null && { checked_lanes }), ...(return_witnesses !== undefined && { return_witnesses }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), ...(judged_output_wait !== undefined && { judged_output_wait }), deadlock_risks, belt, insights,
             strategy: listed_strategy, ...(definition.beside_sources !== undefined && { beside_sources: definition.beside_sources }) };
         // for the observer of the lane checks only (lane-check-observer.ts): the rows this listing made, or why it made none
@@ -2980,7 +2985,11 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
     // the verification preflight (shadow): once a job, on the config as submitted, before anything is planned; it reads the
     // config alone and nothing below reads it
     const preflight = preflightOf(config);
-    return { ...withSmallerTimeStudyAllowance(config, () => generateWithStartPhaseProof(config, options, owns_options)), preflight };
+    try {
+        return { ...withSmallerTimeStudyAllowance(config, () => generateWithStartPhaseProof(config, options, owns_options)), preflight };
+    } finally {
+        releaseReturnWitnessInterning();
+    }
 }
 
 function generateWithStartPhaseProof(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
@@ -3035,8 +3044,13 @@ function withSelectedProof(result: ClockAlternativesResult, config: Config, opti
     if (ledger === undefined || selected.id === SHORT_PERIOD_CLOCK_ID) return result;
     const proof = priceClockLedger(ledger);
     if (proof === undefined) return result;
+    const return_witnesses = materializeReturnWitnesses(selected.id, proof.proof_ledger, selected.return_witnesses);
     const alternatives = [...result.alternatives];
-    alternatives[result.selected_index] = { ...selected, assessment: { ...selected.assessment, ...proof } };
+    alternatives[result.selected_index] = {
+        ...selected,
+        ...(return_witnesses !== undefined && { return_witnesses }),
+        assessment: { ...selected.assessment, ...proof },
+    };
     return { ...result, alternatives };
 }
 

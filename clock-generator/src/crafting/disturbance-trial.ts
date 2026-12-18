@@ -33,6 +33,7 @@ import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import { textWords } from "./entity-name";
 import type { RecoveryProof, RepeatProof } from "./proof-ledger";
 import { lossProofRecipes, proofRequests } from "./proof-ledger";
+import { attachRowWitness, copiesScopeOf, rowLayouts, SINGLE_COPY_SCOPE, wireWitnesses } from "./return-witness";
 import type { RepeatCertificate } from "./plan/unclocked-run";
 
 export type DisturbanceTrial =
@@ -568,13 +569,29 @@ export interface DisturbanceTrialVerdict {
 }
 
 /** One observation per planned recovery actually run, including trials counted after the first failure. */
-export function recoveryProofRows(outcome: LossOutcome, copies_run?: number, witness = false): RecoveryProof[] {
+export function recoveryProofRows(
+    outcome: LossOutcome,
+    copies_run?: number,
+    witness = false,
+    at?: { reading: number; layout_index: number },
+): RecoveryProof[] {
     return (countedTrials.get(outcome) ?? outcome.trials).map(trial => {
         const row: RecoveryProof = {
             part: "recovery", loss: lossId(outcome.loss), plan_index: trial.plan_index,
             ...(copies_run !== undefined && { copies_run }),
             ...(trial.repeat_proof ?? { status: "sampled", window_cycles: trial.output_per_bin.length * outcome.window_cycles_per_bin }),
         };
+        if (at !== undefined) rowLayouts.set(row, at);
+        if (row.status === "proved") {
+            if (copies_run === undefined) {
+                attachRowWitness(row, trial, SINGLE_COPY_SCOPE);
+            } else if (at !== undefined) {
+                const rawWitness = wireWitnesses.get(trial);
+                if (rawWitness !== undefined) {
+                    attachRowWitness(row, trial, copiesScopeOf(rawWitness, copies_run, at, trial.copies ?? [], trial.copies_not_judged));
+                }
+            }
+        }
         const request = proofRequests.get(trial);
         if (request !== undefined) {
             const exact = witness && outcome.loss.kind !== "none";
