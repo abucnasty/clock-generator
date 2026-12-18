@@ -8,6 +8,10 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## feature: try the shortest lower swing counts first on long lists
+
+- config-STONE_BRICK_HALF_DRILL_BELT — Listing-only move (Node generation; the site plans its tasks unchanged): builds with more than 8 eligible lower output swing counts now try the 8 shortest predicted window cycles (plus ties) first and skip the remaining counts once a counted stable clock is on offer. Alternatives drop from 64 to 11; the selected clock (`coordinated_sources`, `4d18b884c3fe…`, 1.154 wake-ups/min) is unchanged.
+
 ## fix: update inserters that two machines wake in one tick in the game's order
 
 - config-METALLURGIC_SCIENCE_45 — Accepted: the game's notice order, backed by game captures. `time_study_windows_lcm_5_subtick` remains selected (`stable`, holds, 640-tick window cycle, 45/s); wake-ups rise from 472.5 to 484.875 wake-ups/min (`6475d7261b4c…` → `f64b7e93263c…`), and the moved clock was recorded in Factorio 2.1.24 with seeded wake-ups and bins passing.

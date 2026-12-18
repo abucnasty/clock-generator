@@ -363,6 +363,8 @@ export interface AlternativeDefinition {
     fallback?: boolean;
     /** A swing count whose wake-ups the long run cannot count: see `wake_less_fallback` of ClockAlternativeTask */
     wake_less_fallback?: true;
+    /** Internal: the lower output swing count this definition runs, used for shortest-first scheduling on long lists */
+    lower_swing_count?: number;
     /**
      * The same alternative with the windows of the drills into chests a tick longer, then with those drills always
      * enabled: made in turn when the clock does not hold, or does not survive backpressure loss, with the fewest (see
@@ -991,6 +993,67 @@ export function wakeLessFallbacksToRun<T extends { id: string; label: string }, 
     return stableClockOnOffer(runs, rankingOf) === undefined ? waiting : [];
 }
 
+/**
+ * On builds with more than 8 eligible lower output swing counts, tries the 8 shortest predicted window cycles (plus
+ * ties at the 8th) first and skips the remaining lower counts once a counted stable clock is on offer.
+ */
+const SHORTEST_SWING_COUNTS_INITIAL_LIMIT = 8;
+
+/** Predicted window cycle ticks of `swings-N` by pure cycle arithmetic, matching `isWakeLessSwingsCandidate`, or `Infinity` if arithmetic throws. */
+export function predictedSwingCountWindowCycleTicks(config: Config, count: number): number {
+    try {
+        const candidate = withInternalTerminalSwingCount(config, count);
+        const registry = createEntityRegistryFromConfig(candidate);
+        const target = TargetProductionRate.fromConfig(candidate.setpoint);
+        const cycle = OutputCyclePlan.create(target, registry, candidate, fraction(count), candidate.overrides);
+        const ignored = ignoredLcmItemsOf(cycle);
+        const effective_lcm = planningPeriodOf(candidate)
+            ?? EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
+        const ticks = composedPeriod(cycle.total_duration_ticks, effective_lcm, target.exact_setpoint).toDecimal();
+        return Number.isFinite(ticks) ? ticks : Infinity;
+    } catch {
+        return Infinity;
+    }
+}
+
+/**
+ * Splits `first`-stage definitions when Search deeper is off, the terminal swing count is not user-forced, and there
+ * are more than 8 eligible lower output swing counts. When any gate is false, returns `{ first_run: first, deferred_lower: [] }` untouched.
+ */
+export function splitLowerSwingDefinitions<D extends { lower_swing_count?: number }>(
+    config: Config,
+    first: D[],
+): { first_run: D[]; deferred_lower: D[] } {
+    if (config.overrides?.search_for_fewer_wake_ups === true || userForcedTerminalSwingCount(config)) {
+        return { first_run: first, deferred_lower: [] };
+    }
+    // Wake-less lower counts carry fallback: true, so onlyWhenNeeded has already moved them out of first.
+    const eligible = first.flatMap((definition, slot) =>
+        definition.lower_swing_count !== undefined
+            ? [{ definition, slot, count: definition.lower_swing_count }]
+            : []);
+    if (eligible.length <= SHORTEST_SWING_COUNTS_INITIAL_LIMIT) {
+        return { first_run: first, deferred_lower: [] };
+    }
+    const scored = eligible.map(item => ({
+        ...item,
+        predicted_ticks: predictedSwingCountWindowCycleTicks(config, item.count),
+    }));
+    const sorted = [...scored].sort((a, b) =>
+        a.predicted_ticks === b.predicted_ticks ? a.slot - b.slot : a.predicted_ticks - b.predicted_ticks);
+    const cutoff = sorted[SHORTEST_SWING_COUNTS_INITIAL_LIMIT - 1].predicted_ticks;
+    const initial_lower = sorted.filter(item => item.predicted_ticks <= cutoff).map(item => item.definition);
+    const deferred_lower = scored.filter(item => item.predicted_ticks > cutoff).map(item => item.definition);
+    const eligible_set = new Set(eligible.map(item => item.definition));
+    const insert_at = eligible[0].slot;
+    const first_run: D[] = [];
+    for (let i = 0; i < first.length; i++) {
+        if (i === insert_at) first_run.push(...initial_lower);
+        if (!eligible_set.has(first[i])) first_run.push(first[i]);
+    }
+    return { first_run, deferred_lower };
+}
+
 function alternativeDefinitionsFor(
     config: Config,
     context: ClockAlternativeContext,
@@ -1127,6 +1190,7 @@ function alternativeDefinitionsFor(
                 + `instead of ${swings}. The output machine buffers more between swings; useful when the higher swing count `
                 + "is unstable.",
             run: () => withSwings(lower, { ...quiet, takt_window_room: { call: "lower_swings", swings: lower } }),
+            lower_swing_count: lower,
             no_shared_windows: true as const,
             ...(isWakeLessSwingsCandidate(config, lower) && { fallback: true, wake_less_fallback: true as const }),
         })),
@@ -3162,9 +3226,19 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     const fallbacks = waiting.filter(definition => definition.fallback === true && definition.wake_less_fallback !== true);
     const wake_less_fallbacks = waiting.filter(definition => definition.wake_less_fallback === true);
     const first = definitions.filter(definition => !waiting.includes(definition));
-    total = 1 + first.length;
-    generate(first);
+    const { first_run, deferred_lower } = splitLowerSwingDefinitions(config, first);
+    total = 1 + first_run.length;
+    generate(first_run);
     const searchRanking = (clock: ClockAlternative) => outputSwingRanking(clock, pass);
+    if (deferred_lower.length > 0) {
+        if (stableClockOnOffer(runs, searchRanking) === undefined) {
+            logger.log(`Fallback (${deferred_lower.length} deferred lower output swing counts): no stable clock with counted wake-ups is on offer.`);
+            total += deferred_lower.length;
+            generate(deferred_lower);
+        } else {
+            logger.log(`Not made (${deferred_lower.map(it => it.label).join(", ")}): a stable clock with counted wake-ups is on offer from the shortest output swing counts.`);
+        }
+    }
     const searched = searches.length === 0 ? [] : searchesToRun(runs, searchRanking, searches, plan.context.window_cycle_ticks);
     const not_searched = searches.filter(it => !searched.includes(it));
     total += searched.length;
