@@ -814,9 +814,22 @@ describe('tasks alongside the primary alternative', () => {
 
         it('picks the eight-swing clock at the Stone Brick plan’s original slot before sixteen', async () => {
             await initialize(true);
-            const counts = Array.from({ length: 96 }, (_, i) => task('swings-' + (103 - i), 'Swings'));
-            const { finish, requested } = start(counts, { initial_task_ids: ['swings-8', 'swings-16'] } as ClockAlternativeContext);
-            expect(requested()).toEqual(['swings-8']);
+            const { planClockAlternatives } = await import('clock-generator');
+            const { config_paths } = await import('../../../clock-generator/dist/config/config-paths.js');
+            const { loadConfigFromFile } = await import('../../../clock-generator/dist/config/loader.js');
+            const build = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
+            const plan = planClockAlternatives(build, { search_stage: 'find', logger: { log() {}, info() {}, warn() {}, error() {}, debug() {} } });
+            const tasks = plan.tasks.filter(task => !task.explored);
+            expect(tasks[87].id).toBe('swings-16');
+            expect(tasks[95].id).toBe('swings-8');
+            const { finish, requested } = start(tasks, plan.context);
+            for (const id of plan.context.initial_task_ids!) {
+                if (id === 'swings-8') break;
+                expect(requested()).toContain(id);
+                finish(id, null);
+            }
+            expect(requested()).toContain('swings-8');
+            expect(requested()).not.toContain('swings-16');
             finish('swings-8', [selectionClock('swings-8', 8)]);
             expect(latest().find_note).toMatchObject({ slot: { id: 'swings-8', index: 96 }, clock: 'swings-8' });
             expect(latest().deferred_find).toContain('swings-16');
