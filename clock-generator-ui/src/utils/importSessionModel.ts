@@ -106,7 +106,7 @@ const incoming = (direction: number, shape: string) => (direction + (shape === '
  * then by entity number), else a curve by its outgoing way. A splitter, underground or loader counts as straight. Null where
  * the line has no placed piece with a direction.
  */
-export function referenceOf(layout: SessionLayout, first: number, pick?: { x: number; y: number }): StretchReference | null {
+export function referenceOf(layout: { route_pieces?: readonly SessionRoutePiece[]; lines: SessionLayout['lines'] }, first: number, pick?: { x: number; y: number }): StretchReference | null {
     const routed = layout.route_pieces?.filter(piece => piece.line === first) ?? [];
     const pieces = (routed.length > 0 ? routed
         : (layout.lines.find(line => line.first === first)?.pieces ?? []).map(piece => ({ ...piece, width: 1, height: 1, shape: piece.shape ?? undefined, reached: true as const })))
