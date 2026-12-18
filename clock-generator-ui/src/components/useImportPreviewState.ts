@@ -35,6 +35,8 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const [import_selections, setImportSelections] = useState<ImportSelections>(freshImportSelections);
     // the paste setpoint row's field that holds a bad entry; Import stays off while it does
     const [setpoint_draft, setSetpointDraft] = useState<'rate' | 'copies' | null>(null);
+    // the lane rate fields whose kept entry keeps Import off (the blueprint dialog's editor counts them)
+    const [lane_rate_drafts, setLaneRateDrafts] = useState(0);
     // the unit plan chosen for this exact preview, and the values typed over its machines, by the entity number of the pasted machine each keeps
     const [planned, setPlanned] = useState<{ source: PendingImport; plan: RepeatedUnitConversionPlan; overrides: MachineOverrides } | null>(null);
 
@@ -162,7 +164,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
     // why Import is off: the causes of what Import would apply, the candidate's where a split is picked
     const import_causes = selected_incoming && selected_preview ? pasteBlockers({ preview: selected_preview,
         writes_setpoint: selected_selections.target && selected_incoming.fill != null, blueprint: selected_blueprint_state, itemLabel, acknowledged: acknowledged_current,
-        setpoint_draft, setpoint_precision }) : [];
+        setpoint_draft, setpoint_precision, lane_rate_drafts }) : [];
     if (default_copy_plan && checking_plan) import_causes.push({ code: 'asking', text: 'Checking this section for import as copies…', progress: true });
     const can_import = pending_import !== null && import_causes.length === 0;
     // the build after import, as Import makes it: the paste's rows where they replace, the current build's where they do not
@@ -250,7 +252,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
     return {
         pending_import, setPendingImport,
         import_selections, setImportSelections,
-        setSetpointDraft,
+        setSetpointDraft, setLaneRateDrafts,
         setPlanned,
         setAcknowledged,
         acknowledged_current,

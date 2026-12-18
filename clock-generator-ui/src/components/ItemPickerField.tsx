@@ -10,6 +10,8 @@ import { ItemIcon } from './ItemIcon';
 import { SUGGESTION_LIMIT } from '../utils/itemSuggestions';
 
 const itemKey = (item: ItemRef) => `${item.name}:${item.quality}`;
+/** The width a labelled suggestion's column takes at most: a box narrower than all of them wraps the suggestions */
+const SUGGESTION_COLUMN_PX = 150;
 
 /**
  * The first eight suggested items, each applied immediately at its offered quality. `labelled` names each with its icon,
@@ -47,7 +49,13 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
         return at < 0 ? undefined : at + 1;
     };
     const more = options.length - shown.length;
-    return <Box role="group" aria-label={labelFor('Suggested items')} sx={{ display: 'grid', gridAutoFlow: 'row dense', gridTemplateColumns: `repeat(${Math.max(order.length, 1)}, minmax(0, max-content))`, gap: 0.5, alignItems: 'center' }}>
+    // in a box too narrow for every column (a phone), the suggestions wrap in rows of their own width rather than overlap;
+    // the box that measures it takes the whole row, as a size container has no width of its own
+    const wraps = `@container (max-width: ${Math.max(order.length, 1) * SUGGESTION_COLUMN_PX}px)`;
+    return <Box sx={{ containerType: 'inline-size', width: '100%', minWidth: 0 }}><Box role="group" aria-label={labelFor('Suggested items')} sx={{
+        display: 'grid', gridAutoFlow: 'row dense', gridTemplateColumns: `repeat(${Math.max(order.length, 1)}, max-content)`, gap: 0.5, alignItems: 'center',
+        [wraps]: { display: 'flex', flexWrap: 'wrap', '& > *': { gridColumn: 'auto' } },
+    }}>
         {shown.map(item => {
             const selected = sameItem(value, item);
             const states = [selected ? 'selected' : null, sameItem(inferred, item) ? 'inferred' : null, sameItem(conflict, item) ? 'conflicts with its feed' : null].filter(Boolean);
@@ -55,12 +63,12 @@ export function ItemPickerSuggestions({ options, value, onChange, labelFor = lab
             return <Button key={itemKey(item)} size="small" variant={selected ? 'contained' : 'outlined'} color={sameItem(conflict, item) ? 'error' : 'inherit'}
                 aria-label={[labelFor(itemLabel(item)), ...states].join(', ')} aria-pressed={selected} data-column={column}
                 onClick={() => onChange(item)} startIcon={<ItemIcon item={item} size={20} alt="" />}
-                sx={{ gridColumn: column, justifyContent: 'flex-start', textTransform: 'none', ...(sameItem(inferred, item) && { borderStyle: 'dashed' }) }}>
+                sx={{ gridColumn: column, justifyContent: 'flex-start', textTransform: 'none', whiteSpace: 'nowrap', ...(sameItem(inferred, item) && { borderStyle: 'dashed' }) }}>
                 {itemLabel(item.name)}
             </Button>;
         })}
-        {more > 0 && <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>{more} more in Another item</Typography>}
-    </Box>;
+        {more > 0 && <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1', flexBasis: '100%' }}>{more} more in Another item</Typography>}
+    </Box></Box>;
 }
 
 /** What the field and its picker say for what they pick */

@@ -28,7 +28,7 @@ import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '../utils
 import { openProfileStore, STARTING_TEMPLATE_ID } from '../utils/researchProfiles';
 import { page_storage, researchChoiceOf } from '../utils/researchLine';
 import type { ImportInputs } from 'clock-generator/browser';
-import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, freshImportSelections, hasCurrentProduct, isSidecarExportText, machineNumbersOf } from './configImportExportHelpers';
+import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, freshImportSelections, hasCurrentProduct, isSidecarExportText, machineNumbersOf, withRouteGeometry } from './configImportExportHelpers';
 import type { BlueprintSession, ConfigImportExportProps, PendingImport, PreparedLink } from './configImportExportHelpers';
 import { useImportPreviewState } from './useImportPreviewState';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
@@ -217,7 +217,7 @@ export function ConfigImportExport({
     const [profile_store] = useState(() => openProfileStore(page_storage));
     const blueprint_ask_ref = useRef(0);
     /** Asks the import for the session, with `item`: the item of the setpoint that holds after import */
-    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'selection' | 'product'>, item: ItemRef | null) => {
+    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'selection' | 'product' | 'route_pieces'>, item: ItemRef | null) => {
         const entry = profile_store.find(session.profile_id) ?? profile_store.find(STARTING_TEMPLATE_ID)!;
         const research: ImportInputs['research'] = researchChoiceOf(entry);
         return askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
@@ -226,6 +226,8 @@ export function ConfigImportExport({
                 copies: session.setpoint.copies,
             },
             ...(Object.keys(session.inserter_filters).length > 0 && { inserterFilters: session.inserter_filters }),
+            // the pieces of this text are kept from its first reply: they are not sent again for each answer
+            ...(session.route_pieces !== undefined && { omitRouteGeometry: true as const }),
             ...(session.selection.length > 0 && { selection: session.selection }),
             ...(isItemRef(session.product) && (session.selection.length > 0
                 ? { sectionProduct: session.product } : { product: session.product })),
@@ -341,7 +343,8 @@ export function ConfigImportExport({
         if (answer.kind === 'problem') return BLUEPRINT_PROMPTS[answer.problem];
         confirm_opener_ref.current = document.activeElement;
         setBlueprintAskOut(false);
-        setPendingImport(pendingOf({ ...settled.session, pasted: answer, failed: false }));
+        const routed = withRouteGeometry(answer, undefined);
+        setPendingImport(pendingOf({ ...settled.session, pasted: routed.pasted, route_pieces: routed.route_pieces, failed: false }));
         // everything there is; the setpoint only where the user's build has none
         setImportSelections({ target: ticked, machines: true, drills: true, inserters: true, belts: true, chests: true });
         return null;
@@ -385,7 +388,8 @@ export function ConfigImportExport({
                     return;
                 }
                 const selection = answer.selection?.product === undefined ? answer.selection?.units ?? [] : session.selection;
-                const answered: BlueprintSession = { ...session, selection, pasted: answer, failed: false };
+                const routed = withRouteGeometry(answer, session.route_pieces);
+                const answered: BlueprintSession = { ...session, selection, pasted: routed.pasted, route_pieces: routed.route_pieces, failed: false };
                 setPendingImport(keepTyped(answered));
                 // an edit made while the ask was out can change the item that holds after import (a typed rate ticks the row,
                 // which then holds the answer's item): the import is asked once more with that item, and Import stays off till then
@@ -432,6 +436,12 @@ export function ConfigImportExport({
         setPendingImport(pendingOf(next));
         if (asks) askAgain(next, ticked);
     }, [pending_import, pendingOf, askAgain, heldItem, emptyRow, import_selections.target, setImportSelections, setPendingImport]);
+
+    /** Retry after a failed ask: the import is asked again with the values that ask tried */
+    const retryBlueprint = useCallback(() => {
+        const current = pending_import?.blueprint;
+        if (current?.failed) askAgain(current, import_selections.target);
+    }, [pending_import, askAgain, import_selections.target]);
 
     /**
      * Reads a paste and opens the confirm dialog for it: a blueprint goes through the import; JSON is a build file, to open
@@ -716,7 +726,7 @@ export function ConfigImportExport({
             <ConfigImportConfirmDialog
                 state={preview_state} current_form={current_form} current_target={current_target}
                 profile_store={profile_store} mined_item_names={mined_item_names}
-                names={names} itemLabel={itemLabel} changeBlueprint={changeBlueprint}
+                names={names} itemLabel={itemLabel} changeBlueprint={changeBlueprint} retryBlueprint={retryBlueprint}
                 handleConfirmImport={handleConfirmImport} handleCancelImport={handleCancelImport}
                 handleConfirmExited={handleConfirmExited} handleSelectionChange={handleSelectionChange}
                 toggleBlueprintTarget={toggleBlueprintTarget}

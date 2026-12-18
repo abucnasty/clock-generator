@@ -408,7 +408,7 @@ describe('the causes that keep Import off', () => {
         expect(pasteBlockers(all).map(cause => [cause.code, cause.progress])).toEqual([
             ['failed', false], ['questions', false], ['asking', true], ['geometry', false], ['crossings', false], ['nothing', false],
         ]);
-        expect(pasteBlockers(all)[1].text).toBe('Answer the 2 questions below.');
+        expect(pasteBlockers(all)[1].text).toBe('Answer the 2 open questions.');
     });
 
     it('has no blueprint causes for a paste that is not a blueprint, and counts a setpoint as work', () => {

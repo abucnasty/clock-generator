@@ -125,8 +125,6 @@ export function outsideFeedText(question: ImportQuestion): string | undefined {
     if (question.kind !== 'lane-item' || question.reason !== 'outside-feed') return undefined;
     return `Items can enter ${question.subject.label}, lane ${question.subject.lane}, from outside the blueprint. Pick the item it carries.`;
 }
-/** The mark of a lane row whose question is answered, and stays in the list while the dialog is open */
-export const ANSWERED = 'Answered';
 export const FOUND_IN_BLUEPRINT = 'Found in the blueprint';
 export const POSSIBLE_ITEMS = 'Possible items';
 export const SUGGESTED_FUEL = 'Suggested fuel';
@@ -435,7 +433,7 @@ export const IMPORT_CAUSE_WORDS = {
         `${entityLabel('machine', number)} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
     sectionProduct: 'This section has more than one product. Choose one as the setpoint.',
-    questions: (count: number) => `Answer the ${count} question${count === 1 ? '' : 's'} below.`,
+    questions: (count: number) => `Answer the ${count} open question${count === 1 ? '' : 's'}.`,
     asking: 'Reading the blueprint again…',
     crossings: 'Select the box under the entity-number warning.',
     nothing: 'Nothing is selected to import.',

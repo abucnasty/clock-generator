@@ -32,6 +32,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: while clocks are checked, show an early production preview of a clock on target, marked pending, and withdraw it if a check fails
 
 ### Changed
+- ui: answer paste questions belt by belt below a layout of the whole paste
 - generation: builds with many output swing counts list fewer clocks on the site; Search deeper adds the rest
 - generation: try one smaller Time Study clock after the first hold to reduce wake-ups
 - generation: builds with repeated machine groups list clocks sooner; Search deeper adds the rest

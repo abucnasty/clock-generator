@@ -12,7 +12,7 @@ import { entityLabel } from '../utils/entityLabel';
 import type { PastedEntities } from '../worker/types';
 import type { ImportReduction } from '../utils/importReduction';
 import type { MachineOverrides } from './BlueprintImportPanel';
-import type { ImportInputs } from 'clock-generator/browser';
+import type { ImportInputs, LayoutRoutePiece } from 'clock-generator/browser';
 import type { PastedBlueprint } from '../worker/types';
 
 export const SAVED_MESSAGE = 'Build saved to a file.';
@@ -72,6 +72,28 @@ export interface BlueprintSession {
     pasted: PastedBlueprint;
     /** The last ask failed: the dialog says so and imports nothing */
     failed: boolean;
+    /**
+     * The whole paste's route pieces, kept from the first reply that gave them for this text: a recheck of the same text
+     * asks without them, and they go back on each reply, so the picture keeps the same pieces across answers
+     */
+    route_pieces?: readonly LayoutRoutePiece[];
+}
+
+/** The answers without `key`: the import's own default or assumption applies again */
+export function withoutAnswer(answers: ImportInputs['answers'], key: string): ImportInputs['answers'] {
+    return Object.fromEntries(Object.entries(answers).filter(([name]) => name !== key));
+}
+
+/**
+ * A reply with the route pieces the session keeps: the reply's own where it gives them (the first reply for a text), else
+ * the kept ones put back on the whole paste's layout (the cut's whole, or the reply itself where it is not cut)
+ */
+export function withRouteGeometry(pasted: PastedBlueprint, kept: readonly LayoutRoutePiece[] | undefined): { pasted: PastedBlueprint; route_pieces: readonly LayoutRoutePiece[] | undefined } {
+    const whole = pasted.whole ?? pasted;
+    const given = whole.layout.route_pieces;
+    if (given !== undefined || kept === undefined) return { pasted, route_pieces: given ?? kept };
+    const layout = { ...whole.layout, route_pieces: kept as LayoutRoutePiece[] };
+    return { pasted: pasted.whole ? { ...pasted, whole: { ...pasted.whole, layout } } : { ...pasted, layout }, route_pieces: kept };
 }
 
 export function hasCurrentProduct(session: BlueprintSession): boolean {

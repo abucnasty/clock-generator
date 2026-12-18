@@ -1,4 +1,5 @@
 import { ItemSet } from "clock-generator/light";
+import { escapeIsAbove } from '../utils/escapeOrder';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
@@ -18,9 +19,7 @@ import type { PartTints } from '../utils/partTints';
 import { isBoxDrag, machineIdsInBox, pixelRectIn, tileRectOf, type PixelRect } from '../utils/layoutBoxHits';
 import { tileSizeOf } from '../utils/layoutSizes';
 import type { EntityClickType } from './ConfigFlowDiagram';
-import type { LaneEditor } from '../utils/layoutLanes';
 import { LayoutGround, LayoutPicture, type BoxName, type LayoutPlayback } from './LayoutPicture';
-import { LayoutLanePopover } from './LayoutLanePopover';
 import { LayoutRouteView, type LayoutRouteMode } from './LayoutRouteView';
 import type { ScenePictures } from '../utils/layoutRouteScene';
 import { FactorioIcon } from './FactorioIcon';
@@ -59,11 +58,6 @@ interface LayoutViewProps {
     height?: number;
     /** Docks reserve a slot outside the picture, clear of the build at every zoom. */
     zoom_slot?: HTMLElement | null;
-    /**
-     * The lane editor mode, off where it is null or absent: each belt it has lanes for is drawn with its two lanes, and the
-     * selected one shows an editor for them. An edit goes to its `onEdit`; the view changes no list
-     */
-    lane_editor?: LaneEditor | null;
     /** The original paste's units and the subset selected for planning. */
     unit_outline?: UnitOutline | null;
     /** The parts of a paste cut at its belts: each is a fill on the picture and a line in the legend, and the unit outlines stay the stroke */
@@ -236,7 +230,7 @@ function LayoutRoutePicture({ machines, inserters, belts, chests, drills, not_cl
     );
 }
 
-function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, lane_editor = null, unit_outline = null, part_tints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
+function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, unit_outline = null, part_tints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
     const { recipeLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, ground_inserters]);
     const tints = useMemo(() => unit_outline ?? regionTintsOf(orbits), [orbits, unit_outline]);
@@ -271,13 +265,6 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
             corner: drill.type }] as const),
         ...chests.map(chest => [`chest:${chest.id}`, { title: chestLabel(chest), id: chest.id, icon: chestTypeIcon(chest.type) }] as const),
     ]), [machines, drills, chests, recipeLabel]);
-
-    // the lane editor: the selected belt's tile that its editor stands beside
-    const [anchor, setAnchor] = useState<SVGGElement | null>(null);
-    const edited_belt = lane_editor !== null && selection?.kind === 'belt' ? selection.id : null;
-    const lane_belts = lane_editor?.belts ?? null;
-    const edited_lanes = edited_belt === null ? undefined : lane_belts?.get(edited_belt);
-    const lanes = useMemo(() => lane_belts === null ? null : { belts: lane_belts, anchor_belt: edited_lanes === undefined ? null : edited_belt, onAnchor: setAnchor }, [lane_belts, edited_belt, edited_lanes]);
 
     const [frame, setFrame] = useState<SVGSVGElement | null>(null);
     const [size, setSize] = useState({ width: 0, height: 0 });
@@ -355,7 +342,8 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
     useEffect(() => {
         if (!box_mode) return;
         const onKey = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape') return;
+            // a menu or popover open above the view closes first
+            if (event.key !== 'Escape' || escapeIsAbove(event, frame)) return;
             event.stopPropagation();
             endBox(true);
             setBoxMode(false);
@@ -364,7 +352,7 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
         return () => window.removeEventListener('keydown', onKey, true);
     // endBox reads only refs and the box callbacks of this render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [box_mode, box]);
+    }, [box_mode, box, frame]);
     const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
         swallow_click.current = false;
         if (box_mode && box) {
@@ -432,16 +420,13 @@ function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked
                     onClickCapture={event => { if (drag.current?.moved || swallow_click.current) event.stopPropagation(); }}>
                     <LayoutGround x={transform.x} y={transform.y} zoom={transform.zoom} />
                     <g transform={`translate(${transform.x} ${transform.y}) scale(${transform.zoom})`}>
-                        <LayoutPicture docked={Boolean(zoom_slot)} layout={layout} marks={marks} names={names} tints={fill} outline={unit_outline} taken={taken} selection={selection} onSelect={onSelect} description={edit ? ENTER_TO_EDIT : undefined} combinators={combinators} lanes={lanes} playback={playback} />
+                        <LayoutPicture docked={Boolean(zoom_slot)} layout={layout} marks={marks} names={names} tints={fill} outline={unit_outline} taken={taken} selection={selection} onSelect={onSelect} description={edit ? ENTER_TO_EDIT : undefined} combinators={combinators} playback={playback} />
                     </g>
                     {drawn && <rect data-layout-box="" x={drawn.x0} y={drawn.y0} width={drawn.x1 - drawn.x0} height={drawn.y1 - drawn.y0} fill="#4fc3f7" fillOpacity={0.15}
                         stroke="#4fc3f7" strokeWidth={2} strokeDasharray="6 4" pointerEvents="none" />}
                 </svg>
                 {zoom_slot ? createPortal(controls, zoom_slot) : controls}
             </Box>
-            {lane_editor !== null && edited_belt !== null && edited_lanes !== undefined && anchor !== null && (
-                <LayoutLanePopover belt_id={edited_belt} belt={edited_lanes} editor={lane_editor} anchor={anchor} followed={transform} onClose={() => onSelectionChange(null)} />
-            )}
             <Legend unit_outline={unit_outline} part_tints={part_tints} layout={layout} regions={tints} belts={belts} combinators={combinator_list} selected_combinator={selected_combinator}
                 onSelectCombinator={combinator => onSelectionChange({ kind: combinator.kind, id: combinator.ids[0] })} editable={edit !== undefined} docked={Boolean(zoom_slot)} brief={playback !== null} />
             <Notes layout={layout} chests={chests} />

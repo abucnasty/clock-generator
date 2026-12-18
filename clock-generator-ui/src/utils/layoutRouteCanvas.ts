@@ -391,21 +391,23 @@ function paintInserter({ ctx, scale, lod, sx, sy }: Painter, item: Extract<Scene
 interface RouteLocator { canvas: HTMLCanvasElement; width: number; height: number; camera: RouteCamera }
 type MakeCanvas = (width: number, height: number) => { canvas: HTMLCanvasElement; context: CanvasRenderingContext2D | null } | null;
 
-const LOCATOR_WIDTH = 150, LOCATOR_HEIGHT = 100;
-const locators = new WeakMap<RouteScene, RouteLocator | null>();
+/** The locator's box: about 150 × 100 CSS pixels, and 88 × 56 on a view as narrow as a phone */
+const LOCATOR_BOX = { full: { width: 150, height: 100 }, compact: { width: 88, height: 56 } } as const;
+const locators = { full: new WeakMap<RouteScene, RouteLocator | null>(), compact: new WeakMap<RouteScene, RouteLocator | null>() };
 
 /**
- * The locator of a scene, about 150 × 100 CSS pixels, drawn once into an offscreen canvas and kept while the scene is: a
- * new paste is a new scene. Null where nothing is placed or no canvas can be made.
+ * The locator of a scene, about 150 × 100 CSS pixels (`compact`: 88 × 56), drawn once into an offscreen canvas and kept
+ * while the scene is: a new paste is a new scene. Null where nothing is placed or no canvas can be made.
  */
-export function routeLocatorOf(scene: RouteScene, make: MakeCanvas): RouteLocator | null {
-    const kept = locators.get(scene);
+export function routeLocatorOf(scene: RouteScene, make: MakeCanvas, compact = false): RouteLocator | null {
+    const size = compact ? 'compact' : 'full';
+    const kept = locators[size].get(scene);
     if (kept !== undefined) return kept;
     let locator: RouteLocator | null = null;
     const { bounds } = scene;
     if (bounds !== null) {
         const tiles_wide = Math.max(1, bounds.max_x - bounds.min_x), tiles_high = Math.max(1, bounds.max_y - bounds.min_y);
-        const scale = Math.min(LOCATOR_WIDTH / tiles_wide, LOCATOR_HEIGHT / tiles_high);
+        const scale = Math.min(LOCATOR_BOX[size].width / tiles_wide, LOCATOR_BOX[size].height / tiles_high);
         const width = Math.max(1, Math.floor(tiles_wide * scale)), height = Math.max(1, Math.floor(tiles_high * scale));
         const made = make(width, height);
         if (made !== null) {
@@ -414,7 +416,7 @@ export function routeLocatorOf(scene: RouteScene, make: MakeCanvas): RouteLocato
             locator = { canvas: made.canvas, width, height, camera };
         }
     }
-    locators.set(scene, locator);
+    locators[size].set(scene, locator);
     return locator;
 }
 
