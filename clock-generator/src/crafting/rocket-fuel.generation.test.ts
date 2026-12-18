@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { entityRouteProblemsOf, rocketFuelSample, type RocketFuelSample } from "./generate-blueprint-test-helpers";
 
 // The two builds of this suite (the sample, and the same with the jelly inserters at a hand of 15) are in files of their own
@@ -14,7 +14,7 @@ describe("generateClockForConfig", () => {
         let alternative: RocketFuelSample["alternative"];
 
         beforeAll(async () => {
-            sample = await rocketFuelSample(ConfigPaths.ROCKET_FUEL_60);
+            sample = await rocketFuelSample(config_paths.ROCKET_FUEL_60);
             ({ alternative } = sample);
         });
 

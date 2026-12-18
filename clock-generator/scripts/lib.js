@@ -15,19 +15,19 @@ if (fs.existsSync(path.join(ROOT, "dist", "data", "factorio-data-file.js"))) {
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 
 /**
- * The config of a sample by its key in ConfigPaths, or of a config file by its path; `backedUp` states a dead
+ * The config of a sample by its key in config_paths, or of a config file by its path; `backedUp` states a dead
  * end on each lane that states no end and no consumption. SEARCH=1 in the environment turns `overrides.search_for_fewer_wake_ups` on for
  * every script: the four searches then run for every sample, and not only where no other clock is stable.
  * START_DEPENDENCE=1 turns `overrides.check_start_dependence` on: every clock is tried from the other starts too.
  */
 async function loadSample(key, backedUp = false) {
-    const { ConfigPaths } = dist("config/config-paths.js");
+    const { config_paths } = dist("config/config-paths.js");
     const { loadConfigFromFile } = dist("config/loader.js");
-    if (ConfigPaths[key] === undefined && !key.endsWith(".json")) {
-        throw new Error(`No sample ${key}. Samples: ${Object.keys(ConfigPaths).join(", ")}`);
+    if (config_paths[key] === undefined && !key.endsWith(".json")) {
+        throw new Error(`No sample ${key}. Samples: ${Object.keys(config_paths).join(", ")}`);
     }
     const { withUnstatedLaneEnds } = dist("entities/traits/lane-ends.js");
-    const loaded = await loadConfigFromFile(ConfigPaths[key] ?? path.resolve(INVOKED_FROM, key));
+    const loaded = await loadConfigFromFile(config_paths[key] ?? path.resolve(INVOKED_FROM, key));
     const config = backedUp ? withUnstatedLaneEnds(loaded, "dead_end") : loaded;
     if (process.env.START_DEPENDENCE === "1") {
         config.overrides = { ...config.overrides, check_start_dependence: true };
@@ -40,7 +40,7 @@ async function loadSample(key, backedUp = false) {
 
 /** The keys of the samples the sweeps take: every sample */
 function sampleKeys() {
-    return Object.keys(dist("config/config-paths.js").ConfigPaths);
+    return Object.keys(dist("config/config-paths.js").config_paths);
 }
 
 module.exports = { ROOT, dist, quiet, loadSample, sampleKeys };

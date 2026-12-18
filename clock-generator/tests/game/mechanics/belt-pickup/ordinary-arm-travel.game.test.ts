@@ -4,7 +4,7 @@ import {expect, test} from "vitest";
 import {loadConfigFromFile} from "../../../../src/config/loader";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {BELT_SPEEDS, configAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {useAccumulatorsOnBothLanes} from "./belt-pickup-fixtures";
 import {ordinaryAtSpeed} from "./ordinary-speed-fixtures";
@@ -18,7 +18,7 @@ for (const reflected of [false, true]) for (let delay = 0; delay < 8; delay++) {
         context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
         const capture = speedCapture(`normal-entrance-arm-${reflected ? "reflected" : "original"}-${delay}`);
         try {
-            const fixture = GameFixturePaths.DIFFERENT_ITEMS;
+            const fixture = game_fixture_paths.DIFFERENT_ITEMS;
             const config = await loadConfigFromFile(path.join(fixture, "config.json"));
             const speed = BELT_SPEEDS.find(speed => speed.name === "normal")!;
             configAtSpeed(config, speed);

@@ -98,11 +98,11 @@ function drillSpec(drill: MiningDrillConfig, with_speed = true): string {
     return JSON.stringify(["drill", drill.type, drill.mined_item_name, with_speed ? drill.speed_bonus : null, drill.overrides ?? null]);
 }
 
-function beltSpec(belt: BeltConfig | undefined, nearLane: number | undefined): string {
+function beltSpec(belt: BeltConfig | undefined, near_lane: number | undefined): string {
     if (belt === undefined) {
         return 'belt|unknown';
     }
-    return `belt|${belt.type}|${belt.strategy ?? 'normal'}|${JSON.stringify(belt.lanes)}|${nearLane ?? ''}`;
+    return `belt|${belt.type}|${belt.strategy ?? 'normal'}|${JSON.stringify(belt.lanes)}|${near_lane ?? ''}`;
 }
 
 function inserterLabel(inserter: InserterConfig): string {
@@ -180,12 +180,12 @@ function unitsOf(config: UnitBuild, with_speed = true, data?: FactorioData): { n
             parent.set(find(edge.from.node), find(edge.to.node));
         }
     }
-    const byRoot = new Map<string, UnitNode[]>();
+    const by_root = new Map<string, UnitNode[]>();
     for (const node of nodes.values()) {
         const root = find(node.key);
-        byRoot.set(root, [...(byRoot.get(root) ?? []), node]);
+        by_root.set(root, [...(by_root.get(root) ?? []), node]);
     }
-    return { nodes: [...nodes.values()], edges, components: [...byRoot.values()] };
+    return { nodes: [...nodes.values()], edges, components: [...by_root.values()] };
 }
 
 /** The edges that touch the node, each described from the node's point of view with the other end by its spec */
@@ -202,10 +202,10 @@ function incidentEdges(node: UnitNode, edges: UnitEdge[], describeNode: (key: st
 function signatureOf(component: UnitNode[], edges: UnitEdge[], nodes: Map<string, UnitNode>): string {
     // First pass: a node is described by its spec and the specs of its inserters, with the other nodes by spec only.
     const specOf = (key: string): string => nodes.get(key)!.spec;
-    const firstPass = new Map(component.map(node =>
+    const first_pass = new Map(component.map(node =>
         [node.key, `${node.spec}{${incidentEdges(node, edges, specOf).join(';')}}`] as const));
     const ordered = [...component].sort((a, b) =>
-        firstPass.get(a.key)!.localeCompare(firstPass.get(b.key)!) || a.id - b.id);
+        first_pass.get(a.key)!.localeCompare(first_pass.get(b.key)!) || a.id - b.id);
     // Second pass: the wiring by place in that order, so that ids play no part.
     const place = new Map(ordered.map((node, index) => [node.key, index] as const));
     const placeOf = (key: string): string => `#${place.get(key)}`;
@@ -230,13 +230,13 @@ export function findRepeatedUnits(config: Config, speed?: UnitSpeed): RepeatedUn
 export function findRepeatedUnits(config: UnitBuild, speed: 'with-speed', data?: FactorioData): RepeatedUnits;
 export function findRepeatedUnits(config: UnitBuild | Config, speed: UnitSpeed = 'as-capacity', data?: FactorioData): RepeatedUnits {
     const { nodes, edges, components } = unitsOf(config, true, data);
-    const nodeMap = new Map(nodes.map(node => [node.key, node] as const));
+    const node_map = new Map(nodes.map(node => [node.key, node] as const));
     const machineIdsOf = (component: UnitNode[]) => component.filter(node => node.kind === 'machine').map(node => node.id).sort((a, b) => a - b);
     const found = components
         .map(component => ({ machine_ids: machineIdsOf(component), component }))
         .filter(it => it.machine_ids.length > 0)
         .sort((a, b) => a.machine_ids[0] - b.machine_ids[0])
-        .map(it => ({ unit: { machine_ids: it.machine_ids, signature: signatureOf(it.component, edges, nodeMap) }, component: it.component }));
+        .map(it => ({ unit: { machine_ids: it.machine_ids, signature: signatureOf(it.component, edges, node_map) }, component: it.component }));
     const units: BuildUnit[] = found.map(it => it.unit);
 
     const groupsOf = (key: (unit: BuildUnit, index: number) => string) => {
@@ -245,29 +245,29 @@ export function findRepeatedUnits(config: UnitBuild | Config, speed: UnitSpeed =
         return out;
     };
     const gcdOf = (groups: Map<string, BuildUnit[]>) => [...groups.values()].reduce((g, group) => gcdNumberSigned(g, group.length), 0) || 1;
-    let bySignature = groupsOf(unit => unit.signature);
-    let gcd = gcdOf(bySignature);
+    let by_signature = groupsOf(unit => unit.signature);
+    let gcd = gcdOf(by_signature);
     if (gcd <= 1 && speed === 'as-capacity' && units.length > 1 && 'setpoint' in config) {
         // the same components, their signatures without speed: each set of units that match then, split by whether each makes its share
         const loose = unitsOf(config, false);
-        const looseMap = new Map(loose.nodes.map(node => [node.key, node] as const));
-        const looseSignature = new Map(loose.components.filter(component => component.some(node => node.kind === 'machine'))
-            .map(component => [machineIdsOf(component).join(','), signatureOf(component, loose.edges, looseMap)] as const));
+        const loose_map = new Map(loose.nodes.map(node => [node.key, node] as const));
+        const loose_signature = new Map(loose.components.filter(component => component.some(node => node.kind === 'machine'))
+            .map(component => [machineIdsOf(component).join(','), signatureOf(component, loose.edges, loose_map)] as const));
         const sets = new Map<string, number[]>();
         units.forEach((unit, index) => {
-            const key = looseSignature.get(unit.machine_ids.join(',')) ?? unit.signature;
+            const key = loose_signature.get(unit.machine_ids.join(',')) ?? unit.signature;
             sets.set(key, [...(sets.get(key) ?? []), index]);
         });
-        const keyOfUnit = new Map<number, string>();
+        const key_of_unit = new Map<number, string>();
         for (const [key, members] of sets) {
             const makes = unitsMakeTheirShare(config, members.map(index => found[index].component
                 .filter(node => node.kind === 'machine' || node.kind === 'drill').map(node => node.key)));
-            members.forEach((index, at) => keyOfUnit.set(index, makes[at] ? `capacity|${key}` : `own|${units[index].signature}`));
+            members.forEach((index, at) => key_of_unit.set(index, makes[at] ? `capacity|${key}` : `own|${units[index].signature}`));
         }
-        const regrouped = groupsOf((_, index) => keyOfUnit.get(index)!);
+        const regrouped = groupsOf((_, index) => key_of_unit.get(index)!);
         const regrouped_gcd = gcdOf(regrouped);
         if (regrouped_gcd > 1) {
-            bySignature = regrouped;
+            by_signature = regrouped;
             gcd = regrouped_gcd;
         }
     }
@@ -277,7 +277,7 @@ export function findRepeatedUnits(config: UnitBuild | Config, speed: UnitSpeed =
 
     // Copy k takes the k-th share of the units of every signature, in the order of their lowest machine id.
     const copies: CopiesUnit[] = Array.from({ length: gcd }, () => ({ machine_ids: [] as number[] }));
-    for (const group of bySignature.values()) {
+    for (const group of by_signature.values()) {
         const share = group.length / gcd;
         group.forEach((unit, index) => copies[Math.floor(index / share)].machine_ids.push(...unit.machine_ids));
     }

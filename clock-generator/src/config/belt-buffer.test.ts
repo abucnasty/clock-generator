@@ -24,7 +24,7 @@ import { entityNamesInSentence } from "../crafting/build-names";
 import { chestAsModelled, withBeltBuffers } from "./modelled-chest";
 import { configForSimulator } from "../crafting/plan/core-config";
 import { loadConfigFromFile } from "./loader";
-import { ConfigPaths } from "./config-paths";
+import { config_paths } from "./config-paths";
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 const lane = (item: string, stack_size = 4) => ({ ingredient: item ? fixtureItem(item) : null, stack_size, lane_end: { kind: "dead_end" } });
@@ -289,7 +289,7 @@ describe("the verdict on an infinity chest a belt pickup drops into", () => {
     });
 
     it("hands the core the sample's infinity chest as a chest of 48 slots", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.ELECTRONIC_CIRCUIT_2_BELT_CHEST);
+        const sample = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_2_BELT_CHEST);
         const config = ConfigSchema.parse({ ...sample, chests: sample.chests!.map(chest => chest.id === 1
             ? { type: "infinity-chest", id: 1, item_filter: [], remove_unfiltered_items: false } : chest) });
         expect(config.chests!.find(chest => chest.id === 1)?.type).toBe("infinity-chest");

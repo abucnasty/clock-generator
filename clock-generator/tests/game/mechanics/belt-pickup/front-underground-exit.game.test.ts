@@ -8,7 +8,7 @@ import { compactFrontUndergroundRouting } from "./front-speed-fixtures";
 import { expect, test } from "vitest";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
-import { GameFixturePaths } from "../../helpers/fixture-paths";
+import { game_fixture_paths } from "../../helpers/fixture-paths";
 import { composeProbeSource } from "../../helpers/probe-source";
 import { flipFrontUndergroundInput, swapElectromagneticIngredientFeeds, useAccumulatorsOnBothLanes } from "./belt-pickup-fixtures";
 
@@ -42,7 +42,7 @@ for (const speed of BELT_SPEEDS) for (const { label, swapped, sameItem, mirrored
     test(`${speed.name} ${label}: front underground exit prefers lane ${preferred} and records its first hand and finite refill`, async context => {
         const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
         context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
-        const fixture = GameFixturePaths.FRONT_UNDERGROUND_EXIT;
+        const fixture = game_fixture_paths.FRONT_UNDERGROUND_EXIT;
         const capture = speedCapture(`front-exit-${speed.name}-${sameItem ? "same" : swapped ? "swapped" : "original"}-${mirrored}`);
         const scratch = capture.directory;
         try {
@@ -110,10 +110,10 @@ for (const speed of BELT_SPEEDS) for (const { label, swapped, sameItem, mirrored
                 // Northbound lane 1 is west of center, lane 2 east. Slower refill makes the last grab fall back.
                 expect(grabs.map(s => s.hand.x < report.initial.belt_position.x ? 1 : 2)).toEqual(speed.units >= 3 ? Array(4).fill(preferred) : [preferred, preferred, preferred, 3 - preferred]);
                 if (speed.units >= 3) expect(hand.every(s => JSON.stringify(s.lanes[2 - preferred]) === JSON.stringify(first.lanes[2 - preferred]))).toBe(true);
-                const exportedBelt = result.recording.config.belts.find(belt => belt.id === exported.source.id)!;
+                const exported_belt = result.recording.config.belts.find(belt => belt.id === exported.source.id)!;
                 // the export gives the config's lanes back, each with the end the game shows: the inserter stands on the
                 // exit's output tile, so the line ends there and both lanes are dead ends
-                expect(exportedBelt.lanes).toEqual(config.belts.find(belt => belt.id === 2)!.lanes
+                expect(exported_belt.lanes).toEqual(config.belts.find(belt => belt.id === 2)!.lanes
                     .map(lane => ({...lane, lane_end: {kind: "dead_end"}})));
             }
             // The first grab removes the selected lane's upstream stack; the other lane stays untouched.

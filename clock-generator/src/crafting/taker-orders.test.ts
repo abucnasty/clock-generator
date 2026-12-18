@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { Config } from "../config";
 import { OpenRange } from "../data-types";
 import { competingTakersOf, otherTakerOrdersOf } from "./trial";
@@ -14,8 +14,8 @@ describe("the taker orders a clock is checked under", () => {
     let jellynut: Config;
 
     beforeAll(async () => {
-        electromagnetic = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330);
-        jellynut = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        electromagnetic = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
+        jellynut = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
     });
 
     it("names the inserters that take one product from one machine", () => {

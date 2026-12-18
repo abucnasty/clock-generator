@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { CollectingLogger } from "../../src/common/logger";
 import { ConfigSchema, type Config } from "../../src/config/schema";
 import { loadConfigFromFile } from "../../src/config/loader";
-import { ConfigPaths } from "../../src/config/config-paths";
+import { config_paths } from "../../src/config/config-paths";
 import { OpenRange } from "../../src/data-types";
 import { ClockWindowCycleLimitError } from "../../src/crafting/plan/clock-window-cycle-limit";
 import { SimulatorExecutionError } from "../../src/crafting/plan/core-check";
@@ -57,8 +57,8 @@ function recording(refuse?: (asked: Asked) => string | undefined, alter?: (asked
 
 const whole = (asked: Asked) => asked.members?.final_history === true && asked.members?.transitions === true;
 
-const metallurgic = () => loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45) as Promise<Config>;
-const bacteria = () => loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION) as Promise<Config>;
+const metallurgic = () => loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45) as Promise<Config>;
+const bacteria = () => loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION) as Promise<Config>;
 
 describe("a run whose histories nothing reads", () => {
     test("a whole-counter first span asks once where only its stability check is read", async () => {
@@ -133,7 +133,7 @@ describe("a run whose histories nothing reads", () => {
 
 describe("where the histories are asked at once", () => {
     test("the loop rule is the one alwaysEnabledInserters applies, on every sample", async () => {
-        for (const file of Object.values(ConfigPaths)) {
+        for (const file of Object.values(config_paths)) {
             const config = await loadConfigFromFile(file) as Config;
             const loop = alwaysEnabledInserters(createEntityRegistryFromConfig(config)).length > 0;
             expect(historiesAskedAtOnce(config), file).toBe(loop || config.setpoint.counts === "destroyed");
@@ -153,7 +153,7 @@ describe("where the histories are asked at once", () => {
     });
 
     test("a whole request the core refuses throws where it threw before (a destroyed target)", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED) as Config;
+        const config = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED) as Config;
         expect(config.setpoint.counts).toBe("destroyed");
         const refused = "final_history: windowsOfThePlanWhereInsertersRunFree: inserter:1 is left always enabled under a destroyed target";
         const { asked } = recording(request => whole(request) ? refused : undefined);

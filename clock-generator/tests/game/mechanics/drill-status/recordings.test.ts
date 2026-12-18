@@ -10,7 +10,7 @@ import {loadRecording, rowsOf, statusChanges, statusName} from "./recording";
  */
 const stops = loadRecording("stops");
 const machine = loadRecording("machine");
-const stopsRun = DRILL_RUNS.find(run => run.name === "stops")!;
+const stops_run = DRILL_RUNS.find(run => run.name === "stops")!;
 const DRILLS = ["burner", "electric", "big"] as const;
 const WINDOWS = [[100, 300], [320, 500]];
 /** The ticks a circuit condition takes to show: the combinator's output is read by the drill two ticks later, both ways */
@@ -100,6 +100,6 @@ describe("the game's status of a drill", () => {
     });
 
     test("every scenario ran the planned ticks", () => {
-        for (const scenario of stopsRun.scenarios) expect(stops.runs[scenario.name].length).toBe(stopsRun.ticks + 1);
+        for (const scenario of stops_run.scenarios) expect(stops.runs[scenario.name].length).toBe(stops_run.ticks + 1);
     });
 });

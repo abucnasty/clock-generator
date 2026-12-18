@@ -642,7 +642,7 @@ function fillAfterOpenings(takers: readonly LaneRow["takers"][number][], windows
     return [...per_opening].map(([key, items]) => {
         const k = Number(key.split("/")[1]);
         const refill = fraction(items).divide(per_tick), gap = gapOf(windows, k, window_cycle_ticks);
-        const late = Number.isInteger(gap) ? refill.subtract(gap).getNumerator > 0 : refill.toDecimal() > gap;
+        const late = Number.isInteger(gap) ? refill.subtract(gap).get_numerator > 0 : refill.toDecimal() > gap;
         return { window: k, opens: windows[k].start, gap_ticks: gap, fill_ticks: refill.toDecimal(), in_time: !late };
     });
 }
@@ -876,19 +876,19 @@ function shortfallsViewOf(under: Config, lanes: readonly ModelLane[], layout: Sh
     // a taker that takes one item from both lanes of its belt has the same hands on both: a hand cannot be told by its lane,
     // so it makes one loss for the item, which names both lanes
     const by_taker = new Map<string, ItemMap<CopyLaneTake[]>>();
-    const takeGroups: CopyLaneTake[][] = [];
+    const take_groups: CopyLaneTake[][] = [];
     for (const take of takes) {
         const key = `${take.copy}|${take.inserter_id}|${take.belt_id}`;
-        const byItem = by_taker.get(key) ?? new ItemMap<CopyLaneTake[]>();
-        const group = byItem.get(take.item);
+        const by_item = by_taker.get(key) ?? new ItemMap<CopyLaneTake[]>();
+        const group = by_item.get(take.item);
         if (group === undefined) {
             const next = [take];
-            byItem.set(take.item, next);
-            takeGroups.push(next);
+            by_item.set(take.item, next);
+            take_groups.push(next);
         } else group.push(take);
-        by_taker.set(key, byItem);
+        by_taker.set(key, by_item);
     }
-    const shortfalls = takeGroups.flatMap(([take, ...others]) => {
+    const shortfalls = take_groups.flatMap(([take, ...others]) => {
         const alone_hands = handsIn((alone.recorders.get(take.inserter_id)?.hands ?? []).filter(hand => sameItem(hand.item, take.item)), from, to);
         const hands = handsIn(take.hands, from, to);
         const alone_items = itemsOf(alone_hands), items = itemsOf(hands);
@@ -1801,17 +1801,17 @@ function judgedOnLanes(config: Config, clock_windows: SerializableClockWindows, 
         for (const row of layouts[0].rows) {
             const item = under.belts.find(belt => belt.id === row.belt_id)!.lanes[row.lane - 1].ingredient;
             if (item === null) continue;
-            const byItem = groups.get(row.belt_id) ?? new ItemMap<{ rows: LaneRow[]; supply: Fraction; item: ItemRef }>();
-            const group = byItem.get(item) ?? { rows: [], supply: fraction(0), item };
+            const by_item = groups.get(row.belt_id) ?? new ItemMap<{ rows: LaneRow[]; supply: Fraction; item: ItemRef }>();
+            const group = by_item.get(item) ?? { rows: [], supply: fraction(0), item };
             group.rows.push(row);
             group.supply = group.supply.add(fractionOf(facts.of(row.belt_id, row.lane).supply_rate));
-            byItem.set(item, group);
-            groups.set(row.belt_id, byItem);
+            by_item.set(item, group);
+            groups.set(row.belt_id, by_item);
         }
-        const groupRows = [...groups.values()].flatMap(items => [...items.values()]);
-        fast_check_passes &&= groupRows.every(group => refillsInTime(group.rows, group.supply, pickups, group.item, clock_windows, window_cycle_ticks, from_tick, alone.last_tick));
+        const group_rows = [...groups.values()].flatMap(items => [...items.values()]);
+        fast_check_passes &&= group_rows.every(group => refillsInTime(group.rows, group.supply, pickups, group.item, clock_windows, window_cycle_ticks, from_tick, alone.last_tick));
         if (for_log) {
-            const logged = forLog(() => readingForLog(under, reading, groupRows, alone, pickups, clock_windows, window_cycle_ticks, from_tick), log_errors);
+            const logged = forLog(() => readingForLog(under, reading, group_rows, alone, pickups, clock_windows, window_cycle_ticks, from_tick), log_errors);
             if (logged !== undefined) readings_log.push(logged);
         }
         first.push({ reading, under, taker_ids, alone, runs: layouts.map((layout, layout_index) => ({ layout, at: runAt(reading, layout_index, layout),

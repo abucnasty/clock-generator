@@ -166,7 +166,7 @@ export function countedInserters(config: Config): CountedInserter[] {
         sink_machine_id: machineId(inserter.sink.entity_id),
         ...(placers.has(inserter.source.entity_id.id) && { source_placer_id: placers.get(inserter.source.entity_id.id)! }),
         return_ticks: returnTicksOf(inserter.animation.rotation.ticks),
-        hand_size_of: (item_name: ItemRef) => handSizeFor(inserter, item_name),
+        handSizeOf: (item_name: ItemRef) => handSizeFor(inserter, item_name),
         ...(belt_lines.has(inserter.entity_id.id) && { belt_lines: belt_lines.get(inserter.entity_id.id)! }),
         pickup_kind: endKindOf(inserter.source.entity_id),
         ...(EntityId.isBelt(inserter.source.entity_id) && { pickup_has_backpressure:
@@ -215,7 +215,7 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
     });
     const woken = new Map(wake_ups.inserters.map(it => [it.inserter_id, it]));
     const ticks = wake_ups.ticks;
-    const per_minute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
+    const perMinute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
 
     const inserters: InserterCount[] = counted.flatMap(inserter => {
         const series = recorded.get(inserter.inserter_id);
@@ -293,19 +293,19 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
             drop_kind: inserter.drop_kind,
             input_wake_ups_per_minute: wakes.input_wake_ups_per_minute,
             output_wake_ups_per_minute: wakes.output_wake_ups_per_minute,
-            working_ticks_per_minute: per_minute(working),
-            waiting_for_items: { end: "source" as const, kind: inserter.pickup_kind, ticks_per_minute: per_minute(waiting_for_items) },
-            waiting_for_space: { end: "sink" as const, kind: inserter.drop_kind, ticks_per_minute: per_minute(waiting_for_space) },
-            grabs_per_minute: per_minute(grabs),
-            swings_per_minute: per_minute(swings),
-            part_hand_swings_per_minute: per_minute(part_hand_swings),
-            extra_grabs_per_minute: per_minute(extra_grabs),
-            switch_ons_per_minute: per_minute(switch_ons),
-            switch_offs_per_minute: per_minute(switch_offs),
-            switch_ons_at_rest_per_minute: per_minute(ons_at_rest),
-            switch_ons_moving_per_minute: per_minute(switch_ons - ons_at_rest),
+            working_ticks_per_minute: perMinute(working),
+            waiting_for_items: { end: "source" as const, kind: inserter.pickup_kind, ticks_per_minute: perMinute(waiting_for_items) },
+            waiting_for_space: { end: "sink" as const, kind: inserter.drop_kind, ticks_per_minute: perMinute(waiting_for_space) },
+            grabs_per_minute: perMinute(grabs),
+            swings_per_minute: perMinute(swings),
+            part_hand_swings_per_minute: perMinute(part_hand_swings),
+            extra_grabs_per_minute: perMinute(extra_grabs),
+            switch_ons_per_minute: perMinute(switch_ons),
+            switch_offs_per_minute: perMinute(switch_offs),
+            switch_ons_at_rest_per_minute: perMinute(ons_at_rest),
+            switch_ons_moving_per_minute: perMinute(switch_ons - ons_at_rest),
             network_width: disabled > 0 ? null : 0,
-            ...(inserter.pickup_kind === "machine" && { merged_crafts_per_minute: per_minute(merged.get(inserter.inserter_id) ?? 0) }),
+            ...(inserter.pickup_kind === "machine" && { merged_crafts_per_minute: perMinute(merged.get(inserter.inserter_id) ?? 0) }),
         }];
     });
     const wired = inserters.filter(it => it.network_width === null).length;

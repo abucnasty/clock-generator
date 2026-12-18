@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import { loadConfigFromFile } from "../../../src/config/loader";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import { otherTakerOrdersOf } from "../../../src/crafting/trial";
 import { DEFAULT_TAKER_ORDER } from "../../../src/crafting/taker-order";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";
 
@@ -19,10 +19,10 @@ interface NativeAllocation {
     machines_before: { id: number; input: Record<string, number>; output: Record<string, number>; progress: number; bonus: number }[];
     hands_before: { id: number; held: number }[];
 }
-const native = readCommittedJson<NativeAllocation>(GameFixturePaths.INDEPENDENT_SOURCE_ALLOCATIONS);
+const native = readCommittedJson<NativeAllocation>(game_fixture_paths.INDEPENDENT_SOURCE_ALLOCATIONS);
 
 test("Mechanics: the core's taker orders cover the independently mixed native shared-source allocation", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
+    const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
     const orders = [DEFAULT_TAKER_ORDER, ...otherTakerOrdersOf(config, new Map(), native.period)];
     const hands = native.hands_before.map(it => it.id).sort((a, b) => a - b);
     expect(native.hands_before.every(it => it.held === 0)).toBe(true);

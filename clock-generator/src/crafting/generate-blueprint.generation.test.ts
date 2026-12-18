@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, generateClockAlternatives, planClockAlternatives, validateConfig, type ClockAlternative, type ConfigValidation, type SerializableClockWindows } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { entityRouteProblems, entityRouteProblemsOf, quiet, withSearches } from "./generate-blueprint-test-helpers";
 
 // The samples of generate-blueprint.test.ts whose generation takes longest: the clock alternatives of iron bacteria
@@ -24,7 +24,7 @@ describe("generateClockForConfig", () => {
     // observed windows move 10,944 in each of 20 repeats too. The simulator had batched swings at 2 swings at 338 a
     // second for as long as it opened every window a tick early.
     describe("iron bacteria from two biochambers, each with two output inserters", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION);
+        const config = await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION);
         let validation: ConfigValidation;
         let alternatives: ClockAlternative[];
         let selected: ClockAlternative;
@@ -105,7 +105,7 @@ describe("generateClockForConfig", () => {
     // where a tick of padding does not. Whether the game has that state is not recorded; there is no scaffold of this
     // build. From the staged start of the simulator (empty machines) that state is gone: every padding passes.
     describe("PRODUCTION_SCIENCE_120_TWO_BELTS derived clock windows", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS);
+        const config = await loadConfigFromFile(config_paths.PRODUCTION_SCIENCE_120_TWO_BELTS);
 
         it("planned windows fail the clock-only check", () => {
             const result = generateClockForConfig(config, { verify_as_built: true });

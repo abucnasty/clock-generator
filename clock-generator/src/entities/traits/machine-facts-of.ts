@@ -15,7 +15,7 @@ const decimalOf = (ratio: Ratio) => ratio.numerator / ratio.denominator;
  */
 export function machineFactsOf(t: Pick<MachineTraits, "production" | "yield" | "input_limits" | "output_block" | "recipe_selection" | "energy">): SerializableMachineFacts {
     // the output blocks and the results are the recipe's results in one order (output-block.ts, yield.ts)
-    const blocked_at = (index: number) => t.output_block.per_result[index]?.ingredients_blocked_at ?? null;
+    const blockedAt = (index: number) => t.output_block.per_result[index]?.ingredients_blocked_at ?? null;
     const main = t.yield.results[0];
     const fuel = t.energy.fuel;
     return {
@@ -27,7 +27,7 @@ export function machineFactsOf(t: Pick<MachineTraits, "production" | "yield" | "
             item_name: result.item, amount_per_craft: result.expected_per_craft,
             ...(result.product_kind !== undefined && { product_kind: result.product_kind }),
             rate_per_second: decimalOf(result.per_second), rate_ratio: { ...result.per_second },
-            output_block_size: blocked_at(index),
+            output_block_size: blockedAt(index),
             stochastic: result.stochastic,
         })),
         output_item: main.item,
@@ -35,7 +35,7 @@ export function machineFactsOf(t: Pick<MachineTraits, "production" | "yield" | "
         output_per_craft: main.expected_per_craft,
         output_rate_per_second: decimalOf(main.per_second),
         output_rate_ratio: { ...main.per_second },
-        output_block_size: blocked_at(0),
+        output_block_size: blockedAt(0),
         overload_multiplier: t.input_limits.overload_multiplier,
         ticks_per_craft: t.production.ticks_per_craft,
         ticks_per_bonus_craft: t.production.ticks_per_bonus!,

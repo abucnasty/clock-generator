@@ -4,7 +4,7 @@ import {expect} from "vitest";
 import {Config} from "../../../src/config";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {withEveryLaneEnd} from "../../../src/entities/traits/lane-ends";
-import {GameFixturePaths} from "./fixture-paths";
+import {game_fixture_paths} from "./fixture-paths";
 import {configAtSpeed, FixtureBeltSpeed} from "./belt-speed-fixtures";
 import {KnownDifferences, NativeRunSummary, runHolds} from "../builds/clock-controls";
 import {readCommittedJson} from "../../committed-data.cjs";
@@ -21,8 +21,8 @@ export type PickupIngredient = "accumulator" | "supercapacitor" | "same-item";
 export const PICKUP_INGREDIENTS: readonly PickupIngredient[] = ["accumulator", "supercapacitor", "same-item"];
 
 /** The recorded figures of a fixture folder (`speed-expectations.json.zst`, `phase-expectations.json.zst`, ...), by case name */
-export function readFixtureFigures<T>(fixtureDir: string, file: string): Record<string, T> {
-    return readCommittedJson<Record<string, T>>(path.join(fixtureDir, file));
+export function readFixtureFigures<T>(fixture_dir: string, file: string): Record<string, T> {
+    return readCommittedJson<Record<string, T>>(path.join(fixture_dir, file));
 }
 
 /**
@@ -31,7 +31,7 @@ export function readFixtureFigures<T>(fixtureDir: string, file: string): Record<
  */
 export async function sidePickupConfig(speed: FixtureBeltSpeed, geometry: PickupGeometry, backed: boolean,
     ingredient: PickupIngredient): Promise<Config> {
-    const config = withEveryLaneEnd(await loadConfigFromFile(path.join(GameFixturePaths.DIFFERENT_ITEMS, "config.json")), backed ? "dead_end" : "infinite");
+    const config = withEveryLaneEnd(await loadConfigFromFile(path.join(game_fixture_paths.DIFFERENT_ITEMS, "config.json")), backed ? "dead_end" : "infinite");
     configAtSpeed(config, speed);
     const input = config.inserters.find(inserter => inserter.source.type === "belt")!;
     if (input.source.type !== "belt") throw new Error("expected a belt input");
@@ -56,10 +56,10 @@ export function inputLanesAreDeadEnds(config: Config): boolean {
  * at the target's share, over the protocol's window, and its steps follow each other within the bounds: steady state, the
  * baseline after it, each disturbance after the step before it, released when the output fell and recovered after that.
  */
-export function expectRunIsConsistent(native: NativeRunSummary, pin: {period: number; expected: number}, targetItemsPerSecond: number) {
+export function expectRunIsConsistent(native: NativeRunSummary, pin: {period: number; expected: number}, target_items_per_second: number) {
     expect(native.protocol).toBe("trailing-minute");
     expect(native.period, "the game was recorded on the pinned period").toBe(pin.period);
-    expect(native.target, "the target's share the build is asked for").toBe(targetItemsPerSecond);
+    expect(native.target, "the target's share the build is asked for").toBe(target_items_per_second);
     // the run keeps its target to a millionth (34.285714 for 240/7): its output a window cycle is the pin's to a thousandth
     expect(Math.round(native.target * native.period / 60 * 1e3) / 1e3, "the pinned output per period is the target's").toBe(Math.round(pin.expected * 1e3) / 1e3);
     expect(native.window).toBe(RUN_BOUNDS.window);
@@ -91,10 +91,10 @@ export function expectRunIsConsistent(native: NativeRunSummary, pin: {period: nu
  * known_differences) is not asserted; every other one is.
  */
 export function expectRunAgreesWithSelection(name: string, native: NativeRunSummary, selected: {verdict: string; holds: boolean},
-    recordedUnderOwnSupply = true, known?: KnownDifferences) {
+    recorded_under_own_supply = true, known?: KnownDifferences) {
     const drained = native.stock && !native.stock.holds ? `; output stock ${native.stock.end} at the end, below the baseline's lowest ${native.stock.lowest}` : "";
     if (selected.verdict === "stable") expect(runHolds(native, known), `${name}: a stable clock holds and recovers in the game (${native.result}${drained})`).toBe(true);
-    if (recordedUnderOwnSupply && native.baseline?.meets !== true) {
+    if (recorded_under_own_supply && native.baseline?.meets !== true) {
         expect(selected.holds, `${name}: the run misses the target over its baseline: the generator has to see that itself`).toBe(false);
     }
 }

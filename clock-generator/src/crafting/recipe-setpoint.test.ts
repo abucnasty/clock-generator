@@ -16,14 +16,14 @@ const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
  * One biochamber on jellynut-processing with an inserter for each of its two ingredients (the jellynut and the nutrients
  * that fuel it), one that puts the jelly on a belt and one that puts the seed it also makes on another
  */
-function jellynutBuild(itemName: string, counts?: "made" | "destroyed"): string {
+function jellynutBuild(item_name: string, counts?: "made" | "destroyed"): string {
     const supply = (id: number, name: string) => {
         const lane = { ingredient: itemRef(name), stack_size: 1, lane_end: { kind: "unknown" } };
         return { id, type: "transport-belt", flow_direction: 0, lanes: [lane, lane] };
     };
     return JSON.stringify({
         format: 2,
-        setpoint: { item: itemRef(itemName), items_per_second: 1, copies: 1, ...(counts === undefined ? {} : { counts }) },
+        setpoint: { item: itemRef(item_name), items_per_second: 1, copies: 1, ...(counts === undefined ? {} : { counts }) },
         machines: [{ id: 1, recipe: { name: "jellynut-processing", quality: 'normal' as const }, productivity: 0, crafting_speed: 2, prototype: "biochamber" }],
         inserters: [
             { id: 1, source: { type: "belt", id: 3, pickup_length: 1 }, sink: { type: "machine", id: 1 }, stack_size: 1 },
@@ -85,7 +85,7 @@ describe("item quality in a direct config", () => {
     it("plans the exact uncommon ingredient and product of an opted-in assembler", async () => {
         const config = await parseConfig(JSON.stringify(gearBuild(true)));
         const recipe = Machine.fromConfig(config.machines[0], config.setpoint.item).metadata.recipe;
-        expect([...recipe.inputsPerCraft.keys()]).toEqual([itemRef("iron-plate", "uncommon")]);
+        expect([...recipe.inputs_per_craft.keys()]).toEqual([itemRef("iron-plate", "uncommon")]);
         expect(recipe.output.name).toEqual({ name: "iron-gear-wheel", quality: "uncommon" });
         expect(targetItemOf(config.setpoint).item).toEqual({ name: "iron-gear-wheel", quality: "uncommon" });
         expect(maxSwingsOfPreparedBuild(config, quiet, false).toDecimal()).toBeGreaterThan(0);
@@ -103,7 +103,7 @@ describe("item quality in a direct config", () => {
         );
         const config = await parseConfig(JSON.stringify(mixed));
         const recipes = config.machines.map(machine => Machine.fromConfig(machine).metadata.recipe);
-        expect(recipes.map(recipe => [...recipe.inputsPerCraft.keys()])).toEqual([[itemRef("iron-plate", "uncommon")], [itemRef("iron-plate")]]);
+        expect(recipes.map(recipe => [...recipe.inputs_per_craft.keys()])).toEqual([[itemRef("iron-plate", "uncommon")], [itemRef("iron-plate")]]);
         expect(recipes.map(recipe => recipe.output.name)).toEqual([itemRef("iron-gear-wheel", "uncommon"), itemRef("iron-gear-wheel")]);
         const { crafts } = corePrepare(config, false);
         expect(crafts.map(([id]) => id)).toEqual(["machine:1", "machine:2"]);
@@ -131,12 +131,12 @@ describe("item quality in a direct config", () => {
         const fixture = gearBuild(false);
         expect(configFormatProblem(fixture)).toBeNull();
         const config = await parseConfig(JSON.stringify(fixture));
-        const roundTrip = { format: 2, ...config };
-        expect(configFormatProblem(roundTrip)).toBeNull();
-        expect(await parseConfig(JSON.stringify(roundTrip))).toEqual(config);
+        const round_trip = { format: 2, ...config };
+        expect(configFormatProblem(round_trip)).toBeNull();
+        expect(await parseConfig(JSON.stringify(round_trip))).toEqual(config);
         expect(config.machines[0].recipe.quality).toBe("normal");
         const recipe = Machine.fromConfig(config.machines[0], config.setpoint.item).metadata.recipe;
-        expect([...recipe.inputsPerCraft.keys()]).toEqual([itemRef("iron-plate")]);
+        expect([...recipe.inputs_per_craft.keys()]).toEqual([itemRef("iron-plate")]);
         expect(recipe.output.name).toEqual({ name: "iron-gear-wheel", quality: "normal" });
         const clocks = generateClockAlternatives(config, { logger: quiet });
         const selected = clocks.alternatives[clocks.selected_index];

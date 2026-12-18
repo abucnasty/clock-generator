@@ -26,7 +26,7 @@ function observe(maker: string, measured: Parameters<typeof observeFindProductio
 describe("Find maker observations", () => {
     it("issues on the measured long run with the candidate's actual windows and one-copy rate", () => {
         const events: FindPreviewEvent[] = [];
-        withFindPreview({ run: "a", task: "primary", on_preview: event => events.push(event) }, () => {
+        withFindPreview({ run: "a", task: "primary", onPreview: event => events.push(event) }, () => {
             observe("pitch_pickups", null);
             observe("pitch_pickups", { ...sample, keeps_up: false });
             observe("pitch_pickups", { ...sample, output_items_per_window_cycle: 3 });
@@ -38,7 +38,7 @@ describe("Find maker observations", () => {
 
     it("keeps the first maker's preview when another maker in the same worker task throws or issues", () => {
         const events: FindPreviewEvent[] = [];
-        withFindPreview({ run: "a", task: "primary", on_preview: event => events.push(event) }, () => {
+        withFindPreview({ run: "a", task: "primary", onPreview: event => events.push(event) }, () => {
             observe("pitch_pickups");
             withdrawFindMaker("other", "exception");
             observe("other");
@@ -52,7 +52,7 @@ describe("Find maker observations", () => {
     it.each([["shared losses", "unstable"], ["no recovery", "no recovery"],
         ["start failed", "unstable"], ["checks incomplete", "unstable"]] as const)("publishes a withdrawal for %s", (reason, verdict) => {
         const events: FindPreviewEvent[] = [];
-        withFindPreview({ run: "a", on_preview: event => events.push(event) }, () => {
+        withFindPreview({ run: "a", onPreview: event => events.push(event) }, () => {
             observe("pitch_pickups");
             const result = { clock_windows: { "inserter:1": [{ start: 0, end: 4 }] },
                 simulation_duration: { ticks: 60 }, stability_check: { as_built: check } } as unknown as ClockAlternative["result"];
@@ -69,7 +69,7 @@ describe("Find maker observations", () => {
 
     it("treats an unavailable judging configuration as unknown", () => {
         const examined: unknown[] = [];
-        withFindPreview({ run: "a", on_examined: event => examined.push(event) }, () => {
+        withFindPreview({ run: "a", onExamined: event => examined.push(event) }, () => {
             const result = { clock_windows: {}, simulation_duration: { ticks: 60 }, stability_check: {} } as ClockAlternative["result"];
             noteFindJudgement(result, () => { throw new Error("wiring unavailable"); });
             const clock = { id: "pitch_pickups", result, ranking: { meets_target_rate: true }, verdict: "stable",

@@ -5,7 +5,7 @@ import zlib from "zlib";
 import {expect, test} from "vitest";
 import {loadConfigFromFile} from "../../../../src/config/loader";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, blueprintAtSpeed, configAtSpeed} from "../../helpers/belt-speed-fixtures";
 import {readCommittedJson} from "../../../committed-data.cjs";
@@ -87,7 +87,7 @@ for (const speed of BELT_SPEEDS) for (const variant of ([
         if (!replay && retained && fs.existsSync(scratch) && fs.readdirSync(scratch).length) throw new Error("Choose a new empty SPLITTER_ENTRY_CAPTURE_DIR");
         fs.mkdirSync(scratch, {recursive: true});
         try {
-            const fixture = GameFixturePaths.SPLITTER;
+            const fixture = game_fixture_paths.SPLITTER;
             const config = await loadConfigFromFile(path.join(fixture, "config.json"));
             configAtSpeed(config, speed);
             const original = fs.readFileSync(path.join(fixture, "scaffold.scaffold"), "utf8").trim();
@@ -102,11 +102,11 @@ for (const speed of BELT_SPEEDS) for (const variant of ([
             if (!replay) fs.writeFileSync(path.join(scratch, "blueprint.txt"), blueprint + "\n");
             if (!replay) fs.writeFileSync(path.join(scratch, "config.json"), JSON.stringify(config, null, 2) + "\n");
             if (!replay) fs.writeFileSync(path.join(scratch, "probe.generated.lua"), lua);
-            const receivesUpstream = !!fromUpstream || incoming !== undefined;
-            const sampleTicks = receivesUpstream || followers ? 40 : 8;
+            const receives_upstream = !!fromUpstream || incoming !== undefined;
+            const sample_ticks = receives_upstream || followers ? 40 : 8;
             if (!replay) await recordInFactorio({factorio: factorio!, save: save!, config, blueprint, lua,
                 out: path.join(scratch, "recording.json"), work_dir: path.join(scratch, "game"),
-                ticks: sampleTicks + 2, warmup_ticks: 1200, settle_ticks: 0, seed: [], unclocked: true,
+                ticks: sample_ticks + 2, warmup_ticks: 1200, settle_ticks: 0, seed: [], unclocked: true,
                 game_speed: 1000, watch: false, timeout_seconds: 180, log() {},
             });
             const report = JSON.parse(fs.readFileSync(path.join(scratch, "game/script-output/splitter-entry-window.json"), "utf8")) as Report;
@@ -120,7 +120,7 @@ for (const speed of BELT_SPEEDS) for (const variant of ([
                 .toMatchObject(expectedStacks([incoming ?? ((head + 13) % (speed.units * 8))]));
             if (tail !== undefined) expect(Object.values(report.initial.lines[6].stacks))
                 .toMatchObject(expectedStacks(front === undefined ? [tail] : [front, tail]));
-            expect(report.samples).toHaveLength(sampleTicks);
+            expect(report.samples).toHaveLength(sample_ticks);
             expect(report.initial.lines).toHaveLength(8);
             const lengths = (report.initial.lines as (Line & {length: number})[]).map(line => line.length);
             expect(lengths).toEqual([...Array(4).fill(179 / 256), ...Array(4).fill(0.5)]);

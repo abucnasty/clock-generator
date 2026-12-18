@@ -181,8 +181,8 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
     const needs = new ItemMap<number>(machine.inputs.map(it => [it.item_name, it.amount_per_craft] as const));
 
     const { inputs, ...stock } = input.start ?? { inputs: [], output: 0, craft: null, made: 0 };
-    const ingredientItems = machine.inputs.map(it => it.item_name).sort(compareItems);
-    const quantities = new ItemMap<number>(ingredientItems.map(item => [item, 0]));
+    const ingredient_items = machine.inputs.map(it => it.item_name).sort(compareItems);
+    const quantities = new ItemMap<number>(ingredient_items.map(item => [item, 0]));
     for (const { item, quantity } of inputs) quantities.set(item, quantity);
     const arms = (specs: readonly WalkHand[]): Arm[] => specs.map(spec => ({
         spec, phase: "idle", timer: 0, item: null, amount: 0, started_in_part: (spec.quota ?? [0]).map(() => 0),
@@ -214,7 +214,7 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
     };
     // the parts of a tick a craft is into, and of a result made, are rounded for the key: a crafting time that is no whole
     // number of ticks never gives the same parts again, where everything the machine and its inserters do repeats
-    const keyOf = (): string => JSON.stringify([ingredientItems.map(item => quantities.get(item)), stock.output, stock.craft === null ? null : Math.round(stock.craft),
+    const keyOf = (): string => JSON.stringify([ingredient_items.map(item => quantities.get(item)), stock.output, stock.craft === null ? null : Math.round(stock.craft),
         Math.round(stock.made * 4), [...taker_arms, ...filler_arms].map(arm => [arm.phase, arm.timer, arm.item, arm.amount, arm.item_turn % Math.max(1, arm.spec.items.length),
             arm.spec.quota === undefined ? 0 : arm.started_in_part.reduce((sum, it) => sum + it, 0) - arm.spec.quota.reduce((sum, it) => sum + it, 0)])]);
 
@@ -223,7 +223,7 @@ export function walkMachineStock(input: StockWalkInput): StockWalk {
     let record: WindowCycleRecord;
     const startRecord = (): WindowCycleRecord => ({
         start: { ...stock, inputs: [...quantities].map(([item, quantity]) => ({ item, quantity })) },
-        hands: [], craft_starts: [], output_stock: [], input_stock: ingredientItems.map(item => ({ item, series: [] })),
+        hands: [], craft_starts: [], output_stock: [], input_stock: ingredient_items.map(item => ({ item, series: [] })),
         waits: Object.fromEntries([...takers, ...fillers].map(it => [it.id, 0])),
     });
 

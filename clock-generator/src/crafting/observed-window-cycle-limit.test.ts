@@ -20,9 +20,9 @@ it("leaves both observed-window makers out of a generation whose primary window 
     const logs: string[] = [];
     const result = generateClockAlternatives(config, {
         logger: { ...quiet, log: (message: string) => { logs.push(message); } },
-        maker_log: event => events.push(event),
-        on_not_made: entry => callbacks.push(entry),
-        on_progress: ({ step }) => steps.add(step),
+        makerLog: event => events.push(event),
+        onNotMade: entry => callbacks.push(entry),
+        onProgress: ({ step }) => steps.add(step),
         factorio_states: false,
         fuel_consumption_view: false,
     });

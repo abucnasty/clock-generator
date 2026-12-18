@@ -75,7 +75,9 @@ for (const variant of CASES) test(`drill bars near a whole item: ${variant.name}
             game_speed: 1000, watch: false, timeout_seconds: 300, log() {}});
         const report = JSON.parse(fs.readFileSync(path.join(scratch, "game/script-output/remainder-probe.json"), "utf8"));
         const log = Object.values(report.log) as Row[];
-        const {T, step} = report.info as {T: number; step: number};
+        const info = report.info as Record<string, number>;
+        const period = info.T;
+        const step = info.step;
         const checked = [];
         for (let k = 0; k + 2 < log.length; k++) {
             const row = log[k];
@@ -87,12 +89,12 @@ for (const variant of CASES) test(`drill bars near a whole item: ${variant.name}
             const label = `${trial.bar} at bonus ${trial.x}, r ${trial.r}${trial.main_item ? ", the mining bar's item too" : ""}`;
             if (trial.bar === "main") {
                 const sum = row.wp! + step;
-                expect(Math.abs(after.p - (sum >= T ? sum - T : sum)), `${label}: the mining bar has no tolerance`).toBeLessThan(1e-12);
+                expect(Math.abs(after.p - (sum >= period ? sum - period : sum)), `${label}: the mining bar has no tolerance`).toBeLessThan(1e-12);
                 continue;
             }
             const bonus = {bar: row.wb!};
-            const itemsMade = moveBonusBar(bonus, row.inc!, T);
-            const simulated = {items: itemsMade, bar: bonus.bar};
+            const items_made = moveBonusBar(bonus, row.inc!, period);
+            const simulated = {items: items_made, bar: bonus.bar};
             checked.push({trial, wb: row.wb, inc: row.inc, game: {bar: after.b, items}, simulated});
             expect(simulated.items, `${label}: the bonus items`).toBe(items);
             expect(Math.abs(simulated.bar - after.b), `${label}: the bonus bar, ${simulated.bar} against ${after.b}`).toBeLessThan(1e-12);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Config } from "./index";
-import { ConfigPaths } from "./config-paths";
+import { config_paths } from "./config-paths";
 import { loadConfigFromFile } from "./loader";
 import { copyGapNeededNote, describeDropRoom, describeDropSpacing, DROP_SPACING_STATED_LANES, DROP_SPACING_STRAIGHT_BELT, DROP_SPACING_UNCHECKED, dropLines, dropRoom, dropSpacing, dropSpacingTable, dropTieBreak, partUncheckedText, uncheckedDrops, uncheckedPartDrops } from "./drop-spacing";
 import { LaneTraffic } from "./lane-traffic";
@@ -15,7 +15,7 @@ import { buildToNameOf } from "../crafting/build-names";
  * at the ticks given.
  */
 const grenade = async (change?: (config: Config) => void): Promise<Config> => {
-    const config = structuredClone(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY));
+    const config = structuredClone(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY));
     change?.(config);
     return config;
 };
@@ -234,7 +234,7 @@ const sample = async (file: string, directions: Record<number, number> = {}): Pr
     return config;
 };
 /** The automation science build: its output inserter 2 faces north; copies 1-4 and 6-8 side-load, 5 and 9 drop onto stretches */
-const automation = () => sample(ConfigPaths.AUTOMATION_SCIENCE_240, { 2: 0 });
+const automation = () => sample(config_paths.AUTOMATION_SCIENCE_240, { 2: 0 });
 const of = (spacing: ReturnType<typeof dropSpacing>) => spacing!.lines.map(line => [line.belt_id, line.inserter_ids, line.copies ?? null, line.hands]);
 
 describe("the stacks of a hand on the line", () => {
@@ -279,7 +279,7 @@ describe("the drops that the output belt states", () => {
     });
 
     it("are judged where they meet: three copies' drops 6 tiles apart on one stretch land on each other when a hand starts 48 ticks after another", async () => {
-        const config = await sample(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const config = await sample(config_paths.LOGISTIC_SCIENCE_240);
         const lines = dropLines(config);
         expect(lines.map(line => line.inserters.map(entry => [entry.copy, entry.along]))).toEqual([
             [[0, 0], [1, 6], [2, 12]], [[3, 6], [4, 0]], [[5, 0], [6, 6], [7, 12]], [[8, 0], [9, 6]], [[10, 0]]]);
@@ -298,7 +298,7 @@ describe("the drops that the output belt states", () => {
     it("give the tie break of the clock planner the place of the config's own copy only", async () => {
         const automation_drops = dropTieBreak(await automation(), 120)!;
         expect([...automation_drops.places.keys()].sort()).toEqual([3, 4, 5, 6]);
-        const logistic = dropTieBreak(await sample(ConfigPaths.LOGISTIC_SCIENCE_240), 96)!;
+        const logistic = dropTieBreak(await sample(config_paths.LOGISTIC_SCIENCE_240), 96)!;
         expect([...logistic.places.entries()]).toEqual([[2, { line: 0, along: 0 }]]);
         // the same lines as the check: the pairs it counts are those of dropSpacing
         expect(logistic.collisions(new Map([[2, [0, 48]]]))).toBe(16);
@@ -314,7 +314,7 @@ describe("the drops that the output belt states", () => {
         expect(fit.explanation).toContain(DROP_SPACING_STATED_LANES);
         expect(DROP_SPACING_STATED_LANES).toMatch(/stretch and lane.*judged on its own.*from the output belt.*upstream are not counted/);
         // not fit: logistic's stretches
-        const meeting = describeDropSpacing(dropSpacing(await sample(ConfigPaths.LOGISTIC_SCIENCE_240), new Map([[2, [0, 48]]]), 96)!, undefined, true);
+        const meeting = describeDropSpacing(dropSpacing(await sample(config_paths.LOGISTIC_SCIENCE_240), new Map([[2, [0, 48]]]), 96)!, undefined, true);
         expect(meeting.title).toBe("Drops onto belt 1 land on each other");
         expect(meeting.explanation).not.toContain(DROP_SPACING_STRAIGHT_BELT);
         expect(meeting.explanation).toContain(DROP_SPACING_STATED_LANES);
@@ -328,7 +328,7 @@ describe("the drops that the output belt states", () => {
         const note = dropRoomNote(await automation());
         expect(note).toContain(DROP_SPACING_UNCHECKED);
         // stated drops stand where the output belt says: they need no gap between copies
-        const no_gap = await sample(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const no_gap = await sample(config_paths.LOGISTIC_SCIENCE_240);
         delete no_gap.setpoint.copy_offset;
         expect(copyGapNeededNote(no_gap)).toBeNull();
     });
@@ -336,7 +336,7 @@ describe("the drops that the output belt states", () => {
 
 describe("a build whose copies all side-load", () => {
     it("forms no line and gives no drop insight (military science, inserters facing east)", async () => {
-        const config = await sample(ConfigPaths.MILITARY_SCIENCE_240, { 1: 4, 2: 4 });
+        const config = await sample(config_paths.MILITARY_SCIENCE_240, { 1: 4, 2: 4 });
         expect(dropLines(config)).toEqual([]);
         expect(uncheckedDrops(config)).toEqual([1, 2]);
         expect(dropSpacing(config, starts({ 1: 0, 2: 0 }), 120)).toBeNull();
@@ -347,10 +347,10 @@ describe("a build whose copies all side-load", () => {
 
 describe("the note of a build of one copy whose output inserters drop onto two belts (chemical science)", () => {
     // inserters 1 and 2 drop onto belt 5 and inserters 3 and 4 onto belt 6, 8 hands on each in a window cycle of 352 ticks
-    const every_88 = (first: number, second: number) => new Map([1, 2, 3, 4].map(id => [id, [0, 88, 176, 264].map(tick => tick + (id % 2 === 1 ? first : second))]));
+    const every88 = (first: number, second: number) => new Map([1, 2, 3, 4].map(id => [id, [0, 88, 176, 264].map(tick => tick + (id % 2 === 1 ? first : second))]));
     const chemical = async () => {
-        const config = await sample(ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY);
-        const spacing = dropSpacing(config, every_88(0, 40), 352)!;
+        const config = await sample(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY);
+        const spacing = dropSpacing(config, every88(0, 40), 352)!;
         return { config, spacing, text: describeDropSpacing(spacing, { build: buildToNameOf(config), numbered: false }), plain: describeDropSpacing(spacing) };
     };
 
@@ -402,15 +402,15 @@ describe("the note of a build of one copy whose output inserters drop onto two b
 describe("a part copy", () => {
     it("drops the hands of the inserters the shared-lane model gives it: 5 whole copies and the part on each line (chemical science, 5.5 copies)", async () => {
         // the sample is one copy at 480/11 a second; the part copy needs the build it was before: 240 a second from 5.5 copies, 18 tiles apart
-        const config = await sample(ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, { 1: 8, 2: 8, 3: 0, 4: 0 });
+        const config = await sample(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, { 1: 8, 2: 8, 3: 0, 4: 0 });
         config.setpoint = { ...config.setpoint, items_per_second: 240, copies: 5.5, copy_offset: { x: 18, y: 0 } };
         const parts = partCopiesOf(config);
         // the shared-lane model gives one part set here
         expect(parts.length).toBe(1);
-        const in_part = (ids: number[]) => ids.filter(id => parts[0].ids.has(`inserter:${id}`));
+        const inPart = (ids: number[]) => ids.filter(id => parts[0].ids.has(`inserter:${id}`));
         const spacing = dropSpacing(config, starts({ 1: 0, 2: 0, 3: 0, 4: 0 }), 352)!;
-        expect(spacing.lines.map(line => [line.belt_id, line.inserter_ids, line.part])).toEqual([[5, [1, 2], in_part([1, 2])], [6, [3, 4], in_part([3, 4])]]);
-        expect(in_part([1, 2, 3, 4])).toEqual([1, 3]);
+        expect(spacing.lines.map(line => [line.belt_id, line.inserter_ids, line.part])).toEqual([[5, [1, 2], inPart([1, 2])], [6, [3, 4], inPart([3, 4])]]);
+        expect(inPart([1, 2, 3, 4])).toEqual([1, 3]);
         // a hand of each inserter in each of 5 whole copies, and of the part's one
         expect(spacing.lines.map(line => line.hands)).toEqual([5 * 2 + 1, 5 * 2 + 1]);
         // the scan of the spacings counts the same hands
@@ -465,7 +465,7 @@ describe("what the result says of the wait it shows", () => {
     });
 
     it("says the simulator counts the wait for the drops the output belt states, where its run of the copies was made", async () => {
-        const meeting = dropSpacing(await sample(ConfigPaths.LOGISTIC_SCIENCE_240), new Map([[2, [0, 48]]]), 96)!;
+        const meeting = dropSpacing(await sample(config_paths.LOGISTIC_SCIENCE_240), new Map([[2, [0, 48]]]), 96)!;
         expect(meeting.lines[0].run_counts).toBe("counted_with_copies");
         const text = describeDropSpacing(meeting, undefined, true);
         expect(text.title).toBe("Drops onto belt 1 land on each other");
@@ -474,7 +474,7 @@ describe("what the result says of the wait it shows", () => {
     });
 
     it("says the copies were not run on the output belt where the run of the copies was not made (or is not known)", async () => {
-        const meeting = dropSpacing(await sample(ConfigPaths.LOGISTIC_SCIENCE_240), new Map([[2, [0, 48]]]), 96)!;
+        const meeting = dropSpacing(await sample(config_paths.LOGISTIC_SCIENCE_240), new Map([[2, [0, 48]]]), 96)!;
         for (const text of [describeDropSpacing(meeting), describeDropSpacing(meeting, undefined, false)]) {
             expect(text.explanation).toMatch(/^The simulator did not run the copies of this clock on the output belt, so the rate and stability shown for it were worked out without the waits between copies\. /);
             expect(text.explanation).not.toMatch(/counts this wait/);

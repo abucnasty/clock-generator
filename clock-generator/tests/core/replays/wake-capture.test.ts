@@ -149,13 +149,13 @@ test("the rule on the run's states wakes the inserters of agricultural science w
  */
 test("the core's own update lists wake the belt-fed inserters of metallurgic science where the game does, tick for tick", async () => {
     const { loadConfigFromFile } = await import("../../../src/config/loader");
-    const { ConfigPaths } = await import("../../../src/config/config-paths");
+    const { config_paths } = await import("../../../src/config/config-paths");
     const fixture = read<{
         ticks: number; count_from: number; inserters: Record<string, { woken_by_machine: [number, string][] }>;
         clock: { windows: SerializableClockWindows; period: number };
         seed: { sample: number; start_stock: RunOptions["start_stock"]; start_hands: RunOptions["start_hands"]; main_clock_shift: number };
     }>("wake-ups-capture-metallurgic-science-2.1.24.json.zst");
-    const config = await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45);
+    const config = await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45);
     const { windows, period } = fixture.clock;
     const { sample, start_stock, start_hands, main_clock_shift } = fixture.seed;
     // the core's span tick t (the stock's index of it) is the fixture's tick sample + 1 + t; its first ten ticks are left

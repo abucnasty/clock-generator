@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { quiet, withoutSharedLaneFacts } from "./generate-blueprint-test-helpers";
 
 // CHEMICAL_SCIENCE_240_SHARED_FOUNDRY: Coordinated Sources is composed on 352 ticks from the clocks made before it, and on
@@ -13,7 +13,7 @@ import { quiet, withoutSharedLaneFacts } from "./generate-blueprint-test-helpers
 describe("a composed clock that is not stable on a lane the copies share", () => {
     it("is not made: the maker keeps the recommended clock, and the result says so in not_made", async () => {
         // the sample is one copy at 480/11 a second; this case is its 5.5 copies on a lane they share, 240 a second
-        const sample = await loadConfigFromFile(ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY);
+        const sample = await loadConfigFromFile(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY);
         const shared = { ...sample, setpoint: { ...sample.setpoint, items_per_second: 240, copies: 5.5 } };
         const generated = generateClockAlternatives(withoutSharedLaneFacts(shared), { logger: quiet });
         expect(generated.alternatives.some(it => it.maker === "per-branch")).toBe(false);

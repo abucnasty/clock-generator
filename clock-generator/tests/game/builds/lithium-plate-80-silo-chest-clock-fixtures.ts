@@ -3,7 +3,7 @@ import path from "path";
 import zlib from "zlib";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
@@ -51,7 +51,7 @@ export function lithiumSiloCases(): LithiumSiloCase[] {
     ];
 }
 
-const SCAFFOLD = path.join(path.dirname(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST), "lithium-plate-80-silo-chest.scaffold");
+const SCAFFOLD = path.join(path.dirname(config_paths.LITHIUM_PLATE_80_SILO_CHEST), "lithium-plate-80-silo-chest.scaffold");
 
 interface Placed {entity_number: number; name: string; position: {x: number; y: number}; direction?: number}
 
@@ -96,14 +96,14 @@ export function assertLithiumSiloHardware(recording: Recording, config: Config):
 export function lithiumSiloScenario(variant: LithiumSiloCase): PickupClockScenario {
     return {
         name: variant.name, speed: CLOCK_TEST_SPEEDS[0], backed: false,
-        config: () => loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST),
+        config: () => loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST),
         scaffold: () => lithiumSiloScaffold(variant.order),
         alternative: variant.alternative,
         // the clock with 7 output swings repeats over 7,560 ticks, longer than a minute
         ...(variant.alternative === "takt_batches_observed_swings_7" && {baseline: {ticks: 7560, reason: "the clock's output repeats over its 7,560-tick period, longer than a minute"}}),
         staged: variant.staged,
         backpressure: variant.backpressure,
-        probeFile: path.join(__dirname, "lithium-plate-80-silo-chest-clock-probe.lua"),
+        probe_file: path.join(__dirname, "lithium-plate-80-silo-chest-clock-probe.lua"),
         probe: {family: "lithium-silo"},
         controls: path.join(__dirname, "lithium-plate-80-silo-chest-clock-controls.json"),
         assertHardware: assertLithiumSiloHardware,

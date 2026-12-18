@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {ConfigPaths} from "../config/config-paths";
+import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {generateClockAlternatives} from "./alternatives";
 import {quiet} from "./generate-blueprint-test-helpers";
@@ -17,7 +17,7 @@ afterEach(() => vi.restoreAllMocks());
 // two whole generations of logistic science 240: 25 to 38 s on a desktop, 62 to 69 s on the GitHub runner, so not a unit test
 describe("request-local duplicate verification", () => {
     it("assesses a matching primary only once and still supplies a valid run for dependency checks", async () => {
-        const logistic = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const logistic = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
         const planned = vi.spyOn(planning, "clockOfPlan");
         const generated = generateClockAlternatives(logistic, {logger: quiet});

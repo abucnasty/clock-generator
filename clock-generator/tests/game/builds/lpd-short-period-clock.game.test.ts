@@ -9,11 +9,11 @@ import {type GeneratedClock, type HarnessOptions, recordInFactorio} from "../../
 import {writeCommitted} from "../../committed-data.cjs";
 import {composeProbeSource} from "../helpers/probe-source";
 import {type ClockSample, judgeShortClock} from "./lpd-short-period-judgement";
-import {shortClockConfig, shortClockFixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
+import {shortClockConfig, short_clock_fixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
 
-const fixture = path.join(shortClockFixture, "two-stage-short-clock");
+const fixture = path.join(short_clock_fixture, "two-stage-short-clock");
 const minute = 3600;
-const steadyBound = 10 * minute;
+const steady_bound = 10 * minute;
 
 function scaffold(hands: readonly number[]): string {
     const placed = (name: string, x: number, y: number) => ({name, position: {x, y}});
@@ -94,10 +94,10 @@ test("short-period circuit chain matches one settled repeat", async context => {
     const reference = shortClockReference(config, feeds);
     const {period, recordTicks} = reference;
     expect(clock.schedule.counted_ticks).toBe(period);
-    const cap = steadyBound + period + recordTicks;
+    const cap = steady_bound + period + recordTicks;
     const lua = composeProbeSource(path.join(__dirname, "lpd-short-period-probe.lua"), {
         inputs: Object.values(feeds), period, minute, expected: rateDecimal(config.setpoint.items_per_second) * minute / 60,
-        steady_bound: steadyBound, cap, record_ticks: recordTicks,
+        steady_bound, cap, record_ticks: recordTicks,
     });
     const hands = config.inserters.map(arm => arm.stack_size!);
     const blueprint = scaffold(hands);
@@ -106,9 +106,9 @@ test("short-period circuit chain matches one settled repeat", async context => {
     if (!factorio || !save || !fs.existsSync(save)) {
         return context.skip("Host setup completed. Factorio harness is not configured");
     }
-    const captureRoot = path.resolve(process.env.LPD_SHORT_CLOCK_CAPTURE_DIR ?? ".scratch/lpd-short-period-clock");
-    fs.mkdirSync(captureRoot, {recursive: true});
-    const directory = fs.mkdtempSync(path.join(captureRoot, "run-"));
+    const capture_root = path.resolve(process.env.LPD_SHORT_CLOCK_CAPTURE_DIR ?? ".scratch/lpd-short-period-clock");
+    fs.mkdirSync(capture_root, {recursive: true});
+    const directory = fs.mkdtempSync(path.join(capture_root, "run-"));
     const work = path.join(directory, "game");
     const options: HarnessOptions = {
         factorio, save, config, clock, lua, blueprint,

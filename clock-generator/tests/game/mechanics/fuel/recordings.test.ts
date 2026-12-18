@@ -63,13 +63,13 @@ describe("a machine at work", () => {
         expect(rows[1].progress).toBe(0);
         expect(rows[2].progress).toBeGreaterThan(0);
         // a tick of work burns a tick of usage from the burning item, the buffer staying full, except in the tick the item changes
-        let steadyTicks = 0, working = 0;
+        let steady_ticks = 0, working = 0;
         for (let k = 3; k < rows.length; k++) {
             if (rows[k].fuel_count !== rows[k - 1].fuel_count) continue;
             working++;
-            if (near(rows[k - 1].remaining - rows[k].remaining, scenario.energy_usage) && near(rows[k].heat, scenario.heat_capacity)) steadyTicks++;
+            if (near(rows[k - 1].remaining - rows[k].remaining, scenario.energy_usage) && near(rows[k].heat, scenario.heat_capacity)) steady_ticks++;
         }
-        expect(steadyTicks / working).toBeGreaterThan(0.999);
+        expect(steady_ticks / working).toBeGreaterThan(0.999);
         // the new item is taken when the burning one has less than the top-up needs, and the top-up's rest comes from it
         for (const swap of swaps(rows).filter(it => it.t > 3)) {
             expect(swap.leftover, `the item left at t=${swap.t}`).toBeLessThan(scenario.energy_usage);

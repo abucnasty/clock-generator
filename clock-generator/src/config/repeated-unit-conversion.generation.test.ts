@@ -40,8 +40,8 @@ describe('the one copy of a build whose input belt is filled from chests', () =>
         if (unfed.kind !== 'available') return;
         expect(plan.candidate).toEqual(unfed.candidate);
         const converted = planClockAlternatives(plan.candidate, { logger: quiet });
-        const byHand = planClockAlternatives(unfed.candidate, { logger: quiet });
-        expect(converted.primary?.signature).toBe(byHand.primary?.signature);
+        const by_hand = planClockAlternatives(unfed.candidate, { logger: quiet });
+        expect(converted.primary?.signature).toBe(by_hand.primary?.signature);
         expect(converted.context.primary_stable).toBe(true);
     }, 300_000);
 });
@@ -52,11 +52,11 @@ describe('a split of the eight gear units', () => {
         const plan = planRepeatedUnitConversion(source, { split });
         expect(plan).toMatchObject({ kind: 'available', multiplicity: 8, split, copies: 0.5 * split });
         if (plan.kind !== 'available') return;
-        const byHand: Config = { ...source, setpoint: { ...source.setpoint, copies: 0.5 * split },
+        const by_hand: Config = { ...source, setpoint: { ...source.setpoint, copies: 0.5 * split },
             machines: source.machines.slice(0, units), inserters: source.inserters.slice(0, 2 * units) };
-        expect(plan.candidate).toEqual(byHand);
+        expect(plan.candidate).toEqual(by_hand);
         const converted = planClockAlternatives(plan.candidate, { logger: quiet });
-        const written = planClockAlternatives(byHand, { logger: quiet });
+        const written = planClockAlternatives(by_hand, { logger: quiet });
         expect(converted.primary?.signature).toBe(written.primary?.signature);
         expect(converted.context.primary_stable).toBe(true);
     }, 300_000);

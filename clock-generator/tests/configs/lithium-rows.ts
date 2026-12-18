@@ -35,13 +35,13 @@ const CHEST = 5;
  */
 export function lithiumRows(sample: Config, form: LithiumRowsForm): Config {
     const in_chest = IN_CHEST[form];
-    const output_of = (furnace: number) => sample.inserters.findIndex(inserter => inserter.source.type === 'machine' && inserter.source.id === furnace
+    const outputOf = (furnace: number) => sample.inserters.findIndex(inserter => inserter.source.type === 'machine' && inserter.source.id === furnace
         && inserter.sink.type === 'belt');
-    const inserters = sample.inserters.map((inserter, index) => in_chest.some(furnace => output_of(furnace) === index)
+    const inserters = sample.inserters.map((inserter, index) => in_chest.some(furnace => outputOf(furnace) === index)
         ? { ...inserter, sink: { type: 'chest' as const, id: CHEST } } : inserter);
     // a number names an output inserter by its place among those that still drop on the belt, in the config's order
     const on_belt = inserters.flatMap((inserter, index) => inserter.source.type === 'machine' && inserter.sink.type === 'belt' ? [index] : []);
-    const number = (furnace: number) => on_belt.indexOf(output_of(furnace)) + 1;
+    const number = (furnace: number) => on_belt.indexOf(outputOf(furnace)) + 1;
 
     const rows = ROWS.map(({ furnaces: [first, second, third], lane, curves }) => {
         const points: NonNullable<Config['output_belt']>['stretches'][number]['points'] = [];

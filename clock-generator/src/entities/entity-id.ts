@@ -30,24 +30,24 @@ export class EntityId {
         return this.forEntity(id, EntityType.CHEST);
     }
 
-    public static isInserter(entityId: EntityId): boolean {
-        return entityId.type === EntityType.INSERTER;
+    public static isInserter(entity_id: EntityId): boolean {
+        return entity_id.type === EntityType.INSERTER;
     }
 
-    public static isBelt(entityId: EntityId): boolean {
-        return entityId.type === EntityType.BELT;
+    public static isBelt(entity_id: EntityId): boolean {
+        return entity_id.type === EntityType.BELT;
     }
 
-    public static isMachine(entityId: EntityId): boolean {
-        return entityId.type === EntityType.MACHINE;
+    public static isMachine(entity_id: EntityId): boolean {
+        return entity_id.type === EntityType.MACHINE;
     }
 
-    public static isDrill(entityId: EntityId): boolean {
-        return entityId.type === EntityType.DRILL;
+    public static isDrill(entity_id: EntityId): boolean {
+        return entity_id.type === EntityType.DRILL;
     }
 
-    public static isChest(entityId: EntityId): boolean {
-        return entityId.type === EntityType.CHEST;
+    public static isChest(entity_id: EntityId): boolean {
+        return entity_id.type === EntityType.CHEST;
     }
 
     private constructor(

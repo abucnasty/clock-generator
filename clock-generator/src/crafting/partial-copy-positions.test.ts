@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { FactorioData } from "../data/factorio-data-types";
 import { importBlueprint, type ImportBuild, type ImportInputs } from "../import";
@@ -30,12 +30,12 @@ function imported(config_file: string, item: { name: string; quality: string }):
 
 const CASES = [
     {
-        name: "Utility 480 LDS", file: ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN, item: { name: "utility-science-pack", quality: "normal" },
+        name: "Utility 480 LDS", file: config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN, item: { name: "utility-science-pack", quality: "normal" },
         importOf: (id: number) => id + 5, belts: { 1: 2, 2: 3, 3: 4, 4: 5, 5: 1 } as Record<number, number>,
         machines: (id: number) => id, takers: [1, 2, 11, 14, 15, 16, 17, 28, 29],
     },
     {
-        name: "Inserter crafting 240", file: ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, item: { name: "inserter", quality: "normal" },
+        name: "Inserter crafting 240", file: config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, item: { name: "inserter", quality: "normal" },
         importOf: (id: number) => ({ 1: 14, 2: 18, 3: 17, 4: 22, 5: 20, 6: 15, 7: 19, 8: 13, 9: 23, 10: 16, 11: 21 } as Record<number, number>)[id],
         belts: { 1: 1, 2: 3, 3: 4, 4: 2 } as Record<number, number>,
         machines: (id: number) => ({ 1: 4, 2: 1, 3: 5, 4: 3, 5: 2, 6: 6 } as Record<number, number>)[id], takers: [1, 2, 3, 4, 8],

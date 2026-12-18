@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Config } from "../config";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { copySpacingOf, outputBeltGeometry, outputBeltProblems } from "../config/output-belt";
 
@@ -10,7 +10,7 @@ import { copySpacingOf, outputBeltGeometry, outputBeltProblems } from "../config
 // lane for the upper row, the left lane for the lower row.
 describe("the output belt of the flying robot frame 80 sample", () => {
     let sample: Config;
-    beforeAll(async () => { sample = await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80); });
+    beforeAll(async () => { sample = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80); });
 
     const geometry = () => outputBeltGeometry(sample.output_belt!, copySpacingOf(sample.setpoint.copy_offset)!);
 

@@ -64,7 +64,7 @@ export interface WatchingInserter {
      * tick from (`countKeptLists`).
      */
     held_item?: readonly (ItemRef | null)[];
-    hand_size_of?: (item_name: ItemRef) => number;
+    handSizeOf?: (item_name: ItemRef) => number;
     /**
      * For an inserter that drops on a belt: per tick, whether the lane had room for a stack at its drop spot when it was
      * updated in the tick. A part hand goes to sleep only with room there, and stays on the update list without (Factorio
@@ -429,7 +429,7 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
  *
  * Run from the first tick of the run, so that a list kept from before `first` counts; counted from `first`.
  */
-function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, first: number, to_tick: number, on_wake?: WakeListener,
+function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, first: number, to_tick: number, onWake?: WakeListener,
     trace?: (tick: number, lists: number, awake: boolean, last_join: number) => void):
     { woken_at_sink: number; woken_at_source: number; woken: number; away: number; alarms: number; enabled: number; waiting: number } {
     const { source_machine_id: source, sink_machine_id: sink } = inserter;
@@ -437,10 +437,10 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const { off, watched, taken_by, emptied, hand_sizes } = preparedOf(inserter, alarms);
     const held = inserter.held ?? [];
     const held_item = inserter.held_item;
-    const hand_size = inserter.hand_size_of;
+    const handSize = inserter.handSizeOf;
     const handSizeOf = (item: ItemRef): number => {
         let size = hand_sizes.get(item);
-        if (size === undefined) hand_sizes.set(item, size = hand_size!(item));
+        if (size === undefined) hand_sizes.set(item, size = handSize!(item));
         return size;
     };
     // as `armAwayOf`, whose closure remembers the furthest tick it scanned: asked for the tick before after this tick,
@@ -497,7 +497,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const sourceHadItems = (tick: number) => source_items.reduce((sum, series) => sum + series[tick - 1], 0) > takenBefore(tick);
     const full = (tick: number) => {
         const item = held_item?.[tick];
-        return item != null && hand_size !== undefined && held[tick] >= handSizeOf(item);
+        return item != null && handSize !== undefined && held[tick] >= handSizeOf(item);
     };
 
     // the belt lines it takes from, each moving after the belt's part of a tick, and their takers updated before it
@@ -551,7 +551,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     };
     /** The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine (or 0) */
     const takerSleep = (tick: number): number =>
-        source === null || inserter.held === undefined || held_item === undefined || hand_size === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
+        source === null || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
     /** The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick */
     let woke_in = JOIN_MACHINES;
     const alarmedAfter = (slept: number, tick: number): WatchedEnd | null => {
@@ -647,7 +647,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             if (shown_end !== WATCHED_NONE && armAway(tick - 1) && (shown_end === WATCHED_SINK ? sinkAlarmed(tick) : sourceAlarmed(tick))) away++;
             if (woke === "sink") woken_at_sink++;
             if (woke === "source") woken_at_source++;
-            if (woke !== null) on_wake?.(inserter.inserter_id, tick, woke, woke_in === JOIN_INSERTERS ? "inserter" : "machine");
+            if (woke !== null) onWake?.(inserter.inserter_id, tick, woke, woke_in === JOIN_INSERTERS ? "inserter" : "machine");
             alarm_count += (sourceAlarmed(tick) ? 1 : 0) + (sinkAlarmed(tick) ? 1 : 0);
             if (off[tick] !== 1) {
                 enabled++;
@@ -689,29 +689,29 @@ export function wakeUps(
     machines: readonly WatchedMachine[],
     from_tick: number,
     to_tick: number,
-    on_wake?: WakeListener,
+    onWake?: WakeListener,
 ): WakeUps {
     const first = Math.max(1, from_tick);
     const ticks = Math.max(0, to_tick - first);
     const true_starts_unknown = machines.filter(machine => machine.true_starts === undefined).map(machine => machine.machine_id);
-    const per_minute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
+    const perMinute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
     const share = (count: number) => ticks === 0 ? 0 : count / ticks;
 
     const kept_alarms = keptListsAlarmsInOrder(inserters, machines, to_tick);
     const counted = inserters.map(inserter =>
-        ({ inserter_id: inserter.inserter_id, ...countKeptLists(inserter, kept_alarms, first, to_tick, on_wake) }));
+        ({ inserter_id: inserter.inserter_id, ...countKeptLists(inserter, kept_alarms, first, to_tick, onWake) }));
 
     return {
         ticks,
-        wake_ups_per_minute: per_minute(counted.reduce((sum, it) => sum + it.woken, 0)),
-        uncounted_per_minute: { "arm away": per_minute(counted.reduce((sum, it) => sum + it.away, 0)) },
+        wake_ups_per_minute: perMinute(counted.reduce((sum, it) => sum + it.woken, 0)),
+        uncounted_per_minute: { "arm away": perMinute(counted.reduce((sum, it) => sum + it.away, 0)) },
         inserters: counted.map(it => ({
             inserter_id: it.inserter_id,
-            wake_ups_per_minute: per_minute(it.woken),
-            input_wake_ups_per_minute: per_minute(it.woken_at_sink),
-            output_wake_ups_per_minute: per_minute(it.woken_at_source),
-            uncounted_per_minute: { "arm away": per_minute(it.away) },
-            alarms_per_minute: per_minute(it.alarms),
+            wake_ups_per_minute: perMinute(it.woken),
+            input_wake_ups_per_minute: perMinute(it.woken_at_sink),
+            output_wake_ups_per_minute: perMinute(it.woken_at_source),
+            uncounted_per_minute: { "arm away": perMinute(it.away) },
+            alarms_per_minute: perMinute(it.alarms),
             enabled_share: share(it.enabled),
             waiting_share: share(it.waiting),
         })),
@@ -737,7 +737,7 @@ export interface InserterEnds {
     /** The ticks its arm is away after a drop that empties its hand (see WatchingInserter, returnTicksOf) */
     return_ticks?: number;
     /** The most its hand holds of an item (see WatchingInserter) */
-    hand_size_of?: (item_name: ItemRef) => number;
+    handSizeOf?: (item_name: ItemRef) => number;
     /** The belt lines it takes from (see WatchingInserter) */
     belt_lines?: readonly BeltLineTakers[];
 }
@@ -746,9 +746,9 @@ export interface InserterEnds {
  * Wake-ups of a simulated run, from the tick `from_tick` to its end. The rule "kept-lists" reads the items in the hands
  * and in the machines' outputs where the stock recorded them (`StockRecorder`, "wake-ups").
  */
-export function wakeUpsOfStock(stock: StockRecording, ends: readonly InserterEnds[], from_tick: number, on_wake?: WakeListener): WakeUps {
+export function wakeUpsOfStock(stock: StockRecording, ends: readonly InserterEnds[], from_tick: number, onWake?: WakeListener): WakeUps {
     const { inserters, machines } = watchedOfStock(stock, ends);
-    return wakeUps(inserters, machines, from_tick, stock.ticks, on_wake);
+    return wakeUps(inserters, machines, from_tick, stock.ticks, onWake);
 }
 
 /** The inserters and machines of a simulated run as the rule "kept-lists" reads them */

@@ -4,7 +4,7 @@ import {expect, test} from "vitest";
 import {loadConfigFromFile} from "../../../../src/config/loader";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {BELT_SPEEDS, configAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {compactFrontEntranceAtSpeed} from "./front-speed-fixtures";
 
@@ -16,7 +16,7 @@ interface Sample {
 test("compact normal entrance naturally crafts and transfers circuits onto its connected output", async context => {
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
-    const fixture = GameFixturePaths.FRONT_UNDERGROUND_ENTRANCE;
+    const fixture = game_fixture_paths.FRONT_UNDERGROUND_ENTRANCE;
     const speed = BELT_SPEEDS.find(speed => speed.name === "normal")!;
     const capture = speedCapture("compact-normal-output");
     try {

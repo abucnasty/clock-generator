@@ -145,7 +145,7 @@ export interface VerdictWithCopies {
      * The hash of what the check of the shared lanes judged (judged-config-hash.ts), from the config, windows, window cycle and
      * feeders this verdict gave it: the run memo's key where the verdict made one, else made at the first call. Never throws.
      */
-    judged_config: () => JudgedConfigHash;
+    judgedConfig: () => JudgedConfigHash;
 }
 
 /**
@@ -159,7 +159,7 @@ export interface VerdictWithCopies {
  */
 export function verdictWithCopies(
     clock: ClockOnCopies,
-    one_copy_survives: () => boolean,
+    oneCopySurvives: () => boolean,
     trials_on_copies: boolean,
     label: string,
     logger: Logger,
@@ -171,14 +171,14 @@ export function verdictWithCopies(
     const keys = memo === undefined ? { shared_lanes: null, trials: null } : copiesCheckKeys(config, windows, window_cycle_ticks, expected_output_items, feeders);
     // the hash of what the check judged, made only when a row or an observer reads it: from the run memo's key where there is one
     let judged: JudgedConfigHash | undefined;
-    const judged_config = () => judged ??= judgedConfigHashOfKey(keys.shared_lanes !== null ? { key: keys.shared_lanes }
+    const judgedConfig = () => judged ??= judgedConfigHashOfKey(keys.shared_lanes !== null ? { key: keys.shared_lanes }
         : sharedLaneJudgedKeyOf(config, windows, window_cycle_ticks, feeders));
     // the facts of the lanes for the maker log are kept only where a generation asked for a log
     const judge = () => timedCheck("shared_lane_check", () => withTickPurpose("shared_lane_check", () =>
         checks.sharedLanes(config, windows, window_cycle_ticks, logger, { for_log: makerLogOn() }), { claim: true }));
     const lane_check = sharedLaneCheckOf(memo === undefined || keys.shared_lanes === null ? judge : () => memo.sharedLaneCheck(keys.shared_lanes!, judge), label, logger);
-    if (!trials_on_copies || lane_check.losses.length > 0 || !one_copy_survives()) {
-        return { lane_check, copies_trial: null, holds: lane_check.losses.length === 0, judged_config };
+    if (!trials_on_copies || lane_check.losses.length > 0 || !oneCopySurvives()) {
+        return { lane_check, copies_trial: null, holds: lane_check.losses.length === 0, judgedConfig };
     }
     const tried = () => timedCheck("copies_trial", () => withTickPurpose("trial_copies", () =>
         checks.trials(config, windows, window_cycle_ticks, expected_output_items, logger), { claim: true }));
@@ -192,7 +192,7 @@ export function verdictWithCopies(
         // the clock keeps the verdict of one copy, and the result says why the copies were not tried
         copies_trial = { survives: true, lanes: [], expected_output_items, recovered_after_window_cycles: null, not_tried: reason };
     }
-    return { lane_check, copies_trial, holds: copies_trial === null || copies_trial.survives, judged_config };
+    return { lane_check, copies_trial, holds: copies_trial === null || copies_trial.survives, judgedConfig };
 }
 
 /**
@@ -213,11 +213,11 @@ export function noteMakerCopiesVerdict(maker: string, clock: ClockOnCopies, verd
         const check = verdict.lane_check;
         const stopped = check.losses.find(isNotChecked);
         const lanes = checkedLanesOf({ config: clock.config, holds: true, judged: stopped !== undefined ? { stopped } : check.judgement,
-            window_cycle_ticks: windowCycleTicks(clock.window_cycle_ticks), copies_trial: verdict.copies_trial, judged_config: verdict.judged_config(), logger });
+            window_cycle_ticks: windowCycleTicks(clock.window_cycle_ticks), copies_trial: verdict.copies_trial, judged_config: verdict.judgedConfig(), logger });
         const failure = verdict.holds ? {} : { copies_failure_cause: check.losses.length > 0 ? "shared_lane_loss" as const : "copies_trial_failed" as const };
         return lanes === null
-            ? { clock_id, maker, ...verdict.judged_config(), outcome: "null", null_reason: "single_copy_no_shared_lanes", rows: [], ...failure }
-            : { clock_id, maker, ...verdict.judged_config(), outcome: "rows", rows: lanes.rows, ...failure,
+            ? { clock_id, maker, ...verdict.judgedConfig(), outcome: "null", null_reason: "single_copy_no_shared_lanes", rows: [], ...failure }
+            : { clock_id, maker, ...verdict.judgedConfig(), outcome: "rows", rows: lanes.rows, ...failure,
                 ...(lanes.output_lines_statuses !== undefined && { output_lines_statuses: lanes.output_lines_statuses }) };
     });
 }

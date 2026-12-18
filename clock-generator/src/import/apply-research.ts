@@ -99,10 +99,10 @@ const craftingTotal = (data: FactorioData, recipe: string, base: number, bonuses
     Math.min(capOf(data, recipe), Math.max(0, base + (bonuses.recipes[recipe]?.productivity_bonus ?? 0)));
 
 /** The hand of an inserter of that prototype: 1, the prototype's own bonus, and the research of its kind */
-function handOf(data: FactorioData, prototype: string, bulkBonus: number, otherBonus: number): number | null {
+function handOf(data: FactorioData, prototype: string, bulk_bonus: number, other_bonus: number): number | null {
     const spec = data.inserter[prototype];
     if (spec === undefined) return null;
-    return 1 + (spec.stack_size_bonus ?? 0) + (spec.bulk ? bulkBonus : otherBonus);
+    return 1 + (spec.stack_size_bonus ?? 0) + (spec.bulk ? bulk_bonus : other_bonus);
 }
 
 const laneStack = (bonuses: ResearchBonuses): number => Math.min(BELT_STACK_MAX, 1 + bonuses.belt_stack_size_bonus);
@@ -113,10 +113,10 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
     const outside: ResearchOutside[] = [];
     const total = data.inserter_research;
 
-    const machineBase = byId(base.machines);
+    const machine_base = byId(base.machines);
     build.machines.forEach((machine, index) => {
         const { id } = machine;
-        const row = machineBase.get(id);
+        const row = machine_base.get(id);
         const recipe = machine.recipe.name;
         if (row === undefined) return void outside.push({ kind: "machine", id, reason: "its id is not in the base" });
         if (row.recipe !== recipe) return void outside.push({ kind: "machine", id, reason: "its recipe differs from its base row" });
@@ -127,13 +127,13 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
         });
     });
 
-    const drillBase = byId(base.drills);
-    const stackInserter = data.inserter[STACK_INSERTER];
-    const stopMargin = stackInserter === undefined ? undefined
-        : drillStopMarginForResearch(stackInserter.stack_size_bonus ?? 0, bonuses.bulk_inserter_capacity_bonus);
+    const drill_base = byId(base.drills);
+    const stack_inserter = data.inserter[STACK_INSERTER];
+    const drill_stop_margin = stack_inserter === undefined ? undefined
+        : drillStopMarginForResearch(stack_inserter.stack_size_bonus ?? 0, bonuses.bulk_inserter_capacity_bonus);
     (build.drills?.configs ?? []).forEach((drill, index) => {
         const id = drill.id;
-        const row = drillBase.get(id);
+        const row = drill_base.get(id);
         if (row === undefined) return void outside.push({ kind: "drill", id, reason: "its id is not in the base" });
         // a drill's research and modules add up without a cap
         const expected = Math.max(0, row.productivity + bonuses.mining_drill_productivity_bonus);
@@ -141,27 +141,27 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
             kind: "drill", id, actual: drill.productivity, absent: 0, expected,
             put: next => { next.drills!.configs[index] = { ...next.drills!.configs[index], productivity: expected }; },
         });
-        if (drill.target.type !== "machine" || stackInserter === undefined) return;
+        if (drill.target.type !== "machine" || stack_inserter === undefined) return;
         const { stop_margin, ...target } = drill.target;
-        const expectedMargin = stopMargin ?? DEFAULT_DIRECT_MACHINE_STOP_MARGIN;
+        const expected_margin = drill_stop_margin ?? DEFAULT_DIRECT_MACHINE_STOP_MARGIN;
         writes.push({
-            kind: "drill-stop-margin", id, actual: stop_margin, expected: expectedMargin,
+            kind: "drill-stop-margin", id, actual: stop_margin, expected: expected_margin,
             // Legacy saves omit this even when their recorded profile would give a different value.
-            absent: expectedMargin,
+            absent: expected_margin,
             put: next => {
                 next.drills!.configs[index] = {
                     ...next.drills!.configs[index],
-                    target: { ...target, ...(stopMargin !== undefined && { stop_margin: stopMargin }) },
+                    target: { ...target, ...(drill_stop_margin !== undefined && { stop_margin: drill_stop_margin }) },
                 };
             },
         });
     });
 
-    const siloBase = byId(base.silos);
+    const silo_base = byId(base.silos);
     ((build.chests ?? []) as unknown as Row[]).forEach((chest, index) => {
         if (chest.type !== "rocket-silo") return;
         const id = chest.id as number;
-        const row = siloBase.get(id);
+        const row = silo_base.get(id);
         if (row === undefined) return void outside.push({ kind: "silo", id, reason: "its id is not in the base" });
         if (data.recipe[row.recipe] === undefined) return void outside.push({ kind: "silo", id, reason: "its recipe is not in the data" });
         const expected = craftingTotal(data, row.recipe, row.productivity, bonuses);
@@ -171,11 +171,11 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
         });
     });
 
-    const inserterBase = byId(base.inserters);
+    const inserter_base = byId(base.inserters);
     (build.inserters as unknown as Row[]).forEach((inserter, index) => {
         const id = inserter.id as number | undefined;
         if (id === undefined) return void outside.push({ kind: "inserter", reason: "it is an inserter with no id" });
-        const row = inserterBase.get(id);
+        const row = inserter_base.get(id);
         if (row === undefined) return void outside.push({ kind: "inserter", id, reason: "its id is not in the base" });
         const prototype = (inserter.prototype as string | undefined) ?? STACK_INSERTER;
         const hand = handOf(data, prototype, bonuses.bulk_inserter_capacity_bonus, bonuses.inserter_stack_size_bonus);
@@ -188,10 +188,10 @@ function plan(build: ResearchBuild, base: ResearchBase, bonuses: ResearchBonuses
         });
     });
 
-    const beltBase = byId(base.belts);
+    const belt_base = byId(base.belts);
     (build.belts as unknown as Row[]).forEach((belt, index) => {
         const id = belt.id as number;
-        if (!beltBase.has(id)) return void outside.push({ kind: "belt", id, reason: "its id is not in the base" });
+        if (!belt_base.has(id)) return void outside.push({ kind: "belt", id, reason: "its id is not in the base" });
         const expected = laneStack(bonuses);
         (belt.lanes as Row[]).forEach((lane, place) => {
             writes.push({

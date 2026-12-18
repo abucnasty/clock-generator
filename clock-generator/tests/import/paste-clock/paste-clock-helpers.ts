@@ -107,8 +107,8 @@ export function settleAnswers(input: SettleInput): Settled {
                 const e = end[side];
                 if (!e || e.target !== "belt" || !line?.pieces.includes(e.entity_number)) continue;
                 const arm = source.inserters?.find((r) => samePoint(r.position, at(end.inserter), t));
-                const readEnd = arm?.[side];
-                if (readEnd?.type === "belt") return source.belts?.find((b) => b.id === readEnd.id);
+                const read_end = arm?.[side];
+                if (read_end?.type === "belt") return source.belts?.find((b) => b.id === read_end.id);
             }
         }
         return undefined;
@@ -174,9 +174,9 @@ function fractionOf(value: number): [number, number] {
  * How many units of the sample the blueprint holds: the import's machines over the sample's, or null where that is not a
  * whole number
  */
-export function unitsOf(importMachines: number, sampleMachines: number): number | null {
-    if (sampleMachines === 0 || importMachines % sampleMachines !== 0) return null;
-    return importMachines / sampleMachines;
+export function unitsOf(import_machines: number, sample_machines: number): number | null {
+    if (sample_machines === 0 || import_machines % sample_machines !== 0) return null;
+    return import_machines / sample_machines;
 }
 
 /**
@@ -247,7 +247,7 @@ export type Pairing = {
     /** The number of entities by kind that paired in both steps */
     paired: Record<Kind, number>;
     /** The import entities that the caller named as outside the build and that the positioned file does not hold, by kind */
-    leftOut: Record<Kind, number[]>;
+    left_out: Record<Kind, number[]>;
 };
 
 /** The ids of the import's entities that stand outside the compared build (a supply or a sink of the scaffold), by kind */
@@ -264,7 +264,7 @@ export type Dropped = Partial<Record<Kind, number[]>>;
  * that the caller lists in `dropped` must have no import entity at its place: it and the sample's entity of its id are then
  * left out of the pairing; a listed entity that the file does not hold, or that the import makes, fails.
  */
-export function pairWithSample(build: ImportBuild, translation: Point, positioned: ReadFile, sample: ReadFile, leftOut: LeftOut = {}, dropped: Dropped = {}): Pairing {
+export function pairWithSample(build: ImportBuild, translation: Point, positioned: ReadFile, sample: ReadFile, left_out: LeftOut = {}, dropped: Dropped = {}): Pairing {
     const imported: Record<Kind, Row[]> = {
         machine: build.machines as unknown as Row[],
         drill: build.drills as unknown as Row[],
@@ -279,30 +279,30 @@ export function pairWithSample(build: ImportBuild, translation: Point, positione
     const outside: Record<Kind, number[]> = { machine: [], drill: [], inserter: [], chest: [] };
     for (const kind of KINDS) {
         const taken = new Set<Row>();
-        const onFile = new Map<Row, Row>();
-        const listed = leftOut[kind] ?? [];
+        const on_file = new Map<Row, Row>();
+        const listed = left_out[kind] ?? [];
         for (const id of listed) if (!imported[kind].some((r) => r.id === id)) failures.push({ kind, id, step: 1, reason: "listed as left out, but the import makes no entity of this id" });
         for (const row of imported[kind]) {
             const found = file[kind].find((r) => samePoint(r.position, row.position, translation));
-            const isListed = listed.includes(row.id as number);
-            if (isListed && found !== undefined) failures.push({ kind, id: row.id as number, step: 1, reason: "listed as left out, but the positioned file holds an entity at its place" });
-            else if (isListed) outside[kind].push(row.id as number);
+            const is_listed = listed.includes(row.id as number);
+            if (is_listed && found !== undefined) failures.push({ kind, id: row.id as number, step: 1, reason: "listed as left out, but the positioned file holds an entity at its place" });
+            else if (is_listed) outside[kind].push(row.id as number);
             else if (found === undefined) failures.push({ kind, id: (row.id as number | undefined) ?? null, step: 1, reason: "no entity of the positioned file at its place" });
             else if (taken.has(found)) failures.push({ kind, id: (row.id as number | undefined) ?? null, step: 1, reason: "the entity of the positioned file at its place is paired already" });
             else {
                 taken.add(found);
-                onFile.set(row, found);
+                on_file.set(row, found);
             }
         }
         const gone = dropped[kind] ?? [];
         for (const id of gone) if (!file[kind].some((r) => r.id === id)) failures.push({ kind, id, step: 1, reason: "listed as dropped, but the positioned file holds no entity of this id" });
         for (const r of file[kind]) {
-            const isGone = gone.includes(r.id as number);
-            if (isGone && taken.has(r)) failures.push({ kind, id: r.id as number, step: 1, reason: "listed as dropped, but the import makes an entity at its place" });
-            else if (!taken.has(r) && !isGone) failures.push({ kind, id: (r.id as number | undefined) ?? null, step: 1, reason: r.position === undefined ? "the positioned file gives no position" : "no import entity at its place" });
+            const is_gone = gone.includes(r.id as number);
+            if (is_gone && taken.has(r)) failures.push({ kind, id: r.id as number, step: 1, reason: "listed as dropped, but the import makes an entity at its place" });
+            else if (!taken.has(r) && !is_gone) failures.push({ kind, id: (r.id as number | undefined) ?? null, step: 1, reason: r.position === undefined ? "the positioned file gives no position" : "no import entity at its place" });
         }
         const used = new Set<Row>();
-        for (const [row, found] of onFile) {
+        for (const [row, found] of on_file) {
             const other = mine[kind].find((s) => s.id === found.id);
             const id = (found.id as number | undefined) ?? null;
             if (other === undefined) failures.push({ kind, id, step: 2, reason: "the sample has no entity of this id" });
@@ -318,7 +318,7 @@ export function pairWithSample(build: ImportBuild, translation: Point, positione
         }
         for (const s of mine[kind]) if (!used.has(s) && !gone.includes(s.id as number) && !failures.some((f) => f.kind === kind && f.step === 2 && f.id === s.id)) failures.push({ kind, id: (s.id as number | undefined) ?? null, step: 2, reason: "no entity of the positioned file of this id" });
     }
-    return { comparable: failures.length === 0, failures, ids, paired, leftOut: outside };
+    return { comparable: failures.length === 0, failures, ids, paired, left_out: outside };
 }
 
 /** From an import id to the sample's id, by kind, as a file states it (JSON keys are text) */
@@ -330,7 +330,7 @@ export type IdMap = Partial<Record<Kind, Record<string, number>>>;
  * sample entity, one to one; a sample entity of no pair, a listed id the import does not make, and a type that the sample states
  * and the import does not share, fail. The ends of an inserter are not read: the map is the caller's statement.
  */
-export function pairByIdMap(build: ImportBuild, sample: ReadFile, idMap: IdMap, leftOut: LeftOut = {}): Pairing {
+export function pairByIdMap(build: ImportBuild, sample: ReadFile, id_map: IdMap, left_out: LeftOut = {}): Pairing {
     const imported: Record<Kind, Row[]> = {
         machine: build.machines as unknown as Row[],
         drill: build.drills as unknown as Row[],
@@ -343,8 +343,8 @@ export function pairByIdMap(build: ImportBuild, sample: ReadFile, idMap: IdMap, 
     const paired = { machine: 0, drill: 0, inserter: 0, chest: 0 };
     const outside: Record<Kind, number[]> = { machine: [], drill: [], inserter: [], chest: [] };
     for (const kind of KINDS) {
-        const listed = leftOut[kind] ?? [];
-        const map = idMap[kind] ?? {};
+        const listed = left_out[kind] ?? [];
+        const map = id_map[kind] ?? {};
         for (const id of listed) if (!imported[kind].some((r) => r.id === id)) failures.push({ kind, id, step: 1, reason: "listed as left out, but the import makes no entity of this id" });
         const used = new Set<Row>();
         for (const row of imported[kind]) {
@@ -367,7 +367,7 @@ export function pairByIdMap(build: ImportBuild, sample: ReadFile, idMap: IdMap, 
         }
         for (const s of mine[kind]) if (!used.has(s)) failures.push({ kind, id: (s.id as number | undefined) ?? null, step: 2, reason: "no import entity is paired with it" });
     }
-    return { comparable: failures.length === 0, failures, ids, paired, leftOut: outside };
+    return { comparable: failures.length === 0, failures, ids, paired, left_out: outside };
 }
 
 // ---------------------------------------------------------------- the clock and the record
@@ -517,14 +517,14 @@ export type PasteClockInput = {
     sample: SampleFile;
     /** How many units of the sample the blueprint holds */
     units: number;
-    leftOut?: LeftOut;
+    left_out?: LeftOut;
     /** The positioned file's entities that the import leaves out on purpose (pairing by position only) */
     dropped?: Dropped;
     /** Answers to the import's questions that the file cannot give, by question key; they win over the file's */
     answers?: Readonly<PasteAnswers>;
     /** Where the sample's ids are not the file's: the id map that pairs the import with the sample, instead of the pairing by position */
-    idMap?: IdMap;
-    searchDeeper?: boolean;
+    id_map?: IdMap;
+    search_deeper?: boolean;
     /** The record job of the sample */
     record: RecordedClock;
 };
@@ -532,7 +532,7 @@ export type PasteClockInput = {
 export type PasteClockRun = {
     settled: Settled;
     /** The units found: the import's machines over the sample's, or null */
-    unitsFound: number | null;
+    units_found: number | null;
     setpoint: PasteSetpoint | null;
     pairing: Pairing;
     /** The error that generating the configuration threw, else null */
@@ -558,17 +558,17 @@ export async function pasteClock(input: PasteClockInput): Promise<PasteClockRun>
         setpoint: { item: sample.setpoint.item, copies: units === 1 ? sample.setpoint.copies : 1 },
         ...(input.answers !== undefined && { answers: input.answers }),
     });
-    const pairing = input.idMap === undefined
-        ? pairWithSample(settled.outcome, input.translation, input.positioned, sample, input.leftOut, input.dropped)
-        : pairByIdMap(settled.outcome, sample, input.idMap, input.leftOut);
-    const unitsFound = unitsOf(settled.outcome.machines.length, (sample.machines ?? []).length);
-    const run: PasteClockRun = { settled, unitsFound, setpoint: null, pairing, error: null, summary: null, comparison: null, direction: null, seconds: 0 };
-    if (unitsFound !== units || settled.unanswered.length > 0) return run;
+    const pairing = input.id_map === undefined
+        ? pairWithSample(settled.outcome, input.translation, input.positioned, sample, input.left_out, input.dropped)
+        : pairByIdMap(settled.outcome, sample, input.id_map, input.left_out);
+    const units_found = unitsOf(settled.outcome.machines.length, (sample.machines ?? []).length);
+    const run: PasteClockRun = { settled, units_found, setpoint: null, pairing, error: null, summary: null, comparison: null, direction: null, seconds: 0 };
+    if (units_found !== units || settled.unanswered.length > 0) return run;
     run.setpoint = pasteSetpointOf(sample.setpoint, units);
     const started = Date.now();
     try {
         const config = await parseConfig(JSON.stringify(pasteConfigOf(settled.outcome, run.setpoint)));
-        run.summary = summaryOf(generateClockAlternatives(input.searchDeeper ? withSearches(config) : config, { logger: quiet }));
+        run.summary = summaryOf(generateClockAlternatives(input.search_deeper ? withSearches(config) : config, { logger: quiet }));
     } catch (error) {
         run.error = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     }

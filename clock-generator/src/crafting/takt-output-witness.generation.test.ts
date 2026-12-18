@@ -25,7 +25,7 @@ import { markMachineOutputShares, markPlannedWithFractionalSwings } from "./sequ
 import { validWitnessWires, witnessCircuitParity } from "./witness-blueprint";
 
 const item = itemRef("supercapacitor");
-const outputIds = ["inserter:7", "inserter:11", "inserter:21", "inserter:24"];
+const output_ids = ["inserter:7", "inserter:11", "inserter:21", "inserter:24"];
 const hands = [248, 236, 236, 248];
 let config: Config;
 let generated: ReturnType<typeof generateClockAlternatives>;
@@ -61,7 +61,7 @@ it("qualifies the timed outputs over 12 bins, 12 starts and the full recovery ma
     expect(Object.keys(result.clock_windows).sort()).toEqual(Array.from({ length: 20 }, (_, i) => `inserter:${i + 6}`).sort());
     expect(result.output_witness).toMatchObject({ settled_bins: 12,
         start_shifts: Array.from({ length: 12 }, (_, i) => i * 887),
-        terminal: expect.arrayContaining(outputIds.map((inserter, index) => ({
+        terminal: expect.arrayContaining(output_ids.map((inserter, index) => ({
             inserter, item, hands: hands[index], items: 16 * hands[index],
         }))) });
     const feeds = Object.entries(result.always_on_reasons ?? {}).filter(([, reason]) => reason.kind === "output-witness");
@@ -77,11 +77,11 @@ it("qualifies the timed outputs over 12 bins, 12 starts and the full recovery ma
         expect(outcome.trials).toHaveLength(outcome.loss.kind === "none" ? 1 : 16);
         expect(outcome.trials.every(trial => trial.recovers)).toBe(true);
     }
-    const onSharedLanes = cuts.filter(outcome => outcome.trials[0]?.copies !== undefined);
-    expect(onSharedLanes.reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(160);
+    const on_shared_lanes = cuts.filter(outcome => outcome.trials[0]?.copies !== undefined);
+    expect(on_shared_lanes.reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(160);
     expect(cuts.reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(240);
-    const windowSha = createHash("sha256").update(JSON.stringify(result.clock_windows)).digest("hex");
-    console.log(`${selected.id}: 12 settled bins; 12 starts; 240 recovered losses; 3 undisturbed checks; windows SHA-256 ${windowSha}`);
+    const window_sha = createHash("sha256").update(JSON.stringify(result.clock_windows)).digest("hex");
+    console.log(`${selected.id}: 12 settled bins; 12 starts; 240 recovered losses; 3 undisturbed checks; windows SHA-256 ${window_sha}`);
 });
 
 // Moved from witness-feed-gates.generation.test.ts, which generated the same config with `modulo_blueprint: false` (the shared generation
@@ -123,12 +123,12 @@ it("switches all feed and output arms with the independently witnessed masks", (
     expect(validWitnessWires(blueprint)).toBe(true);
     const arithmetic = blueprint.entities.flatMap(entity => entity.control_behavior?.arithmetic_conditions ?? []);
     expect(arithmetic.flatMap((mult, i) => i % 2 ? [] : [{ q: mult.second_constant, p: arithmetic[i + 1].second_constant }])).toEqual(oracle.buses);
-    const maxWire = Math.max(...blueprint.wires.map(([from, , to]) => {
+    const max_wire = Math.max(...blueprint.wires.map(([from, , to]) => {
         const a = blueprint.entities[from - 1].position;
         const b = blueprint.entities[to - 1].position;
         return Math.hypot(a.x - b.x, a.y - b.y);
     }));
-    expect(maxWire).toBeLessThanOrEqual(9);
+    expect(max_wire).toBeLessThanOrEqual(9);
     expect(witnessCircuitParity(blueprint, programFor(oracle.masks), result.schedule!)).toBe(true);
     const sha = (content: Uint8Array | string) => createHash("sha256").update(content).digest("hex");
     const hashes = oracle.masks.map(({ arm, bits, sha256 }) => {
@@ -144,7 +144,7 @@ it("switches all feed and output arms with the independently witnessed masks", (
     const cuts = outcomes.filter(outcome => outcome.loss.kind !== "none");
     expect(cuts.filter(outcome => outcome.trials[0]?.copies === undefined)
         .reduce((sum, outcome) => sum + outcome.trials.length, 0)).toBe(80);
-    const exactRecoveries = cuts.flatMap(outcome => {
+    const exact_recoveries = cuts.flatMap(outcome => {
         expect(outcome.window_cycles_per_bin).toBe(1);
         expect(outcome.trials.map(trial => trial.plan_index).sort((a, b) => a - b))
             .toEqual(Array.from({ length: outcome.planned_trials }, (_, i) => i));
@@ -162,17 +162,17 @@ it("switches all feed and output arms with the independently witnessed masks", (
             return trial;
         });
     });
-    expect(exactRecoveries).toHaveLength(240);
-    console.log(JSON.stringify({ id: selected.id, combinators: blueprint.entities.length, conditions, maxWire, hashes, wakes,
+    expect(exact_recoveries).toHaveLength(240);
+    console.log(JSON.stringify({ id: selected.id, combinators: blueprint.entities.length, conditions, maxWire: max_wire, hashes, wakes,
         recoveries: { single: 80, shared: 160, skipped: 0 }, circuitDiffs: { cold: 0, settled: 0, lock: 0, restart: 0 },
         windowSha: sha(JSON.stringify(result.clock_windows)), blueprintSha: sha(encodeBlueprintFileBrowser({ blueprint })) }));
 });
 
 it("compiles the same timed-output witness for the exact 960/11 setpoint", () => {
-    const exactConfig = { ...config, setpoint: { ...config.setpoint, items_per_second: { numerator: 960, denominator: 11 } } };
-    const exactWitness = withRunMemo(() =>
-        witness.outputWitnessClock(unclockedRun(withoutOutsideSupply(exactConfig), { logger: quiet }), { logger: quiet }));
-    const compiled = exactWitness.compiled;
+    const exact_config = { ...config, setpoint: { ...config.setpoint, items_per_second: { numerator: 960, denominator: 11 } } };
+    const exact_witness = withRunMemo(() =>
+        witness.outputWitnessClock(unclockedRun(withoutOutsideSupply(exact_config), { logger: quiet }), { logger: quiet }));
+    const compiled = exact_witness.compiled;
     const numeric = generated.alternatives[generated.selected_index];
 
     if (!compiled) throw new Error("The exact witness did not compile");
@@ -193,14 +193,14 @@ it("compiles the same timed-output witness for the exact 960/11 setpoint", () =>
 
     // The export prints the exact setpoint on the blueprint and the main clock's description.
     const blueprint = numeric.result.blueprint;
-    const clockDescription = `Clock for [item=${item.name}] 87.273/s.`;
+    const clock_description = `Clock for [item=${item.name}] 87.273/s.`;
     expect(blueprint.description).toContain("Setpoint: 87.273 ");
-    expect(blueprint.entities.filter(entity => entity.player_description?.startsWith(clockDescription))).toHaveLength(1);
+    expect(blueprint.entities.filter(entity => entity.player_description?.startsWith(clock_description))).toHaveLength(1);
     expect(compiled.blueprint).toEqual({
         ...blueprint,
         description: blueprint.description!.replace("Setpoint: 87.273 ", "Setpoint: 960/11 "),
-        entities: blueprint.entities.map(entity => entity.player_description?.startsWith(clockDescription) ? {
-            ...entity, player_description: entity.player_description.replace(clockDescription, `Clock for [item=${item.name}] 960/11/s.`),
+        entities: blueprint.entities.map(entity => entity.player_description?.startsWith(clock_description) ? {
+            ...entity, player_description: entity.player_description.replace(clock_description, `Clock for [item=${item.name}] 960/11/s.`),
         } : entity),
     });
 });
@@ -239,16 +239,16 @@ it("attributes a hand filled across two bins to its original opening and require
     const cycle = [16, 8, 0, 0, 0, 0, 8, 8];
     const held = [...cycle, ...cycle, ...cycle];
     const held_item: (ItemRef | null)[] = held.map(amount => amount > 0 ? item : null);
-    const hand = { inserter_id: outputIds[0], held, held_item, status: [], factorio_state: [] };
+    const hand = { inserter_id: output_ids[0], held, held_item, status: [], factorio_state: [] };
     const stock = { ticks: held.length, machines: [], inserters: [hand] };
-    const span = { stage: "replay" as const, period: cycle.length, firstCycle: 1, cycles: 1,
+    const span = { stage: "replay" as const, period: cycle.length, first_cycle: 1, cycles: 1,
         ledger: [{ inserter: hand.inserter_id, item, hands: 1, items: 16 }],
         openings: new Map([[hand.inserter_id, [6]]]), recording: { machine_stock: stock } };
     expect(() => checkTaktWitnessLedger(span)).not.toThrow();
-    const wrongItem = [...held_item];
-    wrongItem[16] = itemRef("iron-plate");
+    const wrong_item = [...held_item];
+    wrong_item[16] = itemRef("iron-plate");
     expect(() => checkTaktWitnessLedger({ ...span, recording: { machine_stock: { ...stock,
-        inserters: [{ ...hand, held_item: wrongItem }] } } })).toThrow("unexpected hand at tick 17");
+        inserters: [{ ...hand, held_item: wrong_item }] } } })).toThrow("unexpected hand at tick 17");
     const partial = { ...hand, held: held.slice(0, 16), held_item: held_item.slice(0, 16) };
     expect(() => checkTaktWitnessLedger({ ...span, recording: { machine_stock: { ...stock, ticks: 16,
         inserters: [partial] } } })).toThrow("no complete recording");
@@ -256,18 +256,18 @@ it("attributes a hand filled across two bins to its original opening and require
 
 function ledgerControl(declared: number[]) {
     const period = 1024;
-    const roster = outputIds.map(inserter => ({ inserter, item }));
-    const plannerLedger = Object.fromEntries(outputIds.map((id, index) =>
+    const roster = output_ids.map(inserter => ({ inserter, item }));
+    const planner_ledger = Object.fromEntries(output_ids.map((id, index) =>
         [id, { hands: declared[index], items: 16 * declared[index] }]));
     return {
         stage: "replay" as const,
         period,
-        firstCycle: 1,
+        first_cycle: 1,
         cycles: 1,
         roster,
-        plannerLedger,
+        planner_ledger,
         target: [{ item, count: 15488 }],
-        actualOutput: 15488,
+        actual_output: 15488,
         recording: { machine_stock: {
             ticks: 3 * period,
             machines: [],
@@ -287,8 +287,8 @@ it.each([
     { name: "a weighted hand swap", declared: [253, 231, 231, 253] },
 ])("refuses $name despite matching aggregate delivery", ({ declared }) => {
     const span = ledgerControl(declared);
-    const ledger = span.roster.map(arm => ({ ...arm, ...span.plannerLedger[arm.inserter] }));
-    const openings = new Map(outputIds.map((id, index) =>
+    const ledger = span.roster.map(arm => ({ ...arm, ...span.planner_ledger[arm.inserter] }));
+    const openings = new Map(output_ids.map((id, index) =>
         [id, Array.from({ length: hands[index] }, (_, slot) => 4 * slot + 1)]));
     expect(() => checkTaktRecordedAllowance(span)).not.toThrow();
     expect(() => checkTaktWitnessLedger({ ...span, ledger, openings })).toThrow();

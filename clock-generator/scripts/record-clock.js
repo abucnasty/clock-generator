@@ -9,7 +9,7 @@
 // {"period": 528, "output_swings": 2, "windows": {"inserter:1": [{"start": 1, "end": 6}, ...], ...}}. They are built as
 // they are; output_swings is the output swings per cycle of the plan whose window cycle they are of.
 //
-// <build> is one of the named builds below, or any config: a sample key of ConfigPaths (ADVANCED_CIRCUIT_240) or the path of a
+// <build> is one of the named builds below, or any config: a sample key of config_paths (ADVANCED_CIRCUIT_240) or the path of a
 // config JSON. The scaffold of a config is the <config name>.scaffold beside it (else the longest prefix of its name that has one) (SCAFFOLD= names another), and the
 // warm-up ticks are those of its entry in tests/game/builds/scaffold-recordings.game.test.ts (WARMUP_TICKS= sets them, 3600
 // otherwise). A build that is seeded there (eggs, bacteria) needs SEED=<json>, such as
@@ -43,7 +43,7 @@ const scaffold_arg = process.env.SCAFFOLD && path.resolve(process.env.SCAFFOLD);
 const given_windows = process.env.WINDOWS && path.resolve(process.env.WINDOWS);
 const { ROOT, dist, quiet, loadSample } = require("./lib");
 const { scaffoldOf } = require("./scaffold-of");
-const { ConfigPaths } = dist("config/config-paths.js");
+const { config_paths } = dist("config/config-paths.js");
 const { generateClockAlternatives, clockBeltLabel, clockFromWindows } = dist("crafting/generate-blueprint.js");
 const { encodeBlueprintFile } = dist("blueprints/serde.js");
 const { recordInFactorio, recordedTicks } = dist("harness/factorio-harness.js");
@@ -79,8 +79,8 @@ const TESTS = path.join(ROOT, "tests", "game", "builds", "scaffold-recordings.ga
  * for, and whether it is seeded (which this cannot read; SEED= gives it)
  */
 function buildOfConfig(arg) {
-    const config_path = ConfigPaths[arg] ?? path.resolve(arg);
-    const key = Object.keys(ConfigPaths).find(it => ConfigPaths[it] === config_path);
+    const config_path = config_paths[arg] ?? path.resolve(arg);
+    const key = Object.keys(config_paths).find(it => config_paths[it] === config_path);
     const block = testBlockOf(key);
     const ticks = field => Number(new RegExp(`${field}: ([\\d_]+)`).exec(block ?? "")?.[1].replace(/_/g, ""));
     const scaffold = scaffold_arg ?? scaffoldOf(config_path);
@@ -98,7 +98,7 @@ function buildOfConfig(arg) {
 
 /** The entry of the build with this sample key in the game test, as its text */
 function testBlockOf(key) {
-    return fs.existsSync(TESTS) && key ? fs.readFileSync(TESTS, "utf-8").split(/^    \},?$/m).find(it => it.includes(`config: ConfigPaths.${key},`)) : undefined;
+    return fs.existsSync(TESTS) && key ? fs.readFileSync(TESTS, "utf-8").split(/^    \},?$/m).find(it => it.includes(`config: config_paths.${key},`)) : undefined;
 }
 
 /** How many times the scaffold holds the config: COPIES=<n>, else the `copies` of the build's entry in the game test, else 1 */

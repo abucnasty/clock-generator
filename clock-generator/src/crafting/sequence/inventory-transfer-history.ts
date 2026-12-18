@@ -33,37 +33,37 @@ export class InventoryTransferHistory extends MapExtended<EntityId, InventoryTra
     ): InventoryTransferHistory {
         const trimmed: Map<EntityId, InventoryTransfer[]> = new Map();
 
-        history.getAllTransfers().forEach((transfers, entityId) => {
-            const entity = entity_registry.getEntityByIdOrThrow(entityId);
+        history.getAllTransfers().forEach((transfers, entity_id) => {
+            const entity = entity_registry.getEntityByIdOrThrow(entity_id);
             if (!Entity.isInserter(entity)) {
-                trimmed.set(entityId, transfers);
+                trimmed.set(entity_id, transfers);
                 return;
             }
             const source_entity = entity_registry.getEntityByIdOrThrow(entity.source.entity_id);
             // a belt-fed inserter's transfers stay whole here: its per-item ranges interleave into one window, whose
             // end windowsFromHistory pulls back one rotation (trimming the ranges would cut the window apart inside)
             if (Entity.isBelt(source_entity)) {
-                trimmed.set(entityId, transfers);
+                trimmed.set(entity_id, transfers);
                 return;
             }
 
             // an inserter that is not in the plan (one that only takes by-products away) has no swing count to trim by
-            if (!entity_transfer_count_map.has(entityId)) {
-                trimmed.set(entityId, transfers);
+            if (!entity_transfer_count_map.has(entity_id)) {
+                trimmed.set(entity_id, transfers);
                 return;
             }
 
             // Skip trimming for inserters that drop to chests (not counted in entity_transfer_count_map)
             const sink_entity = entity_registry.getEntityByIdOrThrow(entity.sink.entity_id);
             if (Entity.isChest(sink_entity)) {
-                trimmed.set(entityId, transfers);
+                trimmed.set(entity_id, transfers);
                 return;
             }
 
             const last_swing_offset = computeLastSwingOffsetDuration(
                 source_entity,
                 entity,
-                entity_transfer_count_map.getOrThrow(entityId)
+                entity_transfer_count_map.getOrThrow(entity_id)
             );
 
             const trimmed_transfers: InventoryTransfer[] = transfers.flatMap(transfer => {
@@ -95,7 +95,7 @@ export class InventoryTransferHistory extends MapExtended<EntityId, InventoryTra
                 return [in_run, before_run];
             }).filter(transfer => transfer.tick_range.duration().ticks > 0 || transfer.amount === 0 && transfer.tick_range.duration().ticks >= 0);
 
-            trimmed.set(entityId, trimmed_transfers);
+            trimmed.set(entity_id, trimmed_transfers);
         })
         return new InventoryTransferHistory(trimmed);
     }
@@ -127,7 +127,7 @@ export class InventoryTransferHistory extends MapExtended<EntityId, InventoryTra
 function mergeOverlappingRanges(original: ReadonlyMap<EntityId, InventoryTransfer[]>, overlap_threshold: number = 1): Map<EntityId, InventoryTransfer[]> {
     const result: Map<EntityId, InventoryTransfer[]> = new Map();
 
-    original.forEach((ranges, entityId) => {
+    original.forEach((ranges, entity_id) => {
 
         const by_item = new ItemMap<InventoryTransfer[]>()
 
@@ -140,7 +140,7 @@ function mergeOverlappingRanges(original: ReadonlyMap<EntityId, InventoryTransfe
             }
         })
 
-        by_item.forEach((ranges, itemName) => {
+        by_item.forEach((ranges, item_name) => {
             const merged_ranges: OpenRange[] = OpenRange.reduceRanges(ranges.map(it => it.tick_range), overlap_threshold)
             // The merged ranges are in order and apart, and every transfer lies inside one of them, so a transfer
             // belongs to the last merged range that starts at or before it. Finding it by bisection keeps the cost of
@@ -166,13 +166,13 @@ function mergeOverlappingRanges(original: ReadonlyMap<EntityId, InventoryTransfe
                 }
             })
             const merged: InventoryTransfer[] = merged_ranges.map((tick_range, index) => ({
-                item_name: itemName,
+                item_name,
                 tick_range,
                 amount: amounts[index],
                 pickup_tick_before_run: pickups_before_run[index],
             }))
-            const existing_ranges = result.get(entityId) ?? []
-            result.set(entityId, existing_ranges.concat(merged))
+            const existing_ranges = result.get(entity_id) ?? []
+            result.set(entity_id, existing_ranges.concat(merged))
         })
     })
 
@@ -189,7 +189,7 @@ function correctNegativeOffsets(original: ReadonlyMap<EntityId, InventoryTransfe
 
     const offset = minimum_tick - 1
 
-    original.forEach((ranges, entityId) => {
+    original.forEach((ranges, entity_id) => {
         const corrected_ranges: InventoryTransfer[] = ranges.map(it => {
             return {
                 item_name: it.item_name,
@@ -201,7 +201,7 @@ function correctNegativeOffsets(original: ReadonlyMap<EntityId, InventoryTransfe
                 pickup_tick_before_run: it.pickup_tick_before_run === undefined ? undefined : it.pickup_tick_before_run - offset,
             }
         })
-        result.set(entityId, corrected_ranges)
+        result.set(entity_id, corrected_ranges)
     })
     return result;
 }
@@ -228,17 +228,17 @@ export interface WindowTransferHistory {
 }
 
 export function windowHistoryOf(windows: ReadonlyMap<EntityId, OpenRange[]>,
-    separateItems: ReadonlyMap<string, readonly ItemRef[] | undefined>): WindowTransferHistory {
+    separate_items: ReadonlyMap<string, readonly ItemRef[] | undefined>): WindowTransferHistory {
     const items = new ItemMap<number>();
     const merged_entities = new Map<string, EntityId[]>();
     const deduplicated = deduplicateTransfers(windows, (ranges, id) => {
-        const carried = separateItems.get(id.id);
+        const carried = separate_items.get(id.id);
         const group = carried?.map(item => {
             const index = items.get(item) ?? items.size;
             items.set(item, index);
             return index;
         }).sort((a, b) => a - b);
-        const key = group ?? (separateItems.has(id.id) ? id.id : null);
+        const key = group ?? (separate_items.has(id.id) ? id.id : null);
         return ranges.map(range => [key, range.start_inclusive, range.end_inclusive]);
     }, merged_entities);
     const transfers = new Map([...deduplicated].map(([id, ranges]) => [id, ranges.map(tick_range => ({ tick_range }))]));
@@ -249,19 +249,19 @@ function deduplicateTransfers<T>(transfers: ReadonlyMap<EntityId, T[]>, signatur
     merged_entities: Map<string, EntityId[]>): Map<EntityId, T[]> {
     const result = new Map<EntityId, T[]>();
 
-    const seenTransferSignatures: Map<string, EntityId> = new Map();
+    const seen_transfer_signatures: Map<string, EntityId> = new Map();
 
-    transfers.forEach((transferList, entityId) => {
+    transfers.forEach((transfer_list, entity_id) => {
         // create a signature for the transfer list
-        const signature = JSON.stringify(signatureRows(transferList, entityId).map(row => JSON.stringify(row)).sort());
+        const signature = JSON.stringify(signatureRows(transfer_list, entity_id).map(row => JSON.stringify(row)).sort());
 
-        if (!seenTransferSignatures.has(signature)) {
-            seenTransferSignatures.set(signature, entityId);
-            result.set(entityId, transferList);
+        if (!seen_transfer_signatures.has(signature)) {
+            seen_transfer_signatures.set(signature, entity_id);
+            result.set(entity_id, transfer_list);
         } else {
             // duplicate found, skip adding this entity
-            const kept = seenTransferSignatures.get(signature)!;
-            merged_entities.set(kept.id, (merged_entities.get(kept.id) ?? []).concat(entityId));
+            const kept = seen_transfer_signatures.get(signature)!;
+            merged_entities.set(kept.id, (merged_entities.get(kept.id) ?? []).concat(entity_id));
         }
     });
 

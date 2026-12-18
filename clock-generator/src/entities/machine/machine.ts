@@ -17,7 +17,7 @@ import { EntityId } from "../entity-id";
 import { Percentage } from "../../data-types";
 import { MachineInputs } from "./input/machine-inputs";
 import { MachineInput } from "./input/machine-input";
-import { defaultLogger, Logger } from "../../common/logger";
+import { default_logger, Logger } from "../../common/logger";
 import { EnergyTrait, machineEnergy } from "../traits/energy";
 import { mainOutputBlock } from "../traits/output-block";
 import { recipeSelectionOf, RecipeSelectionTrait } from "../traits/recipe-selection";
@@ -155,50 +155,50 @@ function createMachine(
     const recipe_selection = recipeSelectionOf(prototype?.type ?? null);
     const overload_multiplier = OverloadMultiplier.fromCraftingSpeed(metadata.crafting_speed, recipe.energy_required)
 
-    const machineInputs = new MachineInputs(
+    const machine_inputs = new MachineInputs(
         recipe.raw.ingredients.map(ingredient => [ingredient.name, machineInputOf(ingredient, metadata.crafting_speed, recipe.energy_required, overload_multiplier)])
     );
 
-    const craftingRate = machineCraftingRate(recipe, metadata.crafting_speed);
-    const { amount_per_craft, production_rate } = mainProductOf(recipe, craftingRate, metadata.productivity);
+    const crafting_rate = machineCraftingRate(recipe, metadata.crafting_speed);
+    const { amount_per_craft, production_rate } = mainProductOf(recipe, crafting_rate, metadata.productivity);
 
-    const outputRate = {
+    const output_rate = {
         item_name: recipe.output.name,
         amount_per_craft,
         production_rate,
     };
-    const machineOutput: MachineOutput | MachineFluidOutput = recipe.output.item === undefined
-        ? { ...outputRate, ingredient: recipe.output, outputBlock: null }
-        : { ...outputRate, ingredient: recipe.output, outputBlock: mainOutputBlock(recipe_selection, recipe, overload_multiplier) };
+    const machine_output: MachineOutput | MachineFluidOutput = recipe.output.item === undefined
+        ? { ...output_rate, ingredient: recipe.output, output_block: null }
+        : { ...output_rate, ingredient: recipe.output, output_block: mainOutputBlock(recipe_selection, recipe, overload_multiplier) };
 
-    const itemOutputs = recipe.outputs.map((result, index): MachineOutput => {
-        if (index > 0) return createByProductOutput(result, craftingRate.crafts_per_tick, metadata.productivity);
-        if (machineOutput.outputBlock !== null) return machineOutput;
+    const item_outputs = recipe.outputs.map((result, index): MachineOutput => {
+        if (index > 0) return createByProductOutput(result, crafting_rate.crafts_per_tick, metadata.productivity);
+        if (machine_output.output_block !== null) return machine_output;
         return {
             item_name: result.name,
-            ...byProductOf(result, craftingRate.crafts_per_tick, metadata.productivity),
+            ...byProductOf(result, crafting_rate.crafts_per_tick, metadata.productivity),
             ingredient: result,
-            outputBlock: mainOutputBlock(recipe_selection, recipe, overload_multiplier),
+            output_block: mainOutputBlock(recipe_selection, recipe, overload_multiplier),
         };
     });
 
     
 
-    const insertionDurationWindowCycle = InsertionDuration.create(machineOutput.production_rate, overload_multiplier)
+    const insertion_duration_window_cycle = InsertionDuration.create(machine_output.production_rate, overload_multiplier)
 
-    const bonusProductivityRate = BonusProductivityRate.fromCraftingRate(craftingRate, new Percentage(metadata.productivity));
+    const bonus_productivity_rate = BonusProductivityRate.fromCraftingRate(crafting_rate, new Percentage(metadata.productivity));
     // last, as the burner's fuel was before the traits: an unsupported fuel is refused after every other check above
     const energy = machineEnergy(prototype, metadata, recipe.energy_required);
     return new Machine(
         EntityId.forMachine(id),
         metadata,
         overload_multiplier,
-        machineInputs,
-        machineOutput,
-        itemOutputs,
-        craftingRate,
-        bonusProductivityRate,
-        insertionDurationWindowCycle,
+        machine_inputs,
+        machine_output,
+        item_outputs,
+        crafting_rate,
+        bonus_productivity_rate,
+        insertion_duration_window_cycle,
         ...fuelOf(energy),
         result_target,
     );
@@ -244,7 +244,7 @@ export function machineInputOf(ingredient: Ingredient<ItemRef>, crafting_speed: 
             ingredient.amount
         ),
         automated_insertion_limit: AutomatedInsertionLimit.fromIngredient(ingredient, overload_multiplier),
-        ingredient: ingredient
+        ingredient
     };
 }
 
@@ -317,11 +317,11 @@ function createByProductOutput(result: EnrichedIngredient, crafts_per_tick: numb
         amount_per_craft,
         production_rate,
         ingredient: result,
-        outputBlock: OutputBlock.forByProduct(result),
+        output_block: OutputBlock.forByProduct(result),
     };
 }
 
-function printMachineFacts(machine: Machine, logger: Logger = defaultLogger): void {
+function printMachineFacts(machine: Machine, logger: Logger = default_logger): void {
     logger.log(`--------------------------------------------------`)
     logger.log(`Machine Facts:`);
     logger.log(`  Recipe: ${machine.metadata.recipe.name}`);
@@ -329,8 +329,8 @@ function printMachineFacts(machine: Machine, logger: Logger = defaultLogger): vo
     logger.log(`  Productivity: ${machine.metadata.productivity}%`);
     logger.log(`  Output Per Craft: ${machine.output.amount_per_craft.toDecimal().toFixed(2)}`);
     logger.log(`  Output Rate: ${machine.output.production_rate.amount_per_second.toDecimal().toFixed(2)} per second`);
-    if (machine.output.outputBlock !== null) {
-        logger.log(`  Output Block: ${machine.output.outputBlock.ingredients_blocked_at} ${itemLabel(machine.output.outputBlock.item_name)}`);
+    if (machine.output.output_block !== null) {
+        logger.log(`  Output Block: ${machine.output.output_block.ingredients_blocked_at} ${itemLabel(machine.output.output_block.item_name)}`);
     }
     logger.log(`  Overload Multiplier: ${machine.overload_multiplier.overload_multiplier.toString()}`);
     logger.log(`  Ticks per craft: ${machine.crafting_rate.ticks_per_craft.toFixed(2)} ticks`);

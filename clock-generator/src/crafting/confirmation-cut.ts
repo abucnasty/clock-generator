@@ -45,7 +45,7 @@ export interface ConfirmationCutEvent extends ConfirmationCut {
 export interface ConfirmationCutContext {
     maker: string;
     incumbent: StableClockOnOffer;
-    on_cut?: (event: ConfirmationCutEvent) => void;
+    onCut?: (event: ConfirmationCutEvent) => void;
 }
 
 /**
@@ -88,12 +88,12 @@ function needsFullConfirmation(alternative: ListedAlternative): boolean {
         && needsSampledCounterRecovery(alternative.assessment?.disturbance_trial);
 }
 
-const mergedClocksNeedingFullConfirmation = new WeakSet<{ holds: boolean }>();
+const merged_clocks_needing_full_confirmation = new WeakSet<{ holds: boolean }>();
 
 /** A clock already assessed by another task can still need full confirmation in this search. */
 export function mergedClockCheck(holds: boolean, alternative?: ListedAlternative): { holds: boolean } {
     const check = { holds };
-    if (alternative !== undefined && needsFullConfirmation(alternative)) mergedClocksNeedingFullConfirmation.add(check);
+    if (alternative !== undefined && needsFullConfirmation(alternative)) merged_clocks_needing_full_confirmation.add(check);
     return check;
 }
 
@@ -116,7 +116,7 @@ function needsConfirmationRedo(run: ListedRun | null, stable_signatures: Readonl
     if (run === null) return true;
     const listed_elsewhere = run.merged_away?.holds === true && run.signature !== undefined && stable_signatures.has(run.signature);
     return (run.alternatives.length === 0 && !listed_elsewhere)
-        || (run.merged_away !== undefined && mergedClocksNeedingFullConfirmation.has(run.merged_away))
+        || (run.merged_away !== undefined && merged_clocks_needing_full_confirmation.has(run.merged_away))
         || [run, ...(run.also ?? [])].some(it => it.alternatives.some(alternative => alternative.verdict !== "stable" || needsFullConfirmation(alternative)));
 }
 
@@ -127,13 +127,13 @@ function needsConfirmationRedo(run: ListedRun | null, stable_signatures: Readonl
 export function madeUnderConfirmationCut<R extends ListedRun | null>(context: ConfirmationCutContext | undefined, make: () => HeldMakerRun<R>,
     stable_signatures: ReadonlySet<string> = new Set()): R {
     const cuts: ConfirmationCutEvent[] = [];
-    const first = withConfirmationCut(context === undefined ? undefined : { ...context, on_cut: event => { cuts.push(event); } }, make);
+    const first = withConfirmationCut(context === undefined ? undefined : { ...context, onCut: event => { cuts.push(event); } }, make);
     if (cuts.length === 0 || !needsConfirmationRedo(first.run, stable_signatures)) {
         first.keep();
-        cuts.forEach(event => context?.on_cut?.(event));
+        cuts.forEach(event => context?.onCut?.(event));
         return first.run;
     }
-    cuts.forEach(event => context?.on_cut?.({ ...event, redone: true }));
+    cuts.forEach(event => context?.onCut?.({ ...event, redone: true }));
     const again = withConfirmationCut(undefined, make);
     again.keep();
     return again.run;
@@ -161,7 +161,7 @@ export function confirmationCutOf(wake_ups_per_minute: number | undefined, phase
         phases_not_run, incumbent_id: incumbent.id, incumbent_label: incumbent.label,
         incumbent_wake_ups_per_minute: incumbent.wake_ups_per_minute, wake_ups_per_minute,
     };
-    current.on_cut?.({ ...cut, maker: current.maker, check, window_cycle_ticks });
+    current.onCut?.({ ...cut, maker: current.maker, check, window_cycle_ticks });
     return cut;
 }
 

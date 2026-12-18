@@ -1,6 +1,6 @@
 import {afterEach, beforeAll, describe, expect, it, vi} from "vitest";
-import {ConfigPaths} from "../config/config-paths";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import {config_paths} from "../config/config-paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import {loadConfigFromFile} from "../config/loader";
 import {withEveryLaneEnd} from "../entities/traits/lane-ends";
 import type {Config} from "../config";
@@ -14,7 +14,7 @@ const signature = trial.clockVerificationSignature;
 let config: Config;
 let result: ReturnType<typeof generateClockForConfig>;
 beforeAll(async () => {
-    config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+    config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
     result = generateClockForConfig(config, options);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -67,7 +67,7 @@ describe("candidate verification identity", () => {
     });
 
     it("does not equate fractional AUTO fuel controls with whole-swing controls", async () => {
-        const fuel = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
+        const fuel = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
         const built = generateClockForConfig(fuel, options);
         expect(Object.values(built.unplanned_inserter_clocks ?? {}).some(clock => clock.own_clock)).toBe(true);
         const fractional = plannedFractionally(fuel, built);
@@ -81,7 +81,7 @@ describe("candidate verification identity", () => {
 
 describe("request-local duplicate verification", () => {
     it("shares requested sampled-start assessments along with recovery", async () => {
-        const logistic = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const logistic = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const starts = vi.spyOn(trial, "startDependenceVerdictOf");
         // the lanes as one line each (no underground entrances): what is shared does not depend on them, and lines cost time
         const belts = logistic.belts.map(belt => ({...belt, lanes: belt.lanes.map(lane => ({...lane, underground_entrances: undefined}))})) as typeof logistic.belts;
@@ -95,7 +95,7 @@ describe("request-local duplicate verification", () => {
     it("lets the worker API skip recovery of a matching primary without changing its completed assessment", async () => {
         // military science: logistic science's primary keeps the belt pickup slack inside its windows, which a run of
         // fractional swings does not make (alternatives.ts, fractionalMakesThePrimary)
-        const military = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
+        const military = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
         const plan = planClockAlternatives(military, {logger: quiet});
         const recovery = vi.spyOn(trial, "disturbanceTrialVerdictOf");
         // the plan leaves the fractional task out here, as one that makes the primary clock again: made anyway, it is that duplicate

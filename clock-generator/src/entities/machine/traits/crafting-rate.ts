@@ -11,23 +11,23 @@ export interface CraftingRate {
 
 
 function fromCraftingSpeed(
-    amountPerCraft: Fraction,
-    craftingSpeed: number,
-    energyRequired: number
+    amount_per_craft: Fraction,
+    crafting_speed: number,
+    energy_required: number
 ): CraftingRate {
-    const recipeTimeInSeconds = energyRequired;
-    const ticksPerCraft = fraction(recipeTimeInSeconds).divide(craftingSpeed).multiply(60);
-    const craftsPerTick = fraction(1).divide(ticksPerCraft);
-    const amountPerTick = amountPerCraft.multiply(craftsPerTick);
+    const recipe_time_in_seconds = energy_required;
+    const ticks_per_craft = fraction(recipe_time_in_seconds).divide(crafting_speed).multiply(60);
+    const crafts_per_tick = fraction(1).divide(ticks_per_craft);
+    const amount_per_tick = amount_per_craft.multiply(crafts_per_tick);
     return {
-        ticks_per_craft: ticksPerCraft.toDecimal(),
-        crafts_per_tick: craftsPerTick.toDecimal(),
-        amount_per_craft: amountPerCraft.toDecimal(),
-        amount_per_tick: amountPerTick.toDecimal(),
-        amount_per_second: amountPerTick.multiply(TICKS_PER_SECOND).toDecimal()
+        ticks_per_craft: ticks_per_craft.toDecimal(),
+        crafts_per_tick: crafts_per_tick.toDecimal(),
+        amount_per_craft: amount_per_craft.toDecimal(),
+        amount_per_tick: amount_per_tick.toDecimal(),
+        amount_per_second: amount_per_tick.multiply(TICKS_PER_SECOND).toDecimal()
     };
 }
 
 export const CraftingRate = {
-    fromCraftingSpeed: fromCraftingSpeed,
+    fromCraftingSpeed,
 }

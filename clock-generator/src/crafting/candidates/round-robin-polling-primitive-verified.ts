@@ -1,7 +1,7 @@
 import { planningPeriodOf, type PlanningConfig } from "../../config/planning-period";
 import { sameItem } from "../../data/item-ref";
 import assert from "../../common/assert";
-import { defaultLogger } from "../../common/logger";
+import { default_logger } from "../../common/logger";
 import type { Config } from "../../config";
 import { OpenRange } from "../../data-types";
 import { Entity } from "../../entities";
@@ -9,7 +9,7 @@ import type { AlwaysOnReason } from "../enable-control-router";
 import { reasonOfError } from "../maker-log";
 import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
 import { unclockedRun, withInserterClocks, withRoomForRandomAmounts, type BlueprintGenerationResult, type GenerateClockOptions } from "../plan/unclocked-run";
-import { primitiveRecoveryRows, type PrimitiveRoundRobinPollingAttemptReport, type PrimitiveRoundRobinPollingPolicy } from "../round-robin-polling-primitive-policy";
+import { primitive_recovery_rows, type PrimitiveRoundRobinPollingAttemptReport, type PrimitiveRoundRobinPollingPolicy } from "../round-robin-polling-primitive-policy";
 import { plannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
 import { EntityTransferCountMap, outputPathOf } from "../sequence/cycle/swing-counts";
 import { unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
@@ -66,8 +66,8 @@ export function verifiedPrimitiveRoundRobinPollingClock(
         }
         return result;
     }
-    const logger = options.logger ?? defaultLogger;
-    const detail = options.on_progress_detail;
+    const logger = options.logger ?? default_logger;
+    const detail = options.onProgressDetail;
     detail?.("Preparing primitive grouped verification context");
     // This derived policy is internal. Original AUTO intent and every physical field remain untouched.
     const derived: PlanningConfig = { ...config, overrides: { ...config.overrides,
@@ -154,7 +154,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
             event.reason = "the requested starts were unsuccessful or incomplete"; continue;
         }
         policy.verification = { signature: clockVerificationSignature(derived, result), disturbance_trial: loss.disturbance_trial, start_dependence: starts,
-            [primitiveRecoveryRows]: loss.recovery_proof_rows };
+            [primitive_recovery_rows]: loss.recovery_proof_rows };
         event.stage = "accepted";
         holding.push(result);
     }

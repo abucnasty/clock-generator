@@ -3,7 +3,7 @@ import path from "path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import type { MakerLogEvent } from "./maker-log";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -21,9 +21,9 @@ describe("the clocks the Find gate examined, in the maker log", () => {
     const outer = process.env.CLOCK_FIND_PREVIEW;
     const log: MakerLogEvent[] = [];
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80);
+        config = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
         process.env.CLOCK_FIND_PREVIEW = "0";
-        generateClockAlternatives(config, { logger: quiet, maker_log: event => { log.push(event); } });
+        generateClockAlternatives(config, { logger: quiet, makerLog: event => { log.push(event); } });
     });
     afterAll(() => {
         if (outer === undefined) delete process.env.CLOCK_FIND_PREVIEW;

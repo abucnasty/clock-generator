@@ -83,9 +83,9 @@ export interface PickupClockScenario {
      */
     baseline?: {ticks: number; reason: string};
     /** A probe of its own, in place of pickup-clock-speed-probe.lua: it runs steady.lua with its own disturbances and writes clock-speed.json */
-    probeFile?: string;
+    probe_file?: string;
     /** A Lua file composed in before the probe's own (test-only additions that read the game and change nothing; see composeProbeSource) */
-    probePrelude?: string;
+    probe_prelude?: string;
     /**
      * The run starts from the harness's staged start (every inserter of the build placed with the clock in one tick, the machines and
      * containers as the start leaves them), not from a warm-up. The run is the settle, as in the other families, and the recording of
@@ -171,8 +171,8 @@ async function prepare(scenario: PickupClockScenario): Promise<Prepared> {
 type RunReport = RunRecord;
 
 /** The summary a run is compared with in its controls file: the record judged host-side (helpers/run-judgement.js) */
-export function runSummary(run: RunReport, clock: {generationVerdict: string; target: number; period: number}, exactTarget = clock.target): NativeRunSummary {
-    const {baseline, stock} = judgeBaseline(run, exactTarget);
+export function runSummary(run: RunReport, clock: {generationVerdict: string; target: number; period: number}, exact_target = clock.target): NativeRunSummary {
+    const {baseline, stock} = judgeBaseline(run, exact_target);
     return {protocol: "trailing-minute", generationVerdict: clock.generationVerdict, target: clock.target, period: clock.period,
         window: run.window, expected: run.expected, steady: run.steady ?? null, baseline,
         // Lua writes an empty table as {}: a run that never reached steady state has no disturbances
@@ -187,13 +187,13 @@ export function runSummary(run: RunReport, clock: {generationVerdict: string; ta
  * and each copy's baseline judged by itself against its share of the target. A copy the others starve on a lane they share falls
  * short here even where the build's total does not.
  */
-function copyBaselines(run: RunReport, recording: Recording, config: Config, copyTarget: number) {
-    const unitOf = new Map(recording.machines.map(machine => [machine.id, machine.unit_number]));
+function copyBaselines(run: RunReport, recording: Recording, config: Config, copy_target: number) {
+    const unit_of = new Map(recording.machines.map(machine => [machine.id, machine.unit_number]));
     const finals = Array.isArray(run.finals) ? run.finals : [];
     return matchCopies(recording, config).copies.map((match, index) => {
-        const units = new Set(Array.from(match.machines.keys()).map(id => unitOf.get(id)));
+        const units = new Set(Array.from(match.machines.keys()).map(id => unit_of.get(id)));
         const indices = finals.flatMap((final, k) => units.has(final.unit_number) ? [k] : []);
-        return {copy: index + 1, finals: indices.map(k => finals[k].unit_number), baseline: judgeBaselineOfFinals(run, copyTarget, indices)};
+        return {copy: index + 1, finals: indices.map(k => finals[k].unit_number), baseline: judgeBaselineOfFinals(run, copy_target, indices)};
     });
 }
 
@@ -201,67 +201,67 @@ function copyBaselines(run: RunReport, recording: Recording, config: Config, cop
 export async function capturePickupClockScenario(scenario: PickupClockScenario) {
     const capture = speedCapture(scenario.name);
     try {
-        const replayDirectory = process.env.BELT_CLOCK_REPLAY_DIR ? path.resolve(process.env.BELT_CLOCK_REPLAY_DIR, scenario.name) : undefined;
-        const generationRoot = process.env.BELT_CLOCK_GENERATION_DIR;
-        const generationPath = generationRoot ? path.resolve(generationRoot, `${scenario.name}.json`) : undefined;
-        const retainedClock = replayDirectory ? path.join(replayDirectory, "generated-clock.json") : generationPath;
-        const prepared: Prepared = retainedClock && fs.existsSync(retainedClock)
-            ? JSON.parse(fs.readFileSync(retainedClock, "utf8")) : await prepare(scenario);
-        if (generationPath && !fs.existsSync(generationPath)) {
-            fs.mkdirSync(path.dirname(generationPath), {recursive: true});
-            fs.writeFileSync(generationPath, JSON.stringify(prepared) + "\n");
+        const replay_directory = process.env.BELT_CLOCK_REPLAY_DIR ? path.resolve(process.env.BELT_CLOCK_REPLAY_DIR, scenario.name) : undefined;
+        const generation_root = process.env.BELT_CLOCK_GENERATION_DIR;
+        const generation_path = generation_root ? path.resolve(generation_root, `${scenario.name}.json`) : undefined;
+        const retained_clock = replay_directory ? path.join(replay_directory, "generated-clock.json") : generation_path;
+        const prepared: Prepared = retained_clock && fs.existsSync(retained_clock)
+            ? JSON.parse(fs.readFileSync(retained_clock, "utf8")) : await prepare(scenario);
+        if (generation_path && !fs.existsSync(generation_path)) {
+            fs.mkdirSync(path.dirname(generation_path), {recursive: true});
+            fs.writeFileSync(generation_path, JSON.stringify(prepared) + "\n");
         }
         fs.writeFileSync(path.join(capture.directory, "generated-clock.json"), JSON.stringify(prepared) + "\n");
         // the summary is compared with the recording of one clock: on another one it says nothing, so no game is started
-        const recordedClock = clockToRun(scenario.controls, scenario.name);
-        if (recordedClock && prepared.clockSha256 && process.env.BELT_CLOCK_CALIBRATE !== "1") {
+        const recorded_clock = clockToRun(scenario.controls, scenario.name);
+        if (recorded_clock && prepared.clockSha256 && process.env.BELT_CLOCK_CALIBRATE !== "1") {
             expect(prepared.clockSha256, `the clock ${scenario.name} runs is not the one its native summary in ${path.basename(scenario.controls)} was recorded on `
-                + "(recorded.clock_sha256): record it again in the game, or say in recorded.carried why the recording still holds").toBe(recordedClock);
+                + "(recorded.clock_sha256): record it again in the game, or say in recorded.carried why the recording still holds").toBe(recorded_clock);
         }
         if (prepared.selection) fs.writeFileSync(path.join(capture.directory, "generation-selection.json"), JSON.stringify(prepared.selection) + "\n");
         if (process.env.BELT_CLOCK_GENERATION_ONLY === "1") return;
         const {config, clock, period} = prepared;
-        const inputConfig = config.inserters.find(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine");
+        const input_config = config.inserters.find(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine");
         // a probe of the scenario's own may watch a clock whose inputs come from chests
-        if (inputConfig?.source.type !== "belt" && !scenario.probeFile) throw new Error("Expected one belt-fed clock input");
-        const reach = inputConfig?.source.type === "belt" ? inputConfig.source.pickup_length ?? 1 : undefined;
+        if (input_config?.source.type !== "belt" && !scenario.probe_file) throw new Error("Expected one belt-fed clock input");
+        const reach = input_config?.source.type === "belt" ? input_config.source.pickup_length ?? 1 : undefined;
         const blueprint = scenario.scaffold();
         fs.writeFileSync(path.join(capture.directory, "scaffold.txt"), blueprint.trim() + "\n");
         const share = scenario.share ?? 1;
         const target = rateDecimal(config.setpoint.items_per_second) * share;
-        const expectedPerWindow = Math.round(target * RUN_PROTOCOL.window / 60 * 1e6) / 1e6;
-        const baselineTicks = scenario.baseline?.ticks ?? RUN_PROTOCOL.baseline;
-        if (scenario.baseline && (!scenario.baseline.reason.trim() || baselineTicks > RUN_PROTOCOL.maxBaseline || baselineTicks <= RUN_PROTOCOL.baseline)) {
+        const expected_per_window = Math.round(target * RUN_PROTOCOL.window / 60 * 1e6) / 1e6;
+        const baseline_ticks = scenario.baseline?.ticks ?? RUN_PROTOCOL.baseline;
+        if (scenario.baseline && (!scenario.baseline.reason.trim() || baseline_ticks > RUN_PROTOCOL.maxBaseline || baseline_ticks <= RUN_PROTOCOL.baseline)) {
             throw new Error(`${scenario.name}: a longer baseline needs a reason and at most ${RUN_PROTOCOL.maxBaseline} ticks`);
         }
         const recipes = [...recipesMaking(config, config.setpoint.item)];
         // the copies of the config the build holds: those the clock is wired to, or the config's copies times the build's share of them
-        const buildCopies = scenario.copies ?? Math.round((config.setpoint.copies ?? 1) * share);
-        const finals = config.machines.filter(machine => recipes.includes(machine.recipe.name)).length * buildCopies;
-        const recorded = replayDirectory ? undefined
+        const build_copies = scenario.copies ?? Math.round((config.setpoint.copies ?? 1) * share);
+        const finals = config.machines.filter(machine => recipes.includes(machine.recipe.name)).length * build_copies;
+        const recorded = replay_directory ? undefined
             : await recordInFactorio({factorio: process.env.FACTORIO_PATH!, save: process.env.FACTORIO_HARNESS_SAVE!, config, clock, blueprint, built_clock: scenario.built_clock, copies: scenario.copies,
                 out: path.join(capture.directory, "recording.json"), work_dir: path.join(capture.directory, "game"),
                 ticks: AUDIT_TICKS, settle_ticks: RUN_PROTOCOL.cap + 1,
                 ...(scenario.staged ? {warmup_ticks: 0, staged_start: scenario.backpressure ? {backpressure: {}} : {}} : {record_at_once: true, warmup_ticks: 3600}),
                 seed: [], unclocked: false,
-                lua: composeProbeSource(scenario.probeFile ?? path.join(__dirname, "pickup-clock-speed-probe.lua"), {
-                    ...scenario.probe, window: RUN_PROTOCOL.window, expected: expectedPerWindow, baseline: baselineTicks, cap: RUN_PROTOCOL.cap,
+                lua: composeProbeSource(scenario.probe_file ?? path.join(__dirname, "pickup-clock-speed-probe.lua"), {
+                    ...scenario.probe, window: RUN_PROTOCOL.window, expected: expected_per_window, baseline: baseline_ticks, cap: RUN_PROTOCOL.cap,
                     recipes, item: config.setpoint.item.name, speed: scenario.speed.units / 32, reach,
                     ...(scenario.staged && {staged: true, finals}),
-                }, scenario.probePrelude), game_speed: 1000, watch: false, timeout_seconds: scenario.staged ? 1800 : 900, log() {},
+                }, scenario.probe_prelude), game_speed: 1000, watch: false, timeout_seconds: scenario.staged ? 1800 : 900, log() {},
             });
-        const recording = recorded ? recorded.recording : JSON.parse(fs.readFileSync(path.join(replayDirectory!, "recording.json"), "utf8"));
+        const recording = recorded ? recorded.recording : JSON.parse(fs.readFileSync(path.join(replay_directory!, "recording.json"), "utf8"));
         // a backpressure start: what the game reported at the opening (the tick, whether the part no clock holds was steady, what the machines held)
         if (recorded && scenario.backpressure) {
             fs.writeFileSync(path.join(capture.directory, "opening.json"), JSON.stringify((recorded.start as {staged?: {backpressure?: unknown}} | undefined)?.staged?.backpressure ?? null, null, 1) + "\n");
         }
         (scenario.assertHardware ?? assertPickupClockHardware)(recording, config, blueprint);
         scenario.validateRecording?.(recording, config);
-        const report = JSON.parse(fs.readFileSync(path.join(replayDirectory ?? capture.directory, "game/script-output/clock-speed.json"), "utf8"));
+        const report = JSON.parse(fs.readFileSync(path.join(replay_directory ?? capture.directory, "game/script-output/clock-speed.json"), "utf8"));
         if (reach !== undefined) {
             const source = recording.inserters.find((inserter: {source: {type: string}; sink: {type: string}}) => inserter.source.type === "belt" && inserter.sink.type === "machine")!;
             expect(source.source.pickup_length).toBe(reach);
-            expect(report.initial).toMatchObject({speed: scenario.speed.units / 32, reach: reach});
+            expect(report.initial).toMatchObject({speed: scenario.speed.units / 32, reach});
         }
         scenario.validateReport?.(report);
         // a run that asked for the car probe's series keeps it (series.json), with the protocol's own rows at each whole window cycle
@@ -277,15 +277,15 @@ export async function capturePickupClockScenario(scenario: PickupClockScenario) 
         const summary = runSummary(run, {generationVerdict: prepared.generationVerdict, target: Math.round(target * 1e6) / 1e6, period}, target);
         fs.writeFileSync(path.join(capture.directory, "summary.json"), JSON.stringify(summary) + "\n");
         // a build of several copies: each copy's baseline, judged by itself, kept before it is asserted
-        const perCopy = buildCopies > 1 ? copyBaselines(run, recording, config, target / buildCopies) : [];
-        if (buildCopies > 1) fs.writeFileSync(path.join(capture.directory, "per-copy.json"), JSON.stringify(perCopy) + "\n");
+        const per_copy = build_copies > 1 ? copyBaselines(run, recording, config, target / build_copies) : [];
+        if (build_copies > 1) fs.writeFileSync(path.join(capture.directory, "per-copy.json"), JSON.stringify(per_copy) + "\n");
         if (process.env.BELT_CLOCK_CALIBRATE !== "1") {
             expect(summary).toEqual(expectedNativeSummary(scenario.controls, scenario.name));
         }
-        if (buildCopies > 1) {
-            expect(perCopy.map(copy => copy.finals.length), `each of the ${buildCopies} copies has ${finals / buildCopies} final machines of its own`)
-                .toEqual(Array.from({length: buildCopies}, () => finals / buildCopies));
-            expect(perCopy.filter(copy => !copy.baseline?.meets), `every one of the ${buildCopies} copies makes its share (${target / buildCopies} a second) over the baseline's whole clock cycles`)
+        if (build_copies > 1) {
+            expect(per_copy.map(copy => copy.finals.length), `each of the ${build_copies} copies has ${finals / build_copies} final machines of its own`)
+                .toEqual(Array.from({length: build_copies}, () => finals / build_copies));
+            expect(per_copy.filter(copy => !copy.baseline?.meets), `every one of the ${build_copies} copies makes its share (${target / build_copies} a second) over the baseline's whole clock cycles`)
                 .toEqual([]);
         }
     } finally {capture.cleanup();}

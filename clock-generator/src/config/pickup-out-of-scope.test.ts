@@ -70,12 +70,12 @@ describe("an out-of-scope pickup whose side stream brings an ingredient", () => 
         belts: [{ id: 1, type: "turbo-transport-belt", lanes: [{ ingredient: null, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] }],
         chests: [{ id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
     });
-    const mixedMerge = { lane: 2, outer: { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, inner: { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4 }, downstream_tiles: 3, outlet: "open" };
+    const mixed_merge = { lane: 2, outer: { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, inner: { ingredient: { name: "copper-cable", quality: "normal" }, stack_size: 4 }, downstream_tiles: 3, outlet: "open" };
     const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 
     it("is refused as out of scope, not as a missing inserter, when the config names the merge", () => {
         const config = circuits() as unknown as Config;
-        (config.inserters[0].source as unknown as Record<string, unknown>).pickup_merge = mixedMerge;
+        (config.inserters[0].source as unknown as Record<string, unknown>).pickup_merge = mixed_merge;
         expect(() => validateConfig(config)).toThrow("Inserter 1: `pickup_merge` is refused: picking up from a belt tile");
         expect(() => generateClockAlternatives(config, { logger: quiet })).toThrow("Inserter 1: `pickup_merge` is refused");
         expect(() => computeMachineTargetRates(config)).toThrow("Inserter 1: `pickup_merge` is refused");

@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {Recording} from "../../../src/verification/recording";
 import {recordedMachines} from "../helpers/recorded-machines";
@@ -52,13 +52,13 @@ export function assertDrainedEndHardware(recording: Recording, config: Config): 
 }
 
 export async function electromagneticDrainedEndClockScenario(variant: ElectromagneticDrainedEndClockCase): Promise<PickupClockScenario> {
-    const config = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330);
+    const config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
     return {
         name: variant.name, speed: CLOCK_TEST_SPEEDS[0], backed: false,
         config: () => config,
         scaffold: () => fs.readFileSync(SCAFFOLD, "utf8").trim(),
         share: 1 / COPIES, copies: 1,
-        probeFile: path.join(__dirname, "electromagnetic-science-330-drained-end-clock-probe.lua"),
+        probe_file: path.join(__dirname, "electromagnetic-science-330-drained-end-clock-probe.lua"),
         probe: {family: "electromagnetic-science-330-drained-end", stackSize: 4},
         controls: path.join(__dirname, "electromagnetic-science-330-drained-end-clock-controls.json"),
         assertHardware: recording => assertDrainedEndHardware(recording, config),

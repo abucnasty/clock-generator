@@ -110,12 +110,12 @@ it("retains a stable local box and one segment capacity after duplicate endpoint
 it("records raw game productivity and the two observations for each box volume", () => {
     const fixture = resolveCapacities(reference, capture());
     const [machine] = fixture.chains[0].machines;
-    const [firstPipe, secondPipe] = fixture.chains[0].segment.storage;
+    const [first_pipe, second_pipe] = fixture.chains[0].segment.storage;
     expect(machine.productivity).toBe(50);
     expect(machine.raw_productivity).toBe(0.5);
     expect(machine.box.provenance).toEqual({ unit_number: 51, read_ticks: [1000, 1120] });
-    expect(firstPipe.provenance).toEqual({ unit_number: 52, read_ticks: [1000, 1120] });
-    expect(secondPipe.provenance).toEqual({ unit_number: 53, read_ticks: [1000, 1120] });
+    expect(first_pipe.provenance).toEqual({ unit_number: 52, read_ticks: [1000, 1120] });
+    expect(second_pipe.provenance).toEqual({ unit_number: 53, read_ticks: [1000, 1120] });
     expect(fixture.control.provenance_by_chain).toEqual({ example: { unit_number: 54, read_ticks: [1000, 1120] } });
 });
 

@@ -1,12 +1,12 @@
 import { type PlanningOverrides } from "../config/planning-period";
 import { describe, expect, it } from "vitest";
 import { Config } from "../config";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { DROP_ROOM_NOT_ESTIMATED, dropRoomNote, estimatedWindowCycle } from "./drop-room-note";
 
 const grenade = async (change?: (config: Config) => void): Promise<Config> => {
-    const config = structuredClone(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY));
+    const config = structuredClone(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY));
     change?.(config);
     return config;
 };
@@ -56,7 +56,7 @@ describe("the note under the gap between copies", () => {
 
     it("says why no spacing fits when the hands of the copies outnumber the tiles the belt moves in a window cycle: automation science, 240 a second, 9 copies", async () => {
         const science = async (change?: (config: Config) => void): Promise<Config> => {
-            const config = structuredClone(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
+            const config = structuredClone(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
             // the copies' output inserters dropping straight onto one belt, each copy as the config's own: no output belt states other drops
             delete config.output_belt;
             config.machines[0].position = { x: 0, y: 0 };

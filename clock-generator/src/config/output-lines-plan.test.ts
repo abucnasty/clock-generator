@@ -6,7 +6,7 @@ import path from "path";
 import * as O from "fp-ts/Option";
 import { beforeEach, describe, expect, it } from "vitest";
 import { loadConfigFromFile, parseConfig } from "./loader";
-import { ConfigPaths } from "./config-paths";
+import { config_paths } from "./config-paths";
 import type { Config } from "./schema";
 import type { OutputLines, OutputLinesGraph } from "./output-lines";
 import { plannedOutputLinesOf, registerOutputLinesPreflight, type DropEligibility } from "./output-lines-plan";
@@ -167,7 +167,7 @@ describe("the suggested target's lane limit", () => {
 
 describe("the region cut", () => {
     it("is refused where a drop is eligible for the lines, and cuts a paste of fallbacks only as before", async () => {
-        const military = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
+        const military = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
         const { output_belt: _hand, ...without } = military;
         const orbit = firstOrbitOf(buildRegionsOf(without as Config))!;
         const before = cutRegionConfig(without as Config, orbit, 0);
@@ -231,8 +231,8 @@ describe("a drop rate equal to its terminal lane's capacity", () => {
 
     it("withdraws the build advisory with full preflight eligibility and keeps it without a section or a judged run", async () => {
         const build = await oneLane();
-        const noSection = { ...build, output_lines: undefined };
-        expect(lanesExactlyFull(noSection)).toHaveLength(1);
+        const no_section = { ...build, output_lines: undefined };
+        expect(lanesExactlyFull(no_section)).toHaveLength(1);
         allGraph();
         expect(lanesExactlyFull(build)).toEqual([]);
         expect(lanesExactlyFullInsights(build)).toHaveLength(1);
@@ -262,7 +262,7 @@ describe("a drop rate equal to its terminal lane's capacity", () => {
     });
 
     it("keeps exactly full and the marked-drop warning with a hand section", async () => {
-        const hand = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+        const hand = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
         const full = { ...hand, setpoint: { ...hand.setpoint, items_per_second: 240 },
             inserters: hand.inserters.map(row => row.sink.type === "belt" ? { ...row, sink: { ...row.sink, drop_capture: mark } } : row) };
         expect(full.output_belt).toBeDefined();
@@ -274,7 +274,7 @@ describe("a drop rate equal to its terminal lane's capacity", () => {
 describe("the two-belt fixture's four terminal lanes", () => {
     const section: OutputLinesGraph = JSON.parse(fs.readFileSync(path.join(CONVERTED, "../two-belts-of-fixture-i.json"), "utf8"));
     async function fixture(): Promise<Config> {
-        const { output_belt: _hand, ...iron } = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+        const { output_belt: _hand, ...iron } = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
         const belts = [1, 2].map(id => ({ ...iron.belts[0], id }));
         const drops = section.drops.map(({ inserter, line }, index) => ({
             ...iron.inserters[index < 8 ? 2 : 3], id: inserter, sink: { type: "belt" as const, id: index < 8 ? 1 : 2,

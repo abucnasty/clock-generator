@@ -5,7 +5,7 @@ import zlib from "zlib";
 import {expect, test} from "vitest";
 import {FactorioBlueprintFile} from "../../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../../src/blueprints/serde";
-import {ConfigPaths} from "../../../../src/config/config-paths";
+import {config_paths} from "../../../../src/config/config-paths";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {REPOSITORY_ROOT} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
@@ -19,7 +19,7 @@ import {composeProbeSource} from "../../helpers/probe-source";
 
 // Factorio permits require only while parsing control.lua: the sidecar's sources are loaded into closures of the chunk
 const MODULES = ["types", "helpers", "pickup-supply", "drop-merge", "suggested-target", "extraction", "export"];
-const sidecarModules = `local capture_modules, require = {}, nil
+const sidecar_modules = `local capture_modules, require = {}, nil
 require = function(name) return assert(capture_modules[name], name) end
 ` + MODULES.map(name => {
     const source = fs.readFileSync(path.join(REPOSITORY_ROOT, `clock-generator-recorder/scripts/describe/${name}.lua`), "utf8");
@@ -51,7 +51,7 @@ const list = <T>(value: T[] | Record<string, never>): T[] => Array.isArray(value
 
 /** The steel wagon scaffold with its cargo wagon legendary (its drill stays normal: the probe replaces it) */
 function scaffold(): string {
-    const text = fs.readFileSync(path.join(path.dirname(ConfigPaths.STEEL_PLATE_26_WAGON_CHEST), "steel-plate-26-wagon-chest.scaffold"), "utf8").trim();
+    const text = fs.readFileSync(path.join(path.dirname(config_paths.STEEL_PLATE_26_WAGON_CHEST), "steel-plate-26-wagon-chest.scaffold"), "utf8").trim();
     const file = JSON.parse(zlib.inflateSync(Buffer.from(text.slice(1), "base64")).toString()) as FactorioBlueprintFile;
     const entities = file.blueprint!.entities as unknown as {name: string; quality?: string}[];
     for (const entity of entities) if (entity.name === "cargo-wagon") entity.quality = "legendary";
@@ -69,7 +69,7 @@ test("Sidecar exports a drill that has not mined or dropped yet", async context 
     try {
         await recordInFactorio({
             factorio: factorio!, save: save!, blueprint: scaffold(), drill_resource: "iron-ore",
-            lua: sidecarModules + composeProbeSource(path.join(__dirname, "sidecar-export-probe.lua"), {ticks: TICKS, output: "sidecar-export.json"}),
+            lua: sidecar_modules + composeProbeSource(path.join(__dirname, "sidecar-export-probe.lua"), {ticks: TICKS, output: "sidecar-export.json"}),
             out: path.join(scratch, "recording.json"), work_dir: path.join(scratch, "game"),
             ticks: TICKS + 10, warmup_ticks: 600, settle_ticks: 0, seed: [], unclocked: true, game_speed: 1000,
             watch: false, timeout_seconds: 300, log() {},

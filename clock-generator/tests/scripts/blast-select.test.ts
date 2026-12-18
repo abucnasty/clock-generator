@@ -8,7 +8,7 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { analyze, footprintOf, plan, tableOfDist, topChange, translate } from '../../scripts/blast/functions';
 
-const scriptsDir = path.resolve(__dirname, '../../scripts/blast');
+const scripts_dir = path.resolve(__dirname, '../../scripts/blast');
 
 /** The built file a test edits: two functions, one inside the other, a class, some module-level code and the lines a TypeScript
  * build writes for imports and exports */
@@ -143,12 +143,12 @@ describe('what a change of the engine reaches', () => {
             return tableOfDist(ts, dir).table;
         } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     };
-    const baseTable = tableOf(builds.base);
+    const base_table = tableOf(builds.base);
     const unitIndex = (table: any, file: string, id: string) => table.units.findIndex((u: any) => table.files[u[0]] === file && u[1] === id);
     /** A job that ran these units (as `file:id`) and loaded these files */
     const footprint = (units: string[], loaded = ['a.js', 'b.js', 'c.js']) => ({
-        loaded: loaded.map(file => baseTable.files.indexOf(file)),
-        units: units.map(unit => unitIndex(baseTable, unit.split(':')[0], unit.split(':')[1])),
+        loaded: loaded.map(file => base_table.files.indexOf(file)),
+        units: units.map(unit => unitIndex(base_table, unit.split(':')[0], unit.split(':')[1])),
     });
     const footprints = new Map(Object.entries({
         'limit': footprint(['b.js:useLimit']), 'double': footprint(['b.js:useDouble']), 'plain': footprint(['b.js:plain', 'a.js:helper']),
@@ -156,7 +156,7 @@ describe('what a change of the engine reaches', () => {
     }));
     const jobs = [...footprints.keys()].map(key => ({ key, config_sha256: 'c' }));
     const reach = (files: Record<string, string>) => {
-        const result = plan({ baseTable, table: tableOf(files), jobs, footprints, baseJobs: new Set(footprints.keys()), baseConfigs: new Map(jobs.map(j => [j.key, 'c'])) });
+        const result = plan({ baseTable: base_table, table: tableOf(files), jobs, footprints, baseJobs: new Set(footprints.keys()), baseConfigs: new Map(jobs.map(j => [j.key, 'c'])) });
         return { rerun: result.rerun.map((r: any) => r.key), why: Object.fromEntries(result.rerun.map((r: any) => [r.key, r.why])), names: result.changed_names };
     };
 
@@ -201,21 +201,21 @@ describe('the plan', () => {
     const files = ['a.js', 'b.js'];
     const unit = (file: number, id: string, hash: string, refs: number[] = []) => [file, id, hash, refs];
     const top = { entries: {}, effects: [] };
-    const baseTable = { files, names: ['n'], tops: [top, top], classes: [], units: [unit(0, 'f', 'h1'), unit(0, 'g', 'h2'), unit(1, 'h', 'h3')] };
+    const base_table = { files, names: ['n'], tops: [top, top], classes: [], units: [unit(0, 'f', 'h1'), unit(0, 'g', 'h2'), unit(1, 'h', 'h3')] };
     const job = (key: string, config = 'c') => ({ key, config_sha256: config });
-    const run = (table: object, jobs: any[], footprints: Record<string, object>, baseConfigs: Record<string, string> = { one: 'c', two: 'c', three: 'c' }) =>
-        plan({ baseTable, table, jobs, footprints: new Map(Object.entries(footprints)), baseJobs: new Set(Object.keys(baseConfigs)), baseConfigs: new Map(Object.entries(baseConfigs)) });
+    const run = (table: object, jobs: any[], footprints: Record<string, object>, base_configs: Record<string, string> = { one: 'c', two: 'c', three: 'c' }) =>
+        plan({ baseTable: base_table, table, jobs, footprints: new Map(Object.entries(footprints)), baseJobs: new Set(Object.keys(base_configs)), baseConfigs: new Map(Object.entries(base_configs)) });
     const footprints = { one: { loaded: [0], units: [0, 1] }, two: { loaded: [0, 1], units: [2] }, three: { loaded: [0], units: [1] } };
     const jobs = [job('one'), job('two'), job('three')];
 
     it('carries every job forward when nothing differs', () => {
-        const result = run(baseTable, jobs, footprints);
+        const result = run(base_table, jobs, footprints);
         expect(result.rerun).toEqual([]);
         expect(result.carry).toEqual(['one', 'two', 'three']);
     });
 
     it('reruns the jobs that ran a function that differs, and only those', () => {
-        const table = { ...baseTable, units: [unit(0, 'f', 'h1'), unit(0, 'g', 'changed'), unit(1, 'h', 'h3')] };
+        const table = { ...base_table, units: [unit(0, 'f', 'h1'), unit(0, 'g', 'changed'), unit(1, 'h', 'h3')] };
         const result = run(table, jobs, footprints);
         expect(result.rerun.map((r: any) => r.key)).toEqual(['one', 'three']);
         expect(result.rerun[0].why).toContain('g');
@@ -223,17 +223,17 @@ describe('the plan', () => {
     });
 
     it('reruns the jobs that ran a function that is gone', () => {
-        const table = { ...baseTable, units: [unit(0, 'f', 'h1'), unit(1, 'h', 'h3')] };
+        const table = { ...base_table, units: [unit(0, 'f', 'h1'), unit(1, 'h', 'h3')] };
         expect(run(table, jobs, footprints).rerun.map((r: any) => r.key)).toEqual(['one', 'three']);
     });
 
     it('does not rerun for a function that no job ran', () => {
-        const notRun = { ...baseTable, units: [unit(0, 'f', 'changed'), unit(0, 'g', 'h2'), unit(1, 'h', 'h3')] };
-        expect(run(notRun, [job('three')], footprints).rerun).toEqual([]);
+        const not_run = { ...base_table, units: [unit(0, 'f', 'changed'), unit(0, 'g', 'h2'), unit(1, 'h', 'h3')] };
+        expect(run(not_run, [job('three')], footprints).rerun).toEqual([]);
     });
 
     it('reruns every job when a class that extends another gains or loses a member or changes its heritage, and none for a class that extends nothing', () => {
-        const withClass = (members: string, heritage: string, hash = 'hk') => ({ ...baseTable, units: [...baseTable.units, unit(1, 'class K', hash)], classes: [[3, members, heritage]] });
+        const withClass = (members: string, heritage: string, hash = 'hk') => ({ ...base_table, units: [...base_table.units, unit(1, 'class K', hash)], classes: [[3, members, heritage]] });
         const before = withClass('m1', 'Base');
         const compare = (base: object, table: object) => plan({ baseTable: base, table, jobs, footprints: new Map(Object.entries(footprints)),
             baseJobs: new Set(['one', 'two', 'three']), baseConfigs: new Map([['one', 'c'], ['two', 'c'], ['three', 'c']]) });
@@ -249,7 +249,7 @@ describe('the plan', () => {
     });
 
     it('reruns new jobs, jobs whose config changed and jobs with no record', () => {
-        const result = run(baseTable, [job('one'), job('two', 'other'), job('three'), job('four')], { one: footprints.one, two: footprints.two });
+        const result = run(base_table, [job('one'), job('two', 'other'), job('three'), job('four')], { one: footprints.one, two: footprints.two });
         expect(Object.fromEntries(result.rerun.map((r: any) => [r.key, r.why]))).toEqual({
             two: 'its config changed', three: 'no record of the functions it ran', four: 'new job',
         });
@@ -262,10 +262,10 @@ describe('footprints', () => {
     const analysis = analyze(ts, text);
     const top = { entries: {}, effects: [] };
     const table = { files: ['m.js'], names: [], tops: [analysis.top], classes: [], units: analysis.units.map((u: any) => [0, u.id, u.hash, []]) };
-    const inner = text.indexOf('function inner'), innerEnd = text.indexOf('    return inner(y);');
+    const inner = text.indexOf('function inner'), inner_end = text.indexOf('    return inner(y);');
 
     it('lists the units that ran with the ones around them, and the files loaded', () => {
-        const footprint = footprintOf({ loaded: ['m.js', 'other.js'], executed: { 'm.js': [[inner, text.lastIndexOf('}', innerEnd) + 1]] } }, table, new Map([['m.js', analysis]]));
+        const footprint = footprintOf({ loaded: ['m.js', 'other.js'], executed: { 'm.js': [[inner, text.lastIndexOf('}', inner_end) + 1]] } }, table, new Map([['m.js', analysis]]));
         expect(footprint.units.map((i: number) => table.units[i][1])).toEqual(['outer', 'outer/inner']);
         expect(footprint.loaded).toEqual([0]);
     });
@@ -281,7 +281,7 @@ describe('footprints', () => {
 });
 
 describe('seeding a run from a cache entry', () => {
-    const cache = (...args: string[]) => spawnSync('python3', [path.join(scriptsDir, 'cache.py'), ...args], { encoding: 'utf8' });
+    const cache = (...args: string[]) => spawnSync('python3', [path.join(scripts_dir, 'cache.py'), ...args], { encoding: 'utf8' });
 
     it('copies the carried jobs, marks them claimed, counts what is left and says why the others rerun', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blast-seed-'));
@@ -338,7 +338,7 @@ describe('choosing the entry to carry jobs from', () => {
             const first = commit('first', {});
             const sample = commit('a sample', { 'clock-generator/resources/config-samples/a.json': '{"s":2}' });
             const data = commit('game data', { 'clock-generator/resources/data.json': '{"a":2}' });
-            const keyOf = (rev: string) => JSON.parse(run('python3', [path.join(scriptsDir, 'key.py'), repo, rev]));
+            const keyOf = (rev: string) => JSON.parse(run('python3', [path.join(scripts_dir, 'key.py'), repo, rev]));
             const entry = (rev: string, tool: string, older = false, name = rev.slice(0, 12)) => {
                 const engine = keyOf(rev);
                 delete engine.dirty;
@@ -353,16 +353,16 @@ describe('choosing the entry to carry jobs from', () => {
             const newer = commit('code', { 'clock-generator/src/x.ts': 'export const x = 1;' });
             fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify(keyOf(newer)));
             fs.writeFileSync(path.join(dir, 'jobs.json'), JSON.stringify({ format: 'f' }));
-            const bases = run('python3', [path.join(scriptsDir, 'cache.py'), 'bases', cache, path.join(dir, 'engine.json'), path.join(dir, 'jobs.json'), 'tool', repo])
+            const bases = run('python3', [path.join(scripts_dir, 'cache.py'), 'bases', cache, path.join(dir, 'engine.json'), path.join(dir, 'jobs.json'), 'tool', repo])
                 .split('\n').filter(Boolean).map(line => JSON.parse(line));
             // the engine at `newer` has the game data of `data`: the one before it (`sample`) and `first` have other data
             expect(bases.map((base: any) => base.rev)).toEqual([data]);
-            const olderEngine = keyOf(sample);
-            fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify(olderEngine));
-            const fromSample = run('python3', [path.join(scriptsDir, 'cache.py'), 'bases', cache, path.join(dir, 'engine.json'), path.join(dir, 'jobs.json'), 'tool', repo])
+            const older_engine = keyOf(sample);
+            fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify(older_engine));
+            const from_sample = run('python3', [path.join(scripts_dir, 'cache.py'), 'bases', cache, path.join(dir, 'engine.json'), path.join(dir, 'jobs.json'), 'tool', repo])
                 .split('\n').filter(Boolean).map(line => JSON.parse(line));
-            expect(fromSample.map((base: any) => base.rev)).toEqual([sample, first]);
-            expect(fromSample.map((base: any) => base.distance)).toEqual([0, 1]);
+            expect(from_sample.map((base: any) => base.rev)).toEqual([sample, first]);
+            expect(from_sample.map((base: any) => base.distance)).toEqual([0, 1]);
         } finally { fs.rmSync(dir, { recursive: true, force: true }); }
     });
 });

@@ -40,7 +40,7 @@ export function recipeSharesOf(config: Config, machines: readonly Machine[], reg
     for (const group of by_recipe.values()) {
         if (group.length < 2) continue;
         const rated = group.map(machine => ({ machine, rate: mainProductRateOf(traits, machine.entity_id.id) }));
-        if (rated.every(({ rate }) => rate.subtract(rated[0].rate).getNumerator === 0)) continue;
+        if (rated.every(({ rate }) => rate.subtract(rated[0].rate).get_numerator === 0)) continue;
         const outputs = rated.map(({ machine, rate }) => {
             const path = outputPathOf(machine, registry);
             const takers = path.container === null ? path.feeders : path.takers;
@@ -71,7 +71,7 @@ interface HandLimit {
     quantum: number;
 }
 
-const floor = (value: Fraction): number => Math.floor(value.getNumerator / value.getDenominator);
+const floor = (value: Fraction): number => Math.floor(value.get_numerator / value.get_denominator);
 const lcm = (a: number, b: number): number => a / gcdNumberSigned(a, b) * b;
 
 function limitOf(machine: OutputMachine, period: Fraction, hand: number): HandLimit {
@@ -79,7 +79,7 @@ function limitOf(machine: OutputMachine, period: Fraction, hand: number): HandLi
     let path = `crafting at ${machine.rate.toDecimal()} items/s`;
     let quantum = 1;
     for (const arm of machine.arms) {
-        quantum = lcm(quantum, arm.hands.getDenominator);
+        quantum = lcm(quantum, arm.hands.get_denominator);
         const arm_cap = floor(fraction(floor(period.divide(arm.ticks))).divide(arm.hands));
         if (arm_cap < cap) {
             cap = arm_cap;
@@ -103,7 +103,7 @@ function allocate(group: RecipeShare, limits: HandLimit[], demand: number, quant
     let left = units - entries.reduce((sum, entry) => sum + entry.allocated, 0);
     while (left > 0) {
         const next = entries.reduce((best, entry) => entry.allocated < entry.max &&
-            (best === undefined || entry.deficit.subtract(best.deficit).getNumerator > 0) ? entry : best,
+            (best === undefined || entry.deficit.subtract(best.deficit).get_numerator > 0) ? entry : best,
         undefined as typeof entries[number] | undefined)!;
         next.allocated++;
         next.deficit = next.deficit.subtract(1);
@@ -131,7 +131,7 @@ export function outputShareRefusal(message: string): CodedError | undefined {
 }
 
 function refusal(demand: Fraction, period: Fraction, limits: HandLimit[], why: string): CodedError {
-    const demand_text = demand.getDenominator === 1 ? String(demand.getNumerator) : `${demand.getNumerator}/${demand.getDenominator}`;
+    const demand_text = demand.get_denominator === 1 ? String(demand.get_numerator) : `${demand.get_numerator}/${demand.get_denominator}`;
     const details = limits.map(({ machine, cap, path, quantum }) =>
         `${machine.id}: ${cap} ${cap === 1 ? "hand" : "hands"} (${path}${quantum === 1 ? "" : `, in multiples of ${quantum} hands`})`);
     return outputShareRefusal(`Output shares cannot fit ${demand_text} hands in ${period.toDecimal()} ticks. ${details.join(", ")}. ${why}`)!;
@@ -166,14 +166,14 @@ export function checkEqualOutputTransfers(
         throw refused("The equal repeat exceeds the period or counter limit.");
     }
     for (const { demand, limits } of attempts) {
-        if (hands.getDenominator !== 1 || limits.some(limit => hands.getNumerator > limit.cap || hands.getNumerator % limit.quantum !== 0)) {
+        if (hands.get_denominator !== 1 || limits.some(limit => hands.get_numerator > limit.cap || hands.get_numerator % limit.quantum !== 0)) {
             throw refusal(demand, period, limits, `Equal shares need ${hands.toDecimal()} hands per machine on this repeat.`);
         }
     }
     for (const transfer of transfers.values()) {
         const { entity } = transfer;
         for (const { item_name, transfer_count } of transfer.item_transfers) {
-            if (transfer_count.multiply(cycles).getDenominator !== 1) {
+            if (transfer_count.multiply(cycles).get_denominator !== 1) {
                 throw refused(`Equal shares need whole transfers at ${entity.entity_id.id} for ${itemLabel(item_name)}.`);
             }
         }
@@ -186,7 +186,7 @@ export function checkEqualOutputTransfers(
     const traits = traitsOf(config);
     for (const [machine, items] of balance.made) {
         const capacity = mainProductRateOf(traits, machine).multiply(period).divide(60);
-        if (items.multiply(cycles).subtract(capacity).getNumerator > 0) {
+        if (items.multiply(cycles).subtract(capacity).get_numerator > 0) {
             throw refused(`Equal shares exceed the crafting capacity of ${machine}.`);
         }
     }
@@ -223,7 +223,7 @@ export function allocateOutputTransfers(
             for (const { group, demand, limits } of attempts) {
                 last = { demand, period, limits };
                 const quantum = limits.reduce((step, limit) => lcm(step, limit.quantum), batch);
-                const allocation = demand.getDenominator === 1 ? allocate(group, limits, demand.getNumerator, quantum) : undefined;
+                const allocation = demand.get_denominator === 1 ? allocate(group, limits, demand.get_numerator, quantum) : undefined;
                 if (allocation === undefined) break;
                 limits.forEach(({ machine }, at) => shares.set(machine.id, fraction(allocation[at], cycles)));
             }
@@ -232,13 +232,13 @@ export function allocateOutputTransfers(
             const computed = EntityTransferCountMap.lcm(transfers, undefined, exact);
             if (forced === undefined ? computed === cycles : cycles % computed === 0) return transfers;
         }
-        if (forced !== undefined || attempts.some(({ group, demand }) => group.rate.multiply(period).divide(60 * hand).subtract(demand).getNumerator < 0)) break;
+        if (forced !== undefined || attempts.some(({ group, demand }) => group.rate.multiply(period).divide(60 * hand).subtract(demand).get_numerator < 0)) break;
     }
     const period = composedPeriod(ticks, first, exact);
     const group = groups[0];
     const attempted = last ?? { demand: swings.multiply(group.machines.length).multiply(first), period,
         limits: group.machines.map(machine => limitOf(machine, period, hand)) };
-    const whole_count = fractional_swings ? "" : ` Planned at ${swings.getNumerator} whole output swings.`;
+    const whole_count = fractional_swings ? "" : ` Planned at ${swings.get_numerator} whole output swings.`;
     throw refusal(attempted.demand, attempted.period, attempted.limits, forced === undefined
         ? `No balanced whole-hand repeat fits below the ${SIMULATION_BUDGET_TICKS}-tick period and counter limit.${whole_count}`
         : `The forced repeat of ${forced} cycles must also fit the balanced transfers and the ${SIMULATION_BUDGET_TICKS}-tick limit.`);

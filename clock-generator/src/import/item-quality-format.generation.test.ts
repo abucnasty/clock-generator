@@ -59,14 +59,14 @@ it("imports a qualified belt-to-silo build, checks it and exports its clock", ()
     const blueprint = JSON.stringify(selected?.result.blueprint);
     expect(blueprint).toContain('[item=iron-gear-wheel,quality=uncommon]');
     expect(blueprint).toContain('"quality":"uncommon"');
-    const normalBuild = importedGearBuild("normal");
-    const normalConfig = ConfigSchema.parse(pasteConfigOf(normalBuild, { item: itemRef(gear.name), copies: 1, items_per_second: 2 }));
-    const normalClocks = generateClockAlternatives(normalConfig);
-    const normalClock = normalClocks.selected_index === null ? undefined : normalClocks.alternatives[normalClocks.selected_index];
-    expect(normalClock).toBeDefined();
-    const normalBlueprint = JSON.stringify(normalClock?.result.blueprint);
-    expect(normalBlueprint).toContain('"signal":{"name":"iron-gear-wheel","type":"item"}');
-    expect(normalBlueprint).toContain("[item=iron-gear-wheel]");
+    const normal_build = importedGearBuild("normal");
+    const normal_config = ConfigSchema.parse(pasteConfigOf(normal_build, { item: itemRef(gear.name), copies: 1, items_per_second: 2 }));
+    const normal_clocks = generateClockAlternatives(normal_config);
+    const normal_clock = normal_clocks.selected_index === null ? undefined : normal_clocks.alternatives[normal_clocks.selected_index];
+    expect(normal_clock).toBeDefined();
+    const normal_blueprint = JSON.stringify(normal_clock?.result.blueprint);
+    expect(normal_blueprint).toContain('"signal":{"name":"iron-gear-wheel","type":"item"}');
+    expect(normal_blueprint).toContain("[item=iron-gear-wheel]");
 
     const invalid = ConfigSchema.parse(imported);
     invalid.belts[0].lanes[0].ingredient = { name: "nonexistent-mod-item", quality: "uncommon" };

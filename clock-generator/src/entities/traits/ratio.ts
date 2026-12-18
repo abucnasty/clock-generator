@@ -7,7 +7,7 @@ export interface Ratio {
 }
 
 export function ratioOf(value: Fraction): Ratio {
-    return { numerator: value.getNumerator, denominator: value.getDenominator };
+    return { numerator: value.get_numerator, denominator: value.get_denominator };
 }
 
 /**

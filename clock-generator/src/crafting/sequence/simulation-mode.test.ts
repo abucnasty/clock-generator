@@ -1,6 +1,6 @@
 import { ItemMap } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Entity, EntityId, Inserter, Machine } from "../../entities";
 import { createEntityRegistryFromConfig } from "./config-registry";
@@ -8,7 +8,7 @@ import { SimulationMode, simulationModeForInput } from "./simulation-mode";
 
 /** The utility science chain's inserter 5 and the machine it brings low density structures to, which takes them under 15 */
 async function lowDensityStructureInput(): Promise<{ inserter: Inserter; machine: Machine }> {
-    const registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN));
+    const registry = createEntityRegistryFromConfig(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN));
     const inserter = registry.getEntityByIdOrThrow<Inserter>(EntityId.forInserter(5));
     const machine = registry.getEntityByIdOrThrow(inserter.sink.entity_id);
     if (!Entity.isMachine(machine)) throw new Error("inserter 5 does not put into a machine");

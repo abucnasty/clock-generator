@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { planClockAlternatives, runClockAlternativeTask, type ClockAlternative } from "./alternatives";
 import { clockIdentity } from "./clock-identity";
@@ -38,7 +38,7 @@ describe("the explored clocks of a generation", () => {
 describe("the option with every strategy shipped", () => {
     it("reports no explored clock and leaves the generation as it is", async () => {
         expect(Object.values(STRATEGY_STATUS)).not.toContain("explored");
-        const config = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+        const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
         const without = generateClockAlternatives(config, options);
         const { explored, ...with_option } = generateClockAlternatives(config, { ...options, explore_strategies: true });
         expect(explored).toEqual({ alternatives: [], best_index: null, beats_selection: false, same_as_shipped: [] });
@@ -55,7 +55,7 @@ describe("a strategy that is explored", () => {
     let config: Awaited<ReturnType<typeof loadConfigFromFile>>;
 
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+        config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
         STRATEGY_STATUS.time_study_windows = "explored";
     });
     afterAll(() => { STRATEGY_STATUS.time_study_windows = shipped_status; });

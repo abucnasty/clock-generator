@@ -17,7 +17,7 @@ export interface PeriodicInserter {
     name: string;
     tile: string;
     pickup: string;
-    dropLine: string;
+    drop_line: string;
     first: number;
     period: number;
     periods?: number;
@@ -30,8 +30,8 @@ export interface PckCopy {
     name: string;
     tier: Tier;
     ticks: number;
-    beltStackSizeBonus: 0 | 3;
-    graphReplay: boolean;
+    belt_stack_size_bonus: 0 | 3;
+    graph_replay: boolean;
     unpromoted?: true;
     entities: ShapeEntity[];
     layout: JoinLayout;
@@ -44,7 +44,7 @@ class Board {
     readonly entities: ShapeEntity[] = [];
     readonly inserters: PeriodicInserter[] = [];
     readonly streams: Stream[] = [];
-    readonly sideLoads: SideLoad[] = [];
+    readonly side_loads: SideLoad[] = [];
     readonly lines = new Map<string, JoinLine>();
     private readonly prefix: string;
 
@@ -106,7 +106,7 @@ class Board {
     }
 
     side(sender: string, receiver: string, downstream: Lane, receiving: Lane, entity: SideLoad["entity"] = "belt"): void {
-        for (const lane of [1, 2]) this.sideLoads.push({
+        for (const lane of [1, 2]) this.side_loads.push({
             sender: `${sender}/${lane}`, receiver: `${receiver}/${receiving}`, entity,
             lane: lane === downstream ? "downstream" : "upstream",
         });
@@ -125,10 +125,10 @@ class Board {
         this.place("small-electric-pole", x + 2 * dx, y + 2 * dy);
         // The 2x2 interface is centered on a tile corner, in the pole's supply
         // area. West-facing arms near the top edge use the quadrant below the pole.
-        const [powerX, powerY] = direction === 8 ? [x + 1, y + 4] : [x - 2, y + (y < 2 ? 2 : -1)];
-        this.entities.push({ name: "electric-energy-interface", x: powerX, y: powerY });
+        const [power_x, power_y] = direction === 8 ? [x + 1, y + 4] : [x - 2, y + (y < 2 ? 2 : -1)];
+        this.entities.push({ name: "electric-energy-interface", x: power_x, y: power_y });
         this.inserters.push({
-            name, tile: `${x},${y}`, pickup: `${x + dx},${y + dy}`, dropLine: `${x - dx},${y - dy}/${lane}`,
+            name, tile: `${x},${y}`, pickup: `${x + dx},${y + dy}`, drop_line: `${x - dx},${y - dy}/${lane}`,
             ...schedule, first: schedule.first ?? PCK_WARMUP, hand: schedule.override ?? 16,
         });
     }
@@ -136,8 +136,8 @@ class Board {
     copy(name: string, tier: Tier = "turbo", { ticks = PCK_TICKS, stack = 3, graph = true }:
         { ticks?: number; stack?: 0 | 3; graph?: boolean } = {}): PckCopy {
         return {
-            name, tier, ticks, beltStackSizeBonus: stack, graphReplay: graph, entities: this.entities,
-            layout: { lines: [...this.lines.values()], side_loads: this.sideLoads }, inserters: this.inserters, streams: this.streams,
+            name, tier, ticks, belt_stack_size_bonus: stack, graph_replay: graph, entities: this.entities,
+            layout: { lines: [...this.lines.values()], side_loads: this.side_loads }, inserters: this.inserters, streams: this.streams,
         };
     }
 }
@@ -219,21 +219,21 @@ function checkSet(tier: Tier, buffer: 1 | 2 | 4, load: 0 | 50 | 100, swings: num
 
     const period = { yellow: 320, red: 192, blue: 192, turbo: 160 }[tier];
     const step = TIER_STEP[tier];
-    const bufferTravel = Math.ceil(((buffer - 1) * STRAIGHT_LINE_LENGTH + TILE_MIDDLE - step) / step);
+    const buffer_travel = Math.ceil(((buffer - 1) * STRAIGHT_LINE_LENGTH + TILE_MIDDLE - step) / step);
     // First free arrival at the join, allowing five ticks for pickup and the
     // first drop. At half load the startup travel of the main feed varies by tier.
     const arrival = load === 100 ? 196 : { yellow: 320, red: 216, blue: 194, turbo: stack === 0 ? 172 : 184 }[tier];
-    const bufferStart = load === 0 ? PCK_WARMUP : arrival - 5 - bufferTravel;
-    board.arm("buffer", 14, first, 12, 1, { period, swings, first: bufferStart, override: stack === 0 ? 4 : undefined });
+    const buffer_start = load === 0 ? PCK_WARMUP : arrival - 5 - buffer_travel;
+    board.arm("buffer", 14, first, 12, 1, { period, swings, first: buffer_start, override: stack === 0 ? 4 : undefined });
 
     if (load === 50) {
         // Hands × stacks/hand × GAP / STEP is half a period for each tier.
-        const mainHands = { yellow: 5, red: 6, blue: 9, turbo: 10 }[tier];
-        if (tier === "yellow") board.arm("main", 10, 5, 8, 1, { period, swings: mainHands });
+        const main_hands = { yellow: 5, red: 6, blue: 9, turbo: 10 }[tier];
+        if (tier === "yellow") board.arm("main", 10, 5, 8, 1, { period, swings: main_hands });
         else {
             const hand = stack === 0 ? 4 : undefined;
-            board.arm("main-back", 10, 5, 8, 1, { period, swings: Math.ceil(mainHands / 2), override: hand });
-            board.arm("main-front", 12, 5, 8, 1, { period, swings: Math.floor(mainHands / 2), first: 136, override: hand });
+            board.arm("main-back", 10, 5, 8, 1, { period, swings: Math.ceil(main_hands / 2), override: hand });
+            board.arm("main-front", 12, 5, 8, 1, { period, swings: Math.floor(main_hands / 2), first: 136, override: hand });
         }
     } else if (load === 100) {
         // The rear arm reaches the join at tick 182. Four stacks in each
@@ -242,9 +242,9 @@ function checkSet(tier: Tier, buffer: 1 | 2 | 4, load: 0 | 50 | 100, swings: num
         board.arm("main-back", 8, 5, 8, 1, { period, swings: 7 });
         board.arm("main-front", 12, 5, 8, 1, { period, swings: 4, first: 160 });
     }
-    const stackLabel = stack === 0 ? "s1" : "s4";
+    const stack_label = stack === 0 ? "s1" : "s4";
     const suffix = stack === 0 ? "h4" : `l${load}`;
-    return board.copy(`pck-5c-${tier}-${stackLabel}-b${buffer}-${suffix}-n${label}`, tier, { stack, graph: false });
+    return board.copy(`pck-5c-${tier}-${stack_label}-b${buffer}-${suffix}-n${label}`, tier, { stack, graph: false });
 }
 
 const lengths = [1, 2, 4] as const;

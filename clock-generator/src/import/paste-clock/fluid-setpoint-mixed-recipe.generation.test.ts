@@ -17,11 +17,11 @@ const fixture = JSON.parse(readFileSync(resolve(__dirname, "../fixtures/fluid-se
     research: ImportInputs["research"];
 };
 
-function paste(metal: "iron" | "copper", setpoint: PasteSetpoint, options: { consumer?: boolean; slow?: boolean; steelSink?: boolean } = {}) {
+function paste(metal: "iron" | "copper", setpoint: PasteSetpoint, options: { consumer?: boolean; slow?: boolean; steel_sink?: boolean } = {}) {
     const entities = fixture.blueprint.entities.map(entity => {
         if (entity.entity_number === 1) return { ...entity, recipe: `molten-${metal}-from-lava` };
         if (entity.entity_number === 4 && options.slow) return { ...entity, override_stack_size: 1 };
-        if (entity.entity_number === 5 && options.steelSink) {
+        if (entity.entity_number === 5 && options.steel_sink) {
             return { entity_number: entity.entity_number, name: "steel-chest", position: entity.position };
         }
         return entity;
@@ -52,9 +52,9 @@ const molten = { item: itemRef("molten-iron"), items_per_second: 37.5, copies: 1
 
 it("accepts the terminal mixed molten-iron target and refuses it with a fluid consumer", () => {
     const terminal = check(paste("iron", molten));
-    const withConsumer = check(paste("iron", molten, { consumer: true }));
+    const with_consumer = check(paste("iron", molten, { consumer: true }));
     expect(terminal).toBe("valid");
-    expect(withConsumer).toMatchObject({
+    expect(with_consumer).toMatchObject({
         params: { reason: { code: "no-countable-output", recipe: "molten-iron-from-lava" } },
     });
 });
@@ -80,7 +80,7 @@ it("refuses a wrong or destroyed fluid target on the lava foundry", () => {
 
 it.each([["iron", 1, 30], ["copper", 1, 45], ["iron", 2, 30]] as const)(
     "generates molten %s at 37.5 fluid/s per copy across %i copies",
-    (metal, copies, stonePer1200) => {
+    (metal, copies, stone_per1200) => {
         const raw = paste(metal, { item: itemRef(`molten-${metal}`), items_per_second: 37.5 * copies, copies });
         let clock: ClockAlternative | string;
         try {
@@ -113,12 +113,12 @@ it.each([["iron", 1, 30], ["copper", 1, 45], ["iron", 2, 30]] as const)(
         const transferred = (id: string) => generated.serializable_transfer_history.entities.find(entity => entity.entity_id === id)
             ?.transfers.reduce((sum, transfer) => sum + transfer.amount, 0);
         expect(transferred("inserter:1")).toBeCloseTo(2 * ticks / 1200);
-        expect(transferred("inserter:2")).toBeCloseTo(stonePer1200 * ticks / 1200);
+        expect(transferred("inserter:2")).toBeCloseTo(stone_per1200 * ticks / 1200);
     },
 );
 
 it("reports no recovery when an unemptied 48-slot stone chest fills", () => {
-    const finite = ConfigSchema.parse(paste("iron", molten, { steelSink: true }));
+    const finite = ConfigSchema.parse(paste("iron", molten, { steel_sink: true }));
     expect(finite.chests).toContainEqual(expect.objectContaining({ type: "buffer-chest", item_filter: { name: "stone", quality: "normal" }, storage_size: 48 }));
     const plan = planClockAlternatives(finite, { logger: quiet });
     const clock = plan.primary?.alternatives[0];

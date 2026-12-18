@@ -176,8 +176,8 @@ export function loopInserterWindows(
             continue;
         }
         const output = stockSeriesOf(stock.machines.find(it => it.machine_id === sink_id)?.outputs, sink.output.item_name);
-        const map = output === undefined || sink.output.outputBlock === null ? null
-            : underBlockMap(output, sink.output.outputBlock.ingredients_blocked_at, window_cycle_ticks);
+        const map = output === undefined || sink.output.output_block === null ? null
+            : underBlockMap(output, sink.output.output_block.ingredients_blocked_at, window_cycle_ticks);
         if (map === null) {
             continue;
         }
@@ -320,7 +320,7 @@ export function inLoopInserterWindows(
         }
         const limit = sink.inputs.get(items[0])!.automated_insertion_limit.quantity;
         const hand = handSizeFor(inserter, items[0]);
-        const block = sink.output.outputBlock;
+        const block = sink.output.output_block;
         if (block === null) continue;
         const blocks = block.ingredients_blocked_at < block.max_stack_size;
         const rule: InLoopRule | null = blocks && limit < hand ? "turns" : !blocks && limit >= hand ? "hands" : null;

@@ -13,9 +13,9 @@ const exclude = [
     '**/*.game.test.ts',
 ];
 // the tests read the game data from resources/, as the Node entry points do
-const setupFiles = ['src/data/factorio-data-file.ts'];
+const setup_files = ['src/data/factorio-data-file.ts'];
 // the replay files that run on the Rust core (tests/core/replays.json `on_core`)
-const coreReplays = Object.keys((JSON.parse(fs.readFileSync(path.resolve(__dirname, 'tests/core/replays.json'), 'utf8')) as { on_core: Record<string, unknown> }).on_core);
+const core_replays = Object.keys((JSON.parse(fs.readFileSync(path.resolve(__dirname, 'tests/core/replays.json'), 'utf8')) as { on_core: Record<string, unknown> }).on_core);
 
 /**
  * How many test files run at once. VITEST_MAX_WORKERS sets it when it is set (Vitest reads it itself and lets it win over
@@ -24,7 +24,7 @@ const coreReplays = Object.keys((JSON.parse(fs.readFileSync(path.resolve(__dirna
  * with 6, 211 s with 8 and 188 s with 12 (peak 1.5, 2.1, 2.9, 3.4 and 4.4 GiB), and the unit tests 49 s, 31 s, 25 s and
  * 23 s with 2, 4, 6 and 8; beyond six the slowest test file, not the workers, sets the time.
  */
-const maxWorkers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10) || Math.max(1, Math.min(6, os.availableParallelism() - 1));
+const max_workers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? '', 10) || Math.max(1, Math.min(6, os.availableParallelism() - 1));
 
 const src = path.resolve(__dirname, 'src');
 const dist = path.resolve(__dirname, 'dist');
@@ -84,7 +84,7 @@ export default defineConfig({
     plugins: [],
     test: {
         silent: true,
-        maxWorkers,
+        maxWorkers: max_workers,
         // `--shard` deals the files out by their measured duration instead of the hash of their paths (CI)
         sequence: { sequencer: DurationSequencer },
         projects: [
@@ -94,7 +94,7 @@ export default defineConfig({
                     name: 'generation',
                     include: ['src/**/*.generation.test.ts'],
                     exclude,
-                    setupFiles: [...setupFiles, 'tests/native-session.setup.ts'],
+                    setupFiles: [...setup_files, 'tests/native-session.setup.ts'],
                     // dist/ is loaded by Node, not by Vite
                     server: { deps: { external: [new RegExp(`^${dist.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`)] } },
                     // one sample takes three minutes on a desktop, and the GitHub runner is two to three times slower
@@ -107,7 +107,7 @@ export default defineConfig({
                     name: 'unit',
                     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
                     exclude: [...exclude, '**/*.generation.test.ts', 'tests/core/**'],
-                    setupFiles,
+                    setupFiles: setup_files,
                     // a few tests simulate a build for seconds, longer on the GitHub runner with every core busy
                     testTimeout: 60_000,
                     hookTimeout: 60_000,
@@ -118,9 +118,9 @@ export default defineConfig({
                 // (tests/core/README.md); local tests skip with a reason if the add-on is missing in optional mode
                 test: {
                     name: 'core-replay',
-                    include: [...coreReplays, 'tests/core/**/*.test.ts'],
+                    include: [...core_replays, 'tests/core/**/*.test.ts'],
                     exclude,
-                    setupFiles: [...setupFiles, 'tests/core/on-core.setup.ts'],
+                    setupFiles: [...setup_files, 'tests/core/on-core.setup.ts'],
                     testTimeout: 120_000,
                     hookTimeout: 120_000,
                 },

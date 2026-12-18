@@ -149,24 +149,24 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
         problem: `picking up from a belt with ${/^[aeiou]/.test(kind) ? "an" : "a"} ${kind} (hand ${hand}, belt stack ${stacks.join(" and ") || "none"}, `
             + `${facts.belt ?? "a belt of no stated prototype"}) is not supported yet: ${why}. ${advice}`,
     });
-    const not_recorded = (what: string) => `this combination is not in the game recordings (${what})`;
-    if (BELT_PICKUP_RECORDED_HANDS[facts.prototype] === undefined) return refused("kind", not_recorded(`no ${facts.prototype}`));
-    if (!BELT_PICKUP_RECORDED_LAYOUTS.includes(facts.layout)) return refused("layout", not_recorded(`no pickup layout "${facts.layout}" for this inserter`));
-    if (facts.belt === null) return refused("unknown", not_recorded("the build does not say which belt this is"));
-    if (!BELT_PICKUP_RECORDED_BELTS.includes(facts.belt)) return refused("belt tier", not_recorded(`no ${facts.belt}`));
+    const notRecorded = (what: string) => `this combination is not in the game recordings (${what})`;
+    if (BELT_PICKUP_RECORDED_HANDS[facts.prototype] === undefined) return refused("kind", notRecorded(`no ${facts.prototype}`));
+    if (!BELT_PICKUP_RECORDED_LAYOUTS.includes(facts.layout)) return refused("layout", notRecorded(`no pickup layout "${facts.layout}" for this inserter`));
+    if (facts.belt === null) return refused("unknown", notRecorded("the build does not say which belt this is"));
+    if (!BELT_PICKUP_RECORDED_BELTS.includes(facts.belt)) return refused("belt tier", notRecorded(`no ${facts.belt}`));
     if (carried.length === 0) return { outcome: "admitted", keys: [] };
-    if (items.length > 1) return refused("mixed lanes", not_recorded(`it takes ${items.map(item => itemLabel(item)).join(" and ")} off the two lanes; one item was recorded`));
-    if (stacks.length > 1) return refused("mixed lanes", not_recorded("the two lanes carry different belt stack sizes"));
+    if (items.length > 1) return refused("mixed lanes", notRecorded(`it takes ${items.map(item => itemLabel(item)).join(" and ")} off the two lanes; one item was recorded`));
+    if (stacks.length > 1) return refused("mixed lanes", notRecorded("the two lanes carry different belt stack sizes"));
     const lanes: BeltPickupKey["lanes"] = carried.length === 2 ? "both"
         : facts.lanes.indexOf(carried[0]) === (facts.near_lane ?? 1) - 1 ? "near" : "far";
     const supplies = [...new Set(carried.flatMap((lane): BeltPickupSupply[] => lane.end === "dead_end" ? ["backed"] : lane.end === "infinite" ? ["moving"] : ["moving", "backed"]))];
     // a lane that states no end is built as a dead end: beside an infinite end the two differ
     if (carried.some(lane => lane.end === "infinite") && carried.some(lane => lane.end !== "infinite")) {
-        return refused("not recorded", not_recorded("one lane is backed up and the other moves"));
+        return refused("not recorded", notRecorded("one lane is backed up and the other moves"));
     }
     // an end stated as unknown is built as an infinite end: it runs only beside another unknown end
     if (carried.some(lane => lane.end === "unknown") && carried.some(lane => lane.end !== "unknown")) {
-        return refused("not recorded", not_recorded("one lane is backed up and the other moves"));
+        return refused("not recorded", notRecorded("one lane is backed up and the other moves"));
     }
     const keysAt = (at: number): BeltPickupKey[] => supplies.map(supply => ({ kind: facts.prototype, quality: facts.quality, hand: at, belt: facts.belt!, stack: stacks[0], supply, layout: facts.layout, lanes }));
     const admittedAt = (at: number) => keysAt(at).every(key => beltPickupKeyAdmitted(key, not_admitted));
@@ -180,14 +180,14 @@ export function cellOfFacts(facts: BeltPickupFacts, not_admitted: readonly strin
         const keys = keysAt(hand);
         if (admittedAt(hand)) return { outcome: "admitted", keys };
         if (keys.every(beltPickupKeyRecorded)) return refused("not matched", "this combination does not match the game recordings", nearestText(keys));
-        return refused("not recorded", not_recorded(facts.layout === "side-straight" && lanes === "both"
+        return refused("not recorded", notRecorded(facts.layout === "side-straight" && lanes === "both"
             ? BELT_PICKUP_RECORDED_STACKS.includes(stacks[0]) ? `no ${facts.quality} quality` : `no belt stack of ${stacks[0]}`
             : "beside an underground belt, and with the item on one lane, only normal and legendary inserters on a turbo belt with belt stacks of 4"), nearestText(keys));
     }
     // a hand outside the recorded hands of the kind runs where a recorded hand does; one of them runs only as recorded
     const of_the_kind = BELT_PICKUP_RECORDED_HANDS[facts.prototype].includes(hand);
     if (!of_the_kind && recorded_hands.some(admittedAt)) return { outcome: "hand not recorded", item: items[0], hand, recorded_hands };
-    return refused("hand", not_recorded(of_the_kind ? `no hand of ${hand} here` : `no hand of ${hand}, and this combination is not supported with a recorded hand`),
+    return refused("hand", notRecorded(of_the_kind ? `no hand of ${hand} here` : `no hand of ${hand}, and this combination is not supported with a recorded hand`),
         recorded_hands.length === 0 ? LEGENDARY_STACK_INSERTER_ADVICE : nearestText(keysAt(recorded_hands[recorded_hands.length - 1])));
 }
 
@@ -344,14 +344,14 @@ type OneItemProblem = Omit<BeltPickupSinkInserter, "inserter_id" | "belt_id" | "
  */
 function oneItemProblem(config: BeltPickupSinkConfig, inserter: ScopedInserter, chest: OneItemChest): OneItemProblem | null {
     const blacklisting = inserter.filter_mode === "blacklist";
-    const activeBlacklist = blacklisting && (inserter.filters?.length ?? 0) > 0;
+    const active_blacklist = blacklisting && (inserter.filters?.length ?? 0) > 0;
     const whitelist = !blacklisting && (inserter.filters?.length ?? 0) > 0 ? [...inserter.filters!] : null;
     const moves = whitelist ?? beltPickupItemsOf(config, inserter);
     const belt = config.belts?.find(it => it.id === inserter.source.id);
     const belt_items = [...new ItemSet((belt?.lanes ?? []).flatMap(lane => lane.ingredient === null ? [] : [lane.ingredient]))];
     const refused = chest.chest_kind === "holds"
         ? moves.some(item => !sameItem(item, chest.chest_item))
-        : moves.length > 0 || (chest.chest_kind === "no-item" && activeBlacklist);
+        : moves.length > 0 || (chest.chest_kind === "no-item" && active_blacklist);
     if (!refused) return null;
     // a chest of no item that other inserters drop into keeps nothing once this one is removed: the core takes no belt pickup
     // into it, and the parse asks removal on for what else drops into it
@@ -412,10 +412,10 @@ function steelChestBlacklistItem(config: BeltPickupSinkConfig, inserter: ScopedI
     const item = chest.item_filter;
     if (!beltPickupItemsOf(config, { source: inserter.source }).some(entry => sameItem(entry, item))
         || beltPickupItemsOf(config, inserter).length > 0) return null;
-    const feedsMachine = config.inserters.some(arm => arm.source.type === "chest" && arm.source.id === chest.id
+    const feeds_machine = config.inserters.some(arm => arm.source.type === "chest" && arm.source.id === chest.id
         && arm.sink.type === "machine" && (!arm.filters?.length || (arm.filter_mode !== "blacklist" && arm.filters.some(filter => sameItem(filter, item))))
         && sinkMayTake(config, arm, item));
-    return feedsMachine && !hasChestFeed(config, chest.id, item) ? item : null;
+    return feeds_machine && !hasChestFeed(config, chest.id, item) ? item : null;
 }
 
 /**
@@ -454,8 +454,8 @@ function consumerItemOf(config: BeltPickupSinkConfig, chest: ChestConfig, items:
 function afterInfinityFix(config: BeltPickupSinkConfig, inserter: ScopedInserter, chest: ChestConfig): OneItemProblem | null {
     const kept = { ...chest, remove_unfiltered_items: false, item_filter: [] } as ChestConfig;
     const fixed = { ...config, chests: config.chests?.map(it => it.id === chest.id ? kept : it) };
-    const oneItem = oneItemChestOf(fixed, kept);
-    const problem = oneItem === null ? null : oneItemProblem(fixed, inserter, oneItem);
+    const one_item = oneItemChestOf(fixed, kept);
+    const problem = one_item === null ? null : oneItemProblem(fixed, inserter, one_item);
     if (problem?.chest_kind !== "several") return problem;
     const consumer_item = consumerItemOf(config, chest, problem.chest_items ?? []);
     return consumer_item === null ? problem : { ...problem, consumer_item };
@@ -468,10 +468,10 @@ function afterInfinityFix(config: BeltPickupSinkConfig, inserter: ScopedInserter
  */
 function movesPutItem(named: BeltPickupSinkInserter, inserter: ScopedInserter, item: ItemRef): boolean {
     if (named.idle !== undefined) return false; // its repair removes the inserter
-    const keepsFilters = named.reason === undefined ? true
+    const keeps_filters = named.reason === undefined ? true
         : named.reason === "removes" || named.reason === "filters" ? named.then === undefined
         : itemsFixKeepsFilters(named);
-    return keepsFilters && !filtersExclude({ filters: inserter.filters ? [...inserter.filters] : undefined,
+    return keeps_filters && !filtersExclude({ filters: inserter.filters ? [...inserter.filters] : undefined,
         filter_mode: inserter.filter_mode as "whitelist" | "blacklist" | undefined }, item);
 }
 
@@ -509,14 +509,14 @@ export function beltPickupSinkRefusal(config: BeltPickupSinkConfig): BeltPickupS
             if (reason !== null) found.push({ named: { ...named, reason }, inserter });
             return;
         }
-        const oneItem = chest === undefined ? null : oneItemChestOf(config, chest);
-        if (oneItem !== null) {
+        const one_item = chest === undefined ? null : oneItemChestOf(config, chest);
+        if (one_item !== null) {
             const excluded = steelChestBlacklistItem(config, inserter, chest);
             if (excluded !== null) {
                 found.push({ named: { ...named, reason: "blacklist-empty", chest_item: excluded }, inserter });
                 return;
             }
-            const problem = oneItemProblem(config, inserter, oneItem);
+            const problem = oneItemProblem(config, inserter, one_item);
             if (problem !== null) found.push({ named: { ...named, ...problem }, inserter });
             return;
         }
@@ -587,8 +587,8 @@ function siloBeltPickupProblem(config: BeltPickupCellConfig, inserter: ScopedIns
  */
 export function insertersScopeProblem(config: BeltPickupSinkConfig): string | null {
     // the whole build's refusal first: a pickup kind's advice (take from this belt with a legendary stack inserter) does not fit an inserter that drops where a belt pickup cannot
-    const beltToNonMachine = beltPickupSinkRefusal(config);
-    if (beltToNonMachine) return beltToNonMachine.message;
+    const belt_to_non_machine = beltPickupSinkRefusal(config);
+    if (belt_to_non_machine) return belt_to_non_machine.message;
     for (const [index, inserter] of config.inserters.entries()) {
         const id = inserter.id ?? index + 1;
         try {
@@ -609,8 +609,8 @@ export function insertersScopeProblem(config: BeltPickupSinkConfig): string | nu
  * a side-loaded pickup lacks an ingredient, and the coverage check would ask for an inserter to bring it.
  */
 export function assertInsertersInScope(config: BeltPickupSinkConfig): void {
-    const beltToNonMachine = beltPickupSinkRefusal(config);
-    if (beltToNonMachine) throw beltToNonMachine;
+    const belt_to_non_machine = beltPickupSinkRefusal(config);
+    if (belt_to_non_machine) throw belt_to_non_machine;
     const problem = insertersScopeProblem(config);
     if (problem) throw new Error(problem);
 }

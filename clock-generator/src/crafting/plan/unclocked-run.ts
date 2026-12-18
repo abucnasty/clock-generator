@@ -57,7 +57,7 @@ import { TakerOrder } from "../taker-order";
 import { DeciderOrder, withWitnessDeciderOrder } from "../decider-order";
 import { FullOutputChest } from "../full-output-chests";
 import { ExportShortfall } from "../export-delivery";
-import { Logger, defaultLogger } from "../../common/logger";
+import { Logger, default_logger } from "../../common/logger";
 import { FuelLevelSeries, FuelPlan, fuelPlan } from "../fuel-view";
 import { StockDetail, StockRecording } from "../machine-stock";
 import { TimelineRecording, TimelineRecordingOptions } from "../timeline-recording";
@@ -415,23 +415,23 @@ export interface GenerateClockOptions {
     /** Also build the modulo-clock blueprint (default true; internal check runs never export it) */
     modulo_blueprint?: boolean;
     /** Called as generateClockAlternatives moves through its alternatives and their sub-steps */
-    on_progress?: (progress: GenerationProgress) => void;
+    onProgress?: (progress: GenerationProgress) => void;
     /** Called when an assessed run is available. The final listing can replace or leave out an ordinary clock. */
-    on_clock_arrival?: (run: ClockAlternativeRun) => void;
+    onClockArrival?: (run: ClockAlternativeRun) => void;
     /** Called with a short description of the current sub-step (clock-only checks, observed window derivation) */
-    on_progress_detail?: (detail: string) => void;
+    onProgressDetail?: (detail: string) => void;
     /** Called with each clock alternative that could not be made, and the generator's reason */
-    on_not_made?: (clock: NotMadeClock) => void;
+    onNotMade?: (clock: NotMadeClock) => void;
     /**
      * Called with each event of the maker log (maker-log.ts): what each maker made and why clocks were dropped. Read by
      * `generateClockAlternatives` only; with none, nothing is logged or timed, and no result changes.
      */
-    maker_log?: MakerLogSink;
+    makerLog?: MakerLogSink;
     /**
      * Called with each check of the shared lanes the generation makes, and each call that makes no rows (lane-check-observer.ts):
      * programmatic only, observer only. Read by `generateClockAlternatives`; with none, no event is made and no result changes.
      */
-    on_lane_check?: LaneCheckObserver;
+    onLaneCheck?: LaneCheckObserver;
     /**
      * With `maker_log`: also run each listed clock that holds on one copy again on its windows narrowed to the ticks its run
      * needed, and log whether the run repeats (maker-log.ts, `MakerLogOptions.repeat_check`). No result changes.
@@ -470,7 +470,7 @@ export interface GenerateClockOptions {
      */
     confirmation_cut?: false;
     /** Where the cut is on: called with each cut, for the cut log, and for a site task asked for its cuts (the worker's `reportCuts`) */
-    on_confirmation_cut?: (cut: ConfirmationCutEvent) => void;
+    onConfirmationCut?: (cut: ConfirmationCutEvent) => void;
     /**
      * Set by the swing backoff on the counts it tries after the first one, where it makes the planned clock
      * (generateClockWithSwingBackoff with generateClockForConfig), and read by the planned clock's generator only, which takes it off before it makes or checks anything: where the planning run of
@@ -827,7 +827,7 @@ export function withSharedRunPreflight<T>(run: () => T): T {
 function warmPreflightKey(config: Config): string | null {
     // Deriving enable windows affects planning only. Check the rest of the config by value.
     const { derive_clock_windows, ...overrides } = config.overrides ?? {};
-    return canonicalKey([FactorioDataService.dataRevision, { ...config, overrides }]);
+    return canonicalKey([FactorioDataService.data_revision, { ...config, overrides }]);
 }
 
 export function checkShortPeriodPreflight(config: Config, logger: Logger): void {
@@ -923,7 +923,7 @@ export function measureShortStart<T extends number | SimulationStabilityCheck>(m
     const { logger, ...read } = options;
     // the maker log and its ledger read the run and change none of it: a check kept here is handed out with them on too
     if (options.cold_start !== true || logger === undefined || fillsAreObserved()) return eager();
-    const key = shortStartKey(configuration, read, audit, FactorioDataService.dataRevision);
+    const key = shortStartKey(configuration, read, audit, FactorioDataService.data_revision);
     if (key === null) return eager();
     const saved = memo.get(key);
     if (saved !== undefined) {
@@ -973,20 +973,20 @@ function withTheStartOf(config: Config, options: RunOptions): RunOptions {
 }
 
 /** Apply run policy before memoization, including for callers that prefetch at the seam. */
-let shortPeriodPlan = false;
+let short_period_plan = false;
 
 export function withShortPeriodPlan<T>(run: () => T): T {
-    const prior = shortPeriodPlan;
-    shortPeriodPlan = true;
+    const prior = short_period_plan;
+    short_period_plan = true;
     try {
         return run();
     } finally {
-        shortPeriodPlan = prior;
+        short_period_plan = prior;
     }
 }
 
 export function seamOptionsOf(config: Config, asked: RunOptions): RunOptions {
-    const options = withTheStartOf(config, shortPeriodPlan ? { ...asked, short_period: true } : asked);
+    const options = withTheStartOf(config, short_period_plan ? { ...asked, short_period: true } : asked);
     if (!(options.orbit_judging ?? orbitJudgingOn())) return options;
     return { ...options, orbit_judging: true, ...(runsThatMakeWindows(true) && { warmup_window_cycles: DEFAULT_WARMUP_WINDOW_CYCLES }) };
 }
@@ -1140,7 +1140,7 @@ export interface UnclockedRun {
  * here: the clock of the plan is `clockOfPlan`, its check and export `checkedClock`.
  */
 export function unclockedRun(config: Config, options: UnclockedRunOptions = {}): UnclockedRun {
-    const logger = options.logger ?? defaultLogger;
+    const logger = options.logger ?? default_logger;
     const asked: RunOptions = { ...(options.final_hand_drops && { final_hand_drops: options.final_hand_drops }), logger, factorio_states: options.factorio_states,
         ...(options.fractional_swings === true && { fractional_swings: true }),
         ...(options.equal_output_shares === true && { equal_output_shares: true }),
@@ -1389,7 +1389,7 @@ interface ClockExportExtras {
     /** The inserters the strategy that made the windows left without one, with its reason */
     left_open?: ReadonlyMap<string, AlwaysOnReason>;
     /** A maker's check on the final counter windows and own clocks, before creating the blueprint. */
-    validate_windows?: (windows: Map<string, OpenRange[]>, inserter_clocks: ReadonlyMap<string, InserterClock>) => void;
+    validateWindows?: (windows: Map<string, OpenRange[]>, inserter_clocks: ReadonlyMap<string, InserterClock>) => void;
     /** Older tightening tasks send windows without a blueprint. Count their export using the confirmed wiring and fuel clocks. */
     count_baseline?: {
         windows: () => Map<string, OpenRange[]>;
@@ -1409,12 +1409,12 @@ export function clockWindowsForExport(plan: UnclockedRun, windows: Map<string, O
 type RebuiltClockBlueprints = Pick<BlueprintGenerationResult, "blueprint" | "schedule" | "modulo_blueprint" | "modulo_schedule">;
 
 // Alternatives may add provenance by spreading a result. The blueprint keeps the export's inputs through those copies.
-const windowExporters = new WeakMap<FactorioBlueprint, (windows: Map<string, OpenRange[]>) => RebuiltClockBlueprints>();
+const window_exporters = new WeakMap<FactorioBlueprint, (windows: Map<string, OpenRange[]>) => RebuiltClockBlueprints>();
 
 /** Rebuild the standard export of a whole-tick clock without planning the build again. */
 export function rebuildWindowBlueprints(result: BlueprintGenerationResult,
     windows: Map<string, OpenRange[]>): RebuiltClockBlueprints | undefined {
-    return windowExporters.get(result.blueprint)?.(windows);
+    return window_exporters.get(result.blueprint)?.(windows);
 }
 
 /**
@@ -1443,11 +1443,11 @@ export function exportClock(
     }
     const subtick_clock = subtickClockForWindowCycle(duration.ticks, duration.exact_ticks);
 
-    extras.validate_windows?.(clock_windows, inserter_clocks);
+    extras.validateWindows?.(clock_windows, inserter_clocks);
     // phase 1 of the router: the route of every inserter and drill, whose Lefts are the clock's reasons (enable-control-router.ts)
     const always_on_reasons = alwaysOnReasonsOf(classifyEntities(entity_registry, {
-        has_windows: id => clock_windows.has(id),
-        inserter_clock: id => inserter_clocks.get(id),
+        hasWindows: id => clock_windows.has(id),
+        inserterClock: id => inserter_clocks.get(id),
         chest_drills: chest_drill_clock.drills,
         clocked_by_config: clockedByConfig(plan.config),
         override: plan.run.always_enabled_by_config,
@@ -1508,8 +1508,8 @@ export function exportClock(
     if (compact === null && schedule.inserter_combinators.length > 1
         && Number.isInteger(duration.ticks) && (duration.exact_ticks?.denominator ?? 1) === 1
         && fuel_plan === undefined && chest_drill_clock.drills.length === 0 && clock.random_margins === undefined) {
-        const validate = extras.validate_windows;
-        windowExporters.set(blueprint, edited => {
+        const validate = extras.validateWindows;
+        window_exporters.set(blueprint, edited => {
             validate?.(edited, inserter_clocks);
             const history = historyForWindows(edited);
             const { blueprint, schedule } = blueprintForHistory(history);
@@ -1585,8 +1585,8 @@ function windowTransferHistory(
 ): WindowTransferHistory {
     const ranges = new Map([...windows].map(([key, values]) => [entity_ids.get(key)!, values]));
     // Planned arms can share a combinator regardless of what they carry. A separate clock groups by item.
-    const separateItems = new Map([...inserter_clocks.keys()].map(key => [key, item_names.get(key)]));
-    return windowHistoryOf(ranges, separateItems);
+    const separate_items = new Map([...inserter_clocks.keys()].map(key => [key, item_names.get(key)]));
+    return windowHistoryOf(ranges, separate_items);
 }
 
 /** The fuel clocks an exported clock settles on, with the plan of the fuel they keep up and the view of it being consumed */
@@ -1690,17 +1690,17 @@ export function clockOnlyRunOf(run: TrialRun): ClockOnlyRun {
  * dispatch (simulation/dispatch.ts) they are tried where it does not hold too, and kept where the clock holds with them:
  * a clock planned for a loop can fail with the loop running free and hold with its windows.
  */
-type ClockCheckExtras = Pick<ClockExportExtras, "search" | "left_open" | "validate_windows" | "witness_program"> & {
+type ClockCheckExtras = Pick<ClockExportExtras, "search" | "left_open" | "validateWindows" | "witness_program"> & {
     /** A search's confirmation that passed on exactly `windows`, whose early stages the check here takes over */
     verified?: { windows: Map<string, OpenRange[]>; run: AsBuiltRun };
     /** Given the clock-only check the verdict is of, with the windows it ran on (the loop's added where it has them) */
-    on_as_built?: (run: AsBuiltRun, windows: Map<string, OpenRange[]>) => void;
+    onAsBuilt?: (run: AsBuiltRun, windows: Map<string, OpenRange[]>) => void;
     /** Stops after a holding long run. `completedClockCheck` finishes it. */
     through?: "long-run";
 };
 
 export function checkedClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
-    options: GenerateClockOptions, extras: undefined, discard_after_long_run: (wakeups: number) => boolean): BlueprintGenerationResult | null;
+    options: GenerateClockOptions, extras: undefined, discardAfterLongRun: (wakeups: number) => boolean): BlueprintGenerationResult | null;
 export function checkedClock(plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
     options?: GenerateClockOptions, extras?: ClockCheckExtras): BlueprintGenerationResult;
 export function checkedClock(
@@ -1709,7 +1709,7 @@ export function checkedClock(
     windows: Map<string, OpenRange[]>,
     options: GenerateClockOptions = {},
     extras: ClockCheckExtras = {},
-    discard_after_long_run?: (wakeups: number) => boolean,
+    discardAfterLongRun?: (wakeups: number) => boolean,
 ): BlueprintGenerationResult | null {
     const { config, logger, run: { stability_check, total_expected_output, duration, output_cycle_plan } } = plan;
     const window_cycle = duration.exact_ticks ?? duration.ticks;
@@ -1719,7 +1719,7 @@ export function checkedClock(
     let loop_windows: BlueprintGenerationResult["loop_windows"];
     let item_names: ReadonlyMap<string, ItemRef[]> | undefined;
     if (options.verify_as_built ?? false) {
-        const report = (n: number, total: number) => options.on_progress_detail?.(`Checking clock-only output, clock start ${n}/${total}`);
+        const report = (n: number, total: number) => options.onProgressDetail?.(`Checking clock-only output, clock start ${n}/${total}`);
         // a confirmed search pick ran the same unshifted run, pickup phase starts and long run on these windows
         const passed = extras.verified !== undefined && extras.verified.windows === windows
             ? { run: extras.verified.run, long_run_ticks: FREE_RUNNING_CHECK_TICKS } : undefined;
@@ -1729,8 +1729,8 @@ export function checkedClock(
         const witness = extras.witness_program !== undefined;
         // the identical check may have run for the room's trial on exactly these windows (see clockOfPlan)
         const as_built_run = clock.as_built_run !== null && windows === clock.windows ? clock.as_built_run
-            : withWitnessDeciderOrder(witness, () => withFindProductionTrial(() => discard_after_long_run === undefined ? runAsBuiltCheck(...input, extras.through ?? "starts")
-                : runAsBuiltCheck(...input, discard_after_long_run)));
+            : withWitnessDeciderOrder(witness, () => withFindProductionTrial(() => discardAfterLongRun === undefined ? runAsBuiltCheck(...input, extras.through ?? "starts")
+                : runAsBuiltCheck(...input, discardAfterLongRun)));
         if (as_built_run === null) {
             // A discarded retry can still fail to export. Give the caller that error without publishing a partial check.
             exportClock(plan, clock, windows, options);
@@ -1740,7 +1740,7 @@ export function checkedClock(
         // also where the clock does not hold without them: the windows of a loop can make it hold
         if (options.loop_windows !== false) {
             const looped = withWitnessDeciderOrder(witness, () => trialWithLoopWindows(config, windows, window_cycle, as_built_run, AS_BUILT_START_PHASES,
-                logger, options.on_progress_detail, false, options.loop_windows !== "out-of-loop", swings));
+                logger, options.onProgressDetail, false, options.loop_windows !== "out-of-loop", swings));
             if (looped !== null) {
                 withdrawFindCheck(as_built_run.check, "loop changed");
                 kept_run = looped;
@@ -1750,13 +1750,13 @@ export function checkedClock(
             }
         }
         stability_check.as_built = kept_run.check;
-        extras.on_as_built?.(kept_run, windows);
+        extras.onAsBuilt?.(kept_run, windows);
         clock_only_run = clockOnlyRunOf(kept_run.result);
         stability_check.holds = stability_check.holds && stability_check.as_built.holds;
         logger.log(`As-built check (enable windows only, ${stability_check.as_built.start_phases_checked} start phases): actual=${stability_check.as_built.actual_output_items} expected=${total_expected_output} stable=${stability_check.as_built.holds}`);
     }
     return exportClock(plan, clock, windows, options, { clock_only_run, loop_windows, item_names,
-        search: extras.search, left_open: extras.left_open, validate_windows: extras.validate_windows, witness_program: extras.witness_program });
+        search: extras.search, left_open: extras.left_open, validateWindows: extras.validateWindows, witness_program: extras.witness_program });
 }
 
 /**
@@ -1884,7 +1884,7 @@ function outputsOfBuild(config: Config, entity_registry: ReadableEntityRegistry)
 
     // Every inserter that takes the target item out of the build, or out of the container its machine puts it into; a
     // machine can have several
-    if (output_machines.every(machine => machine.output.outputBlock === null)) {
+    if (output_machines.every(machine => machine.output.output_block === null)) {
         return { target_production_rate, output_machines, output_inserters: [], all_output_inserters: [] };
     }
     const inserters = entity_registry.getAll().filter(Entity.isInserter);

@@ -12,7 +12,7 @@ import { InserterClock, unplannedInserterClocks } from "./sequence/unplanned-ins
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { Duration, OpenRange } from "../data-types";
 import { Entity, EntityId, Inserter, Machine } from "../entities";
-import { Logger, defaultLogger } from "../common/logger";
+import { Logger, default_logger } from "../common/logger";
 import { StockDetail, StockRecording } from "./machine-stock";
 import { WakeUps, wakeUpsOfStock } from "./wake-ups";
 import { InserterCounters, inserterEnds, wakeUpsAndCountersOfStock } from "./inserter-counters";
@@ -31,7 +31,7 @@ import { TARGET_RATE_TOLERANCE } from "./rank";
 import { BlueprintGenerationResult, BuildRun, FractionalSwings, LCM_STABILITY_TOLERANCE, SIMULATION_BUDGET_TICKS, RunOptions, fractionalSwingsOf, SimulationStabilityCheck, TrialRun, alwaysEnabledByConfig, checkedClock, clockOfPlan, measureSampledStart, measureShortStart, unclockedRun, provenRepeatBin, runBuild, seamOptionsOf, trialRunOf, withInserterClocks } from "./plan/unclocked-run";
 import type { RepeatCertificate } from "./plan/unclocked-run";
 import type { ClockRunProof, PricedProofSummary, ProofLedgerRow, RecoveryProof } from "./proof-ledger";
-import { clockProofOf, proofRequests, spanProofRecipes, type ClockProof } from "./proof-ledger";
+import { clockProofOf, proof_requests, span_proof_recipes, type ClockProof } from "./proof-ledger";
 import { attachRowWitness, SINGLE_COPY_SCOPE } from "./return-witness";
 export { clockProofOf, type ClockProof };
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from "./candidates/loop-windows";
@@ -161,11 +161,11 @@ export function clockVerdictOf(assessment: ClockAssessment): ClockVerdict {
 }
 
 // The retained judgment carries its observation through as-built check copies. The assessment serializes it.
-const clockRunProof = Symbol("clock run proof");
+const clock_run_proof = Symbol("clock run proof");
 
 export function clockRunProofOf(result: SimulationStabilityCheck): ClockRunProof {
     const check = result.as_built ?? result;
-    return result.as_built?.[clockRunProof] ?? { part: "first_span", status: "sampled", window_cycles: firstSpanCycles(check) };
+    return result.as_built?.[clock_run_proof] ?? { part: "first_span", status: "sampled", window_cycles: firstSpanCycles(check) };
 }
 
 function firstSpanCycles(check: Pick<SimulationStabilityCheck, "repeat_output_items" | "repeat_window_cycles" | "observation_span">): number {
@@ -174,7 +174,7 @@ function firstSpanCycles(check: Pick<SimulationStabilityCheck, "repeat_output_it
 }
 
 export interface AsBuiltStabilityCheck {
-    [clockRunProof]?: ClockRunProof;
+    [clock_run_proof]?: ClockRunProof;
     fluid_balance?: SimulationStabilityCheck["fluid_balance"];
     /** Clock windows alone reach expected output from the sampled clock/lane phases and over the long run. */
     holds: boolean;
@@ -311,14 +311,14 @@ export interface ClockTrialOptions extends RunOptions {
     main_clock_shift?: number;
 }
 
-const trialWiring = Symbol("trialWiring");
+const trial_wiring = Symbol("trialWiring");
 type TrialWiring = (windows: ReadonlyMap<string, OpenRange[]>, clocks: ReadonlyMap<string, InserterClock>) => ReadonlySet<string> | undefined;
-type TrialConfig = Config & { [trialWiring]?: { resolve: TrialWiring; memo_key: number } };
-let nextTrialWiringKey = 0;
+type TrialConfig = Config & { [trial_wiring]?: { resolve: TrialWiring; memo_key: number } };
+let next_trial_wiring_key = 0;
 
 /** Where the candidate comes from an export or its plan, the build runs only the inserter windows it wires. */
 export function withTrialWiring(config: Config, wiring: TrialWiring): TrialConfig {
-    return { ...config, [trialWiring]: { resolve: wiring, memo_key: nextTrialWiringKey++ } };
+    return { ...config, [trial_wiring]: { resolve: wiring, memo_key: next_trial_wiring_key++ } };
 }
 
 export function withExportedWiring(config: Config, result: BlueprintGenerationResult, rounded = false): Config {
@@ -596,15 +596,15 @@ function orbitHorizon(config: Config, window_cycle_ticks: number, repeat: Subtic
 
 type LongRunStart = FractionalSwings & Pick<ClockTrialOptions, "competing_takers_order" | "decider_order" | "main_clock_shift">;
 
-let certifyRepeat = false;
+let certify_repeat = false;
 
 export function withRepeatCertificate<T>(run: () => T): T {
-    const prior = certifyRepeat;
-    certifyRepeat = true;
+    const prior = certify_repeat;
+    certify_repeat = true;
     try {
         return run();
     } finally {
-        certifyRepeat = prior;
+        certify_repeat = prior;
     }
 }
 
@@ -612,15 +612,15 @@ export function withRepeatCertificate<T>(run: () => T): T {
 function longRunInputsOf(config: Config, windows: Map<string, OpenRange[]>, window_cycle_ticks: number, logger: Logger,
     check_ticks: number, start: LongRunStart, stock_detail: StockDetail, record_timetable: boolean = false) {
     const repeat = subtickClockForWindowCycle(window_cycle_ticks, start.exact_window_cycle);
-    const window_cycles = longRunWindowCyclesOf(window_cycle_ticks, certifyRepeat ? Math.max(check_ticks, FREE_RUNNING_CHECK_TICKS) : check_ticks, start.exact_window_cycle);
-    const enabled = orbitJudgingOn() && !certifyRepeat;
+    const window_cycles = longRunWindowCyclesOf(window_cycle_ticks, certify_repeat ? Math.max(check_ticks, FREE_RUNNING_CHECK_TICKS) : check_ticks, start.exact_window_cycle);
+    const enabled = orbitJudgingOn() && !certify_repeat;
     if (!enabled && window_cycles <= 1) return null;
     const [built, clock_options] = clockBuildInputs(config, windows, window_cycle_ticks, logger, start);
     const orbit = enabled ? orbitHorizon(built, window_cycle_ticks, repeat, start.exact_window_cycle) : undefined;
     if (orbit !== undefined && orbit.bin.ticks > orbit.end) return null;
     const optionsOf = (simulate_window_cycles: number, observation_ticks?: number, detect_repeat = observation_ticks === undefined): RunOptions =>
         ({ ...clock_options, simulate_window_cycles, machine_stock: true, factorio_states: false,
-            detect_repeat, ...(detect_repeat && certifyRepeat && { certify_repeat: true }),
+            detect_repeat, ...(detect_repeat && certify_repeat && { certify_repeat: true }),
             ...(observation_ticks !== undefined && { observation_ticks }),
             stock_detail, record_histories: false, without_output_lines: true,
             // the one-copy log's timetable (`keepTimetable`): the core counts the run as the same run without it
@@ -769,7 +769,7 @@ function longRunOfFreeRunningBuild(
         .flatMap(machine => targetInsertersOf(machine, target, registry).map(inserter => inserter.entity_id.id)));
     const output_inserters = registry.getAll().filter(Entity.isInserter).filter(inserter => output_ids.has(inserter.entity_id.id));
     const fluid_machines = new Set(targetMachinesOf(target, registry)
-        .filter(machine => machine.output.outputBlock === null).map(machine => machine.entity_id.id));
+        .filter(machine => machine.output.output_block === null).map(machine => machine.entity_id.id));
     const hand = fluid_machines.size > 0 ? 0 : Math.max(1, ...output_inserters.map(it => it.metadata.stack_size));
     const judged = (recorded: StockRecording, state_repeat: TrialRun["state_repeat"], first_tick_drops: number = 0) => {
         const { held, produced } = recordedOutputOf(recorded, output_ids, fluid_machines);
@@ -789,7 +789,7 @@ function longRunOfFreeRunningBuild(
     // Under the strict amount a sample short by a hand or less is run on, up to the cap the long run is lengthened to
     // (LONG_RUN_MAX_TICKS), for its repeat: where the repeat is proven the amount is judged on it alone, so a start-up
     // loss inside the sampled span is not charged as rate; where it is not, the sample stands as it was judged.
-    if (!certifyRepeat && orbit === undefined && target_production !== undefined && !target_production.valid && run.state_repeat === undefined && target_production.shortfall <= hand) {
+    if (!certify_repeat && orbit === undefined && target_production !== undefined && !target_production.valid && run.state_repeat === undefined && target_production.shortfall <= hand) {
         const longest = Math.min(Math.floor(LONG_RUN_MAX_TICKS / window_cycle_ticks), Math.floor((SIMULATION_BUDGET_TICKS - 1) / window_cycle_ticks));
         if (longest > window_cycles) {
             const longer = runOf(optionsOf(longest));
@@ -842,9 +842,9 @@ function longRunOfFreeRunningBuild(
     }
     const fluid_ok = run.stability_check.fluid_balance === undefined || run.stability_check.holds;
     const keeps_up = fluid_ok && verdict.keeps_up && (target_production?.valid ?? true) && export_shortfalls.length === 0 && results_kept_up;
-    const request = run.repeat_proof === undefined ? undefined : proofRequests.get(run.repeat_proof);
+    const request = run.repeat_proof === undefined ? undefined : proof_requests.get(run.repeat_proof);
     if (row.status === "sampled" && request !== undefined) {
-        spanProofRecipes.set(row, { request, baseline: keeps_up, inputs: { output_ids, fluid_machines, expected_output_items, hand,
+        span_proof_recipes.set(row, { request, baseline: keeps_up, inputs: { output_ids, fluid_machines, expected_output_items, hand,
             first_tick_drops: build_run.output_dropped_at_first_tick, fluid_ok, extras } });
     }
     return {
@@ -942,7 +942,7 @@ export function simulateClockOnly(
     clock_windows: SerializableClockWindows,
     window_cycle_ticks: number,
     window_cycles: number,
-    logger: Logger = defaultLogger,
+    logger: Logger = default_logger,
     /**
      * How the build is when the clock starts. By default as the staged scaffold starts: the machines, buffers and hands
      * empty and the clock from tick 0 (`cold_start`), the inserters that compete for a product served in
@@ -971,7 +971,7 @@ export function clockFromWindows(
     config: Config,
     clock_windows: SerializableClockWindows,
     window_cycle_ticks: number,
-    logger: Logger = defaultLogger,
+    logger: Logger = default_logger,
     /** Plan it with fractional swings, as the "Euclidean Swings" alternative plans its clocks */
     swings: FractionalSwings = {},
 ): BlueprintGenerationResult {
@@ -1003,12 +1003,12 @@ export function disturbanceTrialOf(
     clock_windows: SerializableClockWindows,
     window_cycle_ticks: number,
     expected_output_items: number,
-    logger: Logger = defaultLogger,
+    logger: Logger = default_logger,
     options: Omit<DisturbanceTrialOptions, "loss" | "window_cycle_ticks" | "expected_output_items"> = {},
     /** Called before the run of each loss, the one with nothing cut included (`index` 0), of `total` in all */
-    on_loss?: (loss: DisturbanceTrial, index: number, total: number) => void,
+    onLoss?: (loss: DisturbanceTrial, index: number, total: number) => void,
     /** Options of one loss over `options`, where a loss is tried in a way of its own (see resultLossOptionsOf) */
-    options_for?: (loss: DisturbanceTrial) => Partial<DisturbanceTrialOptions>,
+    optionsFor?: (loss: DisturbanceTrial) => Partial<DisturbanceTrialOptions>,
     /** The excesses of results that come by chance the clock is tried with too, after the losses (randomExcessLossesOf) */
     excesses: readonly ExcessLoss[] = [],
     /** How the clock's runs plan, as the clock was planned (`fractionalSwingsOf`) */
@@ -1022,7 +1022,7 @@ export function disturbanceTrialOf(
         ...swings,
         factorio_states: false,
         without_output_lines: true,
-        disturbance_trial: { loss_limit_ticks: loss_limit?.ticks, ...options, ...options_for?.(loss), loss, window_cycle_ticks, expected_output_items,
+        disturbance_trial: { loss_limit_ticks: loss_limit?.ticks, ...options, ...optionsFor?.(loss), loss, window_cycle_ticks, expected_output_items,
             ...(skipped !== undefined && { skipped_trials: skipped }) },
     }).disturbance_trial!;
     // a loss the clock does not recover from has every trial of its plan counted (withEveryTrialCounted)
@@ -1033,7 +1033,7 @@ export function disturbanceTrialOf(
     // a build whose items spoil is tried with losses shorter than its loss limit only
     const loss_limit = lossLimitOf(registry);
     const tried = (loss: DisturbanceTrial, index: number): LossOutcome => {
-        on_loss?.(loss, index, losses.length + 1);
+        onLoss?.(loss, index, losses.length + 1);
         return outcomeOf(loss);
     };
     const undisturbed = tried({ kind: "none" }, 0);
@@ -1247,10 +1247,10 @@ export function exhaustiveStartPhases(
         let current = rows[0];
         const now = () => current.tick;
         const dropped = () => current.dropped;
-        const exported_drops = () => current.exports;
+        const exportedDrops = () => current.exports;
         const exports_at: number[][] = [];
         // the exports that fell short in the bins `from` on (a cumulative count at each crossing, ending with `last`)
-        const exports_short = (from: number, last: number[], proven: boolean) => exported.some((it, at) => {
+        const exportsShort = (from: number, last: number[], proven: boolean) => exported.some((it, at) => {
             const counts = exports_at.slice(from).map(counted => counted[at]).concat(last[at]);
             const delivered = counts.slice(1).map((count, index) => count - counts[index]);
             return delivered.length > 0 && exportShortfallOfBins(it, delivered, proof_bin.ticks, proven) !== null;
@@ -1283,7 +1283,7 @@ export function exhaustiveStartPhases(
                     output_items_per_window_cycle: mean }, true);
                 run_holds = cycle.every(items => Math.abs(items - expected_per_bin) <= tolerance)
                     && run_target.valid
-                    && !exports_short(earlier, exported_drops(), true);
+                    && !exportsShort(earlier, exportedDrops(), true);
                 run_output = mean;
                 break;
             }
@@ -1299,7 +1299,7 @@ export function exhaustiveStartPhases(
                 run_target = assessTargetProduction({ total: last_bin, expected_total: expected_per_bin,
                     output_items_per_window_cycle: last_bin / stride_window_cycles }, false);
                 run_holds = run_target.valid && Math.abs(last_bin - expected_per_bin) <= tolerance
-                    && !exports_short(exports_at.length - 1, exported_drops(), false);
+                    && !exportsShort(exports_at.length - 1, exportedDrops(), false);
                 run_output = last_bin / stride_window_cycles;
                 run_proven = false;
                 outcome.unresolved_phases++;
@@ -1308,7 +1308,7 @@ export function exhaustiveStartPhases(
             own_crossing.set(key, crossing);
             keys_of_run.push(key);
             drops_at.push(dropped());
-            exports_at.push(exported_drops());
+            exports_at.push(exportedDrops());
         }
         // only an orbit that held is one a later phase may inherit (a failed one ends the check in any case)
         if (can_merge && run_proven && run_holds) {
@@ -1447,7 +1447,7 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
 // Full confirmation, proof, published diagnostics and choices by output amount use the original order.
 type LoopScreen = "loop-placement" | "loop-margin" | "loop-candidate";
 type LongRunDiscard = (wakeups: number) => boolean;
-type TighteningScreen = { screen: "tightening"; discard_after_long_run: LongRunDiscard };
+type TighteningScreen = { screen: "tightening"; discardAfterLongRun: LongRunDiscard };
 type CheckThrough = "long-run" | "starts" | LoopScreen | LongRunDiscard | TighteningScreen;
 
 export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through: LongRunDiscard | TighteningScreen]): AsBuiltRun | null;
@@ -1500,7 +1500,7 @@ export function runAsBuiltCheck(
         ...(!result.stability_check.holds && { first_check_failed: true as const }),
         repeat_window_cycles: result.stability_check.repeat_window_cycles,
         repeat_output_items: result.stability_check.repeat_output_items,
-        [clockRunProof]: { part: "first_span", status: "sampled", window_cycles: firstSpanCycles(result.stability_check) },
+        [clock_run_proof]: { part: "first_span", status: "sampled", window_cycles: firstSpanCycles(result.stability_check) },
     };
     // a check of fewer phases than the hundred and twelve, handed a confirmation that was cut, rests on that cut (a maker
     // that lists its clock from its own check of the dozen, as the shifted swings do)
@@ -1547,7 +1547,7 @@ export function runAsBuiltCheck(
             }
             copyDefined(check, passed.run.check, ["start_up_shortfall"]);
             copyDefined(check, passed.run.check, ["repeat_certification"]);
-            check[clockRunProof] = passed.run.check[clockRunProof] ?? check[clockRunProof];
+            check[clock_run_proof] = passed.run.check[clock_run_proof] ?? check[clock_run_proof];
         } else {
             // for the maker log only: the timetable and the ledger of the run whose wakeups are counted, read and never changed
             const for_log = makerLogOn() && stock_detail !== "hands" ? runOfOneCopyForLog(config, decider_windows, window_cycle_ticks) : undefined;
@@ -1575,7 +1575,7 @@ export function runAsBuiltCheck(
             }
             copyDefined(check, long_run, ["start_up_shortfall"]);
             copyDefined(check, long_run, ["repeat_certification"]);
-            if (long_run !== null) check[clockRunProof] = long_run.proof;
+            if (long_run !== null) check[clock_run_proof] = long_run.proof;
             if (long_run && !long_run.keeps_up) {
                 check.holds = false;
                 check.actual_output_items = long_run.output_items_per_window_cycle;
@@ -1593,7 +1593,7 @@ export function runAsBuiltCheck(
     }
     if (through === "long-run" && check.holds) return { result, check, stock };
     const wakeups = check.wake_ups?.wake_ups_per_minute;
-    const discard = typeof through === "function" ? through : typeof through === "object" ? through.discard_after_long_run : undefined;
+    const discard = typeof through === "function" ? through : typeof through === "object" ? through.discardAfterLongRun : undefined;
     if (discard !== undefined && passed === undefined && check.holds && stock !== undefined
         && wakeups !== undefined && Number.isFinite(wakeups) && discard(wakeups)) {
         withdrawFindCheck(check, "dropped");
@@ -2144,7 +2144,7 @@ export function loopWindowsMargin(
 ): string | null {
     // The wiring policy can resolve differently for each move, so key by its identity across the whole margin check.
     const memo = currentRunMemo();
-    const key = memo === undefined ? null : canonicalKey([config, config[trialWiring]?.memo_key, swings, window_cycle_ticks, pickup_phase_cycles, inserter_ids,
+    const key = memo === undefined ? null : canonicalKey([config, config[trial_wiring]?.memo_key, swings, window_cycle_ticks, pickup_phase_cycles, inserter_ids,
         Array.from(windows, ([id, ranges]) => [id, ranges.map(range => [range.start_inclusive, range.end_inclusive])])]);
     return memo === undefined || key === null ? marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report)
         : memo.judgement(key, () => marginOfLoopWindows(config, windows, inserter_ids, window_cycle_ticks, logger, pickup_phase_cycles, swings, report));
@@ -2263,7 +2263,7 @@ export function laneHandRoomTrial(
  * Internal pure composition seam; not part of the package/browser exports.
  */
 export function buildAsBuiltConfig(
-    { [trialWiring]: wiring, ...config }: TrialConfig,
+    { [trial_wiring]: wiring, ...config }: TrialConfig,
     decider_windows: Map<string, OpenRange[]>,
     window_cycle_ticks: number,
     /** Fuel clocks to run the fuel inserters on; without them the run makes its own from its plan */
@@ -2310,7 +2310,7 @@ export function buildAsBuiltConfig(
         if (ranges && ranges.length > 0) {
             // moved by the latency: the clock's start leaves as many ticks dark (a fuel clock of its own, above, is moved
             // by none, so nothing of its start is dark)
-            return { mode: "CLOCKED", ranges, window_cycle_ticks: window_cycle_ticks, decider_build_order: decider_build_order.get(entity_key),
+            return { mode: "CLOCKED", ranges, window_cycle_ticks, decider_build_order: decider_build_order.get(entity_key),
                 latency_ticks: CIRCUIT_LATENCY_TICKS };
         }
         return { mode: "ALWAYS" };
@@ -2553,7 +2553,7 @@ export function withSettledOutput(
             [entity_id, ranges.map(range => OpenRange.from(range.start, range.end))] as const)), window_cycle_ticks);
         const long_run = longRunOfFreeRunningBuild(config, windows, window_cycle_ticks, result.stability_check.expected_output_items, quietLogger(logger), FREE_RUNNING_CHECK_TICKS, swings, "hands", undefined, true);
         return reported(long_run === null ? one_window_cycle
-            : { ...as_built, actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clockRunProof]: long_run.proof });
+            : { ...as_built, actual_output_items: long_run.output_items_per_window_cycle, output_basis: "long-run mean", [clock_run_proof]: long_run.proof });
     } catch (error) {
         logger.log(`The long run of a clock that fails its first check could not be made, so it is listed by the one window cycle measured: ${error instanceof Error ? error.message : String(error)}`);
         return reported(one_window_cycle);

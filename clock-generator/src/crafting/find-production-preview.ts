@@ -19,10 +19,10 @@ export interface FindPreviewObserver {
     run: string;
     pass?: number;
     task?: string;
-    on_preview?: (event: FindPreviewEvent) => void;
-    on_confirmed?: (clock: FindConfirmation) => void;
+    onPreview?: (event: FindPreviewEvent) => void;
+    onConfirmed?: (clock: FindConfirmation) => void;
     /** `windows`: the clock's windows and window cycle, as `find_confirmed` and a preview's id name them */
-    on_examined?: (clock: { id: string; qualifies: boolean; failed_clause?: FindFailedClause; copies_not_judged?: number[]; windows: string }) => void;
+    onExamined?: (clock: { id: string; qualifies: boolean; failed_clause?: FindFailedClause; copies_not_judged?: number[]; windows: string }) => void;
 }
 
 type OwnedPreview = { maker: string; event: FindPreviewIssued };
@@ -88,7 +88,7 @@ export function inFindMaker<T>(maker: string, work: () => T): T {
 }
 
 export function withFindProductionTrial<T>(work: () => T): T {
-    if (scope?.observer.on_preview === undefined || scope.find_done) return work();
+    if (scope?.observer.onPreview === undefined || scope.find_done) return work();
     const previous = scope.trial;
     scope.trial = true;
     try {
@@ -104,7 +104,7 @@ export function observeFindProduction(
     windows: ReadonlyMap<string, OpenRange[]>,
     measured: { keeps_up: boolean; output_items_per_window_cycle: number; built: Config } | null,
 ): void {
-    if (scope?.observer.on_preview === undefined || !scope.trial || scope.find_done || scope.maker === undefined
+    if (scope?.observer.onPreview === undefined || !scope.trial || scope.find_done || scope.maker === undefined
         || !canRecommendClock(scope.maker) || measured?.keeps_up !== true) return;
     const copies = config.setpoint.copies ?? 1;
     const rate = measured.output_items_per_window_cycle * 60 / windowCycleTicks(cycle);
@@ -131,7 +131,7 @@ export function observeFindProduction(
     const preview = { maker, event };
     scope.previews.set(maker, preview);
     scope.checks.set(check, preview);
-    scope.observer.on_preview(event);
+    scope.observer.onPreview(event);
 }
 
 export function carryFindPreview(from: AsBuiltStabilityCheck, to: AsBuiltStabilityCheck): void {
@@ -154,7 +154,7 @@ function withdrawFindPreviews(reason: FindWithdrawal): void {
 function withdrawFindPreview(preview: OwnedPreview | undefined, reason: FindWithdrawal): void {
     if (scope === undefined || preview === undefined || scope.previews.get(preview.maker) !== preview) return;
     scope.previews.delete(preview.maker);
-    scope.observer.on_preview?.({ type: "withdrawn", id: preview.event.id, reason });
+    scope.observer.onPreview?.({ type: "withdrawn", id: preview.event.id, reason });
 }
 
 export function noteFindJudgement(result: ClockAlternative["result"], config: () => Config, pass?: OutputSwingPass): void {
@@ -178,17 +178,17 @@ export function publishFindRun(run: ClockAlternativeRun | null): void {
         const qualifies = failed_clause === undefined;
         const cycle = clock.result.simulation_duration;
         const windows = windowKey(clock.result.clock_windows, cycle.exact_ticks ?? cycle.ticks);
-        scope.observer.on_examined?.({ id: clock.id, qualifies, failed_clause, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged, windows });
+        scope.observer.onExamined?.({ id: clock.id, qualifies, failed_clause, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged, windows });
         if (qualifies && !scope.find_done) {
             scope.find_done = true;
-            scope.observer.on_confirmed?.({ clock: clock.id, windows, ticks: ticksSoFar() });
+            scope.observer.onConfirmed?.({ clock: clock.id, windows, ticks: ticksSoFar() });
         }
         if (preview === undefined || scope.previews.get(preview.maker) !== preview) continue;
         if (preview.event.id.windows !== windows) {
             withdrawFindPreview(preview, "export changed");
         } else if (qualifies) {
             scope.previews.delete(preview.maker);
-            scope.observer.on_preview?.({ type: "promoted", id: preview.event.id, clock: clock.id, ticks: ticksSoFar() });
+            scope.observer.onPreview?.({ type: "promoted", id: preview.event.id, clock: clock.id, ticks: ticksSoFar() });
         } else {
             const reason = clock.assessment.shared_lane_losses?.length ? "shared losses"
                 : clock.verdict === "no recovery" ? "no recovery"

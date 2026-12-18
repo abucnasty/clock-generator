@@ -23,7 +23,7 @@ import { runOnSharedLanes } from '../../../../src/crafting/shared-lane-model';
 import { OpenRange } from '../../../../src/data-types';
 import { judgedStartOf, type Config } from '../../../../src/config/schema';
 import { lithiumSiloCases } from '../lithium-plate-80-silo-chest-clock-fixtures';
-import { agriculturalBackedUp } from './variants';
+import { agricultural_backed_up } from './variants';
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const selectedOf = (generated: ClockAlternativesResult): ClockAlternative => generated.alternatives[generated.selected_index];
@@ -44,7 +44,7 @@ const deciderDescriptions = (alternative: ClockAlternative) => alternative.resul
 
 // The productivity module chain (PRODUCTIVITY_MODULE_80_CHEST_CHAIN) at 80 modules a second over 6 copies: nine machines with chests between them.
 // Windows made from the hands and the order of the chain hold in one cycle, so no search is run.
-const productivityChain: JobCheck[] = [
+const productivity_chain: JobCheck[] = [
     { name: 'runs no search: some are skipped', run: ({ generated }) => { expect(generated.skipped_searches.length).toBeGreaterThan(0); } },
     {
         // from tighten-verified-clock.generation.test.ts: narrowing one of two inserters that share a decider would split it, one more
@@ -101,15 +101,15 @@ const productivityChain: JobCheck[] = [
 ];
 
 // Agricultural science from two pentapod egg biochambers that feed each other (AGRICULTURAL_SCIENCE_250), 250 a second over 5 modules.
-const agriculturalScience: JobCheck[] = [
+const agricultural_science: JobCheck[] = [
     {
         // 25 cycles of 115.2 or 57.6 ticks: multiplied in floating point these came out as 2879.9999999999995 and 1439.9999999999998,
         // were taken for fractional window cycles and offered as subtick and "rounded to 2879" clocks
         name: 'makes clocks of whole ticks for 6 and 3 output swings each output cycle: 2880 and 1440, none offered as subtick or rounded',
         run: ({ config, generated }) => {
-            const window_cycle = (swings: number) => validateConfig({ ...config, overrides: { ...config.overrides, terminal_swing_count: swings } }).window_cycle_ticks;
-            expect(window_cycle(6)).toBe(2880);
-            expect(window_cycle(3)).toBe(1440);
+            const windowCycle = (swings: number) => validateConfig({ ...config, overrides: { ...config.overrides, terminal_swing_count: swings } }).window_cycle_ticks;
+            expect(windowCycle(6)).toBe(2880);
+            expect(windowCycle(3)).toBe(1440);
             expect(generated.alternatives.filter(a => /subtick|rounded/.test(a.label)).map(a => a.label)).toEqual([]);
         },
     },
@@ -140,7 +140,7 @@ const agriculturalScience: JobCheck[] = [
 const circuitExportPlan = (config: Config) => judgedStartOf(config.overrides) === 'cold' ? { ticks: 24, items: 32 } : { ticks: 48, items: 64 };
 const circuitExportPerHand = (config: Config, generated: ClockAlternativesResult) =>
     byMaker(generated, judgedStartOf(config.overrides) === 'cold' ? 'planned-belt-slack-per-hand' : 'swings-1-per-hand');
-const circuitExport: JobCheck[] = [
+const circuit_export: JobCheck[] = [
     {
         name: 'Behavior: the explicit plan is offered on a backed-up belt, in 24 ticks with 32 items from the cold start, 48 with 64 from the backpressure start',
         run: ({ config, generated }) => {
@@ -223,7 +223,7 @@ const circuitExport: JobCheck[] = [
 ];
 
 // The steel wagon build (STEEL_PLATE_26_WAGON_CHEST): the drill into the wagon is enabled before the ore is taken
-const steelWagon: JobCheck[] = [
+const steel_wagon: JobCheck[] = [
     {
         name: 'the drill into the wagon is enabled 1.08 ticks a period on average',
         run: ({ generated }) => { expect(selectedOf(generated).result.chest_drills?.[0].enabled_ticks).toBeCloseTo(1.078, 3); },
@@ -377,7 +377,7 @@ const lithium: JobCheck[] = [
 ];
 
 // The logistic science build with direct insertion (LOGISTIC_SCIENCE_240_DIRECT_INSERT)
-const logisticDirect: JobCheck[] = [{
+const logistic_direct: JobCheck[] = [{
     // the game's cuts are the losses the simulator tries, and it recovers from each (the molten iron is no loss: no belt or chest carries it)
     name: 'the simulator tries the loss of the inserter supply and the output not taken away, and gets back from both',
     run: ({ config, generated }) => lossesRecover(config, generated, [['supply:inserter', true], ['output:logistic-science-pack', true]]),
@@ -431,13 +431,13 @@ const grenade: JobCheck[] = [
         run: ({ generated }) => {
             const { blueprint } = byId(generated, 'round_robin_polling').result;
             const lines = (entity: Entities[number]) => (entity.player_description ?? '').split('\n');
-            const groupLines = blueprint.entities.flatMap(entity => lines(entity).filter(line => line.startsWith('Group ')).map(line => [entity, line] as const));
-            expect(groupLines.map(([entity, line]) => [entity.tags?.clock_generator?.inserters, line])).toEqual([
+            const group_lines = blueprint.entities.flatMap(entity => lines(entity).filter(line => line.startsWith('Group ')).map(line => [entity, line] as const));
+            expect(group_lines.map(([entity, line]) => [entity.tags?.clock_generator?.inserters, line])).toEqual([
                 [[1, 2], 'Group 1 of 2: takes its turn in ticks 1–44 of the 112-tick window cycle. Its combinators stand together, in the order of the turn.'],
                 [[7, 8], 'Group 2 of 2: takes its turn in ticks 57–100 of the 112-tick window cycle. Its combinators stand together, in the order of the turn.'],
             ]);
             // after the lines that say what the combinator switches on and when: the header, the line of each inserter, the counts
-            for (const [entity] of groupLines) expect(lines(entity).filter(line => !ROUTE_LINE.test(line))[2]).toMatch(/^Group /);
+            for (const [entity] of group_lines) expect(lines(entity).filter(line => !ROUTE_LINE.test(line))[2]).toMatch(/^Group /);
             expect(lines(tagged(blueprint.entities, 'inserters', [1, 2])).slice(0, 3)).toEqual([
                 '2 inserters [item=grenade] (1, 2) (A)',
                 'Inserters 1, 2: [entity=assembling-machine-3] → [item=grenade] → [entity=turbo-transport-belt]',
@@ -538,7 +538,7 @@ const logistic: JobCheck[] = [
 // The ore voider (IRON_ORE_VOIDER_400_EXACT_SPEED): a recycler at crafting speed 16.875 destroys 400 iron ore a second, brought in by four stack
 // inserters from the ore supply; it places what it gives back (a quarter of its crafts, at random) into a car, which two stack inserters
 // empty back into it. Planned by arithmetic on the expected amounts, with room in the windows for the spread.
-const voiderExact: JobCheck[] = [
+const voider_exact: JobCheck[] = [
     {
         name: 'runs no search, and every clock plans 960 ore a period (15 hands of each feeding inserter a 144-tick period)',
         run: ({ generated }) => {
@@ -607,7 +607,7 @@ const voiderExact: JobCheck[] = [
 ];
 
 // The same cell with six beacons on its recycler (IRON_ORE_VOIDER_400_OVERBEACONED): 852.3 crafts a second, 2045.5 a window cycle against the 1280 it needs
-const voiderOverbeaconed: JobCheck[] = [
+const voider_overbeaconed: JobCheck[] = [
     {
         name: 'needs no more room of its recycler: what comes back over the mean is covered within a tick',
         run: ({ generated }) => {
@@ -649,7 +649,7 @@ const chemical240: JobCheck[] = [
     reasonsOfClocks({}),
 ];
 
-const flyingRobotFrame: JobCheck[] = [
+const flying_robot_frame: JobCheck[] = [
     // no missed swing shows the gap or a full output: unknown, with the missed swings
     reasonsOfClocks({ takt_batches_observed: { code: "unknown", data: { missed: 1698 } }, time_study_windows: { code: "unknown", data: { missed: 1698 } },
         pitch_pickups: { code: "unknown", data: { missed: 1698 } } }),
@@ -684,7 +684,7 @@ const flyingRobotFrame: JobCheck[] = [
     },
 ];
 
-const militaryScience240: JobCheck[] = [{
+const military_science240: JobCheck[] = [{
     // from tighten-verified-clock.generation.test.ts: tightening the selected clock keeps the copies' recovery
     name: 'the selected clock survives the loss trials on copies and recovers within 9 window cycles',
     run: ({ generated }) => {
@@ -706,7 +706,7 @@ const militaryScience240: JobCheck[] = [{
 }];
 
 // STONE_BRICK_120_DRILL_DIRECT_INSERT: seven and eight output swings exceed the planning hand allowance (352/336 and 400/384 items).
-const stoneBrick: JobCheck[] = [{
+const stone_brick: JobCheck[] = [{
     name: "refuses the seven- and eight-swing Takt clocks that exceed the planned output",
     run: ({ generated }) => {
         const ids = generated.alternatives.map(alternative => alternative.id);
@@ -894,7 +894,7 @@ const automation240: JobCheck[] = [
     },
 ];
 
-const rocketFuel: JobCheck[] = [{
+const rocket_fuel: JobCheck[] = [{
     name: 'fully confirms Time-Study Windows when shortened confirmation needs sampled recovery',
     run: ({ generated }) => {
         const check = byId(generated, 'time_study_windows').result.stability_check.as_built;
@@ -904,25 +904,25 @@ const rocketFuel: JobCheck[] = [{
 }];
 
 export const SAMPLE_CHECKS: Record<string, JobCheck[]> = {
-    'config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN': productivityChain,
-    'config-AGRICULTURAL_SCIENCE_250': [...agriculturalScience, ...agriculturalBackedUp],
-    'config-PROCESSING_UNIT_80_CIRCUIT_EXPORT': circuitExport,
-    'config-ROCKET_FUEL_60': rocketFuel,
-    'config-STEEL_PLATE_26_WAGON_CHEST': steelWagon,
+    'config-PRODUCTIVITY_MODULE_80_CHEST_CHAIN': productivity_chain,
+    'config-AGRICULTURAL_SCIENCE_250': [...agricultural_science, ...agricultural_backed_up],
+    'config-PROCESSING_UNIT_80_CIRCUIT_EXPORT': circuit_export,
+    'config-ROCKET_FUEL_60': rocket_fuel,
+    'config-STEEL_PLATE_26_WAGON_CHEST': steel_wagon,
     'config-UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN': utility480,
     'config-UTILITY_SCIENCE_320_METERED_TAKERS': utility320,
     'config-ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED': electromagnetic240,
     'config-ELECTROMAGNETIC_SCIENCE_330': electromagnetic330,
     'config-LITHIUM_PLATE_80_SILO_CHEST': lithium,
-    'config-LOGISTIC_SCIENCE_240_DIRECT_INSERT': logisticDirect,
+    'config-LOGISTIC_SCIENCE_240_DIRECT_INSERT': logistic_direct,
     'config-GRENADE_240_FILLS_BELT_EXACTLY': grenade,
     'config-UTILITY_SCIENCE_120': utility120,
     'config-LOGISTIC_SCIENCE_240': logistic,
-    'config-IRON_ORE_VOIDER_400_EXACT_SPEED': voiderExact,
-    'config-IRON_ORE_VOIDER_400_OVERBEACONED': voiderOverbeaconed,
+    'config-IRON_ORE_VOIDER_400_EXACT_SPEED': voider_exact,
+    'config-IRON_ORE_VOIDER_400_OVERBEACONED': voider_overbeaconed,
     'config-AUTOMATION_SCIENCE_240': automation240,
     'config-CHEMICAL_SCIENCE_240_SHARED_FOUNDRY': chemical240,
-    'config-FLYING_ROBOT_FRAME_80': flyingRobotFrame,
-    'config-MILITARY_SCIENCE_240': militaryScience240,
-    'config-STONE_BRICK_120_DRILL_DIRECT_INSERT': stoneBrick,
+    'config-FLYING_ROBOT_FRAME_80': flying_robot_frame,
+    'config-MILITARY_SCIENCE_240': military_science240,
+    'config-STONE_BRICK_120_DRILL_DIRECT_INSERT': stone_brick,
 };

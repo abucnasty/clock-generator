@@ -38,7 +38,8 @@
 // and <BLAST_OUT>/.functions/.startup.json: what ran before the first job (blast.recorder.ts starts the coverage before
 // the engine loads), which every job counts as its own. scripts/blast/functions.js turns these into the job's footprint;
 // blast.sh uses footprints to rerun only the jobs a change reaches.
-import fs from 'fs'; import path from 'path'; import { createHash } from 'crypto';
+import fs from 'fs'; import path from 'path'; import type { Profiler } from 'node:inspector';
+import { createHash } from 'crypto';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { generateClockAlternatives, type GenerateClockOptions } from '../../../../src/crafting/generate-blueprint';
@@ -72,7 +73,7 @@ const CUT_LOG = process.env.BLAST_CUT_LOG;
 const ONLY = process.env.BLAST_ONLY ? process.env.BLAST_ONLY.split(',') : undefined;
 const SKIP = (process.env.BLAST_SKIP ?? '').split(',').filter(Boolean);
 const GROUPS = (process.env.BLAST_GROUPS || 'config,fluid').split(',');
-const { ConfigPaths } = configPaths;
+const { config_paths } = configPaths;
 // the slowest first, so that the parallel processes finish together: by the seconds each job took on a CI runner
 // (ci/record-durations.json, which `--shard` deals the jobs out by too); a job it does not list goes after those it does, in the
 // order of the job list. The file is read from the package this script is installed in; a worktree without it keeps the order of the list
@@ -135,8 +136,8 @@ async function fluidJobs(): Promise<Job[]> {
     const fluid = await import(file);
     return fluid.fluidClockJobs();
 }
-const baseJobs: Job[] = [
-    ...Object.entries(ConfigPaths).map(([name, file]) => ({ group: 'config', name, config: () => loadConfigFromFile(file as string) })),
+const base_jobs: Job[] = [
+    ...Object.entries(config_paths).map(([name, file]) => ({ group: 'config', name, config: () => loadConfigFromFile(file as string) })),
     ...(['electromagnetic', 'same-item'] as const).flatMap(family => pickupClockSpeedCases(family).map(variant =>
         ({ group: 'pickup', name: variant.name, config: () => pickupClockConfig(variant) }))),
     ...(['different-items', 'same-item'] as const).flatMap(family => overHoodClockCases(family).map(variant =>
@@ -144,7 +145,7 @@ const baseJobs: Job[] = [
 ];
 export async function loadJobs(): Promise<Job[]> {
     const seconds = measuredSeconds();
-    return [...baseJobs, ...await frontJobs(), ...await blockedJobs(), ...await containerJobs(), ...await variantsJobs(), ...await fluidJobs()]
+    return [...base_jobs, ...await frontJobs(), ...await blockedJobs(), ...await containerJobs(), ...await variantsJobs(), ...await fluidJobs()]
         .sort((a, b) => (seconds[keyOf(b)] ?? 0) - (seconds[keyOf(a)] ?? 0))
         .filter(job => GROUPS.includes(job.group) && !SKIP.includes(job.name) && (!ONLY || ONLY.includes(job.name)));
 }
@@ -165,7 +166,7 @@ function functionRecorder() {
             const { result } = await post('Profiler.takePreciseCoverage');
             await post('Profiler.stopPreciseCoverage'); await start();
             const executed: Record<string, number[][]> = {};
-            for (const script of result as { url: string; functions: { ranges: { startOffset: number; endOffset: number; count: number }[] }[] }[]) {
+            for (const script of result as Profiler.ScriptCoverage[]) {
                 if (!script.url.startsWith('file://')) continue;
                 const file = fileURLToPath(script.url);
                 if (!file.startsWith(dist) || !file.endsWith('.js')) continue;
@@ -276,10 +277,10 @@ async function makerLogModule(): Promise<typeof import('../blast-log') | undefin
 
 /** Every alternative of a config, each exported clock hashed, and the selected one; with the properties and the per-job checks of the result, where the modules are there */
 function clocksOf(config: any, job_options: JobOptions | undefined, expand: ExpandHistory | undefined, key: string, properties: Awaited<ReturnType<typeof propertyModule>>,
-    jobChecks: Awaited<ReturnType<typeof jobChecksModule>>, maker_log?: MakerLogSink, repeat_check = false,
+    job_checks_module: Awaited<ReturnType<typeof jobChecksModule>>, maker_log?: MakerLogSink, repeat_check = false,
     jobCheck: <T>(work: () => T) => T = work => work()) {
-    const generated = generateClockAlternatives(config, { logger: quiet, ...job_options, ...(EXPLORE && { explore_strategies: true as const }), ...(maker_log && { maker_log }),
-        ...(repeat_check && { maker_log_repeat_check: true }), ...(CONFIRM_CUT_OFF && { confirmation_cut: false as const }), ...(CUT_LOG && { on_confirmation_cut: (cut: object) => {
+    const generated = generateClockAlternatives(config, { logger: quiet, ...job_options, ...(EXPLORE && { explore_strategies: true as const }), ...(maker_log && { makerLog: maker_log }),
+        ...(repeat_check && { maker_log_repeat_check: true }), ...(CONFIRM_CUT_OFF && { confirmation_cut: false as const }), ...(CUT_LOG && { onConfirmationCut: (cut: object) => {
             fs.mkdirSync(CUT_LOG, { recursive: true }); fs.appendFileSync(path.join(CUT_LOG, `${key}.jsonl`), JSON.stringify({ job: key, ...cut }) + '\n');
         } }) });
     const summary = (a: any) => {
@@ -321,7 +322,7 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
     // the checks of the job on the same result (never a second generation); the seconds likewise
     const checks_started = Date.now();
     let job_checks: unknown;
-    try { job_checks = jobCheck(() => jobChecks?.runJobChecks(key, config, generated)); }
+    try { job_checks = jobCheck(() => job_checks_module?.runJobChecks(key, config, generated)); }
     catch (error: any) { job_checks = { error: `${error?.name}: ${error?.message}` }; }
     return {
         selected_index: generated.selected_index, results_sha256, job_results,
@@ -340,8 +341,8 @@ test.skipIf(!OUT)('blast', async () => {
     if (MODE === 'jobs') return;
     const expand = await historyExpander();
     const properties = await propertyModule();
-    const jobChecks = await jobChecksModule();
-    const makerLog = await makerLogModule();
+    const job_checks = await jobChecksModule();
+    const maker_log = await makerLogModule();
     const recorder = functionRecorder();
     const fills = await fillLog();
     const openCore = await runCore();
@@ -372,8 +373,8 @@ test.skipIf(!OUT)('blast', async () => {
             // before the job's result, as the footprint is: a result without its log is not made, and a log without a result is overwritten
             // the checks after the generation are counted to their own purpose (blast-log.ts `jobChecked`)
             const generate = (sink?: MakerLogSink, repeat_check = false, checked?: <T>(work: () => T) => T) =>
-                clocksOf(config, job.options, expand, key, properties, jobChecks, sink, repeat_check, checked);
-            const clocks = makerLog ? makerLog.generatedWithMakerLog(process.env, OUT!, { key, group: job.group, name: job.name },
+                clocksOf(config, job.options, expand, key, properties, job_checks, sink, repeat_check, checked);
+            const clocks = maker_log ? maker_log.generatedWithMakerLog(process.env, OUT!, { key, group: job.group, name: job.name },
                 generate, work => { loop_ledger = work; }) : generate();
             body = { group: job.group, name: job.name, ...clocks };
         } catch (error: any) {

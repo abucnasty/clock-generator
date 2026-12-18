@@ -9,7 +9,7 @@ interface FixtureEntity {
 }
 
 /** Actual first-grab lane phases measured in the compact control, in 1/256-tile units modulo 64. */
-export const frontPickupPhases = {
+export const front_pickup_phases = {
     turbo: [32, 0],
     express: [8, 8, 48, 24, 0, 40, 16, 56, 32],
     fast: [48, 32, 16, 0],
@@ -17,8 +17,8 @@ export const frontPickupPhases = {
 } as const;
 
 /** Enumerate the distinct quarter-tile arrival phases for the compact moving control. */
-export function frontPickupReleaseDelays(speed: FixtureBeltSpeed, compactDestination: boolean, backedUp: boolean) {
-    const window_cycle_ticks = !compactDestination || backedUp ? 1 : frontPickupPhases[speed.name].length;
+export function frontPickupReleaseDelays(speed: FixtureBeltSpeed, compact_destination: boolean, backed_up: boolean) {
+    const window_cycle_ticks = !compact_destination || backed_up ? 1 : front_pickup_phases[speed.name].length;
     // Express release 0 and 1 both first grab at tick 3; delay 8 supplies the otherwise missing native phase.
     return Array.from({length: window_cycle_ticks}, (_, delay) => delay);
 }
@@ -63,7 +63,7 @@ export function compactFrontUndergroundRouting(text: string, endpoint: "entrance
 
 /** Derive compact controls directly from the user-supplied normal-tier blueprint; preserve its geometry/modules. */
 export function compactFrontEntranceAtSpeed(text: string, speed: FixtureBeltSpeed,
-    options: {mirrored?: boolean; backedUp?: boolean; swapped?: boolean; sameItem?: boolean} = {}) {
+    options: {mirrored?: boolean; backed_up?: boolean; swapped?: boolean; same_item?: boolean} = {}) {
     const decoded = JSON.parse(zlib.inflateSync(Buffer.from(text.trim().slice(1), "base64")).toString()) as FactorioBlueprintFile;
     const entities = decoded.blueprint!.entities! as unknown as FixtureEntity[];
     const machine = entities.find(entity => entity.name === "assembling-machine-3");
@@ -71,16 +71,16 @@ export function compactFrontEntranceAtSpeed(text: string, speed: FixtureBeltSpee
     const input = entities.find(entity => entity.name === "stack-inserter"
         && entity.position.x === machine.position.x - 2 && entity.position.y === machine.position.y)!;
     if (options.mirrored) input.mirror = !input.mirror;
-    if (options.swapped || options.sameItem) {
+    if (options.swapped || options.same_item) {
         let feeders = 0;
         for (const entity of entities) for (const filter of entity.infinity_settings?.filters ?? []) {
             if (filter.name !== "iron-plate" && filter.name !== "copper-cable") continue;
             feeders++;
-            filter.name = options.sameItem ? "iron-plate" : filter.name === "iron-plate" ? "copper-cable" : "iron-plate";
+            filter.name = options.same_item ? "iron-plate" : filter.name === "iron-plate" ? "copper-cable" : "iron-plate";
         }
         if (feeders !== 4) throw new Error("Expected four compact ingredient feeders");
     }
-    if (options.backedUp) {
+    if (options.backed_up) {
         const drain = entities.filter(entity => /(?:^|-)loader$/.test(entity.name)
             && entity.type === "input" && entity.position.y === machine.position.y);
         if (drain.length !== 1) throw new Error("Expected one compact ingredient drain");

@@ -3,7 +3,7 @@ import { expectedHandsOf, outputLinesEvidenceOf, plannedTerminalOf, type OutputL
 
 const drain = { line: "drain/20/1", belt: 2, lane: 1 };
 const end = { kind: "end", line: "drain/20/1" } as const;
-const sideLoad = { kind: "side_load", sender: "11/1", receiver: "20/1" } as const;
+const side_load = { kind: "side_load", sender: "11/1", receiver: "20/1" } as const;
 
 /** The lines: drop line 10/1 side-loads onto 20/1, which feeds the drain; inserter 2 of copy 1 drops on 10/1, inserter 4 on 30/1 */
 const section: OutputLinesRouting = {
@@ -34,7 +34,7 @@ const member = {
         // its fourth put refused at 203 only by its own stacks moving off freely (free cadence): no wait
         hand({ arrival: 200, stacks: [stack(200, 220), stack(201, 221), stack(202, 222), stack(204, 224)], last: 204, blocked: 203, free_cadence: true, crossed: 224 }),
         // every put taken by 303; a stack held at the side load from 320 until its last merge at 410
-        hand({ arrival: 300, stacks: [stack(300, 330), stack(301, 340), stack(302, 400), stack(303, 410)], last: 303, held: 320, crossed: 410, join: sideLoad }),
+        hand({ arrival: 300, stacks: [stack(300, 330), stack(301, 340), stack(302, 400), stack(303, 410)], last: 303, held: 320, crossed: 410, join: side_load }),
         // refused behind a queue at 452 and still in hand
         hand({ arrival: 450, stacks: [stack(450, null)], last: null, blocked: 452, queued: 452, crossed: null, join: end }),
     ],
@@ -61,7 +61,7 @@ describe("the output lines' evidence read over a window", () => {
         const waits = outputLinesEvidenceOf(member, [0, 500], { section }).waits;
         expect(waits).toEqual([
             { inserter: 2, copy: 1, line: "10/1", belt: 2, lane: 1, start: 104, recovery: 150, join: end },
-            { inserter: 2, copy: 1, line: "10/1", belt: 2, lane: 1, start: 320, recovery: 410, join: sideLoad },
+            { inserter: 2, copy: 1, line: "10/1", belt: 2, lane: 1, start: 320, recovery: 410, join: side_load },
             { inserter: 2, copy: 1, line: "10/1", belt: 2, lane: 1, start: 452, recovery: "open", join: end },
         ]);
         expect(outputLinesEvidenceOf(member, [0, 400], { section }).waits[1].recovery).toBe("open");
@@ -112,7 +112,7 @@ describe("the planned terminal of a drop line", () => {
 describe("a hand crossing a splitter between two ends of a ladder", () => {
     it("reads at the first end of the longer run's member as the member of a run stopped there", () => {
         const out = { line: "out", belt: 2, lane: 1 };
-        const crossing = { inserter: 2, copy: 1, line: "10/1", arrival: 10, last: 12, blocked: null, free_cadence: false, queued: null, held: 14, join: sideLoad };
+        const crossing = { inserter: 2, copy: 1, line: "10/1", arrival: 10, last: 12, blocked: null, free_cadence: false, queued: null, held: 14, join: side_load };
         // the run stopped at 20: placed, held at the splitter, no merge yet
         const stopped = { statuses: member.statuses, window: [0, 20], hands: [{ ...crossing, stacks: [{ put: 10, merged: null, terminal: null }, { put: 12, merged: null, terminal: null }], crossed: null }] };
         // the run on to 100: both stacks cross the splitter at 30 and 31 onto the output line's end

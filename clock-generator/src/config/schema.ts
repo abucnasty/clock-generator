@@ -482,7 +482,7 @@ const BeltPathPositionSchema = z.object({
     "2": z.number().finite().nonnegative().optional(),
 }).strict().refine(position => position["1"] !== undefined || position["2"] !== undefined);
 
-const pathPositionOnPickupOnly = z.never({ error: "Path position belongs on a belt pickup." }).optional();
+const path_position_on_pickup_only = z.never({ error: "Path position belongs on a belt pickup." }).optional();
 
 const SplitterFeedSchema = z.object({
     inserter: z.number().int().positive(),
@@ -532,7 +532,7 @@ const SideLoadedDropCaptureSchema = z.object({
 });
 
 const InserterBeltSinkConfigSchema = z.object({
-    path_position: pathPositionOnPickupOnly,
+    path_position: path_position_on_pickup_only,
     type: z.literal(TargetType.BELT).describe("The inserter drops items on a belt."),
     id: z.number().int().positive().describe("The id of the belt."),
     /**
@@ -553,13 +553,13 @@ const InserterBeltSinkConfigSchema = z.object({
 });
 
 const InserterMachineConfigSchema = z.object({
-    path_position: pathPositionOnPickupOnly,
+    path_position: path_position_on_pickup_only,
     type: z.literal(TargetType.MACHINE).describe("The entity at this end of the inserter is a machine."),
     id: z.number().int().positive().describe("The id of the machine.")
 });
 
 const InserterChestConfigSchema = z.object({
-    path_position: pathPositionOnPickupOnly,
+    path_position: path_position_on_pickup_only,
     type: z.literal(TargetType.CHEST).describe("The entity at this end of the inserter is a chest."),
     id: z.number().int().positive().describe("The id of the chest.")
 });
@@ -779,7 +779,7 @@ export type InfinityChestConfig = z.infer<typeof InfinityChestConfigSchema>;
 const QualityNameSchema = MachineQualitySchema;
 
 /** `storage_size` on a chest whose slots come from the game data: refused, not read as an override */
-const storageSizeRefused = z.custom<never>(() => false, {
+const storage_size_refused = z.custom<never>(() => false, {
     error: "`storage_size` is refused on a car, a tank, a cargo wagon or a rocket silo: their slots come from the game "
         + "data (a cargo wagon's by its `quality`)",
 }).optional();
@@ -814,25 +814,25 @@ export const SlotContentConfigSchema = z.object({
 
 export type SlotContentConfig = z.infer<typeof SlotContentConfigSchema>;
 
-const slotContainerFields = {
+const slot_container_fields = {
     id: z.number().int().positive().describe("The number that identifies the entity in the configuration."),
     /** Slots that take one item only, or none when blocked; the other slots take any item */
     slot_filters: z.array(SlotFilterConfigSchema).optional().describe("The slots that take one item only, or no item."),
     /** What the container holds when the build starts, slot by slot; empty without it */
     contents: z.array(SlotContentConfigSchema).optional().describe("The items that the entity holds when the build starts."),
-    storage_size: storageSizeRefused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
+    storage_size: storage_size_refused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
     /** Where it stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
     position: MapPositionSchema.optional().describe("Where the entity is in the game, in tiles, from the blueprint."),
 };
 
 /** A car as a chest: the slots of its trunk, from the game data */
-export const CarConfigSchema = z.object({ type: z.literal(ChestType.CAR).describe("A car, used as a chest."), ...slotContainerFields });
+export const CarConfigSchema = z.object({ type: z.literal(ChestType.CAR).describe("A car, used as a chest."), ...slot_container_fields });
 /** A tank as a chest: the slots of its trunk, from the game data */
-export const TankConfigSchema = z.object({ type: z.literal(ChestType.TANK).describe("A tank, used as a chest."), ...slotContainerFields });
+export const TankConfigSchema = z.object({ type: z.literal(ChestType.TANK).describe("A tank, used as a chest."), ...slot_container_fields });
 /** A cargo wagon standing still, as a chest: its slots from the game data and its quality */
 export const CargoWagonConfigSchema = z.object({
     type: z.literal(ChestType.CARGO_WAGON).describe("A cargo wagon that does not move, used as a chest."),
-    ...slotContainerFields,
+    ...slot_container_fields,
     /** The wagon's quality (default "normal"), which sets its slots */
     quality: QualityNameSchema.optional().describe("The quality of the wagon, which sets its slots; the default is \"normal\"."),
 });
@@ -865,7 +865,7 @@ export const RocketSiloConfigSchema = z.object({
     productivity: z.number().min(0).optional().describe("The productivity bonus of the rocket silo, which changes nothing at this time."),
     /** What it holds when the build starts, placed as an inserter would place it */
     contents: z.array(ItemCountConfigSchema).optional().describe("The items that the rocket silo holds when the build starts."),
-    storage_size: storageSizeRefused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
+    storage_size: storage_size_refused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
     /** Where it stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
     position: MapPositionSchema.optional().describe("Where the rocket silo is in the game, in tiles, from the blueprint."),
 });
@@ -994,7 +994,7 @@ export function judgedStartOf(overrides: ConfigOverrides | undefined): JudgedSta
 // Root Config
 // ============================================================================
 
-const ConfigFields = z.object({
+const config_fields = z.object({
     setpoint: TargetProductionRateConfigSchema.describe("The setpoint: the product that the build must make, and the rate it must hold. The clock never changes it."),
     machines: z.array(MachineConfigurationSchema).describe("The machines of the build."),
     drills: DrillsConfigSchema.optional().describe("The mining drills of the build."),
@@ -1019,7 +1019,7 @@ const ConfigFields = z.object({
     research: ResearchBlockSchema.optional().describe("The research that the values of the build were made with. Nothing reads it when the clock is made."),
 });
 
-type ConfigWithOptionalSetpoint = Omit<z.output<typeof ConfigFields>, "setpoint"> & { setpoint?: TargetProductionRateConfig };
+type ConfigWithOptionalSetpoint = Omit<z.output<typeof config_fields>, "setpoint"> & { setpoint?: TargetProductionRateConfig };
 
 function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.RefinementCtx) {
     for (const problem of drillBeltProblems(config)) {
@@ -1035,10 +1035,10 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
             context.addIssue({ code: "custom", path: ["setpoint", "item"],
                 message: `Fluid "${FactorioDataService.prototypeDisplayName(item.name)}" has no quality; use normal.` });
         } else {
-            const invalidItem = !fluid && !FactorioDataService.isItem(item.name);
-            const recipe = invalidItem && counts !== "destroyed" && recipes.includes(item.name)
+            const invalid_item = !fluid && !FactorioDataService.isItem(item.name);
+            const recipe = invalid_item && counts !== "destroyed" && recipes.includes(item.name)
                 ? FactorioDataService.findRecipe(item.name) : undefined;
-            const reason = invalidItem
+            const reason = invalid_item
                 ? unsupportedFluidRefusalOf(recipe, item) ?? { code: "not-an-item-or-fluid" as const, name: item.name }
                 : refusalOfFluidSetpoint(item, counts, recipes, config.fluid_topology)
                     ?? (counts === "destroyed" ? null : refusalOfSetpoint(item, config.machines));
@@ -1068,12 +1068,12 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
     config.inserters.forEach((inserter, index) => {
         if (inserter.source.type === TargetType.BELT && inserter.source.path_position !== undefined) {
             const path = ["inserters", index, "source", "path_position"];
-            const laneCount = config.belts.find(belt => belt.id === inserter.source.id)?.lanes.length ?? 0;
+            const lane_count = config.belts.find(belt => belt.id === inserter.source.id)?.lanes.length ?? 0;
             if ((config.setpoint?.copies ?? 1) > 1) {
                 context.addIssue({ code: "custom", path, message: "Pickup path positions require one copy or less." });
             }
             for (const lane of ["1", "2"] as const) {
-                if (inserter.source.path_position[lane] !== undefined && Number(lane) > laneCount) {
+                if (inserter.source.path_position[lane] !== undefined && Number(lane) > lane_count) {
                     context.addIssue({ code: "custom", path: [...path, lane], message: "Pickup path position names a lane the belt does not have." });
                 }
             }
@@ -1279,11 +1279,11 @@ function validateConfigFields(config: ConfigWithOptionalSetpoint, context: z.Ref
     }
 }
 
-export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, ConfigFields.superRefine(validateConfigFields));
+export const ConfigSchema = z.preprocess(normalizePickupCaptureConfig, config_fields.superRefine(validateConfigFields));
 
 /** Validate pasted build rows before a setpoint is chosen for a repeat. */
 export const RepeatedUnitConfigSchema = z.preprocess(normalizePickupCaptureConfig,
-    ConfigFields.omit({ output_belt: true }).partial({ setpoint: true }).superRefine(validateConfigFields));
+    config_fields.omit({ output_belt: true }).partial({ setpoint: true }).superRefine(validateConfigFields));
 
 /** Parsed configs have explicit pickup geometry on every belt source. */
 export type ParsedConfig = z.infer<typeof ConfigSchema>;

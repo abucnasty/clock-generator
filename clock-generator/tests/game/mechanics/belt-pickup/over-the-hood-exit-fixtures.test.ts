@@ -3,21 +3,21 @@ import path from "path";
 import zlib from "zlib";
 import {expect, test} from "vitest";
 import {BELT_SPEEDS} from "../../helpers/belt-speed-fixtures";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {overTheHoodExitAtSpeed, overTheHoodReplayRoot} from "./over-the-hood-exit-fixtures";
 import {readCommittedJson} from "../../../committed-data.cjs";
 
 test("the documented compact over-the-hood scaffold matches the captured normal control", () => {
-    const fixture = GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT;
+    const fixture = game_fixture_paths.OVER_THE_HOOD_UNDERGROUND_EXIT;
     const source = fs.readFileSync(path.join(fixture, "scaffold.scaffold"), "utf8");
     const documented = fs.readFileSync(path.join(fixture, "compact-normal.scaffold"), "utf8");
     const normal = BELT_SPEEDS.find(speed => speed.name === "normal")!;
     const decode = (text: string) => JSON.parse(zlib.inflateSync(Buffer.from(text.trim().slice(1), "base64")).toString());
-    expect(decode(documented)).toEqual(decode(overTheHoodExitAtSpeed(source, normal, {compactDestination: true})));
+    expect(decode(documented)).toEqual(decode(overTheHoodExitAtSpeed(source, normal, {compact_destination: true})));
 });
 
 interface NativePhase {first_grab_phases: [number, number]; preferred: 1 | 2}
-const evidence = GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT;
+const evidence = game_fixture_paths.OVER_THE_HOOD_UNDERGROUND_EXIT;
 const base = readCommittedJson<Record<string, NativePhase>>(path.join(evidence, "expectations.json.zst"));
 const shifted = readCommittedJson<Record<string, NativePhase>>(path.join(evidence, "phase-expectations.json.zst"));
 

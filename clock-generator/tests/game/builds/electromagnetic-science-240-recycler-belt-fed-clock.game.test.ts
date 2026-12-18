@@ -26,12 +26,12 @@ import {RUN_PROTOCOL, runSummary} from './pickup-clock-capture';
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 const sample = path.resolve(__dirname, '../../../resources/config-samples/science/electromagnetic/electromagnetic-240-recycler-belt-fed.json');
 const scaffold = sample.replace(/\.json$/, '.scaffold');
-const originalHash = '3cb6ca71400bda8580d605cbbc3eff69f4db594ee761a27311bdefe2487573a5';
+const original_hash = '3cb6ca71400bda8580d605cbbc3eff69f4db594ee761a27311bdefe2487573a5';
 const probe = path.join(__dirname, 'electromagnetic-science-240-recycler-belt-fed-clock-probe.lua');
 const window_cycle_ticks = 40;
 // the disturbances of the warm run, each distinct kind once: the five supplies cut (the feeders off and the item taken from the
 // belt lanes and the supply chests upstream), the output blocked at the four terminals, the advanced-circuit disposal blocked
-const disturbanceKinds = ['cut accumulator', 'cut processing-unit', 'cut battery', 'cut holmium-plate', 'cut superconductor',
+const disturbance_kinds = ['cut accumulator', 'cut processing-unit', 'cut battery', 'cut holmium-plate', 'cut superconductor',
     'block output', 'block advanced-circuit disposal'];
 // The two copies of the config the scaffold holds: 96 science a second, 5,760 in the trailing minute
 const COPIES = 2;
@@ -74,7 +74,7 @@ for (const run of runs) test(`original electromagnetic science scaffold, automat
     fs.mkdirSync(directory, {recursive: true});
     try {
         const bytes = fs.readFileSync(scaffold);
-        expect(createHash('sha256').update(bytes).digest('hex')).toBe(originalHash);
+        expect(createHash('sha256').update(bytes).digest('hex')).toBe(original_hash);
         const entities = JSON.parse(zlib.inflateSync(Buffer.from(bytes.toString('utf8').trim().slice(1), 'base64')).toString('utf8')).blueprint.entities;
         expect(entities).toHaveLength(211);
         const {config, selected} = await clockedFixture();
@@ -95,14 +95,14 @@ for (const run of runs) test(`original electromagnetic science scaffold, automat
         expect(scheduledInserterIds(result.schedule)).toEqual(ids);
         // the two arms that take from the supercapacitor plants take turns: never open in the same tick
         const open = (windows: {start: number; end: number}[] | undefined, tick: number) => (windows ?? []).some(w => tick >= w.start && tick <= w.end);
-        const [turnsA, turnsB] = [result.clock_windows['inserter:6'], result.clock_windows['inserter:7']];
-        expect(turnsA && turnsB).toBeTruthy();
-        expect([...Array(window_cycle_ticks).keys()].filter(tick => open(turnsA, tick) && open(turnsB, tick))).toEqual([]);
+        const [turns_a, turns_b] = [result.clock_windows['inserter:6'], result.clock_windows['inserter:7']];
+        expect(turns_a && turns_b).toBeTruthy();
+        expect([...Array(window_cycle_ticks).keys()].filter(tick => open(turns_a, tick) && open(turns_b, tick))).toEqual([]);
         fs.writeFileSync(path.join(directory, 'generation.json'), JSON.stringify({
             selected: selected.id, verdict: selected.verdict, assessment: selected.assessment,
             window_cycle_ticks, windows: result.clock_windows,
         }, null, 2));
-        const combinatorOf = new Map<number, number>(result.schedule.inserter_combinators
+        const combinator_of = new Map<number, number>(result.schedule.inserter_combinators
             .flatMap((row: any) => row.inserter_ids.map((id: number) => [id, row.entity_number] as const)));
 
         // the build is two of the config's copies: 96 science a second, 5,760 in the trailing minute
@@ -134,7 +134,7 @@ for (const run of runs) test(`original electromagnetic science scaffold, automat
         fs.writeFileSync(path.join(directory, 'summary.json'), JSON.stringify(summary) + '\n');
         expect(summary.result).toBe('holds');
         expect(summary.steady).not.toBeNull();
-        expect(summary.disturbances.map(disturbance => disturbance.kind)).toEqual(run.cold ? [] : disturbanceKinds);
+        expect(summary.disturbances.map(disturbance => disturbance.kind)).toEqual(run.cold ? [] : disturbance_kinds);
         expect(runHolds(summary), JSON.stringify(summary)).toBe(true);
         // the science of each branch (a plant, its steel buffer and the arms between) closes over the baseline's whole clock cycles:
         // what its plant made is what its terminal dropped and what it holds more; the terminal dropped its share in every cycle
@@ -152,19 +152,19 @@ for (const run of runs) test(`original electromagnetic science scaffold, automat
 
         // Wiring: 24 arms, two for each of the 12 configured inserters, and none of the six feeders the scaffold brings
         const wired = values(start.clock?.wired);
-        const wiredUnits = new Set<number>(wired.map(row => row.unit_number));
+        const wired_units = new Set<number>(wired.map(row => row.unit_number));
         expect(build.removed_clock_combinators).toBe(0);
         expect(build.clocked_inserters).toBe(0);
         expect(values(build.failed)).toHaveLength(0);
         expect(wired).toHaveLength(24);
-        expect(wiredUnits.size).toBe(24);
+        expect(wired_units.size).toBe(24);
         expect(values(start.clock?.running_free)).toHaveLength(0);
         for (const id of ids) expect(wired.filter(row => row.inserter === id), `two arms for inserter ${id}`).toHaveLength(2);
         const recordedConfig = (recorded: any) => recording.config.inserters.find((row: any, index: number) => (row.id ?? index + 1) === recorded.id);
         const external = recording.inserters.filter((row: any) => row.source.type === 'chest' && row.sink.type === 'belt');
-        const chestTypes = new Map<number, string>((recording.config.chests ?? []).map((row: any, index: number) => [row.id ?? index + 1, row.type]));
+        const chest_types = new Map<number, string>((recording.config.chests ?? []).map((row: any, index: number) => [row.id ?? index + 1, row.type]));
         expect(external).toHaveLength(6);
-        expect(external.every((row: any) => chestTypes.get(row.source.id) === 'infinity-chest' && !wiredUnits.has(row.unit_number))).toBe(true);
+        expect(external.every((row: any) => chest_types.get(row.source.id) === 'infinity-chest' && !wired_units.has(row.unit_number))).toBe(true);
         // positions: per schedule combinator the arms a copy wires stand at the modeled positions of their ids, moved by the
         // copy's translation (arms with alike ends, the two final takers, cannot be told apart by structure), copies 13 tiles apart
         const arms: {copy: number; config_id: number; unit: number; at: {x: number; y: number}}[] = [];
@@ -175,22 +175,22 @@ for (const run of runs) test(`original electromagnetic science scaffold, automat
             for (const row of [...placed, ...preexisting]) arms.push({copy: row.copy, config_id: row.config_id, unit: row.unit_number, at: positions.get(row.unit_number)!});
             expect(arms).toHaveLength(24);
             expect(arms.every(arm => arm.at && wired.some(w => w.inserter === arm.config_id && w.unit_number === arm.unit))).toBe(true);
-            expect(arms.map(arm => arm.unit).sort((a, b) => a - b)).toEqual([...wiredUnits].sort((a, b) => a - b));
+            expect(arms.map(arm => arm.unit).sort((a, b) => a - b)).toEqual([...wired_units].sort((a, b) => a - b));
         } else {
             const described = {config: recording.config, inserters: Object.fromEntries(recording.inserters.map((row: any) => [row.id, row])),
                 machines: Object.fromEntries(recording.machines.map((row: any) => [row.id, row]))};
             const copies = matchBuiltCopies(described, config, 2);
-            const recordedByUnit = new Map<number, any>(recording.inserters.map((row: any) => [row.unit_number, row]));
+            const recorded_by_unit = new Map<number, any>(recording.inserters.map((row: any) => [row.unit_number, row]));
             expect(copies).toHaveLength(2);
             copies.forEach((copy, index) => {
                 expect(copy.size).toBe(12);
                 for (const id of ids) {
-                    const unit = copy.get(id)!, recorded = recordedByUnit.get(unit);
+                    const unit = copy.get(id)!, recorded = recorded_by_unit.get(unit);
                     expect(wired.some(row => row.inserter === id && row.unit_number === unit), `copy ${index + 1} arm ${id} is wired to its own id`).toBe(true);
                     arms.push({copy: index, config_id: id, unit, at: recordedConfig(recorded).position});
                 }
             });
-            expect(arms.map(arm => arm.unit).sort((a, b) => a - b)).toEqual([...wiredUnits].sort((a, b) => a - b));
+            expect(arms.map(arm => arm.unit).sort((a, b) => a - b)).toEqual([...wired_units].sort((a, b) => a - b));
         }
         const translations = [0, 1].map(copy => {
             const rows = arms.filter(arm => arm.copy === copy).map(arm => ({...arm,
@@ -198,8 +198,8 @@ for (const run of runs) test(`original electromagnetic science scaffold, automat
             const votes = new Map<string, number>();
             for (const row of rows) { const k = key({x: row.at.x - row.modeled.x, y: row.at.y - row.modeled.y}); votes.set(k, (votes.get(k) ?? 0) + 1); }
             const [tx, ty] = [...votes].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number);
-            for (const combinator of new Set(rows.map(row => combinatorOf.get(row.config_id)))) {
-                const group = rows.filter(row => combinatorOf.get(row.config_id) === combinator);
+            for (const combinator of new Set(rows.map(row => combinator_of.get(row.config_id)))) {
+                const group = rows.filter(row => combinator_of.get(row.config_id) === combinator);
                 expect(group.map(row => key(row.at)).sort(), `copy ${copy + 1}: the arms of schedule combinator ${combinator} stand at the modeled positions of their ids`)
                     .toEqual(group.map(row => key({x: row.modeled.x + tx, y: row.modeled.y + ty})).sort());
             }
@@ -262,7 +262,7 @@ for (const run of runs) test(`original electromagnetic science scaffold, automat
             expect(evidence.red_max.some((count: number, index: number) => count >= evidence.red_stop_min && evidence.recycler_full_ticks[index] > 0),
                 JSON.stringify(evidence)).toBe(true);
         }
-        fs.writeFileSync(path.join(directory, 'figures.json'), JSON.stringify({run: run.name, original_scaffold_sha256: originalHash,
+        fs.writeFileSync(path.join(directory, 'figures.json'), JSON.stringify({run: run.name, original_scaffold_sha256: original_hash,
             verdict: selected.verdict, science_per_second: 96, all_copies_per_second: 240, copies: 2.5,
             clock_window_cycle: window_cycle_ticks, clock_start_phase: run.phase, build_order: run.order, clock_sha256: clockHash(result.subtick ?? result),
             wake_ups_per_minute: selected.assessment.wake_ups_per_minute, estimated_ticks: estimate, ended: summary.ended, ...report}, null, 2));

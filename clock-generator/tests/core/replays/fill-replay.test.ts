@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfigFromFile } from '../../../src/config/loader';
-import { ConfigPaths } from '../../../src/config/config-paths';
+import { config_paths } from '../../../src/config/config-paths';
 import type { Config } from '../../../src/config';
 import { configForSimulator } from '../../../src/crafting/plan/core-config';
 import { configOfLanePhaseControl, readControls, type LanePhaseConfig } from '../../game/builds/clock-controls';
@@ -39,7 +39,7 @@ describe('the fill step', () => {
     });
 
     it('ends a build whose unclocked part keeps flowing at its steady state, and not at the first still tick', async () => {
-        const config = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_15_CHEST_FED);
+        const config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
         const [fill] = fillOf(config, [{ fill: { held: [], orbit: true } }]) as [Fill];
         expect(fill.report.end).toBe('repeat');
         expect(fill.report.period).toBeGreaterThan(1);
@@ -47,14 +47,14 @@ describe('the fill step', () => {
     });
 
     it('compares the state exactly: a build that never repeats is stopped at the cap and named, not rounded into a repeat', async () => {
-        const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const [fill] = fillOf(config, [{ fill: { held: [] } }]) as [Fill];
         expect(fill.report).toEqual({ ticks: 100000, end: 'cap', period: null, phase_ticks: 0,
             changing: ['belt:1', 'machine:1', 'inserter:2', 'scheduling'] });
     });
 
     it('starts a machine that no inserter feeds full: a casting foundry on fluid has made all it holds', async () => {
-        const config = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+        const config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
         const fed = new Set(config.inserters.filter(it => it.sink.type === 'machine').map(it => it.sink.id));
         const read = config.machines.map((machine, index) => machine.id ?? index + 1).filter(id => !fed.has(id))
             .map(id => ({ machine_outputs: { machine: `machine:${id}` } }));

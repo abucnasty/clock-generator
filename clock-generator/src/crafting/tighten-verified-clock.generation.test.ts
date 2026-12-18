@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { expect, it, vi } from "vitest";
 import { expectWorkerParity } from "../../tests/crafting/tighten-worker-parity";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -9,7 +9,7 @@ import { deciderGroupsOf } from "./tighten-verified-clock";
 
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
-const selectedTasks = requireBuilt("../../dist/crafting/tighten-selected-task.js") as typeof import("./tighten-selected-task");
+const selected_tasks = requireBuilt("../../dist/crafting/tighten-selected-task.js") as typeof import("./tighten-selected-task");
 const pricing = requireBuilt("../../dist/crafting/priced-proof.js") as typeof import("./priced-proof");
 
 const options = { logger: quiet };
@@ -17,13 +17,13 @@ const options = { logger: quiet };
 // and their other checks the per-job checks' (tests/game/builds/job-checks/samples.ts). The other worker-parity cases are in
 // tighten-worker-parity.generation.test.ts.
 const cases = [
-    ["accumulator", () => loadConfigFromFile(ConfigPaths.ACCUMULATOR_320)],
-    ["Coordinated Sources", () => loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240)],
+    ["accumulator", () => loadConfigFromFile(config_paths.ACCUMULATOR_320)],
+    ["Coordinated Sources", () => loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240)],
 ] as const;
 
 it("prices the final selected clock once after tightening its windows", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
-    const suppress = vi.spyOn(selectedTasks, "tightenSelectedTaskOf").mockReturnValueOnce(null);
+    const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
+    const suppress = vi.spyOn(selected_tasks, "tightenSelectedTaskOf").mockReturnValueOnce(null);
     const untightened = (() => {
         try {
             const result = generateClockAlternatives(config, options);
@@ -51,11 +51,11 @@ it.each(cases)("matches stateless worker inputs to the CLI on %s", async (name, 
 }, 300_000);
 
 it.each([
-    ["per-window opening delay", ConfigPaths.ROCKET_FUEL_60,
+    ["per-window opening delay", config_paths.ROCKET_FUEL_60,
         (wake_ups: number) => expect(wake_ups).toBeLessThanOrEqual(509.063), 4, 402.1875],
 ] as const)("narrows windows by a %s and keeps the deciders and signals on %s", async (_kind, file, expectWakeUps, planned, signals) => {
     const config = await loadConfigFromFile(file);
-    const suppress = vi.spyOn(selectedTasks, "tightenSelectedTaskOf").mockReturnValueOnce(null);
+    const suppress = vi.spyOn(selected_tasks, "tightenSelectedTaskOf").mockReturnValueOnce(null);
     const before = generateClockAlternatives(config, options);
     suppress.mockRestore();
     const after = generateClockAlternatives(config, options);
@@ -66,9 +66,9 @@ it.each([
         return deciderGroupsOf(input.clock_windows, input.wired_inserters, input.unplanned_inserter_clocks);
     };
     expect(selected.verdict).toBe("stable");
-    const wakeUps = selected.assessment.wake_ups_per_minute;
-    expect(wakeUps).not.toBeNull();
-    expectWakeUps(wakeUps!);
+    const wake_ups = selected.assessment.wake_ups_per_minute;
+    expect(wake_ups).not.toBeNull();
+    expectWakeUps(wake_ups!);
     expect(plannedOf(selected)).toHaveLength(planned);
     expect(plannedOf(untightened)).toHaveLength(planned);
     expect(selected.deciders).toBe(untightened.deciders);

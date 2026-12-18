@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
-import { ConfigPaths } from "./config-paths";
+import { config_paths } from "./config-paths";
 import { ResearchBlockSchema } from "./research-block";
 import type { ResearchBlock } from "./research-block";
 
@@ -24,7 +24,7 @@ const BLOCK: ResearchBlock = {
     },
 };
 
-const sample = () => JSON.parse(readFileSync(ConfigPaths.AUTOMATION_SCIENCE_240, "utf8"));
+const sample = () => JSON.parse(readFileSync(config_paths.AUTOMATION_SCIENCE_240, "utf8"));
 const refused = (change: (block: ResearchBlock) => void): boolean => {
     const block = structuredClone(BLOCK);
     change(block);

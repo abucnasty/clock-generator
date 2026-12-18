@@ -13,14 +13,14 @@ export function modeledFluidProducts(topology: FluidTopology | undefined): ItemR
     if (topology === undefined) return [];
     const boxes = topology.machines.flatMap(machine => machine.boxes);
     const inputs = new Set(boxes.filter(box => box.role === "input").map(box => box.fluid));
-    const boundarySegments = new Set(topology.boundaries.map(boundary => boundary.segment));
-    const boundaryPools = new Set([
+    const boundary_segments = new Set(topology.boundaries.map(boundary => boundary.segment));
+    const boundary_pools = new Set([
         ...(topology.declared_boundaries ?? []).map(boundary => boundary.pool),
-        ...topology.segments.filter(segment => boundarySegments.has(segment.id)).map(segment => segment.system),
+        ...topology.segments.filter(segment => boundary_segments.has(segment.id)).map(segment => segment.system),
     ]);
     const melters = topology.machines.filter(machine => machine.recipe === "iron-ore-melting" || machine.recipe === "copper-ore-melting");
     return [...new Set(melters.flatMap(machine => machine.boxes
-        .filter(box => box.role === "output" && (inputs.has(box.fluid) || boundaryPools.has(box.system)))
+        .filter(box => box.role === "output" && (inputs.has(box.fluid) || boundary_pools.has(box.system)))
         .map(box => box.fluid)))].map(name => itemRef(name));
 }
 

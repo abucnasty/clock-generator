@@ -1,9 +1,9 @@
 import fs from "fs";
 import {describe, expect, test} from "vitest";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {ClockControl, ClockHistory, coldClockReferenceMismatches, fixtureAlternativeMismatches, historicalPinMismatches, pinMismatches, readControls, readRecordJob, RecordJob, recordMismatches, RecordLink, searchPickMismatches} from "./clock-controls";
-import {coldStart} from "./pickup-clock-cold-start-runs";
-import {scaffoldClockPins} from "./scaffold-recordings-clock-pins";
+import {cold_start} from "./pickup-clock-cold-start-runs";
+import {scaffold_clock_pins} from "./scaffold-recordings-clock-pins";
 import {handMadeClockHash as grenadeClockHash} from "./grenade-clock-fixtures";
 import {handMadeClockHash, inserterCraftingClockCases} from "./inserter-crafting-240-shared-signal-clock-fixtures";
 import {carCases} from "./iron-plate-80-car-chest-clock-fixtures";
@@ -134,7 +134,7 @@ describe("scaffold recordings", () => {
         expect(Object.keys(pins).length).toBeGreaterThan(0);
         for (const [name, pin] of Object.entries(pins)) {
             expect(pin.clock_sha256, name).toMatch(hash);
-            expect(fs.existsSync((ConfigPaths as Record<string, string>)[pin.config]), `${name}: ${pin.config}`).toBe(true);
+            expect(fs.existsSync((config_paths as Record<string, string>)[pin.config]), `${name}: ${pin.config}`).toBe(true);
         }
     });
 });
@@ -317,8 +317,8 @@ describe("the record", () => {
             const record: RecordJob = {job: "job", selected: "coordinated_sources",
                 alternatives: [alternative("coordinated_sources", "a".repeat(64)), alternative("round_robin_polling_swings_1_region", "b".repeat(64))]};
             const pin = (id: string) => ({generation: {clock_sha256: "c".repeat(64), selection: {id}}}) as unknown as ClockControl;
-            const check = (id: string, made: RecordJob, regionDeferred?: true) =>
-                searchPickMismatches({one: pin(id)}, new Map([["one", {job: "job", regionDeferred}]]), () => made);
+            const check = (id: string, made: RecordJob, region_deferred?: true) =>
+                searchPickMismatches({one: pin(id)}, new Map([["one", {job: "job", region_deferred}]]), () => made);
             expect(check("coordinated_sources_region", record)).toEqual([]);
             expect(check("takt_batches_observed_swings_6_region", record)).toEqual(["one: record job job lists no alternative takt_batches_observed_swings_6_region"]);
             const without: RecordJob = {...record, alternatives: [alternative("coordinated_sources", "a".repeat(64))]};
@@ -329,7 +329,7 @@ describe("the record", () => {
     });
 
     describe("scaffold recordings", () => {
-        const pins = Object.entries(scaffoldClockPins);
+        const pins = Object.entries(scaffold_clock_pins);
         test("each pin is the record's selected clock of its config, and its earlier clock is still made", () => {
             const found: string[] = [];
             for (const [name, pin] of pins) {
@@ -354,7 +354,7 @@ describe("the record", () => {
         test("the clock a run started at the period's beginning was recorded on is the record's selected clock of its fixture", () => {
             const found: string[] = [];
             let linked = 0;
-            for (const [name, run] of Object.entries(coldStart.runs)) {
+            for (const [name, run] of Object.entries(cold_start.runs)) {
                 if (run.rotate !== 0 || run.decider_order !== "built") continue;
                 const side = /^(\w+)-(.+)-(moving|backed)-l1$/.exec(run.case);
                 const job = side ? `pickup-electromagnetic-${side[1]}-${side[2]}-${side[3]}` : run.case.startsWith("over-hood-") ? `overhood-${run.case}` : undefined;
@@ -363,8 +363,8 @@ describe("the record", () => {
                 if (made === undefined) { found.push(`${name}: record job ${job} has no result`); continue; }
                 linked++;
                 const selected = made.alternatives.find(it => it.id === made.selected)!;
-                if (selected.clock_sha256 !== coldStart.clocks[run.clock].clock_sha256) {
-                    found.push(`${name}: the run was recorded on clock ${coldStart.clocks[run.clock].clock_sha256.slice(0, 12)} and record job ${job} selects ${selected.clock_sha256.slice(0, 12)}`);
+                if (selected.clock_sha256 !== cold_start.clocks[run.clock].clock_sha256) {
+                    found.push(`${name}: the run was recorded on clock ${cold_start.clocks[run.clock].clock_sha256.slice(0, 12)} and record job ${job} selects ${selected.clock_sha256.slice(0, 12)}`);
                 }
             }
             expect(found).toEqual([]);
@@ -415,17 +415,17 @@ describe("the record", () => {
             expect(check(job([alternative(), alternative({id: "y"})]), earlier)[0]).toContain("earlier clock y is bbbbbbbbbbbb");
         });
         test("a stable alternative whose game run does not hold fails, and so does a run that misses its target where the generator says it holds", () => {
-            const run = (result: string, meets: boolean, generationVerdict = "stable") => ({protocol: "trailing-minute" as const, generationVerdict, target: 1, period: 10, window: 600, expected: 10,
+            const run = (result: string, meets: boolean, generation_verdict = "stable") => ({protocol: "trailing-minute" as const, generationVerdict: generation_verdict, target: 1, period: 10, window: 600, expected: 10,
                 steady: 0, baseline: {ticks: 600, total: 10, expected: 10, min: 10, max: 10, held: true, meets}, disturbances: [], stock: null, result, ended: 600});
-            const control = (result: string, meets: boolean, generationVerdict = "stable") => entry({native: run(result, meets, generationVerdict)});
+            const control = (result: string, meets: boolean, generation_verdict = "stable") => entry({native: run(result, meets, generation_verdict)});
             expect(recordMismatches({one: control("holds", true)}, link, () => job(), true)).toEqual([]);
             const missed = {...control("the output fell", false, "unstable"), generation: {...entry().generation!, verdict: "unstable", selection: {...entry().generation!.selection, holds: false}}};
             expect(recordMismatches({one: missed}, link, () => job([alternative({verdict: "unstable", holds: false})]), true)).toEqual([]);
             expect(recordMismatches({one: control("the output fell", false)}, link, () => job(), true).join("\n")).toContain("does not hold and recover");
             expect(recordMismatches({one: control("holds", true, "unstable")}, link, () => job(), true)[0]).toContain("recorded on a unstable clock");
-            const holdsUnstable = {...control("holds", false, "unstable"), generation: {...entry().generation!, verdict: "unstable"}};
-            expect(recordMismatches({one: holdsUnstable}, link, () => job([alternative({verdict: "unstable"})]), true)[0]).toContain("misses the target");
-            const moving = {...holdsUnstable, generation: {...holdsUnstable.generation, selection: {...holdsUnstable.generation.selection, supply: "moving"}}};
+            const holds_unstable = {...control("holds", false, "unstable"), generation: {...entry().generation!, verdict: "unstable"}};
+            expect(recordMismatches({one: holds_unstable}, link, () => job([alternative({verdict: "unstable"})]), true)[0]).toContain("misses the target");
+            const moving = {...holds_unstable, generation: {...holds_unstable.generation, selection: {...holds_unstable.generation.selection, supply: "moving"}}};
             expect(recordMismatches({one: moving}, {...link, runSupply: () => "backed_up"}, () => job([alternative({verdict: "unstable", supply: "moving"})]), true)).toEqual([]);
         });
     });

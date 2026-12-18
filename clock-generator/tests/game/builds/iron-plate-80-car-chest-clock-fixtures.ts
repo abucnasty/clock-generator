@@ -3,7 +3,7 @@ import path from "path";
 import zlib from "zlib";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
@@ -53,7 +53,7 @@ export function carCases(): CarCase[] {
     ];
 }
 
-const SCAFFOLD = path.join(path.dirname(ConfigPaths.IRON_PLATE_80_CAR_CHEST), "iron-plate-80-car-chest.scaffold");
+const SCAFFOLD = path.join(path.dirname(config_paths.IRON_PLATE_80_CAR_CHEST), "iron-plate-80-car-chest.scaffold");
 
 interface Placed {entity_number: number; name: string; position: {x: number; y: number}; direction?: number}
 
@@ -106,7 +106,7 @@ const CAR_SERIES_PRELUDE = path.join(__dirname, "iron-plate-80-car-chest-series-
 
 export async function carScenario(variant: CarCase): Promise<PickupClockScenario> {
     const series = process.env.CAR_SERIES === "1";
-    const config = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+    const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
     return {
         name: variant.name, speed: CLOCK_TEST_SPEEDS[0], backed: false,
         config: () => config,
@@ -114,9 +114,9 @@ export async function carScenario(variant: CarCase): Promise<PickupClockScenario
         alternative: variant.alternative,
         staged: variant.staged,
         backpressure: variant.backpressure,
-        probeFile: path.join(__dirname, "iron-plate-80-car-chest-clock-probe.lua"),
+        probe_file: path.join(__dirname, "iron-plate-80-car-chest-clock-probe.lua"),
         probe: {family: "car", tail: CAR_TAIL_TICKS, ...(series && {series: {period: variant.period}})},
-        probePrelude: series ? CAR_SERIES_PRELUDE : undefined,
+        probe_prelude: series ? CAR_SERIES_PRELUDE : undefined,
         controls: path.join(__dirname, "iron-plate-80-car-chest-clock-controls.json"),
         assertHardware: assertCarHardware,
     };

@@ -207,7 +207,7 @@ function supplyCut(demand: DemandResult, item: ItemRef, set: readonly Demand[], 
             need: need.toDecimal(),
             capacity: capacity.toDecimal(),
             terms: {
-                rule: "C2", item: item, sources: supply.map(([source]) => source), takers: set.map(it => takerOf(demand, it)),
+                rule: "C2", item, sources: supply.map(([source]) => source), takers: set.map(it => takerOf(demand, it)),
                 supply_per_second: capacity.toDecimal(), need_per_second: need.toDecimal(),
             },
         }],
@@ -233,18 +233,18 @@ export function cutsOf(demand: DemandResult): Cut[] {
     }
     const routes = new Map(view.facts.edges.flatMap(edge => edge.via !== "inserter" || edge.output_lanes === undefined ? []
         : [[edge.key, edge.output_lanes.map(lane => terminal.get(lane.key)!)] as const]));
-    const dropStack = new Map<string, number>();
+    const drop_stack = new Map<string, number>();
     for (const edge of view.carrying) {
         const sink = view.node.get(nodeKeyOf(edge.to));
         const dropper = facts_edge.get(edge.key);
-        if (sink?.kind === "lane" && dropper?.via === "inserter") dropStack.set(sink.entity, Math.max(dropStack.get(sink.entity) ?? 0, dropper.hand.max_belt_stack_size));
+        if (sink?.kind === "lane" && dropper?.via === "inserter") drop_stack.set(sink.entity, Math.max(drop_stack.get(sink.entity) ?? 0, dropper.hand.max_belt_stack_size));
     }
-    const beltCeilings = new Map<string, Fraction>();
+    const belt_ceilings = new Map<string, Fraction>();
     for (const node of view.facts.nodes) {
         if (node.kind !== "lane") continue;
-        const stack = Math.max(node.lane.stack, dropStack.get(node.entity) ?? 0);
+        const stack = Math.max(node.lane.stack, drop_stack.get(node.entity) ?? 0);
         const side = exact(node.lane.items_per_second_ceiling).multiply(stack).divide(node.lane.stack);
-        beltCeilings.set(node.entity, (beltCeilings.get(node.entity) ?? ZERO).add(side));
+        belt_ceilings.set(node.entity, (belt_ceilings.get(node.entity) ?? ZERO).add(side));
     }
     const endOf = (edge: GraphEdge): string => {
         const node = view.node.get(nodeKeyOf(edge.to));
@@ -263,7 +263,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
     const trapped = trappedResultsOf(view);
     for (const group of view.groups) {
         const need = crafts.get(group.key)!;
-        if (!(need.getNumerator > 0)) continue;
+        if (!(need.get_numerator > 0)) continue;
         const capacity = groupCapacity(group);
         cuts.push({
             rule: "C1", name: `C1 ${group.key}`, group: group.key, need, capacity,
@@ -299,7 +299,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
 
     // C2: the supply of an item, where it comes only from lanes from outside, or from more than one place
     for (const item of new ItemSet(demands.map(it => it.item)).values()) {
-        const known = demands.filter(it => sameItem(it.item, item) && it.kind !== "destroyed" && it.edges.length > 0 && it.amount.getNumerator > 0 && !it.roots.unbounded);
+        const known = demands.filter(it => sameItem(it.item, item) && it.kind !== "destroyed" && it.edges.length > 0 && it.amount.get_numerator > 0 && !it.roots.unbounded);
         const from_outside = known.filter(it => it.roots.producers.size === 0);
         const producers = unique(known.flatMap(it => [...it.roots.producers]));
         const mixed = producers.length > 1 || (producers.length === 1 && known.some(it => it.roots.lanes.size > 0));
@@ -315,8 +315,8 @@ export function cutsOf(demand: DemandResult): Cut[] {
         const capped: { belt: number; per_second: number }[] = [];
         const parts = unique(edges.map(endOf)).map(end => {
             const sum = ceilingOf(edges.filter(edge => endOf(edge) === end));
-            if (!beltCeilings.has(end)) return sum;
-            const ceiling = beltCeilings.get(end)!;
+            if (!belt_ceilings.has(end)) return sum;
+            const ceiling = belt_ceilings.get(end)!;
             if (sum === null || above(sum, ceiling)) capped.push({ belt: numberOf(end), per_second: ceiling.toDecimal() });
             return lowest(sum, ceiling);
         });
@@ -351,7 +351,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
             const others = sumOf(of.edges.filter(other => other !== edge).map(other => other.ceiling === null ? null : exact(other.ceiling)));
             if (others === null) continue;
             const rate = less(of.amount, others);
-            if (rate.getNumerator > 0 && !(at_least.has(edge.key) && !above(rate, at_least.get(edge.key)!))) at_least.set(edge.key, rate);
+            if (rate.get_numerator > 0 && !(at_least.has(edge.key) && !above(rate, at_least.get(edge.key)!))) at_least.set(edge.key, rate);
         }
     }
     for (const group of view.facts.capacity_groups) {
@@ -365,7 +365,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
             return { edge, hand, rate, share };
         });
         const need = shares.reduce((sum, it) => sum.add(it.share), ZERO);
-        if (!(need.getNumerator > 0)) continue;
+        if (!(need.get_numerator > 0)) continue;
         cuts.push({
             rule: "C4", name: `C4 ${group.group}`, group: null, need, capacity: fraction(1),
             issues: () => [{
@@ -373,7 +373,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
                 terms: {
                     rule: "C4", inserter: numberOf(group.group), share: need.toDecimal(), carries: [...new ItemSet(edges.map(edge => edge.item))],
                     // an item with no share (none it must carry, or a floor nobody knows) is named only among what it carries
-                    items: shares.filter(it => it.share.getNumerator > 0).map(it => ({
+                    items: shares.filter(it => it.share.get_numerator > 0).map(it => ({
                         item: it.edge.item, at_least_per_second: it.rate.toDecimal(), hand: it.hand!, ticks: it.edge.floor_cycle!,
                         share: it.share.toDecimal(),
                     })),
@@ -407,7 +407,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
         const key = `${node.entity}#${portIndex(port)}`;
         const brings = spoiled || ports.some(other => laneBrings(view.node.get(nodeKeyOf(other))!, item));
         const put = brings ? null : ceilingOf(fed);
-        units.set(key, { ports, belt: node.entity, lane: null, capacity: lowest(beltCeilings.get(node.entity)!, put)!, put, fed });
+        units.set(key, { ports, belt: node.entity, lane: null, capacity: lowest(belt_ceilings.get(node.entity)!, put)!, put, fed });
         unit_of.set(port, key);
     }
     for (const [key, unit] of units) {
@@ -423,15 +423,15 @@ export function cutsOf(demand: DemandResult): Cut[] {
             const others = sumOf(elsewhere.map(other => units.get(other)?.capacity ?? null));
             if (others !== null) need = need.add(less(of.amount, others));
         }
-        if (!(need.getNumerator > 0)) continue;
+        if (!(need.get_numerator > 0)) continue;
         cuts.push({
             rule: "C5", name: `C5 ${key}`, group: null, need, capacity: unit.capacity,
             issues: () => [{
                 rule: "C5", nodes: unit.ports, edges: unique([...unit.fed, ...takers]).map(edge => edge.key), need: need.toDecimal(),
                 capacity: unit.capacity.toDecimal(),
                 terms: {
-                    rule: "C5", belt: numberOf(unit.belt), lane: unit.lane === null ? null : laneOf(unit.lane).lane, item: item,
-                    fillers: unit.put !== null && above(beltCeilings.get(unit.belt)!, unit.put) ? carriersOf(unit.fed) : null,
+                    rule: "C5", belt: numberOf(unit.belt), lane: unit.lane === null ? null : laneOf(unit.lane).lane, item,
+                    fillers: unit.put !== null && above(belt_ceilings.get(unit.belt)!, unit.put) ? carriersOf(unit.fed) : null,
                     per_second: unit.capacity.toDecimal(), takers: unique(takers.map(edge => numberOf(edge.entity))), need_per_second: need.toDecimal(),
                 },
             }],
@@ -460,7 +460,7 @@ export function cutsOf(demand: DemandResult): Cut[] {
         const need = exact(target.per_copy);
         const first = demand.destroyers[0];
         // what a craft uses and gives back, for the text, only where every destroyer's craft is alike
-        const same = (a: Fraction, b: Fraction) => a.subtract(b).getNumerator === 0;
+        const same = (a: Fraction, b: Fraction) => a.subtract(b).get_numerator === 0;
         const alike = demand.destroyers.every(it => same(it.uses, first.uses) && same(it.gives_back, first.gives_back));
         const machines = demand.destroyers.reduce((sum, it) => sum.add(exact(it.member.production.crafts_per_second).multiply(it.uses.subtract(it.gives_back))), ZERO);
         const groups = unique(demand.destroyers.map(it => view.group_of.get(it.member.key)!.key));

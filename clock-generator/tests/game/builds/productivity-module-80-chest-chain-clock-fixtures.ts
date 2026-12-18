@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {recipeLabel} from "../../../src/data/item-ref";
 import {Recording} from "../../../src/verification/recording";
@@ -16,7 +16,7 @@ import {PickupClockScenario} from "./pickup-clock-capture";
  * by fourteen inserters and three chests, with the coal on a belt and the modules on another. The generator's selected clock for
  * the config is recorded on the scaffold, wired to the inserters of the build by the harness.
  */
-const FOLDER = path.dirname(ConfigPaths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN);
+const FOLDER = path.dirname(config_paths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN);
 
 /** The id of the alternative the generated clock is: the 72-tick one, which the rule for hands in groups makes stable */
 export const GENERATED_ALTERNATIVE = "round_robin_polling";
@@ -40,14 +40,14 @@ export function assertProductivityChainHardware(recording: Recording, config: Co
 }
 
 export async function productivityChainClockScenario(): Promise<PickupClockScenario> {
-    const config = await loadConfigFromFile(ConfigPaths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN);
+    const config = await loadConfigFromFile(config_paths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN);
     return {
         name: "generated-one-copy", speed: CLOCK_TEST_SPEEDS[0], backed: false,
         config: () => config,
         scaffold: () => fs.readFileSync(path.join(FOLDER, "productivity-module-80-chest-chain.scaffold"), "utf8").trim(),
         share: 1 / 6,
         alternative: GENERATED_ALTERNATIVE,
-        probeFile: path.join(__dirname, "productivity-module-80-chest-chain-clock-probe.lua"),
+        probe_file: path.join(__dirname, "productivity-module-80-chest-chain-clock-probe.lua"),
         probe: {family: "productivity-module-80-chest-chain-clock", stackSize: 4},
         controls: path.join(__dirname, "productivity-module-80-chest-chain-clock-controls.json"),
         assertHardware: recording => assertProductivityChainHardware(recording, config),

@@ -17,7 +17,7 @@ const data = JSON.parse(readFileSync(resolve(__dirname, "../../../resources/data
 const fixture = JSON.parse(readFileSync(resolve(__dirname, "../fixtures/fluid-setpoint-mock.json"), "utf8")) as
     { blueprint: unknown; research: ImportInputs["research"] };
 
-const handConfig = {
+const hand_config = {
     setpoint: { item: { name: "molten-iron", quality: "normal" }, items_per_second: 75, copies: 1 },
     machines: [{ id: 1, recipe: { name: "iron-ore-melting", quality: 'normal' as const }, prototype: "foundry", crafting_speed: 4, productivity: 50 }],
     inserters: [
@@ -57,13 +57,13 @@ function paste(metal: "iron" | "copper", copies: number): Config {
 
 describe("a terminal fluid setpoint", () => {
     it("passes Check on the hand config", () => {
-        expect(check(handConfig)).toBe("valid");
+        expect(check(hand_config)).toBe("valid");
     });
 
     it("opens, checks, saves and reopens the same decimal or fraction and copies", async () => {
         for (const rate of [75.5, { numerator: 151, denominator: 2 }]) {
-            const setpoint = { ...handConfig.setpoint, items_per_second: rate, counts: "made", copies: 2 };
-            const opened = await parseConfig(JSON.stringify({ ...handConfig, setpoint }));
+            const setpoint = { ...hand_config.setpoint, items_per_second: rate, counts: "made", copies: 2 };
+            const opened = await parseConfig(JSON.stringify({ ...hand_config, setpoint }));
             expect(check(opened)).toBe("valid");
             expect((await parseConfig(JSON.stringify(opened))).setpoint).toEqual(setpoint);
         }
@@ -71,19 +71,19 @@ describe("a terminal fluid setpoint", () => {
 
     it("uses the same config gate for water", () => {
         expect(check({
-            ...handConfig,
+            ...hand_config,
             machines: [{ id: 1, recipe: { name: "ice-melting", quality: 'normal' as const }, prototype: "chemical-plant", crafting_speed: 1, productivity: 0 }],
-            inserters: [{ ...handConfig.inserters[0], stack_size: 1, filters: [itemRef("ice")] }],
+            inserters: [{ ...hand_config.inserters[0], stack_size: 1, filters: [itemRef("ice")] }],
             chests: [{ id: 1, type: "infinity-chest", item_filter: [{ item_name: { name: "ice", quality: "normal" }, request_count: 50 }] }],
-            setpoint: { ...handConfig.setpoint, item: { name: "water", quality: "normal" }, items_per_second: 10 },
+            setpoint: { ...hand_config.setpoint, item: { name: "water", quality: "normal" }, items_per_second: 10 },
         })).toBe("valid");
     });
 
     it("refuses fluid from an unsupported mixed recipe at the result boundary", () => {
         const refusal = setpointRefusalOf({
-            ...handConfig,
-            setpoint: { ...handConfig.setpoint, item: { name: "ammonia", quality: "normal" } },
-            machines: [{ ...handConfig.machines[0], recipe: { name: "ammoniacal-solution-separation", quality: "normal" } }],
+            ...hand_config,
+            setpoint: { ...hand_config.setpoint, item: { name: "ammonia", quality: "normal" } },
+            machines: [{ ...hand_config.machines[0], recipe: { name: "ammoniacal-solution-separation", quality: "normal" } }],
         });
         expect(refusal).toMatchObject({
             params: { reason: { code: "not-counted-yet", item: itemRef("ammonia"), choice: itemRef("ice") } },
@@ -91,11 +91,11 @@ describe("a terminal fluid setpoint", () => {
     });
 
     it.each([
-        ["fluid consumer", { ...handConfig, machines: [...handConfig.machines, { ...handConfig.machines[0], id: 2, recipe: { name: "casting-pipe-to-ground", quality: "normal" } }] }, "iron-ore-melting"],
-        ["upstream fluid", { ...handConfig, machines: [...handConfig.machines, { ...handConfig.machines[0], id: 2, recipe: { name: "casting-pipe-to-ground", quality: "normal" } }], setpoint: { ...handConfig.setpoint, item: { name: "pipe-to-ground", quality: "normal" } } }, "iron-ore-melting"],
-        ["wrong product", { ...handConfig, setpoint: { ...handConfig.setpoint, item: { name: "molten-copper", quality: "normal" } } }, "iron-ore-melting"],
-        ["fluid ingredient", { ...handConfig, machines: [{ ...handConfig.machines[0], recipe: { name: "acid-neutralisation", quality: "normal" } }], setpoint: { ...handConfig.setpoint, item: { name: "steam", quality: "normal" } } }, "acid-neutralisation"],
-        ["destroyed fluid", { ...handConfig, setpoint: { ...handConfig.setpoint, counts: "destroyed" } }, "iron-ore-melting"],
+        ["fluid consumer", { ...hand_config, machines: [...hand_config.machines, { ...hand_config.machines[0], id: 2, recipe: { name: "casting-pipe-to-ground", quality: "normal" } }] }, "iron-ore-melting"],
+        ["upstream fluid", { ...hand_config, machines: [...hand_config.machines, { ...hand_config.machines[0], id: 2, recipe: { name: "casting-pipe-to-ground", quality: "normal" } }], setpoint: { ...hand_config.setpoint, item: { name: "pipe-to-ground", quality: "normal" } } }, "iron-ore-melting"],
+        ["wrong product", { ...hand_config, setpoint: { ...hand_config.setpoint, item: { name: "molten-copper", quality: "normal" } } }, "iron-ore-melting"],
+        ["fluid ingredient", { ...hand_config, machines: [{ ...hand_config.machines[0], recipe: { name: "acid-neutralisation", quality: "normal" } }], setpoint: { ...hand_config.setpoint, item: { name: "steam", quality: "normal" } } }, "acid-neutralisation"],
+        ["destroyed fluid", { ...hand_config, setpoint: { ...hand_config.setpoint, counts: "destroyed" } }, "iron-ore-melting"],
     ])("refuses %s at the setpoint boundary", (_boundary, config, recipe) => {
         expect(setpointRefusalOf(config)).toMatchObject({
             params: { reason: recipe === "acid-neutralisation"
@@ -105,8 +105,8 @@ describe("a terminal fluid setpoint", () => {
     });
 
     it.each([
-        ["machine ceiling", { ...handConfig, setpoint: { ...handConfig.setpoint, items_per_second: 94 } }, { kind: "crafts", machines: [1] }],
-        ["feed ceiling", { ...handConfig, inserters: [{ ...handConfig.inserters[0], stack_size: 1 }, handConfig.inserters[1]] }, { kind: "input", machines: [1], per_craft: 50 }],
+        ["machine ceiling", { ...hand_config, setpoint: { ...hand_config.setpoint, items_per_second: 94 } }, { kind: "crafts", machines: [1] }],
+        ["feed ceiling", { ...hand_config, inserters: [{ ...hand_config.inserters[0], stack_size: 1 }, hand_config.inserters[1]] }, { kind: "input", machines: [1], per_craft: 50 }],
     ])("refuses the %s in Check", (_boundary, config, limit) => {
         expect(() => validateConfig(ConfigSchema.parse(config), { logger: quiet })).toThrow(expect.objectContaining({
             name: "FeasibilityError",
@@ -131,15 +131,15 @@ describe("a terminal fluid setpoint", () => {
 
             // Two base crafts and one bonus craft pay 1,500 fluid and use 100 ore and 2 calcite in 1,200 ticks.
             const duration = result.simulation_duration.ticks;
-            const perWindow = duration / 1200;
-            expect(result.stability_check.expected_output_items).toBeCloseTo(1500 * perWindow);
+            const per_window = duration / 1200;
+            expect(result.stability_check.expected_output_items).toBeCloseTo(1500 * per_window);
             const repeats = result.stability_check.repeat_window_cycles ?? 1;
             expect(duration * repeats % 1200).toBe(0);
-            expect(result.stability_check.repeat_output_items ?? result.stability_check.actual_output_items).toBeCloseTo(1500 * perWindow * repeats);
+            expect(result.stability_check.repeat_output_items ?? result.stability_check.actual_output_items).toBeCloseTo(1500 * per_window * repeats);
             const count = (id: string) => result.serializable_transfer_history.entities.find(entity => entity.entity_id === id)
                 ?.transfers.reduce((sum, transfer) => sum + transfer.amount, 0);
-            expect(count("inserter:1")).toBeCloseTo(100 * perWindow);
-            expect(count("inserter:2")).toBeCloseTo(2 * perWindow);
+            expect(count("inserter:1")).toBeCloseTo(100 * per_window);
+            expect(count("inserter:2")).toBeCloseTo(2 * per_window);
 
             if (metal === "iron" && copies === 1) {
                 const trials = disturbanceTrialOf(config, result.clock_windows, duration, 1500, quiet);

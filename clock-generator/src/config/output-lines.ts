@@ -362,18 +362,18 @@ function reachabilityProblems(graph: OutputLinesGraph, index: ReadonlyMap<string
         const line = graph.lines[index.get(id)!];
         return line.feeds !== undefined && index.has(line.feeds) ? line.feeds : sends.get(id);
     };
-    const inLoop = new Set<string>();
+    const in_loop = new Set<string>();
     for (const start of unreached) {
-        if (inLoop.has(start)) continue;
+        if (in_loop.has(start)) continue;
         const path: string[] = [];
         let id: string | undefined = start;
-        while (id !== undefined && !seen.has(id) && !path.includes(id) && !inLoop.has(id)) {
+        while (id !== undefined && !seen.has(id) && !path.includes(id) && !in_loop.has(id)) {
             path.push(id);
             id = next(id);
         }
         if (id !== undefined && path.includes(id)) {
             const loop = path.slice(path.indexOf(id));
-            loop.forEach(member => inLoop.add(member));
+            loop.forEach(member => in_loop.add(member));
             problem(["lines", index.get(loop[0])!], `Output lines ${listed(loop)} go round in a loop with no end: no end reaches them.`);
         }
     }

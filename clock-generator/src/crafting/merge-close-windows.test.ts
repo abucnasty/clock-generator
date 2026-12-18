@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { automationOutputWindows as outputs, mergeableAutomationPeriod as period, mergeableAutomationRow as config,
+import { automation_output_windows as outputs, mergeable_automation_period as period, mergeable_automation_row as config,
     mergeableAutomationWindows, separatedAutomationWindows } from "../../tests/configs/mergeable-automation-row";
 import { generateClockAlternatives, runAlternativeOf, runTightenSelectedTask, tightenSelectedInputOf, windowDeciderCount, windowMergeCostOf } from "./alternatives";
 import { combineClockAlternativeRuns, SHORT_PERIOD_CLOCK_ID } from "./rank";

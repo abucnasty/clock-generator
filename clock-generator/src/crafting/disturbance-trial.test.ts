@@ -9,7 +9,7 @@ import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import { notTriedSentence } from "./why-not-stable";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 
 describe("a trial that is short late in its window", () => {
@@ -29,10 +29,10 @@ describe("the losses a build whose items spoil is tried with", () => {
         expect(SPOIL_LIMIT_SHARE).toBe(0.75);
         const registryOf = async (file: string) => createEntityRegistryFromConfig(await loadConfigFromFile(file));
         // iron bacteria spoil in a minute, the nutrients burned in five
-        expect(lossLimitOf(await registryOf(ConfigPaths.IRON_BACTERIA_380_CULTIVATION))).toEqual({ ticks: 2700, item: { name: "iron-bacteria", quality: "normal" } });
+        expect(lossLimitOf(await registryOf(config_paths.IRON_BACTERIA_380_CULTIVATION))).toEqual({ ticks: 2700, item: { name: "iron-bacteria", quality: "normal" } });
         // nutrients in five minutes, pentapod eggs in fifteen, the packs in an hour, bioflux in two
-        expect(lossLimitOf(await registryOf(ConfigPaths.AGRICULTURAL_SCIENCE_250))).toEqual({ ticks: 13500, item: { name: "nutrients", quality: "normal" } });
-        expect(lossLimitOf(await registryOf(ConfigPaths.AUTOMATION_SCIENCE_240))).toBeNull();
+        expect(lossLimitOf(await registryOf(config_paths.AGRICULTURAL_SCIENCE_250))).toEqual({ ticks: 13500, item: { name: "nutrients", quality: "normal" } });
+        expect(lossLimitOf(await registryOf(config_paths.AUTOMATION_SCIENCE_240))).toBeNull();
     });
 
     it("are named in the verdict, which no other build's has", () => {
@@ -195,7 +195,7 @@ describe("the losses a build can have", () => {
 
     beforeAll(async () => {
         // the build the generation clocks: without the sample's feeders (outside supply)
-        config = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
+        config = withoutOutsideSupply(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
     });
 
     it("are one for each item that comes off a belt and one for each that leaves on one, the product of the build among them", () => {

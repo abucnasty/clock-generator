@@ -120,19 +120,19 @@ function readLinks(text: string): { links: Link[]; unsupported: Unsupported[] } 
     const contents: (string | null)[] = [];
     const quoted: boolean[] = [];
     let fence: string | undefined;
-    let fenceLine = 0;
+    let fence_line = 0;
     // a fence inside a block quote: reported once, its lines skipped to its close or the end of the quote
-    let quotedFence: string | undefined;
+    let quoted_fence: string | undefined;
     text.split('\n').forEach((raw, index) => {
         contents.push(null);
         quoted.push(false);
         const quote = QUOTE.exec(raw);
-        if (quotedFence !== undefined) {
+        if (quoted_fence !== undefined) {
             if (quote) {
-                if (isFenceClose(FENCE.exec(raw.slice(quote[0].length)), quotedFence)) quotedFence = undefined;
+                if (isFenceClose(FENCE.exec(raw.slice(quote[0].length)), quoted_fence)) quoted_fence = undefined;
                 return;
             }
-            quotedFence = undefined;
+            quoted_fence = undefined;
         }
         const marker = FENCE.exec(raw);
         if (fence !== undefined) {
@@ -141,21 +141,21 @@ function readLinks(text: string): { links: Link[]; unsupported: Unsupported[] } 
         }
         if (opensFence(marker)) {
             fence = marker[1];
-            fenceLine = index + 1;
+            fence_line = index + 1;
             return;
         }
         const content = quote ? raw.slice(quote[0].length) : raw;
-        const quotedMarker = quote ? FENCE.exec(content) : null;
-        if (opensFence(quotedMarker)) {
+        const quoted_marker = quote ? FENCE.exec(content) : null;
+        if (opensFence(quoted_marker)) {
             unsupported.push({ line: index + 1, form: 'a fence inside a block quote' });
-            quotedFence = quotedMarker[1];
+            quoted_fence = quoted_marker[1];
             return;
         }
         contents[index] = content;
         quoted[index] = quote !== null;
     });
     // in a list item a fence ends with the item: the reader cannot tell where
-    if (fence !== undefined) unsupported.push({ line: fenceLine, form: 'a fence that does not close' });
+    if (fence !== undefined) unsupported.push({ line: fence_line, form: 'a fence that does not close' });
     const lines = withoutCodeSpans(contents, quoted);
     lines.forEach((line, index) => {
         if (line === null) return;

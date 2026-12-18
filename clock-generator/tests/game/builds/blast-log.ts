@@ -53,9 +53,9 @@ export function jobChecked<T>(work: () => T): T {
  * `jobChecked`, given as its third argument.
  */
 export function generatedWithMakerLog<T>(env: Record<string, string | undefined>, out: string, job: { key: string; group: string; name: string },
-    generate: (sink: MakerLogSink | undefined, repeat_check: boolean, checked: typeof jobChecked) => T, on_work?: (work: JobLoopLedger) => void): T {
+    generate: (sink: MakerLogSink | undefined, repeat_check: boolean, checked: typeof jobChecked) => T, onWork?: (work: JobLoopLedger) => void): T {
     if (!makerLogSwitchedOn(env)) {
-        return withTickLedger(on_work === undefined ? undefined : count => on_work(jobWork(count.rows, count.cut_reasons)),
+        return withTickLedger(onWork === undefined ? undefined : count => onWork(jobWork(count.rows, count.cut_reasons)),
             () => generate(undefined, false, jobChecked), { read_shadows: false });
     }
     // the ledger counts the whole job, as with the log off: the log's own ledger (`withMakerLog`) opens inside this one and
@@ -63,7 +63,7 @@ export function generatedWithMakerLog<T>(env: Record<string, string | undefined>
     const events: MakerLogEvent[] = [];
     const generated = withTickLedger(count => {
         events.push(ticksEventOf(count), shadowEventOf(count));
-        on_work?.(jobWork(count.rows, count.cut_reasons));
+        onWork?.(jobWork(count.rows, count.cut_reasons));
     }, () => generate(event => { events.push(event); }, repeatCheckSwitchedOn(env), jobChecked));
     writeMakerLog(out, job, events);
     return generated;

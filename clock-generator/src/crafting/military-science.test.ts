@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { generateClockAlternatives, type ClockAlternativesResult } from "./generate-blueprint";
 import { quiet, selectedAlternativeOf } from "./generate-blueprint-test-helpers";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { laneFactsOfConfig } from "../entities/traits/build-traits";
 import { outputBeltGeometry, outputBeltProblems } from "../config/output-belt";
@@ -17,7 +17,7 @@ describe("the military science sample", () => {
     let rows: TickLedgerRow[] = [];
 
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
+        config = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
         generated = withTickLedger(count => { rows = count.rows; }, () => generateClockAlternatives(config, { logger: quiet }));
     }, 400_000);
 

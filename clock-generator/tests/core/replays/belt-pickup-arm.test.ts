@@ -2,7 +2,7 @@ import path from "path";
 import { beforeAll, expect, test } from "vitest";
 import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep, type PartStock } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";
 
@@ -17,12 +17,12 @@ import { readCommittedJson } from "../../committed-data.cjs";
  */
 type Frame = [tick: number, held: number, handX: number, handY: number,
     near: [id: number, position: number, count: number][], far: [id: number, position: number, count: number][]];
-const fixture = readCommittedJson(path.join(GameFixturePaths.DIFFERENT_ITEMS, "arm-travel-clips.json.zst")) as {
+const fixture = readCommittedJson(path.join(game_fixture_paths.DIFFERENT_ITEMS, "arm-travel-clips.json.zst")) as {
     clips: { release_delay: number; first_grab: number; frames: Frame[] }[];
 };
 const HAND = 16;
 let config: Config;
-beforeAll(async () => { config = await loadConfigFromFile(path.join(GameFixturePaths.DIFFERENT_ITEMS, "config.json")); });
+beforeAll(async () => { config = await loadConfigFromFile(path.join(game_fixture_paths.DIFFERENT_ITEMS, "config.json")); });
 
 for (const clip of fixture.clips) test(`the core's pickup and stock match the normal entrance phase ${clip.release_delay}`, () => {
     const copy = structuredClone(config);

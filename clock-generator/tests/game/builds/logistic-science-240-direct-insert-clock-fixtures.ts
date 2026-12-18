@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {recipeLabel} from "../../../src/data/item-ref";
 import {Recording} from "../../../src/verification/recording";
@@ -36,7 +36,7 @@ export function logisticDirectInsertClockCases(): LogisticDirectInsertClockCase[
     return [{name: "generated-one-copy", alternative: GENERATED_ALTERNATIVE, staged: true, backpressure: true}];
 }
 
-const SCAFFOLD = path.join(path.dirname(ConfigPaths.LOGISTIC_SCIENCE_240_DIRECT_INSERT), "logistic-240-direct-insert.scaffold");
+const SCAFFOLD = path.join(path.dirname(config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT), "logistic-240-direct-insert.scaffold");
 
 /** The copies of the config the sample's scaffold holds */
 export const COPIES = 6;
@@ -59,7 +59,7 @@ export function assertLogisticDirectInsertHardware(recording: Recording, config:
 }
 
 export async function logisticDirectInsertClockScenario(variant: LogisticDirectInsertClockCase): Promise<PickupClockScenario> {
-    const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240_DIRECT_INSERT);
+    const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT);
     return {
         name: variant.name, speed: CLOCK_TEST_SPEEDS[0], backed: false,
         config: () => config,
@@ -67,7 +67,7 @@ export async function logisticDirectInsertClockScenario(variant: LogisticDirectI
         share: 1 / COPIES, copies: 1,
         alternative: variant.alternative,
         ...(variant.staged && {staged: true, backpressure: variant.backpressure}),
-        probeFile: path.join(__dirname, "logistic-science-240-direct-insert-clock-probe.lua"),
+        probe_file: path.join(__dirname, "logistic-science-240-direct-insert-clock-probe.lua"),
         probe: {family: "logistic-science-240-direct-insert", stackSize: 4},
         controls: path.join(__dirname, "logistic-science-240-direct-insert-clock-controls.json"),
         assertHardware: recording => assertLogisticDirectInsertHardware(recording, config),

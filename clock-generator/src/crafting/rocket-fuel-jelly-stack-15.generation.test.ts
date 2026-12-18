@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { withJellyHandsOf15 } from "../../tests/configs/rocket-fuel-hands";
 import { entityRouteProblemsOf, rocketFuelSample, type RocketFuelSample } from "./generate-blueprint-test-helpers";
@@ -19,7 +19,7 @@ describe("generateClockForConfig", () => {
         let jellynut_inserter_id: RocketFuelSample["jellynut_inserter_id"];
 
         beforeAll(async () => {
-            sample = await rocketFuelSample(withJellyHandsOf15(await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60)));
+            sample = await rocketFuelSample(withJellyHandsOf15(await loadConfigFromFile(config_paths.ROCKET_FUEL_60)));
             ({ alternative, window_cycle_ticks, jelly_inserter_ids, jellynut_inserter_id } = sample);
         });
 

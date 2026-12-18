@@ -60,24 +60,24 @@ function item(item: ItemRef): SignalId {
     return signal.build();
 }
 
-function toDescriptionString(signalId: SignalId): string {
+function toDescriptionString(signal_id: SignalId): string {
     // rich text names virtual signals "virtual-signal", unlike the signal id type "virtual"
-    const tag = signalId.type === SignalIdType.VIRTUAL ? "virtual-signal" : signalId.type;
+    const tag = signal_id.type === SignalIdType.VIRTUAL ? "virtual-signal" : signal_id.type;
     const entries = [
-        `${tag}=${signalId.name}`
+        `${tag}=${signal_id.name}`
     ]
-    if (signalId.quality) {
-        entries.push(`quality=${signalId.quality}`);
+    if (signal_id.quality) {
+        entries.push(`quality=${signal_id.quality}`);
     }
     return `[${entries.join(",")}]`;
 }
 
 
 export const SignalId = {
-    toDescriptionString: toDescriptionString,
-    item: item,
-    virtual: virtual,
-    clock: clock,
+    toDescriptionString,
+    item,
+    virtual,
+    clock,
     each: virtual("signal-each"),
     /** On a constant combinator, it stops every clock while it is on */
     lock: virtual("signal-lock"),

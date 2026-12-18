@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fs from "fs";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { corePrepare } from "../plan/core-check";
@@ -15,7 +15,7 @@ import { outputPathOf } from "../sequence/cycle/swing-counts";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { validateConfig } from "../plan/validate-config";
 import { TargetProductionRate } from "../target-production-rate";
-import { balanceBuildOf, balanceOf, LOOP_USES_ALL, windowCycleCyclesOf } from "./balance";
+import { balanceBuildOf, balanceOf, loopUsesAll, windowCycleCyclesOf } from "./balance";
 
 /** The balance of a sample at so many output swings a cycle, with the cycle's exact ticks */
 async function balanceAt(file: string, swings: number) {
@@ -31,7 +31,7 @@ describe("the balance equations of accumulator 640", () => {
     // per copy 320/9 accumulators a second from two electromagnetic plants; iron from one foundry into both plants and both
     // battery plants, copper from another into the battery plants, batteries from each battery plant into one plant
     it("give the smallest period of whole hands: 486 ticks, 288 accumulators, hands of 9, 12, 30, 10 and 10", async () => {
-        const { ticks, balance } = await balanceAt(ConfigPaths.ACCUMULATOR_320, 1);
+        const { ticks, balance } = await balanceAt(config_paths.ACCUMULATOR_320, 1);
         expect(ticks.toString()).toBe("54");
         const cycles = windowCycleCyclesOf(balance.transfers);
         expect(ticks.multiply(cycles).toString()).toBe("486");
@@ -48,7 +48,7 @@ describe("the balance equations of accumulator 640", () => {
         const made = ["machine:1", "machine:2"].reduce((sum, machine) => sum.add(balance.made.get(machine)!), fraction(0));
         expect(made.multiply(cycles).toString()).toBe("288");
         // every hand of a window cycle is whole; the crafts need not be: 4/3 of the battery plants' a cycle at +200% productivity
-        expect(balance.transfers.every(it => it.items.every(item => item.hands.multiply(cycles).getDenominator === 1))).toBe(true);
+        expect(balance.transfers.every(it => it.items.every(item => item.hands.multiply(cycles).get_denominator === 1))).toBe(true);
     });
 });
 
@@ -56,7 +56,7 @@ describe("a loop of machines that uses up everything it makes", () => {
     // agricultural science: the two pentapod egg machines feed each other an egg a craft; set to give back 1 egg a craft,
     // as no recipe of the game gives back exactly what it takes
     it("is the named check: no amount of crafting meets the target", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250) as Config;
+        const config = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250) as Config;
         const registry = createEntityRegistryFromConfig(config);
         const { facts } = balanceBuildOf(config);
         const eggs: PlannerFacts = {
@@ -70,7 +70,7 @@ describe("a loop of machines that uses up everything it makes", () => {
         const seed = { counts: "made", item: itemRef("agricultural-science-pack"), outputs: [{ machine: science.entity_id.id, takers, feeders: [] }],
             swings: fraction(1), hand: 16, idle_fillers: new Map() } as const;
         expect(() => balanceOf(facts, plannerGraphOf(facts), seed)).not.toThrow();
-        expect(() => balanceOf(eggs, plannerGraphOf(eggs), seed)).toThrow(LOOP_USES_ALL("machine:4"));
+        expect(() => balanceOf(eggs, plannerGraphOf(eggs), seed)).toThrow(loopUsesAll("machine:4"));
     });
 });
 
@@ -87,14 +87,14 @@ describe("the balance with inserters that carry nothing", () => {
     const FIXTURES = {
         // stone bricks direct insert, and an inserter from the furnace into a buffer chest that takes only stone
         stone_bricks_and_an_empty_taker: () => {
-            const it = rawOf(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+            const it = rawOf(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
             it.chests = [{ type: "buffer-chest", id: 1, storage_size: 10, item_filter: { name: "stone", quality: "normal" } }];
             it.inserters.push({ source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 16 });
             return it;
         },
         // the steel wagon, and an inserter into its cargo wagon from a belt of copper plate, which the wagon takes none of
         steel_wagon_and_an_empty_filler: () => {
-            const it = rawOf(ConfigPaths.STEEL_PLATE_26_WAGON_CHEST);
+            const it = rawOf(config_paths.STEEL_PLATE_26_WAGON_CHEST);
             it.belts.push({ id: 2, type: "turbo-transport-belt", lanes: [{ ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] });
             it.inserters.push({ id: 6, source: { type: "belt", id: 2 }, sink: { type: "chest", id: 2 }, prototype: "stack-inserter", quality: "legendary", stack_size: 16 });
             return it;
@@ -168,8 +168,8 @@ describe("the balance's machine rows, solved loop by loop", () => {
     };
 
     it("are exact on the circuit export build in either order of its machines, where the demand walk's were rounded", async () => {
-        const reversed = await transfersAt(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, fraction(97, 13), true);
-        const listed = await transfersAt(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, fraction(97, 13), false);
+        const reversed = await transfersAt(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, fraction(97, 13), true);
+        const listed = await transfersAt(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, fraction(97, 13), false);
         // the walk gave 184996821348687/9740259739640 in the reversed order
         expect(reversed.get("inserter:6")!.toString()).toBe("2716/143");
         expect([...reversed].map(([entity, total]) => `${entity} ${total}`).sort())

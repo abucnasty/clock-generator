@@ -28,12 +28,12 @@ export function coreFixtureText(copy: JoinCopy | PckCopy, kept: KeptCopy): strin
     const rows = kept.rows.map(stacks => stacks.map(([line, position]): [number, number] => [at(kept.lines[line][0]), position])
         .sort((a, b) => a[0] - b[0] || a[1] - b[1]).flat());
     const lines = layout.lines.map(line => ({ id: line.id, length: line.length, feeds: line.feeds ?? null, end: line.end ?? null }));
-    const outputLines = "graphReplay" in copy && copy.graphReplay ? {
+    const output_lines = "graph_replay" in copy && copy.graph_replay ? {
         copies: 1, lines, splitters: [], fallbacks: [],
         side_loads: (layout.side_loads ?? []).map(load => ({
             sender: load.sender, receiver: load.receiver, side: load.lane, onto: load.entity,
         })),
-        drops: copy.inserters.map((arm, i) => ({ inserter: i + 1, copy: 1, line: arm.dropLine, spot: 128 })),
+        drops: copy.inserters.map((arm, i) => ({ inserter: i + 1, copy: 1, line: arm.drop_line, spot: 128 })),
         terminal_lanes: lines.filter(line => line.end === "loader").map(line => {
             const lane = Number(line.id.split("/")[1]);
             return { line: line.id, belt: 1, lane, physical: lane };
@@ -45,7 +45,7 @@ export function coreFixtureText(copy: JoinCopy | PckCopy, kept: KeptCopy): strin
         belt_stack_size: kept.belt_stack_size,
         lines,
         ...("tier" in copy && { drop_lines: dropLinesOf(copy), ticks: kept.rows.length - 1 }),
-        ...(outputLines && { output_lines: outputLines }),
+        ...(output_lines && { output_lines }),
         side_loads: (layout.side_loads ?? []).map(load => ({ ...load, point: SIDE_LOAD_POINT[load.entity][load.lane] })),
         splitters: layout.splitters ?? [],
         put_ons: kept.put_ons.map(([t, line, position, time]) => { at(line); return [t, line, position, time ? "after-movement" : "before-movement"]; }),

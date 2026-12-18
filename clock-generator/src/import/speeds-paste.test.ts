@@ -48,8 +48,8 @@ it.each(CASES)("pastes biochamber $entityNumber with its nutrient burn and witho
     expect(fuel?.rate_per_tick).toBeCloseTo(rate, 12);
 
     const notes = build.notes.filter(note => note.entity_number === entityNumber);
-    const consumptionCodes = notes.filter(note => note.field === "energy_consumption_bonus").map(note => note.code);
+    const consumption_codes = notes.filter(note => note.field === "energy_consumption_bonus").map(note => note.code);
     expect(notes.map(note => note.code)).not.toContain("speeds:beacon-mix");
-    expect.soft(consumptionCodes).not.toContain("speeds:consumption-not-read");
-    expect.soft(consumptionCodes).not.toContain("speeds:effect-limit");
+    expect.soft(consumption_codes).not.toContain("speeds:consumption-not-read");
+    expect.soft(consumption_codes).not.toContain("speeds:effect-limit");
 });

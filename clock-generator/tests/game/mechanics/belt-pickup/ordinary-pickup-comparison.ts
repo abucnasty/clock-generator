@@ -9,9 +9,9 @@ import {SameItemPickupProbe} from "./same-item-pickup-probe";
  * backed up, so no moving pickups are seeded.
  */
 export function compareContinuousSimulator(config: Config, report: SameItemPickupProbe, speed: FixtureBeltSpeed, backed: boolean) {
-    const seedIndex = report.samples.findIndex(sample => sample.tick === 64);
-    if (seedIndex < 0 || report.samples[seedIndex].held !== 0) throw new Error("Pickup comparison needs an empty-hand closed-gate seed at tick 64");
-    const initial = report.samples[seedIndex];
+    const seed_index = report.samples.findIndex(sample => sample.tick === 64);
+    if (seed_index < 0 || report.samples[seed_index].held !== 0) throw new Error("Pickup comparison needs an empty-hand closed-gate seed at tick 64");
+    const initial = report.samples[seed_index];
     const input = config.inserters.find(ins => ins.source.type === "belt")!;
     const belt = config.belts.find(it => it.id === input.source.id)!;
     const inserter = `inserter:${input.id}`;
@@ -21,7 +21,7 @@ export function compareContinuousSimulator(config: Config, report: SameItemPicku
         const phase = ((Math.round(stacks[0].at * 32) + initial.tick * speed.units) % 8 + 8) % 8;
         return {seed_moving: {inserter, lane: index, phase, stack_size: 4}};
     });
-    const samples = report.samples.slice(seedIndex);
+    const samples = report.samples.slice(seed_index);
     const ingredient = belt.lanes[0].ingredient;
     if (!ingredient) throw new Error("The first pickup lane has no item");
     const {frames} = recordedPickupFrames(config, samples, ingredient.name, seed, "while-collecting", report.stack_size);

@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Config } from "../../config";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { ChestType } from "../../common/entity-types";
 import * as planning from "../plan/unclocked-run";
@@ -12,8 +12,8 @@ afterEach(() => vi.restoreAllMocks());
 describe("even-hands hard topology preflight", () => {
     let belt: Config, drill: Config;
     beforeAll(async () => {
-        belt = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
-        drill = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+        belt = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
+        drill = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
     });
     it("refuses belt sources using the existing source rule before any planning", () => {
         const plan = vi.spyOn(planning, "unclockedRun").mockImplementation(() => { throw new Error("planning must not run"); });

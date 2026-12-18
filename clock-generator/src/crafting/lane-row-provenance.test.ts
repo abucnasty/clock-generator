@@ -3,7 +3,7 @@ import fs from "fs";
 import { itemRef as fixtureItem } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { Config, ConfigSchema } from "../config/schema";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import type { SerializableClockWindows } from "./clock";
 import { checkedLanesOf, rowStatusOf, type CheckedLaneRow, type CheckedLaneRowStatus, type CheckedLanes, type CheckedLaneState } from "./checked-lanes";
@@ -148,7 +148,7 @@ describe("the status of a lane row", () => {
 
 describe("the provenance of a row of the output belt", () => {
     it("is the run of one copy on its output belt in a build of one copy that shares no lane", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST);
+        const sample = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST);
         const clocks = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "lithium-plate-80-recorded-clocks.json"), "utf8"));
         const clock = clocks.short_in_game;
         const config = lithiumRows(sample, "as built");
@@ -166,7 +166,7 @@ describe("the provenance of a row of the output belt", () => {
 
     it("is the failing run of the copies at a full join, and the statuses of the output lines on a config that states them", async () => {
         // automation science 240 from the cold start, Takt Batches as measured: copies 4 and 8 full at their joins (shared-lane-verdict.test.ts)
-        const sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const cold = { ...sample, overrides: { ...sample.overrides, judged_start: "cold" as const } };
         const windows: SerializableClockWindows = { "inserter:2": [{ start: 1, end: 37 }, { start: 109, end: 145 }],
             "inserter:1": [{ start: 13, end: 38 }, { start: 42, end: 65 }, { start: 133, end: 154 }, { start: 181, end: 193 }] };
@@ -184,7 +184,7 @@ describe("the provenance of a row of the output belt", () => {
         expect(input.layouts!.map(layout => [layout.reading, layout.layout_index])).toEqual(expect.arrayContaining(input.provenance.runs.map(run => [run.reading, run.layout_index])));
 
         // the same build with its output belt written as output lines (src/entities/belt/join/fixtures/converted-output-lines)
-        const raw = JSON.parse(fs.readFileSync(ConfigPaths.AUTOMATION_SCIENCE_240, "utf8"));
+        const raw = JSON.parse(fs.readFileSync(config_paths.AUTOMATION_SCIENCE_240, "utf8"));
         const section = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "entities", "belt", "join", "fixtures", "converted-output-lines", "automation-240.json"), "utf8"));
         const { output_belt: _output_belt, ...without } = raw;
         const lined = await parseConfig(JSON.stringify({ ...without, output_lines: section, overrides: { ...raw.overrides, judged_start: "cold" } }));

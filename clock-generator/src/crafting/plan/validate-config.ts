@@ -90,12 +90,12 @@ export function validateConfig(config: Config, options: { logger?: Logger; fract
     // item destroyed, the hands brought into one machine that destroys it, over all the inserters that bring them (as the
     // clocks are named)
     const destroyed = output_cycle_plan.production_rate.counts === "destroyed";
-    const machine_of = (inserter: Inserter) => (destroyed ? inserter.sink : inserter.source).entity_id.id;
-    const first_output_machine_id = machine_of(output_inserters[0]);
+    const machineOf = (inserter: Inserter) => (destroyed ? inserter.sink : inserter.source).entity_id.id;
+    const first_output_machine_id = machineOf(output_inserters[0]);
     const output_ids = new Set(all_output_inserters
-        .filter(it => machine_of(it) === first_output_machine_id)
+        .filter(it => machineOf(it) === first_output_machine_id)
         .map(it => it.entity_id.id));
-    const output_swings_per_cycle = usesMachineOutputShares(output_cycle_plan) ? plannedTerminalSwingCount(output_cycle_plan)! : output_cycle_plan.entity_transfer_map.entries_array()
+    const output_swings_per_cycle = usesMachineOutputShares(output_cycle_plan) ? plannedTerminalSwingCount(output_cycle_plan)! : output_cycle_plan.entity_transfer_map.entriesArray()
         .filter(([entity_id]) => output_ids.has(entity_id.id))
         .reduce((sum, [, planned]) => sum + planned.total_transfer_count.toDecimal(), 0) || 1;
     return {

@@ -287,10 +287,10 @@ export function pinMismatches(cases: Record<string, ClockControl>, untied: reado
             continue;
         }
         // a run keeps its target to a millionth (34.285714 for 240/7): its output a window cycle is the pin's to a thousandth
-        const perWindowCycle = isRunSummary(control.native) ? Math.round(control.native.target * control.native.period / 60 * 1e3) / 1e3 : control.native.expected;
+        const per_window_cycle = isRunSummary(control.native) ? Math.round(control.native.target * control.native.period / 60 * 1e3) / 1e3 : control.native.expected;
         const pinned = isRunSummary(control.native) ? Math.round(generation.expected * 1e3) / 1e3 : generation.expected;
-        if (perWindowCycle !== pinned || control.native.period !== generation.period) {
-            found.push(`${name}: the native summary (period ${control.native.period}, expected ${perWindowCycle} a period) and the pin (${generation.period}, ${generation.expected}) are of different clocks`);
+        if (per_window_cycle !== pinned || control.native.period !== generation.period) {
+            found.push(`${name}: the native summary (period ${control.native.period}, expected ${per_window_cycle} a period) and the pin (${generation.period}, ${generation.expected}) are of different clocks`);
         }
         if (recorded.clock_sha256 !== generation.clock_sha256) {
             found.push(`${name}: the pin names clock ${generation.clock_sha256.slice(0, 12)} and the native summary was recorded on ${recorded.clock_sha256.slice(0, 12)}: record it again in the game (recorded.clock_sha256)`);
@@ -384,7 +384,7 @@ const REGION_SUFFIX = "_region";
 
 interface SearchPickJob {
     job: string;
-    regionDeferred?: true;
+    region_deferred?: true;
 }
 
 /**
@@ -408,7 +408,7 @@ export function searchPickMismatches(cases: Record<string, ClockControl>, jobs: 
         const id = control.generation!.selection.id;
         const listed = (of: string) => made.alternatives.some(it => it.id === of);
         const lift = id.endsWith(REGION_SUFFIX) && listed(id.slice(0, -REGION_SUFFIX.length))
-            && (job?.regionDeferred === true || made.alternatives.some(it => it.id.endsWith(REGION_SUFFIX)));
+            && (job?.region_deferred === true || made.alternatives.some(it => it.id.endsWith(REGION_SUFFIX)));
         if (!listed(id) && !lift) found.push(`${name}: record job ${made.job} lists no alternative ${id}`);
     }
     return found;
@@ -443,9 +443,9 @@ export function recordMismatches(cases: Record<string, ClockControl>, link: Reco
         }
         const shape = (window_cycle_ticks: number, verdict: string, selection: GenerationPin["selection"]) =>
             ({window_cycle_ticks, verdict, selection: {id: selection.id, holds: selection.holds, rate: selection.rate, supply: selection.supply}});
-        const asPinned = shape(alternative.window_cycle_ticks, alternative.verdict, alternative);
+        const as_pinned = shape(alternative.window_cycle_ticks, alternative.verdict, alternative);
         const pinned = shape(pin.period, pin.verdict, pin.selection);
-        if (JSON.stringify(asPinned) !== JSON.stringify(pinned)) found.push(`${name}: the pin (${JSON.stringify(pinned)}) and ${where} (${JSON.stringify(asPinned)}) differ`);
+        if (JSON.stringify(as_pinned) !== JSON.stringify(pinned)) found.push(`${name}: the pin (${JSON.stringify(pinned)}) and ${where} (${JSON.stringify(as_pinned)}) differ`);
         const offered = link.offered?.includes(name) ?? false;
         if (!offered && made.selected !== pin.selection.id) {
             found.push(`${name}: the pin is of ${pin.selection.id} and ${job} selects ${made.selected}: record the selection in the game, or list the entry as an alternative the generator makes and does not select`);
@@ -460,8 +460,8 @@ export function recordMismatches(cases: Record<string, ClockControl>, link: Reco
             const native = control.native;
             if (native.generationVerdict !== alternative.verdict) found.push(`${name}: the game run was recorded on a ${native.generationVerdict} clock and ${where} is ${alternative.verdict}`);
             if (alternative.verdict === "stable" && !runHolds(native, control.known_differences)) found.push(`${name}: ${where} is stable and the game run does not hold and recover (${native.result})`);
-            const ownSupply = link.runSupply === undefined || link.runSupply(name) === alternative.supply;
-            if (ownSupply && native.baseline?.meets !== true && alternative.holds) found.push(`${name}: the run misses the target over its baseline and ${where} says it holds: the generator has to see that itself`);
+            const own_supply = link.runSupply === undefined || link.runSupply(name) === alternative.supply;
+            if (own_supply && native.baseline?.meets !== true && alternative.holds) found.push(`${name}: the run misses the target over its baseline and ${where} says it holds: the generator has to see that itself`);
         }
     }
     return found;

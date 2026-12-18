@@ -6,7 +6,7 @@ import {loadConfigFromFile} from "../../../../src/config/loader";
 import {withEveryLaneEnd} from "../../../../src/entities/traits/lane-ends";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {Config} from "../../../../src/config";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {CLOCK_TEST_SPEEDS, configAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
 import {ordinaryAtSpeed} from "./ordinary-speed-fixtures";
@@ -23,10 +23,10 @@ for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", 
         const name = `${speed.name}-${geometry}-${backed ? "backed" : "moving"}-${ingredient}`;
         test(name, async context => {
             const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
-            const replayRoot = process.env.BELT_SPEED_REPLAY_DIR;
-            context.skip(!replayRoot && (!factorio || !save || !fs.existsSync(save)), "Factorio harness is not configured");
-            const capture = replayRoot ? {directory: path.resolve(replayRoot, name), cleanup() {}} : speedCapture(name);
-            const fixture = GameFixturePaths.DIFFERENT_ITEMS;
+            const replay_root = process.env.BELT_SPEED_REPLAY_DIR;
+            context.skip(!replay_root && (!factorio || !save || !fs.existsSync(save)), "Factorio harness is not configured");
+            const capture = replay_root ? {directory: path.resolve(replay_root, name), cleanup() {}} : speedCapture(name);
+            const fixture = game_fixture_paths.DIFFERENT_ITEMS;
             try {
                 const config = withEveryLaneEnd(await loadConfigFromFile(path.join(fixture, "config.json")), backed ? "dead_end" : "infinite");
                 configAtSpeed(config, speed);
@@ -44,7 +44,7 @@ for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", 
                 }
                 if (backed) blueprint = makeInputBeltBackedUp(blueprint);
                 blueprint = ordinaryAtSpeed(blueprint, speed);
-                if (!replayRoot) {
+                if (!replay_root) {
                     fs.writeFileSync(path.join(capture.directory, "blueprint.txt"), blueprint + "\n");
                     fs.writeFileSync(path.join(capture.directory, "config.json"), JSON.stringify(config, null, 2) + "\n");
                     await recordInFactorio({factorio: factorio!, save: save!, config, blueprint,
@@ -61,9 +61,9 @@ for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", 
                     {config: Config & {pickup_warnings?: unknown[]}};
                 const exported = recording.config.inserters.find(i => i.source.type === "belt" && i.sink.type === "machine")!;
                 expect(exported.source).toMatchObject({pickup_length: length, near_lane: 1,
-                    pickup_capture: {status: "supported", model: "belt", model_version: replayRoot ? 1 : 2,
+                    pickup_capture: {status: "supported", model: "belt", model_version: replay_root ? 1 : 2,
                         entity_name: `${speed.prefix}${geometry === "straight-belt" ? "transport-belt" : "underground-belt"}`}});
-                if (!replayRoot) expect(exported.source).toMatchObject({pickup_layout: input.source.pickup_layout});
+                if (!replay_root) expect(exported.source).toMatchObject({pickup_layout: input.source.pickup_layout});
                 expect(recording.config.pickup_warnings).toBeUndefined();
                 expect(report.item).toBe(wanted);
                 expect(report.samples).toHaveLength(1300);
@@ -76,15 +76,15 @@ for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", 
                     const snapshots = new Set(report.samples.slice(63).map(s => JSON.stringify(s.lanes[other].stacks)));
                     expect(snapshots.size === 1).toBe(backed);
                 }
-                const matchingLane = ingredient === "same-item" ? undefined : ingredient === "accumulator" ? 1 : 2;
-                const assessment = backed ? undefined : assessSameItemPickups(report, speed.units, 1, 65, matchingLane);
+                const matching_lane = ingredient === "same-item" ? undefined : ingredient === "accumulator" ? 1 : 2;
+                const assessment = backed ? undefined : assessSameItemPickups(report, speed.units, 1, 65, matching_lane);
                 if (assessment) {
                     expect(assessment.hands).toBeGreaterThan(20);
                 }
                 if (backed) expect(replayJammedPickups(config, report).differences).toEqual([]);
                 const patterns = new Set<string>();
                 let grabs: number[] = [];
-                let completedHands = 0;
+                let completed_hands = 0;
                 for (let index = 1; index < report.samples.length; index++) {
                     const previous = report.samples[index - 1], sample = report.samples[index];
                     if (sample.held === 0) grabs = [];
@@ -93,21 +93,21 @@ for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of ["straight-belt", 
                     grabs.push(sample.tick);
                     if (sample.held === 16 && grabs.length === 4) {
                         patterns.add(grabs.map(t => t - grabs[0]).join(","));
-                        completedHands++;
+                        completed_hands++;
                     }
                 }
                 expect(patterns.size).toBeGreaterThan(0);
-                expect(completedHands).toBeGreaterThan(20);
+                expect(completed_hands).toBeGreaterThan(20);
                 const simulated = firstHandPatterns(config);
                 const differences = compareContinuousSimulator(config, report, speed, backed);
                 const summary = {name, native_patterns: [...patterns].sort(),
-                    fresh_full_hand_patterns: [...simulated], hands: completedHands, replay_differences: assessment?.differences.length,
+                    fresh_full_hand_patterns: [...simulated], hands: completed_hands, replay_differences: assessment?.differences.length,
                     simulator_differences: differences, independent_replay_differences: assessment?.differences ?? []};
                 fs.writeFileSync(path.join(capture.directory, "findings.json"), JSON.stringify(summary, null, 2) + "\n");
                 if (process.env.BELT_SPEED_DISCOVERY !== "1") {
                     const baseline = readCommittedJson<any>(path.join(fixture, "speed-expectations.json.zst"));
                     expect({patterns: summary.native_patterns, simulator_agrees: differences.length === 0,
-                        replay_agrees: !assessment?.differences.length, hands: completedHands,
+                        replay_agrees: !assessment?.differences.length, hands: completed_hands,
                         model_difference_count: differences.length, model_first_difference: differences[0] ?? null,
                         replay_difference_count: assessment?.differences.length ?? 0}).toEqual(baseline[name]);
                 }

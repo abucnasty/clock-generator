@@ -117,7 +117,7 @@ export function meteredOutputWindows(plan: UnclockedRun, windows: SerializableCl
             } else dropped -= change;
         }
         const quota = transfer.total_transfer_count.multiply(hand * cycles);
-        if (!source_ready || quota.getDenominator !== 1 || picked !== quota.getNumerator || dropped !== picked || !full.size) {
+        if (!source_ready || quota.get_denominator !== 1 || picked !== quota.get_numerator || dropped !== picked || !full.size) {
             retain("service_not_balanced");
             continue;
         }

@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {recipeLabel} from "../../../src/data/item-ref";
 import {withUnstatedLaneEnds} from "../../../src/entities/traits/lane-ends";
@@ -61,7 +61,7 @@ export function inserterCraftingClockCases(): InserterCraftingClockCase[] {
 
 const SCAFFOLD = path.join(__dirname, "inserter-crafting-240-shared-signal-clock-three-copies.scaffold");
 /** The sample's scaffold: the first copy of the build, its ore lines and circuit belt ending at an underground entrance with nothing beyond */
-const ONE_COPY_SCAFFOLD = path.join(path.dirname(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), "inserter-crafting-240-shared-signal-clock.scaffold");
+const ONE_COPY_SCAFFOLD = path.join(path.dirname(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), "inserter-crafting-240-shared-signal-clock.scaffold");
 
 /** The counter of the hand-made clock (entity 36 of the blueprint): 0 to 215 */
 export const OWNER_CLOCK: BuiltClock = {counter: 36, window_cycle_ticks: 216, first_value: 0};
@@ -156,7 +156,7 @@ export function assertOneCopyHardware(recording: Recording, config: Config): voi
 }
 
 export async function inserterCraftingClockScenario(variant: InserterCraftingClockCase): Promise<PickupClockScenario> {
-    const loaded = await loadConfigFromFile(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
+    const loaded = await loadConfigFromFile(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
     const generated = variant.kind === "generated clock";
     if (variant.backed_up_one_copy) {
         const config = withUnstatedLaneEnds(loaded, "dead_end");
@@ -166,7 +166,7 @@ export async function inserterCraftingClockScenario(variant: InserterCraftingClo
             scaffold: () => fs.readFileSync(ONE_COPY_SCAFFOLD, "utf8").trim(),
             share: 1 / COPIES, copies: 1,
             alternative: variant.alternative,
-            probeFile: path.join(__dirname, "inserter-crafting-240-shared-signal-clock-probe.lua"),
+            probe_file: path.join(__dirname, "inserter-crafting-240-shared-signal-clock-probe.lua"),
             probe: {family: "inserter-crafting-240-shared-signal-clock", stackSize: 4, assemblers: 1},
             controls: path.join(__dirname, "inserter-crafting-240-shared-signal-clock-controls.json"),
             assertHardware: recording => assertOneCopyHardware(recording, config),
@@ -183,7 +183,7 @@ export async function inserterCraftingClockScenario(variant: InserterCraftingClo
         builtClockSha256: handMadeClockHash,
         ...(generated && {alternative: variant.alternative, copies: COPIES}),
         ...(variant.staged && {staged: true, backpressure: variant.backpressure}),
-        probeFile: path.join(__dirname, "inserter-crafting-240-shared-signal-clock-probe.lua"),
+        probe_file: path.join(__dirname, "inserter-crafting-240-shared-signal-clock-probe.lua"),
         probe: {family: "inserter-crafting-240-shared-signal-clock", stackSize: 4},
         controls: path.join(__dirname, "inserter-crafting-240-shared-signal-clock-controls.json"),
         assertHardware: assertOwnClockHardware,

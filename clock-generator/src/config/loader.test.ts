@@ -307,13 +307,13 @@ describe("parseConfig", () => {
 
             const config = await parseConfig(json);
 
-            const enableControl = config.inserters[0].overrides?.enable_control;
-            expect(enableControl?.mode).toBe("CLOCKED");
-            if (enableControl?.mode === "CLOCKED") {
-                expect(enableControl.ranges).toHaveLength(2);
-                expect(enableControl.ranges[0]).toEqual({ start: 0, end: 100 });
-                expect(enableControl.ranges[1]).toEqual({ start: 200, end: 300 });
-                expect(enableControl.window_cycle_ticks).toBe(500);
+            const enable_control = config.inserters[0].overrides?.enable_control;
+            expect(enable_control?.mode).toBe("CLOCKED");
+            if (enable_control?.mode === "CLOCKED") {
+                expect(enable_control.ranges).toHaveLength(2);
+                expect(enable_control.ranges[0]).toEqual({ start: 0, end: 100 });
+                expect(enable_control.ranges[1]).toEqual({ start: 200, end: 300 });
+                expect(enable_control.window_cycle_ticks).toBe(500);
             }
         });
 
@@ -322,11 +322,11 @@ describe("parseConfig", () => {
 
             const config = await parseConfig(json);
 
-            const enableControl = config.inserters[0].overrides?.enable_control;
-            expect(enableControl?.mode).toBe("CLOCKED");
-            if (enableControl?.mode === "CLOCKED") {
-                expect(enableControl.ranges).toHaveLength(1);
-                expect(enableControl.window_cycle_ticks).toBeUndefined();
+            const enable_control = config.inserters[0].overrides?.enable_control;
+            expect(enable_control?.mode).toBe("CLOCKED");
+            if (enable_control?.mode === "CLOCKED") {
+                expect(enable_control.ranges).toHaveLength(1);
+                expect(enable_control.window_cycle_ticks).toBeUndefined();
             }
         });
 
@@ -352,18 +352,18 @@ describe("parseConfig", () => {
 
             const config = await parseConfig(json);
 
-            const enableControl = config.drills?.configs[0].overrides?.enable_control;
-            expect(enableControl?.mode).toBe("CLOCKED");
-            if (enableControl?.mode === "CLOCKED") {
-                expect(enableControl.ranges).toHaveLength(1);
-                expect(enableControl.ranges[0]).toEqual({ start: 10, end: 60 });
+            const enable_control = config.drills?.configs[0].overrides?.enable_control;
+            expect(enable_control?.mode).toBe("CLOCKED");
+            if (enable_control?.mode === "CLOCKED") {
+                expect(enable_control.ranges).toHaveLength(1);
+                expect(enable_control.ranges[0]).toEqual({ start: 10, end: 60 });
             }
         });
 
         it("should parse all belt types", async () => {
-            const beltTypes = Object.values(BeltType)
+            const belt_types = Object.values(BeltType)
 
-            for (const beltType of beltTypes) {
+            for (const belt_type of belt_types) {
                 const json = `{
                 "belts": [
                     {
@@ -378,7 +378,7 @@ describe("parseConfig", () => {
                                 "stack_size": 1
                             }
                         ],
-                        "type": "${beltType}"
+                        "type": "${belt_type}"
                     }
                 ],
                 "inserters": [],
@@ -391,13 +391,13 @@ describe("parseConfig", () => {
             }`;
 
                 const config = await parseConfig(json);
-                expect(config.belts[0].type).toBe(beltType);
+                expect(config.belts[0].type).toBe(belt_type);
             }
         });
 
         it("should parse all drill types", async () => {
-            const drillTypes = Object.values(MiningDrillType);
-            for (const drillType of drillTypes) {
+            const drill_types = Object.values(MiningDrillType);
+            for (const drill_type of drill_types) {
                 const json = `{
                 "belts": [],
                 "drills": {
@@ -411,7 +411,7 @@ describe("parseConfig", () => {
                                 "id": 1,
                                 "type": "machine"
                             },
-                            "type": "${drillType}"
+                            "type": "${drill_type}"
                         }
                     ]
                 },
@@ -425,7 +425,7 @@ describe("parseConfig", () => {
             }`;
 
                 const config = await parseConfig(json);
-                expect(config.drills?.configs[0].type).toBe(drillType);
+                expect(config.drills?.configs[0].type).toBe(drill_type);
             }
         });
     });
@@ -563,9 +563,9 @@ describe("parseConfig", () => {
                 expect.fail("Should have thrown");
             } catch (error) {
                 expect(error).toBeInstanceOf(ConfigValidationError);
-                const validationError = error as ConfigValidationError;
-                expect(validationError.issues).toHaveLength(1);
-                expect(validationError.issues[0].path).toContain("items_per_second");
+                const validation_error = error as ConfigValidationError;
+                expect(validation_error.issues).toHaveLength(1);
+                expect(validation_error.issues[0].path).toContain("items_per_second");
             }
         });
 
@@ -586,8 +586,8 @@ describe("parseConfig", () => {
                 expect.fail("Should have thrown");
             } catch (error) {
                 expect(error).toBeInstanceOf(ConfigValidationError);
-                const validationError = error as ConfigValidationError;
-                expect(validationError.issues.length).toBeGreaterThan(1);
+                const validation_error = error as ConfigValidationError;
+                expect(validation_error.issues.length).toBeGreaterThan(1);
             }
         });
     });
@@ -734,8 +734,8 @@ describe("ConfigValidationError", () => {
             await parseConfig(json);
         } catch (error) {
             expect(error).toBeInstanceOf(ConfigValidationError);
-            const validationError = error as ConfigValidationError;
-            expect(validationError.message).toContain("item");
+            const validation_error = error as ConfigValidationError;
+            expect(validation_error.message).toContain("item");
         }
     });
 
@@ -751,8 +751,8 @@ describe("ConfigValidationError", () => {
             await parseConfig(json);
         } catch (error) {
             expect(error).toBeInstanceOf(ConfigValidationError);
-            const validationError = error as ConfigValidationError;
-            const formatted = validationError.getFormattedIssues();
+            const validation_error = error as ConfigValidationError;
+            const formatted = validation_error.getFormattedIssues();
             expect(typeof formatted).toBe("string");
             expect(formatted.length).toBeGreaterThan(0);
         }

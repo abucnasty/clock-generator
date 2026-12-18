@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import {expect, test} from "vitest";
-import {GameFixturePaths} from "../../tests/game/helpers/fixture-paths";
+import {game_fixture_paths} from "../../tests/game/helpers/fixture-paths";
 import {decompressedBytes, readCommittedJson} from "../../tests/committed-data.cjs";
 import {observedEventCounts, normalizeProbeOrigin, roleSequences} from "../../tests/harness/probe-observations";
 
@@ -30,7 +30,7 @@ interface CircuitEvent {tick: number; phase: string; event: string; stage: strin
     condition?: number; result?: boolean; awake?: boolean; origin: "game" | "observation"}
 
 test("per-role circuit observations preserve short circuit and exclude observation-induced checks", () => {
-    const fixture = load<{events: CircuitEvent[]}>(GameFixturePaths.CIRCUIT_EVALUATION, "events.json.zst");
+    const fixture = load<{events: CircuitEvent[]}>(game_fixture_paths.CIRCUIT_EVALUATION, "events.json.zst");
     const events = fixture.events;
     const pending = new Map<string, CircuitEvent[]>();
     for (const event of events) {
@@ -53,18 +53,18 @@ test("per-role circuit observations preserve short circuit and exclude observati
         changing_and_false_last: [1,2,3], changing_or_true_first: [1], changing_or_true_last: [1,2,3]})) {
         expect(events.filter(e => e.role === role && e.phase === "begin" && e.stage === "condition").map(e => e.condition)).toEqual(indices);
     }
-    const expectedResults: Record<string, boolean[]> = {changing_and_true: [true,true,true], changing_and_false_first: [false],
+    const expected_results: Record<string, boolean[]> = {changing_and_true: [true,true,true], changing_and_false_first: [false],
         changing_and_false_last: [true,true,false], changing_or_true_first: [true], changing_or_true_last: [false,false,true]};
-    for (const [role, results] of Object.entries(expectedResults)) {
+    for (const [role, results] of Object.entries(expected_results)) {
         expect(events.filter(e => e.role === role && e.phase === "end" && e.stage === "condition").map(e => e.result)).toEqual(results);
     }
     const validation = load<{controls: {role: string; prototype: string; updates: number; condition_checks: number; output_computations: number}[]}>(
-        GameFixturePaths.CIRCUIT_EVALUATION, "validation.json.zst");
+        game_fixture_paths.CIRCUIT_EVALUATION, "validation.json.zst");
     expect(validation.controls).toHaveLength(18);
     for (const c of validation.controls.filter(c => c.role.startsWith("fixed_") || c.role.startsWith("changing_"))) {
         expect(c.updates).toBe(20);
         const evaluations = c.prototype === "arithmetic-combinator" ? c.output_computations : c.condition_checks;
-        expect(evaluations).toBe(c.role.startsWith("fixed_") ? 0 : 20 * (expectedResults[c.role]?.length ?? 1));
+        expect(evaluations).toBe(c.role.startsWith("fixed_") ? 0 : 20 * (expected_results[c.role]?.length ?? 1));
     }
     expect(events.filter(e => e.role === "hand" && e.phase === "begin" && e.event === "alarm").map(e => e.tick)).toEqual([8,16,24]);
     expect(events.filter(e => e.role === "hand" && e.phase === "begin" && e.event === "update" && e.stage === "entity").map(e => e.tick)).toEqual([9,17]);
@@ -88,7 +88,7 @@ test("bounded busy-input comparisons keep updates, alarms, wakes, sleeps and obs
     interface BusyEvent {tick: number; phase: string; event: string; stage: string; role: string; target: string; result?: boolean}
     interface Case {events: BusyEvent[]; selected_inputs: string[]; stats: {ticks: number; updates: number; alarms: number; wakes: number; sleeps: number;
         observation_target_full_checks_excluded: number; target_full_results: Record<string, number>; pickup_filter_checks: number; pickup_accept_results: Record<string, number>}}
-    const fixture = load<{cases: Record<string, Case>}>(path.dirname(GameFixturePaths.BUSY_INPUT_OBSERVATIONS), "observations.json.zst");
+    const fixture = load<{cases: Record<string, Case>}>(path.dirname(game_fixture_paths.BUSY_INPUT_OBSERVATIONS), "observations.json.zst");
     for (const c of Object.values(fixture.cases)) {
         expect(c.stats.ticks).toBe(2);
         expect(c.stats.updates).toBe(c.selected_inputs.length * 2);

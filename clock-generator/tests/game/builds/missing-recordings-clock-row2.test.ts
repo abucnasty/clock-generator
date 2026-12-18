@@ -74,26 +74,26 @@ describe("the drill-belt capture's clock checks", () => {
 });
 
 function capture(): Parameters<typeof judgeRow2>[0] {
-    const steady = 7200, cutStart = 10800, cutRelease = 10920;
-    const blockStart = 14760, blockRelease = 14880, tail = 18720, ended = 22320;
+    const steady = 7200, cut_start = 10800, cut_release = 10920;
+    const block_start = 14760, block_release = 14880, tail = 18720, ended = 22320;
     const rows = trace(ended, 2);
     for (const row of rows) {
-        if (row.t > cutStart) row.products -= 1;
-        if (row.t > blockStart) row.products -= 1;
-        if (row.t > cutStart && row.t <= cutRelease) {
+        if (row.t > cut_start) row.products -= 1;
+        if (row.t > block_start) row.products -= 1;
+        if (row.t > cut_start && row.t <= cut_release) {
             row.stone = {...row.stone, held: 0, pickup: 0, drop: 0};
             row.drill_active = false;
             row.input = row.stock = row.terminal = 0;
         }
-        if (row.t > blockStart && row.t <= blockRelease) {
+        if (row.t > block_start && row.t <= block_release) {
             row.chest_full = row.furnace_full = true;
             row.output = 100;
         }
     }
     rows[0].input = 0;
-    rows[cutRelease + 2].placed = 4;
-    for (const row of rows.slice(cutRelease + 1, cutRelease + 6)) row.terminal = 0;
-    rows[blockRelease + 1].placed = 4;
+    rows[cut_release + 2].placed = 4;
+    for (const row of rows.slice(cut_release + 1, cut_release + 6)) row.terminal = 0;
+    rows[block_release + 1].placed = 4;
     const sample = (t: number, at?: string) => ({ t, at, p: [rows[t].products], s: [rows[t].output], low: 0 });
     return {
         game_version: "2.1.24", opening: {tick: 0, standing: true, drill: 1, furnace: 2, stone_arm: 3, output_arm: 4},
@@ -103,12 +103,12 @@ function capture(): Parameters<typeof judgeRow2>[0] {
         protocol: {
             steady, window: 3600, expected: 30, baseline: {start: steady, ticks: 3600, min: 30, max: 30},
             disturbances: [
-                {kind: "cut stone", start: cutStart, drop: cutRelease, release: cutRelease, recovered: blockStart},
-                {kind: "block", start: blockStart, drop: blockRelease, release: blockRelease, recovered: tail},
+                {kind: "cut stone", start: cut_start, drop: cut_release, release: cut_release, recovered: block_start},
+                {kind: "block", start: block_start, drop: block_release, release: block_release, recovered: tail},
             ],
             tail: {from: tail, ticks: 3600}, ended, result: "holds", finals: [{unit_number: 2, recipe: "stone-brick", worth: 1}],
             series: {judged_by: "finals", seconds: [], cycles: rows.filter(row => row.t >= steady && row.t % period === 0).map(row => sample(row.t)),
-                marks: [sample(steady, "steady"), sample(cutStart, "baseline end"), sample(ended, "end")]},
+                marks: [sample(steady, "steady"), sample(cut_start, "baseline end"), sample(ended, "end")]},
         },
     };
 }
@@ -145,7 +145,7 @@ it("reads the probe report and late recording and counts the run through the las
     const out = path.join(dir, "recording.json");
     const read = (file: string) => JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
     const report = capture();
-    const saturationTick = 98000;
+    const saturation_tick = 98000;
     report.opening.tick = 100000;
     report.played_save.tick = report.opening.tick + report.ended;
     const close = vi.fn();
@@ -156,7 +156,7 @@ it("reads the probe report and late recording and counts the run through the las
             fs.copyFileSync(from, out);
             return {
                 recording: parseRecording(read("recording.json")),
-                build: {saturation: {started_tick: saturationTick}},
+                build: {saturation: {started_tick: saturation_tick}},
                 start: {
                     staged: {backpressure: {tick: report.opening.tick, ended: "steady",
                         machines: [{input: 0, output: 0, products_finished: 0}],
@@ -175,8 +175,8 @@ it("reads the probe report and late recording and counts the run through the las
         fs.mkdirSync(path.join(output, "clock-generator-recorder"), {recursive: true});
         fs.mkdirSync(saves);
         fs.writeFileSync(path.join(output, "row2-clock.json"), JSON.stringify(report));
-        const recorderFile = path.join(output, `clock-generator-recorder/recording-${report.played_save.tick + 1}.json`);
-        fs.writeFileSync(recorderFile, JSON.stringify({
+        const recorder_file = path.join(output, `clock-generator-recorder/recording-${report.played_save.tick + 1}.json`);
+        fs.writeFileSync(recorder_file, JSON.stringify({
             format: "clock-generator-recording", version: 1, factorio_version: "2.1.24",
             start_game_tick: report.played_save.tick + 1, sample_count: 3600, stop_reason: "recorded 3600 ticks",
             config: {inserters: {}, belts: {}}, inserters: {}, drills: {},
@@ -213,8 +213,8 @@ it("judges both losses, the repeating cycles and the final stock from a syntheti
 
 it("accepts a block whose drop comes before the output arm's next window", () => {
     const report = capture();
-    const blockStart = 14760, blockRelease = 14880;
-    for (const row of report.trace.slice(blockStart + 1, blockRelease + 1)) row.brick = {...row.brick, held: 0};
+    const block_start = 14760, block_release = 14880;
+    for (const row of report.trace.slice(block_start + 1, block_release + 1)) row.brick = {...row.brick, held: 0};
     expect(judgeRow2(report, identity)).toMatchObject({holds: true, full: true});
 });
 
@@ -229,20 +229,20 @@ it("finds the repeat when only the drill and its lane drift", () => {
 });
 
 // The block leaves a flat step in the output stock: the baseline's lowest is 6, the tail settles at a lowest of 1 (capture-05)
-function steppedCapture(tail: (k: number, t: number) => number, tailLow = 1) {
+function steppedCapture(tail: (k: number, t: number) => number, tail_low = 1) {
     const report = capture();
     const {cycles} = report.protocol.series!;
-    const tailFrom = report.protocol.tail!.from;
+    const tail_from = report.protocol.tail!.from;
     cycles.forEach((row, k) => {
-        if (row.t < tailFrom) Object.assign(row, {s: [8], low: 6});
-        else Object.assign(row, {s: [tail(k, row.t)], low: tailLow});
+        if (row.t < tail_from) Object.assign(row, {s: [8], low: 6});
+        else Object.assign(row, {s: [tail(k, row.t)], low: tail_low});
     });
     return report;
 }
-const recordClock = {...identity, clock: ROW2_STOCK_STEP.clock};
+const record_clock = {...identity, clock: ROW2_STOCK_STEP.clock};
 
 it("accepts the recorded stock step of this record's clock (Q449, as backlog-01-037)", () => {
-    expect(judgeRow2(steppedCapture(() => 3), recordClock)).toMatchObject({holds: true, knownDifferences: {stock_guard: ROW2_STOCK_STEP.stock_guard}});
+    expect(judgeRow2(steppedCapture(() => 3), record_clock)).toMatchObject({holds: true, knownDifferences: {stock_guard: ROW2_STOCK_STEP.stock_guard}});
 });
 
 it("still rejects the same stock step on a clock with no exception", () => {
@@ -252,21 +252,21 @@ it("still rejects the same stock step on a clock with no exception", () => {
 it("still rejects a tail that falls before its second half under the exception (result check 2, M1)", () => {
     // at the record's period the second half of the tail holds one reading, so its own fall test compares that reading with itself
     const {from, ticks} = capture().protocol.tail!;
-    expect(judgeRow2(steppedCapture((_, t) => t < from + ticks / 2 ? 5 : 3), recordClock)).toMatchObject({holds: false});
+    expect(judgeRow2(steppedCapture((_, t) => t < from + ticks / 2 ? 5 : 3), record_clock)).toMatchObject({holds: false});
 });
 
 it("still rejects a settled stock of 0 under the exception (result check 2, S1)", () => {
-    expect(judgeRow2(steppedCapture(() => 3, 0), recordClock)).toMatchObject({holds: false});
+    expect(judgeRow2(steppedCapture(() => 3, 0), record_clock)).toMatchObject({holds: false});
 });
 
 it("still rejects a missing tail under the exception", () => {
     const report = steppedCapture(() => 3);
     delete (report.protocol as {tail?: unknown}).tail;
-    expect(judgeRow2(report, recordClock)).toMatchObject({holds: false});
+    expect(judgeRow2(report, record_clock)).toMatchObject({holds: false});
 });
 
 it("still rejects a falling stock under the exception", () => {
-    expect(judgeRow2(steppedCapture(k => 200 - k), recordClock)).toMatchObject({holds: false});
+    expect(judgeRow2(steppedCapture(k => 200 - k), record_clock)).toMatchObject({holds: false});
 });
 
 it.each(["stone", "brick"] as const)("rejects the full capture if the %s arm is continuously enabled", name => {

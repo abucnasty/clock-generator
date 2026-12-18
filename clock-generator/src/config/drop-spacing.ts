@@ -769,23 +769,23 @@ function fittingStart(config: Config, line: DropLine, step: CopyStep | null, sen
     const started = line.inserters.filter((inserter, index) => (starts.get(inserter.id) ?? []).length > 0
         && line.inserters.findIndex(other => other.id === inserter.id) === index);
     const parts = partsFor(config, line, step);
-    const first_tick = (id: number) => Math.min(...starts.get(id)!);
-    const ordered = [...started].sort((a, b) => first_tick(a.id) - first_tick(b.id) || a.id - b.id);
+    const firstTick = (id: number) => Math.min(...starts.get(id)!);
+    const ordered = [...started].sort((a, b) => firstTick(a.id) - firstTick(b.id) || a.id - b.id);
     if (ordered.length < 2) return undefined;
     const reference = ordered[0], mover = ordered[ordered.length - 1];
-    if (first_tick(mover.id) === first_tick(reference.id)) return undefined;
+    if (firstTick(mover.id) === firstTick(reference.id)) return undefined;
     const senses: (1 | -1)[] = line.flow === null ? [1, -1] : [line.flow];
     const fitsAt = (tick: number): boolean => {
         const shifted = new Map(starts);
-        const shift = tick - first_tick(mover.id);
+        const shift = tick - firstTick(mover.id);
         shifted.set(mover.id, starts.get(mover.id)!.map(it => it + shift));
         return parts.every(part => senses.every(each => checkLine(config, line, shifted, window_cycle_ticks, step, each, part).pairs.length === 0));
     };
-    const own = first_tick(mover.id);
+    const own = firstTick(mover.id);
     const ticks: number[] = [];
     for (let tick = Math.ceil(own) - 1; tick >= 0; tick--) if (fitsAt(tick)) { ticks.push(tick); break; }
     for (let tick = Math.floor(own) + 1; tick < window_cycle_ticks; tick++) if (fitsAt(tick)) { ticks.push(tick); break; }
-    const same = fitsAt(first_tick(reference.id));
+    const same = fitsAt(firstTick(reference.id));
     if (ticks.length === 0 && !same) return undefined;
     return { inserter_id: mover.id, ticks, ...(same && { same_as: reference.id }) };
 }
@@ -898,7 +898,7 @@ export function describeDropSpacing(spacing: DropSpacing, names: DropNames = NO_
     const tile = hand_tiles === 1 ? `A tile of a belt lane holds one hand of ${spacing.hand} at stack size ${spacing.lane_stack}.`
         : `A tile of a belt lane holds ${4 * spacing.lane_stack} items at stack size ${spacing.lane_stack}, and a hand of ${spacing.hand} takes ${tiles(hand_tiles)} of a tile.`;
     const why = `${tile} A hand dropped where items already lie waits until they have moved on, so the hands ${spacing.copies > 1 ? "of all the copies " : ""}have to land in the gaps the others leave.`;
-    const uncheckedText = `${spacing.gap !== null ? ` ${DROP_SPACING_COPIES_ALIKE}` : ""}${spacing.unchecked.length > 0 ? ` ${DROP_SPACING_UNCHECKED}` : ""}`
+    const unchecked_text = `${spacing.gap !== null ? ` ${DROP_SPACING_COPIES_ALIKE}` : ""}${spacing.unchecked.length > 0 ? ` ${DROP_SPACING_UNCHECKED}` : ""}`
         + `${spacing.unchecked_part.length > 0 ? ` ${partUncheckedText(spacing.unchecked_part, names)}` : ""}`;
     // lines of stated drops are judged stretch by stretch along their lane, not on a belt taken to run straight past the inserters
     const some_stated = spacing.lines.some(line => line.copies !== undefined);
@@ -906,14 +906,14 @@ export function describeDropSpacing(spacing: DropSpacing, names: DropNames = NO_
     const belt_text = `${all_stated ? "" : ` ${DROP_SPACING_STRAIGHT_BELT}`}${some_stated ? ` ${DROP_SPACING_STATED_LANES}` : ""}`;
     // "Moving one inserter by a tile puts hands on top of each other" is said where the check found it so for every line it repeats
     const moves_collide = spacing.lines.filter(line => line.copies === undefined).every(line => line.tile_move_collides);
-    const roomText = spacing.room === undefined ? "" : ` ${describeDropRoom(spacing.room, names)}`;
+    const room_text = spacing.room === undefined ? "" : ` ${describeDropRoom(spacing.room, names)}`;
     if (fits) {
         return {
             fits, title: `Drops onto ${belt} fit between each other`, what: `${sentences.join(" ")} ${closing}`, why,
             explanation: (all_stated ? "This holds for these start ticks. Starting one group of inserters at another tick can put hands on top of each other."
                 : moves_collide ? "This holds for this spacing and these start ticks. Moving one inserter by a tile, or starting one group of inserters at another tick, puts hands on top of each other."
                     : "This holds for this spacing and these start ticks. Starting one group of inserters at another tick can put hands on top of each other.")
-                + `${roomText}${belt_text}${uncheckedText}`,
+                + `${room_text}${belt_text}${unchecked_text}`,
         };
     }
     const parts: string[] = [];
@@ -926,7 +926,7 @@ export function describeDropSpacing(spacing: DropSpacing, names: DropNames = NO_
     const fit = parts.length > 0 ? ` The hands would fit with ${parts.join(", or with ")}.` : "";
     return {
         fits, title: `Drops onto ${belt} land on each other`, what: `${sentences.join(" ")} ${closing}`, why,
-        explanation: `${waitSentence(spacing, names, run_with_copies)}${fit}${roomText}${belt_text}${uncheckedText}`,
+        explanation: `${waitSentence(spacing, names, run_with_copies)}${fit}${room_text}${belt_text}${unchecked_text}`,
     };
 }
 

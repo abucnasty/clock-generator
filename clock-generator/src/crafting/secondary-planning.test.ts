@@ -1,7 +1,7 @@
 import { planningPeriodOf } from "../config/planning-period";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config";
 import { fraction } from "../data-types/fraction";
 import { runClockAlternativeTask } from "./alternatives";
@@ -22,7 +22,7 @@ describe("count-only secondary planning provenance", () => {
     let base: BlueprintGenerationResult;
 
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+        config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
         base = generation.generateClockForConfig(config, options);
     });
 
@@ -35,23 +35,23 @@ describe("count-only secondary planning provenance", () => {
         expect(structuredClone(context)).toEqual(context);
         expect(secondaryPlanningCountOf(config, context)).toEqual(policy);
 
-        const explicitCount = { ...config, overrides: { ...config.overrides, terminal_swing_count: 2 } };
-        const explicitLcm = { ...config, overrides: { ...config.overrides, lcm: 3 } };
+        const explicit_count = { ...config, overrides: { ...config.overrides, terminal_swing_count: 2 } };
+        const explicit_lcm = { ...config, overrides: { ...config.overrides, lcm: 3 } };
         const destroyed = { ...config, setpoint: { ...config.setpoint, counts: "destroyed" as const } };
-        for (const optedOut of [explicitCount, explicitLcm, destroyed]) {
-            expect(secondaryPlanningCountOf(optedOut, context)).toBeUndefined();
+        for (const opted_out of [explicit_count, explicit_lcm, destroyed]) {
+            expect(secondaryPlanningCountOf(opted_out, context)).toBeUndefined();
         }
         expect(config).toEqual(untouched);
     });
 
     it("types invalid secondary provenance and malformed derived context as invariants", () => {
-        const missingPlan = { ...base, output_cycle_plan: {} as BlueprintGenerationResult["output_cycle_plan"] };
-        const badLcm = { ...base, used_lcm: Number.NaN };
+        const missing_plan = { ...base, output_cycle_plan: {} as BlueprintGenerationResult["output_cycle_plan"] };
+        const bad_lcm = { ...base, used_lcm: Number.NaN };
         const borrowed = { ...base, primitive_round_robin_polling: { strategy: "primitive-grouped" as const,
             trigger: "initial-period-limit" as const, requested_terminal_swing_count: 602, terminal_swing_count: 1,
             grouped_cycles: 1, construction_key: "primary", loop_refinement: false as const,
             options: { share_windows: false as const, feeder_offset: 1, surplus_guard: false } } };
-        for (const invalid of [missingPlan, badLcm, borrowed]) {
+        for (const invalid of [missing_plan, bad_lcm, borrowed]) {
             expect(() => withSecondaryPlanningProvenance(invalid)).toThrow(SecondaryPlanningInvariantError);
         }
         expect(() => secondaryPlanningCountOf(config, { secondary_planning: { source: "primitive-primary", terminal_swing_count: 0 } }))
@@ -64,7 +64,7 @@ describe("count-only secondary planning provenance", () => {
         vi.spyOn(generation, "generateClockWithSwingBackoff").mockReturnValue(malformed);
         const notMade = vi.fn();
 
-        expect(() => runClockAlternativeTask(config, context, "fractional", { ...options, on_not_made: notMade }))
+        expect(() => runClockAlternativeTask(config, context, "fractional", { ...options, onNotMade: notMade }))
             .toThrow(SecondaryPlanningInvariantError);
         expect(notMade).not.toHaveBeenCalled();
     });
@@ -88,9 +88,9 @@ describe("count-only secondary planning provenance", () => {
     it("uses each higher family's actual WeakMap plan count and LCM, not the primitive count or aggregate alias", () => {
         const registry = createEntityRegistryFromConfig(config);
         const target = TargetProductionRate.fromConfig(config.setpoint);
-        const actualResult = (count: number, legacyAggregate: number, lcm: number): BlueprintGenerationResult => {
+        const actualResult = (count: number, legacy_aggregate: number, lcm: number): BlueprintGenerationResult => {
             const plan = OutputCyclePlan.create(target, registry, config, fraction(count), config.overrides ?? {});
-            return { ...base, output_cycle_plan: plan, used_terminal_swing_count: legacyAggregate, used_lcm: lcm,
+            return { ...base, output_cycle_plan: plan, used_terminal_swing_count: legacy_aggregate, used_lcm: lcm,
                 primitive_round_robin_polling: undefined, secondary_planning: undefined };
         };
         const two = actualResult(2, 4, 605);
@@ -104,25 +104,25 @@ describe("count-only secondary planning provenance", () => {
             candidate.overrides?.terminal_swing_count === 3 ? three : two);
         vi.spyOn(trial, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 0 } });
 
-        const twoRun = runClockAlternativeTask(config, context, "swings-2", options)!;
-        const threeRun = runClockAlternativeTask(config, context, "swings-3", options)!;
+        const two_run = runClockAlternativeTask(config, context, "swings-2", options)!;
+        const three_run = runClockAlternativeTask(config, context, "swings-3", options)!;
         expect(generate.mock.calls.map(([candidate]) => candidate.overrides?.terminal_swing_count)).toEqual([2, 3]);
 
-        const secondaryTwo = twoRun.alternatives[0].result;
-        const secondaryThree = threeRun.alternatives[0].result;
-        expect(secondaryTwo.used_terminal_swing_count).toBe(4);
-        expect(secondaryTwo.secondary_planning).toEqual({ source: "primitive-primary", terminal_swing_count: 2, effective_lcm: 605 });
-        expect(verificationTerminalCountOf(secondaryTwo)).toBe(2);
-        expect(verificationPlanningConfigOf(config, secondaryTwo).overrides).toMatchObject({ terminal_swing_count: 2, lcm: 605 });
-        expect(secondaryThree.secondary_planning).toEqual({ source: "primitive-primary", terminal_swing_count: 3, effective_lcm: 121 });
-        expect(secondaryThree.primitive_round_robin_polling).toBeUndefined();
+        const secondary_two = two_run.alternatives[0].result;
+        const secondary_three = three_run.alternatives[0].result;
+        expect(secondary_two.used_terminal_swing_count).toBe(4);
+        expect(secondary_two.secondary_planning).toEqual({ source: "primitive-primary", terminal_swing_count: 2, effective_lcm: 605 });
+        expect(verificationTerminalCountOf(secondary_two)).toBe(2);
+        expect(verificationPlanningConfigOf(config, secondary_two).overrides).toMatchObject({ terminal_swing_count: 2, lcm: 605 });
+        expect(secondary_three.secondary_planning).toEqual({ source: "primitive-primary", terminal_swing_count: 3, effective_lcm: 121 });
+        expect(secondary_three.primitive_round_robin_polling).toBeUndefined();
 
         const primitive = { ...two, primitive_round_robin_polling: { strategy: "primitive-grouped" as const, trigger: "initial-period-limit" as const,
             requested_terminal_swing_count: 602, terminal_swing_count: 2, grouped_cycles: 1, construction_key: "primary",
             loop_refinement: false as const, options: { share_windows: false as const, feeder_offset: 1, surplus_guard: false } } };
         expect(verificationTerminalCountOf(primitive)).toBe(2);
         expect(verificationPlanningConfigOf(config, primitive).overrides).toMatchObject({ terminal_swing_count: 2, lcm: 1 });
-        expect(verificationPlanningConfigOf(config, secondaryTwo).overrides?.lcm).not.toBe(1);
+        expect(verificationPlanningConfigOf(config, secondary_two).overrides?.lcm).not.toBe(1);
         expect(() => withSecondaryPlanningProvenance(primitive)).toThrow(/cannot borrow primitive verification/);
         expect(config).toEqual(untouched);
     });

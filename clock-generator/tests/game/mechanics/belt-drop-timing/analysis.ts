@@ -5,8 +5,8 @@ import {DropRecording, RawRow, TrimmedHand, TrimmedRecording, TrimmedScenarioInf
 export interface Stack {piece: number; line: number; id: number; position: number; count: number; iron: boolean}
 
 export function stacksOf(row: RawRow): Stack[] {
-    return row[3].map(([code, id, position, countItem]) => ({
-        piece: Math.floor(code / 8), line: code % 8, id, position: position / 256, count: Math.floor(countItem / 2), iron: countItem % 2 === 0,
+    return row[3].map(([code, id, position, count_item]) => ({
+        piece: Math.floor(code / 8), line: code % 8, id, position: position / 256, count: Math.floor(count_item / 2), iron: count_item % 2 === 0,
     }));
 }
 
@@ -42,8 +42,8 @@ export interface Summary {
 export function handsOf(recording: DropRecording, name: string): TrimmedHand[] {
     const info = recording.info.scenarios.find(scenario => scenario.name === name)!;
     const rows = recording.runs[name];
-    const slotOfPiece = info.pieces.map(piece => piece.u);
-    const isBelt = info.pieces.map(piece => piece.kind === "transport-belt");
+    const slot_of_piece = info.pieces.map(piece => piece.u);
+    const is_belt = info.pieces.map(piece => piece.kind === "transport-belt");
     const seen = new Set<number>();
     const hands: TrimmedHand[] = [];
     let previous = 0;
@@ -56,7 +56,7 @@ export function handsOf(recording: DropRecording, name: string): TrimmedHand[] {
             seen.add(stack.id);
             const hand = hands.at(-1);
             if (!hand) continue;
-            hand.drops.push([tick, slotOfPiece[stack.piece - 1], stack.line, stack.position * UNITS, stack.count, isBelt[stack.piece - 1] ? 1 : 0]);
+            hand.drops.push([tick, slot_of_piece[stack.piece - 1], stack.line, stack.position * UNITS, stack.count, is_belt[stack.piece - 1] ? 1 : 0]);
         }
     }
     return hands;

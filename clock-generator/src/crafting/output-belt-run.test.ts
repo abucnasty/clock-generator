@@ -3,7 +3,7 @@ import path from "path";
 import zlib from "zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Config } from "../config";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { simulateClockOnly, type SerializableClockWindows } from "./generate-blueprint";
 
@@ -15,7 +15,7 @@ it("classifies the four-stack hand by the span of a free drop", () => {
     expect(belt.held({ arrival: 1, last: 7, stacks: 4 })).toBe(true);
 });
 
-const quietLogger = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
+const quiet_logger = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
 
 /**
  * The audit minute of the game's recording of the lithium plate build under the Coordinated Sources pick 660fda31 (4,320-tick
@@ -59,11 +59,11 @@ function handsOf(held: readonly number[]): { tick: number; offsets: string }[] {
 // comes from where inserters 3 and 11 put their stacks down on their underground ends (`drop_tile`).
 describe("the output belt in the run of one copy, on the lithium plate build's pick 660fda31", () => {
     let sample: Config;
-    beforeAll(async () => { sample = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST); });
+    beforeAll(async () => { sample = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST); });
     const P = REPLAY.window_cycle_ticks;
 
     it("from the cold start, takes 58 hands of inserter 15 a window cycle, 5 of them late, and 60 of inserter 16: 11,456 plates in two", () => {
-        const stock = simulateClockOnly(sample, REPLAY.clock_windows, P, 4, quietLogger);
+        const stock = simulateClockOnly(sample, REPLAY.clock_windows, P, 4, quiet_logger);
         const judged = (id: string) => handsOf(stock.inserters.find(it => it.inserter_id === id)!.held)
             .filter(hand => hand.tick >= P && hand.tick < 3 * P);
         const late = (id: string) => judged(id).filter(hand => hand.offsets !== "0,1,2,4");

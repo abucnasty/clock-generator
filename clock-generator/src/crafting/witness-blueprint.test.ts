@@ -36,9 +36,9 @@ beforeAll(async () => {
 });
 
 function startupProgram(): WitnessProgram {
-    return { period: 12, buses: [{ q: 1, p: 12 }], openFeeds: [], gates: [
-        { arm: ids[0], bus: 0, bands: [[1, 2], [12, 12]], openAtPhaseTwo: false },
-        { arm: ids[1], bus: 0, bands: [[12, 12]], openAtPhaseTwo: true },
+    return { period: 12, buses: [{ q: 1, p: 12 }], open_feeds: [], gates: [
+        { arm: ids[0], bus: 0, bands: [[1, 2], [12, 12]], open_at_phase_two: false },
+        { arm: ids[1], bus: 0, bands: [[12, 12]], open_at_phase_two: true },
     ] };
 }
 
@@ -62,8 +62,8 @@ describe("stand-alone residue clock", () => {
     it("keeps all eight branches physically connected within reach", () => {
         const period = 97;
         const buses = Array.from({ length: 8 }, (_, i) => ({ q: i + 1, p: period }));
-        const program: WitnessProgram = { period, buses, openFeeds: [], gates: buses.map(({ q }, i) =>
-            ({ arm: ids[i], bus: i, bands: [[2 * q + 1, 2 * q + 1]], openAtPhaseTwo: false })) };
+        const program: WitnessProgram = { period, buses, open_feeds: [], gates: buses.map(({ q }, i) =>
+            ({ arm: ids[i], bus: i, bands: [[2 * q + 1, 2 * q + 1]], open_at_phase_two: false })) };
         const built = createWitnessBlueprint(program, item, cycle, registry)!;
         expect(built).not.toBeNull();
         expect(built.blueprint.entities).toHaveLength(27);
@@ -110,10 +110,10 @@ describe("the decider order of the as-built check", () => {
         ["inserter:10", [OpenRange.from(11, 11)]],
         ["inserter:25", [OpenRange.from(0, 1), OpenRange.from(11, 11)]],
     ]);
-    const program: WitnessProgram = { period: 12, buses: [{ q: 1, p: 12 }], openFeeds: [], gates: [
-        { arm: "inserter:25", bus: 0, bands: [[1, 2], [12, 12]], openAtPhaseTwo: false },
-        { arm: "inserter:6", bus: 0, bands: [[1, 2], [12, 12]], openAtPhaseTwo: false },
-        { arm: "inserter:10", bus: 0, bands: [[12, 12]], openAtPhaseTwo: true },
+    const program: WitnessProgram = { period: 12, buses: [{ q: 1, p: 12 }], open_feeds: [], gates: [
+        { arm: "inserter:25", bus: 0, bands: [[1, 2], [12, 12]], open_at_phase_two: false },
+        { arm: "inserter:6", bus: 0, bands: [[1, 2], [12, 12]], open_at_phase_two: false },
+        { arm: "inserter:10", bus: 0, bands: [[12, 12]], open_at_phase_two: true },
     ] };
 
     /** Every pair of clocked arms the check orders otherwise than the blueprint builds their deciders */

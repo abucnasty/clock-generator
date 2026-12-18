@@ -65,9 +65,9 @@ export function handRestOf(registry: ReadableEntityRegistry, inserter_id: string
     const machine = registry.getAll().find(entity => entity.entity_id.id === (inserter as Inserter).source.entity_id.id);
     if (machine === undefined || !Entity.isMachine(machine)) return null;
     const output = (machine as Machine).output;
-    if (output.outputBlock === null) return null;
+    if (output.output_block === null) return null;
     const hand = handSizeFor(inserter as Inserter, output.item_name);
-    const held = Math.min(output.outputBlock.max_stack_size, output.outputBlock.ingredients_blocked_at);
+    const held = Math.min(output.output_block.max_stack_size, output.output_block.ingredients_blocked_at);
     if (hand <= held) return null;
     const amount = output.amount_per_craft.toDecimal();
     const ticks_per_craft = (machine as Machine).metadata.recipe.energy_required / (machine as Machine).metadata.crafting_speed * 60;
@@ -99,14 +99,14 @@ export function taktWindowRoomApplies(plan: UnclockedRun): boolean {
 const mod = (x: number, n: number) => ((x % n) + n) % n;
 
 /** The merged union of ranges on a cycle of T ticks, a range that wraps past T split at T */
-export function cyclicUnion(ranges: readonly { start: number; end: number }[], T: number): { start: number; end: number }[] {
-    const on = new Uint8Array(T);
+export function cyclicUnion(ranges: readonly { start: number; end: number }[], period: number): { start: number; end: number }[] {
+    const on = new Uint8Array(period);
     for (const r of ranges) {
-        if (r.end - r.start + 1 >= T) return [{ start: 0, end: T - 1 }];
-        for (let t = r.start; t <= r.end; t++) on[mod(t, T)] = 1;
+        if (r.end - r.start + 1 >= period) return [{ start: 0, end: period - 1 }];
+        for (let t = r.start; t <= r.end; t++) on[mod(t, period)] = 1;
     }
     const out: { start: number; end: number }[] = [];
-    for (let t = 0; t < T; t++) {
+    for (let t = 0; t < period; t++) {
         if (on[t] === 1 && (t === 0 || on[t - 1] === 0)) out.push({ start: t, end: t });
         if (on[t] === 1) out[out.length - 1].end = t;
     }
@@ -114,39 +114,39 @@ export function cyclicUnion(ranges: readonly { start: number; end: number }[], T
 }
 
 /** The ticks of the cycle a list of ranges covers, a wrapped run counted once */
-export function dutyOf(ranges: readonly { start: number; end: number }[], T: number): number {
-    return cyclicUnion(ranges, T).reduce((sum, r) => sum + r.end - r.start + 1, 0);
+export function dutyOf(ranges: readonly { start: number; end: number }[], t: number): number {
+    return cyclicUnion(ranges, t).reduce((sum, r) => sum + r.end - r.start + 1, 0);
 }
 
 /** Gated: a range list that is not empty, with at least one enabled and one disabled tick a window cycle */
-export function gatedOn(ranges: readonly { start: number; end: number }[] | undefined, T: number): boolean {
+export function gatedOn(ranges: readonly { start: number; end: number }[] | undefined, t: number): boolean {
     if (ranges === undefined || ranges.length === 0) return false;
-    const duty = dutyOf(ranges, T);
-    return duty > 0 && duty < T;
+    const duty = dutyOf(ranges, t);
+    return duty > 0 && duty < t;
 }
 
 /** Each named arm's windows lengthened at the end by its room, on the cycle, merged; the other arms' as they are */
-export function withRoomAfter(windows: ReadonlyMap<string, OpenRange[]>, room: ReadonlyMap<string, number>, T: number): Map<string, OpenRange[]> {
+export function withRoomAfter(windows: ReadonlyMap<string, OpenRange[]>, room: ReadonlyMap<string, number>, t: number): Map<string, OpenRange[]> {
     return new Map(Array.from(windows, ([id, ranges]) => {
         const ticks = room.get(id);
         if (ticks === undefined || ranges.length === 0) return [id, ranges];
-        const merged = cyclicUnion(ranges.map(r => ({ start: r.start_inclusive, end: r.end_inclusive + ticks })), T);
+        const merged = cyclicUnion(ranges.map(r => ({ start: r.start_inclusive, end: r.end_inclusive + ticks })), t);
         return [id, merged.map(r => OpenRange.from(r.start, r.end))];
     }));
 }
 
 /** The windows of the transfers that start in window cycle k of a planning history, ticks from the cycle's start */
-export function windowsOfCycle(run: Pick<BuildRun, "final_history" | "entity_registry" | "always_enabled_by_config">, T: number, k: number): Map<string, OpenRange[]> {
+export function windowsOfCycle(run: Pick<BuildRun, "final_history" | "entity_registry" | "always_enabled_by_config">, period: number, k: number): Map<string, OpenRange[]> {
     const cycle = new Map<EntityId, InventoryTransfer[]>(Array.from(run.final_history.entries(), ([id, transfers]) => [id, transfers
-        .filter(t => t.tick_range.start_inclusive >= k * T && t.tick_range.start_inclusive < (k + 1) * T)
-        .map(t => ({ ...t, tick_range: OpenRange.from(t.tick_range.start_inclusive - k * T, Math.min(T - 1, t.tick_range.end_inclusive - k * T)) }))]));
+        .filter(t => t.tick_range.start_inclusive >= k * period && t.tick_range.start_inclusive < (k + 1) * period)
+        .map(t => ({ ...t, tick_range: OpenRange.from(t.tick_range.start_inclusive - k * period, Math.min(period - 1, t.tick_range.end_inclusive - k * period)) }))]));
     return windowsFromHistory(new InventoryTransferHistory(cycle), run.entity_registry, run.always_enabled_by_config);
 }
 
 // ---------- one cycle bin ----------
 
 /** Window cycle k is the stock indices [k·T, (k + 1)·T): what a run of k + 1 window cycles simulates beyond a run of k */
-export const cycleOfIndex = (index: number, T: number): number => Math.floor(index / T);
+export const cycleOfIndex = (index: number, t: number): number => Math.floor(index / t);
 
 export interface Hand { inserter: string; item: ItemRef; items: number; drop: number }
 
@@ -175,17 +175,17 @@ type Cell = { hands: number; items: number };
 export type Cells = Map<string, ItemMap<Cell>>;
 
 /** Hands and items per inserter and item, a map for each window cycle (`cycleOfIndex`) */
-export function cellsByCycle(hands: readonly Hand[], T: number): Map<number, Cells> {
+export function cellsByCycle(hands: readonly Hand[], t: number): Map<number, Cells> {
     const out = new Map<number, Cells>();
     for (const hand of hands) {
-        const cycle = cycleOfIndex(hand.drop, T);
+        const cycle = cycleOfIndex(hand.drop, t);
         const cells = out.get(cycle) ?? new Map<string, ItemMap<Cell>>();
-        const byItem = cells.get(hand.inserter) ?? new ItemMap<Cell>();
-        const cell = byItem.get(hand.item) ?? { hands: 0, items: 0 };
+        const by_item = cells.get(hand.inserter) ?? new ItemMap<Cell>();
+        const cell = by_item.get(hand.item) ?? { hands: 0, items: 0 };
         cell.hands += 1;
         cell.items += hand.items;
-        byItem.set(hand.item, cell);
-        cells.set(hand.inserter, byItem);
+        by_item.set(hand.item, cell);
+        cells.set(hand.inserter, by_item);
         out.set(cycle, cells);
     }
     return out;
@@ -196,12 +196,12 @@ export function cellsByCycle(hands: readonly Hand[], T: number): Map<number, Cel
  * long run counts them), in the cycle of the index it falls at. Index 0 has no index before it: the drops of the first recorded
  * tick are given apart (`first_tick_drops`, the run's `output_dropped_at_first_tick`) and count in cycle 0.
  */
-export function outputOfCycle(stock: Pick<StockRecording, "inserters">, outputs: ReadonlySet<string>, T: number, k: number, first_tick_drops = 0): number {
+export function outputOfCycle(stock: Pick<StockRecording, "inserters">, outputs: ReadonlySet<string>, period: number, k: number, first_tick_drops = 0): number {
     let items = k === 0 ? first_tick_drops : 0;
     for (const series of stock.inserters) {
         if (!outputs.has(series.inserter_id)) continue;
         for (let t = 1; t < series.held.length; t++) {
-            if (series.held[t] < series.held[t - 1] && cycleOfIndex(t, T) === k) items += series.held[t - 1] - series.held[t];
+            if (series.held[t] < series.held[t - 1] && cycleOfIndex(t, period) === k) items += series.held[t - 1] - series.held[t];
         }
     }
     return items;
@@ -297,16 +297,16 @@ export type KeepRefusal = "empty_windows" | "no_windows" | "always_enabled" | "o
  * is always enabled as built (trial.ts, buildAsBuiltConfig). Null where it does.
  */
 export function keptClockRefusal(clock_windows: BlueprintGenerationResult["clock_windows"], roster: readonly string[], outputs: ReadonlySet<string>,
-    T: number): { refusal: KeepRefusal; inserter: string } | null {
+    t: number): { refusal: KeepRefusal; inserter: string } | null {
     for (const id of roster) {
         const ranges = clock_windows[id];
         if (ranges === undefined) return { refusal: "no_windows", inserter: id };
         if (ranges.length === 0) return { refusal: "empty_windows", inserter: id };
-        if (!gatedOn(ranges, T)) return { refusal: "always_enabled", inserter: id };
+        if (!gatedOn(ranges, t)) return { refusal: "always_enabled", inserter: id };
     }
     for (const id of outputs) {
         const ranges = clock_windows[id];
-        if (ranges !== undefined && dutyOf(ranges, T) > OUTPUT_DUTY_CEILING * T) return { refusal: "over_ceiling", inserter: id };
+        if (ranges !== undefined && dutyOf(ranges, t) > OUTPUT_DUTY_CEILING * t) return { refusal: "over_ceiling", inserter: id };
     }
     return null;
 }
@@ -352,7 +352,7 @@ export function equalShareTaktClock(weighted: UnclockedRun, options: GenerateClo
     }
     const outcome = madeOrRefused(equal, options);
     if (outcome.kept !== null) {
-        const recovery = disturbanceTrialVerdictOf(equal.config, outcome.kept, equal.logger, options.on_progress_detail);
+        const recovery = disturbanceTrialVerdictOf(equal.config, outcome.kept, equal.logger, options.onProgressDetail);
         if (recovery.disturbance_trial?.survives !== true) {
             return reportOutcome(equal, attempt, { ...outcome, kept: null, code: "recovery_failed",
                 reason: recovery.disturbance_trial_not_tried ?? "the clock did not recover" }, true).kept;
@@ -454,7 +454,7 @@ function clockOfSettledReference(plan: UnclockedRun, options: GenerateClockOptio
     const windows = withinOutputDuty(reference, clock.windows, arms);
     if (windows === null) return null;
     const result = checkedTaktClock(reference, { ...clock, windows, as_built_run: null }, windows, options, {
-        validate_windows: (final, clocks) => {
+        validateWindows: (final, clocks) => {
             for (const shift of startShiftsOf(T, null, AS_BUILT_START_PHASES)) {
                 checkTaktReplayHands(reference, final, clocks, { main_clock_shift: shift });
             }
@@ -462,7 +462,7 @@ function clockOfSettledReference(plan: UnclockedRun, options: GenerateClockOptio
     });
     if (!result.stability_check.holds || result.stability_check.as_built?.holds !== true
         || keptClockRefusal(result.clock_windows, arms.roster, arms.outputs, T) !== null) return null;
-    const recovery = disturbanceTrialVerdictOf(reference.config, result, reference.logger, options.on_progress_detail);
+    const recovery = disturbanceTrialVerdictOf(reference.config, result, reference.logger, options.onProgressDetail);
     if (recovery.disturbance_trial?.survives !== true) return null;
     plan.logger.log(`Takt output hands: kept the settled planning reference at window cycle ${k} (${T} ticks)`);
     return result;

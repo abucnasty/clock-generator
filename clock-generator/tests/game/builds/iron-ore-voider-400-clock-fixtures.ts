@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {generateClockAlternatives} from "../../../src/crafting/generate-blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
@@ -140,7 +140,7 @@ export function assertHolds(summary: OreVoiderRun): void {
 export async function captureOreVoider(variant: OreVoiderCase): Promise<OreVoiderRun> {
     const capture = captureOf(variant.name);
     try {
-        const config_path = ConfigPaths[variant.sample];
+        const config_path = config_paths[variant.sample];
         const config = await loadConfigFromFile(config_path);
         const generated = generateClockAlternatives(config, {logger: quiet});
         const selected = variant.alternative === undefined ? generated.alternatives[generated.selected_index]
@@ -163,14 +163,14 @@ export async function captureOreVoider(variant: OreVoiderCase): Promise<OreVoide
         fs.writeFileSync(path.join(capture.directory, "clock.json"), JSON.stringify({...clock, sha256: sha}) + "\n");
         // the baseline is the protocol's minute: the clock's cycle is its window cycle, which a minute holds whole
         expect(RUN_PROTOCOL.baseline % window_cycle_ticks, "a whole number of the clock's window cycles in the baseline").toBe(0);
-        const expectedPerWindow = Math.round(rateDecimal(config.setpoint.items_per_second) * RUN_PROTOCOL.window / 60 * 1e6) / 1e6;
+        const expected_per_window = Math.round(rateDecimal(config.setpoint.items_per_second) * RUN_PROTOCOL.window / 60 * 1e6) / 1e6;
         const {recording, start} = await recordInFactorio({factorio: process.env.FACTORIO_PATH!, save: process.env.FACTORIO_HARNESS_SAVE!, config,
             clock: {blueprint: encodeBlueprintFile({blueprint: exported.blueprint}), schedule: exported.schedule}, blueprint: scaffoldOf(config_path),
             out: path.join(capture.directory, "recording.json"), work_dir: path.join(capture.directory, "game"),
             // ruling 60's start (the harness's backpressure start): the four feeds are the cell's windowed inserters, so the recycler and the car start empty and the run counts from the clock's first tick
             ticks: 3600, warmup_ticks: 0, staged_start: {backpressure: {}}, settle_ticks: RUN_PROTOCOL.cap + 1, seed: [], unclocked: false,
             lua: composeProbeSource(path.join(__dirname, "iron-ore-voider-400-clock-probe.lua"),
-                {window_cycle_ticks, window: RUN_PROTOCOL.window, expected: expectedPerWindow, baseline: RUN_PROTOCOL.baseline, cap: RUN_PROTOCOL.cap}),
+                {window_cycle_ticks, window: RUN_PROTOCOL.window, expected: expected_per_window, baseline: RUN_PROTOCOL.baseline, cap: RUN_PROTOCOL.cap}),
             game_speed: 1000, watch: false, timeout_seconds: 1800, log() {}});
         // what the game reported at the opening: the tick, whether the part no clock holds was steady, what the machines held
         fs.writeFileSync(path.join(capture.directory, "opening.json"), JSON.stringify((start as {staged?: {backpressure?: unknown}} | undefined)?.staged?.backpressure ?? null, null, 1) + "\n");

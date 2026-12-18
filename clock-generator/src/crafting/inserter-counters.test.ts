@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import path from "path";
 import { loadConfigFromFile } from "../config/loader";
 import { withEveryLaneEnd } from "../entities/traits/lane-ends";
-import { GameFixturePaths } from "../../tests/game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../tests/game/helpers/fixture-paths";
 import { CountedInserter, countedInserters, countersOfStock, withNetwork } from "./inserter-counters";
 import { StockRecording } from "./machine-stock";
 import { FactorioBlueprint } from "../blueprints/blueprint";
@@ -29,7 +29,7 @@ function stockOf(states: string[], held: number[], crafts_at: number[] = [], ins
 
 function inserter(ends: Partial<CountedInserter> = {}): CountedInserter {
     return { inserter_id: "inserter:1", source_machine_id: "machine:1", sink_machine_id: null, return_ticks: 3,
-        pickup_kind: "machine", drop_kind: "belt", hand_size: 4, hand_size_of: () => 4, ...ends };
+        pickup_kind: "machine", drop_kind: "belt", hand_size: 4, handSizeOf: () => 4, ...ends };
 }
 
 const BUILD = { copies: 1 };
@@ -170,7 +170,7 @@ describe("inserter counters", () => {
 
 describe("countedInserters", () => {
     it("asks the lanes of a belt pickup whether they have backpressure, and leaves other pickups out", async () => {
-        const config = await loadConfigFromFile(path.join(GameFixturePaths.FRONT_UNDERGROUND_EXIT, "config.json"));
+        const config = await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_EXIT, "config.json"));
         const pickups = (backed: boolean) => countedInserters(withEveryLaneEnd(config, backed ? "dead_end" : "infinite"))
             .map(inserter => [inserter.pickup_kind, inserter.pickup_has_backpressure] as const);
         const moving = pickups(false);

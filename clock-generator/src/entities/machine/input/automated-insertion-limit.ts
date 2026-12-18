@@ -7,11 +7,11 @@ export interface AutomatedInsertionLimit {
     readonly item: ItemRef;
 }
 
-function fromIngredient(ingredient: Ingredient<ItemRef>, machineOverloadMultiplier: OverloadMultiplier): AutomatedInsertionLimit {
-    const quantity = Math.ceil(ingredient.amount * machineOverloadMultiplier.overload_multiplier);
+function fromIngredient(ingredient: Ingredient<ItemRef>, machine_overload_multiplier: OverloadMultiplier): AutomatedInsertionLimit {
+    const quantity = Math.ceil(ingredient.amount * machine_overload_multiplier.overload_multiplier);
     return { quantity, item: ingredient.name };
 }
 
 export const AutomatedInsertionLimit = {
-    fromIngredient: fromIngredient
+    fromIngredient
 }

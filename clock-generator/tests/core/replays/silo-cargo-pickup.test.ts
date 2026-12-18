@@ -82,7 +82,7 @@ function replay(item: string, quality: string, ticks: number, seed = 0) {
     const steps: PartStep[] = [gate(false)];
     if (seed > 0) steps.push({ container_add: { container, item: fixtureItem(item), quantity: seed } });
     steps.push({ pickup_stock: { inserter, lane: 0, tick: 0 } });
-    const stockStep = steps.length - 1;
+    const stock_step = steps.length - 1;
     const samples: number[] = [];
     for (let at = 0; at <= ticks; at++) {
         if (at === 1) steps.push(gate(true));
@@ -93,7 +93,7 @@ function replay(item: string, quality: string, ticks: number, seed = 0) {
     let result: ReturnType<typeof askCorePart> | undefined;
     expect(() => { result = askCorePart(configOf(item, quality), steps, options); }).not.toThrow();
     const answers = result!.answers;
-    return { stock: answers[stockStep], rows: samples.map(i => {
+    return { stock: answers[stock_step], rows: samples.map(i => {
         const hand = answers[i] as PartHand;
         return { held: hand.quantity, picked: hand.picked, dropped: hand.dropped, cargo: answers[i + 1], swing: hand.swing_entered };
     }) };
@@ -115,7 +115,7 @@ it("keeps the undelivered part of an earned hand once the cargo reaches its weig
 
 it("shares silo weight between chest-fed plates and fuel from a single belt lane", () => {
     const config = configOf(fuel, "rare");
-    const plateFeeder = "inserter:8";
+    const plate_feeder = "inserter:8";
     const build = ConfigSchema.parse({
         ...config,
         chests: [...(config.chests ?? []), { id: 4, type: "infinity-chest", item_filter: [{ item_name: fixtureItem(plate), request_count: 100 }] }],
@@ -126,7 +126,7 @@ it("shares silo weight between chest-fed plates and fuel from a single belt lane
         }],
     });
     const steps: PartStep[] = [
-        { control: { inserter: plateFeeder, enabled: false, looks_ahead: false, game_clock: false } },
+        { control: { inserter: plate_feeder, enabled: false, looks_ahead: false, game_clock: false } },
         { container_add: { container, item: fixtureItem(plate), quantity: 950 } },
         ...Array.from({ length: 32 }, (): PartStep => ({ tick: {} })),
         { container: { container, item: fixtureItem(plate) } },

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { moveBonusBar } from "./drill-bonus-bar";
 
-function bonusBarTick(bar: number, step: number, miningTime: number) {
+function bonusBarTick(bar: number, step: number, mining_time: number) {
     const bonus = {bar};
-    const items = moveBonusBar(bonus, step, miningTime);
+    const items = moveBonusBar(bonus, step, mining_time);
     return {bar: bonus.bar, items};
 }
 

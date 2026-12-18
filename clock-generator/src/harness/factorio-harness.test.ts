@@ -7,7 +7,7 @@ import {
     factorioDataDir, missingFromConfigMessage, partCopiesOf, recordedTicks, recordInFactorio, scheduledDrillIds, scheduledInserterIds,
     drillResourceOf, trialBuildJob, firstStageJob,
 } from "./factorio-harness";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { itemRef } from "../data/item-ref";
 import type { Config } from "../config/schema";
@@ -854,7 +854,7 @@ describe("a build that holds the config a fraction of times: whole copies and on
     // pipe foundry (9); its part copy, as the generator lays it out on the shared lanes, is the upstream taker of each lane
     // with what it needs: machines 1, 3, 5, 7 and 9 and inserters 1, 3, 5, 7, 9, 11, 13, 15, 17 and 19
     // the sample is one copy at 480/11 a second; this block keeps the build it was before: 240 a second from 5.5 copies, 18 tiles apart
-    const sample = await loadConfigFromFile(ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY);
+    const sample = await loadConfigFromFile(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY);
     const config = { ...sample, setpoint: { ...sample.setpoint, items_per_second: 240, copies: 5.5, copy_offset: { x: 18, y: 0 } } };
     const PART_MACHINES = [1, 3, 5, 7, 9];
     const PART_INSERTERS = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19];
@@ -870,14 +870,14 @@ describe("a build that holds the config a fraction of times: whole copies and on
         const machines: { id: number; unit_number: number; name: string; recipe: string }[] = [];
         const inserters: { id: number; unit_number: number; name: string; stack_size: number; source: object; sink: object }[] = [];
         blocks.forEach((block, b) => {
-            const machine_id = (config_id: number) => 100 * b + config_id;
+            const machineId = (config_id: number) => 100 * b + config_id;
             for (const id of block.machines) {
                 const configured = config.machines.find(machine => machine.id === id)!;
-                machines.push({ id: machine_id(id), unit_number: 1000 + machine_id(id), name: configured.recipe.name === "casting-pipe" ? "foundry" : "assembling-machine-3", recipe: configured.recipe.name });
+                machines.push({ id: machineId(id), unit_number: 1000 + machineId(id), name: configured.recipe.name === "casting-pipe" ? "foundry" : "assembling-machine-3", recipe: configured.recipe.name });
             }
             for (const id of block.inserters) {
                 const configured = config.inserters[id - 1];
-                const end = (it: { type: string; id: number }) => it.type === "machine" ? { type: "machine", id: machine_id(it.id) } : { ...it };
+                const end = (it: { type: string; id: number }) => it.type === "machine" ? { type: "machine", id: machineId(it.id) } : { ...it };
                 inserters.push({ id: 100 * b + id, unit_number: 5000 + 100 * b + id, name: "stack-inserter", stack_size: 16, source: end(configured.source), sink: end(configured.sink) });
             }
         });

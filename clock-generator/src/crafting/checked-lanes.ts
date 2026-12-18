@@ -3,7 +3,7 @@ import { endsOfDrops } from "../config/output-lines-plan";
 import { outputLineDropKey, outputLineOf } from "../entities/belt/join/output-line";
 import type { OutputLinesEvidence, OutputLinesStatus } from "./plan/core-result";
 import type { Config } from "../config/schema";
-import { defaultLogger, type Logger } from "../common/logger";
+import { default_logger, type Logger } from "../common/logger";
 import { recipeForItemTransfers } from "../config/output-transfer";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import { heaviestLoad, laneLoads, laneLoadsWithSides, outputLinesLoads } from "../config/lane-capacity-validator";
@@ -597,7 +597,7 @@ function modelledOutputLanes(config: Config, evidence: OutputLinesEvidence | und
     const reaches = endsOfDrops({ line, drops });
     const graph = new Set(evidence.statuses.filter(it => it.status === "graph").map(it => outputLineDropKey(it.inserter, it.copy)));
     const carried = carriedItemsOf(config);
-    const fallbackBelts = new Set(config.inserters.flatMap((inserter, index) => {
+    const fallback_belts = new Set(config.inserters.flatMap((inserter, index) => {
         if (inserter.sink.type !== "belt" || !carried(index).has(config.setpoint.item)) return [];
         const id = inserter.id ?? index + 1;
         const all = Array.from({ length: Math.ceil(config.setpoint.copies) }, (_, copy) => outputLineDropKey(id, copy + 1));
@@ -605,7 +605,7 @@ function modelledOutputLanes(config: Config, evidence: OutputLinesEvidence | und
     }));
     return new Map(line.terminal_lanes.flatMap(terminal => {
         const contributors = drops.filter(drop => reaches.get(outputLineDropKey(drop.inserter, drop.copy))?.includes(terminal.line));
-        return !fallbackBelts.has(terminal.belt) && contributors.length > 0 && contributors.every(drop => graph.has(outputLineDropKey(drop.inserter, drop.copy)))
+        return !fallback_belts.has(terminal.belt) && contributors.length > 0 && contributors.every(drop => graph.has(outputLineDropKey(drop.inserter, drop.copy)))
             ? [[`${terminal.belt}/${terminal.lane}`, new Set(contributors.map(drop => outputLineDropKey(drop.inserter, drop.copy)))] as const] : [];
     }));
 }
@@ -722,7 +722,7 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
             ...(layouts !== undefined && { layouts: layouts.map(layout => ({ ...layout, members: layout.members.map(member => ({ ...member, takers: [...member.takers] })) })) }),
             ...(statuses !== undefined && { output_lines_statuses: statuses }) };
     });
-    withCopySpacingLabels(rows, ran_rows, config, judgement, input.logger ?? defaultLogger);
+    withCopySpacingLabels(rows, ran_rows, config, judgement, input.logger ?? default_logger);
     // the lanes that are short or full first, then by belt and lane
     const first = (row: CheckedLaneRow) => row.state.kind === "short" || row.state.kind === "join_full" ? 0 : 1;
     rows.sort((a, b) => first(a) - first(b) || a.belt_id - b.belt_id || a.lane - b.lane);
@@ -926,7 +926,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
             const output_swings = at_join.map(it => ({ copy: it.copy, of: losses.filter(loss => loss.copy === it.copy).map(factsOf).find(facts => facts?.output_swings !== undefined)?.output_swings }));
             const swings: MissedSwings | undefined = output_swings.every(it => it.of !== undefined)
                 ? { kind: "join", side_belt: config.output_belt?.side_belt !== undefined, copies: output_swings.map(it => ({ copy: it.copy, window_cycles: it.of!.made.length, made: [...it.of!.made], gives: it.of!.gives })) } : undefined;
-            const named_by = (copy: number) => losses.find(loss => loss.copy === copy)?.inserter_id ?? 0;
+            const namedBy = (copy: number) => losses.find(loss => loss.copy === copy)?.inserter_id ?? 0;
             return {
                 kind,
                 headline: { text: missedSentence(at_join), data: { copies: at_join.map(({ copy, missed, swings }) => ({ copy, missed, swings })) } },
@@ -936,7 +936,7 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
                 spacing: null,
                 where: { text: at_join.map(it => `${capitalized(inserters(it.copy))} miss ${figure(it.missed)} of their ${figure(it.swings)} swings in ${losses[0].window_cycles} window cycles. `
                     + `${figure(it.held_hands)} of the ${figure(it.hands)} swings they make wait for room.`).join(" "),
-                data: { takers: at_join.map(it => ({ copy: it.copy, inserter_id: named_by(it.copy), missed: it.missed, swings: it.swings,
+                data: { takers: at_join.map(it => ({ copy: it.copy, inserter_id: namedBy(it.copy), missed: it.missed, swings: it.swings,
                     items: [{ item: config.setpoint.item, missed: it.missed, swings: it.swings }] })) } },
                 alone: { text: alone_swings === undefined ? "The run with each output inserter on a tile of its own does not record them."
                     : makes_all ? `With each on a tile of its own, the same inserters make all ${figure(needed)} swings. The clock is right for one copy.`
@@ -1012,18 +1012,18 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
         const found = { missed: total, lane_empty: sum("lane_empty"), gap_from_copy_before: sum("gap_from_copy_before"), machine_full: sum("machine_full"),
             both: sum("both"), neither: sum("neither"), lane_items: [...new ItemSet(stops.flatMap(it => it!.lane_items))], gap_items: [...new ItemSet(stops.flatMap(it => it!.gap_items))] };
         cause_parts.push({ copy: copy.copy, ...found });
-        const of_total = (count: number) => count === total ? "" : `In ${figure(count)} of the ${figure(total)} missed swings, `;
+        const ofTotal = (count: number) => count === total ? "" : `In ${figure(count)} of the ${figure(total)} missed swings, `;
         const lanesOfItems = (items: readonly ItemRef[]) => lanesNamed(ran.filter(it => items.some(entry => sameItem(entry, config.belts.find(belt => belt.id === it.belt_id)?.lanes[it.lane - 1]?.ingredient ?? null))), config, build);
         const sentences: string[] = [];
         if (found.gap_from_copy_before > 0) {
-            const prefix = of_total(found.gap_from_copy_before);
+            const prefix = ofTotal(found.gap_from_copy_before);
             sentences.push(`${prefix}${prefix === "" ? "The" : "the"} gap that copy ${copy.copy - 1} leaves on ${lanesOfItems(found.gap_items)} reaches copy ${copy.copy} when its inserter must pick up.`);
             found.gap_items.forEach(it => spacing_items.add(it));
             spacing_facts ??= lane_losses.filter(loss => loss.copy === copy.copy).map(factsOf).find(it => it !== undefined);
         }
         const empty_other = found.lane_empty - found.gap_from_copy_before;
         if (empty_other > 0) {
-            const prefix = of_total(empty_other);
+            const prefix = ofTotal(empty_other);
             sentences.push(`${prefix}${prefix === "" ? "C" : "c"}opy ${copy.copy} finds ${lanesOfItems(found.lane_items)} empty in the reach of its inserter while its hand fills.`);
         }
         if (found.machine_full > 0) {
@@ -1032,11 +1032,11 @@ function causeOf(input: { config: Config; build: BuildToName; losses: readonly S
             const machine = machines.length === 1 && machines[0] !== undefined
                 ? `the ${/ that makes /.test(machines[0]) ? machines[0].replace(/ that makes /, ` of copy ${copy.copy} that makes `) : `${machines[0]} of copy ${copy.copy}`}`
                 : `the machine of copy ${copy.copy}`;
-            const prefix = of_total(found.machine_full);
+            const prefix = ofTotal(found.machine_full);
             sentences.push(`${prefix}${prefix === "" ? capitalized(machine) : machine} has its output full and takes no more items.`
                 + (found.both === 0 ? "" : found.both === total ? " Each of them shows both." : ` ${figure(found.both)} of the ${figure(total)} show both.`));
         }
-        if (found.neither > 0) sentences.push(`${of_total(found.neither) === "" ? "In each" : `In ${figure(found.neither)} of the ${figure(total)}`}, the run shows neither an empty reach nor a full output.`);
+        if (found.neither > 0) sentences.push(`${ofTotal(found.neither) === "" ? "In each" : `In ${figure(found.neither)} of the ${figure(total)}`}, the run shows neither an empty reach nor a full output.`);
         cause_texts.push(sentences.join(" "));
     }
     // the reason from the spacing: only where the run shows the copy before's gap

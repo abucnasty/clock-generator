@@ -10,7 +10,7 @@ import path from 'path';
 import zlib from 'zlib';
 import { spawnSync } from 'child_process';
 import { describe, expect, it } from 'vitest';
-import { ConfigPaths } from '../../src/config/config-paths';
+import { config_paths } from '../../src/config/config-paths';
 
 const root = path.resolve(__dirname, '../..');
 
@@ -38,8 +38,8 @@ interface ConfigInserter {
 }
 interface ConfigMachine { id: number, recipe: { name: string; quality: string }, prototype: string, quality: string, position: Point }
 
-const config: { machines: ConfigMachine[], inserters: ConfigInserter[] } = JSON.parse(fs.readFileSync(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS, 'utf-8'));
-const scaffold_path = ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS.replace(/\.json$/, '.scaffold');
+const config: { machines: ConfigMachine[], inserters: ConfigInserter[] } = JSON.parse(fs.readFileSync(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS, 'utf-8'));
+const scaffold_path = config_paths.UTILITY_SCIENCE_320_METERED_TAKERS.replace(/\.json$/, '.scaffold');
 const scaffold_text = fs.readFileSync(scaffold_path, 'utf-8');
 // as the harness reads a scaffold: the string without its first character is base64 of a zlib stream of JSON
 const blueprint: { blueprint: { entities: BlueprintEntity[], label?: string, description?: string } } = JSON.parse(
@@ -101,9 +101,9 @@ const machine_entities = new Map(config.machines.map(machine => {
  */
 const cells = (() => {
     const code = `const { dist, loadSample } = require('./lib'); const zlib = require('zlib'), fs = require('fs'); const { cellOf } = require('./scaffold-cells');
-        const { ConfigPaths } = dist('config/config-paths.js');
+        const { config_paths } = dist('config/config-paths.js');
         loadSample('UTILITY_SCIENCE_320_METERED_TAKERS').then(config => {
-            const text = fs.readFileSync(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS.replace(/\\.json$/, '.scaffold'), 'utf-8').trim();
+            const text = fs.readFileSync(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS.replace(/\\.json$/, '.scaffold'), 'utf-8').trim();
             const blueprint = JSON.parse(zlib.inflateSync(Buffer.from(text.slice(1), 'base64')).toString('utf-8'));
             const { cell, matched } = cellOf({ blueprint, config, name: 'utility', clock_file: 'utility.json' });
             console.log(JSON.stringify({ matched, count: config.inserters.length, problems: cell.problems, inserters: cell.inserters }));
@@ -123,22 +123,22 @@ const ROLE_MATCHED: Record<number, { entity: number, x: number, y: number, direc
     21: { entity: 191, x: 253.5, y: 152.5, direction: 4, from: 'belt', to: 'machine 9' },
 };
 
-const configured_inserter = (id: number): ConfigInserter => config.inserters.find(it => it.id === id)!;
+const configuredInserter = (id: number): ConfigInserter => config.inserters.find(it => it.id === id)!;
 /**
  * The scaffold inserter of a config inserter, by the frame (15 of them) or by the table above (the other 6). The matcher cannot tell the
  * two regions of the build apart (foundry 3 with assemblers 1, 2 and 5, and foundry 7 with 6, 8 and 9), so the ids it gives are not used:
  * it is the frame that fixes which scaffold inserter is which.
  */
-const inserter_of = (id: number): BlueprintEntity => {
+const inserterOf = (id: number): BlueprintEntity => {
     const table = ROLE_MATCHED[id];
     if (table !== undefined) return entity(table.entity);
-    const centre = placed(configured_inserter(id).position);
+    const centre = placed(configuredInserter(id).position);
     const found = entities.filter(it => it.name === 'stack-inserter' && it.position.x === centre.x && it.position.y === centre.y);
     expect(found, `one stack inserter at ${JSON.stringify(centre)} for inserter ${id}`).toHaveLength(1);
     return found[0];
 };
 const role = (kind: string, id: number | undefined) => id === undefined ? kind : `${kind} ${id}`;
-const end_role = (end: BlueprintEntity | undefined): string => {
+const endRole = (end: BlueprintEntity | undefined): string => {
     if (end === undefined) return 'nothing';
     if (BELT.test(end.name)) return 'belt';
     const machine = [...machine_entities].find(([, it]) => it === end);
@@ -158,7 +158,7 @@ describe('the utility science 320/s scaffold against its config: inserters', () 
     it('stands where the frame puts 15 of them, with the heading the frame gives, and the other 6 stand where the table says', () => {
         const by_frame: number[] = [];
         for (const configured of config.inserters) {
-            const found = inserter_of(configured.id);
+            const found = inserterOf(configured.id);
             const wanted = ROLE_MATCHED[configured.id];
             if (wanted === undefined) {
                 expect({ ...found.position, direction: found.direction ?? 0 }, `inserter ${configured.id}`).toEqual({ ...placed(configured.position), direction: heading(configured.direction) });
@@ -175,9 +175,9 @@ describe('the utility science 320/s scaffold against its config: inserters', () 
 
     it('has each end of each inserter on what the config says: the same machine, or a belt', () => {
         for (const configured of config.inserters) {
-            const { pickup, drop } = endsOf(inserter_of(configured.id));
+            const { pickup, drop } = endsOf(inserterOf(configured.id));
             const wanted = (end: { type: string, id: number }) => end.type === 'machine' ? `machine ${end.id}` : end.type;
-            expect({ from: end_role(pickup), to: end_role(drop) }, `inserter ${configured.id}`).toEqual({ from: wanted(configured.source), to: wanted(configured.sink) });
+            expect({ from: endRole(pickup), to: endRole(drop) }, `inserter ${configured.id}`).toEqual({ from: wanted(configured.source), to: wanted(configured.sink) });
             const table = ROLE_MATCHED[configured.id];
             if (table !== undefined) expect({ from: table.from, to: table.to }, `table for inserter ${configured.id}`).toEqual({ from: wanted(configured.source), to: wanted(configured.sink) });
         }
@@ -185,18 +185,18 @@ describe('the utility science 320/s scaffold against its config: inserters', () 
 
     it('gives each inserter the hand of its config: 15 on the two that take plastic, 16 on the rest', () => {
         for (const configured of config.inserters) {
-            const found = inserter_of(configured.id);
+            const found = inserterOf(configured.id);
             expect(found.name, `inserter ${configured.id}`).toBe('stack-inserter');
             expect(found.quality, `inserter ${configured.id}`).toBe(configured.quality);
             // an inserter with no override has the hand of its quality: 16 for a legendary stack inserter
             expect(found.override_stack_size ?? 16, `inserter ${configured.id}`).toBe(configured.stack_size);
         }
-        expect(configured_inserter(8).stack_size).toBe(15);
-        expect(configured_inserter(15).stack_size).toBe(15);
-        expect(inserter_of(8).override_stack_size).toBe(15);
-        expect(inserter_of(15).override_stack_size).toBe(15);
+        expect(configuredInserter(8).stack_size).toBe(15);
+        expect(configuredInserter(15).stack_size).toBe(15);
+        expect(inserterOf(8).override_stack_size).toBe(15);
+        expect(inserterOf(15).override_stack_size).toBe(15);
         const overridden = entities.filter(it => it.override_stack_size !== undefined).map(it => it.entity_number).sort((a, b) => a - b);
-        expect(overridden, 'no other inserter of the scaffold has an override').toEqual([inserter_of(8).entity_number, inserter_of(15).entity_number].sort((a, b) => a - b));
+        expect(overridden, 'no other inserter of the scaffold has an override').toEqual([inserterOf(8).entity_number, inserterOf(15).entity_number].sort((a, b) => a - b));
     });
 
     it('has nothing extra on a config machine: every inserter that touches one is an inserter of the config', () => {
@@ -205,7 +205,7 @@ describe('the utility science 320/s scaffold against its config: inserters', () 
             const { pickup, drop } = endsOf(it);
             return (pickup !== undefined && machines.has(pickup)) || (drop !== undefined && machines.has(drop));
         }).map(it => it.entity_number).sort((a, b) => a - b);
-        const config_ones = config.inserters.map(it => inserter_of(it.id).entity_number).sort((a, b) => a - b);
+        const config_ones = config.inserters.map(it => inserterOf(it.id).entity_number).sort((a, b) => a - b);
         expect(touching).toEqual(config_ones);
         // and no loader stands on a machine of the config
         expect(entities.filter(it => /loader$/.test(it.name)).filter(it => machines.has(at(it.position.x, it.position.y)!))).toEqual([]);
@@ -339,7 +339,7 @@ const pathOf = (inserter: BlueprintEntity) => {
 
 describe('the utility science 320/s scaffold against its config: output belts', () => {
     const outputs = config.inserters.filter(it => it.sink.type === 'belt');
-    const paths = new Map(outputs.map(it => [it.id, pathOf(inserter_of(it.id))] as const));
+    const paths = new Map(outputs.map(it => [it.id, pathOf(inserterOf(it.id))] as const));
     const laneOf = (id: number) => `loader ${paths.get(id)!.loader} ${paths.get(id)!.lane}`;
 
     it('drops each output on a belt that side-loads once onto an output belt on the way to its loader', () => {
@@ -363,7 +363,7 @@ describe('the utility science 320/s scaffold against its config: output belts', 
 
     it('runs the belt under each output inserter the way the frame turns its belt_direction, but the other way under 1 and 19', () => {
         const under = Object.fromEntries(outputs.map(configured => {
-            const { drop } = endsOf(inserter_of(configured.id));
+            const { drop } = endsOf(inserterOf(configured.id));
             return [configured.id, { entity: drop!.entity_number, heading: headingOf(drop!) }];
         }));
         expect(under).toEqual({

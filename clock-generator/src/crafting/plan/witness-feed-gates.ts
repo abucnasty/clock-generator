@@ -4,12 +4,12 @@ import { gcdNumberSigned } from "../../data-types/fraction";
 
 export type WitnessBus = { q: number; p: number };
 export type WitnessBand = readonly [lo: number, hi: number];
-export type WitnessGate = { arm: string; bus: number; bands: readonly WitnessBand[]; openAtPhaseTwo: boolean };
+export type WitnessGate = { arm: string; bus: number; bands: readonly WitnessBand[]; open_at_phase_two: boolean };
 export type WitnessProgram = {
     period: number;
     buses: readonly WitnessBus[];
     gates: readonly WitnessGate[];
-    openFeeds: readonly string[];
+    open_feeds: readonly string[];
 };
 
 const MAX_BUSES = 8;
@@ -74,7 +74,7 @@ export function encodeWitnessGate(mask: Uint8Array, arm: string, bus: WitnessBus
     if (bands.length === 0 || bands.length > MAX_BANDS) return null;
     const cold = bandOpens(bands, 1);
     if ((cold && !mask[2]) || bandOpens(bands, 1 + bus.q) !== Boolean(mask[3])) return null;
-    return { arm, bus: index, bands, openAtPhaseTwo: Boolean(mask[2]) && !cold };
+    return { arm, bus: index, bands, open_at_phase_two: Boolean(mask[2]) && !cold };
 }
 
 export function terminalWitnessBus(mask: Uint8Array, hands: number, slots?: number): WitnessBus | null {
@@ -109,11 +109,11 @@ export function witnessWindows(program: WitnessProgram): Map<string, OpenRange[]
 
 export function witnessConditionCount(gates: readonly WitnessGate[]): number {
     // Two conditions on the counter and two on the common filter.
-    return 4 + gates.reduce((sum, gate) => sum + 2 * gate.bands.length + Number(gate.openAtPhaseTwo), 0);
+    return 4 + gates.reduce((sum, gate) => sum + 2 * gate.bands.length + Number(gate.open_at_phase_two), 0);
 }
 
 export function coverWitnessMasks(period: number, candidates: readonly WitnessBus[], masks: ReadonlyMap<string, Uint8Array>,
-    openFeeds: readonly string[]): WitnessProgram | null {
+    open_feeds: readonly string[]): WitnessProgram | null {
     const buses = [...new Map(candidates.filter(bus => validWitnessBus(bus, period))
         .map(bus => [`${bus.p}:${bus.q}`, bus])).values()].sort((a, b) => a.p - b.p || a.q - b.q);
     if (buses.length === 0 || buses.length > MAX_BUSES || masks.size === 0) return null;
@@ -131,11 +131,11 @@ export function coverWitnessMasks(period: number, candidates: readonly WitnessBu
         const cost = witnessConditionCount(gates);
         if (cost > MAX_CONDITIONS) continue;
         if (best && indexes.length === best.indexes.length) {
-            const firstDifference = indexes.findIndex((index, i) => index !== best!.indexes[i]);
-            if (cost > best.cost || (cost === best.cost && (firstDifference < 0 || indexes[firstDifference] > best.indexes[firstDifference]))) continue;
+            const first_difference = indexes.findIndex((index, i) => index !== best!.indexes[i]);
+            if (cost > best.cost || (cost === best.cost && (first_difference < 0 || indexes[first_difference] > best.indexes[first_difference]))) continue;
         }
         best = { program: { period, buses: indexes.map(i => buses[i]),
-            gates: gates.map(gate => ({ ...gate, bus: indexes.indexOf(gate.bus) })), openFeeds }, indexes, cost };
+            gates: gates.map(gate => ({ ...gate, bus: indexes.indexOf(gate.bus) })), open_feeds }, indexes, cost };
     }
     return best?.program ?? null;
 }
@@ -159,9 +159,9 @@ export interface DirectWitnessMask {
     removed: readonly Gap[];
 }
 
-export function directWitnessMask(protectedTicks: ReadonlySet<number>, bus: WitnessBus): DirectWitnessMask {
+export function directWitnessMask(protected_ticks: ReadonlySet<number>, bus: WitnessBus): DirectWitnessMask {
     const { q, p } = bus;
-    const used = new Set([...protectedTicks].map(tick => phaseOf(q * tick, p)));
+    const used = new Set([...protected_ticks].map(tick => phaseOf(q * tick, p)));
     const flags = new Uint8Array(p).fill(1);
     const removed = gapsOf(used, p).slice(0, 2).map(gap => ({ ...gap, first: phaseOf(gap.first - 3 * q, p) }));
     for (const gap of removed) fillGap(flags, gap, 0);
@@ -175,10 +175,10 @@ export function directWitnessMask(protectedTicks: ReadonlySet<number>, bus: Witn
     return { flags, removed };
 }
 
-export function widenDirectWitnessMask(mask: DirectWitnessMask, bus: WitnessBus, missedPhase?: number): DirectWitnessMask | null {
+export function widenDirectWitnessMask(mask: DirectWitnessMask, bus: WitnessBus, missed_phase?: number): DirectWitnessMask | null {
     const { flags, removed } = mask;
     if (removed.length === 0) return null;
-    const r = missedPhase === undefined ? undefined : residueAt(bus, missedPhase);
+    const r = missed_phase === undefined ? undefined : residueAt(bus, missed_phase);
     const adjacent = r === undefined ? -1 : removed.reduce((found, gap, i) =>
         phaseOf(r - gap.first + 1, bus.p) <= gap.length + 1 ? i : found, -1);
     const index = adjacent < 0 ? removed.length - 1 : adjacent;
@@ -191,14 +191,14 @@ export function expandWitnessFlags(flags: Uint8Array, bus: WitnessBus, period: n
     return Uint8Array.from({ length: period }, (_, tick) => flags[residueAt(bus, tick)]);
 }
 
-export function mixedWitnessWidth(openings: readonly number[], protectedTicks: ReadonlySet<number>, period: number): number {
+export function mixedWitnessWidth(openings: readonly number[], protected_ticks: ReadonlySet<number>, period: number): number {
     let preceding = openings.at(-1)! - period;
     let next = 0;
     let width = 0;
     for (let tick = 0; tick < period; tick++) {
         while (next < openings.length && openings[next] <= tick + 1) preceding = openings[next++];
         if (tick === period - 1 && openings[0] === 0) preceding = period;
-        if (protectedTicks.has(tick)) width = Math.max(width, tick - preceding);
+        if (protected_ticks.has(tick)) width = Math.max(width, tick - preceding);
     }
     return width;
 }
@@ -213,7 +213,7 @@ export function mixedWitnessMask(openings: readonly number[], width: number, per
     return mask;
 }
 
-export function nextWitnessWidth(width: number, peers: readonly number[], swing: number, fullDuty: number): number {
+export function nextWitnessWidth(width: number, peers: readonly number[], swing: number, full_duty: number): number {
     const peer = Math.min(...peers.filter(candidate => candidate > width));
-    return Math.min(fullDuty, Number.isFinite(peer) ? peer : width + Math.max(1, Math.ceil(swing / 4)));
+    return Math.min(full_duty, Number.isFinite(peer) ? peer : width + Math.max(1, Math.ceil(swing / 4)));
 }

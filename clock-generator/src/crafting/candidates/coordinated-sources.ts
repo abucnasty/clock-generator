@@ -1,7 +1,7 @@
 import { planningPeriodOf, type PlanningOverrides } from "../../config/planning-period";
 import { itemLabel } from "../../data/item-ref";
 import type { Config } from "../../config";
-import { defaultLogger, Logger } from "../../common/logger";
+import { default_logger, Logger } from "../../common/logger";
 import { OpenRange } from "../../data-types";
 import { Entity } from "../../entities";
 import { EntityRouteError, type AlwaysOnReason, type AlwaysOnReasons } from "../enable-control-router";
@@ -271,9 +271,9 @@ export function coordinatedSourcesClock(
     input: CoordinatedSourcesInput,
     options: GenerateClockOptions = {},
     /** Given the parts whose windows are not taken, and why, once that is known: before the clock is composed or refused */
-    on_admission?: (not_admitted: readonly NotAdmittedPart[]) => void,
+    onAdmission?: (not_admitted: readonly NotAdmittedPart[]) => void,
 ): BlueprintGenerationResult {
-    const logger = options.logger ?? defaultLogger;
+    const logger = options.logger ?? default_logger;
     const recommended = input.parts.find(part => part.alternative_id === input.recommended_id);
     if (recommended === undefined) refuse(`the recommended clock ${input.recommended_id} is not among the clocks made for the build`, reasonOf("recommended_not_a_part"));
     const shared_ticks = recommended.window_cycle_ticks;
@@ -296,7 +296,7 @@ export function coordinatedSourcesClock(
         if (known !== undefined) return known;
         const map = new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
         let check_to_long_run: Trial["check_to_long_run"];
-        const result = finishedClock(made, map, [], lean, left_open, undefined, { through: "long-run", on_as_built: run => { check_to_long_run = { result: run.result, check: run.check }; } });
+        const result = finishedClock(made, map, [], lean, left_open, undefined, { through: "long-run", onAsBuilt: run => { check_to_long_run = { result: run.result, check: run.check }; } });
         const as_built = result.stability_check.as_built;
         const holds_to_long_run = as_built?.holds === true;
         const trial: Trial = { windows, map, result, holds_to_long_run, check_to_long_run: holds_to_long_run ? check_to_long_run : undefined,
@@ -407,7 +407,7 @@ export function coordinatedSourcesClock(
         return false;
     });
     const not_admitted = input.parts.filter(part => refused.has(part)).map(part => ({ part: partName(part), why: refused.get(part)! }));
-    on_admission?.(not_admitted);
+    onAdmission?.(not_admitted);
     if (makerLogOn()) {
         for (const part of input.parts) {
             const sources = taken_for.get(part) ?? [];
@@ -566,7 +566,7 @@ export function coordinatedSourcesClock(
     let inputs: ReturnType<typeof meteredInputWindows> | undefined;
     let composed = windows;
     let result = finishedClock(made, map, [], finish, left_open, undefined, metered.size === 0 ? {} : {
-        on_as_built: run => {
+        onAsBuilt: run => {
             service = meteredOutputWindows(made, windows, metered, run);
             inputs = meteredInputWindows(made, windows, metered, run);
         },
@@ -579,7 +579,7 @@ export function coordinatedSourcesClock(
             if (holdsOf(trial) && marginOf(trial) === null && lossOf(trial)?.survives === true && holdsWithCopies(trial)) {
                 composed = trial.windows;
                 result = finishedClock(made, trial.map, [], finish, left_open, undefined, {
-                    on_as_built: run => { inputs = meteredInputWindows(made, composed, metered, run); },
+                    onAsBuilt: run => { inputs = meteredInputWindows(made, composed, metered, run); },
                 });
             } else {
                 for (const id of Object.keys(changes)) decisions[id] = { kind: "retained", reason: "joint_check_failed" };
@@ -651,9 +651,9 @@ export function coordinatedSourcesClock(
     // inside a repeated group's generation (region-lift.ts): the step judges each proposal on the clock lifted onto the whole build,
     // with recovery by the worse of the two readings, and it also proposes what a group planned alone can give (RegionStaggerOptions)
     const region = currentRegionScope();
-    const region_judge = region === undefined || metered.size === 0 ? null : regionJudgeOf(region, made, left_open);
+    const regionJudge = region === undefined || metered.size === 0 ? null : regionJudgeOf(region, made, left_open);
     let clusters: SerializableClockWindows = {};
-    if (region_judge !== null && result.metered_input_windows !== undefined) {
+    if (regionJudge !== null && result.metered_input_windows !== undefined) {
         // the inputs the input step left already bounded, observed as that step observes an input with no window: their windows
         // opened on the clock it leaves, each one's main cluster
         const bounded = Object.entries(result.metered_input_windows).filter(([, decision]) => decision.kind === "already_bounded").map(([id]) => id);
@@ -661,16 +661,16 @@ export function coordinatedSourcesClock(
             const opened: SerializableClockWindows = { ...left, ...Object.fromEntries(bounded.map(id => [id, [{ start: 0, end: made.run.duration.ticks - 1 }]])) };
             const opened_map = new Map(Object.entries(opened).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
             let seen: ReturnType<typeof meteredInputWindows> | undefined;
-            finishedClock(made, opened_map, [], finish, left_open, undefined, { on_as_built: run => { seen = meteredInputWindows(made, opened, metered, run); } });
+            finishedClock(made, opened_map, [], finish, left_open, undefined, { onAsBuilt: run => { seen = meteredInputWindows(made, opened, metered, run); } });
             const main = seen?.proposals.find(proposal => proposal.form === "main_cluster");
             if (main !== undefined) clusters = Object.fromEntries(bounded.filter(id => main.changes[id] !== undefined).map(id => [id, main.changes[id]]));
         }
     }
-    const staggers = metered.size === 0 ? null : staggeredInputWindows(made, left, metered, output_decisions ?? {}, region_judge === null ? undefined : { clusters });
+    const staggers = metered.size === 0 ? null : staggeredInputWindows(made, left, metered, output_decisions ?? {}, regionJudge === null ? undefined : { clusters });
     if (staggers) {
         // each group judged against the clock the group before leaves, with the gates of the input step
-        const { clock, decisions } = region_judge === null ? chooseStaggeredGroups(staggers.groups, left, judgeOn)
-            : chooseStaggeredGroups(staggers.groups, left, region_judge, "worse_of_two", (belt, outcomes) => {
+        const { clock, decisions } = regionJudge === null ? chooseStaggeredGroups(staggers.groups, left, judgeOn)
+            : chooseStaggeredGroups(staggers.groups, left, regionJudge, "worse_of_two", (belt, outcomes) => {
                 for (const outcome of outcomes) {
                     const reason = outcome.decision?.kind === "retained" ? outcome.decision.reason : null;
                     region!.stagger_log.push({ window_cycle_ticks: made.run.duration.ticks, belt, reference: outcome.reference,

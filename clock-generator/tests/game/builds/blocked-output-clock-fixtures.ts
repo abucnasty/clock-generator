@@ -65,7 +65,7 @@ export function blockedOutputClockConfig(variant: BlockedOutputClockCase): Confi
  */
 export function blockedOutputClockScaffold(variant: BlockedOutputClockCase): string {
     const belt = `${variant.speed.prefix}transport-belt`;
-    const lastBelt = BLOCKED_OUTPUT_OUTLET_TILES - 0.5;
+    const last_belt = BLOCKED_OUTPUT_OUTLET_TILES - 0.5;
     const entities = [
         {name: "infinity-chest", position: {x: 0.5, y: -2.5},
             infinity_settings: {remove_unfiltered_items: true, filters: [{name: "iron-plate", count: 100, mode: "exactly", index: 1}]}},
@@ -73,8 +73,8 @@ export function blockedOutputClockScaffold(variant: BlockedOutputClockCase): str
         {name: "assembling-machine-3", position: {x: 0.5, y: 0.5}, recipe: "iron-gear-wheel", quality: "legendary"},
         {name: "stack-inserter", position: {x: 0.5, y: 2.5}, direction: 0, quality: "legendary"},
         ...Array.from({length: BLOCKED_OUTPUT_OUTLET_TILES}, (_, tile) => ({name: belt, position: {x: 0.5 + tile, y: 3.5}, direction: 4})),
-        {name: `${variant.speed.prefix}loader`, position: {x: lastBelt + 1.5, y: 3.5}, direction: 4, type: "input"},
-        {name: "infinity-chest", position: {x: lastBelt + 3, y: 3.5}, infinity_settings: {remove_unfiltered_items: true, filters: []}},
+        {name: `${variant.speed.prefix}loader`, position: {x: last_belt + 1.5, y: 3.5}, direction: 4, type: "input"},
+        {name: "infinity-chest", position: {x: last_belt + 3, y: 3.5}, infinity_settings: {remove_unfiltered_items: true, filters: []}},
     ].map((entity, index) => ({entity_number: index + 1, ...entity}));
     return encodeBlueprintFile({blueprint: {item: "blueprint", label: `Blocked output ${variant.name}`,
         version: 562949955649536, entities}} as unknown as FactorioBlueprintFile);
@@ -103,7 +103,7 @@ export function blockedOutputClockScenario(variant: BlockedOutputClockCase): Pic
         name: variant.name, speed: variant.speed, backed: false,
         config: () => blockedOutputClockConfig(variant), scaffold: () => blockedOutputClockScaffold(variant),
         staged: variant.staged, backpressure: variant.backpressure,
-        probeFile: path.join(__dirname, "blocked-output-clock-probe.lua"),
+        probe_file: path.join(__dirname, "blocked-output-clock-probe.lua"),
         probe: {family: "chest-fed", stackSize: variant.stackSize},
         controls: path.join(__dirname, "blocked-output-clock-controls.json"),
         assertHardware: (recording, config) => assertBlockedOutputHardware(recording, config, variant),

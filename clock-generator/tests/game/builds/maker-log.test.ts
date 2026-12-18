@@ -1,10 +1,10 @@
 import { itemRef as fixtureItem, type ItemRef } from '../../../src/data/item-ref';
-import { timetableRecorders } from '../../../src/crafting/timetable';
+import { timetable_recorders } from '../../../src/crafting/timetable';
 import fs from 'fs'; import path from 'path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { generateClockAlternatives } from '../../../src/crafting/generate-blueprint';
 import { loadConfigFromFile } from '../../../src/config/loader';
-import { ConfigPaths } from '../../../src/config/config-paths';
+import { config_paths } from '../../../src/config/config-paths';
 import { withPlanningPeriod } from '../../../src/config/planning-period';
 import { MAKER_LOG_EVENTS, MAKER_LOG_FORMAT, MAKER_REASON_CODES, type MakerLogEvent, type MakerLogSink } from '../../../src/crafting/maker-log';
 import { generatedWithMakerLog, makerLogFolder, makerLogLines, makerLogSwitchedOn, repeatCheckSwitchedOn } from './blast-log';
@@ -39,9 +39,9 @@ const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const SCRATCH = path.resolve(__dirname, '../../../.scratch/maker-log-test');
 
 /** The generation of a job as the blast makes it, with the log a run with BLAST_LOG=1 writes, or without */
-function generated(name: keyof typeof ConfigPaths, env: Record<string, string>, out: string) {
-    return loadConfigFromFile(ConfigPaths[name]).then(config => generatedWithMakerLog(env, out, { key: `config-${name}`, group: 'config', name },
-        (sink, repeat_check) => generateClockAlternatives(config, { logger: quiet, ...(sink && { maker_log: sink }), ...(repeat_check && { maker_log_repeat_check: true }) })));
+function generated(name: keyof typeof config_paths, env: Record<string, string>, out: string) {
+    return loadConfigFromFile(config_paths[name]).then(config => generatedWithMakerLog(env, out, { key: `config-${name}`, group: 'config', name },
+        (sink, repeat_check) => generateClockAlternatives(config, { logger: quiet, ...(sink && { makerLog: sink }), ...(repeat_check && { maker_log_repeat_check: true }) })));
 }
 
 const readLog = (out: string, key: string): MakerLogEvent[] =>
@@ -216,8 +216,8 @@ describe('the maker log of a blast job', () => {
     });
 
     it('gives two logs of one job that are the same apart from the seconds', () => {
-        const without_seconds = (log: MakerLogEvent[]) => log.filter(it => it.event !== 'seconds');
-        expect(without_seconds(again)).toEqual(without_seconds(events));
+        const withoutSeconds = (log: MakerLogEvent[]) => log.filter(it => it.event !== 'seconds');
+        expect(withoutSeconds(again)).toEqual(withoutSeconds(events));
         expect(again.filter(it => it.event === 'ticks')).toHaveLength(1);
         // and the seconds are what differs, with the same makers
         expect(Object.keys(again.find(it => it.event === 'seconds')!.makers as object)).toEqual(Object.keys(events.find(it => it.event === 'seconds')!.makers as object));
@@ -265,16 +265,16 @@ describe('the switch of the maker log', () => {
     });
 
     it('writes no log, not even its folder, when it is off; and the log changes no clock when it is on', async () => {
-        const timetables = timetableRecorders.made;
+        const timetables = timetable_recorders.made;
         const off = path.join(SCRATCH, 'off');
         const on = path.join(SCRATCH, 'switched-on');
         // with the log off, no recorder of the four conditions goes into any run
         // nor any recorder of the timetable
         const without = await generated('FLYING_ROBOT_FRAME_80', {}, off);
-        expect(timetableRecorders.made).toBe(timetables);
+        expect(timetable_recorders.made).toBe(timetables);
         expect(fs.existsSync(off)).toBe(false);
         const with_log = await generated('FLYING_ROBOT_FRAME_80', { BLAST_LOG: '1' }, on);
-        expect(timetableRecorders.made).toBeGreaterThan(timetables);
+        expect(timetable_recorders.made).toBeGreaterThan(timetables);
         expect(fs.existsSync(makerLogFolder(on))).toBe(true);
         // the results the record holds a digest of are the same with and without the log
         expect(digestJob(with_log).results_sha256).toBe(digestJob(without).results_sha256);
@@ -321,12 +321,12 @@ describe('the switch of the maker log', () => {
 
 it('times a listed unstable clock and the first holding clock before Done', async () => {
     // the planner's period of five cycles, which the sample pinned before the pin was retired: its first clock is unstable
-    const config = withPlanningPeriod(await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45), 5);
+    const config = withPlanningPeriod(await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45), 5);
     const events: MakerLogEvent[] = [];
     let started = 0;
     let done = Infinity;
-    const result = generateClockAlternatives(config, { logger: quiet, maker_log: event => events.push(event),
-        on_progress: progress => {
+    const result = generateClockAlternatives(config, { logger: quiet, makerLog: event => events.push(event),
+        onProgress: progress => {
             if (!started) started = performance.now();
             if (progress.step === 'Done') done = (performance.now() - started) / 1000;
         },
@@ -336,12 +336,12 @@ it('times a listed unstable clock and the first holding clock before Done', asyn
     expect(first.verdict).toBe('unstable');
     expect(holding).toBeDefined();
     const times = events.at(-1)!.clocks as { id: string; holds: boolean; seconds: number }[];
-    const firstTime = times.find(clock => clock.id === first.id)!;
-    const holdingTime = times.find(clock => clock.id === holding.id)!;
-    expect(firstTime.holds).toBe(false);
-    expect(holdingTime.holds).toBe(true);
-    expect(firstTime.seconds).toBeLessThan(holdingTime.seconds);
-    expect(holdingTime.seconds).toBeLessThan(done);
+    const first_time = times.find(clock => clock.id === first.id)!;
+    const holding_time = times.find(clock => clock.id === holding.id)!;
+    expect(first_time.holds).toBe(false);
+    expect(holding_time.holds).toBe(true);
+    expect(first_time.seconds).toBeLessThan(holding_time.seconds);
+    expect(holding_time.seconds).toBeLessThan(done);
 }, 240_000);
 
 it('puts stepped and left-out ticks and cut reasons in the job ledger with the maker log off', () => {

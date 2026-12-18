@@ -25,8 +25,8 @@ it.each([
 });
 
 it("prices the selected clock once when the configuration asks for deeper search", () => {
-    const defaultConfig = configOf();
-    const config = { ...defaultConfig, overrides: { ...defaultConfig.overrides, search_for_fewer_wake_ups: true } };
+    const default_config = configOf();
+    const config = { ...default_config, overrides: { ...default_config.overrides, search_for_fewer_wake_ups: true } };
     const price = vi.spyOn(pricing, "priceClockLedger").mockReturnValue(undefined);
     try {
         const result = generateClockAlternatives(config, { logger: quiet });

@@ -28,7 +28,7 @@ import { withNetwork, type InserterCounters } from "./inserter-counters";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { decimalOf } from "../entities/traits/ratio";
 import { machinesInOrder, traitsOf } from "../entities/traits/traits-of";
-import { Logger, defaultLogger } from "../common/logger";
+import { Logger, default_logger } from "../common/logger";
 import {
     disturbanceTrialsOf, DisturbanceTrialVerdict, lossLabel, lossLimitOf, needsSampledCounterRecovery, recoveredOnSampledCounter,
     reportOf, withEveryTrialCounted, withSampledCounterRecovery, type LossOutcome, type SkippedTrial,
@@ -50,7 +50,7 @@ import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobin
 import { meteredTakersClock } from "./candidates/metered-takers";
 import { primitiveRoundRobinPollingConfigSupported } from "./candidates/round-robin-polling-primitive";
 import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, swingCountsListed } from "./planner/window-cycles";
-import { primitiveRecoveryRows, secondaryPlanningCountOf, verificationPlanningConfigOf, withSecondaryPlanningProvenance, type SecondaryPlanningCount } from "./round-robin-polling-primitive-policy";
+import { primitive_recovery_rows, secondaryPlanningCountOf, verificationPlanningConfigOf, withSecondaryPlanningProvenance, type SecondaryPlanningCount } from "./round-robin-polling-primitive-policy";
 import { isFluidSetpoint } from "../config/setpoint-check";
 import { collectingParts, coordinatedSourcesInputOf, type CheckedGroupedPart, type CoordinatedSourcesInput, type CoordinatedSourcesPart, type WiderCompositionRun } from "./candidates/coordinated-sources-parts";
 import { coordinatedSourcesClock, onWindowCycles, withNotAdmitted, type NotAdmittedPart } from "./candidates/coordinated-sources";
@@ -351,7 +351,7 @@ export interface AlternativeDefinition {
     /** An edit outside the ordinary tightening proposals must also keep its circuit cost when windows merge. */
     keep_merge_cost?: true;
     run: () => BlueprintGenerationResult;
-    run_wider?: () => BlueprintGenerationResult;
+    runWider?: () => BlueprintGenerationResult;
     /** The config its clock is planned on, where that is not the one the alternatives are made for */
     planned_on?: Config;
     /** One of the four searches: it makes its clock by trying many, which takes most of the time of a generation */
@@ -376,7 +376,7 @@ export interface AlternativeDefinition {
      * GenerateClockOptions), made when this one is a clock of the grouped hands rule. Throws or gives nothing where
      * it has none.
      */
-    shared_windows?: () => AlternativeDefinition | undefined;
+    sharedWindows?: () => AlternativeDefinition | undefined;
     /**
      * Made without the shared-windows variant (`shared_windows`): the other output swing counts and fractional swings,
      * whose shared clocks were never selected on a sample or fixture, where the batched swings' own shared clock covers
@@ -388,13 +388,13 @@ export interface AlternativeDefinition {
      * GenerateClockOptions false): made when its clock has windows for them (`loop_windows` of the result) and does not
      * hold, or does not get back from a loss, with them, or with only those out of the loop.
      */
-    without_loop_windows?: () => AlternativeDefinition | undefined;
+    withoutLoopWindows?: () => AlternativeDefinition | undefined;
     /**
      * The same alternative with the loop's own inserters always enabled and windows only for those that take out of it
      * (`loop_windows` "out-of-loop"): made first when its clock has windows for the loop's own inserters
      * (`loop_windows.in_loop_ids` of the result) and does not hold, or does not get back from a loss, with them.
      */
-    without_in_loop_windows?: () => AlternativeDefinition | undefined;
+    withoutInLoopWindows?: () => AlternativeDefinition | undefined;
 }
 
 /** Whether a search, or a fallback, waits until it is known that no clock made without one can be selected as stable */
@@ -413,7 +413,7 @@ function quietOptions(options: GenerateClockOptions, logger: Logger, report?: (d
         ...options,
         logger: { log: () => { }, warn: () => { }, error: logger.error.bind(logger), debug: () => { } },
         verify_as_built: true,
-        on_progress_detail: report,
+        onProgressDetail: report,
     };
 }
 
@@ -482,15 +482,15 @@ interface SmallerTimeStudyAllowance {
     pending?: SmallerTimeStudyTrial;
 }
 
-let smallerTimeStudyAllowance: SmallerTimeStudyAllowance | undefined;
+let active_smaller_time_study_allowance: SmallerTimeStudyAllowance | undefined;
 
 function withSmallerTimeStudyAllowance<T>(
     config: Config,
     work: () => T,
     initial?: SmallerTimeStudyAllowanceState,
 ): T {
-    if (smallerTimeStudyAllowance !== undefined) return work();
-    smallerTimeStudyAllowance = {
+    if (active_smaller_time_study_allowance !== undefined) return work();
+    active_smaller_time_study_allowance = {
         forced: userForcedTerminalSwingCount(config),
         tried: new Set(initial?.tried),
         decided: initial?.decided ?? false,
@@ -498,12 +498,12 @@ function withSmallerTimeStudyAllowance<T>(
     try {
         return work();
     } finally {
-        smallerTimeStudyAllowance = undefined;
+        active_smaller_time_study_allowance = undefined;
     }
 }
 
 function withSmallerTimeStudyMaker<T>(maker: string, work: () => T): T {
-    const allowance = smallerTimeStudyAllowance;
+    const allowance = active_smaller_time_study_allowance;
     if (allowance === undefined) return work();
     const previous = allowance.active_maker;
     allowance.active_maker = maker;
@@ -529,7 +529,7 @@ function observeTimeStudyResult(
     pass: OutputSwingPass | undefined,
     mode: "ordinary" | "wider",
 ): void {
-    const allowance = smallerTimeStudyAllowance;
+    const allowance = active_smaller_time_study_allowance;
     if (allowance === undefined || allowance.active_maker !== TIME_STUDY_WINDOWS_MAKER.id || currentRegionScope() !== undefined
         || trial_options.shared_windows === true || trial_options.loop_windows !== undefined) return;
     const { used_terminal_swing_count: incumbent_swings, used_lcm: incumbent_lcm } = result;
@@ -571,28 +571,28 @@ function runPendingSmallerTimeStudy(
     report: ((detail: string) => void) | undefined,
     assessed: ReadonlySet<string> | undefined,
     verification_cache: Map<string, VerificationAssessment> | undefined,
-    on_not_made: ((clock: NotMadeClock) => void) | undefined,
+    onNotMade: ((clock: NotMadeClock) => void) | undefined,
     settle_unstable: boolean,
     existing_runs: readonly (ListedClockRun | null)[],
 ): { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined {
     if (currentRegionScope() !== undefined) return undefined;
-    const allowance = smallerTimeStudyAllowance;
+    const allowance = active_smaller_time_study_allowance;
     const pending = allowance?.pending;
     if (allowance === undefined || pending === undefined) return undefined;
     allowance.pending = undefined;
     const { swings, lcm, swings_config, trial_options } = pending;
     if (allowance.tried.has(`${swings}×${lcm}`)) return undefined;
-    const trialConfig = withInternalTerminalSwingCount(withPlanningPeriod(swings_config, lcm), swings);
+    const trial_config = withInternalTerminalSwingCount(withPlanningPeriod(swings_config, lcm), swings);
     const definition: AlternativeDefinition = {
         ...TIME_STUDY_WINDOWS_MAKER,
         id: SMALLER_TIME_STUDY_MAKER,
         description: SMALLER_TIME_STUDY_DESCRIPTION,
-        planned_on: trialConfig,
+        planned_on: trial_config,
         repeat_lcm: lcm,
         run: () => {
             let result: BlueprintGenerationResult;
             try {
-                result = timeStudyWindowsClock(trialConfig, trial_options, "always");
+                result = timeStudyWindowsClock(trial_config, trial_options, "always");
             } catch (error) {
                 const { cause, detail } = smallerTimeStudyCauseOf(error);
                 throw smallerTimeStudyRefusalError(swings, lcm, cause, detail);
@@ -606,7 +606,7 @@ function runPendingSmallerTimeStudy(
     };
     const emitDirectRefusal = (refusal: CodedError) => {
         logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
-        on_not_made?.({ id: SMALLER_TIME_STUDY_MAKER, label: definition.label, reason: refusal.message });
+        onNotMade?.({ id: SMALLER_TIME_STUDY_MAKER, label: definition.label, reason: refusal.message });
         emitMakerLog(() => notMadeEvent(SMALLER_TIME_STUDY_MAKER, refusal.reason));
     };
     return timedMaker(SMALLER_TIME_STUDY_MAKER, () => {
@@ -620,7 +620,7 @@ function runPendingSmallerTimeStudy(
                 return undefined;
             }
             events.forEach(event => emitMakerLog(() => event));
-            held_not_made.forEach(clock => on_not_made?.(clock));
+            held_not_made.forEach(clock => onNotMade?.(clock));
             return made;
         } catch (error) {
             const { cause, detail } = smallerTimeStudyCauseOf(error);
@@ -712,7 +712,7 @@ function primaryTaktDefinition(run: () => BlueprintGenerationResult): Alternativ
 function primaryDefinition(config: Config, options: GenerateClockOptions, report?: (detail: string) => void): AlternativeDefinition {
     const generate = (belt_config: Config, fuel_hand_room: boolean = false) => generateClockWithSwingBackoff(
         { ...belt_config, overrides: { ...belt_config.overrides, derive_clock_windows: false } },
-        { ...options, verify_as_built: true, lane_hand_room: "always", fuel_hand_room, on_progress_detail: report, takt_window_room: { call: "primary" } });
+        { ...options, verify_as_built: true, lane_hand_room: "always", fuel_hand_room, onProgressDetail: report, takt_window_room: { call: "primary" } });
     const result = withFuelHandRoomWhereNeeded(() => generate(config), () => takesFuelOffABelt(config) ? generate(config, true) : undefined);
     if (result.exhaust !== undefined) {
         return { id: RESULTS_IN_TURN_ID, label: nameOf("exhaust"), description: RESULTS_IN_TURN_DESCRIPTION, strategy: "exhaust", run: () => result };
@@ -794,7 +794,7 @@ function alternativeDefinitions(
     let shared: AlternativeDefinition[] | undefined;
     let without_loop: AlternativeDefinition[] | undefined;
     let without_in_loop: AlternativeDefinition[] | undefined;
-    return definitions.map(definition => ({ ...definition, ...(definition.no_shared_windows !== true && { shared_windows: () => {
+    return definitions.map(definition => ({ ...definition, ...(definition.no_shared_windows !== true && { sharedWindows: () => {
         shared ??= alternativeDefinitionsWithFuelHandRoom(config, context, { ...quiet, shared_windows: true });
         return shared.find(it => it.id === definition.id);
     } }), without_loop_windows: () => {
@@ -866,7 +866,7 @@ class SkippedWindowVariant extends Error {}
 
 /** Compare enable windows and separate fuel clocks. Ignore only the specified entity windows. */
 function tilesPrimary(primary: RepeatWindows, repeat: RepeatWindows, ticks: number, multiplier: number,
-    ignoredWindows?: ReadonlySet<string>): boolean {
+    ignored_windows?: ReadonlySet<string>): boolean {
     const ownClocks = (clock: RepeatWindows) => Object.entries(clock.unplanned_inserter_clocks ?? {})
         .filter(([, control]) => control.own_clock);
     const primary_own = ownClocks(primary);
@@ -880,7 +880,7 @@ function tilesPrimary(primary: RepeatWindows, repeat: RepeatWindows, ticks: numb
     const reduce = (ranges: SerializableClockWindows[string]) =>
         OpenRange.reduceRanges(ranges.map(({ start, end }) => OpenRange.from(start, end)));
     const usedWindows = (clock: RepeatWindows) => Object.entries(clock.clock_windows)
-        .filter(([id, ranges]) => !ignoredWindows?.has(id) && ranges.length > 0);
+        .filter(([id, ranges]) => !ignored_windows?.has(id) && ranges.length > 0);
     const primary_windows = usedWindows(primary);
     if (primary_windows.length !== usedWindows(repeat).length) return false;
     return primary_windows.every(([id, ranges]) => {
@@ -907,7 +907,7 @@ function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, 
     if (plan === undefined || planningPeriodOf(config) !== undefined || config.overrides?.terminal_swing_count !== undefined) return [];
     const { terminal_swing_count, computed_lcm } = plan;
     if (!swingCountAllowed(context.output_swing_pass, terminal_swing_count)) return [];
-    const containerDrills = new Set(config.drills?.configs
+    const container_drills = new Set(config.drills?.configs
         .filter(drill => drill.target.type === "chest").map(drill => EntityId.forDrill(drill.id).id));
     return [2, 3].flatMap(multiplier => {
         const ticks = context.window_cycle_ticks * multiplier;
@@ -944,7 +944,7 @@ function lcmRepeatDefinitions(config: Config, context: ClockAlternativeContext, 
                 });
                 requireRepeatPlan(result);
                 // A different drill pulse alone does not justify a longer clock for a container-fed build.
-                if (tilesPrimary(plan.primary, result, context.window_cycle_ticks, multiplier, containerDrills)) throw TILED_LCM_REPEAT;
+                if (tilesPrimary(plan.primary, result, context.window_cycle_ticks, multiplier, container_drills)) throw TILED_LCM_REPEAT;
                 return { ...result, used_terminal_swing_count: terminal_swing_count };
             },
             no_shared_windows: true,
@@ -972,7 +972,7 @@ export function isWakeLessSwingsCandidate(config: Config, count: number): boolea
         const effective_lcm = planningPeriodOf(candidate)
             ?? EntityTransferCountMap.lcm(cycle.entity_transfer_map, ignored.length > 0 ? ignored : undefined, target.exact_setpoint);
         const period = composedPeriod(cycle.total_duration_ticks, effective_lcm, target.exact_setpoint);
-        const exact = target.exact_setpoint ? { numerator: period.getNumerator, denominator: period.getDenominator } : undefined;
+        const exact = target.exact_setpoint ? { numerator: period.get_numerator, denominator: period.get_denominator } : undefined;
         if (!isWakeLessLongRunPeriod(period.toDecimal(), exact)) return false;
         return !canRoundRobinPollingShorten(candidate, registry, cycle, effective_lcm);
     } catch {
@@ -1133,7 +1133,7 @@ function alternativeDefinitionsFor(
                 + "its source for a full hand gets short, evenly spaced enable windows instead when they stay stable, so it grabs a hand "
                 + "that is already there rather than staying enabled while the machine crafts.",
             run: () => observedWindows(quiet, "ordinary"),
-            run_wider: () => observedWindows(wider, "wider"),
+            runWider: () => observedWindows(wider, "wider"),
             search: true,
         }]),
         ...(observed_windows_over_limit ? [] : [{
@@ -1145,7 +1145,7 @@ function alternativeDefinitionsFor(
                 + "whose neighbours work too is used, the smallest move of those. Only offered when the window cycle has more than one "
                 + "output swing and a moved swing passes the clock-only check.",
             run: () => movedSwing(quiet),
-            run_wider: () => movedSwing(wider),
+            runWider: () => movedSwing(wider),
             search: true,
         }]),
         {
@@ -1242,7 +1242,7 @@ function alternativeDefinitionsFor(
             description: `${nameOf("round_robin_polling")} with only the takers of a machine that feeds two or more of the machines that make the target clocked: `
                 + "each opens long enough to collect a full hand and begin its swing when supplied, in turn with the other takers of its machine. Every other inserter is always enabled. "
                 + "The window cycle is the shortest on which each taker moves whole hands and whole crafts of its machine.",
-            run: () => meteredTakersClock(config, quiet.logger ?? defaultLogger),
+            run: () => meteredTakersClock(config, quiet.logger ?? default_logger),
             fallback: true,
         },
     ];
@@ -1308,7 +1308,7 @@ type VerificationAssessment = DisturbanceTrialAssessment & Pick<ClockAssessment,
 
 /** A clock already assessed by another task can still be needed for the hand room comparison. */
 interface HandRoomComparison {
-    assess_merged: (result: BlueprintGenerationResult) => boolean;
+    assessMerged: (result: BlueprintGenerationResult) => boolean;
     alternative?: ClockAlternative;
 }
 
@@ -1343,21 +1343,21 @@ function runAlternative(
     report?: (detail: string) => void,
     assessed?: ReadonlySet<string>,
     verification_cache?: Map<string, VerificationAssessment>,
-    on_not_made?: (clock: NotMadeClock) => void,
+    onNotMade?: (clock: NotMadeClock) => void,
     settle_unstable?: boolean,
 ): ClockAlternativeTaskResult {
-    const run_wider = definition.run_wider;
-    if (run_wider === undefined) {
-        return runWithParts(definition, config, logger, report, assessed, verification_cache, on_not_made, settle_unstable);
+    const runWider = definition.runWider;
+    if (runWider === undefined) {
+        return runWithParts(definition, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable);
     }
-    const check = (trial: AlternativeDefinition, assess_merged: HandRoomComparison["assess_merged"]) => {
-        const comparison: HandRoomComparison = { assess_merged };
+    const check = (trial: AlternativeDefinition, assessMerged: HandRoomComparison["assessMerged"]) => {
+        const comparison: HandRoomComparison = { assessMerged };
         const not_made: NotMadeClock[] = [];
         const { value, events } = heldMakerLog(() => runWithParts(trial, config, logger, report, assessed, verification_cache,
-            on_not_made && (clock => not_made.push(clock)), settle_unstable, comparison));
+            onNotMade && (clock => not_made.push(clock)), settle_unstable, comparison));
         return { value, compared: comparison.alternative, keep: () => {
             events.forEach(event => emitMakerLog(() => event));
-            not_made.forEach(clock => on_not_made?.(clock));
+            not_made.forEach(clock => onNotMade?.(clock));
         } };
     };
     const roomInside = (result: BlueprintGenerationResult) => result.derived_clock_windows?.hand_room_inside === true;
@@ -1368,7 +1368,7 @@ function runAlternative(
         tight.keep();
         return tight.value;
     }
-    const wide = check({ ...definition, run: run_wider }, () => true);
+    const wide = check({ ...definition, run: runWider }, () => true);
     const baseline = wide.value.run;
     const original = baseline?.alternatives[0] ?? wide.compared;
     if (original && regressesAgainst(narrowed, original)) {
@@ -1404,12 +1404,12 @@ function runWithParts(
     report?: (detail: string) => void,
     assessed?: ReadonlySet<string>,
     verification_cache?: Map<string, VerificationAssessment>,
-    on_not_made?: (clock: NotMadeClock) => void,
+    onNotMade?: (clock: NotMadeClock) => void,
     settle_unstable?: boolean,
     comparison?: HandRoomComparison,
 ): ClockAlternativeTaskResult {
     const { value: made, parts, checked_grouped_parts } = collectingParts(() => {
-        const run = runAlternativeOf(definition, config, logger, report, assessed, verification_cache, on_not_made, settle_unstable, comparison);
+        const run = runAlternativeOf(definition, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable, comparison);
         if (run === null) return run;
         const per_hand = perHandRun(definition, run, config, logger, report, assessed, verification_cache, settle_unstable);
         const with_per_hand = per_hand === null ? run : { ...run, also: [...(run.also ?? []), per_hand] };
@@ -1479,9 +1479,9 @@ function perHandRun(
         settings: { ...definition.settings, window_a_swing: true },
         description: `${definition.description} ${PER_HAND_WINDOWS_NOTE}`,
         chest_drill_fallbacks: undefined,
-        shared_windows: undefined,
-        without_loop_windows: undefined,
-        without_in_loop_windows: undefined,
+        sharedWindows: undefined,
+        withoutLoopWindows: undefined,
+        withoutInLoopWindows: undefined,
     }, config, logger, report, new Set([...(assessed ?? []), run.signature]), verification_cache, undefined, settle_unstable);
     const listed = per_hand?.alternatives.filter(it => it.verdict === "stable") ?? [];
     return per_hand === null || listed.length === 0 ? null : { ...per_hand, alternatives: listed };
@@ -1501,13 +1501,13 @@ function sharedRun(
     verification_cache?: Map<string, VerificationAssessment>,
     settle_unstable?: boolean,
 ): ClockAlternativeRun {
-    if (definition.shared_windows === undefined || !run.alternatives.some(it => it.result.round_robin_polling !== undefined
+    if (definition.sharedWindows === undefined || !run.alternatives.some(it => it.result.round_robin_polling !== undefined
         && it.result.primitive_round_robin_polling === undefined)) {
         return run;
     }
     let shared_definition: AlternativeDefinition | undefined;
     try {
-        shared_definition = definition.shared_windows();
+        shared_definition = definition.sharedWindows();
     } catch (error) {
         if (isInternalError(error)) throw error;
         logger.log(`Clock "${definition.label}" with shared enable windows could not be generated: ${error instanceof Error ? error.message : String(error)}`);
@@ -1516,19 +1516,19 @@ function sharedRun(
     if (shared_definition === undefined) {
         return run;
     }
-    const shared_run = shared_definition.run;
+    const sharedRun = shared_definition.run;
     const shared = runAlternativeOf({
         ...shared_definition,
         // a clock that is not the grouped hands' with shared windows is not an alternative, and not worth assessing
         run: () => {
-            const made = shared_run();
+            const made = sharedRun();
             if (made.round_robin_polling?.shared_windows !== true) throw new SkippedWindowVariant("no shared enable windows hold");
             return made;
         },
         id: `${definition.id}-shared`,
         label: `${definition.label}, shared enable windows`,
         description: `${definition.description} ${SHARED_WINDOWS_NOTE}`,
-        shared_windows: undefined,
+        sharedWindows: undefined,
     }, config, logger, report, new Set([...(assessed ?? []), run.signature]), verification_cache, undefined, settle_unstable);
     const listed = shared?.alternatives.filter(it => it.verdict === "stable" && it.result.round_robin_polling?.shared_windows === true) ?? [];
     return shared === null || listed.length === 0 ? run : { ...run, also: [...(run.also ?? []), { ...shared, alternatives: listed }] };
@@ -1630,7 +1630,7 @@ export function runAlternativeOf(
     /** Signatures of clocks another run assesses: a run that makes one of them again is merged away, so it skips assessing it */
     assessed?: ReadonlySet<string>,
     verification_cache?: Map<string, VerificationAssessment>,
-    on_not_made?: (clock: NotMadeClock) => void,
+    onNotMade?: (clock: NotMadeClock) => void,
     /**
      * List a clock that fails its first check by the mean of its long run (see `withSettledOutput`). That costs a
      * long run for each, and the rates only rank the selection where no clock holds, so it is done where the primary
@@ -1654,8 +1654,8 @@ export function runAlternativeOf(
         if (isInternalError(error)) throw error;
         const reason = error instanceof Error ? error.message : String(error);
         logger.log(`Clock "${definition.label}" could not be generated: ${reason}`);
-        on_not_made?.({ id: definition.id, label: definition.label, reason });
-        if (on_not_made !== undefined) emitMakerLog(() => notMadeEvent(definition.id, reasonOfError(error)));
+        onNotMade?.({ id: definition.id, label: definition.label, reason });
+        if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, reasonOfError(error)));
         return null;
     }
     if (planningRunMovedNothing(result)) {
@@ -1663,8 +1663,8 @@ export function runAlternativeOf(
         // an empty clock is not listed: it goes into the clocks not made, shown only where nothing holds
         const refusal = planningRunMovedNothingError(result);
         logger.log(`Clock "${definition.label}" could not be generated: ${refusal.message}`);
-        on_not_made?.({ id: definition.id, label: definition.label, reason: refusal.message, only_where_nothing_holds: true });
-        if (on_not_made !== undefined) emitMakerLog(() => notMadeEvent(definition.id, refusal.reason));
+        onNotMade?.({ id: definition.id, label: definition.label, reason: refusal.message, only_where_nothing_holds: true });
+        if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(definition.id, refusal.reason));
         return null;
     }
     const { id } = definition;
@@ -1674,7 +1674,7 @@ export function runAlternativeOf(
     const originally_held = holds(result);
     // A site search still needs recovery evidence for a shortened confirmation, even if it merges away the clock.
     const check_merged = originally_held && result.stability_check.as_built?.confirmation_cut !== undefined;
-    const compare_merged = merged && comparison?.assess_merged(result) === true;
+    const compare_merged = merged && comparison?.assessMerged(result) === true;
     const list = (alternative: ClockAlternative, merged_windows?: ClockAlternative): ClockAlternativeRun => {
         if (!merged) {
             noteClockCompletion(alternative);
@@ -1693,7 +1693,7 @@ export function runAlternativeOf(
     let held = originally_held;
     const completed = result.primitive_round_robin_polling?.verification;
     const cached = completed?.signature === signature ? { disturbance_trial: completed.disturbance_trial,
-        disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence, recovery_proof_rows: completed[primitiveRecoveryRows] }
+        disturbance_trial_not_tried: undefined, start_dependence: completed.start_dependence, recovery_proof_rows: completed[primitive_recovery_rows] }
         : verification_cache?.get(signature);
     let loss: DisturbanceTrialAssessment = cached
         ? { disturbance_trial: cached.disturbance_trial, disturbance_trial_not_tried: cached.disturbance_trial_not_tried, recovery_proof_rows: cached.recovery_proof_rows }
@@ -1705,9 +1705,9 @@ export function runAlternativeOf(
     // inserters always enabled, then with those out of the loop always enabled too, as every clock was before they had
     // windows (see trialWithLoopWindows), until one does
     const remakes = [
-        { made: definition.without_in_loop_windows, applies: (it: BlueprintGenerationResult) => (it.loop_windows?.in_loop_ids?.length ?? 0) > 0,
+        { made: definition.withoutInLoopWindows, applies: (it: BlueprintGenerationResult) => (it.loop_windows?.in_loop_ids?.length ?? 0) > 0,
             what: "the enable windows of its loop's own inserters", left: "the loop's own inserters always enabled" },
-        { made: definition.without_loop_windows, applies: (it: BlueprintGenerationResult) => it.loop_windows !== undefined,
+        { made: definition.withoutLoopWindows, applies: (it: BlueprintGenerationResult) => it.loop_windows !== undefined,
             what: "the enable windows out of its loop", left: "always enabled" },
     ];
     for (const remake of remakes) {
@@ -1882,7 +1882,7 @@ export function runAlternativeOf(
     const judged_configs_of = new Map<Trial, JudgedConfigHash>();
     const judgedConfigOf = (trial: Trial): JudgedConfigHash => {
         const made = verdicts_with_copies_of.get(trial);
-        if (made !== undefined) return made.judged_config();
+        if (made !== undefined) return made.judgedConfig();
         if (!judged_configs_of.has(trial)) {
             const clock = judgedClockOf(trial);
             judged_configs_of.set(trial, judgedConfigHashOf({ config: clock.config, windows: clock.windows, window_cycle: clock.window_cycle_ticks, feeders: buildFeeders() }));
@@ -2169,7 +2169,7 @@ export function planClockAlternatives(
      * tasks need its clock, not its assessment, so they can run alongside the rest of the primary alternative. A task
      * that makes the primary clock again can pass its signature to runClockAlternativeTask.
      */
-    on_tasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
+    onTasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
     pass?: OutputSwingPass,
 ): ClockAlternativesPlan {
     const plan = withRunMemo(() => withBuildFeeders(config, () => {
@@ -2177,9 +2177,9 @@ export function planClockAlternatives(
         // the detection, once, before any clock is planned (made here where no generation running has made it): every planner
         // reads it (`currentBuildRegions`, the context)
         const regions = currentBuildRegions() ?? buildRegionsOf(build);
-        return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(build, options, regions, on_tasks)));
+        return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(build, options, regions, onTasks)));
     }), undefined, undefined, shouldRecordProof(config, options));
-    reportClockArrival(plan.primary, options.on_clock_arrival);
+    reportClockArrival(plan.primary, options.onClockArrival);
     return plan;
 }
 
@@ -2187,15 +2187,15 @@ function planPrimaryAndTasks(
     config: Config,
     options: GenerateClockOptions,
     regions: BuildRegions,
-    on_tasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
+    onTasks?: (context: ClockAlternativeContext, tasks: ClockAlternativeTask[], primary_signature: string | null) => void,
 ): ClockAlternativesPlan {
-    const logger = options.logger ?? defaultLogger;
+    const logger = options.logger ?? default_logger;
     // the primary clock is made here, before its run: the ways its constructions offer are the primary run's parts
     // the seconds and ticks of this planning are counted to a maker of their own: it is made before any maker runs
     const pass = activeOutputSwingPass(config);
     const makePrimary = () => timedMaker(PRIMARY_PLANNING_MAKER, () => collectingParts(() => {
         try {
-            const definition = inFindMaker("primary", () => primaryDefinition(config, options, options.on_progress_detail));
+            const definition = inFindMaker("primary", () => primaryDefinition(config, options, options.onProgressDetail));
             return { definition, result: definition.run(), hand_refusal: null };
         } catch (error) {
             if (!(error instanceof TaktOutputHandsError)) throw error;
@@ -2220,10 +2220,10 @@ function planPrimaryAndTasks(
     warnMachinePrototypes(config, logger);
     const primary = {
         ...withChestDrillFallbacks([actual_definition], config, true,
-            fallback_config => [primaryDefinition(fallback_config, options, options.on_progress_detail)])[0],
-        shared_windows: () => primaryDefinition(config, { ...options, shared_windows: true }, options.on_progress_detail),
-        without_loop_windows: () => primaryDefinition(config, { ...options, loop_windows: false }, options.on_progress_detail),
-        without_in_loop_windows: () => primaryDefinition(config, { ...options, loop_windows: "out-of-loop" }, options.on_progress_detail),
+            fallback_config => [primaryDefinition(fallback_config, options, options.onProgressDetail)])[0],
+        shared_windows: () => primaryDefinition(config, { ...options, shared_windows: true }, options.onProgressDetail),
+        without_loop_windows: () => primaryDefinition(config, { ...options, loop_windows: false }, options.onProgressDetail),
+        without_in_loop_windows: () => primaryDefinition(config, { ...options, loop_windows: "out-of-loop" }, options.onProgressDetail),
     };
     const terminal_swing_count = result === null ? undefined : plannedTerminalSwingCount(result.output_cycle_plan);
     const { ticks, exact_ticks } = result?.simulation_duration ?? { ticks: 0 };
@@ -2271,7 +2271,7 @@ function planPrimaryAndTasks(
     }
     const fluid_setpoint = isFluidSetpoint(config);
     if (!fluid_setpoint && config.setpoint.counts !== "destroyed" && observedWindowCycleExceedsLimit(context.window_cycle_ticks)) {
-        reportObservedWindowCycleLimit(context.window_cycle_ticks, logger, options.on_not_made);
+        reportObservedWindowCycleLimit(context.window_cycle_ticks, logger, options.onNotMade);
     }
     const tasks: ClockAlternativeTask[] = fluid_setpoint ? [] : [...runnable(alternativeDefinitions(config, context, {}), options)
         .map(definition => ({
@@ -2284,22 +2284,22 @@ function planPrimaryAndTasks(
             ...(isExplored("coordinated_sources") && { explored: true as const }),
         }] : [])];
     // a refused primary is not listed, so no task is merged away as its duplicate
-    on_tasks?.(context, tasks, pass_result === null || planningRunMovedNothing(pass_result) ? null : clockVerificationSignature(config, pass_result));
+    onTasks?.(context, tasks, pass_result === null || planningRunMovedNothing(pass_result) ? null : clockVerificationSignature(config, pass_result));
     if (pass_result === null && !primary_allowed) return { primary: null, context, tasks };
-    const made = timedMaker(primary.id, () => runAlternative(primary, config, logger, options.on_progress_detail, undefined, undefined, options.on_not_made));
+    const made = timedMaker(primary.id, () => runAlternative(primary, config, logger, options.onProgressDetail, undefined, undefined, options.onNotMade));
     const primary_run = made.run;
     const composition_parts = [...(pass_primary?.checked_grouped_parts ?? checked_grouped_parts), ...made.composition_parts ?? []];
     return { primary: primary_run === null ? null : withParts(primary_run, config, pass_primary?.parts ?? primary_ways), context, tasks,
         ...(primary_run === null && composition_parts.length > 0 && { composition_parts }) };
 }
 
-function reportObservedWindowCycleLimit(window_cycle_ticks: number, logger: Logger, on_not_made?: (clock: NotMadeClock) => void): void {
+function reportObservedWindowCycleLimit(window_cycle_ticks: number, logger: Logger, onNotMade?: (clock: NotMadeClock) => void): void {
     const limit_ticks = MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS;
     const reason = `The primary clock's ${window_cycle_ticks.toLocaleString("en-US")}-tick window cycle exceeds the `
         + `${limit_ticks.toLocaleString("en-US")}-tick limit.`;
     for (const { id, label } of [TIME_STUDY_WINDOWS_MAKER, MOVED_OUTPUT_SWING_MAKER]) {
         logger.log(`Clock "${label}" could not be generated: ${reason}`);
-        on_not_made?.({ id, label, reason });
+        onNotMade?.({ id, label, reason });
         emitMakerLog(() => notMadeEvent(id, reasonOf("observed_window_cycle_limit", { window_cycle_ticks, limit_ticks })));
     }
 }
@@ -2386,25 +2386,25 @@ function runTask(
     cut: TaskConfirmationCut | undefined,
     listed_ids?: readonly string[],
 ): ClockAlternativeTaskResult {
-    const logger = options.logger ?? defaultLogger;
-    const definition = runnable(alternativeDefinitions(config, context, quietOptions(options, logger, options.on_progress_detail)), options)
+    const logger = options.logger ?? default_logger;
+    const definition = runnable(alternativeDefinitions(config, context, quietOptions(options, logger, options.onProgressDetail)), options)
         .find(it => it.id === task_id);
     assert(definition !== undefined, `Unknown clock task "${task_id}"`);
     const assessed = new Set(assessed_signatures);
     // a search, as Node's generation cuts it (cutOf in generateAllAlternatives): its clocks not made are held until the run that is kept
     const cut_context = cut !== undefined && onlyWhenNeeded(definition, config) && definition.fallback !== true
         && confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined)
-        ? { maker: definition.id, incumbent: cut.incumbent, on_cut: options.on_confirmation_cut } : undefined;
+        ? { maker: definition.id, incumbent: cut.incumbent, on_cut: options.onConfirmationCut } : undefined;
     let composition_parts: CheckedGroupedPart[] | undefined;
     const run = madeUnderConfirmationCut(cut_context, () => {
         const held_not_made: NotMadeClock[] = [];
-        const on_not_made = options.on_not_made === undefined ? undefined : (clock: NotMadeClock) => { held_not_made.push(clock); };
-        const { value, events } = heldMakerLog(() => runAlternative(definition, config, logger, options.on_progress_detail, assessed, undefined, on_not_made,
+        const onNotMade = options.onNotMade === undefined ? undefined : (clock: NotMadeClock) => { held_not_made.push(clock); };
+        const { value, events } = heldMakerLog(() => runAlternative(definition, config, logger, options.onProgressDetail, assessed, undefined, onNotMade,
             !context.primary_stable));
         return { run: value.run, keep: () => {
             composition_parts = value.composition_parts;
             events.forEach(event => emitMakerLog(() => event));
-            held_not_made.forEach(clock => options.on_not_made?.(clock));
+            held_not_made.forEach(clock => options.onNotMade?.(clock));
         } };
     }, new Set(cut?.stable_signatures ?? []));
     let smaller_time_study: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined;
@@ -2415,15 +2415,15 @@ function runTask(
             run,
             ...(listed_ids !== undefined && listed_ids.length > 0 ? [{ alternatives: listed_ids.map(id => ({ id })) }] : []),
         ];
-        const smaller = runPendingSmallerTimeStudy(config, logger, options.on_progress_detail, smaller_assessed, undefined,
-            options.on_not_made, !context.primary_stable, existing_runs);
+        const smaller = runPendingSmallerTimeStudy(config, logger, options.onProgressDetail, smaller_assessed, undefined,
+            options.onNotMade, !context.primary_stable, existing_runs);
         if (smaller !== undefined && (smaller.run !== null || smaller.composition_parts !== undefined)) {
             smaller_time_study = smaller;
         }
-        if (smallerTimeStudyAllowance !== undefined && currentRegionScope() === undefined) {
+        if (active_smaller_time_study_allowance !== undefined && currentRegionScope() === undefined) {
             smaller_time_study_allowance = {
-                decided: smallerTimeStudyAllowance.decided,
-                tried: [...smallerTimeStudyAllowance.tried],
+                decided: active_smaller_time_study_allowance.decided,
+                tried: [...active_smaller_time_study_allowance.tried],
             };
         }
     }
@@ -2473,11 +2473,11 @@ function composeWithHandRoomFallback(config: Config, input: CoordinatedSourcesIn
     const compose = (trial: CoordinatedSourcesInput) => {
         const not_made: NotMadeClock[] = [];
         const { value, events } = heldMakerLog(() => coordinatedSourcesOnWindowCycles(config, trial, {
-            ...options, on_not_made: options.on_not_made && (clock => not_made.push(clock)),
+            ...options, onNotMade: options.onNotMade && (clock => not_made.push(clock)),
         }, assessed_signatures));
         return { value, keep: () => {
             events.forEach(event => emitMakerLog(() => event));
-            not_made.forEach(clock => options.on_not_made?.(clock));
+            not_made.forEach(clock => options.onNotMade?.(clock));
             return value;
         } };
     };
@@ -2498,8 +2498,8 @@ function coordinatedSourcesOnWindowCycles(
         const tried: { not_made: NotMadeClock[]; events: MakerLogEvent[] }[] = [];
         const listed = onWindowCycles(input, around => {
             const not_made: NotMadeClock[] = [];
-            const on_not_made = options.on_not_made === undefined ? undefined : (clock: NotMadeClock) => { not_made.push(clock); };
-            const { value, events } = heldMakerLog(() => coordinatedSourcesRunOf(config, around, { ...options, on_not_made }, assessed_signatures));
+            const onNotMade = options.onNotMade === undefined ? undefined : (clock: NotMadeClock) => { not_made.push(clock); };
+            const { value, events } = heldMakerLog(() => coordinatedSourcesRunOf(config, around, { ...options, onNotMade }, assessed_signatures));
             tried.push({ not_made, events });
             return value;
         }, runs => {
@@ -2511,7 +2511,7 @@ function coordinatedSourcesOnWindowCycles(
             for (const event of events) {
                 if (index === kept || (event.event === "composition" && event.final !== true)) emitMakerLog(() => event);
             }
-            if (index === kept) not_made.forEach(clock => options.on_not_made?.(clock));
+            if (index === kept) not_made.forEach(clock => options.onNotMade?.(clock));
         });
         return listed?.made ?? null;
     }
@@ -2524,23 +2524,23 @@ function coordinatedSourcesRunOf(
     options: GenerateClockOptions,
     assessed_signatures: readonly string[],
 ): ClockAlternativeRun | null {
-    const logger = options.logger ?? defaultLogger;
-    const quiet = quietOptions(options, logger, options.on_progress_detail);
+    const logger = options.logger ?? default_logger;
+    const quiet = quietOptions(options, logger, options.onProgressDetail);
     const beside_sources = input.parts.find(part => part.alternative_id === input.recommended_id)?.strategy;
     let not_admitted: readonly NotAdmittedPart[] = [];
-    const on_not_made = options.on_not_made === undefined ? undefined
-        : (clock: NotMadeClock) => options.on_not_made!({ ...clock, reason: withNotAdmitted(clock.reason, not_admitted) });
+    const onNotMade = options.onNotMade === undefined ? undefined
+        : (clock: NotMadeClock) => options.onNotMade!({ ...clock, reason: withNotAdmitted(clock.reason, not_admitted) });
     const run = runAlternativeOf({ id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, description: COORDINATED_SOURCES_DESCRIPTION, strategy: "coordinated_sources",
         ...(beside_sources !== undefined && { beside_sources }), run: () => coordinatedSourcesClock(config, input, { ...quiet, logger }, it => { not_admitted = it; }) },
-        config, logger, options.on_progress_detail, new Set(assessed_signatures), undefined, on_not_made, false);
+        config, logger, options.onProgressDetail, new Set(assessed_signatures), undefined, onNotMade, false);
     const listed = run?.alternatives.filter(it => it.verdict === "stable") ?? [];
     if (run !== null && run.alternatives.length === 0) {
-        on_not_made?.({ id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, reason: "Made, and the same clock as one made before it, which is listed." });
+        onNotMade?.({ id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, reason: "Made, and the same clock as one made before it, which is listed." });
         emitMakerLog(() => ({ event: "composition", outcome: "dropped", final: true, parts: null, reason: reasonOf("same_as_listed_clock") }));
-        if (on_not_made !== undefined) emitMakerLog(() => notMadeEvent(COORDINATED_SOURCES_MAKER, reasonOf("same_as_listed_clock")));
+        if (onNotMade !== undefined) emitMakerLog(() => notMadeEvent(COORDINATED_SOURCES_MAKER, reasonOf("same_as_listed_clock")));
     }
     if (run !== null && run.alternatives.length > 0 && listed.length === 0) {
-        options.on_not_made?.({ id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, reason: notStableReason(run.alternatives) });
+        options.onNotMade?.({ id: COORDINATED_SOURCES_MAKER, label: COORDINATED_SOURCES_LABEL, reason: notStableReason(run.alternatives) });
     }
     // the clock made is listed where it is stable, and otherwise logged with what the checks found of it: the clocks the copies drop are here
     if (run !== null) {
@@ -2548,7 +2548,7 @@ function coordinatedSourcesRunOf(
             const not_stable = reasonOf("not_stable", { verdict: alternative.verdict });
             emitMakerLog(() => madeCompositionEvent(config, alternative, alternative.verdict === "stable" ? "listed" : "dropped", alternative.verdict === "stable" ? null : not_stable));
         }
-        if (run.alternatives.length > 0 && listed.length === 0 && options.on_not_made !== undefined) {
+        if (run.alternatives.length > 0 && listed.length === 0 && options.onNotMade !== undefined) {
             emitMakerLog(() => notMadeEvent(COORDINATED_SOURCES_MAKER, reasonOf("not_stable", { verdict: run.alternatives[0].verdict })));
         }
     }
@@ -2587,7 +2587,7 @@ export function runRegionLayerTask(
     options: GenerateClockOptions = {},
     assessed_signatures: readonly string[] = [],
 ): ClockAlternativeRun | null {
-    return withLaneCheckObserver(options.on_lane_check, options.logger, () => withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
+    return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withRunMemo(() => withBuildFeeders(given, () => withBuildRegions(input.regions, () =>
         regionLayerRunOf(withoutOutsideSupply(given), input, options, assessed_signatures))),
         undefined, undefined, shouldRecordProof(given, options)));
 }
@@ -2596,12 +2596,12 @@ function regionLayerRunOf(config: Config, input: RegionLayerInput, options: Gene
     if (currentRegionScope() !== undefined) return null;
     const made = regionCutOf(config, input.regions);
     if (made === null) return null;
-    const logger = options.logger ?? defaultLogger;
+    const logger = options.logger ?? default_logger;
     const silent: Logger = { log: () => { }, warn: () => { }, error: logger.error.bind(logger), debug: () => { } } as Logger;
     const region: RegionScope = { whole: config, feeders: currentLaneFeeders(), lift: made.lift, stagger_log: [] };
     const { value: listed } = heldAsOneMaker(REGION_LAYER_MAKER, () => {
-        const cut_options: GenerateClockOptions = { ...options, logger: silent, on_progress: undefined, on_clock_arrival: undefined, on_progress_detail: undefined, on_not_made: undefined,
-            maker_log: undefined };
+        const cut_options: GenerateClockOptions = { ...options, logger: silent, onProgress: undefined, onClockArrival: undefined, onProgressDetail: undefined, onNotMade: undefined,
+            makerLog: undefined };
         // the cut group's generation, with the cut config's own detection, never the whole build's
         const cut = withLaneCheckScope("region_cut", () => withoutFindPreview(() => withRegionScope(region, () => withBuildFeeders(made.cut, () => {
             const build = withoutOutsideSupply(made.cut);
@@ -2613,7 +2613,7 @@ function regionLayerRunOf(config: Config, input: RegionLayerInput, options: Gene
         const assessed = new Set(assessed_signatures);
         const runs: ClockAlternativeRun[] = [];
         for (const clock of clocksToLift(clocks, cut.selected_index, input.recommended.wake_ups)) {
-            options.on_progress_detail?.(clock.label);
+            options.onProgressDetail?.(clock.label);
             const lifted = withLaneCheckScope("region_lift", () => inFindMaker(REGION_LAYER_MAKER,
                 () => liftedClockOf(config, made.lift, made.region, clock, input.recommended, { logger: silent, verify_as_built: true })));
             if (lifted === null) continue;
@@ -2678,11 +2678,11 @@ export function runTaktWitnessTask(
 
 function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
     return timedMaker(TAKT_WITNESS_MAKER, () => {
-        const logger = options.logger ?? defaultLogger;
+        const logger = options.logger ?? default_logger;
         const label = TAKT_WITNESS_LABEL;
         const refuse = (error: CodedError) => {
             logger.log(`${label}: ${error.message}`);
-            options.on_not_made?.({ id: TAKT_WITNESS_MAKER, label, reason: error.message });
+            options.onNotMade?.({ id: TAKT_WITNESS_MAKER, label, reason: error.message });
             emitMakerLog(() => notMadeEvent(TAKT_WITNESS_MAKER, error.reason));
             return null;
         };
@@ -2708,7 +2708,7 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
             withdrawFindMaker(TAKT_WITNESS_MAKER, error instanceof NoAllowedOutputSwingCount ? "skipped" : "exception");
             return refuseRunError(error);
         }
-        const sharedRecoveryNeeded = modelLanesOf(config).some(lane => lane.shared);
+        const shared_recovery_needed = modelLanesOf(config).some(lane => lane.shared);
         for (const make of [() => witness.compiled, witness.qualifyOutputOnly]) {
             let result: BlueprintGenerationResult | undefined;
             try {
@@ -2724,7 +2724,7 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
                     ? "Times the target output inserters and verified supply inserters together."
                     : "Times the target output inserters and leaves the verified supply inserters always on.",
                 run: () => result,
-            }, config, logger, options.on_progress_detail, new Set(assessed_signatures));
+            }, config, logger, options.onProgressDetail, new Set(assessed_signatures));
             if (run === null) {
                 if (result !== witness.compiled) return null;
                 continue;
@@ -2734,7 +2734,7 @@ function runTaktWitnessOnBuild(config: Config, options: GenerateClockOptions, as
                 const copies = recovery?.on_copies;
                 return clock.assessment.holds && clock.verdict === "stable" && recovery?.survives === true
                     && (recovery.not_tried?.length ?? 0) === 0
-                    && (!sharedRecoveryNeeded || (copies?.survives === true && copies.not_tried === undefined
+                    && (!shared_recovery_needed || (copies?.survives === true && copies.not_tried === undefined
                         && (copies.copies_not_judged?.length ?? 0) === 0));
             });
             if (alternatives.length > 0) {
@@ -2854,7 +2854,7 @@ function tightenSelectedOnBuild(config: Config, selected: TightenSelectedInput, 
 function tightenSelectedOn(config: Config, selected: TightenSelectedInput, options: GenerateClockOptions,
     export_count?: number): ClockAlternativeRun | null {
     return timedMaker(TIGHTEN_SELECTED_MAKER, () => withoutShortStartMemo(() => {
-        const logger = options.logger ?? defaultLogger;
+        const logger = options.logger ?? default_logger;
         const needs_sampled_starts = hasStockTheClockDoesNotSet(createEntityRegistryFromConfig(config));
         const takt_step = taktStepOf(selected.clock_windows);
         const export_baseline = { combinators: export_count };
@@ -2867,7 +2867,7 @@ function tightenSelectedOn(config: Config, selected: TightenSelectedInput, optio
                     id: selected.maker, label: selected.label, description: selected.description,
                     strategy: selected.strategy.id ?? "coordinated_sources", beside_sources: selected.beside_sources,
                     tightened_listing: selected, ...(uses_slice_three && { keep_merge_cost: true }), run: () => result,
-                }, config, logger, options.on_progress_detail, undefined, undefined, undefined, false);
+                }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
                 if (uses_slice_three && baseline_blueprint !== undefined) {
                     const { blueprint, blueprint_book } = decodeBlueprintFileBrowser(baseline_blueprint);
@@ -2897,7 +2897,7 @@ function tightenSelectedOn(config: Config, selected: TightenSelectedInput, optio
 /** A stateless worker runs just the selected whole-build clock. */
 export function runTightenSelectedTask(configuration: Config, selected: TightenSelectedInput, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
     if (currentRegionScope() !== undefined) return null;
-    return withLaneCheckObserver(options.on_lane_check, options.logger, () => withRunMemo(() => withBuildFeeders(configuration, () => {
+    return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withRunMemo(() => withBuildFeeders(configuration, () => {
         const config = withoutOutsideSupply(configuration);
         return withBuildRegions(buildRegionsOf(config), () => selected.output_swing_wait === undefined
             ? tightenSelectedOnBuild(config, selected, options)
@@ -2973,18 +2973,18 @@ function listsOrdinaryClock(run: ClockAlternativeRun): boolean {
     return run.alternatives.some(isListedOrdinaryClock) || (run.also?.some(listsOrdinaryClock) ?? false);
 }
 
-type ClockArrival = NonNullable<GenerateClockOptions["on_clock_arrival"]>;
+type ClockArrival = NonNullable<GenerateClockOptions["onClockArrival"]>;
 
-function reportClockArrival(run: ClockAlternativeRun | null, on_arrival?: ClockArrival): void {
+function reportClockArrival(run: ClockAlternativeRun | null, onArrival?: ClockArrival): void {
     publishFindRun(run);
-    if (run !== null && (run.alternatives.length > 0 || (run.also?.length ?? 0) > 0)) on_arrival?.(run);
+    if (run !== null && (run.alternatives.length > 0 || (run.also?.length ?? 0) > 0)) onArrival?.(run);
 }
 
 export function runShortPeriodClock(given: Config, options: GenerateClockOptions = {}): ClockAlternativeRun | null {
     const short = withRunMemo(() => currentLaneFeeders() === undefined
         ? withBuildFeeders(given, () => shortPeriodClockOf(given, options)) : shortPeriodClockOf(given, options),
         undefined, undefined, shouldRecordProof(given, options));
-    reportClockArrival(short, options.on_clock_arrival);
+    reportClockArrival(short, options.onClockArrival);
     return short;
 }
 
@@ -2993,7 +2993,7 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
         || planningPeriodOf(given) !== undefined
         || currentRegionScope() !== undefined) return null;
     const config = withoutOutsideSupply(given);
-    const logger = options.logger ?? defaultLogger;
+    const logger = options.logger ?? default_logger;
     checkShortPeriodPreflight(config, logger);
     const selectPlan = (build: Config) => {
         try {
@@ -3007,11 +3007,11 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
     if (initial === null) return null;
     const last_swings = Math.max(1, initial.swings - SHORT_PERIOD_SWING_ATTEMPTS + 1);
     for (let swings = initial.swings; swings >= last_swings; swings--) {
-        const atCount = { ...config, overrides: { ...config.overrides, terminal_swing_count: swings } };
-        const plan = swings === initial.swings ? initial : selectPlan(atCount);
+        const at_count = { ...config, overrides: { ...config.overrides, terminal_swing_count: swings } };
+        const plan = swings === initial.swings ? initial : selectPlan(at_count);
         const divisor = plan?.divisor;
         if (divisor === undefined || divisor === null) continue;
-        const candidate: PlanningConfig = { ...atCount, overrides: { ...atCount.overrides, lcm: divisor, derive_clock_windows: false } };
+        const candidate: PlanningConfig = { ...at_count, overrides: { ...at_count.overrides, lcm: divisor, derive_clock_windows: false } };
         const short = withShortPeriodPlan(() => withRepeatCertificate(() => {
             const definition: AlternativeDefinition = {
                 id: SHORT_PERIOD_CLOCK_ID,
@@ -3037,7 +3037,7 @@ function shortPeriodClockOf(given: Config, options: GenerateClockOptions): Clock
     return null;
 }
 
-let nextFindLogRun = 0;
+let next_find_log_run = 0;
 
 function generateAlternativesWithOptions(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
     try {
@@ -3048,16 +3048,16 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
 }
 
 function generateWithStartPhaseProof(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
-    const logPreview = typeof process === "undefined" ? undefined : process.env.CLOCK_FIND_PREVIEW;
-    const log = options.maker_log;
-    const preview: FindPreviewObserver | undefined = options.find_preview ?? (log === undefined || (logPreview !== "0" && logPreview !== "1") ? undefined : {
-        run: `log-${++nextFindLogRun}`,
-        ...(logPreview === "1" && { on_preview: preview => log({ event: "find_preview", preview }) }),
-        on_confirmed: confirmed => log({ event: "find_confirmed", ...confirmed }),
-        on_examined: examined => log({ event: "find_examined", ...examined }),
+    const log_preview = typeof process === "undefined" ? undefined : process.env.CLOCK_FIND_PREVIEW;
+    const log = options.makerLog;
+    const preview: FindPreviewObserver | undefined = options.find_preview ?? (log === undefined || (log_preview !== "0" && log_preview !== "1") ? undefined : {
+        run: `log-${++next_find_log_run}`,
+        ...(log_preview === "1" && { onPreview: preview => log({ event: "find_preview", preview }) }),
+        onConfirmed: confirmed => log({ event: "find_confirmed", ...confirmed }),
+        onExamined: examined => log({ event: "find_examined", ...examined }),
     });
     // the makers and searches below make their options again: each check reads the switch instead (startPhaseProofOn)
-    return withLaneCheckObserver(options.on_lane_check, options.logger, () => withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.maker_log, () => withRunMemo(() => withBuildFeeders(config, () => {
+    return withLaneCheckObserver(options.onLaneCheck, options.logger, () => withStartPhaseProof(options.prove_start_phases === true, () => withMakerLog(options.makerLog, () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         // the detection, once, before any clock is planned: the generation and every planner read it
         // Retire any pending Find previews before pricing can contradict the selected clock's sample.
@@ -3072,7 +3072,7 @@ function generateWithStartPhaseProof(config: Config, options: GenerateClockOptio
             };
             // Keep progress reads on the caller's options, including callbacks installed during generation.
             const legacy = generateWithOutputSwingPasses(build, options, owns_options, run => {
-                options.on_clock_arrival?.(run);
+                options.onClockArrival?.(run);
                 if (attempted === undefined && listsOrdinaryClock(run)) tryShortClock();
             });
             // Try once at the end if the ordinary search listed no clock with enable windows.
@@ -3084,7 +3084,7 @@ function generateWithStartPhaseProof(config: Config, options: GenerateClockOptio
                 ? combineClockAlternativeRuns([{ signature: "final", alternatives }], clock => clock.ranking)
                 : { alternatives, selected_index: index === 0 ? -1 : legacy.selected_index, order: [...legacy.order, index] };
             if (makerLogOn()) {
-                for (const event of resultEvents(build, ranking, options.logger ?? defaultLogger, index)) emitMakerLog(() => event);
+                for (const event of resultEvents(build, ranking, options.logger ?? default_logger, index)) emitMakerLog(() => event);
             }
             return { ...legacy, ...ranking };
         }), config, options)));
@@ -3110,9 +3110,9 @@ function withSelectedProof(result: ClockAlternativesResult, config: Config, opti
 }
 
 function generateWithOutputSwingPasses(config: Config, options: GenerateClockOptions, owns_options: boolean,
-    on_arrival: ClockArrival): ClockAlternativesResult {
+    onArrival: ClockArrival): ClockAlternativesResult {
     const limit = outputSwingLimitOf(config);
-    if (limit === undefined || options.fractional_swings === true) return generateAllAlternatives(config, options, owns_options, on_arrival);
+    if (limit === undefined || options.fractional_swings === true) return generateAllAlternatives(config, options, owns_options, onArrival);
     const seen = new Set<number>();
     const skipped = new Set<number>();
     let wait: number | null = 0;
@@ -3120,7 +3120,7 @@ function generateWithOutputSwingPasses(config: Config, options: GenerateClockOpt
     while (wait !== null) {
         const pass: OutputSwingPass = { limit, wait, listing };
         const result = withOutputSwingPass(config, pass,
-            () => generateAllAlternatives(config, options, owns_options, on_arrival, context => { listing ??= outputSwingListingOf(context); }));
+            () => generateAllAlternatives(config, options, owns_options, onArrival, context => { listing ??= outputSwingListingOf(context); }));
         for (const count of result.output_swing_skipped ?? []) skipped.add(count);
         if (result.alternatives.some(clock => qualifiesAtOutputWait(clock, pass.wait))) {
             return withOutputSwingReport(result, { wait, skipped: [...skipped].sort((a, b) => a - b), placement: limit.placement });
@@ -3128,7 +3128,7 @@ function generateWithOutputSwingPasses(config: Config, options: GenerateClockOpt
         wait = nextOutputSwingPass(pass, result.alternatives, seen);
         nextFindPreviewPass();
     }
-    const result = generateAllAlternatives(config, options, owns_options, on_arrival);
+    const result = generateAllAlternatives(config, options, owns_options, onArrival);
     return withOutputSwingReport(result, { wait: null, skipped: [], placement: limit.placement });
 }
 
@@ -3138,23 +3138,23 @@ function withOutputSwingReport(result: ClockAlternativesResult, report: OutputSw
 }
 
 function generateAllAlternatives(config: Config, options: GenerateClockOptions, owns_options: boolean,
-    on_arrival?: ClockArrival, freeze?: (context: ClockAlternativeContext) => void,
+    onArrival?: ClockArrival, freeze?: (context: ClockAlternativeContext) => void,
 ): ClockAlternativesResult {
-    const logger = options.logger ?? defaultLogger;
+    const logger = options.logger ?? default_logger;
     let current_step = TAKT_BATCHES;
     let completed = 0;
     let total: number | null = null;
-    const report = (detail?: string) => options.on_progress?.({ step: current_step, detail, completed, total });
+    const report = (detail?: string) => options.onProgress?.({ step: current_step, detail, completed, total });
 
     const not_made: NotMadeClock[] = [];
-    const on_not_made = (clock: NotMadeClock) => {
+    const onNotMade = (clock: NotMadeClock) => {
         not_made.push(clock);
-        options.on_not_made?.(clock);
+        options.onNotMade?.(clock);
     };
 
     report();
     const pass = activeOutputSwingPass(config);
-    const plan = planClockAlternatives(config, { ...options, on_clock_arrival: on_arrival, on_progress_detail: report, on_not_made });
+    const plan = planClockAlternatives(config, { ...options, onClockArrival: onArrival, onProgressDetail: report, onNotMade });
     freeze?.(plan.context);
     completed++;
 
@@ -3181,7 +3181,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     const may_cut = confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined);
     const cutOf = (definition: AlternativeDefinition, incumbent: StableClockOnOffer | undefined) => {
         if (incumbent === undefined || !may_cut || !onlyWhenNeeded(definition, config) || definition.fallback === true) return undefined;
-        return { maker: definition.id, incumbent, on_cut: options.on_confirmation_cut };
+        return { maker: definition.id, incumbent, on_cut: options.onConfirmationCut };
     };
     const generate = (made: AlternativeDefinition[], incumbent?: StableClockOnOffer) => {
         for (const definition of made) {
@@ -3202,20 +3202,20 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
                 return { run: value.run, keep: () => {
                     refused_parts[index] = value.composition_parts;
                     events.forEach(event => emitMakerLog(() => event));
-                    held_not_made.forEach(on_not_made);
+                    held_not_made.forEach(onNotMade);
                 } };
             });
             completed++;
             runs[index] = run;
-            reportClockArrival(run, on_arrival);
+            reportClockArrival(run, onArrival);
             if (definition.id === TIME_STUDY_WINDOWS_MAKER.id) {
-                const smaller = runPendingSmallerTimeStudy(config, logger, report, undefined, verification_cache, on_not_made,
+                const smaller = runPendingSmallerTimeStudy(config, logger, report, undefined, verification_cache, onNotMade,
                     !plan.context.primary_stable, runs);
                 if (smaller !== undefined && (smaller.run !== null || smaller.composition_parts !== undefined)) {
                     const slot = runs.length;
                     runs[slot] = smaller.run;
                     refused_parts[slot] = smaller.composition_parts;
-                    if (smaller.run !== null) reportClockArrival(smaller.run, on_arrival);
+                    if (smaller.run !== null) reportClockArrival(smaller.run, onArrival);
                 }
             }
         }
@@ -3272,10 +3272,10 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         total++;
         report();
         const run = timedMaker(COORDINATED_SOURCES_MAKER, () =>
-            runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(runs, ranked_ids, refused_parts), { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs),
+            runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(runs, ranked_ids, refused_parts), { ...options, onProgressDetail: report, onNotMade }, signaturesOf(runs),
                 plan.context.regions));
         runs.push(run);
-        reportClockArrival(run, on_arrival);
+        reportClockArrival(run, onArrival);
         completed++;
     }
     // then, where the build has repeated groups of machines, one group's clocks on every group (region-layer.ts), beside the clocks above;
@@ -3291,9 +3291,9 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         current_step = REGION_LAYER_LABEL;
         total++;
         report();
-        const run = runRegionLayerTask(config, region_input, { ...options, on_progress_detail: report }, signaturesOf(runs));
+        const run = runRegionLayerTask(config, region_input, { ...options, onProgressDetail: report }, signaturesOf(runs));
         runs.push(run);
-        reportClockArrival(run, on_arrival);
+        reportClockArrival(run, onArrival);
         completed++;
     }
 
@@ -3305,9 +3305,9 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         current_step = witness.label;
         total++;
         report();
-        const run = runTaktWitnessOnBuild(config, { ...options, on_progress_detail: report, on_not_made }, signaturesOf(runs));
+        const run = runTaktWitnessOnBuild(config, { ...options, onProgressDetail: report, onNotMade }, signaturesOf(runs));
         runs.push(run);
-        reportClockArrival(run, on_arrival);
+        reportClockArrival(run, onArrival);
         completed++;
     }
 
@@ -3320,10 +3320,10 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
         if (task !== null) {
             const original = selected.result;
             const count = (original.modulo_blueprint ?? original.blueprint).entities.length;
-            const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, task.input, { ...options, on_progress_detail: undefined }, count));
+            const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, task.input, { ...options, onProgressDetail: undefined }, count));
             if (tightened !== null) {
                 const replaced = replaceAlternativeInRuns(runs, tightened, selected);
-                if (replaced !== runs) withoutFindPreview(() => reportClockArrival(tightened, on_arrival));
+                if (replaced !== runs) withoutFindPreview(() => reportClockArrival(tightened, onArrival));
                 runs = replaced;
             }
         }
@@ -3390,7 +3390,7 @@ function exploredRuns(input: {
     if (isExplored("coordinated_sources") && input.ranked_ids.length > 0) {
         report(COORDINATED_SOURCES_LABEL);
         made(COORDINATED_SOURCES_MAKER, runCoordinatedSourcesTask(config, coordinatedSourcesInputOf(input.shipped, input.ranked_ids, input.refused_parts),
-            { ...options, on_progress_detail: report, on_not_made: undefined }, shipped_signatures));
+            { ...options, onProgressDetail: report, onNotMade: undefined }, shipped_signatures));
     }
     return { runs, same_as_shipped };
 }

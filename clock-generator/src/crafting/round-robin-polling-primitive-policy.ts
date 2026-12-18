@@ -42,7 +42,7 @@ export function withSecondaryPlanningProvenance<T extends BlueprintGenerationRes
 }
 
 /** Recovery observations travel with the verification without changing its serialized verdict. */
-export const primitiveRecoveryRows = Symbol("primitive recovery rows");
+export const primitive_recovery_rows = Symbol("primitive recovery rows");
 
 /** Derived scheduling policy, distinct from user overrides and legacy final-taker aggregate counts. */
 export interface PrimitiveRoundRobinPollingPolicy {
@@ -61,7 +61,7 @@ export interface PrimitiveRoundRobinPollingPolicy {
         signature: string;
         disturbance_trial: DisturbanceTrialVerdict;
         start_dependence: StartDependence | null;
-        [primitiveRecoveryRows]?: readonly RecoveryProof[];
+        [primitive_recovery_rows]?: readonly RecoveryProof[];
     };
 }
 

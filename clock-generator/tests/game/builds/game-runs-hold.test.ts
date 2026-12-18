@@ -1,6 +1,6 @@
 import { rateDecimal } from "../../../src/config/setpoint-rate";
 import {describe, expect, test} from "vitest";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {readControls, RunControls, runHolds} from "./clock-controls";
 import {expectRunIsConsistent} from "../helpers/fixture-mechanics";
@@ -63,11 +63,11 @@ describe("the game's run of the recorded clock holds the target and recovers", (
 
     describe("lithium silo", () => {
         const controls = readControls<RunControls>("lithium-plate-80-silo-chest-clock-controls.json");
-        test.each(lithiumSiloCases().map(variant => [variant.name, variant.known_limit === undefined]))("%s", (name, holdsTarget) => {
+        test.each(lithiumSiloCases().map(variant => [variant.name, variant.known_limit === undefined]))("%s", (name, holds_target) => {
             const {native} = controls.cases[name];
             // the game holds the target over the baseline and is back at it after each disturbance, but for the known limit, which never makes the target over a minute
-            expect(runHolds(native), native.result).toBe(holdsTarget);
-            if (!holdsTarget) expect(native.baseline?.meets ?? false, "the known limit misses the target").toBe(false);
+            expect(runHolds(native), native.result).toBe(holds_target);
+            if (!holds_target) expect(native.baseline?.meets ?? false, "the known limit misses the target").toBe(false);
         });
     });
 
@@ -86,7 +86,7 @@ describe("the game's run of the recorded clock holds the target and recovers", (
         // the run under the protocol (a minute of baseline, the ore cut, the output blocked) was recorded on the pinned clock and holds the target and recovers from both
         test.each([["ore-voider-exact-speed", "IRON_ORE_VOIDER_400_EXACT_SPEED"], ["ore-voider-overbeaconed", "IRON_ORE_VOIDER_400_OVERBEACONED"]] as const)("%s", async (name, sample) => {
             const {native, generation} = controls.cases[name];
-            expectRunIsConsistent(native, generation!, rateDecimal((await loadConfigFromFile(ConfigPaths[sample])).setpoint.items_per_second));
+            expectRunIsConsistent(native, generation!, rateDecimal((await loadConfigFromFile(config_paths[sample])).setpoint.items_per_second));
             expect(runHolds(native), native.result).toBe(true);
         });
     });

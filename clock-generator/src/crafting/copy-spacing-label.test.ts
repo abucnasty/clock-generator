@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Logger } from "../common/logger";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { Config, ConfigSchema } from "../config/schema";
 import { itemRef } from "../data/item-ref";
@@ -180,7 +180,7 @@ describe("a belt the build drops onto, stated per copy", () => {
 
 describe("Automation 120 foundries", () => {
     it("states belt 1 per copy: no shared row or warning for it, and a per-copy feed insight for each lane", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
         expect(config.belts.find(belt => belt.id === 1)!.lanes.map(it => it.sharing)).toEqual(["per_copy", "per_copy"]);
         expect(sharedLanesOf(config).filter(it => it.belt_id === 1)).toEqual([]);
         expect(droppedOntoSharedLanes(config)).toEqual([]);

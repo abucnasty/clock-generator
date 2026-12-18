@@ -68,9 +68,9 @@ describe("the frame of each of the 10 repository builds", () => {
     }
 
     it("turns processing unit 80 by 270 degrees and utility 320 by a transpose", () => {
-        const byName = new Map(FIXTURE.rows.map((r) => [r.build, r]));
-        expect(byName.get("processing-unit-80")).toMatchObject({ transform: "rotate 270", mirrored: false });
-        expect(byName.get("utility-320")).toMatchObject({ transform: "transpose", mirrored: true, placed: 24, reads: 30 });
+        const by_name = new Map(FIXTURE.rows.map((r) => [r.build, r]));
+        expect(by_name.get("processing-unit-80")).toMatchObject({ transform: "rotate 270", mirrored: false });
+        expect(by_name.get("utility-320")).toMatchObject({ transform: "transpose", mirrored: true, placed: 24, reads: 30 });
         expect(FIXTURE.rows).toHaveLength(10);
     });
 });
@@ -150,7 +150,7 @@ describe("the tie rule", () => {
     });
 
     it("prefers the frame that places more reads, then the one that agrees on more inserter directions", () => {
-        const withInserters: FrameBlueprintEntity[] = [
+        const with_inserters: FrameBlueprintEntity[] = [
             { name: "stack-inserter", position: { x: 0.5, y: 0.5 }, direction: 4 },
             { name: "stack-inserter", position: { x: 4.5, y: 0.5 }, direction: 8 },
         ];
@@ -158,10 +158,10 @@ describe("the tie rule", () => {
             { kind: "inserter", name: "stack-inserter", position: { x: 14.5, y: 0.5 }, direction: 8 },
             { kind: "inserter", name: "stack-inserter", position: { x: 10.5, y: 0.5 }, direction: 4 },
         ];
-        const frame = frameOf(withInserters, reads)!;
+        const frame = frameOf(with_inserters, reads)!;
         expect(frame).toMatchObject({ transform: "identity", translation: { x: 10, y: 0 }, placed: 2, tie_count: 1 });
         // a read that matches nothing is not placed, and gives no frame where no name matches
-        expect(frameOf(withInserters, [{ kind: "chest", name: "unknown", position: { x: 0, y: 0 } }])).toBeNull();
-        expect(frameOf(withInserters, [])).toBeNull();
+        expect(frameOf(with_inserters, [{ kind: "chest", name: "unknown", position: { x: 0, y: 0 } }])).toBeNull();
+        expect(frameOf(with_inserters, [])).toBeNull();
     });
 });

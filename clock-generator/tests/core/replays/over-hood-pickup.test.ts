@@ -5,7 +5,7 @@ import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../src/entities/traits/lane-ends";
 import { BELT_SPEEDS, configAtSpeed } from "../../game/helpers/belt-speed-fixtures";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep, type PartStock } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";
 
@@ -21,19 +21,19 @@ interface Clip {
     name: string; belt_speed: number; near_lane: 1 | 2; backed: boolean; recipe: string; crafting_speed: number;
     item: string; lane_items: string[]; frames: [held: number, lane1: [number, number][], lane2: [number, number][]][];
 }
-const fixture = readCommittedJson(path.join(GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT, "pickup-clips.json.zst")) as { seed_tick: number; clips: Clip[] };
+const fixture = readCommittedJson(path.join(game_fixture_paths.OVER_THE_HOOD_UNDERGROUND_EXIT, "pickup-clips.json.zst")) as { seed_tick: number; clips: Clip[] };
 const INSERTER = "inserter:2";
 /** The moving clips' stream: stacks of 4, a lane half a tile long (the recording's) */
 const MOVING_STACK = 4;
 const LANE_LENGTH = 0.5 * 256;
 let base: Config;
-beforeAll(async () => { base = await loadConfigFromFile(path.join(GameFixturePaths.FRONT_UNDERGROUND_EXIT, "config.json")); });
+beforeAll(async () => { base = await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_EXIT, "config.json")); });
 
 for (const clip of fixture.clips) test(`the core's over-the-hood pickup matches native clip: ${clip.name}`, () => {
     const config = withEveryLaneEnd(structuredClone(base), clip.backed ? "dead_end" : "infinite");
     const speed = BELT_SPEEDS.find(speed => speed.units / 32 === clip.belt_speed)!;
     configAtSpeed(config, speed);
-    const clipItem = itemRef(clip.item);
+    const clip_item = itemRef(clip.item);
     const product = itemRef(clip.recipe);
     config.setpoint.item = product;
     config.machines[0] = { ...config.machines[0], recipe: { name: clip.recipe, quality: 'normal' as const }, crafting_speed: clip.crafting_speed, productivity: 0 };
@@ -64,7 +64,7 @@ for (const clip of fixture.clips) test(`the core's over-the-hood pickup matches 
         const tick = fixture.seed_tick + index;
         const [held, ...lanes] = clip.frames[index], previous = clip.frames[index - 1][0];
         if (held < previous || held === 0) {
-            steps.push({ hold: { inserter: INSERTER, item: clipItem, quantity: 0 } });
+            steps.push({ hold: { inserter: INSERTER, item: clip_item, quantity: 0 } });
             collecting = false;
         }
         if (held > previous && previous === 0) collecting = true;
@@ -82,7 +82,7 @@ for (const clip of fixture.clips) test(`the core's over-the-hood pickup matches 
             expect(core.kind).toBe(clip.backed ? "backpressure" : "moving");
             return JSON.stringify(core.stacks) !== JSON.stringify(stock);
         }).length;
-        const wrong_item = !sameItem(hand.quantity > 0 ? hand.item : null, held ? clipItem : null);
+        const wrong_item = !sameItem(hand.quantity > 0 ? hand.item : null, held ? clip_item : null);
         if (hand.quantity !== held || wrong_item || lane_mismatches) differences.push({ tick, actual: held, predicted: hand.quantity,
             ...(wrong_item && { actual_item: clip.item, predicted_item: hand.item }), ...(lane_mismatches > 0 && { lane_mismatches }) });
     }

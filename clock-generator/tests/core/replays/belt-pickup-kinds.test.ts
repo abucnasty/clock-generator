@@ -204,13 +204,13 @@ const isLegacy = (key: KindKey) => key.kind === "stack-inserter" && key.quality 
 const LEGACY_NOT_MATCHED = ["matrix/fast-s2-backed-lboth/52", "matrix/fast-s2-backed-lboth/53"];
 
 describe("the recorded long-handed approaches", () => {
-    const traceIds = [
+    const trace_ids = [
         "matrix/turbo-s1-moving-lboth/14",
         "matrix/turbo-s2-moving-lboth/14",
         "matrix/turbo-s3-moving-lboth/14",
         "one-lane/turbo-s4-moving-l1/3",
     ];
-    for (const id of traceIds) {
+    for (const id of trace_ids) {
         const set = id.startsWith("matrix/") ? "matrix" : "one-lane";
         const trace = all(set).find(t => t.id === id)!;
         test(`${id}: matches every recorded replay sample`, () => {
@@ -307,9 +307,9 @@ describe("the table of the belt pickups that the simulator runs", () => {
             ],
             chests: [{ id: 9, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true }],
         }) as Config;
-        const excludesCopper = { filters: [{ name: "copper-plate", quality: "normal" }], filter_mode: "blacklist" };
+        const excludes_copper = { filters: [{ name: "copper-plate", quality: "normal" }], filter_mode: "blacklist" };
         test("a static blacklist carries only the accepted far-lane item and deposits it", () => {
-            const made = machineFed("stack-inserter", "legendary", ["copper-plate", "iron-plate"], excludesCopper);
+            const made = machineFed("stack-inserter", "legendary", ["copper-plate", "iron-plate"], excludes_copper);
             expect(() => validateConfig(made)).not.toThrow();
             const inserter = "inserter:1";
             const steps: PartStep[] = [
@@ -327,8 +327,8 @@ describe("the table of the belt pickups that the simulator runs", () => {
         });
 
         test("a static blacklist uses the non-legacy belt pickup cell", () => {
-            const fast = machineFed("fast-inserter", "normal", undefined, excludesCopper);
-            const long = machineFed("long-handed-inserter", "legendary", ["copper-plate", "iron-plate"], { ...excludesCopper, stack_size: 1 });
+            const fast = machineFed("fast-inserter", "normal", undefined, excludes_copper);
+            const long = machineFed("long-handed-inserter", "legendary", ["copper-plate", "iron-plate"], { ...excludes_copper, stack_size: 1 });
             expect(generatorRuns(fast)).toBe(true);
             expect(() => askPartsOfConfig(fast, [])).not.toThrow();
             expect(cellOf(long, long.inserters[0])).toMatchObject({ outcome: "refused", reason: "hand" });
@@ -395,7 +395,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             "a blacklist supplies a %s with the one item it keeps", prototype => {
                 const infinity = prototype === "infinity-chest";
                 const made = machineFed("stack-inserter", "legendary", ["iron-plate", "copper-plate"], {
-                    ...excludesCopper, sink: { type: "chest", id: 3 }, overrides: { enable_control: { mode: "ALWAYS" } },
+                    ...excludes_copper, sink: { type: "chest", id: 3 }, overrides: { enable_control: { mode: "ALWAYS" } },
                 });
                 made.belts[0].lanes.forEach(lane => { lane.lane_end = { kind: "dead_end" }; });
                 made.chests!.push(infinity
@@ -406,8 +406,8 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 expect(itemsPutInto(made, 3, { machineOutputs: () => [], beltItems: () => [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] })).toEqual([{ name: "iron-plate", quality: "normal" }]);
                 const steps = Array.from({ length: 12 }, (): PartStep => ({ tick: {} }));
                 steps.push({ container: { container: "chest:3", item: { name: "iron-plate", quality: "normal" } } });
-                const handedOff = infinity ? configForSimulator(made) : made;
-                const placement = { ...handedOff, machines: [], inserters: [handedOff.inserters[0]] };
+                const handed_off = infinity ? configForSimulator(made) : made;
+                const placement = { ...handed_off, machines: [], inserters: [handed_off.inserters[0]] };
                 const built = askPartsOfConfig(placement, steps, { configured_controls: true });
                 expect(built.build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([{ item: { name: "iron-plate", quality: "normal" }, hand: 16 }]);
                 expect(built.answers.at(-1)).toBe(16);
@@ -431,7 +431,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             },
         );
 
-        test.each([false, true])("a static blacklist controls the nutrients route through a buffer: %s", throughBuffer => {
+        test.each([false, true])("a static blacklist controls the nutrients route through a buffer: %s", through_buffer => {
             const made = ConfigSchema.parse({
                 setpoint: { item: { name: "jelly", quality: "normal" }, items_per_second: 1, copies: 1 },
                 machines: [{ id: 1, recipe: { name: "jellynut-processing", quality: 'normal' as const }, prototype: "biochamber", crafting_speed: 2, productivity: 0 }],
@@ -439,14 +439,14 @@ describe("the table of the belt pickups that the simulator runs", () => {
                 chests: [
                     { id: 2, type: "infinity-chest", item_filter: [{ item_name: { name: "jellynut", quality: "normal" }, request_count: 100 }] },
                     { id: 9, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
-                    ...(throughBuffer ? [{ id: 3, type: "buffer-chest", prototype: "steel-chest", item_filter: { name: "nutrients", quality: "normal" }, storage_size: 48 }] : []),
+                    ...(through_buffer ? [{ id: 3, type: "buffer-chest", prototype: "steel-chest", item_filter: { name: "nutrients", quality: "normal" }, storage_size: 48 }] : []),
                 ],
                 inserters: [
-                    { id: 1, source: { type: "belt", id: 1 }, sink: { type: throughBuffer ? "chest" : "machine", id: throughBuffer ? 3 : 1 },
+                    { id: 1, source: { type: "belt", id: 1 }, sink: { type: through_buffer ? "chest" : "machine", id: through_buffer ? 3 : 1 },
                         filter_mode: "blacklist", filters: [{ name: "stone", quality: "normal" }] },
                     { id: 2, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 } },
                     { id: 9, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 9 } },
-                    ...(throughBuffer ? [{ id: 3, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } }] : []),
+                    ...(through_buffer ? [{ id: 3, source: { type: "chest", id: 3 }, sink: { type: "machine", id: 1 } }] : []),
                 ],
             });
             expect(() => validateConfig(made)).not.toThrow();
@@ -454,7 +454,7 @@ describe("the table of the belt pickups that the simulator runs", () => {
             expect(hands).toEqual([{ item: { name: "nutrients", quality: "normal" }, hand: 16 }]);
             made.inserters[0].filters = [{ name: "nutrients", quality: "normal" }];
             expect(validateInserterCoverage(made)).toContainEqual(expect.objectContaining({ kind: "missing_input_inserter", item_name: { name: "nutrients", quality: "normal" } }));
-            if (throughBuffer) {
+            if (through_buffer) {
                 expect(() => askPartsOfConfig(made, [])).toThrow("Inserter 1's blacklist excludes every item on Belt 1. No item reaches Chest 3.");
                 const { build } = askPartsOfConfig(made, [], { any_belt_pickup: true });
                 expect(build.inserters.find(arm => arm.id === "inserter:1")?.hands).toEqual([]);
@@ -678,14 +678,14 @@ describe("regressions, each tied to the held counts and departure samples of its
 });
 
 afterAll(() => {
-    const legacyFile = process.env.BELT_PICKUP_LEGACY_SAMPLES;
-    if (legacyFile) {
+    const legacy_file = process.env.BELT_PICKUP_LEGACY_SAMPLES;
+    if (legacy_file) {
         const samples: string[] = [];
         for (const trace of all("matrix", t => LEGACY_NOT_MATCHED.includes(t.id))) {
             let sample = 0;
             replayKindTrace(trace, {}, observation => samples.push(JSON.stringify([trace.id, ++sample, observation])));
         }
-        fs.writeFileSync(legacyFile, samples.join("\n") + "\n");
+        fs.writeFileSync(legacy_file, samples.join("\n") + "\n");
     }
     const file = process.env.BELT_PICKUP_KINDS_REPORT;
     if (!file) return;

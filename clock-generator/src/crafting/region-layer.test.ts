@@ -2,7 +2,7 @@ import { type PlanningOverrides } from "../config/planning-period";
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import { withBuildFeeders } from "./copies-verdict";
 import { ConfigSchema, type Config } from "../config/schema";
@@ -30,7 +30,7 @@ describe("the cut of the first repeated group of machines", () => {
     let utility: Config;
     let orbit: RegionOrbit;
     beforeAll(async () => {
-        utility = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        utility = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
         orbit = orbitOf(utility);
     });
 
@@ -47,7 +47,7 @@ describe("the cut of the first repeated group of machines", () => {
     });
 
     it("is refused, with the code, where the build cannot be cut", async () => {
-        const military = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
+        const military = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
         expect(cutRegionConfig(military, orbitOf(military), 0)).toMatchObject({ kind: "not_cut", reason: "output_belt" });
         const without = (node: string): RegionOrbit => ({ ...orbit, regions: orbit.regions.map((region, k) => k > 0 ? region
             : { ...region, nodes: region.nodes.filter(it => it !== node), arms: region.arms.filter(it => it !== node) }) });
@@ -76,7 +76,7 @@ describe("the cut of a group that drops onto lanes the groups share", () => {
 
     // the processing unit 80 build exports 40 electronic circuits a second on each lane of belt 2; both groups drop onto its lane 1
     it("gives each group its share of what a shared belt exports, so that the group alone can make it", async () => {
-        const build = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+        const build = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
         const orbit = firstOrbitOf(buildRegionsOf(build));
         expect(orbit?.shared_lanes).toEqual(["belt:2/lane:1"]);
         for (const k of [0, 1]) {
@@ -90,7 +90,7 @@ describe("the cut of a group that drops onto lanes the groups share", () => {
     });
 
     it("refuses an infeasible export share even when each group has the same number of arms on each belt", async () => {
-        const build = structuredClone(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));
+        const build = structuredClone(await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));
         const high = build.belts.find(belt => belt.id === 2)!;
         const low = structuredClone(high);
         low.id = 6;
@@ -123,7 +123,7 @@ describe("the cut of a group that drops onto lanes the groups share", () => {
 describe("the cut of a group whose shared belt is also filled from outside the groups", () => {
     let build: Config;
     beforeAll(async () => {
-        build = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+        build = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
     });
     const lanesOf = (config: Config, belt: number) => config.belts.find(it => it.id === belt)!.lanes
         .map(it => [it.ingredient, "consumption_per_second" in it ? it.consumption_per_second : undefined]);
@@ -167,8 +167,8 @@ describe("the lift of a group's clock onto every group", () => {
     let utility: Config;
     let grenade: Config;
     beforeAll(async () => {
-        utility = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
-        grenade = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+        utility = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        grenade = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
     });
     const window = [{ start: 10, end: 20 }];
 

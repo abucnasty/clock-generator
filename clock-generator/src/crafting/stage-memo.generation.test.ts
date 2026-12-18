@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { openNativeSession } from "../core-node";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateQuietClockAlternatives } from "./alternatives";
 import { canonicalKey, RunMemo } from "./plan/run-memo";
@@ -13,7 +13,7 @@ import { watchNativeTicks } from "../../tests/core/core-backend";
 const shared_start_key = "52f6c811ac695f4cf9eac53b0adae2ad0e68810c830a59655dd8397e01e7105c";
 
 it("reuses the measured start when a strict confirmation sees the quick trial's offset", async () => {
-    const configuration = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+    const configuration = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
     const run = RunMemo.prototype.run;
     const generate = () => {
         const shared: { requested: number; executed: number }[] = [];
@@ -53,10 +53,10 @@ it("reuses the measured start when a strict confirmation sees the quick trial's 
         stopObserving();
     }
     const unobserved = generate();
-    const sharedRun = { requested: 2376, executed: 2162 };
+    const shared_run = { requested: 2376, executed: 2162 };
     expect(fills).toBeGreaterThan(0);
     expect(unobserved.result).toEqual(observed.result);
     // The second simulator request can reuse the native answer even with the generator's sampled-start memo off.
-    expect(observed.shared).toEqual([sharedRun, { ...sharedRun, executed: 0 }]);
-    expect(unobserved.shared).toEqual([sharedRun]);
+    expect(observed.shared).toEqual([shared_run, { ...shared_run, executed: 0 }]);
+    expect(unobserved.shared).toEqual([shared_run]);
 });

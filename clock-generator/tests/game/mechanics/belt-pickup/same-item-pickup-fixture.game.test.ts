@@ -1,6 +1,6 @@
 import { grabPattern, pickupHands, pickupTicks } from "../../helpers/pickup-trace";
 import { composeProbeSource } from "../../helpers/probe-source";
-import { GameFixturePaths } from "../../helpers/fixture-paths";
+import { game_fixture_paths } from "../../helpers/fixture-paths";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -14,7 +14,7 @@ import { FactorioBlueprintFile } from "../../../../src/blueprints/blueprint";
 import { assessSameItemPickups, SameItemPickupProbe } from "./same-item-pickup-probe";
 import { Config } from "../../../../src/config";
 
-const SAMPLE = GameFixturePaths.SAME_ITEM;
+const SAMPLE = game_fixture_paths.SAME_ITEM;
 
 /** The real simulator's unrestricted hand, compared below with every complete measured hand of this fixture. */
 function simulatedHand(config: Config): string {
@@ -23,26 +23,26 @@ function simulatedHand(config: Config): string {
 
 // Compare actual simulator grabs and the independently seeded lane-position replay against the game.
 describe.sequential("same-item moving pickup fixtures", () => {
-    for (const speed of ["turbo", "express"] as const) for (const nearLane of [1, 2] as const) {
+    for (const speed of ["turbo", "express"] as const) for (const near_lane of [1, 2] as const) {
         for (const name of ["straight-belt", "underground-entrance", "underground-exit"]) {
-            test(`${speed} ${name}, near lane ${nearLane}: reachable-stack rule predicts both lanes`, async context => {
+            test(`${speed} ${name}, near lane ${near_lane}: reachable-stack rule predicts both lanes`, async context => {
                 const factorio = process.env.FACTORIO_PATH;
                 const save = process.env.FACTORIO_HARNESS_SAVE;
                 context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
                 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "same-item-pickup-"));
                 try {
                     const config = await loadConfigFromFile(name === "straight-belt"
-                        ? GameFixturePaths.SAME_ITEM_STRAIGHT_CONFIG : GameFixturePaths.SAME_ITEM_CONFIG);
+                        ? game_fixture_paths.SAME_ITEM_STRAIGHT_CONFIG : game_fixture_paths.SAME_ITEM_CONFIG);
                     config.belts[0].type = speed === "turbo" ? "turbo-transport-belt" : "express-transport-belt";
                     const source = config.inserters[1].source;
                     if (source.type !== "belt") throw new Error("fixture input must pick up from a belt");
-                    source.near_lane = nearLane;
+                    source.near_lane = near_lane;
                     source.pickup_layout = name === "straight-belt" ? "side-straight" : name === "underground-entrance" ? "side-entrance" : "side-exit";
                     const text = fs.readFileSync(path.join(SAMPLE, `${name}.scaffold`), "utf8").trim();
                     const blueprint = JSON.parse(zlib.inflateSync(Buffer.from(text.slice(1), "base64")).toString()) as FactorioBlueprintFile;
                     for (const entity of blueprint.blueprint!.entities!) {
                         entity.name = entity.name.replace("turbo-", `${speed}-`) as typeof entity.name;
-                        if (nearLane === 2) {
+                        if (near_lane === 2) {
                             entity.position = { ...entity.position, y: 1 - entity.position.y };
                             if (!entity.direction) entity.direction = 8;
                             else if (entity.direction === 8) entity.direction = 0;
@@ -61,7 +61,7 @@ describe.sequential("same-item moving pickup fixtures", () => {
                     expect(match.unmatched_config_inserters).toEqual([]);
                     const input = result.recording.inserters.find(inserter => match.inserters.get(inserter.id) === 2)!;
                     expect(input.source.pickup_length).toBe(name === "straight-belt" ? 1 : 0.5);
-                    expect(input.source.near_lane).toBe(nearLane);
+                    expect(input.source.near_lane).toBe(near_lane);
                     expect(input.stack_size).toBe(16);
                     const belt = result.recording.config.belts.find(belt => belt.id === input.source.id)!;
                     expect(belt.lanes.map(lane => ({ ingredient: lane.ingredient, stack_size: lane.stack_size })))
@@ -79,7 +79,7 @@ describe.sequential("same-item moving pickup fixtures", () => {
                         expect(stacks.length).toBeGreaterThan(100);
                         expect(stacks.every(stack => stack.item === "iron-plate" && stack.count === 4)).toBe(true);
                     }
-                    const assessment = assessSameItemPickups(probe, speed === "turbo" ? 4 : 3, nearLane);
+                    const assessment = assessSameItemPickups(probe, speed === "turbo" ? 4 : 3, near_lane);
                     expect(assessment.hands).toBeGreaterThan(90);
                     expect(assessment.differences).toEqual([]);
                     expect(assessment.hand_patterns).toEqual(new Set([simulatedHand(config)]));

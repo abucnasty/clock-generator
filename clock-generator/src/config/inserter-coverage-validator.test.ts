@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { loadConfigFromFile } from './loader';
-import { ConfigPaths } from './config-paths';
-import { TestConfigPaths } from '../../tests/configs/paths';
+import { config_paths } from './config-paths';
+import { test_config_paths } from '../../tests/configs/paths';
 import { Config } from './schema';
 import { itemRef, sameItem, type ItemRef } from '../data/item-ref';
 import { validateInserterCoverage } from './inserter-coverage-validator';
@@ -9,13 +9,13 @@ import { validateInserterCoverage } from './inserter-coverage-validator';
 describe('validateInserterCoverage', () => {
     describe('bad-accumulator-config', () => {
         it('reports exactly 2 issues', async () => {
-            const config = await loadConfigFromFile(TestConfigPaths.BAD_ACCUMULATOR_CONFIG);
+            const config = await loadConfigFromFile(test_config_paths.BAD_ACCUMULATOR_CONFIG);
             const issues = validateInserterCoverage(config);
             expect(issues).toHaveLength(2);
         });
 
         it('reports a missing input inserter for iron-plate on machine 1', async () => {
-            const config = await loadConfigFromFile(TestConfigPaths.BAD_ACCUMULATOR_CONFIG);
+            const config = await loadConfigFromFile(test_config_paths.BAD_ACCUMULATOR_CONFIG);
             const issues = validateInserterCoverage(config);
             const issue = issues.find(
                 (i) =>
@@ -28,7 +28,7 @@ describe('validateInserterCoverage', () => {
         });
 
         it('reports a missing output inserter for accumulator on machine 1', async () => {
-            const config = await loadConfigFromFile(TestConfigPaths.BAD_ACCUMULATOR_CONFIG);
+            const config = await loadConfigFromFile(test_config_paths.BAD_ACCUMULATOR_CONFIG);
             const issues = validateInserterCoverage(config);
             const issue = issues.find(
                 (i) =>
@@ -43,14 +43,14 @@ describe('validateInserterCoverage', () => {
 
     describe('metallurgic-science-pack (machine-to-machine inserters)', () => {
         it('reports no issues when all inserters are valid machine-to-machine connections', async () => {
-            const config = await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45);
+            const config = await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45);
             const issues = validateInserterCoverage(config);
             expect(issues).toHaveLength(0);
         });
     });
 
     describe('burner fuel', () => {
-        const biochamberConfig = (extraInserters: object[]) => ({
+        const biochamberConfig = (extra_inserters: object[]) => ({
             setpoint: { item: { name: "nutrients-from-yumako-mash", quality: "normal" }, items_per_second: 1, copies: 1 },
             machines: [
                 { id: 1, recipe: { name: 'nutrients-from-yumako-mash', quality: 'normal' as const }, productivity: 0, crafting_speed: 2, prototype: 'biochamber' },
@@ -58,7 +58,7 @@ describe('validateInserterCoverage', () => {
             inserters: [
                 { source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 2 },
                 { source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 }, stack_size: 2 },
-                ...extraInserters,
+                ...extra_inserters,
             ],
             belts: [{ id: 1, type: 'transport-belt', lanes: [{ ingredient: { name: "yumako-mash", quality: "normal" }, stack_size: 2 }] }],
             chests: [{ id: 1, type: 'infinity-chest', item_filter: [{ item_name: { name: "nutrients", quality: "normal" }, request_count: 100 }] }],
@@ -71,8 +71,8 @@ describe('validateInserterCoverage', () => {
         });
 
         it('accepts an inserter that carries the fuel', () => {
-            const fuelInserter = { source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 2 };
-            expect(validateInserterCoverage(biochamberConfig([fuelInserter]))).toHaveLength(0);
+            const fuel_inserter = { source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 2 };
+            expect(validateInserterCoverage(biochamberConfig([fuel_inserter]))).toHaveLength(0);
         });
     });
 });
@@ -113,7 +113,7 @@ describe('a coverage check that comes before anything read the game data', () =>
         const { parseConfig: parse } = await import('./loader');
         const fs = await import('fs');
         // without the machines' former type, which is read with the data
-        const raw = JSON.parse(fs.readFileSync(TestConfigPaths.BAD_ACCUMULATOR_CONFIG, 'utf-8'));
+        const raw = JSON.parse(fs.readFileSync(test_config_paths.BAD_ACCUMULATOR_CONFIG, 'utf-8'));
         const config = await parse(JSON.stringify({ ...raw, machines: raw.machines.map(({ type: _type, ...machine }: { type?: string }) => machine) }));
         // the load reads the data (a setpoint named by a recipe is read as its item); the generation then starts in a script with none read
         vi.resetModules();
@@ -130,7 +130,7 @@ describe('a coverage check that comes before anything read the game data', () =>
         vi.resetModules();
         const { FactorioDataService: data } = await import('../data/factorio-data-service');
         const { validateInserterCoverage: validate, createInserterCoverageValidator: live } = await import('./inserter-coverage-validator');
-        const config = JSON.parse(JSON.stringify(await loadConfigFromFile(TestConfigPaths.BAD_ACCUMULATOR_CONFIG))) as Config;
+        const config = JSON.parse(JSON.stringify(await loadConfigFromFile(test_config_paths.BAD_ACCUMULATOR_CONFIG))) as Config;
         expect(data.isAvailable()).toBe(false);
         expect(validate(config)).toEqual([]);
         expect(live()(config)).toEqual([]);

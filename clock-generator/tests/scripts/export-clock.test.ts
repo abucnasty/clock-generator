@@ -6,13 +6,13 @@ import path from 'path';
 import zlib from 'zlib';
 import { spawnSync } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ConfigPaths } from '../../src/config/config-paths';
+import { config_paths } from '../../src/config/config-paths';
 
 const root = path.resolve(__dirname, '../..');
 const script = (name: string) => path.join(root, 'scripts', name);
-const config = JSON.parse(fs.readFileSync(ConfigPaths.AUTOMATION_SCIENCE_240, 'utf-8'));
+const config = JSON.parse(fs.readFileSync(config_paths.AUTOMATION_SCIENCE_240, 'utf-8'));
 const scaffold = JSON.parse(zlib.inflateSync(Buffer.from(
-    fs.readFileSync(ConfigPaths.AUTOMATION_SCIENCE_240.replace(/\.json$/, '.scaffold'), 'utf-8').trim().slice(1), 'base64')).toString('utf-8')).blueprint;
+    fs.readFileSync(config_paths.AUTOMATION_SCIENCE_240.replace(/\.json$/, '.scaffold'), 'utf-8').trim().slice(1), 'base64')).toString('utf-8')).blueprint;
 const decode = (text: string) => JSON.parse(zlib.inflateSync(Buffer.from(text.slice(1), 'base64')).toString('utf-8')).blueprint;
 const read = (...parts: string[]) => JSON.parse(fs.readFileSync(path.join(...parts), 'utf-8'));
 const tagOf = (entity: { tags?: Record<string, number[]> }) => entity.tags?.clock_generator_inserters;
@@ -102,10 +102,10 @@ describe('export-clock.js on automation science', () => {
 
 describe('the cells index of a scaffold with a car', () => {
     it('finds the inserters that take from a car and fill a furnace', () => {
-        const code = `const { dist, loadSample } = require('./lib'); const { ConfigPaths } = dist('config/config-paths.js');
+        const code = `const { dist, loadSample } = require('./lib'); const { config_paths } = dist('config/config-paths.js');
             const zlib = require('zlib'), fs = require('fs'); const { cellOf } = require('./scaffold-cells');
             loadSample('IRON_PLATE_80_CAR_CHEST').then(config => {
-                const text = fs.readFileSync(ConfigPaths.IRON_PLATE_80_CAR_CHEST.replace(/\\.json$/, '.scaffold'), 'utf-8').trim();
+                const text = fs.readFileSync(config_paths.IRON_PLATE_80_CAR_CHEST.replace(/\\.json$/, '.scaffold'), 'utf-8').trim();
                 const blueprint = JSON.parse(zlib.inflateSync(Buffer.from(text.slice(1), 'base64')).toString('utf-8'));
                 const { cell, matched } = cellOf({ blueprint, config, name: 'car', clock_file: 'car.json' });
                 console.log(JSON.stringify({ matched, count: config.inserters.length, problems: cell.problems, ids: Object.keys(cell.inserters) }));
@@ -118,10 +118,10 @@ describe('the cells index of a scaffold with a car', () => {
 
 describe('the cells index of a scaffold with a turbo splitter', () => {
     it('follows the belt past the splitter, so the logistic science build (22 assemblers) gives both inserters of its config', () => {
-        const code = `const { dist, loadSample } = require('./lib'); const { ConfigPaths } = dist('config/config-paths.js');
+        const code = `const { dist, loadSample } = require('./lib'); const { config_paths } = dist('config/config-paths.js');
             const zlib = require('zlib'), fs = require('fs'); const { cellOf } = require('./scaffold-cells');
             loadSample('LOGISTIC_SCIENCE_240').then(config => {
-                const text = fs.readFileSync(ConfigPaths.LOGISTIC_SCIENCE_240.replace(/\\.json$/, '.scaffold'), 'utf-8').trim();
+                const text = fs.readFileSync(config_paths.LOGISTIC_SCIENCE_240.replace(/\\.json$/, '.scaffold'), 'utf-8').trim();
                 const blueprint = JSON.parse(zlib.inflateSync(Buffer.from(text.slice(1), 'base64')).toString('utf-8'));
                 const { cell, matched } = cellOf({ blueprint, config, name: 'logistic', clock_file: 'logistic.json' });
                 console.log(JSON.stringify({ matched, count: config.inserters.length, problems: cell.problems, ids: Object.keys(cell.inserters) }));

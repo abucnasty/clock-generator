@@ -2,10 +2,10 @@
 export function reversedDeciders<B extends {entities: any[]}, S extends {inserter_combinators: {entity_number: number; inserter_ids: number[]}[]}>(blueprint: B, schedule: S) {
     const permuted: B = JSON.parse(JSON.stringify(blueprint));
     const slots = schedule.inserter_combinators.map(it => it.entity_number);
-    const byNumber = new Map<number, any>(permuted.entities.map(entity => [entity.entity_number, entity]));
-    const contents = slots.map(number => { const {entity_number: _, position: __, ...rest} = byNumber.get(number); return rest; });
+    const by_number = new Map<number, any>(permuted.entities.map(entity => [entity.entity_number, entity]));
+    const contents = slots.map(number => { const {entity_number: _, position: _unused, ...rest} = by_number.get(number); return rest; });
     slots.forEach((number, k) => {
-        const entity = byNumber.get(number);
+        const entity = by_number.get(number);
         for (const key of Object.keys(entity)) if (key !== "entity_number" && key !== "position") delete entity[key];
         Object.assign(entity, JSON.parse(JSON.stringify(contents[slots.length - 1 - k])));
     });

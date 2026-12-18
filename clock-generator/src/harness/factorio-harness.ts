@@ -799,9 +799,9 @@ function matchBuild(described: any, config: Config, named_copies?: number) {
     if (found.copies.length !== whole || part_count !== 1) {
         const numbers = (ids: ReadonlySet<string>, of: (id: number) => EntityId, count: number) =>
             Array.from({ length: count }, (_, index) => index + 1).filter(id => ids.has(of(id).id)).join(", ");
-        const of_part = (ids: ReadonlySet<string>) => `machines ${numbers(ids, id => EntityId.forMachine(id), Math.max(0, ...config.machines.map(machine => machine.id)))}; `
+        const ofPart = (ids: ReadonlySet<string>) => `machines ${numbers(ids, id => EntityId.forMachine(id), Math.max(0, ...config.machines.map(machine => machine.id)))}; `
             + `inserters ${numbers(ids, id => EntityId.forInserter(id), config.inserters.length)}`;
-        throw new Error(`The test says the build holds the config ${named_copies} times: ${whole} whole copies and one part copy (${parts.map(part => of_part(part.ids)).join(" or ")}). `
+        throw new Error(`The test says the build holds the config ${named_copies} times: ${whole} whole copies and one part copy (${parts.map(part => ofPart(part.ids)).join(" or ")}). `
             + `It found ${found.copies.length} whole copies and ${part_count === 0 ? "no part copy" : `${part_count} part copies`}`
             + (others.length > 0 ? `, and ${others.length} group${others.length === 1 ? "" : "s"} of the config's recipes that ${others.length === 1 ? "is" : "are"} neither: `
                 + others.map(group => `${group.machines.length} machines: ${group.machines.map(machine => machine.recipe).sort().join(", ")}`).join("; ") : ""));
@@ -1534,8 +1534,8 @@ export class HarnessSession {
             const { inserters: copies, part } = builtCopies(described, options.config, options.copies);
             const scheduled = scheduledInserterIds(options.clock.schedule);
             // a part copy holds some of the config's inserters: the clock is wired to those of them it names
-            const of_copy = (copy: number) => part !== null && copy === part.index ? scheduled.filter(id => part.ids.has(EntityId.forInserter(id).id)) : scheduled;
-            const missing = copies.flatMap((unit_numbers, copy) => of_copy(copy).filter(id => !unit_numbers.has(id)).map(id => ({ id, copy })));
+            const ofCopy = (copy: number) => part !== null && copy === part.index ? scheduled.filter(id => part.ids.has(EntityId.forInserter(id).id)) : scheduled;
+            const missing = copies.flatMap((unit_numbers, copy) => ofCopy(copy).filter(id => !unit_numbers.has(id)).map(id => ({ id, copy })));
             if (missing.length > 0) {
                 throw new Error(`The clock names inserters ${Array.from(new Set(missing.map(it => it.id))).join(", ")} of the config, which match no inserter of the build`
                     + `${copies.length > 1 ? ` in copy ${Array.from(new Set(missing.map(it => it.copy + 1))).join(", ")} of ${copies.length}` : ""}. `

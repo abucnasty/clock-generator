@@ -28,10 +28,10 @@ export interface GroupUtilization {
 export function utilizationsOf(demand: DemandResult): GroupUtilization[] {
     return demand.view.groups.flatMap((group): GroupUtilization[] => {
         const needed = demand.crafts.get(group.key) ?? ZERO;
-        if (!(needed.getNumerator > 0)) return [];
+        if (!(needed.get_numerator > 0)) return [];
         const capacity = group.members.reduce((sum, member) => sum.add(exact(member.production.crafts_per_second)), ZERO);
         // a group of no crafting speed has no utilization to report
-        if (!(capacity.getNumerator > 0)) return [];
+        if (!(capacity.get_numerator > 0)) return [];
         return [{
             group: group.key,
             machines: group.members.map(member => numberOf(member.key)),

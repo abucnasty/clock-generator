@@ -232,7 +232,7 @@ async function main() {
     const reportFlag = argv.indexOf('--report');
     const reportPath = reportFlag >= 0 ? argv[reportFlag + 1] : undefined;
 
-    const { ConfigPaths } = dist('config/config-paths.js');
+    const { config_paths } = dist('config/config-paths.js');
     const { loadConfigFromFile } = dist('config/loader.js');
     const { withUnstatedLaneEnds } = dist('entities/traits/lane-ends.js');
     const { generateClockAlternatives } = dist('crafting/alternatives.js');
@@ -259,11 +259,11 @@ async function main() {
         const inputs = {};
 
         const jobs = [
-            [ConfigPaths.AUTOMATION_SCIENCE_240, false],
-            [ConfigPaths.LOGISTIC_SCIENCE_240, false],
-            [ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY, false],
-            [ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false],
-            [ConfigPaths.UTILITY_SCIENCE_120, true],
+            [config_paths.AUTOMATION_SCIENCE_240, false],
+            [config_paths.LOGISTIC_SCIENCE_240, false],
+            [config_paths.GRENADE_240_FILLS_BELT_EXACTLY, false],
+            [config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false],
+            [config_paths.UTILITY_SCIENCE_120, true],
         ];
 
         for (const [configPath, backed] of jobs) {
@@ -276,7 +276,7 @@ async function main() {
             const registries = new Map();
             const archive = trackUnarchivedRequests();
             const origRegionNeeded = rank.regionSearchIsNeeded;
-            if (configPath === ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY) {
+            if (configPath === config_paths.GRENADE_240_FILLS_BELT_EXACTLY) {
                 rank.regionSearchIsNeeded = () => true;
             }
             const origLadder = backendMod.ladderLaneRun;
@@ -318,7 +318,7 @@ async function main() {
             newByJob[name] = collected;
         }
 
-        const emConfig = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330);
+        const emConfig = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
         inputs.electromagnetic = JSON.parse(encodeCorpus({
             config: emConfig,
             options: [{ logger: 'quiet', simulate_window_cycles: 2 }, { logger: 'quiet', factorio_states: false }],

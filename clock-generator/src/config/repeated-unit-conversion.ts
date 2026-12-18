@@ -11,7 +11,7 @@ import { orderByMachineDependencies } from '../common/order-by-machine-dependenc
 import { outputLineComponents, type OutputLines } from './output-lines';
 
 export type ConversionEntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
-export interface RetainedConversionEntity { sourceIndex: number; sourceId?: number; resultId: number }
+export interface RetainedConversionEntity { source_index: number; source_id?: number; result_id: number }
 export type RetainedConversionEntities = Record<ConversionEntityKind, RetainedConversionEntity[]>;
 export type RepeatedUnitConversionReasonCode = 'invalid-config' | 'invalid-references' | 'not-repeated'
     | 'unassigned-entities' | 'nonuniform-units' | 'unsupported-boundary' | 'unsupported-order'
@@ -35,12 +35,12 @@ export interface RepeatedUnitStructure {
     splits: number[];
 }
 export interface RepeatedUnitConversionPlan {
-    kind: 'available'; sourceConfigKey: string;
+    kind: 'available'; source_config_key: string;
     /** How many copies of one unit the build holds by the proof */
     multiplicity: number;
     /** How many copies the build is cut into: a divisor of the multiplicity, each copy `multiplicity / split` units */
     split: number;
-    previousCopies: number; copies: number;
+    previous_copies: number; copies: number;
     candidate: Config; retained: RetainedConversionEntities;
     /** Every unit the proof found, the kept ones marked */
     units: ConversionUnit[];
@@ -88,12 +88,12 @@ function arrays(config: RepeatedUnitSource): Record<ConversionEntityKind, Row[]>
     return { machines: config.machines, inserters: config.inserters, belts: config.belts,
         chests: config.chests ?? [], drills: config.drills?.configs ?? [] };
 }
-interface Component { nodes: Set<string>; inserters: number[]; minimumMachine: number }
+interface Component { nodes: Set<string>; inserters: number[]; minimum_machine: number }
 interface Analysis {
     rows: Record<ConversionEntityKind, Row[]>;
     ids: Record<ConversionEntityKind, Map<number, number>>;
     components: Component[];
-    componentOf: Map<string, number>;
+    component_of: Map<string, number>;
     users: Map<string, Set<number>>;
 }
 
@@ -175,21 +175,21 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
             if (outsideChest(nodes)) return [];
             refuse('unassigned-entities', 'A buffer chest or drill belongs to a subsystem without a machine.');
         }
-        return [{ nodes, inserters: [], minimumMachine: Math.min(...machines.map(row => row.id)) }];
+        return [{ nodes, inserters: [], minimum_machine: Math.min(...machines.map(row => row.id)) }];
     });
-    const componentOf = new Map<string, number>();
-    components.forEach((component, index) => component.nodes.forEach(key => componentOf.set(key, index)));
+    const component_of = new Map<string, number>();
+    components.forEach((component, index) => component.nodes.forEach(key => component_of.set(key, index)));
     const users = new Map<string, Set<number>>();
     config.belts.forEach(row => users.set(keyOf('belt', row.id), new Set()));
     config.chests?.filter(row => chestAsModelled(config, row).type === 'infinity-chest').forEach(row => users.set(keyOf('chest', row.id), new Set()));
     // an infinity chest that inserters of one unit alone drop into, and that nothing takes from, is that unit's sink: it goes with
     // the unit as a resource of its own. One that two units drop into, or that an inserter takes from, is part of the build's flow
-    const sinkOf = new Map<string, Set<number>>();
+    const sink_of = new Map<string, Set<number>>();
     config.inserters.forEach(ins => {
-        const from = componentOf.get(keyOf(ins.source.type, ins.source.id)), into = keyOf(ins.sink.type, ins.sink.id);
-        if (ins.sink.type === 'chest' && users.has(into) && from !== undefined) sinkOf.set(into, new Set([...(sinkOf.get(into) ?? []), from]));
+        const from = component_of.get(keyOf(ins.source.type, ins.source.id)), into = keyOf(ins.sink.type, ins.sink.id);
+        if (ins.sink.type === 'chest' && users.has(into) && from !== undefined) sink_of.set(into, new Set([...(sink_of.get(into) ?? []), from]));
     });
-    for (const [chest, from] of sinkOf) {
+    for (const [chest, from] of sink_of) {
         if (from.size > 1 || config.inserters.some(ins => keyOf(ins.source.type, ins.source.id) === chest)) {
             refuse('unsupported-boundary', 'Infinity chests are supported only as external sources.');
         }
@@ -197,7 +197,7 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
     const outside = new Set<number>();
     config.inserters.forEach((ins, index) => {
         const ends = [ins.source, ins.sink];
-        const touching = ends.map(end => componentOf.get(keyOf(end.type, end.id))).filter((it): it is number => it !== undefined);
+        const touching = ends.map(end => component_of.get(keyOf(end.type, end.id))).filter((it): it is number => it !== undefined);
         if (touching.length === 0 && supply.inserters.has(index)) {
             outside.add(index);
             return;
@@ -208,29 +208,29 @@ function analyze(config: RepeatedUnitSource, schema: typeof ConfigSchema | typeo
         components[component].inserters.push(index);
         ends.forEach(end => users.get(keyOf(end.type, end.id))?.add(component));
     });
-    for (const [key, usedBy] of users) {
+    for (const [key, used_by] of users) {
         // an infinity chest no copy uses: nothing drops into it here (an inserter that did belongs to a copy, or is refused
         // above), so it is supply from outside or nothing at all, and is left out
-        if (usedBy.size === 0 && key.startsWith('chest:')) continue;
+        if (used_by.size === 0 && key.startsWith('chest:')) continue;
         // a belt that only inserters from outside fill stays: a candidate without it passes Check where one with it (as the
         // build is) does not, as nothing takes its items off; the refusal names every such belt
         const chestFed = (belt: string): boolean => config.inserters.some((ins, index) => outside.has(index) && keyOf(ins.sink.type, ins.sink.id) === belt);
-        if (usedBy.size === 0 && chestFed(key)) {
+        if (used_by.size === 0 && chestFed(key)) {
             const belts = [...users].filter(([belt, by]) => belt.startsWith('belt:') && by.size === 0 && chestFed(belt)).map(([belt]) => Number(belt.slice(5)));
             throw Object.assign(new Refusal('unassigned-entities', belts.length === 1 ? `Belt ${belts[0]} is filled from chests, and no group takes from it.`
                 : `Belts ${listed(belts)} are filled from chests, and no group takes from them.`), { belts });
         }
-        if (usedBy.size === 0) refuse('unassigned-entities', 'An unreferenced belt or infinity chest cannot be assigned to a complete copy.');
+        if (used_by.size === 0) refuse('unassigned-entities', 'An unreferenced belt or infinity chest cannot be assigned to a complete copy.');
         if (key.startsWith('belt:')) {
             const belt = config.belts[ids.belts.get(Number(key.slice(5)))!];
             if (belt.strategy === 'export') refuse('unsupported-boundary', 'Export belts have fixed external demand and cannot be converted automatically.');
-            if (usedBy.size > 1 && config.inserters.some((ins, index) => !outside.has(index)
+            if (used_by.size > 1 && config.inserters.some((ins, index) => !outside.has(index)
                 && ins.sink.type === 'belt' && ins.sink.id === belt.id && ins.sink.drop !== undefined)) {
                 refuse('unsupported-boundary', 'A shared belt has coupled drop coordinates. Select one complete copy in Factorio.');
             }
         }
     }
-    return { rows, ids, components, componentOf, users };
+    return { rows, ids, components, component_of, users };
 }
 
 /** Where a member of a copy stands, with its kind: a machine, chest or drill, or an inserter */
@@ -268,7 +268,7 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
     const drills = members('drill', config.drills?.configs ?? []);
     ([['machine', machines], ['chest', chests], ['drill', drills]] as const).forEach(([kind, rows]) =>
         rows.forEach((row, index) => local.set(keyOf(kind, row.id), keyOf(kind, index))));
-    const privateRoles = new Map<string, string>();
+    const private_roles = new Map<string, string>();
     const resource = (key: string): Row => {
         const [kind, id] = key.split(':');
         const category = kind === 'belt' ? 'belts' : 'chests';
@@ -287,18 +287,18 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         if (label === undefined) {
             if (analysis.users.get(key)!.size > 1) label = { shared: key, record: resource(key) };
             else {
-                if (!privateRoles.has(key)) {
-                    const roleIndex = [...privateRoles.keys()].filter(it => it.startsWith(`${endpoint.type}:`)).length;
-                    privateRoles.set(key, keyOf(endpoint.type, roleIndex));
+                if (!private_roles.has(key)) {
+                    const role_index = [...private_roles.keys()].filter(it => it.startsWith(`${endpoint.type}:`)).length;
+                    private_roles.set(key, keyOf(endpoint.type, role_index));
                 }
-                label = { private: privateRoles.get(key) };
+                label = { private: private_roles.get(key) };
             }
         }
         return { ...endpoint, id: label };
     };
-    const executionOrder = orderedInserters(config, component);
+    const execution_order = orderedInserters(config, component);
     placed('machine', machines); placed('chest', chests); placed('drill', drills);
-    placed('inserter', executionOrder.map(index => config.inserters[index]));
+    placed('inserter', execution_order.map(index => config.inserters[index]));
     // a drop's side-load mark (`drop_capture`) is no part of what makes units copies: it changes the drop check, its note and
     // the side-loaded drop notice, never the clock, so the candidate keeps the marks of the units it keeps
     type Sink = Config['inserters'][number]['sink'];
@@ -307,7 +307,7 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         const { drop_capture: _mark, ...rest } = sink;
         return rest;
     };
-    const inserters = executionOrder.map(index => {
+    const inserters = execution_order.map(index => {
         const ins = config.inserters[index];
         return withoutId({ ...ins, source: end(withoutPathPosition(ins.source)), sink: end(unmarked(ins.sink) as End) } as Row);
     });
@@ -320,7 +320,7 @@ function witness(config: RepeatedUnitSource, analysis: Analysis, component: Comp
         // Preserve private resource execution order as well as encounter-based aliasing.
         privateResources: (['belts', 'chests'] as const).map(kind => analysis.rows[kind].flatMap(row => {
             const key = keyOf(kind === 'belts' ? 'belt' : 'chest', row.id!);
-            return privateRoles.has(key) ? [{ role: privateRoles.get(key), record: withoutId(row) }] : [];
+            return private_roles.has(key) ? [{ role: private_roles.get(key), record: withoutId(row) }] : [];
         })),
     };
     return { proof, places };
@@ -411,7 +411,7 @@ function groupedUnits(config: RepeatedUnitSource, analysis: Analysis): Map<strin
 const multiplicityOf = (groups: ReadonlyMap<string, WitnessedUnit[]>): number => [...groups.values()].reduce((value, group) => gcdNumberSigned(value, group.length), 0);
 
 function orderedComponents(analysis: Analysis): Component[] {
-    return [...analysis.components].sort((a, b) => a.minimumMachine - b.minimumMachine);
+    return [...analysis.components].sort((a, b) => a.minimum_machine - b.minimum_machine);
 }
 
 function unitMembers(config: RepeatedUnitSource, component: Component): ConversionUnitMembers {
@@ -485,7 +485,7 @@ const NAMED_DIFFERENCES: {
  * that differs from unit 1, where the copies check finds copies; else none (null).
  */
 function differingUnits(config: Config, groups: ReadonlyMap<string, WitnessedUnit[]>): Refusal | null {
-    const units = [...groups.values()].flat().sort((a, b) => a.component.minimumMachine - b.component.minimumMachine);
+    const units = [...groups.values()].flat().sort((a, b) => a.component.minimum_machine - b.component.minimum_machine);
     if (units.length < 2) return null;
     const machinesOf = (unit: WitnessedUnit): number[] => config.machines.filter(row => unit.component.nodes.has(keyOf('machine', row.id))).map(row => row.id);
     const named = (code: RepeatedUnitConversionReasonCode, message: string, which: WitnessedUnit[]): Refusal =>
@@ -525,9 +525,9 @@ function convertOutputLines(section: OutputLines, config: Config, groups: Iterab
                 const offset = Math.floor(i / representatives.length) + 1;
                 rows.forEach((index, j) => {
                     const row = config.inserters[index];
-                    const peerIndex = retained[j];
-                    const peer = config.inserters[peerIndex];
-                    const inserter = maps.inserters.get(peer.id ?? peerIndex + 1) ?? cannotSplit();
+                    const peer_index = retained[j];
+                    const peer = config.inserters[peer_index];
+                    const inserter = maps.inserters.get(peer.id ?? peer_index + 1) ?? cannotSplit();
                     slots.set(row.id ?? index + 1, { inserter, offset });
                     for (const end of ['source', 'sink'] as const) {
                         if (row[end].type !== 'belt') continue;
@@ -610,38 +610,38 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         if (by_capacity && split !== multiplicity && split !== 1) {
             refuse('split-by-capacity', 'Copies found by their capacity are offered as one group or as the whole build only.');
         }
-        const keptNodes = new Set<string>(), keptInserters = new Set<number>(), keptUnits = new Set<Component>();
+        const kept_nodes = new Set<string>(), kept_inserters = new Set<number>(), kept_units = new Set<Component>();
         for (const group of groups.values()) {
-            group.sort((a, b) => a.component.minimumMachine - b.component.minimumMachine);
+            group.sort((a, b) => a.component.minimum_machine - b.component.minimum_machine);
             // copies found by their capacity keep the unit of least capacity; chosen on a copy of the group, which keeps its order
             // for the copies' gap below
             const capacity = (unit: { component: Component }) => unitCapacity(config, [...unit.component.nodes]);
             const kept = !by_capacity ? group : [...group].sort((a, b) => capacity(a)[0] - capacity(b)[0] || capacity(a)[1] - capacity(b)[1]
-                || a.component.minimumMachine - b.component.minimumMachine);
+                || a.component.minimum_machine - b.component.minimum_machine);
             kept.slice(0, group.length / split).forEach(({ component }) => {
-                keptUnits.add(component);
-                component.nodes.forEach(key => keptNodes.add(key));
-                component.inserters.forEach(index => keptInserters.add(index));
+                kept_units.add(component);
+                component.nodes.forEach(key => kept_nodes.add(key));
+                component.inserters.forEach(index => kept_inserters.add(index));
             });
         }
-        const keptResources = new Set<string>();
-        keptInserters.forEach(index => {
+        const kept_resources = new Set<string>();
+        kept_inserters.forEach(index => {
             const ins = config.inserters[index];
-            [ins.source, ins.sink].forEach(end => keptResources.add(keyOf(end.type, end.id)));
+            [ins.source, ins.sink].forEach(end => kept_resources.add(keyOf(end.type, end.id)));
         });
         const retained = {} as RetainedConversionEntities;
         const maps = {} as Record<ConversionEntityKind, Map<number, number>>;
         for (const kind of kinds) {
             retained[kind] = [];
             maps[kind] = new Map();
-            analysis.rows[kind].forEach((row, sourceIndex) => {
-                const id = row.id ?? sourceIndex + 1;
+            analysis.rows[kind].forEach((row, source_index) => {
+                const id = row.id ?? source_index + 1;
                 const key = keyOf(kind === 'machines' ? 'machine' : kind === 'drills' ? 'drill' : kind === 'belts' ? 'belt' : 'chest', id);
-                const keep = kind === 'inserters' ? keptInserters.has(sourceIndex) : keptNodes.has(key) || keptResources.has(key);
+                const keep = kind === 'inserters' ? kept_inserters.has(source_index) : kept_nodes.has(key) || kept_resources.has(key);
                 if (!keep) return;
-                const resultId = retained[kind].length + 1;
-                retained[kind].push({ sourceIndex, ...(own(row, 'id') ? { sourceId: row.id } : {}), resultId });
-                maps[kind].set(id, resultId);
+                const result_id = retained[kind].length + 1;
+                retained[kind].push({ source_index, ...(own(row, 'id') ? { source_id: row.id } : {}), result_id });
+                maps[kind].set(id, result_id);
             });
         }
         const mapped = (kind: ConversionEntityKind, id: number): number => {
@@ -653,20 +653,20 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         const copies = multipliedCopies(config.setpoint.copies, split);
         if (copies === undefined) refuse('copies-not-representable', 'The multiplied Copies value cannot be represented exactly.');
         const candidate = clone(config);
-        candidate.machines = retained.machines.map(it => ({ ...candidate.machines[it.sourceIndex], id: it.resultId }));
+        candidate.machines = retained.machines.map(it => ({ ...candidate.machines[it.source_index], id: it.result_id }));
         candidate.inserters = retained.inserters.map(it => {
-            const row = candidate.inserters[it.sourceIndex];
+            const row = candidate.inserters[it.source_index];
             const source = endpoint(copies > 1 ? withoutPathPosition(row.source) : row.source);
-            return { ...row, id: it.resultId, source: remapSplitterFeeds(source, (kind, id) => maps[kind].get(id)), sink: endpoint(row.sink) };
+            return { ...row, id: it.result_id, source: remapSplitterFeeds(source, (kind, id) => maps[kind].get(id)), sink: endpoint(row.sink) };
         });
-        candidate.belts = retained.belts.map(it => ({ ...candidate.belts[it.sourceIndex], id: it.resultId }));
-        if (candidate.chests) candidate.chests = retained.chests.map(it => ({ ...candidate.chests![it.sourceIndex], id: it.resultId }));
+        candidate.belts = retained.belts.map(it => ({ ...candidate.belts[it.source_index], id: it.result_id }));
+        if (candidate.chests) candidate.chests = retained.chests.map(it => ({ ...candidate.chests![it.source_index], id: it.result_id }));
         if (candidate.drills) candidate.drills.configs = retained.drills.map(it => {
-            const row = candidate.drills!.configs[it.sourceIndex];
-            return { ...row, id: it.resultId, target: { ...row.target, id: mapped('machines', row.target.id) } };
+            const row = candidate.drills!.configs[it.source_index];
+            return { ...row, id: it.result_id, target: { ...row.target, id: mapped('machines', row.target.id) } };
         });
         if (candidate.output_lines !== undefined) {
-            candidate.output_lines = convertOutputLines(candidate.output_lines, config, groups.values(), keptUnits, maps, split, copies);
+            candidate.output_lines = convertOutputLines(candidate.output_lines, config, groups.values(), kept_units, maps, split, copies);
         }
         candidate.setpoint.copies = copies;
         // where the next copy stands, read from the places of the copies; a config that had copies already says nothing of it.
@@ -690,9 +690,9 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         if (split === multiplicity && findRepeatedUnits(candidate, 'with-speed').gcd > 1) {
             refuse('candidate-still-repeated', 'The retained composition still contains repetition under the existing Copies check.');
         }
-        const units = orderedComponents(analysis).map(component => ({ ...unitMembers(config, component), kept: keptUnits.has(component) }));
-        return { kind: 'available', sourceConfigKey: JSON.stringify(config), multiplicity, split,
-            previousCopies: config.setpoint.copies, copies, candidate, retained, units };
+        const units = orderedComponents(analysis).map(component => ({ ...unitMembers(config, component), kept: kept_units.has(component) }));
+        return { kind: 'available', source_config_key: JSON.stringify(config), multiplicity, split,
+            previous_copies: config.setpoint.copies, copies, candidate, retained, units };
     } catch (error) {
         if (!(error instanceof Refusal)) throw error;
         const { units, belts } = error as Refusal & Pick<RepeatedUnitConversionReason, 'units' | 'belts'>;

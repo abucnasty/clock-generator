@@ -59,12 +59,12 @@ describe("the fuel a burner machine burns", () => {
 
     it("comes from a belt lane, or from a car by its contents or what the build puts into it", () => {
         const base = furnaceBuild(["iron-ore"]);
-        const onBelt: Config = {
+        const on_belt: Config = {
             ...base,
             belts: [{ id: 1, type: "transport-belt", lanes: [{ ingredient: { name: "coal", quality: "normal" }, stack_size: 1, lane_end: { kind: "infinite" } }, { ingredient: null, stack_size: 1 }] }],
             inserters: [...base.inserters, { id: 3, source: { type: "belt", id: 1 }, sink: { type: "machine", id: 1 } }],
         };
-        expect(fuelOf(onBelt)).toEqual({ name: "coal", quality: "normal" });
+        expect(fuelOf(on_belt)).toEqual({ name: "coal", quality: "normal" });
         const fromCar = (car: object, more: Config["inserters"] = []): Config => ConfigSchema.parse({
             ...base,
             chests: [...base.chests!, { type: "car", id: 3, ...car }],

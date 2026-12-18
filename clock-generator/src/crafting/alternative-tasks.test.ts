@@ -1,8 +1,8 @@
 import { planningPeriodOf } from "../config/planning-period";
 import {describe, expect, it, vi} from "vitest";
 import {ChestType} from "../common/entity-types";
-import {ConfigPaths} from "../config/config-paths";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import {config_paths} from "../config/config-paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import {loadConfigFromFile, parseConfig} from "../config/loader";
 import {withUnstatedLaneEnds} from "../entities/traits/lane-ends";
 import {EnableControlMode, type Config} from "../config/schema";
@@ -38,7 +38,7 @@ describe("belt supply alternative tasks", () => {
 
     // the automation sample's lanes as one line each (no underground entrances): the tasks do not depend on them, and lines cost time
     const automation = async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         return {...sample, belts: sample.belts.map(belt => ({...belt, lanes: belt.lanes.map(lane => ({...lane, underground_entrances: undefined}))})) as typeof sample.belts};
     };
 
@@ -53,7 +53,7 @@ describe("belt supply alternative tasks", () => {
     });
 
     it("offers no clock for another supply where the only belt pickup supplies fuel", async () => {
-        const config = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
+        const config = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
         config.chests = [{type: ChestType.INFINITY_CHEST, id: 1,
             item_filter: [{item_name: { name: "yumako-mash", quality: "normal" }, request_count: 32}]}];
         config.inserters[0].source = {type: "chest", id: 1};
@@ -71,7 +71,7 @@ describe("belt supply alternative tasks", () => {
     });
 
     it("has the same tasks whichever supply a config without a belt pickup names", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_15_CHEST_FED);
+        const config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
         const ids = (backed: boolean) => planClockAlternatives(withUnstatedLaneEnds(config, backed ? "dead_end" : "infinite"), options)
             .tasks.map(task => task.id);
         expect(ids(true)).toEqual(ids(false));
@@ -80,7 +80,7 @@ describe("belt supply alternative tasks", () => {
 
 describe("Round-Robin Polling with metered takers", () => {
     it("is a fallback task: it waits until no clock made before it is stable", async () => {
-        const plan = planClockAlternatives(await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT), options);
+        const plan = planClockAlternatives(await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT), options);
         expect(plan.tasks.find(task => task.id === "metered-takers"))
             .toEqual({id: "metered-takers", label: "Round-Robin Polling, metered takers", only_when_needed: true, fallback: true});
     });
@@ -93,14 +93,14 @@ describe("output swing counts above the planned one", () => {
     // above it held on no sample or fixture but as a multiple of the planned count (6 at 3)
     it("are tried up to two above it, and three above only where that is a multiple of it", async () => {
         // PROCESSING_UNIT_15_CHEST_FED was the case of a planned 2 until its infinity chest gave the game's item first (#617): 1
-        const units = planClockAlternatives(await loadConfigFromFile(ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY), options);
+        const units = planClockAlternatives(await loadConfigFromFile(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY), options);
         expect(units.context.planned_swings).toBe(2);
         expect(swingTasks(units)).toEqual(["swings-3", "swings-4", "swings-1"]);
-        const utility = planClockAlternatives(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT), options);
+        const utility = planClockAlternatives(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT), options);
         expect(utility.context.planned_swings).toBe(3);
         expect(swingTasks(utility)).toEqual(["swings-4", "swings-5", "swings-6", "swings-2", "swings-1"]);
         // a planned count of 1 is not counted as having multiples: 4 at 1 held nowhere
-        const grenade = planClockAlternatives(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY), options);
+        const grenade = planClockAlternatives(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY), options);
         expect(grenade.context.planned_swings).toBe(1);
         expect(swingTasks(grenade)).toEqual(["swings-2", "swings-3"]);
         // planning the three builds generates their clocks, which the shaping of the enable windows against ghost wakeups slowed (#695)
@@ -116,7 +116,7 @@ describe("the fractional swings task", () => {
     it("is left out where it would make the primary clock again, which made anyway it does", async () => {
         // from the cold start, where the fractional task's run makes the primary clock again (from the backpressure start the
         // task lists a clock of its own)
-        const sample = await loadConfigFromFile(TestConfigPaths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
+        const sample = await loadConfigFromFile(test_config_paths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
         const config = { ...sample, overrides: { ...sample.overrides, judged_start: "cold" as const } };
         let signature = "";
         const plan = planClockAlternatives(config, options, (_context, _tasks, primary) => { signature = primary ?? ""; });
@@ -129,7 +129,7 @@ describe("the fractional swings task", () => {
     });
 
     it("is made where a swing of the first plan is fractional", async () => {
-        const plan = planClockAlternatives(await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20), options);
+        const plan = planClockAlternatives(await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20), options);
         expect(plan.context.fractional_is_primary).toBeUndefined();
         expect(ids(plan)).toContain("fractional");
     });
@@ -151,12 +151,12 @@ describe("the primary window cycle limit for observed windows", () => {
             const clock = original(...args);
             return { ...clock, get simulation_duration() { return planning ? duration : clock.simulation_duration; } };
         });
-        const notMade: NotMadeClock[] = [];
+        const not_made: NotMadeClock[] = [];
         try {
-            const plan = planClockAlternatives(config, { ...options, on_not_made: entry => notMade.push(entry) },
+            const plan = planClockAlternatives(config, { ...options, onNotMade: entry => not_made.push(entry) },
                 () => { planning = false; });
             expect(plan.context.window_cycle_ticks).toBe(ticks);
-            return { tasks: plan.tasks, notMade: notMade.filter(observed) };
+            return { tasks: plan.tasks, notMade: not_made.filter(observed) };
         } finally {
             generate.mockRestore();
         }
@@ -166,17 +166,17 @@ describe("the primary window cycle limit for observed windows", () => {
         [2_399, false],
         [2_400, false],
         [2_400, true],
-    ])("offers both searches at %i ticks with forced search %s", async (ticks, forceSearch) => {
-        const sample = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
-        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: forceSearch } };
+    ])("offers both searches at %i ticks with forced search %s", async (ticks, force_search) => {
+        const sample = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
+        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: force_search } };
         const { tasks, notMade } = planAtPeriod(config, ticks);
-        expect(tasks.filter(observed)).toEqual(makers.map(maker => ({ ...maker, only_when_needed: !forceSearch })));
+        expect(tasks.filter(observed)).toEqual(makers.map(maker => ({ ...maker, only_when_needed: !force_search })));
         expect(notMade).toEqual([]);
     });
 
-    it.each([false, true])("reports both absent tasks over the limit with forced search %s", async forceSearch => {
-        const sample = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
-        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: forceSearch } };
+    it.each([false, true])("reports both absent tasks over the limit with forced search %s", async force_search => {
+        const sample = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
+        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: force_search } };
         const { tasks, notMade } = planAtPeriod(config, 2_401);
         expect(tasks.filter(observed)).toEqual([]);
         expect(notMade).toEqual(makers.map(maker => ({
@@ -199,7 +199,7 @@ describe("the primary window cycle limit for observed windows", () => {
     });
 
     it("does not report observed-window refusals for a destroyed-item setpoint", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+        const config = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED);
         expect(config.setpoint.counts).toBe("destroyed");
         const { tasks, notMade } = planAtPeriod(config, 2_401);
         expect(tasks.filter(observed)).toEqual([]);
@@ -213,7 +213,7 @@ describe("merging observed clocks after the hand room comparison", () => {
     const search_options = { ...options, confirmation_cut: false as const };
 
     async function observedPair(cost_change: number) {
-        const sample = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
+        const sample = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
         const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: true } };
         const { context } = planClockAlternatives(config, search_options);
         const wide_result = runClockAlternativeTask(config, context, task,
@@ -297,7 +297,7 @@ describe("merging observed clocks after the hand room comparison", () => {
 
 describe("the final timed-output task", () => {
     it("is absent from the plan and considers every shipped listing, including a later listing from the same run", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.IRON_GEAR_WHEEL_BULK);
+        const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
         const plan = planClockAlternatives(config, options);
         expect(plan.tasks.map(task => task.id)).not.toContain(TAKT_WITNESS_MAKER);
         const stable = plan.primary!.alternatives[0];
@@ -316,8 +316,8 @@ describe("the final timed-output task", () => {
 describe("swing counts whose counter is too long for the long run to count wake-ups", () => {
     // the counts of STONE_BRICK_HALF_DRILL_BELT whose window cycle is 36,000 ticks or more (record at 946ac12a: odd 39 to 99 at
     // 960 ticks a swing, and 2 mod 4 from 78 to 98 at 480): the long run of one window cycle counts no wake-ups for them
-    const stoneWakeLess = [...Array.from({length: 31}, (_, at) => 39 + 2 * at), 78, 82, 86, 90, 94, 98];
-    const stone = async () => withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.STONE_BRICK_HALF_DRILL_BELT));
+    const stone_wake_less = [...Array.from({length: 31}, (_, at) => 39 + 2 * at), 78, 82, 86, 90, 94, 98];
+    const stone = async () => withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT));
 
     describe("the long run of a window cycle", () => {
         it("counts no wake-ups from a window cycle of the standard check or longer, without orbit judging", () => {
@@ -352,7 +352,7 @@ describe("swing counts whose counter is too long for the long run to count wake-
     describe("a swing count left until no stable clock with counted wake-ups is on offer", () => {
         it("is a swing count whose counter the long run cannot count, and no other", async () => {
             const config = await stone();
-            for (const count of stoneWakeLess) expect(isWakeLessSwingsCandidate(config, count), `swings-${count}`).toBe(true);
+            for (const count of stone_wake_less) expect(isWakeLessSwingsCandidate(config, count), `swings-${count}`).toBe(true);
             // 35,520 ticks, 24,000 ticks, 36,480 / 4 ticks
             for (const count of [37, 100, 76]) expect(isWakeLessSwingsCandidate(config, count), `swings-${count}`).toBe(false);
         });
@@ -376,7 +376,7 @@ describe("swing counts whose counter is too long for the long run to count wake-
         });
 
         it("is decided on the config's own count, where a primitive primary plans the others on an internal count", async () => {
-            const config = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
+            const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
             expect(config.output_lines).toBeUndefined();
             // 48,400 and 72,600 ticks; the by-product inserter keeps Round-Robin Polling from shortening them
             expect(isWakeLessSwingsCandidate(config, 2)).toBe(true);
@@ -388,7 +388,7 @@ describe("swing counts whose counter is too long for the long run to count wake-
         });
 
         it("is not a count Round-Robin Polling can make on a shorter whole window cycle", async () => {
-            const config = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN));
+            const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN));
             // 52,272 and 104,544 ticks in the record, but one cycle makes every hand whole for Round-Robin Polling
             expect(isWakeLessLongRunPeriod(shortening(config, 2)[2].total_duration_ticks.toDecimal() * shortening(config, 2)[3])).toBe(true);
             expect(hasInsertersOutsideRoundRobinPlan(config, createEntityRegistryFromConfig(config))).toBe(false);
@@ -430,14 +430,14 @@ describe("swing counts whose counter is too long for the long run to count wake-
             const plan = planClockAlternatives(await stone(), options);
             const swings = plan.tasks.filter(task => /^swings-\d+$/.test(task.id));
             expect(swings.filter(task => task.wake_less_fallback === true).map(task => Number(task.id.slice(7))).sort((a, b) => a - b))
-                .toEqual([...stoneWakeLess].sort((a, b) => a - b));
+                .toEqual([...stone_wake_less].sort((a, b) => a - b));
             expect(swings.find(task => task.id === "swings-99")).toMatchObject({only_when_needed: true, fallback: true, wake_less_fallback: true});
             expect(swings.find(task => task.id === "swings-100")).toMatchObject({only_when_needed: false});
             expect(swings.find(task => task.id === "swings-100")?.wake_less_fallback).toBeUndefined();
         });
 
         it("waits as a fallback of its own on a build whose primary plans the other counts on an internal count", async () => {
-            const config = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
+            const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
             const swings = planClockAlternatives(config, options).tasks.filter(task => /^swings-\d+$/.test(task.id));
             // 48,400 and 72,600 ticks
             expect(swings.filter(task => task.wake_less_fallback === true).map(task => task.id).sort()).toEqual(["swings-2", "swings-3"]);
@@ -489,14 +489,14 @@ describe("swing counts whose counter is too long for the long run to count wake-
         });
         try {
             const not_made: NotMadeClock[] = [];
-            const generated = generateClockAlternatives(config, {...options, on_not_made: clock => not_made.push(clock)});
+            const generated = generateClockAlternatives(config, {...options, onNotMade: clock => not_made.push(clock)});
             const ids = generated.alternatives.map(it => it.id);
-            const pruned = stoneWakeLess.map(count => `takt_batches_observed_swings_${count}`);
-            expect(made.filter(count => stoneWakeLess.includes(count))).toEqual([]);
+            const pruned = stone_wake_less.map(count => `takt_batches_observed_swings_${count}`);
+            expect(made.filter(count => stone_wake_less.includes(count))).toEqual([]);
             expect(made).toContain(24);
             expect(ids.filter(id => pruned.includes(id))).toEqual([]);
             expect(ids).toEqual(expect.arrayContaining(["takt_batches_observed", "takt_batches_observed_swings_24"]));
-            expect([...generated.not_made, ...not_made].filter(it => pruned.includes(it.id) || stoneWakeLess.some(count => it.id === `swings-${count}`)))
+            expect([...generated.not_made, ...not_made].filter(it => pruned.includes(it.id) || stone_wake_less.some(count => it.id === `swings-${count}`)))
                 .toEqual([]);
             expect(generated.skipped_searches.filter(label => / \d+ output swings? each output cycle$/.test(label))).toEqual([]);
             const selected = generated.alternatives[generated.selected_index];

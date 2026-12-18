@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {recipeLabel} from "../../../src/data/item-ref";
 import {withUnstatedLaneEnds} from "../../../src/entities/traits/lane-ends";
@@ -18,7 +18,7 @@ import {PickupClockScenario} from "./pickup-clock-capture";
  * second with a constant combinator and four throttle inserters, and has four chest inserters that put the plastic onto its two belts.
  * The generator's clock for the config, as it is and with backpressure on the belts (the plastic belts have it, in the game), is recorded on it.
  */
-const FOLDER = path.dirname(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+const FOLDER = path.dirname(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
 
 /** The id of the alternative the generator selects for the config: the clock that takes its windows from the source of each branch */
 export const GENERATED_ALTERNATIVE = "coordinated_sources";
@@ -67,7 +67,7 @@ export function assertProcessingUnitCircuitExportHardware(recording: Recording, 
 }
 
 export async function processingUnitCircuitExportClockScenario(variant: ProcessingUnitCircuitExportClockCase): Promise<PickupClockScenario> {
-    const loaded = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+    const loaded = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
     const config = variant.backed ? withUnstatedLaneEnds(loaded, "dead_end") : loaded;
     return {
         name: variant.name, speed: CLOCK_TEST_SPEEDS[0], backed: variant.backed,
@@ -75,7 +75,7 @@ export async function processingUnitCircuitExportClockScenario(variant: Processi
         scaffold: () => fs.readFileSync(path.join(FOLDER, "processing-unit-80-circuit-export.scaffold"), "utf8").trim(),
         alternative: variant.alternative,
         ...(variant.staged && {staged: true, backpressure: variant.backpressure}),
-        probeFile: path.join(__dirname, "processing-unit-80-circuit-export-clock-probe.lua"),
+        probe_file: path.join(__dirname, "processing-unit-80-circuit-export-clock-probe.lua"),
         probe: {family: "processing-unit-80-circuit-export"},
         controls: path.join(__dirname, "processing-unit-80-circuit-export-clock-controls.json"),
         assertHardware: recording => assertProcessingUnitCircuitExportHardware(recording, config),

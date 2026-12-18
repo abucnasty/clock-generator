@@ -126,18 +126,18 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
         { entity_number: 23, name: "assembling-machine-3", position: { x: -2.5, y: -1.5 }, control_behavior: { set_recipe: true } },
         { entity_number: 50, name: "constant-combinator", position: { x: -4.5, y: -1.5 } },
     ];
-    const ironStock = { filters: [{ index: 1, name: "iron-ore", count: 1, mode: "at-least" }], remove_unfiltered_items: false };
+    const iron_stock = { filters: [{ index: 1, name: "iron-ore", count: 1, mode: "at-least" }], remove_unfiltered_items: false };
     /** Inserter 41 drops iron ore from infinity chest 42 onto lane 1 of belt 1, the lane the wired drop reaches */
-    const sameLane = [
+    const same_lane = [
         { entity_number: 41, name: "stack-inserter", position: { x: -0.5, y: 0.5 }, direction: 12 },
-        { entity_number: 42, name: "infinity-chest", position: { x: -1.5, y: 0.5 }, infinity_settings: ironStock },
+        { entity_number: 42, name: "infinity-chest", position: { x: -1.5, y: 0.5 }, infinity_settings: iron_stock },
         // Close the inlet of belt 21 so only the shared lane can feed the chest.
         { entity_number: 43, name: "steel-chest", position: { x: 0.5, y: -2.5 } },
     ];
     /** Inserter 41 drops iron ore from infinity chest 42 onto lane 2 of belt 2, the other lane */
-    const otherLane = [
+    const other_lane = [
         { entity_number: 41, name: "stack-inserter", position: { x: 1.5, y: 1.5 }, direction: 4 },
-        { entity_number: 42, name: "infinity-chest", position: { x: 2.5, y: 1.5 }, infinity_settings: ironStock },
+        { entity_number: 42, name: "infinity-chest", position: { x: 2.5, y: 1.5 }, infinity_settings: iron_stock },
     ];
     /** Electric mining drill 31 puts its ore into steel chest 32; inserter 33 drops from it onto lane 2 of belt 2 */
     const drill = [
@@ -179,38 +179,38 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
 
     describe("where inserter 41 drops known iron ore onto the same lane", () => {
         it("asks lane 1, with the known drop's item as its candidate, and writes no belt for it", () => {
-            const build = paste([...base(), ...sameLane]);
+            const build = paste([...base(), ...same_lane]);
             expect(build.questions.find(q => q.key === "lane-item:1:1")?.candidates).toEqual([fixtureItem("iron-ore")]);
             expect(build.belts).toEqual([]);
         });
 
         it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
-            const build = paste([...base(), ...sameLane], LANE_1);
+            const build = paste([...base(), ...same_lane], LANE_1);
             expect(keys(build)).not.toContain("lane-item:1:1");
             expect(recipeOf(build)).toBe("iron-plate");
         });
 
         it("asks lane 1 also where inserter 3 whitelists iron ore", () => {
-            const build = paste([...base(true), ...sameLane]);
+            const build = paste([...base(true), ...same_lane]);
             expect(keys(build)).toContain("lane-item:1:1");
             expect(build.belts).toEqual([]);
         });
 
         describe("and the line also waits for drill 31", () => {
             it("asks only the drill's ore first, and writes no belt", () => {
-                const build = paste([...base(), ...sameLane, ...drill]);
+                const build = paste([...base(), ...same_lane, ...drill]);
                 expect(keys(build)).toEqual(["drill-ore:31"]);
                 expect(build.belts).toEqual([]);
             });
 
             it("asks lane 1 once the drill's ore is answered", () => {
-                const build = paste([...base(), ...sameLane, ...drill], { "drill-ore:31": { name: "iron-ore", quality: "normal" } });
+                const build = paste([...base(), ...same_lane, ...drill], { "drill-ore:31": { name: "iron-ore", quality: "normal" } });
                 expect(keys(build)).toContain("lane-item:1:1");
                 expect(build.belts).toEqual([]);
             });
 
             it("uses both answers: the furnace takes the iron plate recipe", () => {
-                const build = paste([...base(), ...sameLane, ...drill], { "drill-ore:31": { name: "iron-ore", quality: "normal" }, ...LANE_1 });
+                const build = paste([...base(), ...same_lane, ...drill], { "drill-ore:31": { name: "iron-ore", quality: "normal" }, ...LANE_1 });
                 expect(keys(build)).toEqual([]);
                 expect(recipeOf(build)).toBe("iron-plate");
             });
@@ -219,12 +219,12 @@ describe("a belt-fed infinity chest whose belt a wired circuit-recipe machine fe
 
     describe("where inserter 41 drops known iron ore onto the other lane (control)", () => {
         it("asks lane 1 only", () => {
-            const build = paste([...base(), ...otherLane]);
+            const build = paste([...base(), ...other_lane]);
             expect(keys(build).filter(k => k.startsWith("lane-item:"))).toEqual(["lane-item:1:1"]);
         });
 
         it("uses the answer for lane 1: the furnace takes the iron plate recipe", () => {
-            const build = paste([...base(), ...otherLane], LANE_1);
+            const build = paste([...base(), ...other_lane], LANE_1);
             expect(keys(build)).toEqual([]);
             expect(recipeOf(build)).toBe("iron-plate");
         });
@@ -295,7 +295,7 @@ describe("a belt-fed infinity chest whose belt an inserter that can move nothing
         { entity_number: 45, name: "stack-inserter", position: { x: -0.5, y: 0.5 }, direction: 12, ...filters },
         { entity_number: 46, name: "infinity-chest", position: { x: -1.5, y: 0.5 }, infinity_settings: settings },
     ];
-    const ironOnly = { use_filters: true, filters: [{ index: 1, name: "iron-ore" }] };
+    const iron_only = { use_filters: true, filters: [{ index: 1, name: "iron-ore" }] };
     const paste = (entities: object[]): ImportBuild => {
         const text = encodeBlueprintFileBrowser({ blueprint: { item: "blueprint", version: 562954250027018, entities } as unknown as FactorioBlueprint });
         const build = importBlueprint(text, { research: RESEARCH, answers: {} }, DATA);
@@ -314,7 +314,7 @@ describe("a belt-fed infinity chest whose belt an inserter that can move nothing
     });
 
     it("keeps the recipe where inserter 45 whitelists iron ore and its chest holds only copper ore: it moves nothing", () => {
-        const build = paste([...base, ...iron, ...second(ironOnly, stock("copper-ore"))]);
+        const build = paste([...base, ...iron, ...second(iron_only, stock("copper-ore"))]);
         expect(build.questions).toEqual([]);
         expect(recipeOf(build)).toBe("iron-plate");
     });

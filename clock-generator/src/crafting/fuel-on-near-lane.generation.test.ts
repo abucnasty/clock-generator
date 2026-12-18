@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { generateClockForConfig, planClockAlternatives } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import { clockOfPlan, unclockedRun } from "./plan/unclocked-run";
 import { quiet } from "./generate-blueprint-test-helpers";
 
@@ -20,7 +20,7 @@ describe("a clock of a build that takes fuel off the near lane of a belt", () =>
     // and 800 with the room. With the windows of its egg loop the clock holds without the room (#516), so they are left
     // out here: the room is what is tried.
     it("that does not hold is made again with room for the delayed hand, and the clock made again holds", async () => {
-        const loaded = await loadConfigFromFile(TestConfigPaths.AGRICULTURAL_SCIENCE_50_FUEL_ON_NEAR_LANE);
+        const loaded = await loadConfigFromFile(test_config_paths.AGRICULTURAL_SCIENCE_50_FUEL_ON_NEAR_LANE);
         const config = withSwings({ ...loaded, machines: loaded.machines.map(it => it.id === 5 ? { ...it, crafting_speed: 90.875 } : it) }, 2);
         const without = generateClockForConfig({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } },
             { logger: quiet, verify_as_built: true, lane_hand_room: "always", loop_windows: false });
@@ -39,7 +39,7 @@ describe("a clock of a build that takes fuel off the near lane of a belt", () =>
 
     // the sample's config before its five copies has the bioflux on inserter 11's near lane and the nutrients on that of inserters 1 and 2
     it("gives the room to the inserters with the fuel on their near lane only, on top of the room for one more hand", async () => {
-        const plan = unclockedRun(await loadConfigFromFile(TestConfigPaths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE), { logger: quiet });
+        const plan = unclockedRun(await loadConfigFromFile(test_config_paths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE), { logger: quiet });
         const without = clockOfPlan(plan, { lane_hand_room: "always" });
         const with_room = clockOfPlan(plan, { lane_hand_room: "always", fuel_hand_room: true });
         expect(Object.fromEntries(with_room.fuel_hand_room)).toEqual({ "inserter:1": 6, "inserter:2": 6 });
@@ -54,7 +54,7 @@ describe("a clock of a build that takes fuel off the near lane of a belt", () =>
 
     // iron bacteria cultivation: inserters 9 and 10 take bioflux off their near lane and the nutrients they burn off the far one
     it("is the same clock where every such inserter has the ingredient on its near lane", async () => {
-        const config = { ...withSwings(await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION), 6) };
+        const config = { ...withSwings(await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION), 6) };
         const options = { logger: quiet, verify_as_built: true, lane_hand_room: "always" as const };
         const without = generateClockForConfig(config, options);
         const with_room = generateClockForConfig(config, { ...options, fuel_hand_room: true });

@@ -3,7 +3,7 @@ import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import type { SerializableClockWindows } from "./clock";
 import type { WindowCycle } from "../common/subtick-window-cycle";
@@ -54,18 +54,18 @@ describe("a check of the copies that fails inside a maker", () => {
     const events: LaneCheckEvent[] = [];
     const sites: { label: string; clock_id: string }[] = [];
     beforeAll(async () => {
-        const utility = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const utility = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
         const verdict = copies.verdictWithCopies;
         const checks = vi.spyOn(copies, "verdictWithCopies").mockImplementation((...args: unknown[]) => {
-            const [clock, one_copy_survives, trials_on_copies, label, logger] = args as [ClockOnCopies, () => boolean, boolean, string, Logger];
+            const [clock, oneCopySurvives, trials_on_copies, label, logger] = args as [ClockOnCopies, () => boolean, boolean, string, Logger];
             if (label !== "Coordinated Sources" && label !== "Repeated groups") return verdict(...args);
             sites.push({ label, clock_id: windowKey(clock.windows, clock.window_cycle_ticks) });
             if (label === "Repeated groups") return verdict(clock, () => true, true, label, logger, TRIAL_FAILS);
             // the first check of Coordinated Sources only: the others hold, so that the group's clock is made and lifted
-            return sites.filter(site => site.label === label).length === 1 ? verdict(clock, one_copy_survives, trials_on_copies, label, logger, WITH_A_LOSS) : verdict(...args);
+            return sites.filter(site => site.label === label).length === 1 ? verdict(clock, oneCopySurvives, trials_on_copies, label, logger, WITH_A_LOSS) : verdict(...args);
         });
         try {
-            generateClockAlternatives(withSearches(utility), { logger: quiet, on_lane_check: event => { events.push(event); } });
+            generateClockAlternatives(withSearches(utility), { logger: quiet, onLaneCheck: event => { events.push(event); } });
         } finally {
             checks.mockRestore();
         }

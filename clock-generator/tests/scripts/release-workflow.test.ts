@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
-const releaseYml = path.resolve(__dirname, '../../../.github/workflows/release.yml');
+const release_yml = path.resolve(__dirname, '../../../.github/workflows/release.yml');
 
 interface Job {
     id: string;
@@ -18,13 +18,13 @@ interface Job {
 /** The jobs of a workflow with the `needs` and the one-line `if` of each (the file keeps both on one line) */
 function jobsOf(text: string): Job[] {
     const jobs: Job[] = [];
-    let inJobs = false;
+    let in_jobs = false;
     for (const line of text.split('\n')) {
         if (/^jobs:\s*$/.test(line)) {
-            inJobs = true;
+            in_jobs = true;
             continue;
         }
-        if (!inJobs) continue;
+        if (!in_jobs) continue;
         if (/^\S/.test(line) && !line.startsWith('#')) break;
         const id = /^ {2}([\w-]+):\s*$/.exec(line);
         if (id) {
@@ -58,7 +58,7 @@ function withoutStatusFunction(jobs: Job[]): string[] {
 }
 
 describe('release.yml', () => {
-    const jobs = jobsOf(fs.readFileSync(releaseYml, 'utf8'));
+    const jobs = jobsOf(fs.readFileSync(release_yml, 'utf8'));
 
     it('reads the jobs it is meant to have', () => {
         expect(jobs.map(job => job.id)).toEqual(['lookup', 'tests', 'release', 'production', 'preview']);
@@ -84,10 +84,10 @@ describe('release.yml', () => {
     });
 
     describe('a release of the generator alone', () => {
-        const text = fs.readFileSync(releaseYml, 'utf8');
+        const text = fs.readFileSync(release_yml, 'utf8');
         const find = jobBody(text, 'release');
-        const [, afterFind] = find.split('- name: Find what is new');
-        const findStep = (afterFind ?? '').split('- name: Create GitHub Release')[0];
+        const [, after_find] = find.split('- name: Find what is new');
+        const find_step = (after_find ?? '').split('- name: Create GitHub Release')[0];
 
         it('reads no removed file, calls no mod workflow, queries no portal and uploads no mod', () => {
             expect(text).not.toMatch(/sidecar|portal|FACTORIO_MOD_API_KEY|publish-/i);
@@ -95,13 +95,13 @@ describe('release.yml', () => {
         });
 
         it('refuses a merge whose generator version already has a release', () => {
-            expect(findStep).toContain('gh release view "v$VERSION"');
-            expect(findStep).toContain('Nothing to release');
-            expect(findStep).toContain('exit 1');
+            expect(find_step).toContain('gh release view "v$VERSION"');
+            expect(find_step).toContain('Nothing to release');
+            expect(find_step).toContain('exit 1');
         });
 
         it('makes the tag and the release only for a new generator version, and says so in its output', () => {
-            expect(findStep).toContain('echo "generator=true" >> "$GITHUB_OUTPUT"');
+            expect(find_step).toContain('echo "generator=true" >> "$GITHUB_OUTPUT"');
             expect(find).toContain("if: steps.new.outputs.generator == 'true'");
             expect(find).toContain('gh release create "v$VERSION"');
             expect(find).toContain('released: ${{ steps.release.outputs.released }}');
@@ -129,7 +129,7 @@ describe('release.yml', () => {
     });
 
     describe('the tests and the tested tree', () => {
-        const text = fs.readFileSync(releaseYml, 'utf8');
+        const text = fs.readFileSync(release_yml, 'utf8');
         const jobs = jobsOf(text);
         const condition = (id: string) => jobs.find(job => job.id === id)?.condition ?? '';
 
@@ -161,12 +161,12 @@ describe('release.yml', () => {
     });
 
     describe('PREVIEW_COMMIT', () => {
-        const text = fs.readFileSync(releaseYml, 'utf8');
-        const buildLine = 'PREVIEW_COMMIT="${GITHUB_SHA::7}" npm run build';
+        const text = fs.readFileSync(release_yml, 'utf8');
+        const build_line = 'PREVIEW_COMMIT="${GITHUB_SHA::7}" npm run build';
 
         it('is set on the build line of the preview job', () => {
             const lines = jobBody(text, 'preview').split('\n').map(line => line.trim());
-            expect(lines).toContain(buildLine);
+            expect(lines).toContain(build_line);
         });
 
         it('is set nowhere in the production job, so production has no banner', () => {
@@ -179,8 +179,8 @@ describe('release.yml', () => {
         });
 
         it('is not set in an env of the preview job, where wrangler and every later command would read it', () => {
-            const envLines = jobBody(text, 'preview').split('\n').filter(line => /^\s*PREVIEW_COMMIT:/.test(line));
-            expect(envLines).toEqual([]);
+            const env_lines = jobBody(text, 'preview').split('\n').filter(line => /^\s*PREVIEW_COMMIT:/.test(line));
+            expect(env_lines).toEqual([]);
         });
 
         it('cuts a job out of a workflow by its line', () => {

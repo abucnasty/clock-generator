@@ -31,16 +31,16 @@ for (const clip of fixture.clips) test(`stock-only reference for native normal e
     }
     expect(assessment.differences).toEqual([{tick: clip.first_grab,
         actual: [0, 1, 3, 4], predicted: [0, 1, 2, 3], lane_mismatches: 2}]);
-    const nearGrab = clip.frames.find(frame => frame[0] === clip.first_grab + 1)!;
+    const near_grab = clip.frames.find(frame => frame[0] === clip.first_grab + 1)!;
     const traveling = clip.frames.find(frame => frame[0] === clip.first_grab + 2)!;
-    const farGrab = clip.frames.find(frame => frame[0] === clip.first_grab + 3)!;
-    expect([nearGrab[1], traveling[1], farGrab[1]]).toEqual([8, 8, 12]);
-    expect(traveling[3]).toBeGreaterThan(nearGrab[3]);
-    expect(traveling[3]).toBeLessThan(farGrab[3]);
+    const far_grab = clip.frames.find(frame => frame[0] === clip.first_grab + 3)!;
+    expect([near_grab[1], traveling[1], far_grab[1]]).toEqual([8, 8, 12]);
+    expect(traveling[3]).toBeGreaterThan(near_grab[3]);
+    expect(traveling[3]).toBeLessThan(far_grab[3]);
     // The same native stack is already inside pickup reach before the arm arrives on the far lane.
-    const consumed = traveling[5].find(([id]) => !farGrab[5].some(stack => stack[0] === id))!;
+    const consumed = traveling[5].find(([id]) => !far_grab[5].some(stack => stack[0] === id))!;
     expect(consumed).toBeDefined();
-    expect(nearGrab[5].some(([id]) => id === consumed[0])).toBe(true);
+    expect(near_grab[5].some(([id]) => id === consumed[0])).toBe(true);
     expect(consumed[1]).toBeGreaterThanOrEqual(0);
     expect(consumed[1]).toBeLessThan(fixture.lane_length * 256);
     expect(consumed[2]).toBe(4);

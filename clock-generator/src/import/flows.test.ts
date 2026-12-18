@@ -90,11 +90,11 @@ function flowsFor(entities: BlueprintEntityRead[], inputs: FlowsInputs = { answe
 }
 
 describe("prototype drop vector targets", () => {
-    function dropsFor(vector: FlowsVector | undefined, direction = 0, mirror = false, integerOrigin = false) {
+    function dropsFor(vector: FlowsVector | undefined, direction = 0, mirror = false, integer_origin = false) {
         const tiles = [[1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [1, -1], [0, 1], [0, 0]];
         const entities: BlueprintEntityRead[] = [
-            { entity_number: 1, name: "drill", position: integerOrigin ? { x: 0, y: 0 } : { x: 0.5, y: 0.5 }, direction, mirror, quality: "normal", requests: [], filters: [], use_filters: false },
-            { entity_number: 2, name: "recycler", position: integerOrigin ? { x: 10, y: 0 } : { x: 10.5, y: 0.5 }, direction, mirror, quality: "normal", requests: [], filters: [], use_filters: false },
+            { entity_number: 1, name: "drill", position: integer_origin ? { x: 0, y: 0 } : { x: 0.5, y: 0.5 }, direction, mirror, quality: "normal", requests: [], filters: [], use_filters: false },
+            { entity_number: 2, name: "recycler", position: integer_origin ? { x: 10, y: 0 } : { x: 10.5, y: 0.5 }, direction, mirror, quality: "normal", requests: [], filters: [], use_filters: false },
             ...[0, 10].flatMap((shift, group) => tiles.map(([x, y], index) => ({ entity_number: 100 + group * 10 + index, name: "sink", position: { x: shift + x + 0.5, y: y + 0.5 }, direction: 0, mirror: false, quality: "normal", requests: [], filters: [], use_filters: false }))),
         ];
         // Drop targets can share the source's tile; sources have no footprint in this synthetic world.
@@ -747,12 +747,12 @@ describe("the lanes of the samples that rest on a value with no game read", () =
         const entities = SCAFFOLD_ENTITIES.get(build)!;
         const world = worldOf(entities, WORLD_DATA);
         const geometry = geometryOf(world, entities, GEOMETRY_DATA);
-        const lineOf = new Map(geometry.lines.flatMap((l) => l.pieces.map((p) => [p, l.first] as const)));
+        const line_of = new Map(geometry.lines.flatMap((l) => l.pieces.map((p) => [p, l.first] as const)));
         return geometry.drops.flatMap((d) => {
             const end = geometry.ends.find((e) => e.inserter === d.inserter)!;
             const piece = world.piece(d.piece);
             const landing = piece ? world.laneOfDrop(end.drop, piece, world.entity(d.inserter)!.mirror) : null;
-            return landing && landing.mark !== null && d.line.basis === "unread" ? [{ inserter: d.inserter, piece: d.piece, line: lineOf.get(d.piece)!, lane: landing.line }] : [];
+            return landing && landing.mark !== null && d.line.basis === "unread" ? [{ inserter: d.inserter, piece: d.piece, line: line_of.get(d.piece)!, lane: landing.line }] : [];
         });
     }
 
@@ -1056,10 +1056,10 @@ describe("the empty lane beside a dropped lane, where the inserters that take no
             const data = RAW as unknown as FactorioData;
             return { roles: cutLaneRoles(geometry, flows, entities, data, arms, filters), supply: suppliedCutLanes(geometry, flows, entities, data, arms, filters) };
         };
-        const fuelRole = { line: 10, lane: 1, role: "takes", item: fixtureItem('nutrients') };
-        expect(cut(["jellynut"]).roles).not.toContainEqual(fuelRole);
+        const fuel_role = { line: 10, lane: 1, role: "takes", item: fixtureItem('nutrients') };
+        expect(cut(["jellynut"]).roles).not.toContainEqual(fuel_role);
         expect(cut(["jellynut"]).supply).toEqual(new Set());
-        expect(cut([])).toEqual({ roles: [fuelRole], supply: new Set(["10:1"]) });
+        expect(cut([])).toEqual({ roles: [fuel_role], supply: new Set(["10:1"]) });
     });
 
     it("suggests nutrients on the empty lane when the seed drop reaches all pickups", () => {
@@ -1403,7 +1403,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
     ];
     const ORE = { "lane-item:1:1": fixtureItem("iron-ore"), "lane-item:1:2": fixtureItem("iron-ore") };
     /** Belt 8 runs south at x 2.5 under the chest; arm 7 takes from it into the chest */
-    const secondArm = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 8 }), ent(9, "turbo-transport-belt", 2.5, 3.5, { direction: 8 })];
+    const second_arm = [ent(7, "stack-inserter", 2.5, 1.5, { direction: 8 }), ent(8, "turbo-transport-belt", 2.5, 2.5, { direction: 8 }), ent(9, "turbo-transport-belt", 2.5, 3.5, { direction: 8 })];
     const furnace = (flows: BuildFlows, n = 6) => flows.machines.find((m) => m.entity_number === n);
 
     it("gives the furnace fed from it the recipe of the belt's item", () => {
@@ -1430,7 +1430,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
     });
 
     it("gives nothing where a second belt brings another item", () => {
-        const flows = flowsFor([...build(), ...secondArm], { answers: { ...ORE, "lane-item:8:1": { name: "copper-ore", quality: "normal" }, "lane-item:8:2": { name: "copper-ore", quality: "normal" } } });
+        const flows = flowsFor([...build(), ...second_arm], { answers: { ...ORE, "lane-item:8:1": { name: "copper-ore", quality: "normal" }, "lane-item:8:2": { name: "copper-ore", quality: "normal" } } });
         expect(flows.lanes.filter((l) => l.line === 8).map((l) => l.items)).toEqual([[{ name: "copper-ore", quality: "normal" }], [{ name: "copper-ore", quality: "normal" }]]);
         expect(furnace(flows)?.recipe).toBeNull();
     });
@@ -1448,7 +1448,7 @@ describe("an infinity chest with no filters that belt pickups fill", () => {
     });
 
     it("leaves a taker's whitelist to choose where two belt items reach it", () => {
-        const flows = flowsFor([...build({ taker: only("iron-ore") }), ...secondArm], { answers: { ...ORE, "lane-item:8:1": { name: "copper-ore", quality: "normal" }, "lane-item:8:2": { name: "copper-ore", quality: "normal" } } });
+        const flows = flowsFor([...build({ taker: only("iron-ore") }), ...second_arm], { answers: { ...ORE, "lane-item:8:1": { name: "copper-ore", quality: "normal" }, "lane-item:8:2": { name: "copper-ore", quality: "normal" } } });
         expect(furnace(flows)).toMatchObject({ recipe: "iron-plate", via: { name: "iron-ore", quality: "normal" } });
         expect(flows.chests.find((c) => c.entity_number === 4)).toBeUndefined();
     });
@@ -1673,7 +1673,7 @@ describe("the lane a pickup into a chest takes in a cut", () => {
     const iron = { use_filters: true, filters: [filter("iron-plate")] };
     const keep = { infinity: { filters: [], remove_unfiltered_items: false } };
     /** Arm 7 takes copper plate off the belt into steel chest 8 on its west side, so that the belt's lanes are asked */
-    const copperArm = [ent(7, "stack-inserter", -0.5, 1.5, { direction: 4, use_filters: true, filters: [filter("copper-plate")] }), ent(8, "steel-chest", -1.5, 1.5)];
+    const copper_arm = [ent(7, "stack-inserter", -0.5, 1.5, { direction: 4, use_filters: true, filters: [filter("copper-plate")] }), ent(8, "steel-chest", -1.5, 1.5)];
     const cutOf = (entities: BlueprintEntityRead[], answers: FlowsInputs['answers'], selected: number[] = [3]) => {
         const world = worldOf(entities, WORLD_DATA);
         const geometry = geometryOf(world, entities, GEOMETRY_DATA);
@@ -1684,11 +1684,11 @@ describe("the lane a pickup into a chest takes in a cut", () => {
     const FAR_IRON = { "lane-item:1:1": fixtureItem("copper-plate"), "lane-item:1:2": fixtureItem("iron-plate") };
 
     it.each([["a plain chest", "steel-chest", {}], ["an infinity chest a belt fills", "infinity-chest", keep]] as const)("takes the lane of the item that %s holds", (_, chest, extra) => {
-        expect(rolesOf(build(chest, iron, extra, copperArm), FAR_IRON)).toEqual([{ line: 1, lane: 2, role: "takes", item: { name: "iron-plate", quality: "normal" } }]);
+        expect(rolesOf(build(chest, iron, extra, copper_arm), FAR_IRON)).toEqual([{ line: 1, lane: 2, role: "takes", item: { name: "iron-plate", quality: "normal" } }]);
     });
 
     it("takes the near lane where the chest's item is on it", () => {
-        expect(rolesOf(build("steel-chest", iron, {}, copperArm), { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "copper-plate", quality: "normal" } })).toEqual([{ line: 1, lane: 1, role: "takes", item: { name: "iron-plate", quality: "normal" } }]);
+        expect(rolesOf(build("steel-chest", iron, {}, copper_arm), { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-item:1:2": { name: "copper-plate", quality: "normal" } })).toEqual([{ line: 1, lane: 1, role: "takes", item: { name: "iron-plate", quality: "normal" } }]);
     });
 
     it("keeps the near lane for a selected arm whose blacklist holds the chest's item", () => {

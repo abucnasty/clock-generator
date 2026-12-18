@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { FeasibilityError } from "../config/errors";
 import * as coverage from "../config/inserter-coverage-validator";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -12,7 +12,7 @@ describe("why a build is refused", () => {
     // a hand of 2 every 8 ticks takes at most 15 packs a second out of a copy (the simulator's inserter, free-running, moves
     // exactly that), under the 21.82 a copy of the target: the feasibility pass refuses it before any clock is tried
     it("is not reached where the inserters' hands are too small for the target: the build is refused before any clock", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const config = { ...sample, inserters: sample.inserters.map(inserter => ({ ...inserter, stack_size: 2 })) };
         expect(() => generateClockAlternatives(config, { logger: quiet })).toThrow(FeasibilityError);
         expect(() => generateClockAlternatives(config, { logger: quiet })).toThrow("Inserter 2 can take at most 15 a second of logistic science "
@@ -20,17 +20,17 @@ describe("why a build is refused", () => {
     });
 
     it("reports the same refusal before simulation", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const config = { ...sample, inserters: sample.inserters.map(inserter => ({ ...inserter, stack_size: 2 })) };
-        const ordinaryRefusal = (() => { try { generateClockAlternatives(config, { logger: quiet }); } catch (error) { return error; } })();
+        const ordinary_refusal = (() => { try { generateClockAlternatives(config, { logger: quiet }); } catch (error) { return error; } })();
         const { error, asked } = capturePreflightRefusal(() => generateClockAlternatives(config, { logger: quiet }));
         expect(error).toBeInstanceOf(FeasibilityError);
-        expect(error).toEqual(ordinaryRefusal);
+        expect(error).toEqual(ordinary_refusal);
         expect(asked).toEqual([]);
     });
 
     it("reuses the ordinary warm preflight for the same short plan build", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const checked = vi.spyOn(coverage, "assertInserterCoverage");
         try {
             withSharedRunPreflight(() => {
@@ -39,10 +39,10 @@ describe("why a build is refused", () => {
             });
             expect(checked).toHaveBeenCalledTimes(1);
 
-            const smallerHands = { ...config, inserters: config.inserters.map(arm => ({ ...arm, stack_size: 2 })) };
+            const smaller_hands = { ...config, inserters: config.inserters.map(arm => ({ ...arm, stack_size: 2 })) };
             withSharedRunPreflight(() => {
                 runBuild(config, { logger: quiet });
-                const { error, asked } = capturePreflightRefusal(() => checkShortPeriodPreflight(smallerHands, quiet));
+                const { error, asked } = capturePreflightRefusal(() => checkShortPeriodPreflight(smaller_hands, quiet));
                 expect(error).toBeInstanceOf(FeasibilityError);
                 expect(asked).toEqual([]);
             });

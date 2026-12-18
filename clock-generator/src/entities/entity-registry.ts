@@ -38,7 +38,7 @@ export class EntityRegistry extends MapExtended<string, Entity> implements Writa
     }
     
     public getAll(): Entity[] {
-        return this.values_array();
+        return this.valuesArray();
     }
 
     public add(entity: Entity): EntityId {

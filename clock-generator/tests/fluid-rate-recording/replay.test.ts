@@ -13,20 +13,20 @@ const { write, fileHash } = fromScript("../../scripts/fluid-rate-recording/prepa
 const { cells } = fromScript("../../scripts/fluid-rate-recording/threshold-plan.cjs");
 
 it.each([["iron", false], ["copper", false], ["iron", true]] as const)(
-    "replays the same %s verdict from a compressed capture (threshold rows: %s)", (metal, withThreshold) => {
+    "replays the same %s verdict from a compressed capture (threshold rows: %s)", (metal, with_threshold) => {
     const run = goodCapture(metal);
     const opening = run.wired_tick - 120;
-    const controlStart = run.wired_tick + run.ticks;
+    const control_start = run.wired_tick + run.ticks;
     const control = (kind: "supply" | "draw") => {
         const { samples, before, opening, layout } = run[kind];
         return [
             { kind: "layout", copy: kind, data: layout },
-            { kind: "wired", copy: kind, tick: controlStart, before, opening, data: layout },
+            { kind: "wired", copy: kind, tick: control_start, before, opening, data: layout },
             ...samples.map(sample => ({ kind: "sample", copy: kind, data: { ...sample, tick: sample.tick + run.ticks } })),
         ];
     };
-    const closing = controlStart + 7200;
-    const thresholdRows = withThreshold ? [{ kind: "threshold", cell: "fed-900", tick: controlStart, data: {} }] : [];
+    const closing = control_start + 7200;
+    const threshold_rows = with_threshold ? [{ kind: "threshold", cell: "fed-900", tick: control_start, data: {} }] : [];
     const records = [
         { kind: "header", tick: opening, mods: { base: "2.1.24" } },
         { kind: "calibration", data: run.calibration },
@@ -34,7 +34,7 @@ it.each([["iron", false], ["copper", false], ["iron", true]] as const)(
         { kind: "wired", copy: "healthy", tick: run.wired_tick, data: run.layout },
         ...run.samples.map(data => ({ kind: "sample", copy: "healthy", data })),
         ...control("supply"), ...control("draw"),
-        ...thresholdRows,
+        ...threshold_rows,
         { kind: "end", tick: closing },
     ];
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "fluid-rate-replay-"));
@@ -42,7 +42,7 @@ it.each([["iron", false], ["copper", false], ["iron", true]] as const)(
     try {
         write(file("plan.json"), {
             metal, period: run.period, expected: run.expected, healthy_ticks: run.ticks, control_ticks: 7200, setup_ticks: 120, target: 25,
-            ...(withThreshold ? { threshold_cells: cells } : {}),
+            ...(with_threshold ? { threshold_cells: cells } : {}),
         });
         write(file("clock.json"), { synthetic: true });
         fs.writeFileSync(file("trace.ndjson.zst"), zlib.zstdCompressSync(records.map(row => JSON.stringify(row)).join("\n")));
@@ -52,9 +52,9 @@ it.each([["iron", false], ["copper", false], ["iron", true]] as const)(
         });
         for (const sample of [...run.supply.samples, ...run.draw.samples]) sample.tick += run.ticks;
         const first = judge({
-            ...run, ...(withThreshold ? { threshold: { start: controlStart, rows: thresholdRows } } : {}),
+            ...run, ...(with_threshold ? { threshold: { start: control_start, rows: threshold_rows } } : {}),
         });
-        if (withThreshold) {
+        if (with_threshold) {
             expect(first.threshold.cells["fed-900"]).toMatchObject({ status: "inconclusive", reason: "threshold-samples", observed: 1 });
         } else {
             expect(first.status, first.reason).toBe("pass");

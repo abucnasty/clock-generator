@@ -10,7 +10,7 @@ import { FactorioDataService } from "../../data/factorio-data-service";
 import type { BuildRun, ClockOnlyRun, RawTransferRecord, RunOptions, TrialRun } from "./unclocked-run";
 import { decodeCorpus } from "./run-corpus";
 import { rememberWireWitness } from "../return-witness";
-import { WireCyclePlan, WireFuel, WireItem, WireLossOutcome, WireNumber, WirePlanMarks, WireRunFields, WireStability, WireTransferPlan, WireTransitions } from "./core-run-wire";
+import { wire_cycle_plan, wire_fuel, wire_item, wire_loss_outcome, wire_number, wire_plan_marks, wire_run_fields, wire_stability, wire_transfer_plan, wire_transitions } from "./core-run-wire";
 import { Duration, OpenRange } from "../../data-types";
 import { fractionOf, ratioOf } from "../../entities/traits/ratio";
 import { Entity, EntityId, EntityType, type EntityRegistry, type Inserter, type Machine } from "../../entities";
@@ -82,8 +82,8 @@ export function mirroredErrorOf(refused: unknown): Error | undefined {
     if (typeof refused !== "string") return undefined;
     const typed = FluidModelError.fromRefusal(refused) ?? outputShareRefusal(refused);
     if (typed !== undefined) return typed;
-    const noRepeat = /^threw: a clock of ([\d.e+-]+) ticks does not repeat in whole ticks$/.exec(refused);
-    if (noRepeat) return new Error(`A clock of ${Number(Number(noRepeat[1]).toFixed(3))} ticks does not repeat in whole ticks, so its output cannot be counted by the window cycle`);
+    const no_repeat = /^threw: a clock of ([\d.e+-]+) ticks does not repeat in whole ticks$/.exec(refused);
+    if (no_repeat) return new Error(`A clock of ${Number(Number(no_repeat[1]).toFixed(3))} ticks does not repeat in whole ticks, so its output cannot be counted by the window cycle`);
     const match = FRACTIONAL_REFUSAL.exec(refused);
     if (match === null) return undefined;
     const [most, swings_max, total_swings, cycle_multiplier, numerator, denominator] = match.slice(1).map(Number);
@@ -110,12 +110,12 @@ export function mirroredErrorOf(refused: unknown): Error | undefined {
 }
 
 /** Select recorder members required by this run. */
-export function membersAsked(options: RunOptions, unread = false, periodicStock = false): Record<string, boolean> {
+export function membersAsked(options: RunOptions, unread = false, periodic_stock = false): Record<string, boolean> {
     // a planning run's callers read its final history (`unclockedRun`'s tail) and its plan: asked whole, with the plan's members
     const planning = options.cold_start !== true;
     return { ...((!unread || planning) && { final_history: true, ...(options.without_transitions !== true && { transitions: true }) }), shadow: true, transfer_plan: true,
         output_cycle_plan: true, plan_marks: true,
-        ...(options.machine_stock === true && { stock: true, ...(periodicStock ? { stock_periods: true } : { stock_runs: true }) }),
+        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true } : { stock_runs: true }) }),
         ...(options.fuel_levels === true && { fuel_levels: true }),
         ...(options.timeline_recording !== undefined && { timeline_recording: true }),
         ...(options.record_timetable === true && options.timetable_span_only === true && { timetable_runs: true }),
@@ -153,11 +153,11 @@ export function answerRefusalOf(value: unknown, options: RunOptions, unread = fa
 
 /** Trial configurations that differ only in control windows share their static entity registry. */
 const registries = new Map<string, EntityRegistry>();
-let registryRevision = -1;
+let registry_revision = -1;
 function registryOf(config: Config): EntityRegistry {
-    if (registryRevision !== FactorioDataService.dataRevision) {
+    if (registry_revision !== FactorioDataService.data_revision) {
         registries.clear();
-        registryRevision = FactorioDataService.dataRevision;
+        registry_revision = FactorioDataService.data_revision;
     }
     const key = JSON.stringify(config, (member, value) => member === "enable_control" ? undefined : value);
     const cached = registries.get(key);
@@ -376,13 +376,13 @@ function stockOfPeriods(stock: Record<string, unknown>): unknown {
         throw new Error("the core's stock: names is not a list of texts");
     }
     if (!Array.isArray(items)) throw new Error("the core's stock: items is not a list");
-    const itemTable = items.map((item: unknown, index) => itemRefOrNullOf(item, `stock.items[${index}]`));
+    const item_table = items.map((item: unknown, index) => itemRefOrNullOf(item, `stock.items[${index}]`));
     const out: Record<string, unknown> = {};
     for (const [key, member] of Object.entries(stock)) {
         if (key === "form" || key === "names" || key === "items") continue;
         if (key === "machines" || key === "inserters") {
             if (!Array.isArray(member)) throw new Error(`the core's stock: ${key} is not a list`);
-            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, itemTable, CODED_MEMBERS[key]));
+            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, item_table, CODED_MEMBERS[key]));
         } else {
             out[key] = decoded(member);
         }
@@ -478,7 +478,7 @@ export function verifiedStockOf(value: unknown): StockRecording {
 }
 
 /** The text of a state change with each template slot replaced by its argument. */
-function reasonTextOf(reason: z.infer<typeof WireTransitions>["reasons"][number]): string {
+function reasonTextOf(reason: z.infer<typeof wire_transitions>["reasons"][number]): string {
     const parts = reason.template.split("{}");
     let text = parts[0];
     for (let index = 1; index < parts.length; index++) {
@@ -489,7 +489,7 @@ function reasonTextOf(reason: z.infer<typeof WireTransitions>["reasons"][number]
 }
 
 export function transitionsOf(registry: EntityRegistry, transitions: unknown): CompactStateTransitionHistory {
-    const t = WireTransitions.parse(decoded(transitions));
+    const t = wire_transitions.parse(decoded(transitions));
     const reason_ids: number[] = t.reasons.map(reason => reasonId(reasonTextOf(reason)));
     const entities: CompactEntityStateTransitions[] = t.entities.map(e => {
         const entity_id = freshIdOf(registry, e.entity_id);
@@ -520,8 +520,8 @@ export function transitionsOf(registry: EntityRegistry, transitions: unknown): C
  */
 function finalHistoryOf(registry: EntityRegistry, final_history: unknown): InventoryTransferHistory {
     const entries = z.array(z.tuple([z.string(), z.array(z.union([
-        z.tuple([WireItem, z.number(), z.number(), z.number()]),
-        z.tuple([WireItem, z.number(), z.number(), z.number(), z.number().nullable()]),
+        z.tuple([wire_item, z.number(), z.number(), z.number()]),
+        z.tuple([wire_item, z.number(), z.number(), z.number(), z.number().nullable()]),
     ]))])).parse(decoded(final_history));
     return new InventoryTransferHistory(new Map(entries.map(([id, transfers]) => [freshIdOf(registry, id), transfers.map((row): InventoryTransfer => {
         const [item_name, start, end, amount] = row;
@@ -533,7 +533,7 @@ function finalHistoryOf(registry: EntityRegistry, final_history: unknown): Inven
 /** The core's raw transfer records, each of which starts with the transferred item. */
 function rawTransfersOf(transfers: unknown): Map<string, RawTransferRecord[]> {
     const { entities } = z.object({ entities: z.array(z.tuple([z.string(),
-        z.array(z.tuple([WireItem, z.number(), z.number(), z.union([z.number(), z.string()])])
+        z.array(z.tuple([wire_item, z.number(), z.number(), z.union([z.number(), z.string()])])
             .rest(z.unknown())),
     ])) }).parse(transfers);
     return new Map(entities.map(([id, rows]) => [id, rows.map(([item, start, end, amount]) => ({ item, start, end, amount: Number(amount) }))]));
@@ -544,13 +544,13 @@ function rememberLossWireWitnesses(raw: unknown, outcome: LossOutcome): void {
     const trials = (raw as Record<string, unknown>).trials;
     if (!Array.isArray(trials)) return;
     for (let i = 0; i < outcome.trials.length && i < trials.length; i++) {
-        const rawTrial = trials[i];
-        if (typeof rawTrial !== "object" || rawTrial === null) continue;
-        const record = rawTrial as Record<string, unknown>;
-        const parsedTrial = outcome.trials[i];
-        rememberWireWitness(parsedTrial, record.return_witness);
-        if (parsedTrial.priced_repeat !== undefined && typeof record.priced_repeat === "object" && record.priced_repeat !== null) {
-            rememberWireWitness(parsedTrial.priced_repeat, (record.priced_repeat as Record<string, unknown>).return_witness);
+        const raw_trial = trials[i];
+        if (typeof raw_trial !== "object" || raw_trial === null) continue;
+        const record = raw_trial as Record<string, unknown>;
+        const parsed_trial = outcome.trials[i];
+        rememberWireWitness(parsed_trial, record.return_witness);
+        if (parsed_trial.priced_repeat !== undefined && typeof record.priced_repeat === "object" && record.priced_repeat !== null) {
+            rememberWireWitness(parsed_trial.priced_repeat, (record.priced_repeat as Record<string, unknown>).return_witness);
         }
     }
 }
@@ -560,31 +560,31 @@ export function lossOutcomeOf(answer: unknown): LossOutcome {
     const value = recordOf(recordOf(answer).fields).disturbance_trial;
     if (value === undefined) throw new Error("the core's answer has no disturbance_trial");
     const raw = decoded(value);
-    const outcome = WireLossOutcome.parse(raw);
+    const outcome = wire_loss_outcome.parse(raw);
     rememberLossWireWitnesses(raw, outcome);
     return outcome;
 }
 
-const WireHand = z.object({
+const wire_hand = z.object({
     tick: z.number(),
-    item: WireItem.nullable(),
+    item: wire_item.nullable(),
     items: z.number(),
 });
 
-const WireDrops = z.object({
+const wire_drops = z.object({
     drops: z.array(z.object({
         id: z.string(),
-        hands: z.array(WireHand),
-        pickups: z.array(WireHand),
+        hands: z.array(wire_hand),
+        pickups: z.array(wire_hand),
         hand_ends: z.array(z.number()),
         last_tick: z.number(),
-        hand_sizes: z.array(z.tuple([WireItem, z.number()])),
+        hand_sizes: z.array(z.tuple([wire_item, z.number()])),
     })),
 });
 
 /** The named inserters' hands and pickups in the reference run of one copy. */
 export function aloneReadOf(answer: unknown, ids: readonly string[], taker_ids: readonly string[]): AloneRun {
-    const { drops } = WireDrops.parse(answer);
+    const { drops } = wire_drops.parse(answer);
     const named = drops.filter(entry => ids.includes(entry.id));
     const recorders = new Map(named.map(({ id, hands, pickups, hand_ends }) => [id, { hands, pickups, hand_ends }]));
     const sizes = new Map(named.filter(entry => taker_ids.includes(entry.id)).map(({ id, hand_sizes }) => [id, new ItemMap(hand_sizes)]));
@@ -792,23 +792,23 @@ interface HandAt {
 }
 
 /** A hand of the core's member cut back to tick `to`: every event carries its tick, so the cut is exact */
-const WireJoin = z.discriminatedUnion("kind", [
+const wire_join = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("side_load"), sender: z.string(), receiver: z.string() }),
     z.object({ kind: z.literal("splitter"), input: z.string(), output: z.string() }),
     z.object({ kind: z.literal("end"), line: z.string() }),
 ]);
-const WireLineHand = z.object({
+const wire_line_hand = z.object({
     inserter: z.coerce.number(), copy: z.coerce.number(), line: z.string(), arrival: z.coerce.number(),
-    stacks: z.array(z.object({ put: z.coerce.number(), merged: WireNumber.nullish(),
-        terminal: z.object({ line: z.string(), belt: WireNumber.optional(), lane: WireNumber.optional() }).nullish() })).default([]),
-    last: WireNumber.nullish(), queued: WireNumber.nullish(), held: WireNumber.nullish(), crossed: WireNumber.nullish(),
-    join: WireJoin.nullish(),
+    stacks: z.array(z.object({ put: z.coerce.number(), merged: wire_number.nullish(),
+        terminal: z.object({ line: z.string(), belt: wire_number.optional(), lane: wire_number.optional() }).nullish() })).default([]),
+    last: wire_number.nullish(), queued: wire_number.nullish(), held: wire_number.nullish(), crossed: wire_number.nullish(),
+    join: wire_join.nullish(),
 });
-const WireLineStatus = z.object({
-    inserter: WireNumber, copy: WireNumber, status: z.enum(["graph", "hand", "fallback", "legacy"]),
-    rule: z.string().optional(), reason: z.string().optional(), entity: WireNumber.nullish(),
+const wire_line_status = z.object({
+    inserter: wire_number, copy: wire_number, status: z.enum(["graph", "hand", "fallback", "legacy"]),
+    rule: z.string().optional(), reason: z.string().optional(), entity: wire_number.nullish(),
 });
-function handAt(hand: z.infer<typeof WireLineHand>, to: number): HandAt {
+function handAt(hand: z.infer<typeof wire_line_hand>, to: number): HandAt {
     const by = (tick: unknown): number | null => typeof tick === "number" && tick < to ? tick : null;
     const stacks = hand.stacks.filter(it => it.put < to).map(it => {
         const merged = by(it.merged);
@@ -828,7 +828,7 @@ function handAt(hand: z.infer<typeof WireLineHand>, to: number): HandAt {
 export function queuedHandsOf(member: unknown, to: number): { inserter: number; copy: number; puts: number[]; crossed: number | null }[] {
     const { hands } = recordOf(member);
     if (!Array.isArray(hands)) return [];
-    return z.array(WireLineHand).parse(hands).filter(it => it.arrival < to).map(it => handAt(it, to)).filter(hand => hand.queued !== null || hand.held !== null)
+    return z.array(wire_line_hand).parse(hands).filter(it => it.arrival < to).map(it => handAt(it, to)).filter(hand => hand.queued !== null || hand.held !== null)
         .map(hand => ({ inserter: hand.inserter, copy: hand.copy, puts: hand.stacks.map(it => it.put), crossed: hand.crossed }));
 }
 
@@ -841,7 +841,7 @@ export interface OutputLinesReading {
     /** The keys behind their target by more than one hand beyond the run without the lines, where that run judged them; else misses are null */
     missed?: readonly { inserter: number; copy: number }[];
     /** On a failed one-copy run, infer misses only from unfinished hands that met a queue. */
-    inferMissesFromWaits?: boolean;
+    infer_misses_from_waits?: boolean;
 }
 
 /**
@@ -854,8 +854,8 @@ export interface OutputLinesReading {
  * - `misses`: each key of `reading.missed` with the join and tick of its own first wait in the window.
  */
 export function outputLinesEvidenceOf(value: unknown, window: [number, number], reading: OutputLinesReading = {}): OutputLinesEvidence {
-    const member = z.object({ statuses: z.array(WireLineStatus), hands: z.array(WireLineHand),
-        window: z.tuple([WireNumber, WireNumber]).optional() }).parse(value);
+    const member = z.object({ statuses: z.array(wire_line_status), hands: z.array(wire_line_hand),
+        window: z.tuple([wire_number, wire_number]).optional() }).parse(value);
     const [from, to] = window;
     // the core gives every event before its own window's end: a reading past it would miss what came after
     if (member.window !== undefined && member.window[1] < to) {
@@ -878,8 +878,8 @@ export function outputLinesEvidenceOf(value: unknown, window: [number, number], 
         for (const [line, hands] of expectedHandsOf(section, statuses, window, rateOf)) deliveryOf({ line }).expected = hands;
     }
     const waits: OutputLinesWait[] = [];
-    const terminalsByDrop = new Map<string, { belt?: number; lane?: number }>();
-    const handCounts = new Map<string, { delivered: number; held: number }>();
+    const terminals_by_drop = new Map<string, { belt?: number; lane?: number }>();
+    const hand_counts = new Map<string, { delivered: number; held: number }>();
     for (const raw of member.hands) {
         if (!(raw.arrival < to)) continue;
         const hand = handAt(raw, to);
@@ -889,14 +889,14 @@ export function outputLinesEvidenceOf(value: unknown, window: [number, number], 
         const where: { belt?: number; lane?: number } = terminal === null ? {} : terminal.belt !== undefined ? { belt: terminal.belt, lane: terminal.lane! } : lanes.get(terminal.line) ?? {};
         const starts = [hand.queued, hand.held].filter((tick): tick is number => tick !== null);
         const key = `${hand.inserter}/${hand.copy}`;
-        if (where.belt !== undefined && (reached !== null || !terminalsByDrop.has(key))) terminalsByDrop.set(key, where);
-        if (reading.inferMissesFromWaits) {
-            const count = handCounts.get(key) ?? { delivered: 0, held: 0 };
+        if (where.belt !== undefined && (reached !== null || !terminals_by_drop.has(key))) terminals_by_drop.set(key, where);
+        if (reading.infer_misses_from_waits) {
+            const count = hand_counts.get(key) ?? { delivered: 0, held: 0 };
             if (starts.length > 0) {
                 if (hand.crossed !== null && hand.crossed >= from) count.delivered++;
                 if (hand.crossed === null && hand.arrival >= from) count.held++;
             } else if (hand.arrival >= from && hand.last !== null) count.delivered++;
-            handCounts.set(key, count);
+            hand_counts.set(key, count);
         }
         if (starts.length > 0) {
             // a hand held at a merge recovers at its last merge; one only refused a put, at its last stack down
@@ -918,9 +918,9 @@ export function outputLinesEvidenceOf(value: unknown, window: [number, number], 
         else if (hand.last !== null) deliveryOf(terminal).free_travel++;
     }
     waits.sort((a, b) => a.start - b.start);
-    const inferred = reading.inferMissesFromWaits ? statuses.filter(row => {
+    const inferred = reading.infer_misses_from_waits ? statuses.filter(row => {
         if (row.status !== "graph") return false;
-        const count = handCounts.get(`${row.inserter}/${row.copy}`);
+        const count = hand_counts.get(`${row.inserter}/${row.copy}`);
         const rate = rateOf?.(row.inserter);
         if (count === undefined || rate === undefined) return false;
         const expected = rate.items_per_second * (to - from) / 60 / rate.hand;
@@ -931,7 +931,7 @@ export function outputLinesEvidenceOf(value: unknown, window: [number, number], 
         const drop = section?.drops.find(it => it.inserter === key.inserter && it.copy === key.copy);
         const planned = section === undefined || drop === undefined ? null : plannedTerminalOf(section, drop.line);
         const where = own?.belt !== undefined ? { belt: own.belt, lane: own.lane }
-            : terminalsByDrop.get(`${key.inserter}/${key.copy}`) ?? (planned === null ? {} : lanes.get(planned) ?? {});
+            : terminals_by_drop.get(`${key.inserter}/${key.copy}`) ?? (planned === null ? {} : lanes.get(planned) ?? {});
         return { inserter: key.inserter, copy: key.copy, ...where, join: own?.join ?? null, tick: own?.start ?? null };
     }).sort((a, b) => (a.tick ?? Infinity) - (b.tick ?? Infinity) || a.copy - b.copy || a.inserter - b.inserter) ?? null;
     return { statuses, window, deliveries: [...deliveries.values()], waits, misses };
@@ -962,9 +962,9 @@ export function outputLinesOfRun(run: BuildRun | TrialRun | ClockOnlyRun): Outpu
  * `[key, value]` pairs, as the Maps TypeScript keeps them in; the `output_belt` where the run has one (`outputBeltOf`, every
  * hand: the run's end). No `conditions` and no `timetable` (the maker log's: such a run is not asked).
  */
-const WireCopies = z.object({
+const wire_copies = z.object({
     takes: z.array(z.object({
-        belt_id: z.number(), lane: z.union([z.literal(1), z.literal(2)]), item: WireItem, copy: z.number(), inserter_id: z.string(), hands: z.array(WireHand),
+        belt_id: z.number(), lane: z.union([z.literal(1), z.literal(2)]), item: wire_item, copy: z.number(), inserter_id: z.string(), hands: z.array(wire_hand),
     })),
     made: z.array(z.object({
         copy: z.number(), kind: z.enum(["machine", "output_inserter"]), id: z.number(),
@@ -973,10 +973,10 @@ const WireCopies = z.object({
     last_tick: z.number(),
     stops: z.array(z.object({
         copy: z.number(), inserter_id: z.string(),
-        stopped: z.array(z.object({ tick: z.number(), item: WireItem, stop: z.enum(["lane_empty", "machine_full", "other"]) })),
-        pickups: z.array(z.tuple([WireItem, z.array(z.number())])),
+        stopped: z.array(z.object({ tick: z.number(), item: wire_item, stop: z.enum(["lane_empty", "machine_full", "other"]) })),
+        pickups: z.array(z.tuple([wire_item, z.array(z.number())])),
     })),
-    taker_hands: z.array(z.tuple([z.string(), z.array(WireHand)])),
+    taker_hands: z.array(z.tuple([z.string(), z.array(wire_hand)])),
     output_belt: z.unknown().optional(),
 });
 
@@ -984,7 +984,7 @@ export function copiesTakesOf(value: unknown): CopyLaneTakes {
     if (value !== null && typeof value === "object" && "refused" in value) {
         throw new Error(`the core's copies refused: ${String(value.refused)}`);
     }
-    const copies = WireCopies.parse(value);
+    const copies = wire_copies.parse(value);
     return {
         takes: copies.takes,
         made: copies.made,
@@ -1009,7 +1009,7 @@ function durationOf(window_cycle_ticks: number, options: RunOptions): Duration {
 /** A pair `[numerator, denominator]` of the answer as a Fraction */
 const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
 
-function stabilityOf(registry: EntityRegistry, value: z.infer<typeof WireStability>): BuildRun["stability_check"] {
+function stabilityOf(registry: EntityRegistry, value: z.infer<typeof wire_stability>): BuildRun["stability_check"] {
     const { full_output_chests, ...stability } = value;
     if (full_output_chests === undefined) return stability;
     return {
@@ -1026,7 +1026,7 @@ function stabilityOf(registry: EntityRegistry, value: z.infer<typeof WireStabili
 
 function parseRunFields(value: unknown) {
     const raw = decoded(value);
-    const fields = WireRunFields.parse(raw);
+    const fields = wire_run_fields.parse(raw);
     if (typeof raw === "object" && raw !== null) {
         const record = raw as Record<string, unknown>;
         if (fields.repeat_proof?.status === "proved") {
@@ -1058,9 +1058,9 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
     };
     const idOf = (id: string): EntityId => entityOf(id).entity_id;
     const fields = parseRunFields(answer.fields);
-    const plan_member = WireCyclePlan.parse(decoded(answer.output_cycle_plan));
-    const marks = WirePlanMarks.parse(decoded(answer.plan_marks));
-    const transfer_plan = WireTransferPlan.parse(decoded(answer.transfer_plan));
+    const plan_member = wire_cycle_plan.parse(decoded(answer.output_cycle_plan));
+    const marks = wire_plan_marks.parse(decoded(answer.plan_marks));
+    const transfer_plan = wire_transfer_plan.parse(decoded(answer.transfer_plan));
 
     // the target: one object for the run and its plan (I8)
     const target_production_rate = TargetProductionRate.fromConfig(config.setpoint);
@@ -1123,7 +1123,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
     if (period) planned.exact_ticks = ratioOf(period);
     if (planned.ticks !== plan_member.window_cycle_ticks) throw new Error(`planning: window cycle ${planned.ticks} against the core's ${plan_member.window_cycle_ticks}`);
     const stated = options.window_cycle_ticks ?? options.timeline_recording?.window_cycle_ticks;
-    const duration = stated === undefined ? (planning ? planned : durationOf(WireNumber.parse(recordOf(decoded(answer.shadow)).window_cycle_ticks), options)) : durationOf(stated, options);
+    const duration = stated === undefined ? (planning ? planned : durationOf(wire_number.parse(recordOf(decoded(answer.shadow)).window_cycle_ticks), options)) : durationOf(stated, options);
 
     // the outputs by id, the fresh registry's entities (static facts only: unclocked-run.ts `RunOutputCycle`)
     const inserterOf = (id: string): Inserter => {
@@ -1161,7 +1161,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         ...(options.record_timetable && { timetable: timetableRecordsOf(answer.timetable) }),
         clock_tick_at_start: fields.clock_tick_at_start,
         every_clock_runs_through: fields.every_clock_runs_through,
-        ...(answer.first_cycle_stability !== undefined && { first_cycle_stability: stabilityOf(registry, WireStability.parse(decoded(answer.first_cycle_stability))) }),
+        ...(answer.first_cycle_stability !== undefined && { first_cycle_stability: stabilityOf(registry, wire_stability.parse(decoded(answer.first_cycle_stability))) }),
         ...(options.final_hand_drops && typeof drops === "number" && { final_hand_drops: drops }),
         entity_registry: registry,
         target_production_rate,
@@ -1184,7 +1184,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
         ...(fields.repeat_proof !== undefined && { repeat_proof: fields.repeat_proof }),
         get final_history() { return history ??= finalHistoryOf(registry, recordOf(historyAnswer()).final_history); },
         get state_transition_history() { return transitions ??= transitionsOf(registry, recordOf(historyAnswer()).transitions); },
-        fuel_levels: options.fuel_levels === true ? WireFuel.parse(decoded(answer.fuel_levels)) : undefined,
+        fuel_levels: options.fuel_levels === true ? wire_fuel.parse(decoded(answer.fuel_levels)) : undefined,
         // `simulateClockOnly`'s run from a named start records its stock, as `builtRunOf` takes it
         machine_stock: options.machine_stock === true ? verifiedStockOf(answer.stock) : undefined,
         ...(fields.output_dropped_at_first_tick !== undefined && { output_dropped_at_first_tick: fields.output_dropped_at_first_tick }),
@@ -1202,12 +1202,12 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
     const built = run;
     if (answer.output_lines !== undefined && answer.output_lines !== null) {
         const member = recordOf(answer.output_lines);
-        const window = z.tuple([WireNumber, WireNumber]).parse(member.window);
+        const window = z.tuple([wire_number, wire_number]).parse(member.window);
         const section = (config as { output_lines?: OutputLinesRouting }).output_lines;
         const rateOf = plannedRatesOf(config, entries, total_duration_ticks, new Set(plan_member.all_output_inserters));
         const clocked = options.cold_start === true || config.inserters.some(row => row.overrides?.enable_control?.mode === "CLOCKED");
         withOutputLinesOfRun(built, outputLinesEvidenceOf(member, window,
-            section !== undefined && Array.isArray(section.lines) ? { section, rateOf, inferMissesFromWaits: clocked && !built.stability_check.holds } : {}));
+            section !== undefined && Array.isArray(section.lines) ? { section, rateOf, infer_misses_from_waits: clocked && !built.stability_check.holds } : {}));
     }
     return built;
 }
@@ -1261,7 +1261,7 @@ export function feedTheShadow(shadow: unknown): void {
     const watch = beginShadow(s.window_cycle_ticks, s.asked, outputs, () => queue.shift()!);
     if (watch === undefined) return;
     if (watch.warm_up !== undefined) {
-        for (let cycle = 1; cycle < s.warm_up.length; cycle++) watch.warm_up.cycle_ended();
+        for (let cycle = 1; cycle < s.warm_up.length; cycle++) watch.warm_up.cycleEnded();
         const judged = s.judged;
         queue.push(new Array<number>(judged?.length ?? outputs).fill(0));
         if (judged !== null) queue.push(judged);

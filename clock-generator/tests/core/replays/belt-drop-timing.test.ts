@@ -26,8 +26,8 @@ const recording = (run: string): TrimmedRecording => {
     return loaded;
 };
 const run = (name: string): DropRun => ALL_RUNS.find(it => it.name === name)!;
-const hands = (runName: string, scenario: string): Hand[] => summarise(recording(runName), scenario).hands;
-const first = (runName: string, scenario: string): Hand => hands(runName, scenario)[0];
+const hands = (run_name: string, scenario: string): Hand[] => summarise(recording(run_name), scenario).hands;
+const first = (run_name: string, scenario: string): Hand => hands(run_name, scenario)[0];
 const offsetsOf = (hand: Hand): number[] => hand.drops.map(drop => drop.tick - hand.drops[0].tick);
 const delayOf = (hand: Hand): number => hand.drops[0].tick - hand.pickup;
 const LEGENDARY = "legendary-stack";
@@ -113,9 +113,9 @@ function compareHand(hand: Hand, replay: Replay): Comparison {
         offsets: replay.drops.map(drop => drop.tick - replay.drops[0].tick), counts: replay.drops.map(drop => drop.count),
         path: replay.drops.map(drop => drop.path),
     };
-    const sameTicks = sim.delay === game.delay && sim.offsets.join() === game.offsets.join() && sim.counts.join() === game.counts.join();
-    const sameLandings = sim.path.length === game.path.length && sim.path.every((at, index) => Math.abs(at - game.path[index]) < 1 / 128);
-    return { ticks: sameTicks, landings: sameLandings, game, sim };
+    const same_ticks = sim.delay === game.delay && sim.offsets.join() === game.offsets.join() && sim.counts.join() === game.counts.join();
+    const same_landings = sim.path.length === game.path.length && sim.path.every((at, index) => Math.abs(at - game.path[index]) < 1 / 128);
+    return { ticks: same_ticks, landings: same_landings, game, sim };
 }
 
 /** How long a hand is given to land: as long as the TypeScript replay gave it */
@@ -136,8 +136,8 @@ function compareRun(drop_run: DropRun, recorded: TrimmedRecording): (Comparison 
         if (spot === null) continue;
         const hand = summarise(recorded, spec.name).hands[0];
         if (!hand) continue;
-        const emptyName = spec.name.replace(/-(d\d+-p\d|full|queue\d)$/, "-empty");
-        const empty = summarise(recorded, emptyName).hands[0];
+        const empty_name = spec.name.replace(/-(d\d+-p\d|full|queue\d)$/, "-empty");
+        const empty = summarise(recorded, empty_name).hands[0];
         const arrival = hand.pickup + (empty.drops[0].tick - empty.pickup);
         const kind = `${spec.inserter}/${spec.quality}/${spec.hand}`;
         if (!hands_by_kind.has(kind)) hands_by_kind.set(kind, coreInserter(spec.inserter, spec.quality, spec.hand, stack_size).hand);
@@ -171,22 +171,22 @@ describe("the probe reproduces the calibrated case (turbo, a side drop, an empty
         const effective = coreInserter("stack-inserter", "legendary", 16, size).hand;
         // from the first drop, a stack at each tick the lane has room until the hand is empty
         const expected = emptyLaneTicks(nominalSpot("left")! * 8, 64).slice(0, Math.ceil(effective / size));
-        for (const runName of [`validation-${size}`, `stack-${size}`]) {
-            const list = hands(runName, SCENARIO);
-            expect(list.length, runName).toBeGreaterThanOrEqual(2);
+        for (const run_name of [`validation-${size}`, `stack-${size}`]) {
+            const list = hands(run_name, SCENARIO);
+            expect(list.length, run_name).toBeGreaterThanOrEqual(2);
             const calibrated = expectations[`turbo/${size}`];
             for (const [index, hand] of list.slice(0, 2).entries()) {
-                expect(hand.held, `${runName} hand ${index}`).toBe(effective);
-                expect(offsetsOf(hand), `${runName} hand ${index}`).toEqual(expected);
-                expect(offsetsOf(hand), `${runName} hand ${index}`).toEqual(calibrated[index].offsets);
-                expect(hand.drops.map(drop => drop.count), `${runName} hand ${index}`).toEqual(calibrated[index].amounts);
-                expect(delayOf(hand), `${runName} hand ${index}`).toBe(4);
-                expect(new Set(hand.drops.map(drop => drop.lane)), `${runName} hand ${index}`).toEqual(new Set([2]));
-                expect(hand.drops.map(drop => drop.position), `${runName} hand ${index}`)
+                expect(hand.held, `${run_name} hand ${index}`).toBe(effective);
+                expect(offsetsOf(hand), `${run_name} hand ${index}`).toEqual(expected);
+                expect(offsetsOf(hand), `${run_name} hand ${index}`).toEqual(calibrated[index].offsets);
+                expect(hand.drops.map(drop => drop.count), `${run_name} hand ${index}`).toEqual(calibrated[index].amounts);
+                expect(delayOf(hand), `${run_name} hand ${index}`).toBe(4);
+                expect(new Set(hand.drops.map(drop => drop.lane)), `${run_name} hand ${index}`).toEqual(new Set([2]));
+                expect(hand.drops.map(drop => drop.position), `${run_name} hand ${index}`)
                     .toEqual(hand.drops.map((_, at) => Math.min(5 / 8, 3 / 8 + at / 8)));
             }
             // a hand is picked up as the earlier calibration's next hand starts to drop, less the four ticks to the drop
-            expect(list[1].pickup - list[0].pickup, runName).toBe(calibrated[1].start - calibrated[0].start);
+            expect(list[1].pickup - list[0].pickup, run_name).toBe(calibrated[1].start - calibrated[0].start);
         }
     });
 });
@@ -225,26 +225,26 @@ describe("the core's lane rule against the game (the core's lane traffic, with t
     const COUNTS: Record<string, [number, number]> = {
         "stack-1": [82, 68], "stack-2": [82, 68], "stack-3": [82, 68], "stack-4": [82, 72],
     };
-    test.each(Object.keys(COUNTS))("%s", runName => {
-        const results = compareRun(run(runName), recording(runName));
-        expect([results.length, results.filter(result => result.ticks && result.landings).length]).toEqual(COUNTS[runName]);
+    test.each(Object.keys(COUNTS))("%s", run_name => {
+        const results = compareRun(run(run_name), recording(run_name));
+        expect([results.length, results.filter(result => result.ticks && result.landings).length]).toEqual(COUNTS[run_name]);
     });
 
     test("an empty lane beside the line or behind its first tile: the core agrees at every stack size and from every direction", () => {
-        for (const runName of ["stack-1", "stack-2", "stack-3", "stack-4"]) {
-            const results = compareRun(run(runName), recording(runName));
+        for (const run_name of ["stack-1", "stack-2", "stack-3", "stack-4"]) {
+            const results = compareRun(run(run_name), recording(run_name));
             for (const result of results.filter(it => /^(left|right|back)-\w+-legendary-stack-empty$/.test(it.name))) {
-                expect(result.ticks && result.landings, `${runName} ${result.name}`).toBe(true);
+                expect(result.ticks && result.landings, `${run_name} ${result.name}`).toBe(true);
             }
         }
     });
 
     test("a full lane and a lane with a stack in two: the core agrees (50%: 16 of 16 and 75%: 31 of 32 first hands on each side, per stack size)", () => {
-        for (const runName of ["stack-1", "stack-2", "stack-3", "stack-4"]) {
-            const results = compareRun(run(runName), recording(runName));
+        for (const run_name of ["stack-1", "stack-2", "stack-3", "stack-4"]) {
+            const results = compareRun(run(run_name), recording(run_name));
             const of = (pattern: RegExp) => results.filter(it => pattern.test(it.name));
-            expect(of(/^(left|right|back)-east-legendary-stack-(d50|full)/).every(it => it.ticks && it.landings), runName).toBe(true);
-            expect(of(/^(left|right)-east-legendary-stack-d75/).every(it => it.ticks && it.landings), runName).toBe(true);
+            expect(of(/^(left|right|back)-east-legendary-stack-(d50|full)/).every(it => it.ticks && it.landings), run_name).toBe(true);
+            expect(of(/^(left|right)-east-legendary-stack-d75/).every(it => it.ticks && it.landings), run_name).toBe(true);
         }
     });
 
@@ -271,11 +271,11 @@ describe("the core's lane rule against the game (the core's lane traffic, with t
  * filled at the run's tick. Every pickup, held count and drop to the end of the run is compared. A case either matches or
  * is listed in belt-drop-geometry-exceptions.ts with the first thing that differs.
  */
-describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s through the core's tick", runName => {
-    const drop_run = run(runName);
+describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s through the core's tick", run_name => {
+    const drop_run = run(run_name);
     const belt_stack = (drop_run.force?.belt_stack_size_bonus ?? 3) + 1;
     const difference = (spec: DropCase): string | null =>
-        firstDifference(recordedCaseHands(recording(runName).scenarios[spec.name]!.hands), replayedCase(spec, belt_stack, drop_run.go, drop_run.ticks));
+        firstDifference(recordedCaseHands(recording(run_name).scenarios[spec.name]!.hands), replayedCase(spec, belt_stack, drop_run.go, drop_run.ticks));
     const others = drop_run.scenarios.filter(spec => spec.inserter !== "stack-inserter");
     const controls = drop_run.scenarios.filter(spec => spec.inserter === "stack-inserter");
     const fullFront = (spec: DropCase) => spec.approach === "front" && spec.queue === 4;
@@ -289,7 +289,7 @@ describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s throu
     });
 
     test.each(drop_run.scenarios.filter(fullFront).map(spec => [spec.name, spec] as const))("a full front queue retains the hand in %s", (_, spec) => {
-        const game = recordedCaseHands(recording(runName).scenarios[spec.name]!.hands);
+        const game = recordedCaseHands(recording(run_name).scenarios[spec.name]!.hands);
         expect(game).toHaveLength(1);
         const first = game[0]!;
         expect(first.pickup).toBeGreaterThan(40);
@@ -303,31 +303,31 @@ describe.each(["kinds-1", "kinds-3", "kinds-4"])("the geometry cases of %s throu
     });
 
     test.each(others.filter(spec => !fullFront(spec)).map(spec => [spec.name, spec] as const))("%s", (_, spec) => {
-        expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${runName} ${spec.name}`] ?? null);
+        expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${run_name} ${spec.name}`] ?? null);
     });
 
     test.each(controls.filter(spec => !fullFront(spec)).map(spec => [spec.name, spec] as const))("the control %s", (_, spec) => {
-        expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${runName} ${spec.name}`] ?? null);
+        expect(difference(spec)).toBe(GEOMETRY_EXCEPTIONS[`${run_name} ${spec.name}`] ?? null);
     });
 
     test("a listed case of another kind is on an approach and a lane state on which the legendary stack inserter's is listed", () => {
-        const listed = (spec: DropCase) => `${runName} ${spec.name}` in GEOMETRY_EXCEPTIONS;
+        const listed = (spec: DropCase) => `${run_name} ${spec.name}` in GEOMETRY_EXCEPTIONS;
         const of_controls = new Set(controls.filter(spec => spec.quality === "legendary").filter(listed).map(placeOf));
         expect(others.filter(listed).filter(spec => !of_controls.has(placeOf(spec))).map(spec => spec.name)).toEqual([]);
     });
 });
 
 test("every listed geometry exception names a case of the kinds runs", () => {
-    const names = new Set(["kinds-1", "kinds-3", "kinds-4"].flatMap(runName => run(runName).scenarios.map(spec => `${runName} ${spec.name}`)));
+    const names = new Set(["kinds-1", "kinds-3", "kinds-4"].flatMap(run_name => run(run_name).scenarios.map(spec => `${run_name} ${spec.name}`)));
     expect(Object.keys(GEOMETRY_EXCEPTIONS).filter(key => !names.has(key))).toEqual([]);
 });
 
-describe.each([1, 2, 3, 4])("front calibration with belt stack %i through the core's tick", beltStack => {
-    const dropRun = run(`stack-${beltStack}`);
-    test.each(dropRun.scenarios.filter(spec => spec.approach === "front").map(spec => [spec.name, spec] as const))("%s", (_, spec) => {
-        const game = recordedCaseHands(recording(dropRun.name).scenarios[spec.name]!.hands);
+describe.each([1, 2, 3, 4])("front calibration with belt stack %i through the core's tick", belt_stack => {
+    const drop_run = run(`stack-${belt_stack}`);
+    test.each(drop_run.scenarios.filter(spec => spec.approach === "front").map(spec => [spec.name, spec] as const))("%s", (_, spec) => {
+        const game = recordedCaseHands(recording(drop_run.name).scenarios[spec.name]!.hands);
         expect(game[0]?.held).toBeGreaterThan(0);
-        expect(firstDifference(game, replayedCase(spec, beltStack, dropRun.go, dropRun.ticks))).toBeNull();
+        expect(firstDifference(game, replayedCase(spec, belt_stack, drop_run.go, drop_run.ticks))).toBeNull();
     });
 });
 
@@ -384,12 +384,12 @@ function frontConfigAt(position: number, front_end_position: number, type: Confi
     return config;
 }
 
-const frontAdmission = {
+const front_admission = {
     "TS config parser": (config: Config) => ConfigSchema.parse(config),
     "direct Rust build": (config: Config) => askPartsOfConfig(config, []),
 };
 
-describe.each(Object.entries(frontAdmission))("front end declarations through %s", (_, admit) => {
+describe.each(Object.entries(front_admission))("front end declarations through %s", (_, admit) => {
     test.each([7.0, 7.125, 7.25, 7.5])("refuse an unrecorded position %s", position => {
         expect(() => admit(frontConfigAt(position, 8))).toThrow(
             new RegExp(`sink\\.drop\\.front_end_position.*position ${String(position).replace(".", "\\.")}\\b.*179/256`, "i"),

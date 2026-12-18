@@ -4,7 +4,7 @@ import path from "path";
 import zlib from "zlib";
 import { afterAll, describe, expect, test } from "vitest";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
-import { ConfigPaths } from "../../../../src/config/config-paths";
+import { config_paths } from "../../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { generateClockAlternatives } from "../../../../src/crafting/generate-blueprint";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
@@ -47,7 +47,7 @@ describe("the harness wires the clock to the build", () => {
         context.skip(WHY_SKIPPED !== null, WHY_SKIPPED ?? undefined);
         scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "clock-wires-"));
 
-        const config = await loadConfigFromFile(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
+        const config = await loadConfigFromFile(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
         const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
         const selected = alternatives[selected_index];
         const exported = selected.result.subtick ?? selected.result;

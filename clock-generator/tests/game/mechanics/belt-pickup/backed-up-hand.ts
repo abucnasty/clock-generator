@@ -7,7 +7,7 @@ import { itemRef } from "../../../../src/data/item-ref";
 import { Config } from "../../../../src/config";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../../src/entities/traits/lane-ends";
-import { GameFixturePaths } from "../../helpers/fixture-paths";
+import { game_fixture_paths } from "../../helpers/fixture-paths";
 
 export const BACKED_UP_GEOMETRIES = ["straight-belt", "underground-entrance", "underground-exit"] as const;
 export const BACKED_UP_ITEMS = ["accumulator", "supercapacitor"] as const;
@@ -15,7 +15,7 @@ export type BackedUpGeometry = typeof BACKED_UP_GEOMETRIES[number];
 
 /** The different-items fixture with its input belt backed up, laid out as `geometry` and taking only `item` */
 export async function backedUpPickupConfig(geometry: BackedUpGeometry, item: string): Promise<Config> {
-    const config = withEveryLaneEnd(await loadConfigFromFile(path.join(GameFixturePaths.DIFFERENT_ITEMS, "config.json")), "dead_end");
+    const config = withEveryLaneEnd(await loadConfigFromFile(path.join(game_fixture_paths.DIFFERENT_ITEMS, "config.json")), "dead_end");
     const input = config.inserters.find(inserter => inserter.source.type === "belt")!;
     if (input.source.type !== "belt") throw new Error("expected belt input");
     input.source.pickup_length = geometry === "straight-belt" ? 1 : 0.5;

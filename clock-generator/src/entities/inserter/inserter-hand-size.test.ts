@@ -2,7 +2,7 @@ import { askPartsOfConfig, type PartHand, type PartStep } from "../../../tests/c
 import { InserterPhase } from "../../../tests/state/phase-codes";
 import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-registry";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { loadConfigFromFile } from "../../config/loader";
 import { FactorioDataService } from "../../data";
@@ -21,7 +21,7 @@ describe("handSizeFor", () => {
      * than by its id, which changes whenever the build is exported again.
      */
     const inserterThat = async (what: { source: "machine" | "belt", sink: "machine" | "belt", carries: string }) => {
-        const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const registry = createEntityRegistryFromConfig(config);
         const inserter = registry.getAll().filter(Entity.isInserter).find(it =>
             it.source.entity_id.type === what.source

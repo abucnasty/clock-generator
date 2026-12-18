@@ -9,8 +9,8 @@ import { coverWitnessMasks, witnessWindows, type WitnessBus } from "../../src/cr
 export type PackedMask = { arm: string; bits: string; sha256: string };
 
 export const oracle = JSON.parse(decompressed(path.join(__dirname, "../../src/crafting/fixtures/witness-feed-gates.json.zst"))) as {
-    period: number; buses: WitnessBus[]; masks: PackedMask[]; narrowProducerMasks: PackedMask[]; narrowMixedMasks: PackedMask[];
-};
+    period: number; buses: WitnessBus[]; masks: PackedMask[];
+} & Record<"narrowProducerMasks" | "narrowMixedMasks", PackedMask[]>;
 
 /** The four output arms and the items each puts out in one window cycle */
 export const terminal = new Map([["inserter:7", 3968], ["inserter:11", 3776], ["inserter:21", 3776], ["inserter:24", 3968]]);

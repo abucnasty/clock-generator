@@ -85,7 +85,7 @@ describe("the event of a maker's own check of the copies", () => {
         expect(verdict.holds).toBe(true);
         expect([event.outcome, event.copies_failure_cause, event.null_reason]).toEqual(["rows", undefined, undefined]);
         expect(event.rows.length).toBeGreaterThan(0);
-        expect(event.judged_config_sha256).toBe(verdict.judged_config().judged_config_sha256);
+        expect(event.judged_config_sha256).toBe(verdict.judgedConfig().judged_config_sha256);
         expect(event.judged_config_sha256).toBe(judgedConfigHashOf({ config, windows, window_cycle: 72 }).judged_config_sha256);
     });
 

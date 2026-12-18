@@ -1,6 +1,6 @@
 import { rateDecimal } from "../../../src/config/setpoint-rate";
 import {describe, expect, test} from "vitest";
-import {GameFixturePaths} from "../helpers/fixture-paths";
+import {game_fixture_paths} from "../helpers/fixture-paths";
 import {expectRunIsConsistent, readFixtureFigures} from "../helpers/fixture-mechanics";
 import {OVER_HOOD_GENERATED} from "./over-hood-clock-cases";
 import {OverHoodClockCase, overHoodClockCases, overHoodClockConfig} from "./over-hood-clock-fixtures";
@@ -21,7 +21,7 @@ interface RecordedHand {
     moving_differences: unknown[];
     jammed_differences: unknown[];
 }
-const recorded = readFixtureFigures<RecordedHand>(GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT, "expectations.json.zst");
+const recorded = readFixtureFigures<RecordedHand>(game_fixture_paths.OVER_THE_HOOD_UNDERGROUND_EXIT, "expectations.json.zst");
 const cases = (["different-items", "same-item"] as const).flatMap(family => overHoodClockCases(family));
 const caseNamed = (name: string) => cases.find(variant => variant.name === name)!;
 

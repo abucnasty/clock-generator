@@ -1,5 +1,5 @@
 import { REPOSITORY_ROOT } from "../../helpers/fixture-paths";
-import { ConfigPaths } from "../../../../src/config/config-paths";
+import { config_paths } from "../../../../src/config/config-paths";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -8,7 +8,7 @@ import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 
 // Factorio permits require only while parsing control.lua. Load the same sources of the recorder's describing Lua into test-local closures.
 const modules = ["types", "helpers", "pickup-supply", "drop-merge", "suggested-target", "extraction", "export"];
-const captureModules = `local capture_modules, require = {}, nil
+const capture_modules = `local capture_modules, require = {}, nil
 require = function(name) return assert(capture_modules[name], name) end
 ` + modules.map(name => {
     const source = fs.readFileSync(path.join(REPOSITORY_ROOT, `clock-generator-recorder/scripts/describe/${name}.lua`), "utf8");
@@ -24,7 +24,7 @@ function withoutVersions(value: unknown): unknown {
     return value;
 }
 
-const SCAFFOLD = path.join(path.dirname(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST), "lithium-plate-80-silo-chest.scaffold");
+const SCAFFOLD = path.join(path.dirname(config_paths.LITHIUM_PLATE_80_SILO_CHEST), "lithium-plate-80-silo-chest.scaffold");
 
 /**
  * Every case the lua chunk below builds or reads, with the tiles it must mark ("none": not marked), written to the
@@ -63,7 +63,7 @@ test("Sidecar marks a drop that side-loads onto a belt fed from behind, and no o
             out: path.join(scratch, "capture.json"), ticks: 60, warmup_ticks: 3600, settle_ticks: 0,
             seed: [], unclocked: true, game_speed: 1000, watch: false, timeout_seconds: 300, log() {},
             work_dir: scratch,
-            lua: captureModules + `
+            lua: capture_modules + `
 local entities, surface = ...
 local extraction = require("__clock-generator-recorder__.scripts.describe.extraction")
 local export = require("__clock-generator-recorder__.scripts.describe.export")

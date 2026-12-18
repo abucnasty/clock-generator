@@ -19,9 +19,9 @@ export interface RecipeMetadata {
     readonly output: EnrichedIngredient | FluidProduct;
     /** Every item result, with the main item first */
     readonly outputs: readonly EnrichedIngredient[];
-    readonly inputToOutputRatios: ItemMap<IngredientRatio>;
-    readonly outputToInputRatios: ItemMap<IngredientRatio>;
-    readonly inputsPerCraft: ItemMap<EnrichedIngredient>;
+    readonly input_to_output_ratios: ItemMap<IngredientRatio>;
+    readonly output_to_input_ratios: ItemMap<IngredientRatio>;
+    readonly inputs_per_craft: ItemMap<EnrichedIngredient>;
     readonly raw: EnrichedRecipe;
 }
 
@@ -29,9 +29,9 @@ export type FluidProduct = Ingredient<ItemRef> & { type: "fluid"; item?: never }
 
 /** A fixed fluid result that can leave the machine immediately. Lava is supplied to the two lava foundry recipes. */
 export function fixedFluidProduct(name: string, ingredients: readonly Ingredient<ItemRef>[], results: readonly Ingredient<ItemRef>[]): FluidProduct | undefined {
-    const lavaRecipe = name === "molten-iron-from-lava" || name === "molten-copper-from-lava";
+    const lava_recipe = name === "molten-iron-from-lava" || name === "molten-copper-from-lava";
     const fluids = results.filter(result => result.type === "fluid");
-    if (fluids.length !== 1 || (lavaRecipe
+    if (fluids.length !== 1 || (lava_recipe
         ? results.length !== 2 || ingredients.some(input => input.type === "fluid" && input.name.name !== "lava")
         : results.length !== 1 || ingredients.some(input => input.type === "fluid"))) return undefined;
     const result = fluids[0];
@@ -81,8 +81,8 @@ export function yieldOf(result: Ingredient<string | ItemRef>): { amount: number;
 
 /** Whether what a craft yields of a result varies: it comes by chance, or one more comes at its extra count fraction */
 export function isStochastic(result: Ingredient<string | ItemRef>): boolean {
-    const yield_ = yieldOf(result);
-    return yield_.chance < 1 || yield_.extra > 0;
+    const yield_value = yieldOf(result);
+    return yield_value.chance < 1 || yield_value.extra > 0;
 }
 
 /**
@@ -164,12 +164,12 @@ function fromRecipe(source: EnrichedRecipe, target?: ItemRef, quality?: ItemQual
     // a recycling recipe's main product comes in an amount of 0 and a chance of one: its ratios go by what a craft gives on average
     const output_per_craft = fraction(expectedAmount(output_item));
 
-    const inputToOutputRatios = new ItemMap<IngredientRatio>();
-    const outputToInputRatios = new ItemMap<IngredientRatio>();
-    const inputsPerCraft = new ItemMap<EnrichedIngredient>();
+    const input_to_output_ratios = new ItemMap<IngredientRatio>();
+    const output_to_input_ratios = new ItemMap<IngredientRatio>();
+    const inputs_per_craft = new ItemMap<EnrichedIngredient>();
 
     ingredients.forEach(input => {
-        inputToOutputRatios.set(input.name, {
+        input_to_output_ratios.set(input.name, {
             input: {
                 name: input.name,
                 amount: input.amount,
@@ -179,7 +179,7 @@ function fromRecipe(source: EnrichedRecipe, target?: ItemRef, quality?: ItemQual
             output: output_item,
             fraction: fraction(input.amount).divide(output_per_craft),
         });
-        outputToInputRatios.set(input.name, {
+        output_to_input_ratios.set(input.name, {
             input: {
                 name: input.name,
                 amount: input.amount,
@@ -190,7 +190,7 @@ function fromRecipe(source: EnrichedRecipe, target?: ItemRef, quality?: ItemQual
             fraction: output_per_craft.divide(input.amount),
         });
 
-        inputsPerCraft.set(input.name, {
+        inputs_per_craft.set(input.name, {
             name: input.name,
             amount: input.amount,
             type: input.type,
@@ -206,16 +206,16 @@ function fromRecipe(source: EnrichedRecipe, target?: ItemRef, quality?: ItemQual
         energy_required,
         output: output_item,
         outputs,
-        inputToOutputRatios,
-        outputToInputRatios,
-        inputsPerCraft,
+        input_to_output_ratios,
+        output_to_input_ratios,
+        inputs_per_craft,
         raw: recipe,
     };
 }
 
-function fromRecipeName(recipeName: string | RecipeRef, target?: ItemRef, quality?: ItemQuality): RecipeMetadata {
-    const recipe = FactorioDataService.findRecipeOrThrow(recipeName);
-    return fromRecipe(recipe, target, isRecipeRef(recipeName) ? recipeName.quality : quality);
+function fromRecipeName(recipe_name: string | RecipeRef, target?: ItemRef, quality?: ItemQuality): RecipeMetadata {
+    const recipe = FactorioDataService.findRecipeOrThrow(recipe_name);
+    return fromRecipe(recipe, target, isRecipeRef(recipe_name) ? recipe_name.quality : quality);
 }
 
 function fromConfig(config: MachineConfiguration, target?: ItemRef): RecipeMetadata {

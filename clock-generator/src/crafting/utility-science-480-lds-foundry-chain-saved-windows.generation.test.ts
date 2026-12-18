@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { withPlanningPeriod, type PlanningConfig } from "../config/planning-period";
 import { clockFromWindows, clockVerdictOf, type BlueprintGenerationResult, type SerializableClockWindows } from "./generate-blueprint";
 import { disturbanceTrialOf } from "./trial";
@@ -58,7 +58,7 @@ describe("a saved clock for a shorter period, on the utility science 480 sample"
     const windows: SerializableClockWindows = Object.fromEntries(Object.entries(COAL_OUT_OF_WINDOW_CYCLE_WINDOWS).map(([id, text]) => [id, windowsOf(text)]));
 
     beforeAll(async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
+        const sample = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
         // the period the clock was planned on, two cycles, set on the planner's copy; the output swings each output cycle are those of the clock
         config = withPlanningPeriod({ ...sample, overrides: { ...sample.overrides, terminal_swing_count: 3 } }, 2);
         result = clockFromWindows(config, windows, WINDOW_CYCLE, quiet);

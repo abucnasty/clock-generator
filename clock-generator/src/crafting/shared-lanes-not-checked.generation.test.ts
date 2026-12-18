@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { isNotChecked } from "./shared-lane-verdict";
 
@@ -13,7 +13,7 @@ function unchecked(): { warnings: string[]; logger: { log(): void; warn(message:
 // LOGISTIC_SCIENCE_240 with a copy_offset of 0: the copies would stand on one another, and the check cannot lay them out
 describe("a build whose shared lanes cannot be checked", () => {
     it("has every clock that holds carry a loss that says why, and none of them stable", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const { warnings, logger } = unchecked();
         const generated = generateClockAlternatives({ ...config, setpoint: { ...config.setpoint, copy_offset: { x: 0, y: 0 } } }, { logger });
         expect(warnings.length).toBeGreaterThan(0);

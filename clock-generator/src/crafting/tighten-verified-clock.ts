@@ -119,7 +119,7 @@ interface Group {
     windows: WindowRange[];
     belt: boolean;
     room: number;
-    allowOpen: boolean;
+    allow_open: boolean;
     /** Every member takes from a machine and puts into a machine */
     machine_to_machine: boolean;
 }
@@ -180,8 +180,8 @@ const maxOrZero = (values: (number | undefined)[]): number => {
 function slackSignature(member: Member, group: Group): string {
     return JSON.stringify([...member.occurrences.values()].map(list => {
         const opens = list.map(openingCut);
-        return [group.allowOpen ? minOrZero(opens.map(it => it.pickup)) : 0,
-            group.allowOpen ? minOrZero(opens.map(it => it.sleep)) : 0,
+        return [group.allow_open ? minOrZero(opens.map(it => it.pickup)) : 0,
+            group.allow_open ? minOrZero(opens.map(it => it.sleep)) : 0,
             minOrZero(list.map(it => closeSlack(closingCut(it, group.room))))];
     }));
 }
@@ -244,11 +244,11 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
     const opening = occurrences.map(list => list.map(openingCut));
     const closing = occurrences.map(list => list.map(it => closingCut(it, group.room)));
     const single_hand = !group.belt && closing.some(list => list.some(it => it.single_hand));
-    const min_sleep = opening.map(list => group.allowOpen ? minOrZero(list.map(it => it.sleep)) : 0);
+    const min_sleep = opening.map(list => group.allow_open ? minOrZero(list.map(it => it.sleep)) : 0);
     const min_open = opening.map((list, index) => {
-        return group.allowOpen ? Math.min(windows[index].ticks - 1, Math.max(min_sleep[index], minOrZero(list.map(it => it.pickup)))) : 0;
+        return group.allow_open ? Math.min(windows[index].ticks - 1, Math.max(min_sleep[index], minOrZero(list.map(it => it.pickup)))) : 0;
     });
-    const max_open = opening.map((list, index) => group.allowOpen
+    const max_open = opening.map((list, index) => group.allow_open
         ? Math.min(windows[index].ticks - 1, Math.max(min_open[index], maxOrZero(list.map(it => it.pickup)))) : 0);
     const starts = [min_open, min_open.map(cut => Math.max(0, cut - 1)), min_open.map(cut => Math.floor(cut / 2)),
         min_open.map(cut => Math.floor(cut / 4)), min_sleep.map((cut, index) => Math.min(cut, min_open[index])),
@@ -387,7 +387,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
         late_open_seen.add(key);
         late_open_cands.push(seen.get(key) ?? ranges);
     };
-    if (group.allowOpen && group.machine_to_machine && windows.length === 1) {
+    if (group.allow_open && group.machine_to_machine && windows.length === 1) {
         const W = windows[0].ticks;
         for (const delay of [W - 1, W - 2, W - 3, W - 4, max_open[0] + 1, max_open[0], Math.floor(W / 2)]) {
             if (delay <= 0 || delay >= W) continue;
@@ -398,7 +398,7 @@ function proposalsOf(group: Group, period: number, ghost_windows: SerializableCl
     }
 
     // Each window alone opened later by a few ticks, the same for every inserter of the group.
-    if (group.allowOpen && can_delay) {
+    if (group.allow_open && can_delay) {
         windows.forEach((window, index) => {
             for (const step of [16, 8, 4, 2, 1]) {
                 if (step >= window.ticks) continue;
@@ -490,14 +490,14 @@ export function proposeTightenedWindows({ config, selected, stock, check }: Prop
         if ((!shared && wakes === 0) || !id.startsWith("inserter:") || fixed.has(id) || !windows?.length || series === undefined) continue;
         const belt = belts.has(id);
         const hand_room = room.get(id) ?? 0;
-        const allowOpen = !drill_takers.has(id);
+        const allow_open = !drill_takers.has(id);
         const machine_to_machine = machine_to_machines.has(id);
-        const key = shared ? JSON.stringify(windows) : JSON.stringify([belt, hand_room, allowOpen, windows]);
-        const group = groups.get(key) ?? { members: [], windows, belt, room: hand_room, allowOpen, machine_to_machine };
+        const key = shared ? JSON.stringify(windows) : JSON.stringify([belt, hand_room, allow_open, windows]);
+        const group = groups.get(key) ?? { members: [], windows, belt, room: hand_room, allow_open, machine_to_machine };
         groups.set(key, group);
         group.belt ||= belt;
         group.room = Math.max(group.room, hand_room);
-        group.allowOpen &&= allowOpen;
+        group.allow_open &&= allow_open;
         group.machine_to_machine &&= machine_to_machine;
         group.members.push({ id, wakes, ghost_wakes: ghost.input + ghost.output,
             occurrences: closingOccurrences(series, clockWindowsOf(windows, period), period, check) });
@@ -788,7 +788,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
         const run = runAsBuiltCheck(...input(candidate, screen_phases), {
             screen: "tightening",
-            discard_after_long_run: wakeups => costKey({ wake_ups_per_minute: wakeups }) >= below,
+            discardAfterLongRun: wakeups => costKey({ wake_ups_per_minute: wakeups }) >= below,
         });
         if (!run?.check.holds || run.check.wake_ups === undefined) return null;
         const cost = costKey(run.check.wake_ups);

@@ -3,7 +3,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Config } from "../../../src/config";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { OpenRange } from "../../../src/data-types";
 import type { SerializableClockWindows } from "../../../src/crafting/generate-blueprint";
@@ -11,7 +11,7 @@ import { clockSeamInputs } from "../../../src/crafting/trial";
 import { requestOf } from "../../../src/crafting/plan/run-backend";
 import { recordedCoreRun } from "../core-backend";
 
-const quietLogger = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
+const quiet_logger = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
 
 /**
  * The game's output block on the iron plate car build (Factorio 2.1.24, the car probe with `CAR_SERIES=1`): the probe fills the
@@ -44,7 +44,7 @@ function replayCarBlock(sample: Config, run: CarBlockCase): CarBlockCase["game"]
     const P = run.window_cycle_ticks;
     const config: Config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: run.terminal_swing_count, derive_clock_windows: false } };
     const windows = new Map(Object.entries(run.windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
-    const [built, options] = clockSeamInputs(config, windows, P, quietLogger, {
+    const [built, options] = clockSeamInputs(config, windows, P, quiet_logger, {
         warmup_window_cycles: 0, simulate_window_cycles: 1, record_histories: false, factorio_states: false,
     });
     const ids = config.machines.map((it, index) => it.id ?? index + 1).sort((a, b) => a - b);
@@ -85,7 +85,7 @@ function firstHeld(held: readonly number[], from: number, ticks = 8): number | n
 // the block (its lane is 9 tiles longer, through the tunnel). The simulator refused both furnaces' plates from the block's first tick.
 describe("the output belt in the run of one copy, under the output block of the iron plate car build", () => {
     let sample: Config;
-    beforeAll(async () => { sample = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST); });
+    beforeAll(async () => { sample = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST); });
 
     for (const run of CAR_BLOCK.cases) {
         it(`${run.name}: holds furnace 1's hand at the game's tick, never furnace 2's, and both furnaces' plates are the game's in every window cycle`, () => {

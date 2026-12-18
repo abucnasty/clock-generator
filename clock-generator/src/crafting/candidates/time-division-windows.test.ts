@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { unclockedRun } from "../plan/unclocked-run";
@@ -17,7 +17,7 @@ import { timeDivisionWindowsClock, timeDivisionWindows } from "./time-division-w
 describe("even hands", () => {
     let config: Config;
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+        config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
     });
 
     it("gives every inserter one window a hand, spread evenly, and the two halves the same windows", () => {
@@ -49,7 +49,7 @@ describe("even hands", () => {
     });
 
     it("is not made for a build whose inserters take from a belt", async () => {
-        const belt_fed = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const belt_fed = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         expect(() => timeDivisionWindowsClock(belt_fed, { logger: quiet })).toThrow(/every inserter takes from a machine or a chest/);
     });
 });

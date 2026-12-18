@@ -17,13 +17,13 @@ const setpoint = { item: { name: "flying-robot-frame", quality: "normal" as cons
 const cycle = 288;
 const spans = (...pairs: [start: number, end: number][]) => pairs.map(([start, end]) => ({ start, end }));
 const output = spans([1, 13], [117, 129]);
-const batteryCircuit = spans([14, 43], [130, 147]);
-const steelEngine = spans([14, 33]);
+const battery_circuit = spans([14, 43], [130, 147]);
+const steel_engine = spans([14, 33]);
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
 
 describe("a pasted flying robot frame build", () => {
     let config: Config;
-    let handWindows: SerializableClockWindows;
+    let hand_windows: SerializableClockWindows;
 
     beforeAll(async () => {
         const build = importBlueprint(
@@ -38,8 +38,8 @@ describe("a pasted flying robot frame build", () => {
         expect(build.output_lines && "drops" in build.output_lines ? build.output_lines.drops : []).toHaveLength(12);
         config = withoutOutsideSupply(await parseConfig(JSON.stringify(pasteConfigOf(build, setpoint))));
         // The clock's outputs are unwired. The pairing is derived from the three signals and inserter networks.
-        handWindows = Object.fromEntries(config.inserters.map(({ id, source }) => [
-            `inserter:${id}`, source.type === "machine" ? output : source.id === 1 ? batteryCircuit : steelEngine,
+        hand_windows = Object.fromEntries(config.inserters.map(({ id, source }) => [
+            `inserter:${id}`, source.type === "machine" ? output : source.id === 1 ? battery_circuit : steel_engine,
         ]));
     });
 
@@ -56,9 +56,9 @@ describe("a pasted flying robot frame build", () => {
     });
 
     it("holds abucnasty's 288-tick clock with the pickups in path order", () => {
-        const trial = clockFromWindows(config, handWindows, cycle, quiet);
+        const trial = clockFromWindows(config, hand_windows, cycle, quiet);
         expect(trial.stability_check).toMatchObject({ actual_output_items: 384, expected_output_items: 384, holds: true });
-        const judged = judgeSharedLanes(config, handWindows, cycle, quiet);
+        const judged = judgeSharedLanes(config, hand_windows, cycle, quiet);
         expect(judged.losses).toHaveLength(0);
         expect(judged.output_lines?.statuses).toHaveLength(12);
         expect(judged.output_lines?.statuses.every(({ status }) => status === "graph")).toBe(true);
@@ -66,11 +66,11 @@ describe("a pasted flying robot frame build", () => {
     });
 
     it("reproduces the 48 shared-lane losses when path positions are omitted", () => {
-        const mapPositions = { ...config, inserters: config.inserters.map(inserter => {
+        const map_positions = { ...config, inserters: config.inserters.map(inserter => {
             if (inserter.source.type !== "belt") return inserter;
             const { path_position: _position, ...source } = inserter.source;
             return { ...inserter, source };
         }) };
-        expect(judgeSharedLanes(mapPositions, handWindows, cycle, quiet).losses).toHaveLength(48);
+        expect(judgeSharedLanes(map_positions, hand_windows, cycle, quiet).losses).toHaveLength(48);
     });
 });

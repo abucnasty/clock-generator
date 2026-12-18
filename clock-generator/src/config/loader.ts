@@ -23,15 +23,15 @@ type ConfigParseResult =
 /**
  * Parse a JSON string and validate it against the Config schema.
  *
- * @param jsonString - The configuration as a JSON string
+ * @param json_string - The configuration as a JSON string
  * @returns The validated Config object
  * @throws {ConfigValidationError} If the configuration does not match the schema
  * @throws {Error} If the string is not JSON
  */
-export async function parseConfig(jsonString: string): Promise<ParsedConfig> {
+export async function parseConfig(json_string: string): Promise<ParsedConfig> {
     let parsed: unknown;
     try {
-        parsed = JSON.parse(jsonString);
+        parsed = JSON.parse(json_string);
     } catch (error) {
         throw new Error(`The configuration is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -46,7 +46,7 @@ export async function parseConfig(jsonString: string): Promise<ParsedConfig> {
 /**
  * Parse a JSON string and return a result object instead of throwing.
  * 
- * @param jsonString - The JSON configuration as a string
+ * @param json_string - The JSON configuration as a string
  * @returns A result object indicating success or failure
  * 
  * @example
@@ -59,9 +59,9 @@ export async function parseConfig(jsonString: string): Promise<ParsedConfig> {
  * }
  * ```
  */
-export async function parseConfigSafe(jsonString: string): Promise<ConfigParseResult> {
+export async function parseConfigSafe(json_string: string): Promise<ConfigParseResult> {
     try {
-        const config = await parseConfig(jsonString);
+        const config = await parseConfig(json_string);
         return { success: true, config };
     } catch (error) {
         if (error instanceof ConfigValidationError) {
@@ -78,7 +78,7 @@ export async function parseConfigSafe(jsonString: string): Promise<ConfigParseRe
 /**
  * Load and parse a JSON configuration file.
  * 
- * @param filePath - Absolute or relative path to the JSON file
+ * @param file_path - Absolute or relative path to the JSON file
  * @returns The validated Config object
  * @throws {ConfigFormatError} If the file holds JSON without this format's `format` key, or with a newer one
  * @throws {ConfigValidationError} If the configuration is invalid
@@ -89,12 +89,12 @@ export async function parseConfigSafe(jsonString: string): Promise<ConfigParseRe
  * const config = await loadConfigFromFile("./config/production.json");
  * ```
  */
-export async function loadConfigFromFile(filePath: string): Promise<ParsedConfig> {
-    const absolutePath = path.isAbsolute(filePath)
-        ? filePath
-        : path.resolve(process.cwd(), filePath);
+export async function loadConfigFromFile(file_path: string): Promise<ParsedConfig> {
+    const absolute_path = path.isAbsolute(file_path)
+        ? file_path
+        : path.resolve(process.cwd(), file_path);
 
-    const content = await fs.promises.readFile(absolutePath, "utf-8");
+    const content = await fs.promises.readFile(absolute_path, "utf-8");
     // the door's format test runs on parsed JSON only: text that is not JSON gets parseConfig's message, never "old"
     let parsed: unknown;
     try {
@@ -104,7 +104,7 @@ export async function loadConfigFromFile(filePath: string): Promise<ParsedConfig
     }
     const problem = configFormatProblem(parsed);
     if (problem !== null) {
-        throw new ConfigFormatError(problem, filePath);
+        throw new ConfigFormatError(problem, file_path);
     }
     return parseConfig(content);
 }

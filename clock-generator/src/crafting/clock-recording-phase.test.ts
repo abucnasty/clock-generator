@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Config } from "../config";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { generateClockForConfig } from "./generate-clock";
@@ -20,7 +20,7 @@ const window_cycle_ticks = 128, warmup = 10;
  * main clock's.
  */
 async function shiftedRocketFuel(): Promise<Config> {
-    const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+    const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
     const generated = generateClockForConfig(config, { logger });
     const clocks = unplannedInserterClocks(createEntityRegistryFromConfig(config), window_cycle_ticks);
     for (const [id, serialized] of Object.entries(generated.unplanned_inserter_clocks ?? {})) {

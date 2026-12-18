@@ -12,7 +12,7 @@ import { aloneReadOf, answerRefusalOf, budgetInputsOf, builtRunOf, copiesTakesOf
     madeAtEndsOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, outputBeltOf, type BudgetInputs, type RunDerivations } from "./core-result";
 import { emitMakerLog } from "../maker-log";
 import type { OutputBeltRun } from "../output-belt-run";
-import { proofRequests } from "../proof-ledger";
+import { proof_requests } from "../proof-ledger";
 import { currentRunMemo } from "./run-memo";
 
 /** The core, as its installer binds it: a request text in, a result text out (never a throw for a refusal) */
@@ -42,7 +42,7 @@ export interface ProofCacheOwner {
 export interface RunBackend {
     core: CoreCall;
     /** The browser asks for period-compressed stock to reduce worker memory. */
-    periodicStock?: boolean;
+    periodic_stock?: boolean;
     proof_cache?: ProofCacheOwner;
 }
 
@@ -198,7 +198,7 @@ export function beginPrefetchedRuns(inputs: () => readonly (readonly [Config, Ru
     // A candidate option can be refused while forming the trial. Let the ordinary trial report that refusal in order.
     try {
         for (const [config, options, unread] of inputs()) {
-            const request = requestOf(config, options, membersAsked(options, unread === true, to.periodicStock));
+            const request = requestOf(config, options, membersAsked(options, unread === true, to.periodic_stock));
             if (!request.live.length) unique.add(request.text);
         }
     } catch {
@@ -295,14 +295,14 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
     // as without one
     let unread = unread_scope && options.cold_start === true;
     unread_scope = false;
-    const first = requestOf(config, options, membersAsked(options, unread, to.periodicStock));
+    const first = requestOf(config, options, membersAsked(options, unread, to.periodic_stock));
     if (first.live.length) throw new SimulatorExecutionError(`Cannot send ${first.live.join(", ")} to the simulator.`);
     // what the refusal mapping reads, taken at this ask: a caller may change the config in place before a history is read
     const asked_options: RunOptions = unread ? { ...options } : options;
     const budget = unread ? budgetInputsOf(config, options) : undefined;
     const inputs = () => budget ?? budgetInputsOf(config, options);
     // the whole request of this ask: its texts with the histories asked, sent if a history is read
-    const whole = () => JSON.stringify({ config: first.config_text, options: first.options_text, members: membersAsked(asked_options, false, to.periodicStock) });
+    const whole = () => JSON.stringify({ config: first.config_text, options: first.options_text, members: membersAsked(asked_options, false, to.periodic_stock) });
     const installed = installs;
     let answered_request = first.text;
     const wholeAnswer = () => {
@@ -337,7 +337,7 @@ export function backendRun(config: Config, options: RunOptions, derive: RunDeriv
         return complete;
     };
     const result = readAnswer(() => builtRunOf(config, options, answer, derive, historyAnswer));
-    if (result.repeat_proof !== undefined && currentRunMemo()?.record_proof !== false) proofRequests.set(result.repeat_proof, answered_request);
+    if (result.repeat_proof !== undefined && currentRunMemo()?.record_proof !== false) proof_requests.set(result.repeat_proof, answered_request);
     if (result.disturbance_trial !== undefined) rememberLossProofRequests(result.disturbance_trial, answered_request);
     if (options.orbit_judging === true && answer.fills?.some((report: { fill?: { end?: string } }) => report.fill?.end === "cap")) {
         result.orbit_fill_failed = true;
@@ -390,7 +390,7 @@ export function copiesLossRun(input: CopiesSeamInput): LossOutcome {
 function rememberLossProofRequests(outcome: LossOutcome, request: string): void {
     if (currentRunMemo()?.record_proof === false) return;
     for (const trial of outcome.trials) {
-        if (trial.repeat_proof !== undefined) proofRequests.set(trial, request);
+        if (trial.repeat_proof !== undefined) proof_requests.set(trial, request);
     }
 }
 

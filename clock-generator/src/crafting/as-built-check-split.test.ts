@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -53,24 +53,24 @@ const undefinedKeysOf = (check: object) => Object.entries(check).filter(([, valu
 const sentinel = <T>(name: string) => ({ sentinel: name }) as unknown as T;
 
 async function processingUnit() {
-    const loaded = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+    const loaded = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
     return { ...loaded, overrides: { ...loaded.overrides, derive_clock_windows: false, terminal_swing_count: 1, lcm: 1 } };
 }
 type ProcessingUnit = Awaited<ReturnType<typeof processingUnit>>;
 it("keeps the longer loop-window horizon when certifying a repeat", async () => {
     const config = await processingUnit();
-    const windowCycle = 24;
+    const window_cycle = 24;
     const stop = new Error("recorded the certificate request");
     const run = planning.runBuild;
     const observed = vi.spyOn(planning, "runBuild").mockImplementation((build, options) => {
         if (options.certify_repeat === true) {
-            expect(options.simulate_window_cycles).toBe(LOOP_WINDOW_CHECK_TICKS / windowCycle);
+            expect(options.simulate_window_cycles).toBe(LOOP_WINDOW_CHECK_TICKS / window_cycle);
             throw stop;
         }
         return run(build, options);
     });
     try {
-        expect(() => withRepeatCertificate(() => runAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), windowCycle, quiet,
+        expect(() => withRepeatCertificate(() => runAsBuiltCheck(config, windowsOf(CLOCKS[0][1]), window_cycle, quiet,
             AS_BUILT_START_PHASES, undefined, LOOP_WINDOW_CHECK_TICKS, undefined, false, "loop-windows", {}, "long-run")))
             .toThrow(stop);
     } finally {

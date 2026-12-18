@@ -26,7 +26,7 @@ const merge = [
     belt(1.5, 2.5, 4),
 ];
 
-function paste(withPipe = false, prototypes = data) {
+function paste(with_pipe = false, prototypes = data) {
     return importEntities([
         ...merge, at("turbo-splitter", 2.5, 3, 4),
         belt(3.5, 2.5, 4), belt(4.5, 2.5, 4),
@@ -35,7 +35,7 @@ function paste(withPipe = false, prototypes = data) {
         arm(6.5, -0.5, 4), at("infinity-chest", 7.5, -0.5, 0, {
             infinity_settings: { filters: [{ index: 1, name: "pipe", count: 100, mode: "at-least" }] },
         }),
-        ...(withPipe ? [foundry(-3.5, -1.5, "casting-pipe"), arm(-3.5, 0.5, 0),
+        ...(with_pipe ? [foundry(-3.5, -1.5, "casting-pipe"), arm(-3.5, 0.5, 0),
             ...[-3.5, -2.5, -1.5, -0.5].map(x => belt(x, 1.5, 4))] : []),
     ], {}, prototypes);
 }
@@ -51,15 +51,15 @@ function importEntities(placed: ReturnType<typeof at>[], inputs: Partial<ImportI
 it("reads each merged lane at the outlet and keeps both foundry feeds through the splitter", () => {
     const build = paste();
     expect(build.questions).toEqual([]);
-    const beltIds = [3, 11].map(first => build.layout.lines.find(line => line.first === first)?.belt);
-    for (const id of beltIds) {
+    const belt_ids = [3, 11].map(first => build.layout.lines.find(line => line.first === first)?.belt);
+    for (const id of belt_ids) {
         expect(build.belts.find(b => b.id === id)?.lanes.map(lane => lane.ingredient)).toEqual([itemRef("iron-gear-wheel"), itemRef("steel-plate")]);
     }
-    const pickup = build.inserters.find(inserter => inserter.source.type === "belt" && inserter.source.id === beltIds[1]);
+    const pickup = build.inserters.find(inserter => inserter.source.type === "belt" && inserter.source.id === belt_ids[1]);
     expect(pickup?.source).toMatchObject({
         splitter_feeds: [
-            expect.objectContaining({ belt: beltIds[0], lane: 1, item: itemRef("iron-gear-wheel") }),
-            expect.objectContaining({ belt: beltIds[0], lane: 2, item: itemRef("steel-plate") }),
+            expect.objectContaining({ belt: belt_ids[0], lane: 1, item: itemRef("iron-gear-wheel") }),
+            expect.objectContaining({ belt: belt_ids[0], lane: 2, item: itemRef("steel-plate") }),
         ],
     });
     const config = ConfigSchema.parse({
@@ -134,6 +134,6 @@ it("does not let an unread wired drop on one branch unsettle the other outlet la
     const build = importEntities([...branch, belt(2.5, 2.5, 4), at("constant-combinator", 2.5, -1.5)], {}, data, [[11, 1, 1, 1]]);
     expect(build.notes).toContainEqual(expect.objectContaining({ entity_number: 1, code: "circuit:wired-recipe" }));
     expect(build.questions).toEqual([]);
-    const beltId = build.layout.lines.find(line => line.first === 3)?.belt;
-    expect(build.belts.find(belt => belt.id === beltId)?.lanes.map(lane => lane.ingredient)).toContainEqual(itemRef("steel-plate"));
+    const belt_id = build.layout.lines.find(line => line.first === 3)?.belt;
+    expect(build.belts.find(belt => belt.id === belt_id)?.lanes.map(lane => lane.ingredient)).toContainEqual(itemRef("steel-plate"));
 });

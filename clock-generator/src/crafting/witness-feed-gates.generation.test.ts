@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
 import { oracle, programFor, terminal, withNarrowMixed, withNarrowProducers } from "../../tests/crafting/witness-feed-gates-oracle";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { OpenRange } from "../data-types";
 import type { Config } from "../config/schema";
 import { withoutOutsideSupply } from "../config/outside-supply";
@@ -18,13 +18,13 @@ import { withTickPurpose } from "./tick-ledger";
 // The generation of this build and the checks of its selected witness clock against the saved masks are in
 // takt-output-witness.generation.test.ts; the widening of peer groups after shortages in witness-feed-gates-peer-groups.generation.test.ts
 const period = oracle.period;
-const terminalMachines = ["machine:1", "machine:3", "machine:5", "machine:7"];
-const producersBySink = new Map([["machine:3", "machine:6"], ["machine:5", "machine:2"]]);
-const pairs = terminalMachines.flatMap(sink => {
-    const superconductorProducer = producersBySink.get(sink);
+const terminal_machines = ["machine:1", "machine:3", "machine:5", "machine:7"];
+const producers_by_sink = new Map([["machine:3", "machine:6"], ["machine:5", "machine:2"]]);
+const pairs = terminal_machines.flatMap(sink => {
+    const superconductor_producer = producers_by_sink.get(sink);
     return [
-        { sink, item: fixtureItem("superconductor"), producers: new Set(superconductorProducer === undefined ? [] : [superconductorProducer]) },
-        { sink, item: fixtureItem("holmium-plate"), producers: new Set(producersBySink.has(sink) ? ["machine:4"] : []) },
+        { sink, item: fixtureItem("superconductor"), producers: new Set(superconductor_producer === undefined ? [] : [superconductor_producer]) },
+        { sink, item: fixtureItem("holmium-plate"), producers: new Set(producers_by_sink.has(sink) ? ["machine:4"] : []) },
         { sink, item: fixtureItem("electronic-circuit"), producers: new Set<string>() },
         { sink, item: fixtureItem("battery"), producers: new Set<string>() },
     ];
@@ -37,7 +37,7 @@ beforeAll(async () => {
 
 it("checks every terminal ingredient in settled, drained and empty starts", () => {
     const build = withoutOutsideSupply(config);
-    const protectedWindows = witnessWindows(programFor(oracle.masks));
+    const protected_windows = witnessWindows(programFor(oracle.masks));
     const sample = (windows: Map<string, OpenRange[]>, options: ClockTrialOptions) =>
         withTickPurpose("long_run", () => runClockOnBuild(build, windows, period, quiet, {
             machine_stock: true, stock_detail: "full", factorio_states: false, without_transitions: true, record_histories: false, ...options,
@@ -48,21 +48,21 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
         return period - table.positionAt(table.last_tick + 1 - run.machine_stock!.ticks);
     }
     const { ceiling, drainedStock, emptyStock } = (() => {
-        const reference = sample(new Map([...protectedWindows].filter(([id]) => terminal.has(id))),
+        const reference = sample(new Map([...protected_windows].filter(([id]) => terminal.has(id))),
             { record_timetable: true, align_fill: true, simulate_window_cycles: 14 });
-        const refStock = reference.machine_stock!;
-        const refStart = gridStart(reference);
-        const refEnd = refStart + 12 * period;
-        expect(refStock.ticks).toBeGreaterThanOrEqual(refEnd);
+        const ref_stock = reference.machine_stock!;
+        const ref_start = gridStart(reference);
+        const ref_end = ref_start + 12 * period;
+        expect(ref_stock.ticks).toBeGreaterThanOrEqual(ref_end);
         const ceiling = new Map<string, ItemMap<number>>();
         const maxima = pairs.map(pair => {
             const { sink, item } = pair;
-            expect(refStock.machines.find(row => row.machine_id === sink)?.inputs.find(entry => sameItem(entry.item, item))).toBeDefined();
-            const maxRun = intermediateStarvation(refStock, refStart, refEnd, [pair], new Map())?.maxRun ?? 0;
-            const forSink = ceiling.get(sink) ?? new ItemMap<number>();
-            forSink.set(item, maxRun);
-            ceiling.set(sink, forSink);
-            return maxRun;
+            expect(ref_stock.machines.find(row => row.machine_id === sink)?.inputs.find(entry => sameItem(entry.item, item))).toBeDefined();
+            const max_run = intermediateStarvation(ref_stock, ref_start, ref_end, [pair], new Map())?.maxRun ?? 0;
+            const for_sink = ceiling.get(sink) ?? new ItemMap<number>();
+            for_sink.set(item, max_run);
+            ceiling.set(sink, for_sink);
+            return max_run;
         });
         expect(maxima).toEqual([
             0, 0, 34, 0,
@@ -72,7 +72,7 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
         ]);
         const producers = new Set(pairs.flatMap(pair => [...pair.producers]));
         const boundary = 2 * period - 1;
-        const startStock = (isEmpty: (id: string) => boolean) => Object.fromEntries(refStock.machines.map(row => {
+        const startStock = (isEmpty: (id: string) => boolean) => Object.fromEntries(ref_stock.machines.map(row => {
             const empty = isEmpty(row.machine_id);
             const merged = new ItemMap([...row.outputs, ...row.inputs].map(({ item, series }) => [item, series]));
             const items = [...merged.entries()].map(([item, series]) => ({ item, quantity: empty ? 0 : series[boundary] }));
@@ -82,22 +82,22 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
         return { ceiling, drainedStock: startStock(id => producers.has(id)), emptyStock: startStock(() => true) };
     })();
 
-    const proof = (run: ReturnType<typeof runClockOnBuild>, begin: number, count: number, checkStarvation = true) => {
+    const proof = (run: ReturnType<typeof runClockOnBuild>, begin: number, count: number, check_starvation = true) => {
         const stock = run.machine_stock!;
         const end = begin + count * period;
         expect(stock.ticks).toBeGreaterThanOrEqual(end);
-        const badBins = Array.from({ length: count }, (_, bin) => [...terminal].some(([arm, items]) => {
+        const bad_bins = Array.from({ length: count }, (_, bin) => [...terminal].some(([arm, items]) => {
             const { held } = stock.inserters.find(row => row.inserter_id === arm)!;
             const from = begin + bin * period;
             let landed = 0;
             for (let tick = from; tick < from + period; tick++) landed += Math.max(0, held[tick - 1] - held[tick]);
             return landed !== items;
         })).filter(Boolean).length;
-        const starved = checkStarvation ? pairs.flatMap(pair => {
+        const starved = check_starvation ? pairs.flatMap(pair => {
             const miss = intermediateStarvation(stock, begin, end, [pair], ceiling);
             return miss === null ? [] : [miss];
         }) : [];
-        return { bins: count, badBins, starved };
+        return { bins: count, badBins: bad_bins, starved };
     };
     const settled = (windows: Map<string, OpenRange[]>) => {
         const margin = sample(windows, { record_timetable: true, align_fill: true, simulate_window_cycles: 14 });
@@ -110,38 +110,38 @@ it("checks every terminal ingredient in settled, drained and empty starts", () =
         return proof(run, 2 * period, 12);
     };
 
-    const previousWindows = withNarrowProducers(protectedWindows);
-    const narrowMixedWindows = withNarrowMixed(protectedWindows);
-    const producerSettled = settled(previousWindows);
-    const producerDrained = fromStock(previousWindows, drainedStock);
-    expect(producerSettled.badBins).toBe(0);
+    const previous_windows = withNarrowProducers(protected_windows);
+    const narrow_mixed_windows = withNarrowMixed(protected_windows);
+    const producer_settled = settled(previous_windows);
+    const producer_drained = fromStock(previous_windows, drainedStock);
+    expect(producer_settled.badBins).toBe(0);
     const shortages = (result: ReturnType<typeof proof>, ingredient: string) => result.starved
         .filter(({ item }) => sameItem(item, fixtureItem(ingredient))).map(({ sink, maxRun, referenceMax }) => [sink, maxRun, referenceMax]);
-    expect(shortages(producerSettled, "superconductor")).toEqual([["machine:3", 30, 0], ["machine:5", 30, 0]]);
-    expect(shortages(producerDrained, "superconductor")).toEqual(expect.arrayContaining([
+    expect(shortages(producer_settled, "superconductor")).toEqual([["machine:3", 30, 0], ["machine:5", 30, 0]]);
+    expect(shortages(producer_drained, "superconductor")).toEqual(expect.arrayContaining([
         ["machine:3", 50, 0], ["machine:5", 50, 0],
     ]));
-    expect(producerDrained.badBins).toBeGreaterThanOrEqual(1);
+    expect(producer_drained.badBins).toBeGreaterThanOrEqual(1);
 
-    const mixedDrained = fromStock(narrowMixedWindows, drainedStock);
-    const mixedEmpty = fromStock(narrowMixedWindows, emptyStock);
-    const mixedShortages = [["machine:3", 32, 14], ["machine:5", 32, 14]];
-    expect(shortages(mixedDrained, "electronic-circuit")).toEqual(mixedShortages);
-    expect(shortages(mixedEmpty, "electronic-circuit")).toEqual(mixedShortages);
+    const mixed_drained = fromStock(narrow_mixed_windows, drainedStock);
+    const mixed_empty = fromStock(narrow_mixed_windows, emptyStock);
+    const mixed_shortages = [["machine:3", 32, 14], ["machine:5", 32, 14]];
+    expect(shortages(mixed_drained, "electronic-circuit")).toEqual(mixed_shortages);
+    expect(shortages(mixed_empty, "electronic-circuit")).toEqual(mixed_shortages);
 
-    const settledOutput = (() => {
-        const physical = sample(protectedWindows, { stock_detail: "loop-windows", record_timetable: true, align_fill: true, simulate_window_cycles: 42 });
+    const settled_output = (() => {
+        const physical = sample(protected_windows, { stock_detail: "loop-windows", record_timetable: true, align_fill: true, simulate_window_cycles: 42 });
         return proof(physical, gridStart(physical), 40, false);
     })();
-    expect(settledOutput).toEqual({ bins: 40, badBins: 0, starved: [] });
-    const protectedSettled = settled(protectedWindows);
-    const protectedDrained = fromStock(protectedWindows, drainedStock);
-    const protectedEmpty = fromStock(protectedWindows, emptyStock);
-    for (const replay of [protectedSettled, protectedDrained, protectedEmpty]) {
+    expect(settled_output).toEqual({ bins: 40, badBins: 0, starved: [] });
+    const protected_settled = settled(protected_windows);
+    const protected_drained = fromStock(protected_windows, drainedStock);
+    const protected_empty = fromStock(protected_windows, emptyStock);
+    for (const replay of [protected_settled, protected_drained, protected_empty]) {
         expect(replay).toEqual({ bins: 12, badBins: 0, starved: [] });
     }
-    console.log(JSON.stringify({ ceiling: Object.fromEntries(ceiling), producerSettled, producerDrained, mixedDrained, mixedEmpty,
-        settledOutput, protectedSettled, protectedDrained, protectedEmpty }));
+    console.log(JSON.stringify({ ceiling: Object.fromEntries(ceiling), producerSettled: producer_settled, producerDrained: producer_drained, mixedDrained: mixed_drained, mixedEmpty: mixed_empty,
+        settledOutput: settled_output, protectedSettled: protected_settled, protectedDrained: protected_drained, protectedEmpty: protected_empty }));
 });
 
 it("preserves separate arm offsets in the seeded Lithium replay", async () => {
@@ -151,7 +151,7 @@ it("preserves separate arm offsets in the seeded Lithium replay", async () => {
         start: ClockTrialOptions;
         game: { samples: number; held: Record<string, number[]>; "machine:7 lithium-plate": number[] };
     };
-    const saved = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST);
+    const saved = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST);
     const config: Config = { ...saved, overrides: { ...saved.overrides, derive_clock_windows: false } };
     const period = fixture.window_cycle_ticks;
     const arm = "inserter:15", neighbor = "inserter:16", upstream = "inserter:13";
@@ -189,9 +189,9 @@ it("preserves separate arm offsets in the seeded Lithium replay", async () => {
     const figures = stocks.map((stock, i) => ({
         hands: [arm, neighbor, upstream].map(id => {
             const held = stock.inserters.find(row => row.inserter_id === id)!.held;
-            const nextGain = held.findIndex((amount, tick) => tick >= sample && amount > held[tick - 1]);
-            const nextDrop = held.findIndex((amount, tick) => tick >= sample && amount < held[tick - 1]);
-            return { id, held: held[sample], nextGain, nextDrop };
+            const next_gain = held.findIndex((amount, tick) => tick >= sample && amount > held[tick - 1]);
+            const next_drop = held.findIndex((amount, tick) => tick >= sample && amount < held[tick - 1]);
+            return { id, held: held[sample], nextGain: next_gain, nextDrop: next_drop };
         }),
         plates: plates[i].slice(sample - 1, sample + 3),
     }));

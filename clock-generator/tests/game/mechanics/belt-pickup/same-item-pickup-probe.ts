@@ -18,8 +18,8 @@ const signature = (lanes: Stack[][]) => JSON.stringify(lanes.map(lane => lane.fi
  * This does not claim to predict the arm's arrival, first-grab delay, or interrupted-hand resumption.
  * Ordinary runs discard the first 60 ticks; a staged first-hand experiment can explicitly include its startup.
  */
-export function assessSameItemPickups(probe: SameItemPickupProbe, speed: number, nearLane: 1 | 2, minimumFirstGrabTick = 60,
-    matchingLane?: 1 | 2) {
+export function assessSameItemPickups(probe: SameItemPickupProbe, speed: number, near_lane: 1 | 2, minimum_first_grab_tick = 60,
+    matching_lane?: 1 | 2) {
     const samples = probe.samples;
     const phases = [0, 1].map(lane => {
         const sample = samples.find(sample => stacksOf(sample.lanes[lane]).length > 0);
@@ -29,7 +29,7 @@ export function assessSameItemPickups(probe: SameItemPickupProbe, speed: number,
     const replay = (first: number, last: number, order: number[]) => {
         const start = samples[first];
         const length = start.lanes[0].length * 32;
-        let lanes = observed(start), held = start.held, farGrabs = 0, laneMismatches = 0;
+        let lanes = observed(start), held = start.held, far_grabs = 0, lane_mismatches = 0;
         const grabs = [0];
         for (let step = 1; step < 100 && held < probe.stack_size; step++) {
             const tick = start.tick + step;
@@ -47,12 +47,12 @@ export function assessSameItemPickups(probe: SameItemPickupProbe, speed: number,
                 stack.count -= quantity;
                 held += quantity;
                 grabs.push(step);
-                if (index !== nearLane - 1) farGrabs++;
+                if (index !== near_lane - 1) far_grabs++;
                 break; // one stack total per tick, even when both lanes can supply the item
             }
-            if (first + step <= last && signature(lanes) !== signature(observed(samples[first + step]))) laneMismatches++;
+            if (first + step <= last && signature(lanes) !== signature(observed(samples[first + step]))) lane_mismatches++;
         }
-        return { grabs, farGrabs, laneMismatches };
+        return { grabs, farGrabs: far_grabs, laneMismatches: lane_mismatches };
     };
     const result = {
         hands: 0, far_grabs: 0, legacy_missed_hands: 0, hand_patterns: new Set<string>(),
@@ -66,9 +66,9 @@ export function assessSameItemPickups(probe: SameItemPickupProbe, speed: number,
         if (previous.held === 0) { first = index; grabs = []; }
         if (first === null) continue;
         grabs.push(current.tick - samples[first].tick);
-        if (current.held !== probe.stack_size || samples[first].tick < minimumFirstGrabTick) continue;
+        if (current.held !== probe.stack_size || samples[first].tick < minimum_first_grab_tick) continue;
         if (samples.slice(first - 1, index + 1).some(sample => sample.enabled === false)) continue;
-        const predicted = replay(first, index, [nearLane - 1, 2 - nearLane].filter(lane => matchingLane === undefined || lane === matchingLane - 1));
+        const predicted = replay(first, index, [near_lane - 1, 2 - near_lane].filter(lane => matching_lane === undefined || lane === matching_lane - 1));
         const legacy = replay(first, index, [0]);
         result.hands++;
         result.hand_patterns.add(grabs.join(","));

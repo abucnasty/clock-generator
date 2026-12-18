@@ -1,6 +1,6 @@
 // scripts/seeded-run.js: seeding a clock-only simulator run from a recording's machine stock and inserter hands.
 import { describe, expect, it } from 'vitest';
-import { ConfigPaths } from '../../src/config/config-paths';
+import { config_paths } from '../../src/config/config-paths';
 import { loadConfigFromFile } from '../../src/config/loader';
 import type { Config } from '../../src/config/schema';
 import { generateClockForConfig } from '../../src/crafting/generate-blueprint';
@@ -10,8 +10,8 @@ import type { Recording } from '../../src/verification/recording';
 import { simulateRecording } from '../../src/verification/simulated-recording';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const seededRun = require('../../scripts/seeded-run') as {
-    DEFAULT_SIM_OFFSET: number;
+const seeded_run = require('../../scripts/seeded-run') as {
+    default_sim_offset: number;
     seedOfRecording: (game: Recording, gameMatch: ReturnType<typeof matchRecordingToConfig>, config: Config, clock: { windows: unknown; period: number; clock_ticks: number }, options?: { staged?: boolean; how?: 'settled' | 'first' }) => {
         seed: {
             applied: boolean;
@@ -91,59 +91,59 @@ function withRareQuality(config: Config): Config {
 
 describe('scripts/seeded-run.js', () => {
     it('runs a seeded simulation with machine stock and held inserter hands through the simulator', async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const generated = generateClockForConfig(config, { logger: quiet });
         const period = generated.simulation_duration.ticks;
         const clock = { windows: generated.clock_windows, period, clock_ticks: period };
         const full = simulateRecording(config, generated.clock_windows, period, period * 6, period);
         // Pick a sample where at least one inserter holds items so both start_stock and start_hands are sent to the core.
-        const heldSample = full.inserters
+        const held_sample = full.inserters
             .flatMap(ins => ins.samples.held_count.map((count, index) => count > 0 ? index : -1))
             .find(index => index > 0 && index < period * 2);
-        expect(heldSample, 'expected a sample with a non-empty inserter hand').toBeDefined();
+        expect(held_sample, 'expected a sample with a non-empty inserter hand').toBeDefined();
 
-        const recording = sliceRecording(full, heldSample!);
+        const recording = sliceRecording(full, held_sample!);
         const match = matchRecordingToConfig(recording, config);
-        const { seed } = seededRun.seedOfRecording(recording, match, config, clock, { how: 'first' });
+        const { seed } = seeded_run.seedOfRecording(recording, match, config, clock, { how: 'first' });
 
         expect(seed.applied).toBe(true);
         expect(seed.complete).toBe(true);
         expect(seed.hands_not_empty).toBeGreaterThan(0);
         expect(seed.not_seeded[0]).not.toContain('undefined');
 
-        const simulated = seededRun.simulateRun(config, clock, {
+        const simulated = seeded_run.simulateRun(config, clock, {
             periods: 2,
-            seed: JSON.parse(JSON.stringify(seededRun.seedInput(seed))),
-            offset: seededRun.DEFAULT_SIM_OFFSET,
+            seed: JSON.parse(JSON.stringify(seeded_run.seedInput(seed))),
+            offset: seeded_run.default_sim_offset,
         });
         expect(simulated.sample_count).toBeGreaterThan(0);
 
-        const judged = seededRun.judgedWakeUps(config, recording, match, clock);
+        const judged = seeded_run.judgedWakeUps(config, recording, match, clock);
         expect(judged.judged_run).toBe('seeded');
         expect(judged.wake_ups_per_minute).toBeTypeOf('number');
         expect(Number.isFinite(judged.wake_ups_per_minute)).toBe(true);
     });
 
     it('resolves non-normal item qualities from the config when seeding a quality build', async () => {
-        const config = withRareQuality(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
+        const config = withRareQuality(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
         const generated = generateClockForConfig(config, { logger: quiet });
         const period = generated.simulation_duration.ticks;
         const clock = { windows: generated.clock_windows, period, clock_ticks: period };
         const full = simulateRecording(config, generated.clock_windows, period, period * 4, period);
-        const heldSample = full.inserters
+        const held_sample = full.inserters
             .flatMap(ins => ins.samples.held_count.map((count, index) => count > 0 ? index : -1))
             .find(index => index > 0 && index < period * 2);
-        expect(heldSample, 'expected a sample with a non-empty inserter hand').toBeDefined();
+        expect(held_sample, 'expected a sample with a non-empty inserter hand').toBeDefined();
 
-        const recording = sliceRecording(full, heldSample!);
+        const recording = sliceRecording(full, held_sample!);
         const match = matchRecordingToConfig(recording, config);
-        const { seed } = seededRun.seedOfRecording(recording, match, config, clock, { how: 'first' });
+        const { seed } = seeded_run.seedOfRecording(recording, match, config, clock, { how: 'first' });
 
         expect(seed.hands_not_empty).toBeGreaterThan(0);
-        const simulated = seededRun.simulateRun(config, clock, {
+        const simulated = seeded_run.simulateRun(config, clock, {
             periods: 2,
-            seed: JSON.parse(JSON.stringify(seededRun.seedInput(seed))),
-            offset: seededRun.DEFAULT_SIM_OFFSET,
+            seed: JSON.parse(JSON.stringify(seeded_run.seedInput(seed))),
+            offset: seeded_run.default_sim_offset,
         });
         expect(simulated.sample_count).toBeGreaterThan(0);
     });

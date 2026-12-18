@@ -26,7 +26,7 @@ const read = (name: string): { blueprint: Fixture } =>
     JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/fluid-rate", name + ".json"), "utf8"));
 const iron = read("iron");
 const copper = read("copper");
-const selectionCut = { reason: "selection-cut", entity_number: 20, other_entity_number: 30, port: "20:1:1:1", box: "20:1" };
+const selection_cut = { reason: "selection-cut", entity_number: 20, other_entity_number: 30, port: "20:1:1:1", box: "20:1" };
 
 function paste(blueprint: Fixture, selection?: number[]) {
     const text = encodeBlueprintFileBrowser({ blueprint } as unknown as FactorioBlueprintFile);
@@ -90,7 +90,7 @@ describe("fluid topology read from a pasted blueprint", () => {
         expect(topologyOf(cut)).toMatchObject({
             machines: [{ entity_number: 10, boxes: [{ id: "10:1", live_ports: 1 }] }],
             segments: [{ id: "segment:20:1", boxes: ["10:1"] }],
-            diagnostics: expect.arrayContaining([selectionCut]),
+            diagnostics: expect.arrayContaining([selection_cut]),
         });
         expect(cut.whole).toMatchObject({ fluid_topology: topologyOf(paste(iron.blueprint)) });
     });
@@ -106,7 +106,7 @@ describe("fluid topology read from a pasted blueprint", () => {
             await fs.promises.writeFile(file, JSON.stringify(config));
             const loaded = await loadConfigFromFile(file);
             expect(loaded.fluid_topology).toEqual(fluid_topology);
-            expect(loaded.fluid_topology?.diagnostics).toContainEqual(selectionCut);
+            expect(loaded.fluid_topology?.diagnostics).toContainEqual(selection_cut);
         } finally {
             await fs.promises.rm(directory, { recursive: true, force: true });
         }

@@ -12,7 +12,7 @@ for (const [speed, block, blocked] of [[42, 100, true], [42.5, 102, false]] as c
     it(`blocks at ${block} plastic bars at speed ${speed}`, () => {
         const machine = {id: 1, recipe: { name: "plastic-bar", quality: 'normal' as const }, crafting_speed: speed, productivity: 0};
         const config = {setpoint: {item: { name: "plastic-bar", quality: "normal" }, items_per_second: 1, copies: 1}, machines: [machine], belts: [], inserters: []};
-        expect(Machine.fromConfig(machine).output.outputBlock?.ingredients_blocked_at).toBe(block);
+        expect(Machine.fromConfig(machine).output.output_block?.ingredients_blocked_at).toBe(block);
         const steps: PartStep[] = [{set: {machine: "machine:1", item: { name: "plastic-bar", quality: "normal" }, quantity: 100}}, {blocked: {machine: "machine:1", item: { name: "coal", quality: "normal" }}}];
         const {build, answers} = askCorePart(config, steps);
         expect(answers.at(-1)).toBe(blocked);
@@ -26,7 +26,7 @@ for (const [speed, block, blocked] of [[42, 100, true], [42.5, 102, false]] as c
 // brought and blocks at the stack; a machine set to its recipe, or one without a prototype, at the overload multiplier
 describe("the output block rule of a machine, by its prototype's class", () => {
     const blockOf = (prototype?: string, recipe = "stone-brick") => Machine.fromConfig({ id: 1, recipe: { name: recipe, quality: 'normal' as const }, crafting_speed: 10, productivity: 0,
-        ...(prototype === undefined ? {} : { prototype }) }).output.outputBlock?.ingredients_blocked_at;
+        ...(prototype === undefined ? {} : { prototype }) }).output.output_block?.ingredients_blocked_at;
 
     it("is a full stack of 100 bricks for a furnace", () => {
         for (const prototype of ["stone-furnace", "steel-furnace", "electric-furnace"]) {

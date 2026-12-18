@@ -43,9 +43,9 @@ const sha = (x: unknown) => createHash("sha256").update(JSON.stringify(x)).diges
 
 /** The fixture of a run: config, scaffold and belt tier; near lane 2 is the side cell reflected, its near lane keeping its item */
 async function fixtureOf(name: string): Promise<{config: Config; scaffold: string; units: number; backed: boolean}> {
-    const overHood = overHoodClockCases("different-items").find(it => it.name === name);
-    if (overHood) {
-        return {config: overHoodClockConfig(overHood), scaffold: overHoodClockScaffold(overHood), units: overHood.speed.units, backed: overHood.backed};
+    const over_hood = overHoodClockCases("different-items").find(it => it.name === name);
+    if (over_hood) {
+        return {config: overHoodClockConfig(over_hood), scaffold: overHoodClockScaffold(over_hood), units: over_hood.speed.units, backed: over_hood.backed};
     }
     const [, tier, geometry, supply, near] = /^(\w+)-(.+)-(moving|backed)-l([12])$/.exec(name)!;
     const variant = pickupClockSpeedCases("electromagnetic")
@@ -77,11 +77,11 @@ for (const [name, run] of Object.entries(controls.runs)) test(`clocked cold star
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const capture = speedCapture(`cold-start-${name}`);
     try {
-        const clockControl = controls.clocks[run.clock];
-        physicalColdClockOf(clockControl, run);
+        const clock_control = controls.clocks[run.clock];
+        physicalColdClockOf(clock_control, run);
         const {config, scaffold, units, backed} = await fixtureOf(run.case);
         const calibrating = process.env.BELT_CLOCK_CALIBRATE === "1";
-        let P = clockControl.period;
+        let p = clock_control.period;
         let exported: {blueprint: any; schedule: any};
         // where the selection moved, a calibration records the clock it makes now, with what the controls keep of it
         let selection: {period: number; terminal_swings: number; clock_windows: unknown; clock_sha256: string} | undefined;
@@ -90,23 +90,23 @@ for (const [name, run] of Object.entries(controls.runs)) test(`clocked cold star
             const selected = generated.alternatives[generated.selected_index];
             exported = selected.result;
             if (calibrating) {
-                P = selected.result.simulation_duration.ticks;
-                selection = {period: P, terminal_swings: selected.result.used_terminal_swing_count, clock_windows: selected.result.clock_windows,
+                p = selected.result.simulation_duration.ticks;
+                selection = {period: p, terminal_swings: selected.result.used_terminal_swing_count, clock_windows: selected.result.clock_windows,
                     clock_sha256: clockHash(selected.result)};
             }
         } else {
-            if (clockControl.kind === "physical") throw new Error("Rotated clocks require actual planner metadata");
-            exported = clockFromWindows({...config, overrides: {...config.overrides, terminal_swing_count: clockControl.terminal_swings}},
-                clockControl.clock_windows, P, quiet);
+            if (clock_control.kind === "physical") throw new Error("Rotated clocks require actual planner metadata");
+            exported = clockFromWindows({...config, overrides: {...config.overrides, terminal_swing_count: clock_control.terminal_swings}},
+                clock_control.clock_windows, p, quiet);
         }
         if (run.decider_order === "reversed") exported = reversedDeciders(exported.blueprint, exported.schedule);
         const clock = {blueprint: encodeBlueprintFile({blueprint: exported.blueprint}), schedule: exported.schedule};
-        if (!calibrating) expect(clockHash(exported), "the clock these runs were recorded on (recorded_clock_sha256; its identity: no text or metadata)").toBe(clockControl.recorded_clock_sha256);
+        if (!calibrating) expect(clockHash(exported), "the clock these runs were recorded on (recorded_clock_sha256; its identity: no text or metadata)").toBe(clock_control.recorded_clock_sha256);
         // from placement until the plant has made its target over a minute, and a minute more (the game tests' protocol)
         const recording = (await recordInFactorio({factorio: factorio!, save: save!, config, blueprint: scaffold, clock,
             out: path.join(capture.directory, "recording.json"), work_dir: path.join(capture.directory, "game"),
             ticks: COLD_START_CAP_TICKS, warmup_ticks: 0, staged_start: {saturation_ticks: backed ? 1200 : 30, ...(run.build_order && {build_order: run.build_order})},
-            seed: [], lua: composeProbeSource(path.join(__dirname, "pickup-clock-cold-start-probe.lua"), {ticks: COLD_START_CAP_TICKS, window_cycle_ticks: P, units,
+            seed: [], lua: composeProbeSource(path.join(__dirname, "pickup-clock-cold-start-probe.lua"), {ticks: COLD_START_CAP_TICKS, window_cycle_ticks: p, units,
                 window: 3600, expected: rateDecimal(config.setpoint.items_per_second) * 60, recipes: [...recipesMaking(config, config.setpoint.item)],
                 item: config.setpoint.item.name}),
             unclocked: false, game_speed: 1000, watch: false, timeout_seconds: 1500, log() {}, ...(run.position && {position: run.position}),
@@ -133,7 +133,7 @@ for (const [name, run] of Object.entries(controls.runs)) test(`clocked cold star
         const held = (inserter: any) => inserter.samples.held_count.slice(controls.frame_offset, ticks) as number[];
         const output = held(recording.inserters.find((it: any) => it.source.type === "machine"));
         const input = held(recording.inserters.find((it: any) => it.sink.type === "machine"));
-        const counted = {steady: report.steady, ticks, output: perWindowCycle(output, P).drops, pickups: perWindowCycle(input, P).pickups,
+        const counted = {steady: report.steady, ticks, output: perWindowCycle(output, p).drops, pickups: perWindowCycle(input, p).pickups,
             output_held_sha256: sha(output), input_held_sha256: sha(input), native_phases: report.phases, ...(selection && {selection})};
         fs.writeFileSync(path.join(capture.directory, "run.json"), JSON.stringify(counted) + "\n");
         if (process.env.BELT_CLOCK_CALIBRATE === "1") return;

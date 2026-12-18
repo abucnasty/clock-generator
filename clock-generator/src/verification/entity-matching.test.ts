@@ -227,12 +227,12 @@ describe("matching a large group of identical recipes", () => {
     test("matches 16 shifted machines by position", () => {
         const match = matchRecordingToConfig(recordingWith(), laid);
         expect(match.machines.size).toBe(16);
-        const layoutError = built.reduce((sum, recorded) => {
+        const layout_error = built.reduce((sum, recorded) => {
             const configured = machines.find(machine => machine.id === match.machines.get(recorded.id))!;
             return sum + (recorded.position.x - configured.position.x - shift.x) ** 2
                 + (recorded.position.y - configured.position.y - shift.y) ** 2;
         }, 0);
-        expect(layoutError).toBe(0);
+        expect(layout_error).toBe(0);
     });
 
     test("uses index order when the group sizes differ", () => {

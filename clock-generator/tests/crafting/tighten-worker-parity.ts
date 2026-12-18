@@ -13,7 +13,7 @@ import type { AsBuiltRun } from "../../src/crafting/trial";
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
 const routing = requireBuilt("../../dist/crafting/enable-control-router.js") as typeof import("../../src/crafting/enable-control-router");
-const selectedTasks = requireBuilt("../../dist/crafting/tighten-selected-task.js") as typeof import("../../src/crafting/tighten-selected-task");
+const selected_tasks = requireBuilt("../../dist/crafting/tighten-selected-task.js") as typeof import("../../src/crafting/tighten-selected-task");
 const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("../../src/crafting/trial");
 
 const options = { logger: quiet };
@@ -30,15 +30,15 @@ export function captureTightenSelectedInput<T>(run: () => T): {
     untightened: ClockAlternative | undefined;
     input: TightenSelectedInput | undefined;
 } {
-    const originalMerged = selectedTasks.mergedWindowReplacementOf;
-    const originalTask = selectedTasks.tightenSelectedTaskOf;
+    const originalMerged = selected_tasks.mergedWindowReplacementOf;
+    const originalTask = selected_tasks.tightenSelectedTaskOf;
     let untightened: ClockAlternative | undefined;
     let input: TightenSelectedInput | undefined;
-    const mergedSpy = vi.spyOn(selectedTasks, "mergedWindowReplacementOf").mockImplementation((runs, selected) => {
+    const mergedSpy = vi.spyOn(selected_tasks, "mergedWindowReplacementOf").mockImplementation((runs, selected) => {
         untightened = selected as ClockAlternative;
         return originalMerged(runs, selected);
     });
-    const taskSpy = vi.spyOn(selectedTasks, "tightenSelectedTaskOf").mockImplementation((...args) => {
+    const taskSpy = vi.spyOn(selected_tasks, "tightenSelectedTaskOf").mockImplementation((...args) => {
         const task = originalTask(...args);
         if (task !== null) input = JSON.parse(JSON.stringify(task.input)) as TightenSelectedInput;
         return task;
@@ -59,14 +59,14 @@ export function expectWorkerParityOn(
     input: TightenSelectedInput | undefined,
 ): void {
     expect(input).toBeDefined();
-    const taskInput = input!;
-    if (name === "Region Layer") expect(taskInput.maker).toBe("region-layer");
+    const task_input = input!;
+    if (name === "Region Layer") expect(task_input.maker).toBe("region-layer");
     const checks = vi.spyOn(trials, "runAsBuiltCheck");
     let replacement: ReturnType<typeof runTightenSelectedTask>;
     let confirmed: Parameters<typeof trials.runAsBuiltCheck>[];
     let captures: Parameters<typeof trials.runAsBuiltCheck>[];
     try {
-        replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(taskInput)), options);
+        replacement = runTightenSelectedTask(config, JSON.parse(JSON.stringify(task_input)), options);
     } finally {
         // read before the spy is restored, which clears its calls
         confirmed = checks.mock.calls.filter(it => it[4] === trials.FULL_CHECK_START_PHASES);
@@ -79,7 +79,7 @@ export function expectWorkerParityOn(
     // the second pass reads the stock of the first pass's confirmation
     expect(captures.length).toBeLessThanOrEqual(1);
     const expected = replacement === null
-        ? { id: taskInput.id, assessment: { wake_ups_per_minute: taskInput.wake_ups }, result: { clock_windows: taskInput.clock_windows } }
+        ? { id: task_input.id, assessment: { wake_ups_per_minute: task_input.wake_ups }, result: { clock_windows: task_input.clock_windows } }
         : { id: replacement.alternatives[0].id, assessment: { wake_ups_per_minute: replacement.alternatives[0].assessment.wake_ups_per_minute },
             result: { clock_windows: replacement.alternatives[0].result.clock_windows } };
     expect(after.alternatives[after.selected_index]).toMatchObject(expected);
@@ -89,7 +89,7 @@ export function expectWorkerParityOn(
         expect(confirmed).toHaveLength(MAX_TIGHTEN_PASSES);
         expect(captures).toHaveLength(1);
         expect(worker.assessment.wake_ups_per_minute).toBe(0);
-        expect(worker.description).toBe(taskInput.description);
+        expect(worker.description).toBe(task_input.description);
 
         const check = trials.runAsBuiltCheck;
         const reject = vi.spyOn(trials, "runAsBuiltCheck").mockImplementation((...args) => {
@@ -98,7 +98,7 @@ export function expectWorkerParityOn(
                 : { ...checked, check: { ...checked.check, holds: false } };
         });
         try {
-            expect(runTightenSelectedTask(config, taskInput, options)).toBeNull();
+            expect(runTightenSelectedTask(config, task_input, options)).toBeNull();
             const refused = reject.mock.calls.filter(args => args[4] === trials.FULL_CHECK_START_PHASES);
             expect(refused.length).toBeGreaterThan(0);
             expect(refused.length).toBeLessThanOrEqual(2 * MAX_TIGHTEN_CONFIRMS);
@@ -112,7 +112,7 @@ export function expectWorkerParityOn(
             return { ...checked, check: { ...checked.check, long_run_proven: args[4] === 1 } };
         });
         try {
-            expect(runTightenSelectedTask(config, taskInput, options)).toBeNull();
+            expect(runTightenSelectedTask(config, task_input, options)).toBeNull();
             expect(proof.mock.calls.some(args => args[4] === trials.FULL_CHECK_START_PHASES)).toBe(true);
         } finally {
             proof.mockRestore();
@@ -120,7 +120,7 @@ export function expectWorkerParityOn(
 
         const loss = vi.spyOn(trials, "disturbanceTrialVerdictOf").mockReturnValue({ disturbance_trial: null });
         try {
-            expect(runTightenSelectedTask(config, taskInput, options)).toBeNull();
+            expect(runTightenSelectedTask(config, task_input, options)).toBeNull();
         } finally {
             loss.mockRestore();
         }
@@ -129,7 +129,7 @@ export function expectWorkerParityOn(
             throw new routing.EntityRouteError("The narrowed clock cannot be routed.");
         });
         try {
-            expect(runTightenSelectedTask(config, taskInput, options)).toBeNull();
+            expect(runTightenSelectedTask(config, task_input, options)).toBeNull();
         } finally {
             routes.mockRestore();
         }

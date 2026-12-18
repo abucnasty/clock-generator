@@ -89,32 +89,32 @@ type LaneEndKind = "dead_end" | "infinite";
  * A recording as Sidecar exports the config's build: the input belt's lanes end in `inputLaneEnd`, the output belt carries
  * no lane end (Sidecar reports lane ends for pickup belts only), and Sidecar numbers the input belt 1 and the output belt 2.
  */
-function sidecarRecording(config: Config, inputLaneEnd: LaneEndKind): Recording {
+function sidecarRecording(config: Config, input_lane_end: LaneEndKind): Recording {
     const machine = config.machines[0];
     const input = config.inserters.find(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine")!;
     const output = config.inserters.find(inserter => inserter.source.type === "machine")!;
     if (input.source.type !== "belt" || output.sink.type !== "belt") throw new Error("Expected a belt input and a belt output");
-    const inputBelt = config.belts.find(belt => belt.id === input.source.id)!;
-    const outputBelt = config.belts.find(belt => belt.id === output.sink.id)!;
-    const stack = outputBelt.lanes[0].stack_size;
-    const inputRef = {source: {type: "belt", id: 1, near_lane: input.source.near_lane, pickup_length: input.source.pickup_length,
+    const input_belt = config.belts.find(belt => belt.id === input.source.id)!;
+    const output_belt = config.belts.find(belt => belt.id === output.sink.id)!;
+    const stack = output_belt.lanes[0].stack_size;
+    const input_ref = {source: {type: "belt", id: 1, near_lane: input.source.near_lane, pickup_length: input.source.pickup_length,
         pickup_layout: input.source.pickup_layout}, sink: {type: "machine", id: 1}, stack_size: input.stack_size};
-    const outputRef = {source: {type: "machine", id: 1}, sink: {type: "belt", id: 2}, stack_size: output.stack_size};
+    const output_ref = {source: {type: "machine", id: 1}, sink: {type: "belt", id: 2}, stack_size: output.stack_size};
     return RecordingSchema.parse({
         format: "clock-generator-recording", version: 1, start_game_tick: 0, sample_count: 3,
         config: {
             machines: [{id: 1, recipe: machine.recipe, crafting_speed: machine.crafting_speed, productivity: machine.productivity}],
-            inserters: [inputRef, outputRef],
+            inserters: [input_ref, output_ref],
             belts: [
-                {id: 1, type: inputBelt.type, flow_direction: 0, lanes: inputBelt.lanes.map(({ingredient, stack_size}) =>
-                    ({...(ingredient === null ? {} : {ingredient}), stack_size, lane_end: {kind: inputLaneEnd}}))},
-                {id: 2, type: outputBelt.type, lanes: outputBelt.lanes.map(({ingredient, stack_size}) => ({...(ingredient === null ? {} : {ingredient}), stack_size}))},
+                {id: 1, type: input_belt.type, flow_direction: 0, lanes: input_belt.lanes.map(({ingredient, stack_size}) =>
+                    ({...(ingredient === null ? {} : {ingredient}), stack_size, lane_end: {kind: input_lane_end}}))},
+                {id: 2, type: output_belt.type, lanes: output_belt.lanes.map(({ingredient, stack_size}) => ({...(ingredient === null ? {} : {ingredient}), stack_size}))},
             ],
             chests: [],
         },
         inserters: [
-            {...inputRef, id: 1, name: "stack-inserter", samples: {held_count: [0, 0, 0], held_item: [[0, ""]], status: [[0, "working"]]}},
-            {...outputRef, id: 2, name: "stack-inserter", drop_lane: {index: 1, length: 1},
+            {...input_ref, id: 1, name: "stack-inserter", samples: {held_count: [0, 0, 0], held_item: [[0, ""]], status: [[0, "working"]]}},
+            {...output_ref, id: 2, name: "stack-inserter", drop_lane: {index: 1, length: 1},
                 samples: {held_count: [2 * stack, stack, 0], held_item: [[0, config.setpoint.item.name]], status: [[0, "working"]]}},
         ],
         machines: [{id: 1, name: machine.prototype, recipe: machine.recipe.name, samples: {status: [[0, "working"]], crafting_progress: [0, 0, 0],

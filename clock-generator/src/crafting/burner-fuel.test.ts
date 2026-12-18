@@ -61,10 +61,10 @@ describe("a build with a burner furnace", () => {
         config.belts[2].lanes[0].ingredient = { name: "solid-fuel", quality: "normal" };
         config.drills = { configs: [{ id: 1, type: "electric-mining-drill", mined_item_name: { name: "coal", quality: "normal" }, speed_bonus: 0, productivity: 0, target: { type: "machine", id: 1 } }] };
         const run = () => generateClockForConfig(config, { logger: quiet });
-        const noCoalIngredient = "Machine(machine:1, recipe=iron-plate) has no input for coal";
-        expect(run).toThrow(noCoalIngredient);
+        const no_coal_ingredient = "Machine(machine:1, recipe=iron-plate) has no input for coal";
+        expect(run).toThrow(no_coal_ingredient);
         config.machines[0].fuel = { name: "solid-fuel", quality: "normal" };
-        expect(run).toThrow(noCoalIngredient);
+        expect(run).toThrow(no_coal_ingredient);
     });
 
     it("that names no fuel burns the coal its chest supplies: the clock is the one made with coal named", () => {

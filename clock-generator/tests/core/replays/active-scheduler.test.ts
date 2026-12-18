@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { expect, test } from "vitest";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { decompressedBytes } from "../../committed-data.cjs";
 import { askCorePart, type PartStep } from "../core-part";
 
@@ -70,7 +70,7 @@ interface Projection {
     comparison: { visible_reference_differences: number; observed_ticks: number };
 }
 
-const seals = new Map(fs.readFileSync(path.join(GameFixturePaths.ACTIVATION_ORDER, "SHA256SUMS"), "utf8")
+const seals = new Map(fs.readFileSync(path.join(game_fixture_paths.ACTIVATION_ORDER, "SHA256SUMS"), "utf8")
     .trim().split("\n").map(line => {
         const [digest, filename] = line.split(/\s+/);
         return [filename, digest];
@@ -80,7 +80,7 @@ const seals = new Map(fs.readFileSync(path.join(GameFixturePaths.ACTIVATION_ORDE
 const sealedBytes = (file: string): Uint8Array => file.endsWith(".zst") ? decompressedBytes(file) : fs.readFileSync(file);
 
 function loadProjection(name: string): Projection {
-    const raw = sealedBytes(path.join(GameFixturePaths.ACTIVATION_ORDER, name));
+    const raw = sealedBytes(path.join(game_fixture_paths.ACTIVATION_ORDER, name));
     expect(crypto.createHash("sha256").update(raw).digest("hex")).toBe(seals.get(name));
     return JSON.parse(Buffer.from(raw).toString("utf8"));
 }
@@ -213,9 +213,9 @@ function replayNotifications(fixture: Notifications): Event[] {
 }
 
 test.each([
-    { name: "partial source hands", folder: GameFixturePaths.PARTIAL_HAND_NOTIFICATIONS,
+    { name: "partial source hands", folder: game_fixture_paths.PARTIAL_HAND_NOTIFICATIONS,
         counts: { Alarm: 14, Activation: 6, Deactivation: 6, Update: 20 } },
-    { name: "condition assignments", folder: GameFixturePaths.CONDITION_WRITE_NOTIFICATIONS,
+    { name: "condition assignments", folder: game_fixture_paths.CONDITION_WRITE_NOTIFICATIONS,
         counts: { Alarm: 26, Activation: 15, Deactivation: 21, Update: 42 } },
 ])("Mechanics: observed notifications and the core's membership changes for $name", ({ folder, counts }) => {
     const fixture = load(folder);

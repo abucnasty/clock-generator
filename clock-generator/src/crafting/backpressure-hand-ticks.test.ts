@@ -6,12 +6,12 @@ import {loadConfigFromFile} from "../config/loader";
 import {withEveryLaneEnd} from "../entities/traits/lane-ends";
 import {OpenRange} from "../data-types";
 import {backpressureHandTicks, withWindowsAtLeast} from "./clock";
-import {GameFixturePaths} from "../../tests/game/helpers/fixture-paths";
+import {game_fixture_paths} from "../../tests/game/helpers/fixture-paths";
 
 // The front underground exit's electromagnetic plant: its input inserter takes accumulators and supercapacitors, each
 // on a lane of its own, through the half tile of the exit
 let config: Config;
-beforeAll(async () => {config = await loadConfigFromFile(path.join(GameFixturePaths.FRONT_UNDERGROUND_EXIT, "config.json"));});
+beforeAll(async () => {config = await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_EXIT, "config.json"));});
 
 function handTicksAt(prefix: "" | "fast-" | "express-" | "turbo-", backed: boolean, layout?: {pickup_layout: "side-straight"; pickup_length: 1}) {
     const copy = withEveryLaneEnd(structuredClone(config), backed ? "dead_end" : "infinite");

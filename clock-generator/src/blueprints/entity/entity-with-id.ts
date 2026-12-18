@@ -2,11 +2,11 @@ import { Entity, EntityWithId } from "../components";
 
 export function entityWithId(entity: Entity, id: number): EntityWithId {
 
-    const propertiesOnly = JSON.stringify(entity);
-    const reparsedEntity: Entity = JSON.parse(propertiesOnly);
+    const properties_only = JSON.stringify(entity);
+    const reparsed_entity: Entity = JSON.parse(properties_only);
 
     return {
-        ...reparsedEntity,
+        ...reparsed_entity,
         entity_number: id,
     }
 }

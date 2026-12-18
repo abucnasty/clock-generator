@@ -76,7 +76,7 @@ it("prices the selected clock once after closing Find and discarding an output w
     });
     try {
         const made = generateClockAlternatives(config, { ...options, prove_selected_clock: true,
-            on_clock_arrival: run => arrivals.push(run), find_preview: { run: "priced-proof", on_examined: examined } });
+            onClockArrival: run => arrivals.push(run), find_preview: { run: "priced-proof", onExamined: examined } });
         expect(nextPass).toHaveBeenCalled();
         expect(price).toHaveBeenCalledExactlyOnceWith(made.alternatives[made.selected_index].assessment.proof_ledger);
         expect(nextPass.mock.invocationCallOrder.at(-1)!).toBeLessThan(price.mock.invocationCallOrder[0]);

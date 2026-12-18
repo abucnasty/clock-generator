@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { simulateClockOnly, generateClockForConfig, type BlueprintGenerationResult } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import type { StockRecording } from "./machine-stock";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -18,7 +18,7 @@ describe("a run that starts from a recording's first sample", () => {
     const hand = (stock: StockRecording, id: string) => stock.inserters.find(it => it.inserter_id === id)!.held;
 
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.LDS_240);
+        config = await loadConfigFromFile(config_paths.LDS_240);
         result = generateClockForConfig(config, { logger: quiet });
         // an inserter that takes plastic bars out of the plastic machine, outside its window for the first ticks
         const candidates = config.inserters.map((inserter, index) => ({ inserter, id: EntityId.forInserter(inserter.id ?? index + 1).id }))

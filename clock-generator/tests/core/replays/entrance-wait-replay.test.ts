@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { OpenRange } from "../../../src/data-types";
 import { Logger } from "../../../src/common/logger";
@@ -46,7 +46,7 @@ describe("the copper stops of Euclidean Swings on the nine copies of automation 
 
     it.each(game.cuts.map(cut => [cut.name, cut] as const))("follows the game through the stop and back, every copy, every tick (%s)", async (_, cut) => {
         const P = game.window_cycle_ticks;
-        const loaded = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const loaded = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const config = { ...loaded, overrides: { ...loaded.overrides, terminal_swing_count: 1 } };
         // Euclidean Swings 64237bf3, the clock the game ran
         const windows = new Map([["inserter:1", [OpenRange.from(1, 20)]],
@@ -82,7 +82,7 @@ describe("the Time-Study Windows clock on the nine copies of automation science 
 
     it("follows the game on every tick: copy 4 makes 96 and 80 packs in turn, as the game's", async () => {
         const P = game.window_cycle_ticks;
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const windows = new Map([["inserter:1", [OpenRange.from(0, 50), OpenRange.from(122, 149), OpenRange.from(159, 186), OpenRange.from(215, 215)]],
             ["inserter:2", [OpenRange.from(1, 37), OpenRange.from(109, 145)]]]);
         const [{ under, layouts }] = sharedLaneRunsOf(config).readings;

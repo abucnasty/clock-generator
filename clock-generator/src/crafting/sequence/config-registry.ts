@@ -27,24 +27,24 @@ export function createEntityRegistryFromConfig(given: Config, copies?: BuildCopi
     const facts = laneFactsOfConfig(config);
     const inserter_factory = new InserterFactory(entity_registry, facts);
 
-    config.belts.forEach(beltConfig => {
-        entity_registry.add(Belt.fromConfig(beltConfig));
+    config.belts.forEach(belt_config => {
+        entity_registry.add(Belt.fromConfig(belt_config));
     })
 
-    config.machines.forEach(machineConfig => {
-        entity_registry.add(Machine.fromConfig(machineConfig, made))
+    config.machines.forEach(machine_config => {
+        entity_registry.add(Machine.fromConfig(machine_config, made))
     });
 
     const chests = config.chests
 
     if (chests) {
-        chests.forEach(chestConfig => {
-            entity_registry.add(Chest.fromConfig(chestConfig, itemsPutInto(config, chestConfig.id, registryPutIntoView(entity_registry))))
+        chests.forEach(chest_config => {
+            entity_registry.add(Chest.fromConfig(chest_config, itemsPutInto(config, chest_config.id, registryPutIntoView(entity_registry))))
         })
     }
 
-    config.inserters.forEach((inserterConfig, index) => {
-        entity_registry.add(inserter_factory.fromConfig(inserterConfig.id ?? (index + 1), inserterConfig))
+    config.inserters.forEach((inserter_config, index) => {
+        entity_registry.add(inserter_factory.fromConfig(inserter_config.id ?? (index + 1), inserter_config))
     });
 
     const drills = config.drills

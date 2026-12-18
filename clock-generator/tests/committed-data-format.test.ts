@@ -33,8 +33,8 @@ it("keeps recorded and generated data as zstd, never gzip or plain JSON", () => 
     const wrong = all.filter(file => {
         if (file.endsWith(".gz")) return true;
         if (CAPTURES.has(path.basename(file))) return true;
-        const inMechanics = path.relative(MECHANICS, file).split(path.sep).join("/");
-        return !inMechanics.startsWith("..") && RECORDED.some(pattern => pattern.test(inMechanics));
+        const in_mechanics = path.relative(MECHANICS, file).split(path.sep).join("/");
+        return !in_mechanics.startsWith("..") && RECORDED.some(pattern => pattern.test(in_mechanics));
     }).map(file => path.relative(REPO, file).split(path.sep).join("/")).sort();
     expect(wrong).toEqual([]);
 });

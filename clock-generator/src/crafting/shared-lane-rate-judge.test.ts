@@ -2,7 +2,7 @@ import path from "path";
 import fs from "fs";
 import { describe, expect, it } from "vitest";
 import { Config } from "../config/schema";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { SerializableClockWindows } from "./clock";
 import { automationRow } from "../../tests/configs/automation-row";
@@ -45,7 +45,7 @@ describe("the rate judge on the clocks recorded in the game on copies that share
     // the same build with its ore lanes' ends stated (the sample): Coordinated Sources (the clock of the game recording
     // generated-three-copies, inserter-crafting-240-shared-signal-clock-controls.json) and Time-Study Windows (as
     // shared-lane-verdict.test.ts gives it), both held by the game on every copy
-    const sample = await loadConfigFromFile(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
+    const sample = await loadConfigFromFile(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
     const third_copy_speeds: Record<number, number> = { 4: 40.3125, 5: 86.1655 };
     for (const [id, { terminal_swing_count, ...clock }] of Object.entries(clocksOf("inserter-crafting-240-ends-stated-recorded-clocks.json"))) {
         const at_speeds = id === "time_study_windows"
@@ -62,7 +62,7 @@ describe("the rate judge on the clocks recorded in the game on copies that share
     }
     // LOGISTIC_SCIENCE_240, shared-lane-verdict.test.ts: 704 packs in every one of 21 window cycles in each row
     recorded.push({ name: "logistic science build of 11 copies: batched swings", holds_in_game: true,
-        config: withFacts(await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240), { "2/1": dead_end, "2/2": dead_end }), window_cycle_ticks: 176,
+        config: withFacts(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240), { "2/1": dead_end, "2/2": dead_end }), window_cycle_ticks: 176,
         windows: { "inserter:1": [{ start: 52, end: 71 }, { start: 76, end: 95 }], "inserter:2": [{ start: 1, end: 49 }] } });
 
     it.each(recorded)("$name: judged by the rate, as the game", it => {
@@ -104,7 +104,7 @@ describe("the rate judge on the clocks recorded in the game on copies that share
 // 2026-11-17): it grows at the first doubling and not at the second, a band that holds. Two runs alone would fail it.
 describe("a band of crafts behind under 175 % productivity", () => {
     it("holds the clock after four times the run", async () => {
-        const config = { ...await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED) };
+        const config = { ...await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED) };
         const clock = clocksOf("electromagnetic-science-240-recycler-coordinated-sources.json").coordinated_sources;
         const { terminal_swing_count, ...run } = clock;
         const judged = byRate({ config: { ...config, overrides: { ...config.overrides, terminal_swing_count } }, ...run });
@@ -213,17 +213,17 @@ describe("the rate judge's one run of the copies, stopped where a run made for t
 describe("the cases #733 leaves open", () => {
     // AGRICULTURAL_SCIENCE_250: its biochambers burn nutrients (and nutrients and bioflux spoil)
     it("leaves a build whose machines burn fuel to the run of one copy alone", async () => {
-        expect(rateOpenCaseOfBuild(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250))).toBe("fuel");
+        expect(rateOpenCaseOfBuild(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250))).toBe("fuel");
     });
 
     it("leaves a part copy to the run of one copy alone, and judges a build of whole copies whose items do not spoil", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         expect(rateOpenCaseOfBuild({ ...config, setpoint: { ...config.setpoint, copies: 10.5 } })).toBe("part_copy");
         expect(rateOpenCaseOfBuild(config)).toBeNull();
     });
 
     it("with the switch off for the call: the run of one copy alone judges, and the judgement says nothing of the rate", async () => {
-        const config = withFacts(await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240), { "2/1": dead_end, "2/2": dead_end });
+        const config = withFacts(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240), { "2/1": dead_end, "2/2": dead_end });
         const judged = judgeSharedLanes(config, { "inserter:1": [{ start: 52, end: 71 }, { start: 76, end: 95 }], "inserter:2": [{ start: 1, end: 49 }] }, 176, quiet, { by_rate: false });
         expect(judged.by_rate).toBeUndefined();
     });

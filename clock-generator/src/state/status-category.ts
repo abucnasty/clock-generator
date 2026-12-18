@@ -47,10 +47,10 @@ const DRILL_STATUS_MAP: MapExtended<DrillStatus, StatusCategory> = new MapExtend
  * Map any entity status string to a StatusCategory based on entity type
  */
 export function statusToCategory(
-    entityType: EntityType,
+    entity_type: EntityType,
     status: string
 ): StatusCategory {
-    switch (entityType) {
+    switch (entity_type) {
         case EntityType.INSERTER:
             return INSERTER_STATUS_MAP.getOrThrow(status as InserterStatus);
         case EntityType.MACHINE:
@@ -58,7 +58,7 @@ export function statusToCategory(
         case EntityType.DRILL:
             return DRILL_STATUS_MAP.getOrThrow(status as DrillStatus);
         default:
-            throw new Error(`Unknown entity type: ${entityType}`);
+            throw new Error(`Unknown entity type: ${entity_type}`);
     }
 }
 

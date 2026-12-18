@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { parseConfig } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { buildTraits, machineTraitsOf, type NodeTraits } from "./build-traits";
@@ -47,7 +47,7 @@ describe("TRAIT_BASIS", () => {
                 if (trait !== "kind" && trait !== "entity") figurePaths(value, trait, paths);
             }
         };
-        for (const file of Object.values(ConfigPaths)) {
+        for (const file of Object.values(config_paths)) {
             const traits = buildTraits(await parseConfig(fs.readFileSync(file, "utf8")) as Config);
             Object.values(traits).forEach(collect);
         }

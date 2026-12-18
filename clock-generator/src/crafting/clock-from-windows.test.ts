@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { clockFromWindows, type BlueprintGenerationResult, type SerializableClockWindows } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { quiet } from "./generate-blueprint-test-helpers";
 
@@ -42,7 +42,7 @@ describe("a clock built from windows that are given", () => {
     let result: BlueprintGenerationResult;
 
     beforeAll(async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const sample = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
         config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
         result = clockFromWindows(config, tightened, WINDOW_CYCLE, quiet);
     });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isPlainData } from "../../common/plain-data";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { isPlainJsonConfiguration } from "../../config/json-configuration";
 import { loadConfigFromFile } from "../../config/loader";
 import { FactorioDataService } from "../../data/factorio-data-service";
@@ -35,7 +35,7 @@ describe("sampled main-counter measurements", () => {
     });
 
     it("reads the current contents and order of the configuration and enable windows", async () => {
-        const configuration = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const configuration = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const start = started();
         const options: RunOptions = { cold_start: true, fill_start: true };
         const key = (position: SampledStart = start) => {
@@ -71,7 +71,7 @@ describe("sampled main-counter measurements", () => {
     });
 
     it("passes through unsupported data without an extra getter or proxy trap", async () => {
-        const configuration = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const configuration = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const start = started();
         let calls = 0;
         const getter = { ...configuration, get setpoint() { calls++; return configuration.setpoint; } };
@@ -84,7 +84,7 @@ describe("sampled main-counter measurements", () => {
     });
 
     it("accepts only the loaded configuration and declines a nested accessor without reading it", async () => {
-        const configuration = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const configuration = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         expect(isPlainJsonConfiguration(configuration)).toBe(true);
         expect(isPlainJsonConfiguration({ ...configuration })).toBe(false);
         let calls = 0;
@@ -130,7 +130,7 @@ describe("sampled main-counter measurements", () => {
     });
 
     it("keeps the run that would warn about an out-of-range enable window", async () => {
-        const configuration = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const configuration = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         configuration.inserters[0].overrides = { enable_control: { mode: "CLOCKED", window_cycle_ticks: 216, ranges: [{ start: 1, end: 217 }] } };
         expect(sampledStartInputs(started(), configuration, {})).toBeNull();
     });

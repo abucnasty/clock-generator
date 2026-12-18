@@ -1,5 +1,5 @@
 import {expect, test} from "vitest";
-import {ConfigPaths} from "../config/config-paths";
+import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {clockHash, readControls} from "../../tests/game/builds/clock-controls";
 import {searchPicks} from "../../tests/game/builds/filled-start-search-clock-fixtures";
@@ -18,7 +18,7 @@ import {withSearches} from "./generate-blueprint-test-helpers";
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 
 async function selectedOfProcessingUnit80() {
-    const config = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+    const config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
     const generated = withSearchFromEveryStart(true, () => generateClockAlternatives(withSearches(config), {logger: quiet}));
     const selected = generated.alternatives[generated.selected_index];
     return {id: selected.id, hash: clockHash(selected.result.subtick ?? selected.result).slice(0, 8), verdict: selected.verdict};
@@ -39,7 +39,7 @@ for (const pick of searchPicks().filter(it => it.name !== "processing-unit-80-fr
     test(`${pick.name}: the pin is the pick the switch on makes for ${pick.job}`, async () => {
         const entry = controls[pick.name];
         expect(entry, `${pick.name} has an entry in ${SEARCH_CONTROLS_FILE}`).toBeDefined();
-        const loaded = await loadConfigFromFile(ConfigPaths[pick.config]);
+        const loaded = await loadConfigFromFile(config_paths[pick.config]);
         const config = pick.variant ? pick.variant(loaded) : loaded;
         const searched = pick.name === 'processing-unit-80-backed-up-from-every-start' ? withSearches(config) : config;
         const generated = withSearchFromEveryStart(true, () => generateClockAlternatives(searched, {logger: quiet}));

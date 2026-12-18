@@ -1,7 +1,7 @@
 import { trueStartsOfDump } from "./true-starts";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { simulateClockOnly } from "./generate-blueprint";
 import { generateClockAlternatives } from "./alternatives";
@@ -22,7 +22,7 @@ describe("the rule count of a simulated run", () => {
     let selected: ReturnType<typeof generateClockAlternatives>["alternatives"][number];
 
     beforeAll(async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         // its lanes as one line each (no underground entrances): the selected clock is the same either way, and lines cost time
         config = { ...sample, belts: sample.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({ ...lane, underground_entrances: undefined })) })) as Config["belts"] };
         const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });

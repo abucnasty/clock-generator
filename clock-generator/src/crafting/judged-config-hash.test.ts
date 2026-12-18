@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
 import { sha256 } from "../common/sha256";
 import { windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
@@ -74,7 +74,7 @@ function outputBeltOnly(): Config {
 
 describe("the key of the check of the shared lanes, moved into a helper (R2)", () => {
     it("gives byte-equal keys of both checks to those made before the helper, on the shared-lane mocks", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const clocked = withoutOutsideSupply(sample);
         const feeders = laneFeedersOfConfig(sample);
         const a240 = { "inserter:1": [{ start: 1, end: 24 }], "inserter:2": [{ start: 0, end: 3 }] };
@@ -125,7 +125,7 @@ describe("the hash of the judged config (R1a)", () => {
     });
 
     it("changes with the output swings, the feeders, the windows and the window cycle, and is the same for the same check", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const clocked = { ...withoutOutsideSupply(sample), overrides: { terminal_swing_count: 1 } };
         const a240 = { "inserter:1": [{ start: 1, end: 24 }], "inserter:2": [{ start: 0, end: 3 }] };
         const hash = (input: Parameters<typeof judgedConfigHashOf>[0]) => judgedConfigHashOf(input).judged_config_sha256;
@@ -170,8 +170,8 @@ describe("the hash of a check with no lane it runs (R1c, R3)", () => {
         const checks: CopiesChecks = { sharedLanes: () => holds, trials: () => null };
         for (const config of [row, noLane()]) {
             const clock = { config, windows, window_cycle_ticks: 72, expected_output_items: 288 };
-            const without = verdictWithCopies(clock, () => true, false, "Pitch Pickups", quiet, checks).judged_config();
-            const within = withRunMemo(() => verdictWithCopies(clock, () => true, false, "Pitch Pickups", quiet, checks).judged_config());
+            const without = verdictWithCopies(clock, () => true, false, "Pitch Pickups", quiet, checks).judgedConfig();
+            const within = withRunMemo(() => verdictWithCopies(clock, () => true, false, "Pitch Pickups", quiet, checks).judgedConfig());
             expect(without.judged_config_sha256).toMatch(/^[0-9a-f]{64}$/);
             expect(within).toEqual(without);
             expect(without).toEqual(judgedConfigHashOf({ config, windows, window_cycle: 72 }));
@@ -190,10 +190,10 @@ describe("a row whose key cannot be built (R1b)", () => {
             () => true, true, "Pitch Pickups", quiet, checks));
         const stopped = verdict.lane_check.losses.find(isNotChecked);
         expect(stopped).toBeDefined();
-        expect(verdict.judged_config()).toEqual({ judged_config_unavailable: "key_threw" });
+        expect(verdict.judgedConfig()).toEqual({ judged_config_unavailable: "key_threw" });
         // the rows are made on the config the listing reads them with: here the row's own lanes, the check having stopped
         const lanes = checkedLanesOf({ config: row, holds: true, judged: { stopped: stopped! }, window_cycle_ticks: 72, copies_trial: null,
-            judged_config: verdict.judged_config(), logger: quiet });
+            judged_config: verdict.judgedConfig(), logger: quiet });
         // the lanes the check runs stop as not checked; a plain output lane is checked by the sum of the drops, as it is wherever the check stops
         const run = lanes!.rows.filter(lane_row => lane_row.state.kind !== "rate_fits");
         expect(run.length).toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 import fs from "fs";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { parseConfig } from "../../config/loader";
 import { Config, ConfigSchema } from "../../config/schema";
 import { buildTraits, DrillTraits, InserterTraits, LaneTraits, MachineTraits } from "./build-traits";
@@ -138,13 +138,13 @@ describe("the output block (rule 1)", () => {
 
 describe("the automated insertion limits (rule 2, mechanics/machines.md section 2)", () => {
     it("are 15 on the logistic science assembler", async () => {
-        const assembler = (await sampleTraits(ConfigPaths.LOGISTIC_SCIENCE_240))["machine:1"] as MachineTraits;
+        const assembler = (await sampleTraits(config_paths.LOGISTIC_SCIENCE_240))["machine:1"] as MachineTraits;
         expect(assembler.input_limits.overload_multiplier).toBe(15);
         expect(assembler.input_limits.limits.map(limit => [limit.item, limit.limit])).toEqual([[itemRef("inserter"), 15], [itemRef("transport-belt"), 15]]);
     });
 
     it("are 32 for the iron of the accumulator plant", async () => {
-        const plant = (await sampleTraits(ConfigPaths.ACCUMULATOR_320))["machine:1"] as MachineTraits;
+        const plant = (await sampleTraits(config_paths.ACCUMULATOR_320))["machine:1"] as MachineTraits;
         expect(plant.input_limits.limits.find(limit => sameItem(limit.item, itemRef("iron-plate")))?.limit).toBe(32);
     });
 });
@@ -171,7 +171,7 @@ describe("the energy of a burner (rule 4)", () => {
 
     // Machine.getInsertableInputs: a fuel that is also an ingredient is one input, which fills the fuel slot along the way
     it("gives a fuel that is also an ingredient one limit, the ingredient's: 210 nutrients, not the slot's 9", async () => {
-        const machine = (await sampleTraits(ConfigPaths.AGRICULTURAL_SCIENCE_250))["machine:3"] as MachineTraits;
+        const machine = (await sampleTraits(config_paths.AGRICULTURAL_SCIENCE_250))["machine:3"] as MachineTraits;
         expect(machine.input_limits.limits.map(limit => [limit.item, limit.limit, limit.kind])).toEqual([
             [itemRef("pentapod-egg"), 7, "ingredient"], [itemRef("nutrients"), 210, "ingredient"],
         ]);

@@ -31,7 +31,7 @@ export function formatRate(value: number): string {
 
 /** A count that is a whole number when it is one, else to 3 decimals: a plan can count half a swing a window cycle */
 function formatCount(value: Fraction): string {
-    return value.getDenominator === 1 ? String(value.getNumerator) : formatRate(value.toDecimal());
+    return value.get_denominator === 1 ? String(value.get_numerator) : formatRate(value.toDecimal());
 }
 
 /** The ticks a line gives as the window cycle: the exact window cycle, or for a clock of whole ticks of a fractional window cycle, the whole ticks it counts */
@@ -169,7 +169,7 @@ function identityLines(entity_ids: EntityId[], registry: ReadableEntityRegistry,
     const sorted = entity_ids.map(it => it.number).sort((a, b) => a - b);
     const noun = EntityId.isDrill(entity_ids[0]) ? "drill" : "inserter";
     return {
-        header: `${prefix}${sorted.length} ${plural(sorted.length, noun)} ${compaction.headerWithoutItems ? "" : `${item_icons} `}(${sorted.join(", ")})${letter === undefined ? "" : ` (${letter})`}`,
+        header: `${prefix}${sorted.length} ${plural(sorted.length, noun)} ${compaction.header_without_items ? "" : `${item_icons} `}(${sorted.join(", ")})${letter === undefined ? "" : ` (${letter})`}`,
         routes: routesOf(entity_ids, registry, item_icons, by_product, compaction.merged).map(route => numberedRoute(route, noun, compaction.bare)),
     };
 }
@@ -181,29 +181,29 @@ interface Compaction {
     /** A line starts at the numbers of its inserters: the header names them as inserters */
     bare: boolean;
     /** The header has no items: each line of an inserter has them */
-    headerWithoutItems: boolean;
+    header_without_items: boolean;
 }
 
 const COMPACTIONS: Compaction[] = [
-    { merged: false, bare: false, headerWithoutItems: false },
-    { merged: true, bare: false, headerWithoutItems: false },
-    { merged: true, bare: true, headerWithoutItems: false },
-    { merged: true, bare: true, headerWithoutItems: true },
+    { merged: false, bare: false, header_without_items: false },
+    { merged: true, bare: false, header_without_items: false },
+    { merged: true, bare: true, header_without_items: false },
+    { merged: true, bare: true, header_without_items: true },
 ];
 
 /**
  * The lines in full, one line for each route of each item; when they do not fit in the bytes Factorio keeps of a description,
  * with as little given up as makes them fit (`Compaction`), so that no line is cut. The last step is used when none fits.
  */
-function fitted(lines_of: (compaction: Compaction) => string[]): { lines: string[]; compaction: Compaction } {
+function fitted(linesOf: (compaction: Compaction) => string[]): { lines: string[]; compaction: Compaction } {
     const last = COMPACTIONS[COMPACTIONS.length - 1];
     for (const compaction of COMPACTIONS.slice(0, -1)) {
-        const lines = lines_of(compaction);
+        const lines = linesOf(compaction);
         if (descriptionBytes(lines) <= MAX_PLAYER_DESCRIPTION_BYTES) {
             return { lines, compaction };
         }
     }
-    return { lines: lines_of(last), compaction: last };
+    return { lines: linesOf(last), compaction: last };
 }
 
 /** Before optional numbered details, give a large group the same summary the wiring reference shows. */
@@ -211,17 +211,17 @@ function enablingDescription(
     ids: EntityId[],
     registry: ReadableEntityRegistry,
     items: string,
-    { timing, detailedTiming = timing, repeat, extra = [], counts, turn, letter, prefix = "", byProduct = false }: {
-        timing: string; detailedTiming?: string; repeat?: DeciderWindows["repeat"]; extra?: string[]; counts?: string;
-        turn?: string; letter?: string; prefix?: string; byProduct?: boolean;
+    { timing, detailed_timing = timing, repeat, extra = [], counts, turn, letter, prefix = "", by_product = false }: {
+        timing: string; detailed_timing?: string; repeat?: DeciderWindows["repeat"]; extra?: string[]; counts?: string;
+        turn?: string; letter?: string; prefix?: string; by_product?: boolean;
     },
 ): string[] {
-    const turnDetails = turn === undefined ? [] : [turn];
-    const originalDetails = [...turnDetails, ...unusualWindowLines(repeat, false), ...extra];
-    const otherDetails = [...turnDetails, ...unusualWindowLines(repeat, true), ...extra];
+    const turn_details = turn === undefined ? [] : [turn];
+    const original_details = [...turn_details, ...unusualWindowLines(repeat, false), ...extra];
+    const other_details = [...turn_details, ...unusualWindowLines(repeat, true), ...extra];
     const { lines: complete, compaction: original } = fitted(compaction => {
-        const { header, routes } = identityLines(ids, registry, items, compaction, prefix, byProduct, letter);
-        return [header, ...routes, detailedTiming, ...originalDetails];
+        const { header, routes } = identityLines(ids, registry, items, compaction, prefix, by_product, letter);
+        return [header, ...routes, detailed_timing, ...original_details];
     });
     if (ids.length <= WIRING_DETAILS_OPEN_LIMIT) return complete;
 
@@ -241,7 +241,7 @@ function enablingDescription(
     const wire = `Wire this output to these ${kind}s with green wire.`;
     const short_wire = `Green wire to ${kind}s.`;
     const header = (icons: string, text = summary) => `${text}${icons !== "" ? ` ${icons}` : ""}${suffix}`;
-    const routes = routesOf(ids, registry, items, byProduct, original.merged);
+    const routes = routesOf(ids, registry, items, by_product, original.merged);
     const unlisted = (shown: Route[]) => {
         const routed = new Set(shown.flatMap(route => route.ids));
         const numbers = ids.map(id => id.number).filter(id => !routed.has(id));
@@ -249,17 +249,17 @@ function enablingDescription(
     };
     const idsLine = (missing: string) => missing === "" ? [] : [`IDs: ${missing}`];
     const fits = (lines: string[]) => descriptionBytes(lines) <= MAX_PLAYER_DESCRIPTION_BYTES;
-    const missingIds = idsLine(unlisted(routes));
-    const neededIcons = original.headerWithoutItems ? "" : items.split(" ")
+    const missing_ids = idsLine(unlisted(routes));
+    const needed_icons = original.header_without_items ? "" : items.split(" ")
         .filter(icon => !routes.some(route => route.text.includes(icon))).join(" ");
     // Keep the original route grouping, so combining two routes cannot erase who moves each item.
-    for (const { bare, headerWithoutItems } of COMPACTIONS.slice(1)) {
+    for (const { bare, header_without_items } of COMPACTIONS.slice(1)) {
         const compact = [
-            header(headerWithoutItems ? neededIcons : items),
-            bare ? short_wire : wire, timing, ...otherDetails,
+            header(header_without_items ? needed_icons : items),
+            bare ? short_wire : wire, timing, ...other_details,
             ...routes.map(route => numberedRoute(route, kind, bare)),
             ...(counts === undefined ? [] : [counts]),
-            ...missingIds,
+            ...missing_ids,
         ];
         if (fits(compact)) return compact;
     }
@@ -271,9 +271,9 @@ function enablingDescription(
     // Reserve those visible routes and the IDs in the header before adding the wiring summary.
     const visible = fitPlayerDescription(complete).split("\n").slice(1, -1);
     const required = routes.filter(route => visible.includes(numberedRoute(route, kind, true)));
-    const requiredDetails = visible.slice(required.length);
-    const requiredTiming = requiredDetails.includes(detailedTiming) ? detailedTiming : timing;
-    const requiredExtras = otherDetails.filter((_, index) => requiredDetails.includes(originalDetails[index]));
+    const required_details = visible.slice(required.length);
+    const required_timing = required_details.includes(detailed_timing) ? detailed_timing : timing;
+    const required_extras = other_details.filter((_, index) => required_details.includes(original_details[index]));
     let best: { lines: string[]; details: number } | undefined;
     const withoutEndpointIds = (label: string) => label.replace(/ \d+$/, "");
     const short_summary = prefix + wiringGroupSummary(kind, ids.length, moves.map(({ from, to }) =>
@@ -283,33 +283,33 @@ function enablingDescription(
         ...COMPACTIONS.slice(1).map(compaction => ({ ...compaction, summary })),
         { ...last, summary: short_summary },
     ];
-    for (const { bare, headerWithoutItems, summary } of formats) {
+    for (const { bare, header_without_items, summary } of formats) {
         const chosen = new Set(required);
-        const extras = [...requiredExtras];
-        let shownTiming = requiredTiming;
-        let shownCounts: string | undefined;
+        const extras = [...required_extras];
+        let shown_timing = required_timing;
+        let shown_counts: string | undefined;
         const lines = () => {
-            const shownRoutes = routes.filter(route => chosen.has(route));
-            const missing = shownCounts !== undefined || shownTiming !== timing ? "" : unlisted(shownRoutes);
+            const shown_routes = routes.filter(route => chosen.has(route));
+            const missing = shown_counts !== undefined || shown_timing !== timing ? "" : unlisted(shown_routes);
             return [
-                header(headerWithoutItems ? "" : items, summary), bare ? short_wire : wire, shownTiming,
-                ...otherDetails.filter(line => extras.includes(line)),
-                ...shownRoutes.map(route => numberedRoute(route, kind, bare)),
-                ...(shownCounts === undefined ? [] : [shownCounts]),
+                header(header_without_items ? "" : items, summary), bare ? short_wire : wire, shown_timing,
+                ...other_details.filter(line => extras.includes(line)),
+                ...shown_routes.map(route => numberedRoute(route, kind, bare)),
+                ...(shown_counts === undefined ? [] : [shown_counts]),
                 ...idsLine(missing), reference,
             ];
         };
-        for (const detail of otherDetails) {
+        for (const detail of other_details) {
             if (extras.includes(detail)) continue;
             extras.push(detail);
             if (!fits(lines())) extras.pop();
         }
-        if (shownTiming === timing && counts !== undefined) {
-            shownCounts = counts;
+        if (shown_timing === timing && counts !== undefined) {
+            shown_counts = counts;
             if (!fits(lines())) {
-                shownCounts = undefined;
-                shownTiming = detailedTiming;
-                if (!fits(lines())) shownTiming = timing;
+                shown_counts = undefined;
+                shown_timing = detailed_timing;
+                if (!fits(lines())) shown_timing = timing;
             }
         }
         for (const route of routes) {
@@ -318,8 +318,8 @@ function enablingDescription(
             if (!fits(lines())) chosen.delete(route);
         }
         const candidate = lines();
-        const keptDetails = extras.length + chosen.size + Number(shownCounts !== undefined || shownTiming !== timing);
-        if (fits(candidate) && (best === undefined || keptDetails > best.details)) best = { lines: candidate, details: keptDetails };
+        const kept_details = extras.length + chosen.size + Number(shown_counts !== undefined || shown_timing !== timing);
+        if (fits(candidate) && (best === undefined || kept_details > best.details)) best = { lines: candidate, details: kept_details };
     }
     if (best !== undefined) return best.lines;
 
@@ -327,8 +327,8 @@ function enablingDescription(
     const missing = unlisted(required);
     const count = prefix + wiringGroupCount(kind, ids.length);
     const short_header = `${count}${missing === "" ? "" : ` (also ${missing})`}${suffix}`;
-    const withReference = [short_header, short_wire, ...visible, reference];
-    return fits(withReference) ? withReference : complete;
+    const with_reference = [short_header, short_wire, ...visible, reference];
+    return fits(with_reference) ? with_reference : complete;
 }
 
 /** The item icons of a combinator's line, one after the other: "[item=iron-gear-wheel] [item=copper-plate]" */
@@ -356,10 +356,10 @@ function rangeText(range: OpenRange): string {
 /** Windows are listed by their values when there are at most this many */
 const LISTED_WINDOWS = 3;
 
-export function deciderWindows(ranges: OpenRange[], condition_values: (ranges: OpenRange[]) => OpenRange[], repeat?: DeciderWindows["repeat"], subtick_scale?: number): DeciderWindows {
+export function deciderWindows(ranges: OpenRange[], conditionValues: (ranges: OpenRange[]) => OpenRange[], repeat?: DeciderWindows["repeat"], subtick_scale?: number): DeciderWindows {
     return {
         count: ranges.length,
-        listed: repeat === undefined && ranges.length <= LISTED_WINDOWS ? condition_values(ranges) : null,
+        listed: repeat === undefined && ranges.length <= LISTED_WINDOWS ? conditionValues(ranges) : null,
         ...(repeat !== undefined ? { repeat } : {}),
         ...(subtick_scale !== undefined ? { subtick_scale } : {}),
     };
@@ -384,8 +384,8 @@ export function plannedDescriptionLines(
 ): string[] {
     const drill = EntityId.isDrill(entity_ids[0]);
     const counts = Array.from(new Set(swings_a_window_cycle.map(it => it.swings.toDecimal()))).sort((a, b) => a - b);
-    const swings_of = (count: number) => swings_a_window_cycle.find(it => it.swings.toDecimal() === count)!.swings;
-    const count_text = (swings: Fraction) => formatCount(drill ? swings.multiply(DRILL_ITEMS_PER_SWING) : swings);
+    const swingsOf = (count: number) => swings_a_window_cycle.find(it => it.swings.toDecimal() === count)!.swings;
+    const countText = (swings: Fraction) => formatCount(drill ? swings.multiply(DRILL_ITEMS_PER_SWING) : swings);
     let what: string;
     let counts_detail: { named: string; numbered: string } | undefined;
     if (counts.length > 1) {
@@ -393,23 +393,23 @@ export function plannedDescriptionLines(
         const noun = drill ? "drill" : "inserter";
         const by_count = counts.map(count => {
             const numbers = swings_a_window_cycle.filter(it => it.swings.toDecimal() === count).map(it => it.entity_id.number).sort((a, b) => a - b);
-            return { count: numbers.length, line: `${numbers.join(", ")}: ${count_text(swings_of(count))}` };
+            return { count: numbers.length, line: `${numbers.join(", ")}: ${countText(swingsOf(count))}` };
         });
-        const [lowest, highest] = [count_text(swings_of(counts[0])), count_text(swings_of(counts[counts.length - 1]))];
+        const [lowest, highest] = [countText(swingsOf(counts[0])), countText(swingsOf(counts[counts.length - 1]))];
         what = `${drill ? "Mines " : ""}${lowest} to ${highest}${drill ? "" : " swings"}`;
         counts_detail = {
             named: by_count.map(({ count, line }) => `${plural(count, noun)} ${line}`).join("; "),
             numbered: by_count.map(({ line }) => line).join("; "),
         };
     } else {
-        const swings = swings_of(counts[0]);
+        const swings = swingsOf(counts[0]);
         const each = entity_ids.length > 1 ? " each" : "";
-        what = `${drill ? `Mines ${count_text(swings)}` : `${count_text(swings)} ${plural(swings.toDecimal() === 1 ? 1 : 2, "swing")}`}${each}`;
+        what = `${drill ? `Mines ${countText(swings)}` : `${countText(swings)} ${plural(swings.toDecimal() === 1 ? 1 : 2, "swing")}`}${each}`;
     }
     const when = windowsText(windows, window_cycle_text);
     return enablingDescription(entity_ids, registry, itemIcons(item_names), {
         timing: `${what} in ${when}`,
-        detailedTiming: counts_detail === undefined ? undefined : `${what} (${counts_detail.named}) in ${when}`,
+        detailed_timing: counts_detail === undefined ? undefined : `${what} (${counts_detail.named}) in ${when}`,
         counts: counts_detail === undefined ? undefined : `${drill ? "Items mined" : "Swings"}: ${counts_detail.numbered}`,
         repeat: windows.repeat, turn: turn_line, letter,
     });
@@ -500,7 +500,7 @@ export function unplannedDescriptionLines(
     }
     return enablingDescription(inserter_ids, registry, items, {
         timing: `Clears it: open ${open} of every ${inserter_clock.modulus} ticks; outside the main plan`,
-        turn: turn_line, letter, prefix: "By-product: ", byProduct: true,
+        turn: turn_line, letter, prefix: "By-product: ", by_product: true,
     });
 }
 

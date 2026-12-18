@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 
 // The exact-speed recycler cell of the ore voider benchmark (save F, the benchmark's waste inserters clocked): a recycler at
 // crafting speed 16.875 (540 crafts a second) destroys 400 iron ore a second, brought in by four stack inserters from the
@@ -12,7 +12,7 @@ import { ConfigPaths } from "../config/config-paths";
 const quiet = { log() {}, info() {}, warn() {}, error() {}, debug() {} };
 
 test("names each clock by the hands brought in a cycle when the inserters have a chest each, as Sidecar exports the build", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+    const config = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED);
     // as Sidecar exports the build: the four infinity chests where the design's wagon stood, one for each inserter
     const own_chests: Config = { ...config,
         inserters: config.inserters.map(it => it.source.id === 2 ? { ...it, source: { ...it.source, id: it.id! - 1 } } : it),

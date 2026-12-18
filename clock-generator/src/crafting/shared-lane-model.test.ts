@@ -3,7 +3,7 @@ import { Config, ConfigSchema } from "../config/schema";
 import { Logger } from "../common/logger";
 import { OpenRange } from "../data-types";
 import { FlowDirection } from "../entities/traits/lane-facts";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { SharedLaneLayout, lineEndsOf, sharedLaneLayoutOf } from "./shared-lane-model";
 import { sharedLaneRunsOf } from "./shared-lane-verdict";
@@ -127,7 +127,7 @@ function gearConfig(lane: Record<string, unknown>, copies = 1): Config {
     }) as Config;
 }
 
-const gearWindows = new Map([
+const gear_windows = new Map([
     ["inserter:1", [OpenRange.from(0, 30)]],
     ["inserter:2", [OpenRange.from(40, 60)]],
 ]);
@@ -136,8 +136,8 @@ const quiet = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {} 
 /** The hands inserter 1 of the simulated copy put down in a run of the gear build, with the model's rows or without */
 function handsOfTaker(config: Config, layout: SharedLaneLayout | null) {
     const hands = layout === null
-        ? runAlone(config, ["inserter:1"], gearWindows, 120, 30, quiet).recorders.get("inserter:1")!.hands
-        : laneEndOf(config, gearWindows, 120, layout, 30, quiet).takers.find(taker => taker.copy === 0 && taker.inserter_id === "inserter:1")!.hands;
+        ? runAlone(config, ["inserter:1"], gear_windows, 120, 30, quiet).recorders.get("inserter:1")!.hands
+        : laneEndOf(config, gear_windows, 120, layout, 30, quiet).takers.find(taker => taker.copy === 0 && taker.inserter_id === "inserter:1")!.hands;
     return hands.map(({ tick, items }) => ({ tick, items }));
 }
 
@@ -169,7 +169,7 @@ describe("the line ends of a row's lane, from its underground entrances", () => 
         // four gear copies 4 tiles apart: the lane runs 1.5 tiles to copy 1's pickup tile's middle and ends at 14
         const lanesOf = (lane: Record<string, unknown>) => {
             const config = gearConfig({ lane_end: { kind: "dead_end" }, ...lane }, 4);
-            return laneEndOf(config, gearWindows, 120, rowsOf(config, { x: 1, y: 0 }), 2, quiet).lanes[0].cuts;
+            return laneEndOf(config, gear_windows, 120, rowsOf(config, { x: 1, y: 0 }), 2, quiet).lanes[0].cuts;
         };
         expect(lanesOf({})).toBeNull();
         expect(lanesOf({ underground_entrances: [1, 5, 9] })).not.toBeNull();
@@ -187,7 +187,7 @@ describe("the samples whose shared lanes cross underground entrances", () => {
         ["LOGISTIC_SCIENCE_240", ["2/1", "2/2"], 10],
         ["MILITARY_SCIENCE_240", ["3/1", "3/2", "4/1", "4/2"], 4],
     ] as const)("%s loads, and its lanes %j run in lines (%i line ends each)", async (name, keys, ends) => {
-        const config = await loadConfigFromFile(ConfigPaths[name]);
+        const config = await loadConfigFromFile(config_paths[name]);
         const rows = sharedLaneRunsOf(config).readings.flatMap(reading => reading.layouts.flatMap(layout => layout.rows)).filter(it => it.copies > 1);
         const cut = new Map(rows.map(it => [`${it.belt_id}/${it.lane}`,
             lineEndsOf(it, config.belts.find(belt => belt.id === it.belt_id)!.lanes[it.lane - 1].underground_entrances)?.length ?? 0]));
@@ -205,7 +205,7 @@ describe("the model run with one copy and one taker on the lane", () => {
 describe("the model run with copies in a row", () => {
     it("runs every copy with its own machine on the lane, and a dead end fed below what the copies take leaves the last copy short", () => {
         const config = gearConfig({ lane_end: { kind: "dead_end" }, supply_rate: 6 }, 4);
-        const model = laneEndOf(config, gearWindows, 120, rowsOf(config, { x: 1, y: 0 }), 30, quiet);
+        const model = laneEndOf(config, gear_windows, 120, rowsOf(config, { x: 1, y: 0 }), 30, quiet);
         const items = (copy: number) => model.takers.find(taker => taker.copy === copy)!.hands.reduce((sum, hand) => sum + hand.items, 0);
         expect(model.takers.map(taker => taker.copy)).toEqual([0, 1, 2, 3]);
         expect(items(3)).toBeLessThan(items(0));

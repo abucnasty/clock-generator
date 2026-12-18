@@ -237,7 +237,7 @@ export function heldAtTurn(machine: Machine, turn_start: number, hand_starts: re
  * picks nothing up (Factorio 2.1.21, the original #100 scaffold).
  */
 export function roomAtTurn(machine: Machine, held: number): boolean {
-    return machine.output.outputBlock === null || held < machine.output.outputBlock.ingredients_blocked_at - machine.output.ingredient.amount;
+    return machine.output.output_block === null || held < machine.output.output_block.ingredients_blocked_at - machine.output.ingredient.amount;
 }
 
 /**
@@ -262,11 +262,11 @@ function turnsWithoutRoom(entity_registry: ReadableEntityRegistry, windows: Read
         }
         if (ranges === undefined || always || hand_starts.length === 0) continue;
         const held = heldAtTurn(machine, openingTick(ranges, window_cycle_ticks), hand_starts, window_cycle_ticks);
-        if (machine.output.outputBlock === null || roomAtTurn(machine, held)) continue;
+        if (machine.output.output_block === null || roomAtTurn(machine, held)) continue;
         const item = machine.output.item_name;
         reasons.push(`${taker.sink.id} would still hold about ${Math.round(held * 10) / 10} ${itemLabel(item)} when its turn to take `
             + `${itemLabel(taken)} from ${taker.source.id} begins, and it takes no ingredients from `
-            + `${machine.output.outputBlock.ingredients_blocked_at} ${itemLabel(item)}: that turn would bring it nothing`);
+            + `${machine.output.output_block.ingredients_blocked_at} ${itemLabel(item)}: that turn would bring it nothing`);
     }
     return reasons;
 }
@@ -328,7 +328,7 @@ export function roundRobinPollingCycles(entity_registry: ReadableEntityRegistry,
         if (transfer === undefined) continue;
         found = true;
         // the hands of the inserter in all, not each lane's or item's part: an export onto two lanes at 1/2 + 1/2 is one hand
-        const denominator = transfer.total_transfer_count.getDenominator;
+        const denominator = transfer.total_transfer_count.get_denominator;
         lcm = rate ? exactCycleLcm(lcm, denominator, rate) : lcm / gcdNumberSigned(lcm, denominator) * denominator;
     }
     return found ? lcm : null;
@@ -577,7 +577,7 @@ export function roundRobinPollingPlan(
         const starts = guarded ? count : count + 1;
         return { inserter, ...made, window_ticks: (starts - 1) * cycle + WINDOW_MARGIN_TICKS + room, ...(guarded && { guarded_hands: count }) };
     });
-    const output_ticks = (output: Inserter): number => {
+    const outputTicks = (output: Inserter): number => {
         const hands = outputHands(output);
         if (options.output_room === true && EntityId.isMachine(output.source.entity_id)
             && isNeverBlockingSink(entity_registry.getEntityByIdOrThrow(output.sink.entity_id))) return hands * output.animation.total.ticks + WINDOW_MARGIN_TICKS;
@@ -585,12 +585,12 @@ export function roundRobinPollingPlan(
     };
     // an inserter whose hands (rounded up) take the whole window cycle, or all but the offset of its window, is busy all the time: a window
     // would only put gaps between hands that follow each other, so it is left enabled
-    const open_all_window_cycle = (taker: Taker): boolean => taker.window_ticks + INPUT_OFFSET_TICKS >= window_cycle_ticks;
-    const gated = takers.filter(it => !open_all_window_cycle(it));
+    const openAllWindowCycle = (taker: Taker): boolean => taker.window_ticks + INPUT_OFFSET_TICKS >= window_cycle_ticks;
+    const gated = takers.filter(it => !openAllWindowCycle(it));
     if (gated.length === 0) refuse(`every taker is busy the whole period of ${window_cycle_ticks} ticks`);
     const longest = Math.max(...gated.map(it => it.window_ticks));
     const leaveOpen = (made: Map<string, OpenRange[]>): Pick<RoundRobinPollingPlan, "windows" | "busy" | "guarded"> => {
-        const busy = takers.filter(open_all_window_cycle).map(taker => taker.inserter.entity_id.id);
+        const busy = takers.filter(openAllWindowCycle).map(taker => taker.inserter.entity_id.id);
         for (const id of busy) made.delete(id);
         const guarded = takers.flatMap(taker => {
             const ranges = made.get(taker.inserter.entity_id.id);
@@ -616,8 +616,8 @@ export function roundRobinPollingPlan(
         new Map(order.map((machine, index) => [machine, blocks ? Math.floor(index * groups / order.length) : index % groups] as const));
     const fits = (groups: number, group_of: ReadonlyMap<string, number> = assignment(machines, groups, false)): boolean =>
         Array.from(sources.values()).every(source => {
-            if (source.machine === null || source.machine.output.outputBlock === null) return true;
-            const available = source.machine.output.outputBlock.held_limit + source.machine.output.production_rate.amount_per_tick.toDecimal() * longest;
+            if (source.machine === null || source.machine.output.output_block === null) return true;
+            const available = source.machine.output.output_block.held_limit + source.machine.output.production_rate.amount_per_tick.toDecimal() * longest;
             const drawn = new Array<number>(groups).fill(0);
             machines.forEach(machine => { drawn[group_of.get(machine)!] += source.draws.get(machine) ?? 0; });
             return drawn.every(it => it <= available);
@@ -634,12 +634,12 @@ export function roundRobinPollingPlan(
     // first with the fewest wins (the round robin by ids on a tie). This is arithmetic on the places, no run of the build.
     let group_of = assignment(machines, groups, false);
     if (groups > 1 && !chained && drop_tie_break !== null) {
-        const place_of = (machine: string): { line: number; along: number } => {
+        const placeOf = (machine: string): { line: number; along: number } => {
             const places = outputs.filter(it => it.source.entity_id.id === machine).map(it => drop_tie_break.places.get(it.entity_id.number));
             return places.find(it => it !== undefined) ?? { line: Infinity, along: 0 };
         };
         const on_the_belt = [...machines].sort((a, b) => {
-            const [left, right] = [place_of(a), place_of(b)];
+            const [left, right] = [placeOf(a), placeOf(b)];
             return left.line - right.line || left.along - right.along || machines.indexOf(a) - machines.indexOf(b);
         });
         const collisions = (dealt: ReadonlyMap<string, number>): number => {
@@ -665,7 +665,7 @@ export function roundRobinPollingPlan(
         // from the output: the output windows, the inputs of the output machines from belts, chests and the machines that
         // nothing fills, then those from machines that are filled, each stage when the one before ends
         const output_machines = new Set(outputs.map(it => it.source.entity_id.id));
-        for (const output of outputs) windows.set(output.entity_id.id, OpenRange.wrappedFromStartAndDuration(0, output_ticks(output), window_cycle_ticks));
+        for (const output of outputs) windows.set(output.entity_id.id, OpenRange.wrappedFromStartAndDuration(0, outputTicks(output), window_cycle_ticks));
         const top = takers.filter(it => output_machines.has(it.sink.id));
         const filled = (taker: Taker): boolean => sinks.has(taker.source.id);
         // the first inputs open as the output's last hand starts, as in a build of one hand
@@ -714,12 +714,12 @@ export function roundRobinPollingPlan(
         if (without_room.length > 0) throw new TurnWithoutRoom(without_room.join("; "));
         return { ...made, turns: [], hands_rounded_up };
     }
-    const start_of = (machine: string): number => Math.round(group_of.get(machine)! * window_cycle_ticks / groups);
+    const machineStartOf = (machine: string): number => Math.round(group_of.get(machine)! * window_cycle_ticks / groups);
     for (const taker of takers) {
-        windows.set(taker.inserter.entity_id.id, OpenRange.wrappedFromStartAndDuration(start_of(taker.sink.id) + INPUT_OFFSET_TICKS, taker.window_ticks, window_cycle_ticks));
+        windows.set(taker.inserter.entity_id.id, OpenRange.wrappedFromStartAndDuration(machineStartOf(taker.sink.id) + INPUT_OFFSET_TICKS, taker.window_ticks, window_cycle_ticks));
     }
     for (const output of outputs) {
-        windows.set(output.entity_id.id, OpenRange.wrappedFromStartAndDuration(start_of(output.source.entity_id.id), output_ticks(output), window_cycle_ticks));
+        windows.set(output.entity_id.id, OpenRange.wrappedFromStartAndDuration(machineStartOf(output.source.entity_id.id), outputTicks(output), window_cycle_ticks));
     }
     if (options.share_windows) sharedWindows(windows, gated, window_cycle_ticks);
     // a drill's window is computed from what its machine takes of it, and the drills of one group have one window: the longest
@@ -733,7 +733,7 @@ export function roundRobinPollingPlan(
         drill_ticks.set(group, Math.max(drill_ticks.get(group) ?? 0, drillWindowTicks(drill, sink, mined)));
     }
     for (const drill of drills) {
-        windows.set(drill.entity_id.id, OpenRange.wrappedFromStartAndDuration(start_of(drill.sink_id.id) + INPUT_OFFSET_TICKS, drill_ticks.get(group_of.get(drill.sink_id.id)!)!, window_cycle_ticks));
+        windows.set(drill.entity_id.id, OpenRange.wrappedFromStartAndDuration(machineStartOf(drill.sink_id.id) + INPUT_OFFSET_TICKS, drill_ticks.get(group_of.get(drill.sink_id.id)!)!, window_cycle_ticks));
     }
     // each group's turn begins with its output swings; then its inputs, then its drills, each by entity number. The inserters left
     // enabled all the time are named as well: a window that one of them is given later stands in its group
@@ -911,7 +911,7 @@ export function finishedClock(
     /** A constructed schedule's margins belong to its windows, never to the planning history's windows. */
     constructed?: Pick<BlueprintGenerationResult, "random_margins">,
     /** How far the clock-only check goes, and who is given it (see checkedClock); the whole check by default */
-    check: Pick<NonNullable<Parameters<typeof checkedClock>[4]>, "through" | "on_as_built"> & { takt_hands?: boolean } = {},
+    check: Pick<NonNullable<Parameters<typeof checkedClock>[4]>, "through" | "onAsBuilt"> & { takt_hands?: boolean } = {},
 ): BlueprintGenerationResult {
     // the windows carry the room for one hand themselves (see roundRobinPollingWindows); the clock names the belt they are made for
     const exported = clockOfPlan(made, { ...options, lane_hand_room: "always" });
@@ -976,7 +976,7 @@ export function canRoundRobinPollingShorten(config: Config, entity_registry: Rea
     const rr_cycles = roundRobinPollingCycles(entity_registry, cycle.entity_transfer_map, undefined, exact);
     if (rr_cycles === null || rr_cycles === effective_lcm) return false;
     const rr_period = composedPeriod(cycle.total_duration_ticks, rr_cycles, exact);
-    if (rr_period.getDenominator !== 1 || isWakeLessLongRunPeriod(rr_period.toDecimal())) return false;
+    if (rr_period.get_denominator !== 1 || isWakeLessLongRunPeriod(rr_period.toDecimal())) return false;
     const transfers = new Map(Array.from(cycle.entity_transfer_map.entries(), ([entity_id, transfer]) => [entity_id.id, transfer] as const));
     const entities = entity_registry.getAll();
     const drills = entities.filter(Entity.isDrill);

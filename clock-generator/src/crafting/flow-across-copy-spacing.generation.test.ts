@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { FlowAcrossCopySpacingError } from "../config/errors";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives } from "./generate-blueprint";
@@ -23,7 +23,7 @@ function unchecked(): { warnings: string[]; logger: { log(): void; warn(message:
 // ADVANCED_CIRCUIT_240: three copies 10 tiles apart along x, whose coal belt (belt 3) runs east past every copy
 describe("the advanced circuit build with the coal belt's flow direction", () => {
     it("across the copy spacing is refused before any clock is made, naming the belt", async () => {
-        const config = withBelt3Flow(await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240), 8);
+        const config = withBelt3Flow(await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240), 8);
         expect(() => generateClockAlternatives(config, { logger: unchecked().logger })).toThrow(FlowAcrossCopySpacingError);
         expect(() => generateClockAlternatives(config, { logger: unchecked().logger })).toThrow(/^Belt 3 states flow_direction 8 \(south\)/);
     });
@@ -32,7 +32,7 @@ describe("the advanced circuit build with the coal belt's flow direction", () =>
     for (const [name, flow] of [["along the copy spacing", 4], ["not stated", undefined]] as const) {
         it(`${name} checks the shared lanes and selects the clock it selected before`, async () => {
             const { warnings, logger } = unchecked();
-            const generated = generateClockAlternatives(withBelt3Flow(await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240), flow), { logger });
+            const generated = generateClockAlternatives(withBelt3Flow(await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240), flow), { logger });
             const selected = generated.alternatives[generated.selected_index];
             expect([selected.id, selected.verdict, selected.result.schedule.counted_ticks]).toEqual(["coordinated_sources", "stable", 528]);
             expect(warnings).toEqual([]);
@@ -44,7 +44,7 @@ describe("the advanced circuit build with the coal belt's flow direction", () =>
 describe("the advanced circuit build with the coal belt moving across the copies and its end unknown", () => {
     /** Belt 3 moving south, its lanes of unknown end and, where `per_copy`, a lane for each copy */
     async function acrossAlone(copies: 1 | 3, per_copy: boolean): Promise<Config> {
-        const config = withBelt3Flow(await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240), 8);
+        const config = withBelt3Flow(await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240), 8);
         return { ...config, setpoint: { ...config.setpoint, copies, items_per_second: 80 * copies },
             belts: config.belts.map(belt => belt.id !== 3 ? belt : { ...belt, lanes: belt.lanes.map(lane => ({ ...lane, lane_end: { kind: "unknown" },
                 ...(per_copy && { sharing: "per_copy" }) })) as typeof belt.lanes }) };

@@ -2,7 +2,7 @@ import { ItemSet, type ItemRef } from "../data/item-ref";
 import { rateText } from "../config/setpoint-rate";
 import { gcdNumberSigned } from "../data-types/fraction";
 import { FactorioBlueprint, BlueprintBuilder } from "../blueprints/blueprint";
-import { Direction, Entity as CircuitEntity, fitPlayerDescription, Position, SignalId, Wire, WireConnection } from "../blueprints/components";
+import { Direction, Entity as CircuitEntity, fitPlayerDescription, Position, SignalId, wire, WireConnection } from "../blueprints/components";
 import { DeciderCombinatorEntity } from "../blueprints/entity/decider-combinator";
 import { ArithmeticCombinatorEntity } from "../blueprints/entity/arithmetic-combinator";
 import { ConstantCombinatorEntity } from "../blueprints/entity/constant-combinator";
@@ -213,7 +213,7 @@ export function lockWires(lock: ConstantCombinatorEntity, receivers: CircuitEnti
     const wires: WireConnection[] = [];
     let last: CircuitEntity = lock;
     const connect = (to: CircuitEntity) => {
-        wires.push(Wire.red(last === lock ? Wire.circuit(lock) : Wire.input(last), Wire.input(to)));
+        wires.push(wire.red(last === lock ? wire.circuit(lock) : wire.input(last), wire.input(to)));
         last = to;
     };
     for (const receiver of receivers.slice().sort((a, b) => a.position.x - b.position.x)) {
@@ -405,7 +405,7 @@ export function createSignalPerInserterBlueprint(
     /** The whole number of crafting cycles the window cycle is made of (the recipe LCM), which the swings of a cycle are multiplied by */
     cycles_in_window_cycle: number,
     history: WindowTransferHistory,
-    entityRegistry: ReadableEntityRegistry,
+    entity_registry: ReadableEntityRegistry,
     subtick_clock?: SubtickClock,
     use_modulo: boolean = false,
     inserter_clocks: ReadonlyMap<string, InserterClock> = new Map(),
@@ -468,16 +468,16 @@ export function createSignalPerInserterBlueprint(
         }),
     ] : [];
 
-    const deciderCombinatorEntities: DeciderCombinatorEntity[] = []
+    const decider_combinator_entities: DeciderCombinatorEntity[] = []
     // the config ids of the inserters each schedule combinator enables
     const inserters_of = new Map<DeciderCombinatorEntity, number[]>();
 
-    const sortedEntityIds = Array.from(inventory_transfers.keys()).sort((a, b) => a.id.localeCompare(b.id));
+    const sorted_entity_ids = Array.from(inventory_transfers.keys()).sort((a, b) => a.id.localeCompare(b.id));
 
     // a window that runs past the end of the window cycle carries on at its start
     const wholeRangesInWindowCycle = (ranges: OpenRange[]) => wrapRangesIntoWindowCycle(wholeRanges(ranges), total_duration.ticks);
-    const splits = new Map(sortedEntityIds.map(entityId => [entityId, subtick_clock || !use_modulo ? null : splitClockWindows(
-        inventory_transfers.get(entityId)!.map(transfer => transfer.tick_range), total_duration.ticks,
+    const splits = new Map(sorted_entity_ids.map(entity_id => [entity_id, subtick_clock || !use_modulo ? null : splitClockWindows(
+        inventory_transfers.get(entity_id)!.map(transfer => transfer.tick_range), total_duration.ticks,
     )] as const));
     const split_moduli = Array.from(splits.values()).flatMap(split => split ? [split.modulus] : []);
     const merged_moduli = merged_clock_ticks === null ? [] : fuel_moduli.concat(window_cycle_modulus ?? []);
@@ -496,17 +496,17 @@ export function createSignalPerInserterBlueprint(
     // by no line has no ids named and is not in the schedule, so it has none (see createDeciderCombinatorForTransfers).
     const letters = combinatorLetters(((): { inserters: number[][]; drills: number[][] } => {
         const groups = { inserters: [] as number[][], drills: [] as number[][] };
-        for (const entityId of sortedEntityIds) {
-            const entity = entityRegistry.getEntityByIdOrThrow(entityId);
-            const described = Entity.isDrill(entity) || namesWindowInserters(entityId, cycle, inserter_clocks, entityRegistry);
+        for (const entity_id of sorted_entity_ids) {
+            const entity = entity_registry.getEntityByIdOrThrow(entity_id);
+            const described = Entity.isDrill(entity) || namesWindowInserters(entity_id, cycle, inserter_clocks, entity_registry);
             if (!described) {
                 continue;
             }
-            const numbers = [entityId, ...(history.merged_entities.get(entityId.id) ?? [])].map(it => it.number);
+            const numbers = [entity_id, ...(history.merged_entities.get(entity_id.id) ?? [])].map(it => it.number);
             (Entity.isInserter(entity) ? groups.inserters : groups.drills).push(numbers);
         }
         for (const clocks of fuel_clocks_by_modulus.values()) {
-            for (const { inserters } of fuelWindowGroups(clocks, entityRegistry)) {
+            for (const { inserters } of fuelWindowGroups(clocks, entity_registry)) {
                 groups.inserters.push(inserters.map(it => it.entity_id.number));
             }
         }
@@ -541,9 +541,9 @@ export function createSignalPerInserterBlueprint(
                     : window_cycle_modulus !== null
                         ? `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${merged_clock_ticks} on ${SignalId.toDescriptionString(counted_signal)} (${merged_clock_ticks! / total_duration.ticks} window cycles, for the fuel clocks); ${SignalId.toDescriptionString(SignalId.clock)} = that mod ${total_duration.ticks}`
                         : `Window cycle time ${window_cycle.ticks} ticks; counts ${CLOCK_FIRST_VALUE}–${counted_ticks}`,
-            drills: sortedEntityIds.some(entityId => EntityId.isDrill(entityId)),
-            not_clocked: notClocked(entityRegistry, [
-                ...sortedEntityIds.flatMap(entityId => [entityId, ...(history.merged_entities.get(entityId.id) ?? [])]),
+            drills: sorted_entity_ids.some(entity_id => EntityId.isDrill(entity_id)),
+            not_clocked: notClocked(entity_registry, [
+                ...sorted_entity_ids.flatMap(entity_id => [entity_id, ...(history.merged_entities.get(entity_id.id) ?? [])]),
                 ...fuel_inserter_clocks.map(inserter_clock => inserter_clock.inserter_id),
             ]),
         }))
@@ -569,48 +569,48 @@ export function createSignalPerInserterBlueprint(
     // stand together, the groups in the order of their turns, a gap between them. The entities, and so the order they are built in
     // (which decides which of two inserters enabled in one tick is updated first), stay in the order of the ids.
     const placed_groups = subtick_clock ? null : placeByTurns(
-        sortedEntityIds.map(entityId => [entityId.id, ...(history.merged_entities.get(entityId.id) ?? []).map(it => it.id)]), turns);
+        sorted_entity_ids.map(entity_id => [entity_id.id, ...(history.merged_entities.get(entity_id.id) ?? []).map(it => it.id)]), turns);
     const x_of = new Map<EntityId, number>();
     const turn_lines = new Map<EntityId, string>();
     if (placed_groups === null) {
-        sortedEntityIds.forEach(entityId => x_of.set(entityId, x += 1));
+        sorted_entity_ids.forEach(entity_id => x_of.set(entity_id, x += 1));
     } else {
         const labelled = placed_groups.filter(group => group.turn !== null).length;
         placed_groups.forEach((group, index) => {
             if (index > 0) {
                 x += GROUP_GAP_TILES;
             }
-            group.deciders.forEach(decider => x_of.set(sortedEntityIds[decider], x += 1));
+            group.deciders.forEach(decider => x_of.set(sorted_entity_ids[decider], x += 1));
             if (group.turn !== null) {
-                const windows = group.deciders.flatMap(decider => wholeRangesInWindowCycle(inventory_transfers.get(sortedEntityIds[decider])!.map(transfer => transfer.tick_range)));
+                const windows = group.deciders.flatMap(decider => wholeRangesInWindowCycle(inventory_transfers.get(sorted_entity_ids[decider])!.map(transfer => transfer.tick_range)));
                 const { start, end } = turnTicks(turns[group.turn].start, windows, total_duration.ticks);
                 const ticks = end < total_duration.ticks
                     ? [OpenRange.from(start, end)]
                     : [OpenRange.from(start, total_duration.ticks - 1), OpenRange.from(0, end - total_duration.ticks)];
-                turn_lines.set(sortedEntityIds[group.deciders[0]], turnLine(index + 1, labelled, clockValueRanges(ticks), window_cycle.ticks));
+                turn_lines.set(sorted_entity_ids[group.deciders[0]], turnLine(index + 1, labelled, clockValueRanges(ticks), window_cycle.ticks));
             }
         });
     }
 
-    sortedEntityIds.forEach(entityId => {
-        const transfers = inventory_transfers.get(entityId)!;
-        const split = splits.get(entityId);
+    sorted_entity_ids.forEach(entity_id => {
+        const transfers = inventory_transfers.get(entity_id)!;
+        const split = splits.get(entity_id);
         const { combinator, inserter_ids } = createDeciderCombinatorForTransfers(
             transfers,
-            entityId,
-            entityRegistry,
+            entity_id,
+            entity_registry,
             cycle,
             cycles_in_window_cycle,
             window_cycle,
-            Position.fromXY(x_of.get(entityId)!, 0),
+            Position.fromXY(x_of.get(entity_id)!, 0),
             subtick_clock ? ranges => subtickRanges(ranges, subtick_clock) : wholeRangesInWindowCycle,
             split ? { split, signal: modulo_signals.get(split.modulus)! } : undefined,
-            inserter_clocks.get(entityId.id),
-            history.merged_entities.get(entityId.id),
-            turn_lines.get(entityId),
+            inserter_clocks.get(entity_id.id),
+            history.merged_entities.get(entity_id.id),
+            turn_lines.get(entity_id),
             letters,
         );
-        deciderCombinatorEntities.push(combinator);
+        decider_combinator_entities.push(combinator);
         inserters_of.set(combinator, inserter_ids);
     })
 
@@ -620,11 +620,11 @@ export function createSignalPerInserterBlueprint(
     const fuel_combinators: DeciderCombinatorEntity[] = [];
     // the combinators the lock reaches: every clock and the filter after it
     const lock_receivers: CircuitEntity[] = [clock, main_filter];
-    const fuel_wires: ReturnType<typeof Wire.green>[] = [];
+    const fuel_wires: ReturnType<typeof wire.green>[] = [];
     fuel_moduli.forEach(modulus => {
         const fuel_clock_signal = merged_clock_ticks === null ? undefined : modulo_signals.get(modulus)!;
         const window_deciders: DeciderCombinatorEntity[] = [];
-        for (const { inserter_clock, inserters } of fuelWindowGroups(fuel_clocks.get(modulus) ?? [], entityRegistry)) {
+        for (const { inserter_clock, inserters } of fuelWindowGroups(fuel_clocks.get(modulus) ?? [], entity_registry)) {
             const inserter = inserters[0];
             const items = new ItemSet(inserter.filtered_items);
             const window = wholeRanges([inserter_clock.window]);
@@ -635,7 +635,7 @@ export function createSignalPerInserterBlueprint(
                     Array.from(items).map(item_name => SignalId.item(item_name)),
                 )
                 .setPosition(Position.fromXY(x += 1, 0))
-                .setMultiLinePlayerDescription(unplannedDescriptionLines(inserters.map(it => it.entity_id), entityRegistry, items, inserter_clock,
+                .setMultiLinePlayerDescription(unplannedDescriptionLines(inserters.map(it => it.entity_id), entity_registry, items, inserter_clock,
                     clockValueRanges(window)[0], fuel_clock_signal ?? null, undefined,
                     letters.get(combinatorKey("inserter", inserters.map(it => it.entity_id.number)))?.letter))
                 .setTags({ inserters: inserters.map(it => it.entity_id.number).sort((a, b) => a - b) })
@@ -647,7 +647,7 @@ export function createSignalPerInserterBlueprint(
             // wired with the other deciders, to the network that carries every modulo of the clock
             // not push(...window_deciders): a big clock has more deciders than a worker's stack takes arguments
             for (const decider of window_deciders) {
-                deciderCombinatorEntities.push(decider);
+                decider_combinator_entities.push(decider);
             }
             return;
         }
@@ -664,10 +664,10 @@ export function createSignalPerInserterBlueprint(
             .build();
         fuel_combinators.push(fuel_clock, fuel_filter, ...window_deciders);
         fuel_wires.push(
-            Wire.green(Wire.input(fuel_clock), Wire.output(fuel_clock)),
-            Wire.green(Wire.output(fuel_clock), Wire.input(fuel_filter)),
+            wire.green(wire.input(fuel_clock), wire.output(fuel_clock)),
+            wire.green(wire.output(fuel_clock), wire.input(fuel_filter)),
             // the window deciders sit before the fuel clock, so the nearest one comes first
-            ...Wire.greenChain([Wire.output(fuel_filter), ...window_deciders.slice().reverse().map(Wire.input)]),
+            ...wire.greenChain([wire.output(fuel_filter), ...window_deciders.slice().reverse().map(wire.input)]),
         );
         lock_receivers.push(fuel_clock, fuel_filter);
     });
@@ -677,30 +677,30 @@ export function createSignalPerInserterBlueprint(
     // then the output of the last of them -> the filter, and the filter output chained through every decider input,
     // since deciders must not read the clock itself.
     // all red: the lock into the clock and every filter
-    const { input, output } = Wire;
-    const wires = [Wire.green(input(clock), output(clock))];
+    const { input, output } = wire;
+    const wires = [wire.green(input(clock), output(clock))];
     let clock_network_output = output(clock);
     if (subtick_clock) {
         const [multiply, modulo] = subtick_combinators;
         wires.push(
-            Wire.green(output(clock), input(multiply)),
-            Wire.green(output(multiply), input(modulo)),
+            wire.green(output(clock), input(multiply)),
+            wire.green(output(multiply), input(modulo)),
         );
         clock_network_output = output(modulo);
     } else if (modulo_combinators.length > 0) {
         wires.push(
-            Wire.green(input(clock), output(modulo_combinators[0])),
-            Wire.green(output(clock), input(modulo_combinators[0])),
-            ...Wire.greenChain(modulo_combinators.map(input)),
-            ...Wire.greenChain(modulo_combinators.map(output)),
+            wire.green(input(clock), output(modulo_combinators[0])),
+            wire.green(output(clock), input(modulo_combinators[0])),
+            ...wire.greenChain(modulo_combinators.map(input)),
+            ...wire.greenChain(modulo_combinators.map(output)),
         );
         clock_network_output = output(modulo_combinators[modulo_combinators.length - 1]);
     }
     wires.push(
-        Wire.green(clock_network_output, input(main_filter)),
+        wire.green(clock_network_output, input(main_filter)),
         // along the row, so that each wire is as short as the next combinator stands (the groups' blocks are not in the order of the ids)
-        ...Wire.greenChain([output(main_filter), ...deciderCombinatorEntities.slice().sort((a, b) => a.position.x - b.position.x).map(input)]),
-        ...lockWires(lock, lock_receivers, [clock, ...subtick_combinators, ...modulo_combinators, main_filter, ...deciderCombinatorEntities, ...fuel_combinators]),
+        ...wire.greenChain([output(main_filter), ...decider_combinator_entities.slice().sort((a, b) => a.position.x - b.position.x).map(input)]),
+        ...lockWires(lock, lock_receivers, [clock, ...subtick_combinators, ...modulo_combinators, main_filter, ...decider_combinator_entities, ...fuel_combinators]),
     );
 
     const modulo = split_moduli.length > 0;
@@ -714,7 +714,7 @@ export function createSignalPerInserterBlueprint(
         ...subtick_combinators,
         ...modulo_combinators,
         main_filter,
-        ...deciderCombinatorEntities,
+        ...decider_combinator_entities,
         ...fuel_combinators,
     ];
     const blueprint = new BlueprintBuilder()
@@ -734,7 +734,7 @@ export function createSignalPerInserterBlueprint(
 
 /** The display and installation metadata shared by a clock and its stand-alone residue circuit. */
 export function witnessBlueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, registry: ReadableEntityRegistry,
-    period: number, armIds: readonly EntityId[]) {
+    period: number, arm_ids: readonly EntityId[]) {
     const title = FactorioDataService.itemDisplayName(item);
     return {
         label: `${itemIcons([item])} ${title} clock`,
@@ -745,7 +745,7 @@ export function witnessBlueprintMetadata(item: ItemRef, cycle: OutputCyclePlan, 
             copies: cycle.production_rate.copies,
             window_cycle_text: `Window cycle time ${period} ticks; counts 1–${period}`,
             drills: false,
-            not_clocked: notClocked(registry, [...armIds]),
+            not_clocked: notClocked(registry, [...arm_ids]),
         }),
     };
 }

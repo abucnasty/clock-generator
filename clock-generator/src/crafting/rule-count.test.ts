@@ -63,14 +63,14 @@ describe("ruleCount", () => {
         const crafts = (length: number, spans: [number, number][], extra: Partial<RuleCountMachine> = {}) => machine(
             length, spans.map(([, to]) => to), spans.flatMap(([from, to]) => Array.from({ length: to - from }, (_, i) => from + i)),
             { machine_id: "machine:2", ...extra });
-        const into_machine = (states: string[], held: number[]) =>
+        const intoMachine = (states: string[], held: number[]) =>
             inserter(states, held, { source_kind: "belt", sink_kind: "machine", source_machine_id: null, sink_machine_id: "machine:2" });
 
         it("counts a craft the sink starts when the inserter waited for space at the index before", () => {
             // the sink starts crafts at 3 and 6 (the status turns to working) and finishes at 5 and 8
             const sink = crafts(10, [[3, 5], [6, 8]]);
             const states = series(10, WORKING, { 2: SPACE, 5: SPACE, 7: SPACE });
-            const run = ruleCount([into_machine(states, series(10, 0))], [sink], 0, 10);
+            const run = ruleCount([intoMachine(states, series(10, 0))], [sink], 0, 10);
             // waited at 2 (start at 3) and at 5 (start at 6); at 7 the machine starts nothing at 8, it finishes and goes idle
             expect(run.inserters[0].sink_wake_ups).toBe(2);
         });
@@ -79,7 +79,7 @@ describe("ruleCount", () => {
             // working from the first index, finishing at 2 and 5 and starting the next craft at once: a start at each finish
             const sink = machine(8, [2, 5], [0, 1, 2, 3, 4, 5, 6, 7], { machine_id: "machine:2" });
             const states = series(8, WORKING, { 1: SPACE, 4: SPACE, 6: SPACE });
-            const run = ruleCount([into_machine(states, series(8, 0))], [sink], 0, 8);
+            const run = ruleCount([intoMachine(states, series(8, 0))], [sink], 0, 8);
             expect(run.inserters[0].sink_wake_ups).toBe(2);
         });
 
@@ -87,16 +87,16 @@ describe("ruleCount", () => {
             const machine_2 = machine(8, [2], [], { machine_id: "machine:2" });
             const states = series(8, WORKING, { 1: SPACE });
             // the hand empties at 2, the index the sink finishes (and starts) a craft at
-            const dropped = ruleCount([into_machine(states, [0, 4, 0, 0, 0, 0, 0, 0])], [machine_2], 0, 8);
+            const dropped = ruleCount([intoMachine(states, [0, 4, 0, 0, 0, 0, 0, 0])], [machine_2], 0, 8);
             expect(dropped.inserters[0].sink_wake_ups).toBe(0);
-            const kept = ruleCount([into_machine(states, series(8, 0))], [machine_2], 0, 8);
+            const kept = ruleCount([intoMachine(states, series(8, 0))], [machine_2], 0, 8);
             expect(kept.inserters[0].sink_wake_ups).toBe(1);
         });
 
         it("counts no craft the sink finishes while the inserter waits for source items: only the source end listens for those", () => {
             const machine_2 = machine(8, [2], [], { machine_id: "machine:2" });
             const states = series(8, SOURCE);
-            expect(ruleCount([into_machine(states, series(8, 0))], [machine_2], 0, 8).inserters[0].wake_ups).toBe(0);
+            expect(ruleCount([intoMachine(states, series(8, 0))], [machine_2], 0, 8).inserters[0].wake_ups).toBe(0);
         });
     });
 

@@ -22,7 +22,7 @@ function framesOf(registry: EntityRegistry, idOf: (item: ItemRef) => number): { 
             entity.recipe = model.metadata.recipe.name;
             entity.items = model.outputs.map(output => output.item_name);
             for (const input of model.inputs.values()) add({ id: `input:${idOf(input.item_name)}`, label: "Ingredient", group: "inventory", unit: "items", item: input.item_name, limit: input.automated_insertion_limit.quantity });
-            for (const output of model.outputs) add({ id: `output:${idOf(output.item_name)}`, label: "Output", group: "inventory", unit: "items", item: output.item_name, limit: output.outputBlock.ingredients_blocked_at });
+            for (const output of model.outputs) add({ id: `output:${idOf(output.item_name)}`, label: "Output", group: "inventory", unit: "items", item: output.item_name, limit: output.output_block.ingredients_blocked_at });
             add({ id: "state", label: "Machine state", group: "state", unit: "state" });
             add({ id: "craft", label: "Craft progress", group: "progress", unit: "%", limit: 100 });
             add({ id: "bonus", label: "Productivity progress", group: "progress", unit: "%", limit: 100 });
@@ -63,19 +63,19 @@ function framesOf(registry: EntityRegistry, idOf: (item: ItemRef) => number): { 
 }
 
 /** The core's values (`Timeline::value`), its codec markers read */
-const TimelineNumber = z.custom<number>(value => typeof value === "number");
-const TimelineItemIndex = z.number().int().nonnegative().nullable();
-const TimelineEventKind = z.enum(["pickup", "drop", "craft-start", "craft-complete", "productivity-payout", "produce"]);
+const timeline_number = z.custom<number>(value => typeof value === "number");
+const timeline_item_index = z.number().int().nonnegative().nullable();
+const timeline_event_kind = z.enum(["pickup", "drop", "craft-start", "craft-complete", "productivity-payout", "produce"]);
 const CoreTimelineSchema = z.object({
-    end_tick: TimelineNumber,
+    end_tick: timeline_number,
     truncated: z.boolean(),
-    requested_ticks: TimelineNumber,
-    ticks_before_recording: TimelineNumber,
+    requested_ticks: timeline_number,
+    ticks_before_recording: timeline_number,
     items: z.array(z.custom<ItemRef>(isItemRef)),
     entities: z.array(z.tuple([z.string(), z.array(z.tuple([
-        z.string(), z.array(TimelineNumber), z.array(z.union([TimelineNumber, z.string(), z.null()])),
+        z.string(), z.array(timeline_number), z.array(z.union([timeline_number, z.string(), z.null()])),
     ]))])),
-    events: z.array(z.tuple([z.string(), TimelineEventKind, TimelineNumber, TimelineNumber, TimelineItemIndex])),
+    events: z.array(z.tuple([z.string(), timeline_event_kind, timeline_number, timeline_number, timeline_item_index])),
 });
 
 /**

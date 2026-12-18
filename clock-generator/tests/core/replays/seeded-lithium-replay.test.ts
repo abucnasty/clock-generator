@@ -4,7 +4,7 @@ import path from "path";
 import zlib from "zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Config } from "../../../src/config";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import type { SerializableClockWindows } from "../../../src/crafting/generate-blueprint";
 import { runClockOnBuild, type ClockTrialOptions } from "../../../src/crafting/trial";
@@ -29,7 +29,7 @@ const quiet = { log: () => { }, warn: () => { }, error: () => { }, debug: () => 
 
 describe("the output belt in the run of one copy, on the lithium plate build's pick 660fda31", () => {
     let sample: Config;
-    beforeAll(async () => { sample = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST); });
+    beforeAll(async () => { sample = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST); });
     const P = REPLAY.window_cycle_ticks;
 
     it("lays the seeded run on the game's audit minute: every hand, and furnace 7's plates, at every sample", () => {

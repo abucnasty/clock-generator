@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { FeasibilityError } from "../../config/errors";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
-import { TestConfigPaths } from "../../../tests/configs/paths";
+import { test_config_paths } from "../../../tests/configs/paths";
 import { withJellyHandsOf15 } from "../../../tests/configs/rocket-fuel-hands";
 import { assertFeasible } from "./assert-feasible";
 import { feasibilityOfConfig, withTarget } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 
-const sampleOf = async (key: keyof typeof ConfigPaths) => await loadConfigFromFile(ConfigPaths[key]) as Config;
+const sampleOf = async (key: keyof typeof config_paths) => await loadConfigFromFile(config_paths[key]) as Config;
 
 /** A sample's utilizations as [group, machines, crafts needed, crafts capacity, utilization] in exact fractions */
 const utilizationsOf = (config: Config) => feasibilityOfConfig(config).utilizations
@@ -20,7 +20,7 @@ const utilizationsOf = (config: Config) => feasibilityOfConfig(config).utilizati
  */
 describe("the utilization of a machine group", () => {
     it("biochamber fuel: its one machine is asked 1/2 a craft a second of the 1/2 it makes, a utilization of exactly 1, and the build still passes", async () => {
-        const config = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL) as Config;
+        const config = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL) as Config;
         expect(utilizationsOf(config)).toEqual([["machine:nutrients-from-yumako-mash", [1], "1/2", "1/2", "1"]]);
         expect(feasibilityOfConfig(config).issues).toEqual([]);
         expect(() => assertFeasible(config)).not.toThrow();

@@ -75,7 +75,7 @@ interface OutputLinesLoad extends LaneLoad {
     every_end_named: boolean;
 }
 
-const above = (a: Fraction, b: Fraction): boolean => a.subtract(b).getNumerator > 0;
+const above = (a: Fraction, b: Fraction): boolean => a.subtract(b).get_numerator > 0;
 
 /**
  * The lanes, by place in the belt's `lanes`, that an inserter's drop of an item can land on: its `drop.lane` when it has
@@ -110,7 +110,7 @@ function laneFlowsOf(config: Config, on_lines: ReadonlySet<number> = new Set(), 
         if (inserter === undefined) continue;
         for (const item of transfer.item_transfers) {
             const items_per_second = item.transfer_count.multiply(handSizeFor(transfer.entity, item.item_name)).divide(seconds);
-            if (items_per_second.getNumerator <= 0) continue;
+            if (items_per_second.get_numerator <= 0) continue;
             const listing = (belt: Config['belts'][number]) => belt.lanes.flatMap((lane, index) => sameItem(lane.ingredient, item.item_name) ? [index + 1] : []);
             const source = inserter.source;
             const from = source.type === 'belt' ? config.belts.find(it => it.id === source.id) : undefined;
@@ -193,18 +193,18 @@ export function outputLinesLoads(config: Config, planned: PlannedOutputLines | n
     };
     type Weighed = { inserter: number; ends: string[]; rate: Fraction; copy?: number };
     const weighed: Weighed[] = planned.drops.map(drop => ({ inserter: drop.inserter, ends: reached.get(outputLineDropKey(drop.inserter, drop.copy)) ?? [], rate: rates.get(drop.inserter) ?? fraction(0), copy: drop.copy }))
-        .filter(it => it.ends.length > 0 && it.rate.getNumerator > 0);
+        .filter(it => it.ends.length > 0 && it.rate.get_numerator > 0);
     // the drops legacy planning keeps, each with the copies the lines do not hold, that share an end with the lines' drops
-    const endsOfLane = new Map<string, string[]>();
-    for (const [end, lane] of terminal) endsOfLane.set(`${lane.belt}/${lane.lane}`, [...(endsOfLane.get(`${lane.belt}/${lane.lane}`) ?? []), end]);
+    const ends_of_lane = new Map<string, string[]>();
+    for (const [end, lane] of terminal) ends_of_lane.set(`${lane.belt}/${lane.lane}`, [...(ends_of_lane.get(`${lane.belt}/${lane.lane}`) ?? []), end]);
     const copies = config.setpoint.copies;
     const legacy = laneFlowsOf(config, planned.inserters, cycle).filter(flow => flow.kind === 'drop').map((flow): Weighed => {
         const held = planned.drops.filter(drop => drop.inserter === flow.inserter_id).length;
         return {
             inserter: flow.inserter_id, rate: flow.items_per_second.multiply(fraction(Math.max(0, copies - held))),
-            ends: [...new Set(flow.lanes.flatMap(lane => endsOfLane.get(`${flow.belt_id}/${lane}`) ?? [laneKey(flow.belt_id, lane)]))].sort(),
+            ends: [...new Set(flow.lanes.flatMap(lane => ends_of_lane.get(`${flow.belt_id}/${lane}`) ?? [laneKey(flow.belt_id, lane)]))].sort(),
         };
-    }).filter(it => it.rate.getNumerator > 0);
+    }).filter(it => it.rate.get_numerator > 0);
     const touched = new Set(weighed.flatMap(it => it.ends));
     for (let added = true; added;) {
         added = false;
@@ -255,11 +255,11 @@ export function outputLinesLoads(config: Config, planned: PlannedOutputLines | n
 
 /** The target's share the fullest set of terminal lanes can carry, and the lanes at that limit. */
 export function outputLinesLimitOf(config: Config, loads: readonly OutputLinesLoad[] = outputLinesLoads(config)) {
-    const bounded = loads.filter(load => load.items_per_second.getNumerator > 0);
+    const bounded = loads.filter(load => load.items_per_second.get_numerator > 0);
     if (bounded.length === 0) return null;
     const ratios = bounded.map(load => load.capacity_per_second.divide(load.items_per_second));
     const ratio = ratios.reduce((least, value) => above(least, value) ? value : least);
-    const tight = bounded.filter((_, index) => ratios[index].subtract(ratio).getNumerator === 0);
+    const tight = bounded.filter((_, index) => ratios[index].subtract(ratio).get_numerator === 0);
     const ends = new Map(tight.filter(load => load.every_end_named).flatMap(load => load.terminals)
         .map(terminal => [`${terminal.belt}/${terminal.lane}`, terminal] as const));
     const lanes = [...ends.values()].sort((a, b) => a.belt - b.belt || a.lane - b.lane)
@@ -399,11 +399,11 @@ function oneForEachBelt(config: Config, over: LaneLoad[]): LaneLoad[] {
 export function lanesExactlyFull(config: Config, judged?: OutputLinesEvidence | null): LaneCapacityIssue[] {
     const copies = fraction(config.setpoint.copies);
     const full = capacityLoadsOf(config).loads.filter(load => load.kind === 'drop'
-        && load.items_per_second.multiply(copies).subtract(load.capacity_per_second).getNumerator === 0);
+        && load.items_per_second.multiply(copies).subtract(load.capacity_per_second).get_numerator === 0);
     // a set of lanes whose subset is already exactly full is not told again
     const alone = full.filter(load => !full.some(other => other !== load && other.belt_id === load.belt_id
         && other.lanes.length < load.lanes.length && other.lanes.every(lane => load.lanes.includes(lane))));
-    const lines_full = outputLinesLoads(config).filter(load => load.items_per_second.subtract(load.capacity_per_second).getNumerator === 0
+    const lines_full = outputLinesLoads(config).filter(load => load.items_per_second.subtract(load.capacity_per_second).get_numerator === 0
         && !fullLoadChecked(load, judged));
     return [...alone.map(load => asIssue(load, config.setpoint.copies)), ...lines_full.map(load => asIssue(load, 1))];
 }

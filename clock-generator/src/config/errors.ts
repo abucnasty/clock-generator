@@ -56,17 +56,17 @@ export function sideLoadedPickupRefusal(field: string): string {
     return `\`${field}\` is refused: ${OUT_OF_SCOPE.side_loaded_pickup}`;
 }
 
-function formatPath(pathArray: readonly (string | number)[]): string {
-    return pathArray.length > 0
-        ? pathArray.map((p: string | number, i: number) =>
+function formatPath(path_array: readonly (string | number)[]): string {
+    return path_array.length > 0
+        ? path_array.map((p: string | number, i: number) =>
             typeof p === "number" ? `[${p}]` : (i === 0 ? String(p) : `.${String(p)}`)
           ).join("")
         : "(root)";
 }
 
-function valueAt(input: unknown, pathArray: readonly (string | number)[]): unknown {
+function valueAt(input: unknown, path_array: readonly (string | number)[]): unknown {
     let value: unknown = input;
-    for (const step of pathArray) {
+    for (const step of path_array) {
         if (value === null || typeof value !== "object") {
             return undefined;
         }
@@ -81,67 +81,67 @@ function valueAt(input: unknown, pathArray: readonly (string | number)[]): unkno
  */
 export class ConfigValidationError extends Error {
     public readonly issues: ConfigValidationIssue[];
-    public readonly zodError: ZodError;
+    public readonly zod_error: ZodError;
 
     /** `input` is the config that failed, when known: the value at an issue's path is then named in the message */
-    constructor(zodError: ZodError, input?: unknown) {
-        const issues = ConfigValidationError.formatZodIssues(zodError.issues, input);
+    constructor(zod_error: ZodError, input?: unknown) {
+        const issues = ConfigValidationError.formatZodIssues(zod_error.issues, input);
         const message = ConfigValidationError.formatErrorMessage(issues);
         
         super(message);
         this.name = "ConfigValidationError";
         this.issues = issues;
-        this.zodError = zodError;
+        this.zod_error = zod_error;
     }
 
     /**
      * Convert Zod issues to user-friendly validation issues.
      */
-    private static formatZodIssues(zodIssues: readonly any[], input?: unknown): ConfigValidationIssue[] {
-        return zodIssues.map((issue) => {
-            const pathArray = issue.path ?? [];
-            const received = input === undefined ? undefined : valueAt(input, pathArray);
-            const unsupported = pathArray[pathArray.length - 1] === "type" && typeof received === "string" && Object.prototype.hasOwnProperty.call(NOT_SUPPORTED_YET, received) ? NOT_SUPPORTED_YET[received] : undefined;
+    private static formatZodIssues(zod_issues: readonly any[], input?: unknown): ConfigValidationIssue[] {
+        return zod_issues.map((issue) => {
+            const path_array = issue.path ?? [];
+            const received = input === undefined ? undefined : valueAt(input, path_array);
+            const unsupported = path_array[path_array.length - 1] === "type" && typeof received === "string" && Object.prototype.hasOwnProperty.call(NOT_SUPPORTED_YET, received) ? NOT_SUPPORTED_YET[received] : undefined;
             if (unsupported !== undefined) {
                 // an entity the generator knows of and does not support yet: say so, instead of listing what it takes
-                return { path: formatPath(pathArray), message: `${JSON.stringify(received)} is not supported yet: ${unsupported}`, received };
+                return { path: formatPath(path_array), message: `${JSON.stringify(received)} is not supported yet: ${unsupported}`, received };
             }
-            const path = formatPath(pathArray);
+            const path = formatPath(path_array);
 
-            const formattedIssue: ConfigValidationIssue = {
+            const formatted_issue: ConfigValidationIssue = {
                 path,
                 message: issue.message ?? "Invalid value"
             };
-            if (issue.code === "custom" && issue.params?.standalone === true) formattedIssue.standalone = true;
+            if (issue.code === "custom" && issue.params?.standalone === true) formatted_issue.standalone = true;
             const reason = issue.code === "custom" ? setpointReasonOf(issue.params?.reason) : undefined;
             if (reason !== undefined) {
-                formattedIssue.reason = reason;
+                formatted_issue.reason = reason;
             }
 
             // Extract expected/received info when available
             if ("expected" in issue) {
                 if (Array.isArray(issue.expected)) {
-                    formattedIssue.expected = `one of: ${issue.expected.join(", ")}`;
+                    formatted_issue.expected = `one of: ${issue.expected.join(", ")}`;
                 } else {
-                    formattedIssue.expected = String(issue.expected);
+                    formatted_issue.expected = String(issue.expected);
                 }
             }
             
             if ("received" in issue) {
-                formattedIssue.received = issue.received;
+                formatted_issue.received = issue.received;
             }
 
             // Handle specific issue codes
             const code = issue.code;
             if (code === "too_small" && "minimum" in issue) {
                 const op = issue.inclusive ? ">=" : ">";
-                formattedIssue.expected = `value ${op} ${issue.minimum}`;
+                formatted_issue.expected = `value ${op} ${issue.minimum}`;
             } else if (code === "too_big" && "maximum" in issue) {
                 const op = issue.inclusive ? "<=" : "<";
-                formattedIssue.expected = `value ${op} ${issue.maximum}`;
+                formatted_issue.expected = `value ${op} ${issue.maximum}`;
             }
 
-            return formattedIssue;
+            return formatted_issue;
         });
     }
 
@@ -359,9 +359,9 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
         // an infinity chest of no item keeps nothing once this inserter is removed: the belt pickups into it that move nothing go
         // with it, and what else drops into it needs removal on
         const removed = [it.inserter_id, ...(it.idle_arms ?? [])].sort((a, b) => a - b);
-        const removeOnly = `remove ${removed.length === 1 ? 'Inserter' : 'Inserters'} ${listed(removed)}`
+        const remove_only = `remove ${removed.length === 1 ? 'Inserter' : 'Inserters'} ${listed(removed)}`
             + `${it.chest_fed ? `${removed.length === 1 ? '' : ','} and turn on "Remove unfiltered items" on ${chest}` : ''}.`;
-        const remove = `; or ${removeOnly}`;
+        const remove = `; or ${remove_only}`;
         if (it.chest_kind === 'holds') {
             const put = item(it.chest_item!);
             if (it.no_put) {
@@ -375,7 +375,7 @@ const oneItemTexts = (nameOf: (sink: BeltPickupSinkInserter['sink']) => string) 
         const moves = it.whitelist ?? [];
         if (moves.length === 1) {
             return it.chest_kind === 'unset' ? `Put ${item(moves[0])} on Belt ${it.belt_id}, and set the item of ${chest} to ${item(moves[0])}${remove}`
-                : `Put ${item(moves[0])} on Belt ${it.belt_id}, or ${removeOnly}`;
+                : `Put ${item(moves[0])} on Belt ${it.belt_id}, or ${remove_only}`;
         }
         return `Put ${oneOf(moves)} on Belt ${it.belt_id}, ${it.chest_kind === 'unset' ? `set the item of ${chest} to that item, and ` : 'and '}`
             + `set the filters of Inserter ${it.inserter_id} ${filtersTo(it)} that item only${remove}`;
@@ -502,11 +502,11 @@ export class BeltPickupSinkError extends Error {
             if (others.length > 0) idle.unshift(BeltPickupSinkError.formatMessage(others, chests));
             return idle.join(' ');
         }
-        const oneItem = oneItemTexts(nameOf);
+        const one_item = oneItemTexts(nameOf);
         const route = (it: BeltPickupSinkInserter, alone = false) => {
             const { belt_id, sink, reason } = it;
             const drop = sink.type === 'belt' ? `onto Belt ${sink.id}` : `into ${nameOf(sink)}`;
-            const appositive = reason === 'items' ? oneItem.appositive(it, alone)
+            const appositive = reason === 'items' ? one_item.appositive(it, alone)
                 : reason === 'removes' || reason === 'filters' ? `${SINK_REASONS[reason].route}${it.also_filters ? ' and has filters' : ''}` : '';
             return `takes from Belt ${belt_id} and drops ${drop}${appositive}`;
         };
@@ -525,9 +525,9 @@ export class BeltPickupSinkError extends Error {
             + `${inserters.map(it => `Inserter ${it.inserter_id} ${route(it)}`).join('; ')}.`;
         if (inserters.every(it => it.reason === 'items')) {
             if (inserters.length === 1) {
-                return `Inserter ${inserters[0].inserter_id} ${route(inserters[0], true)}. ${ONE_ITEM.rule} ${oneItem.fixes(inserters).join(' ')}`;
+                return `Inserter ${inserters[0].inserter_id} ${route(inserters[0], true)}. ${ONE_ITEM.rule} ${one_item.fixes(inserters).join(' ')}`;
             }
-            return `${opening(false)} ${ONE_ITEM.rule} ${oneItem.fixes(inserters).join(' ')}`;
+            return `${opening(false)} ${ONE_ITEM.rule} ${one_item.fixes(inserters).join(' ')}`;
         }
         if (inserters.every(it => it.reason === undefined)) {
             if (inserters.length === 1) {
@@ -568,7 +568,7 @@ export class BeltPickupSinkError extends Error {
             : it.then ? [{ inserter_id: it.inserter_id, belt_id: it.belt_id, sink: it.sink, ...it.then }] : []);
         if (items.length > 0) {
             rules.push(ONE_ITEM.mixed);
-            fixes.push(...oneItem.fixes(items));
+            fixes.push(...one_item.fixes(items));
         }
         const head = inserters.length === 1 ? `Inserter ${inserters[0].inserter_id} ${route(inserters[0])}.` : opening(false);
         return `${head} ${rules.join(' ')} This build cannot be clocked.${fixes.length ? ` ${fixes.join(' ')}` : ''}`;
@@ -699,10 +699,10 @@ const summedOverCopies = (issue: SharedLaneSupplyIssue): boolean => !issue.per_c
 export function describeSharedLaneSupply(issue: SharedLaneSupplyIssue): string {
     const one = issue.lanes.length === 1;
     const lanes = describeLanes(issue);
-    const Lanes = `${lanes.charAt(0).toUpperCase()}${lanes.slice(1)}`;
+    const capitalized_lanes = `${lanes.charAt(0).toUpperCase()}${lanes.slice(1)}`;
     if (!summedOverCopies(issue)) {
         return issue.per_copy && issue.copies > 1
-            ? `${Lanes} ${one ? 'is' : 'are'} per copy. Each copy takes ${formatRate(issue.items_per_second, issue.supply_per_second)} a second from ${one ? 'its lane' : 'its lanes'}, `
+            ? `${capitalized_lanes} ${one ? 'is' : 'are'} per copy. Each copy takes ${formatRate(issue.items_per_second, issue.supply_per_second)} a second from ${one ? 'its lane' : 'its lanes'}, `
                 + `and the supply rate of ${one ? 'the lane' : 'the lanes'} is ${formatRate(issue.supply_per_second)} a second.`
             : `The build takes ${formatRate(issue.items_per_second, issue.supply_per_second)} a second from ${lanes}, `
                 + `and ${one ? 'its' : 'their'} supply rate is ${formatRate(issue.supply_per_second)} a second.`;
@@ -743,8 +743,8 @@ const DIRECTION_WORDS = { 0: 'north', 4: 'east', 8: 'south', 12: 'west' } as con
 export class FlowAcrossCopySpacingError extends Error {
     public readonly issues: FlowAcrossCopySpacingIssue[];
 
-    constructor(issues: FlowAcrossCopySpacingIssue[], copyOffset: { x: number; y: number }) {
-        super(FlowAcrossCopySpacingError.formatMessage(issues, copyOffset));
+    constructor(issues: FlowAcrossCopySpacingIssue[], copy_offset: { x: number; y: number }) {
+        super(FlowAcrossCopySpacingError.formatMessage(issues, copy_offset));
         this.name = 'FlowAcrossCopySpacingError';
         this.issues = issues;
     }

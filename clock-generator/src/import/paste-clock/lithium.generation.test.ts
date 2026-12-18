@@ -10,5 +10,5 @@ const LEFT_OUT: LeftOut = {};
 const DROPPED: Dropped = { chest: [4] };
 
 describe("a pasted blueprint of the lithium plate 80 sample", () => {
-    tierSuite({ build: BUILD, record: RECORD, units: UNITS, leftOut: LEFT_OUT, dropped: DROPPED, paired: { moved: false } });
+    tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT, dropped: DROPPED, paired: { moved: false } });
 });

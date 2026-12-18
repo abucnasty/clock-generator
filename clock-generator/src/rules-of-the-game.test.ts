@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ConfigSchema, MiningDrillConfigSchema } from "./config";
 import { ItemSet, itemRef, sameItem } from "./data/item-ref";
-import { ConfigPaths } from "./config/config-paths";
+import { config_paths } from "./config/config-paths";
 import { loadConfigFromFile } from "./config/loader";
 import { Entity, ReadableEntityRegistry } from "./entities";
 import { Lane } from "./entities/belt/belt";
@@ -10,7 +10,7 @@ import { drillWindowTicks } from "./crafting/candidates/round-robin-polling";
 import { buildTraits } from "./entities/traits/build-traits";
 import { withUnstatedLaneEnds } from "./entities/traits/lane-ends";
 import { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks, laneHandRoomTicks, miningDrillMaxInsertion, nearestLaneFirst } from "./rules-of-the-game";
-import { TestConfigPaths } from "../tests/configs/paths";
+import { test_config_paths } from "../tests/configs/paths";
 
 /**
  * The tables of recorded cases of the rules of the game that have no table elsewhere (see rules-of-the-game.ts for
@@ -24,7 +24,7 @@ describe("the rules of the game", () => {
         let advanced_circuit: ReadableEntityRegistry;
 
         beforeAll(async () => {
-            advanced_circuit = await registryOf(ConfigPaths.ADVANCED_CIRCUIT_240);
+            advanced_circuit = await registryOf(config_paths.ADVANCED_CIRCUIT_240);
         });
 
         // the cryogenic plant that makes plastic in the advanced circuit scaffold: with 100 plastic bars in its output
@@ -75,7 +75,7 @@ describe("the rules of the game", () => {
 
         // the function on the stone brick sample, whose furnaces have a limit of 70 for stone, above the stack
         it("fills a stone furnace to its insertion limit for stone plus 64", async () => {
-            const registry = await registryOf(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+            const registry = await registryOf(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
             const drill = registry.getAll().filter(Entity.isDrill)[0];
             const furnace = registry.getAll().filter(Entity.isMachine).find(it => it.inputs.has({ name: "stone", quality: "normal" }))!;
             expect(furnace.inputs.getOrThrow({ name: "stone", quality: "normal" }).automated_insertion_limit.quantity).toBe(70);
@@ -204,7 +204,7 @@ describe("the rules of the game", () => {
         // agricultural science: the three inserters that bring nutrients off the belt with their bioflux; without the
         // room the windows of batched swings closed on partly filled hands, 377 of 400 a window cycle in the game
         it("is the ticks a hand of fuel takes to fill, for an inserter that takes fuel off a belt as well as an ingredient", async () => {
-            const registry = await registryOf(ConfigPaths.AGRICULTURAL_SCIENCE_250);
+            const registry = await registryOf(config_paths.AGRICULTURAL_SCIENCE_250);
             expect(Object.fromEntries(fuelHandRoomTicks(registry))).toEqual({ "inserter:1": 4, "inserter:2": 4, "inserter:11": 4 });
         });
     });
@@ -214,7 +214,7 @@ describe("the rules of the game", () => {
         // filled at 228-231, swung, dropped at 235 and was back at 238; the bioflux hand planned for 228-231 would have
         // filled at 239-242, and the window, 1 tick after the planned hand was full and 4 of room for one more hand, closed at 236
         it("is the hand cycle less the tick after the planned last hand is full, less the room for one more hand: 6 of 11", async () => {
-            const registry = await registryOf(TestConfigPaths.AGRICULTURAL_SCIENCE_50_FUEL_ON_NEAR_LANE);
+            const registry = await registryOf(test_config_paths.AGRICULTURAL_SCIENCE_50_FUEL_ON_NEAR_LANE);
             const lane_room = laneHandRoomTicks(registry);
             const room = delayedHandRoomTicks(registry);
             expect(Object.fromEntries(room)).toEqual({ "inserter:1": 6, "inserter:2": 6, "inserter:11": 6 });
@@ -233,8 +233,8 @@ describe("the rules of the game", () => {
 
         it("is none where the ingredient is on the near lane: the hand of fuel waits behind the planned hands", async () => {
             // the sample's config before its five copies: inserter 11 takes bioflux off its near lane; inserters 1 and 2 have the nutrients there
-            expect(Object.fromEntries(delayedHandRoomTicks(await registryOf(TestConfigPaths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE)))).toEqual({ "inserter:1": 6, "inserter:2": 6 });
-            const iron_bacteria = await registryOf(ConfigPaths.IRON_BACTERIA_380_CULTIVATION);
+            expect(Object.fromEntries(delayedHandRoomTicks(await registryOf(test_config_paths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE)))).toEqual({ "inserter:1": 6, "inserter:2": 6 });
+            const iron_bacteria = await registryOf(config_paths.IRON_BACTERIA_380_CULTIVATION);
             expect(Object.fromEntries(fuelHandRoomTicks(iron_bacteria))).toEqual({ "inserter:9": 4, "inserter:10": 4 });
             expect(delayedHandRoomTicks(iron_bacteria).size).toBe(0);
             expect(fuelRoomTicks(iron_bacteria).size).toBe(0);
@@ -243,7 +243,7 @@ describe("the rules of the game", () => {
         it("is none for an inserter that takes two ingredients off one belt, whatever its near lane", async () => {
             // utility science: inserter 2 takes processing units and low density structures off belt 2, neither a fuel
             for (const near_lane of [1, 2] as const) {
-                const config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120));
+                const config = structuredClone(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120));
                 config.inserters[1].source = { ...config.inserters[1].source as Extract<typeof config.inserters[1]["source"], { type: "belt" }>, near_lane };
                 const registry = createEntityRegistryFromConfig(config);
                 expect(laneHandRoomTicks(registry).get("inserter:2")).toBe(4);

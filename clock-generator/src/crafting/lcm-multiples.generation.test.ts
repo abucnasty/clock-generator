@@ -2,7 +2,7 @@ import { withPlanningPeriod, type PlanningConfig, type PlanningOverrides } from 
 import { itemRef } from "../data/item-ref";
 import { openNativeSession } from "../core-node";
 import { expect, test, vi } from "vitest";
-import { ConfigPaths, ConfigSchema, loadConfigFromFile, type Config } from "../config";
+import { config_paths, ConfigSchema, loadConfigFromFile, type Config } from "../config";
 import { generateClockAlternatives, planClockAlternatives, runClockAlternativeTask, type ClockAlternative } from "./alternatives";
 import { gearSetpoint } from "../../tests/configs/fractional-setpoint";
 import { plannedTerminalSwingCount, plannedWithFractionalSwings } from "./sequence/cycle/output-cycle";
@@ -42,12 +42,12 @@ const twins = [
     { name: "twin-m3", arms: [5, 6], lcm: 3, period: 1440, output: 48, pinnedWakeups: 427.5, ceiling: 472.8, explicitStartPhases: FULL_CHECK_START_PHASES },
 ];
 
-function expectClockToHold(config: Config, clock: ClockAlternative, period: number, output: number, startPhases: number | null = AS_BUILT_START_PHASES): void {
+function expectClockToHold(config: Config, clock: ClockAlternative, period: number, output: number, start_phases: number | null = AS_BUILT_START_PHASES): void {
     const { result } = clock;
     expect(result.simulation_duration.ticks).toBe(period);
     expect(result.stability_check).toMatchObject({
         expected_output_items: output,
-        as_built: { actual_output_items: output, holds: true, ...(startPhases === null ? {} : { start_phases_checked: startPhases }) },
+        as_built: { actual_output_items: output, holds: true, ...(start_phases === null ? {} : { start_phases_checked: start_phases }) },
     });
     expect(result.stability_check.as_built?.failed_start_offset).toBeUndefined();
     expect(clock.verdict).toBe("stable");
@@ -110,15 +110,15 @@ test.each(twins)("automatically offers and selects a repeat on $name", ({ arms, 
         && result.used_lcm === lcm && plannedTerminalSwingCount(result.output_cycle_plan) === 1);
     expectRepeat(witness, lcm);
     expectClockToHold(config, witness, period, output);
-    const witnessCost = witness.assessment.wake_ups_per_minute!;
-    expect(Number.isFinite(witnessCost)).toBe(true);
-    expect(Math.round(witnessCost * 10) / 10).toBeLessThanOrEqual(ceiling);
+    const witness_cost = witness.assessment.wake_ups_per_minute!;
+    expect(Number.isFinite(witness_cost)).toBe(true);
+    expect(Math.round(witness_cost * 10) / 10).toBeLessThanOrEqual(ceiling);
 
     const selected = alternatives[selected_index];
     if (selected !== witness) {
-        expect(selected.assessment.wake_ups_per_minute).toBeLessThan(witnessCost);
-        const selectedPeriod = selected.result.simulation_duration.ticks;
-        expectClockToHold(config, selected, selectedPeriod, selectedPeriod * 2 / 60, null);
+        expect(selected.assessment.wake_ups_per_minute).toBeLessThan(witness_cost);
+        const selected_period = selected.result.simulation_duration.ticks;
+        expectClockToHold(config, selected, selected_period, selected_period * 2 / 60, null);
     }
 
     const { context, primary, tasks } = planClockAlternatives(config, { logger: quiet });
@@ -139,14 +139,14 @@ test.each(twins)("automatically offers and selects a repeat on $name", ({ arms, 
 });
 
 test("keeps the 240-tick Copper Cable Fast clock when a longer repeat only tiles it", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST);
+    const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
     const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
     expect(alternatives[selected_index].result.simulation_duration.ticks).toBe(240);
     expect(alternatives.some(clock => /_lcm_/.test(clock.id))).toBe(false);
 });
 
 test("skips a verified Car Chest repeat whose only changed windows belong to a drill feeding the car", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+    const config = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
     const { context, primary, tasks } = planClockAlternatives(config, { logger: quiet });
     expect(context.window_cycle_ticks).toBe(288);
     expect(tasks.map(task => task.id)).toContain("lcm-9");
@@ -194,7 +194,7 @@ test.each([
 });
 
 test("adds no repeats for a destroyed target", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+    const config = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED);
     expect(config.setpoint.counts).toBe("destroyed");
     expect(planClockAlternatives(config, { logger: quiet }).tasks.filter(task => task.id.startsWith("lcm-"))).toEqual([]);
 });

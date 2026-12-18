@@ -52,9 +52,9 @@ type LossRecipe = {
 
 // Requests are attached to the observations they produced. Verification reuse keeps the same
 // objects, and discarded candidates give up their requests along with their rows.
-export const proofRequests = new WeakMap<object, string>();
-export const spanProofRecipes = new WeakMap<ClockRunProof, SpanRecipe>();
-export const lossProofRecipes = new WeakMap<RecoveryProof, LossRecipe>();
+export const proof_requests = new WeakMap<object, string>();
+export const span_proof_recipes = new WeakMap<ClockRunProof, SpanRecipe>();
+export const loss_proof_recipes = new WeakMap<RecoveryProof, LossRecipe>();
 
 /** The only trigger for the selected clock's priced proof: Node, the browser worker and the hook all ask here. */
 export function proofRequested(config: Config, options: Pick<GenerateClockOptions, "prove_selected_clock">): boolean {
@@ -66,8 +66,8 @@ export type ClockProofReplay = readonly (SpanRecipe | LossRecipe | null)[];
 
 export function clockProofReplayOf(ledger: readonly ProofLedgerRow[]): ClockProofReplay {
     return ledger.map(row => {
-        if (row.part !== "recovery") return spanProofRecipes.get(row) ?? null;
-        return row.status === "not_tried" ? null : lossProofRecipes.get(row) ?? null;
+        if (row.part !== "recovery") return span_proof_recipes.get(row) ?? null;
+        return row.status === "not_tried" ? null : loss_proof_recipes.get(row) ?? null;
     });
 }
 
@@ -75,8 +75,8 @@ export function restoreClockProofReplay(ledger: readonly ProofLedgerRow[], repla
     ledger.forEach((row, index) => {
         const recipe = replay[index];
         if (recipe == null) return;
-        if (row.part !== "recovery" && "inputs" in recipe) spanProofRecipes.set(row, recipe);
-        if (row.part === "recovery" && row.status !== "not_tried" && "witness" in recipe) lossProofRecipes.set(row, recipe);
+        if (row.part !== "recovery" && "inputs" in recipe) span_proof_recipes.set(row, recipe);
+        if (row.part === "recovery" && row.status !== "not_tried" && "witness" in recipe) loss_proof_recipes.set(row, recipe);
     });
 }
 

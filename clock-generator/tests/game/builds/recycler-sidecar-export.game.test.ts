@@ -8,13 +8,13 @@ import {REPOSITORY_ROOT} from "../helpers/fixture-paths";
 import {composeProbeSource} from "../helpers/probe-source";
 
 const MODULES = ["types", "helpers", "pickup-supply", "drop-merge", "suggested-target", "extraction", "export"];
-const sidecarModules = "local capture_modules, require = {}, nil\nrequire = function(name) return assert(capture_modules[name], name) end\n"
+const sidecar_modules = "local capture_modules, require = {}, nil\nrequire = function(name) return assert(capture_modules[name], name) end\n"
     + MODULES.map(name => {
         const source = fs.readFileSync(path.join(REPOSITORY_ROOT, "clock-generator-recorder/scripts/describe/" + name + ".lua"), "utf8");
         return "capture_modules[\"__clock-generator-recorder__.scripts.describe." + name + "\"] = (function()\n" + source + "\nend)() or true\n";
     }).join("");
 const scaffold = path.join(REPOSITORY_ROOT, "clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-240-recycler-belt-fed.scaffold");
-const originalHash = "3cb6ca71400bda8580d605cbbc3eff69f4db594ee761a27311bdefe2487573a5";
+const original_hash = "3cb6ca71400bda8580d605cbbc3eff69f4db594ee761a27311bdefe2487573a5";
 
 type Candidate = {unit_number: number; name: string; type: string; position: {x: number; y: number}};
 type Recycler = {unit_number: number; recipe: string | false; products_finished: number; status_name: string;
@@ -39,7 +39,7 @@ test("Sidecar resolves a recycler's selected result receiver before the first ou
     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const bytes = fs.readFileSync(scaffold);
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(originalHash);
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(original_hash);
     const retained = process.env.RECYCLER_SIDECAR_CAPTURE_DIR;
     const parent = retained ? path.resolve(retained) : fs.mkdtempSync(path.join(os.tmpdir(), "recycler-sidecar-export-"));
     fs.mkdirSync(parent, {recursive: true});
@@ -57,7 +57,7 @@ test("Sidecar resolves a recycler's selected result receiver before the first ou
             fs.mkdirSync(directory, {recursive: true});
             await recordInFactorio({
                 factorio: factorio!, save: save!, blueprint: bytes.toString("utf8").trim(),
-                lua: sidecarModules + composeProbeSource(path.join(__dirname, "recycler-sidecar-export-probe.lua"), {state: run.state}),
+                lua: sidecar_modules + composeProbeSource(path.join(__dirname, "recycler-sidecar-export-probe.lua"), {state: run.state}),
                 out: path.join(directory, "recording.json"), work_dir: path.join(directory, "game"), ticks: 60,
                 warmup_ticks: run.warmup, seed: run.state === "idle-seeded"
                     ? [{target: {name: "recycler"}, item: "processing-unit", count: 1}] : [],

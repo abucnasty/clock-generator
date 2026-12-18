@@ -209,9 +209,9 @@ function replay(clip: Clip, seed: PartStep[], tolerance: number, label: string) 
             const stack = (answers[k++] as PartStock).peek;
             hand = answers[k++] as PartHand;
             if (hand.quantity > before) {
-                const observedRadius = Math.hypot(frame.hand[0], frame.hand[1] + 256);
-                const modeledRadius = radius[clip.lane - 1][stack![0]];
-                expect(Math.abs(modeledRadius - observedRadius), `native hand radius at ${clip.game_tick}/${frame.tick}`).toBeLessThan(tolerance);
+                const observed_radius = Math.hypot(frame.hand[0], frame.hand[1] + 256);
+                const modeled_radius = radius[clip.lane - 1][stack![0]];
+                expect(Math.abs(modeled_radius - observed_radius), `native hand radius at ${clip.game_tick}/${frame.tick}`).toBeLessThan(tolerance);
             }
         } else hand = answers[k++] as PartHand;
         expect(hand.quantity, `${label}${clip.item} at native ${clip.game_tick}, collection tick ${frame.tick}`).toBe(frame.held);

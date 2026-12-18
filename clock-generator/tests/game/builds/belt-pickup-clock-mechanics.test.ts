@@ -1,7 +1,7 @@
 import { rateDecimal } from "../../../src/config/setpoint-rate";
 import {describe, expect, test} from "vitest";
 import {CLOCK_TEST_SPEEDS} from "../helpers/belt-speed-fixtures";
-import {GameFixturePaths} from "../helpers/fixture-paths";
+import {game_fixture_paths} from "../helpers/fixture-paths";
 import {
     expectRunIsConsistent, PICKUP_GEOMETRIES, PICKUP_INGREDIENTS, readFixtureFigures,
 } from "../helpers/fixture-mechanics";
@@ -26,7 +26,7 @@ interface RecordedHands {
     model_difference_count: number;
     replay_difference_count: number;
 }
-const recorded = readFixtureFigures<RecordedHands>(GameFixturePaths.DIFFERENT_ITEMS, "speed-expectations.json.zst");
+const recorded = readFixtureFigures<RecordedHands>(game_fixture_paths.DIFFERENT_ITEMS, "speed-expectations.json.zst");
 
 describe("first hand at each tier and geometry: the simulator against the game's recorded hands", () => {
     for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of PICKUP_GEOMETRIES) for (const backed of [false, true]) {

@@ -40,21 +40,21 @@ function scaffoldOutputLine(off_line: readonly number[]): NonNullable<Config['ou
     if (first.length === 0 || off_line.some(machine => machine < 1 || machine > 4)) {
         throw new Error('automationRow: off_line takes some of the first four assemblers, not all of them');
     }
-    const sideExit = { lane: 'right' as const, layout: 'side-exit' as const };
+    const side_exit = { lane: 'right' as const, layout: 'side-exit' as const };
     return {
         side_belt: { lane: 'right', tiles: 2, left_curves: 1 },
         stretches: [
             { points: [
-                ...first.map((machine, k) => k === 0 ? { side_load: [machine], ...sideExit }
-                    : { tiles: (machine - first[k - 1]) * SCAFFOLD_PITCH, side_load: [machine], ...sideExit }),
+                ...first.map((machine, k) => k === 0 ? { side_load: [machine], ...side_exit }
+                    : { tiles: (machine - first[k - 1]) * SCAFFOLD_PITCH, side_load: [machine], ...side_exit }),
                 { tiles: (4 - first[first.length - 1]) * SCAFFOLD_PITCH + 2, right_curves: 1 },
             ] },
             { points: [
                 { side_load: { stretch: 1 }, lane: 'left', layout: 'side-entrance' },
                 { tiles: 7, drop: 5, lane: 'right' },
-                { tiles: 11, left_curves: 1, right_curves: 1, side_load: [6], ...sideExit },
-                { tiles: SCAFFOLD_PITCH, side_load: [7], ...sideExit },
-                { tiles: SCAFFOLD_PITCH, side_load: [8], ...sideExit },
+                { tiles: 11, left_curves: 1, right_curves: 1, side_load: [6], ...side_exit },
+                { tiles: SCAFFOLD_PITCH, side_load: [7], ...side_exit },
+                { tiles: SCAFFOLD_PITCH, side_load: [8], ...side_exit },
                 { tiles: 16, splitter_input: 'right' },
             ] },
             { points: [{ drop: 9, lane: 'left' }, { tiles: 16, left_curves: 1, right_curves: 3, splitter_input: 'left' }] },

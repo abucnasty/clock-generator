@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { loadConfigFromFile } from "../../../src/config/loader";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import { withoutOutsideSupply } from "../../../src/config/outside-supply";
 import { OpenRange } from "../../../src/data-types";
 import { copiesRequestOf } from "../../../src/crafting/plan/run-backend";
@@ -11,7 +11,7 @@ import { recordedCoreRun } from "../core-backend";
 const quiet = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
 
 it("holds the automation science 240 output belt exactly once in the state used to compare repeats", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+    const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
     const windows = new Map([["inserter:2", [OpenRange.from(1, 37), OpenRange.from(109, 145)]],
         ["inserter:1", [OpenRange.from(0, 50), OpenRange.from(122, 149), OpenRange.from(159, 186), OpenRange.from(215, 215)]]]);
     const { readings } = sharedLaneRunsOf(config);

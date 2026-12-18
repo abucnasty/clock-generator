@@ -1,6 +1,6 @@
 import { createEntityRegistryFromConfig } from "../../crafting/sequence/config-registry";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { Entity } from "../entity";
@@ -12,7 +12,7 @@ describe("the machine facts of the traits", () => {
     // with its parameters, are the facts of the traits built from the config
     it("are the facts of the entity and of the parameters it was configured with, for every machine of every sample", async () => {
         let machines = 0;
-        for (const [key, file] of Object.entries(ConfigPaths)) {
+        for (const [key, file] of Object.entries(config_paths)) {
             const config = await loadConfigFromFile(file) as Config;
             const traits = buildTraits(config);
             for (const machine of createEntityRegistryFromConfig(config).getAll().filter(Entity.isMachine)) {

@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import type { PlanComposition } from "../../data-types/build-plan";
 import { SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
 import { wholeSwingWindowCyclesBelow } from "../whole-swing-window-cycles";
@@ -17,7 +17,7 @@ const plannedWindowCycleOf = (composition: PlanComposition): number => compositi
     ? composition.main_window_cycle.ticks : composition.over_limit_action.terms.tried[0].window_cycle_ticks;
 
 describe("the build plan", () => {
-    describe.each(Object.entries(ConfigPaths))("of %s", (key, file) => {
+    describe.each(Object.entries(config_paths))("of %s", (key, file) => {
         it("matches its snapshot, its main period is the planning run's, and its utilization is the feasibility pass's", async () => {
             const { config, feasibility, plan, validation } = await planOfSample(file);
             await expect(planSnapshotOf(plan, key)).toMatchFileSnapshot(path.join(SNAPSHOTS, `${key}.plan.json`));
@@ -30,7 +30,7 @@ describe("the build plan", () => {
                     .toEqual([...utilization.machines].sort((a, b) => a - b));
                 for (const entry of entries) {
                     expect([entry.crafts_needed, entry.crafts_capacity, entry.utilization].map(it => `${it.numerator}/${it.denominator}`))
-                        .toEqual([utilization.crafts_needed, utilization.crafts_capacity, utilization.utilization].map(it => `${it.getNumerator}/${it.getDenominator}`));
+                        .toEqual([utilization.crafts_needed, utilization.crafts_capacity, utilization.utilization].map(it => `${it.get_numerator}/${it.get_denominator}`));
                 }
             }
             expect(listed.length).toBeGreaterThanOrEqual(feasibility.utilizations.length);
@@ -56,7 +56,7 @@ describe("the build plan", () => {
     });
 
     it("keeps no snapshot of a sample that is gone", () => {
-        const keys = new Set(Object.keys(ConfigPaths));
+        const keys = new Set(Object.keys(config_paths));
         const files = fs.existsSync(SNAPSHOTS) ? fs.readdirSync(SNAPSHOTS).filter(file => file.endsWith(".plan.json")) : [];
         expect(files.filter(file => !keys.has(file.replace(/\.plan\.json$/, "")))).toEqual([]);
     });

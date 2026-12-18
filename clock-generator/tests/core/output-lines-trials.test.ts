@@ -62,27 +62,27 @@ test.skipIf(coreMissing() !== undefined)("verdict trials skip output hands and t
     }
     try {
         const { primary } = planClockAlternatives(config, { logger: quiet });
-        const clockRun = primary?.alternatives[0]?.result.clock_only_run;
-        expect(clockRun && outputLinesOfRun(clockRun)?.statuses).toEqual([
+        const clock_run = primary?.alternatives[0]?.result.clock_only_run;
+        expect(clock_run && outputLinesOfRun(clock_run)?.statuses).toEqual([
             expect.objectContaining({ inserter: 2, status: "graph" }),
             expect.objectContaining({ inserter: 3, status: "graph" }),
         ]);
-        let measuredTraces = 0;
-        let recordedHands = 0;
+        let measured_traces = 0;
+        let recorded_hands = 0;
         for (const [request, response] of omitted) {
             const parsed = JSON.parse(request) as Request;
             const { output_lines, loop_ledger: _measured_work, ...measured } = JSON.parse(run(JSON.stringify({
                 ...parsed, members: { ...parsed.members, output_lines: true },
             })));
             if (output_lines !== undefined) {
-                measuredTraces++;
-                recordedHands += output_lines.hands.length;
+                measured_traces++;
+                recorded_hands += output_lines.hands.length;
             }
             const { loop_ledger: _original_work, ...original } = JSON.parse(response);
             expect(original).toStrictEqual(measured);
         }
-        expect(measuredTraces).toBeGreaterThan(1);
-        expect(recordedHands).toBeGreaterThan(0);
+        expect(measured_traces).toBeGreaterThan(1);
+        expect(recorded_hands).toBeGreaterThan(0);
     } finally {
         core.run = run;
         core.batch = batch;

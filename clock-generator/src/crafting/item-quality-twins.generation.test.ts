@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { CollectingLogger } from "../common/logger";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema, type Config } from "../config/schema";
 import { FactorioDataService } from "../data/factorio-data-service";
@@ -35,7 +35,7 @@ function normalNames(value: unknown): unknown {
     if (isItemRef(value)) return itemRef(value.name);
     if (typeof value === "string") {
         return value
-            .replace(/(^|[.!?] )Uncommon ([a-z])/g, (_, sentenceStart: string, initial: string) => sentenceStart + initial.toUpperCase())
+            .replace(/(^|[.!?] )Uncommon ([a-z])/g, (_, sentence_start: string, initial: string) => sentence_start + initial.toUpperCase())
             .replace(/\b[Uu]ncommon |\/uncommon|,quality=uncommon/g, "");
     }
     if (Array.isArray(value)) return value.map(normalNames);
@@ -115,21 +115,21 @@ function groupedConfig(): Config {
 }
 
 test.each([
-    ["automation 240", () => loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240)],
-    ["logistic 240", () => loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240)],
-    ["lithium 80", () => loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST)],
+    ["automation 240", () => loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240)],
+    ["logistic 240", () => loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240)],
+    ["lithium 80", () => loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST)],
     ["iron bacteria", bacteriaConfig],
-    ["ore voider", () => loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED)],
+    ["ore voider", () => loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED)],
     ["groups feeding the target", groupedConfig],
 ] as const)("%s keeps generation results when all items are uncommon", async (_, load) => {
     const normal = await load();
-    const { proofLedgers: baselineProofLedgers, judgedHashes: baselineHashes, ...baseline } = observations(normal);
-    const { proofLedgers: twinProofLedgers, judgedHashes: twinHashes, ...twin } = observations(uncommonTwin(normal));
+    const { proofLedgers: baseline_proof_ledgers, judgedHashes: baseline_hashes, ...baseline } = observations(normal);
+    const { proofLedgers: twin_proof_ledgers, judgedHashes: twin_hashes, ...twin } = observations(uncommonTwin(normal));
     // the same rows are hashed; the twin's checks judge other items, so none of its hashes is one of the build's
-    expect(twinHashes.map(hash => hash === undefined)).toEqual(baselineHashes.map(hash => hash === undefined));
-    expect(twinHashes.filter(hash => hash !== undefined && baselineHashes.includes(hash))).toEqual([]);
-    expect(baselineProofLedgers.every(ledger => ledger !== undefined && ledger.length > 0)).toBe(true);
-    expect.soft(JSON.stringify(normalNames(twinProofLedgers)), "serialized proof ledgers").toBe(JSON.stringify(baselineProofLedgers));
+    expect(twin_hashes.map(hash => hash === undefined)).toEqual(baseline_hashes.map(hash => hash === undefined));
+    expect(twin_hashes.filter(hash => hash !== undefined && baseline_hashes.includes(hash))).toEqual([]);
+    expect(baseline_proof_ledgers.every(ledger => ledger !== undefined && ledger.length > 0)).toBe(true);
+    expect.soft(JSON.stringify(normalNames(twin_proof_ledgers)), "serialized proof ledgers").toBe(JSON.stringify(baseline_proof_ledgers));
     for (const field of Object.keys(baseline) as (keyof typeof baseline)[]) {
         expect.soft(normalNames(twin[field]), field).toEqual(baseline[field]);
     }

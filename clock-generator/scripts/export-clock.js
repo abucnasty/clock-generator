@@ -5,7 +5,7 @@
 // the clocks: no game is started. The generator is the built one (`npx tsc`
 // first), or the checkout CLOCK_GENERATOR_ROOT names.
 //
-//   <config>          a sample key of ConfigPaths (AUTOMATION_SCIENCE_240) or the path of a config JSON
+//   <config>          a sample key of config_paths (AUTOMATION_SCIENCE_240) or the path of a config JSON
 //   --alternative     which of the generator's potential clocks: its id (as record-clock.js and the UI name it), `selected`
 //                     (the default) or `all`; several ids may be given with commas. Unstable ones are written too, with their
 //                     verdict, and place-clocks leaves a cell with one unclocked
@@ -39,7 +39,7 @@ if (positional.length !== 1 || arg("out") === null) {
 const out_dir = path.resolve(arg("out"));
 const { dist, quiet, loadSample } = require("./lib");
 const { scaffoldOf } = require("./scaffold-of");
-const { ConfigPaths } = dist("config/config-paths.js");
+const { config_paths } = dist("config/config-paths.js");
 const { generateClockAlternatives, clockFromWindows } = dist("crafting/generate-blueprint.js");
 const { encodeBlueprintFile } = dist("blueprints/serde.js");
 const { withoutOutsideSupply } = dist("config/outside-supply.js");
@@ -112,9 +112,9 @@ function armOf(alternative, clock, config_path, selected_id, always_on = false) 
 
 (async () => {
     const key = positional[0];
-    const config_path = ConfigPaths[key] ?? path.resolve(key);
+    const config_path = config_paths[key] ?? path.resolve(key);
     const name = path.basename(config_path, ".json");
-    const config_label = ConfigPaths[key] === undefined ? config_path : key;
+    const config_label = config_paths[key] === undefined ? config_path : key;
     fs.mkdirSync(out_dir, { recursive: true });
     const config = await loadSample(key, flag("backed-up-belts"));
 

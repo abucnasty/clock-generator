@@ -1,6 +1,6 @@
 import { itemRef as fixtureItem } from '../data/item-ref';
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { Config, ConfigSchema } from "../config/schema";
 import { buildLanesOf, CheckedLanes, checkedLanesOf, CheckedLanesInput, withOtherClocks } from "./checked-lanes";
@@ -165,7 +165,7 @@ describe("the rows of a build that states its output belt", () => {
     const join = (copy: number) => lossOf(copy, 21, 189, { item: { name: "iron-gear-wheel", quality: "normal" }, join_full: { held_hands: 84, hands: 336, target_swings: 378 } });
 
     it("are a full join on the output belt and take less on the input lane, with the copy also short there without the output belt", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240) as Config;
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240) as Config;
         const losses = [join(4), join(8)];
         const judgement = judged(losses, { lanes: ["1/1", "1/2"], loss_facts: [{ ...facts, without_output_belt: { swings: 178, alone_swings: 189 } }, facts] });
         const lanes = checked({ config, judged: judgement });
@@ -182,7 +182,7 @@ describe("the rows of a build that states its output belt", () => {
     });
 
     it("hold at the output belt and count the waits at a join that misses no swing", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240) as Config;
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240) as Config;
         const waits = [{ copy: 1, held_hands: 0, hands: 390 }, { copy: 4, held_hands: 130, hands: 390 }, { copy: 8, held_hands: 130, hands: 390 }];
         const lanes = checked({ config, judged: judged([], { lanes: ["1/1", "1/2"], join_waits: waits }) });
         expect(rows(lanes)[2]).toEqual(["2/1", "holds", "Holds", "Copies 4 and 8 wait for room at their join in 130 of their 390 swings. No swing is missed."]);
@@ -196,7 +196,7 @@ describe("the rows of a build that states its output belt", () => {
 describe("the rows of a build whose copies drop onto one side of a belt", () => {
     it("say the copies drop more than the lane carries on a belt with the item on lane 1 only, and fit on a belt with it on both lanes", async () => {
         // utility science 320: each copy drops 53.33 a second onto belt 3, which carries the packs on both lanes, and onto lane 1 of belt 4
-        const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS) as Config;
+        const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS) as Config;
         const lanes = checked({ config });
         const output = lanes.rows.filter(row => row.belt_id === 3 || row.belt_id === 4);
         const fits = "The 3 copies together drop no more than this lane carries. Not simulated: a copy that drops onto a belt that already carries the other copies' items.";
@@ -214,7 +214,7 @@ describe("the rows of a build whose copies drop onto one side of a belt", () => 
 
 describe("the line of a build that drops into a chest of each copy", () => {
     it("names the chest by its kind and item", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330) as Config;
+        const config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330) as Config;
         const lanes = checked({ config, judged: judged([], { lanes: ["1/1", "1/2"] }) });
         expect(lanes.rows.map(row => `${row.belt_id}/${row.lane}`)).toEqual(["1/1", "1/2"]);
         expect(lanes.line.sentence).toBe("Checked with all 11 copies on the lanes they share. Every copy gets its items. "

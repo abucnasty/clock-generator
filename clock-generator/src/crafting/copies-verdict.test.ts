@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { buildFeeders, type CopiesChecks, verdictWithCopies, withBuildFeeders } from "./copies-verdict";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import { type LaneFeeders, laneFeedersOfConfig } from "./shared-lane-model";
@@ -32,14 +32,14 @@ function counted(judgement: SharedLaneJudgement | (() => SharedLaneJudgement), v
         sharedLanes: () => { runs.lanes++; return typeof judgement === "function" ? judgement() : judgement; },
         trials: () => { runs.trials++; return typeof verdict === "function" ? verdict() : verdict; },
     };
-    const one_copy = () => { runs.one_copy++; return true; };
-    return { runs, checks, one_copy };
+    const oneCopy = () => { runs.one_copy++; return true; };
+    return { runs, checks, one_copy: oneCopy };
 }
 
 describe("the verdict of a clock with the copies", () => {
     it("is a loss without the trials on the copies where a taker loses swings on a shared lane, and asks nothing of one copy", () => {
-        const { runs, checks, one_copy } = counted(loses);
-        const verdict = verdictWithCopies(clock, one_copy, true, "Pitch Pickups", quiet, checks);
+        const { runs, checks, one_copy: oneCopy } = counted(loses);
+        const verdict = verdictWithCopies(clock, oneCopy, true, "Pitch Pickups", quiet, checks);
         expect(verdict.holds).toBe(false);
         expect(verdict.lane_check.losses).toHaveLength(1);
         expect(verdict.copies_trial).toBeNull();
@@ -57,62 +57,62 @@ describe("the verdict of a clock with the copies", () => {
     });
 
     it("judges a clock once in a generation: the second judgement of the same clock runs no check", () => {
-        const { runs, checks, one_copy } = counted(holds);
+        const { runs, checks, one_copy: oneCopy } = counted(holds);
         withRunMemo(() => {
-            const first = verdictWithCopies(clock, one_copy, true, "Pitch Pickups", quiet, checks);
-            const again = verdictWithCopies(clock, one_copy, true, "Coordinated Sources", quiet, checks);
+            const first = verdictWithCopies(clock, oneCopy, true, "Pitch Pickups", quiet, checks);
+            const again = verdictWithCopies(clock, oneCopy, true, "Coordinated Sources", quiet, checks);
             // the hash of the judged config is read, not compared as a function: the same check, the same hash
-            const read = (verdict: typeof first) => ({ ...verdict, judged_config: verdict.judged_config() });
+            const read = (verdict: typeof first) => ({ ...verdict, judgedConfig: verdict.judgedConfig() });
             expect(read(again)).toEqual(read(first));
             expect([currentRunMemo()!.shared_lane_check_hits, currentRunMemo()!.copies_trial_hits]).toEqual([1, 1]);
         });
         expect([runs.lanes, runs.trials]).toEqual([1, 1]);
         // another clock is judged on its own
         withRunMemo(() => {
-            verdictWithCopies(clock, one_copy, true, "Pitch Pickups", quiet, checks);
-            verdictWithCopies({ ...clock, window_cycle_ticks: 144 }, one_copy, true, "Pitch Pickups", quiet, checks);
+            verdictWithCopies(clock, oneCopy, true, "Pitch Pickups", quiet, checks);
+            verdictWithCopies({ ...clock, window_cycle_ticks: 144 }, oneCopy, true, "Pitch Pickups", quiet, checks);
         });
         expect([runs.lanes, runs.trials]).toEqual([3, 3]);
     });
 
     it("is a loss that says why where the check of the lanes stops with an error, and keeps nothing of it", () => {
-        const { runs, checks, one_copy } = counted(() => { throw new Error("Lane 1 of belt 9 is not in the config"); });
+        const { runs, checks, one_copy: oneCopy } = counted(() => { throw new Error("Lane 1 of belt 9 is not in the config"); });
         withRunMemo(() => {
-            const verdict = verdictWithCopies(clock, one_copy, true, "Pitch Pickups", quiet, checks);
+            const verdict = verdictWithCopies(clock, oneCopy, true, "Pitch Pickups", quiet, checks);
             expect(verdict.lane_check).toEqual({ judgement: null, losses: [{ kind: "not_checked", reason: "Lane 1 of belt 9 is not in the config",
                 text: "The lanes its copies share could not be checked: Lane 1 of belt 9 is not in the config." }] });
             expect([verdict.holds, verdict.copies_trial]).toEqual([false, null]);
-            verdictWithCopies(clock, one_copy, true, "Pitch Pickups", quiet, checks);
+            verdictWithCopies(clock, oneCopy, true, "Pitch Pickups", quiet, checks);
         });
         expect(runs.lanes).toBe(2);
     });
 
     it("keeps the verdict of one copy where the trials on the copies stop with an error, saying why, and keeps nothing of them", () => {
-        const { runs, checks, one_copy } = counted(holds, () => { throw new Error("no run"); });
+        const { runs, checks, one_copy: oneCopy } = counted(holds, () => { throw new Error("no run"); });
         withRunMemo(() => {
-            const verdict = verdictWithCopies(clock, one_copy, true, "Pitch Pickups", quiet, checks);
+            const verdict = verdictWithCopies(clock, oneCopy, true, "Pitch Pickups", quiet, checks);
             expect(verdict.copies_trial).toEqual({ survives: true, lanes: [], expected_output_items: 288, recovered_after_window_cycles: null, not_tried: "no run" });
             expect(verdict.holds).toBe(true);
-            verdictWithCopies(clock, one_copy, true, "Pitch Pickups", quiet, checks);
+            verdictWithCopies(clock, oneCopy, true, "Pitch Pickups", quiet, checks);
         });
         expect(runs.trials).toBe(2);
     });
 
     it("makes the checks without the memo where the keys cannot be made, so that what stops them is met where the checks handle it", () => {
-        const { runs, checks, one_copy } = counted(holds);
+        const { runs, checks, one_copy: oneCopy } = counted(holds);
         // windows a key cannot be made of: the checks are given them as they are
         const broken = { ...clock, windows: { ...clock.windows, "inserter:1": null as unknown as { start: number; end: number }[] } };
         withRunMemo(() => {
-            expect(verdictWithCopies(broken, one_copy, true, "Pitch Pickups", quiet, checks).holds).toBe(true);
-            verdictWithCopies(broken, one_copy, true, "Pitch Pickups", quiet, checks);
+            expect(verdictWithCopies(broken, oneCopy, true, "Pitch Pickups", quiet, checks).holds).toBe(true);
+            verdictWithCopies(broken, oneCopy, true, "Pitch Pickups", quiet, checks);
             expect([currentRunMemo()!.shared_lane_check_hits, currentRunMemo()!.copies_trial_hits]).toEqual([0, 0]);
         });
         expect([runs.lanes, runs.trials]).toEqual([2, 2]);
     });
 
     it("fails the generation on an internal error of the generator", () => {
-        const { checks, one_copy } = counted(() => { throw new SecondaryPlanningInvariantError("broken"); });
-        expect(() => verdictWithCopies(clock, one_copy, true, "Pitch Pickups", quiet, checks)).toThrow(SecondaryPlanningInvariantError);
+        const { checks, one_copy: oneCopy } = counted(() => { throw new SecondaryPlanningInvariantError("broken"); });
+        expect(() => verdictWithCopies(clock, oneCopy, true, "Pitch Pickups", quiet, checks)).toThrow(SecondaryPlanningInvariantError);
         const trials = counted(holds, () => { throw new SecondaryPlanningInvariantError("broken"); });
         expect(() => verdictWithCopies(clock, trials.one_copy, true, "Pitch Pickups", quiet, trials.checks)).toThrow(SecondaryPlanningInvariantError);
     });
@@ -120,7 +120,7 @@ describe("the verdict of a clock with the copies", () => {
 
 describe("the feeders of the build a generation is given", () => {
     it("are kept for the checks with the copies while the generation runs, and none outside it", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         expect(buildFeeders()).toBeUndefined();
         const kept = withBuildFeeders(sample, () => {
             // a generation inside, of a build with no feeders, has none; the outer one's come back after it
@@ -133,7 +133,7 @@ describe("the feeders of the build a generation is given", () => {
     });
 
     it("lay out the lanes of the clocked build and key its checks with the copies", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const clocked = withoutOutsideSupply(sample);
         const feeders = laneFeedersOfConfig(sample);
         const rows = (given?: LaneFeeders) => sharedLaneRunsOf(clocked, undefined, given).readings[0].layouts[0].rows;

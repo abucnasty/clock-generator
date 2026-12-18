@@ -1,6 +1,6 @@
 import {beforeAll, describe, expect, it} from "vitest";
 import {loadConfigFromFile} from "../config/loader";
-import {ConfigPaths} from "../config/config-paths";
+import {config_paths} from "../config/config-paths";
 import {generateClockAlternatives, type ClockAlternativesResult} from "./generate-blueprint";
 import {quiet, withSearches, SEARCH_MAKERS, alternativeMakersOf as idsOf, selectedAlternativeOf as selectedOf} from "./generate-blueprint-test-helpers";
 
@@ -11,7 +11,7 @@ describe("the searches only run when they are needed", () => {
         let searched: ClockAlternativesResult;
 
         beforeAll(async () => {
-            searched = generateClockAlternatives(withSearches(await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240)), {logger: quiet});
+            searched = generateClockAlternatives(withSearches(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240)), {logger: quiet});
         });
 
         it("runs the searches when the config asks for them, and keeps the batched clock that beats them", () => {

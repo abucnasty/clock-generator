@@ -97,8 +97,8 @@ export function pickupCaptureProblem(source: PickupSource): string | null {
         return "Bend pickup capture needs a right bend with an upstream pickup.";
     }
     if (capture.model_version >= 2 && !source.pickup_layout) return "Supported pickup capture needs an explicit layout. Paste the blueprint of the build again.";
-    const layoutProblem = pickupLayoutProblem(source);
-    if (layoutProblem) return layoutProblem;
+    const layout_problem = pickupLayoutProblem(source);
+    if (layout_problem) return layout_problem;
     const length = source.pickup_length ?? (source.pickup_layout ? pickupLengthForLayout(source.pickup_layout) : 1);
     if ((capture.entity_type !== "transport-belt" && capture.entity_type !== "underground-belt")
         || length !== (capture.entity_type === "underground-belt" ? 0.5 : 1)

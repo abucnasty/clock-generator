@@ -93,15 +93,15 @@ function evenTurnOffset(
 ): number {
     if (!EntityId.isMachine(inserter.source.entity_id) || !EntityId.isMachine(inserter.sink.entity_id)) return 0;
     const source = entity_registry.getEntityByIdOrThrow(inserter.source.entity_id) as Machine;
-    const recipe_of = (it: Inserter) => (entity_registry.getEntityByIdOrThrow(it.sink.entity_id) as Machine).metadata.recipe.ref;
+    const recipeOf = (it: Inserter) => (entity_registry.getEntityByIdOrThrow(it.sink.entity_id) as Machine).metadata.recipe.ref;
     const handsOf = (it: Inserter) => Math.round((transfers.get(it.entity_id.id)?.total_transfer_count.toDecimal() ?? 0) * recipe_lcm);
     const item = Array.from(inserter.filtered_items).find(name => source.outputs.some(output => sameItem(output.item_name, name)));
     if (item === undefined) return 0;
     const of_item = entity_registry.getAll().filter(Entity.isInserter).filter(it => it.source.entity_id.id === source.entity_id.id
         && EntityId.isMachine(it.sink.entity_id) && it.filtered_items.has(item));
-    const takers = of_item.filter(it => handsOf(it) === hands && sameRecipe(recipe_of(it), recipe_of(inserter)));
+    const takers = of_item.filter(it => handsOf(it) === hands && sameRecipe(recipeOf(it), recipeOf(inserter)));
     const other_draw = log === undefined ? undefined : {
-        per_tick: of_item.filter(it => !sameRecipe(recipe_of(it), recipe_of(inserter))).reduce((sum, it) => sum + handsOf(it) * handSizeFor(it, item), 0) / window_cycle_ticks,
+        per_tick: of_item.filter(it => !sameRecipe(recipeOf(it), recipeOf(inserter))).reduce((sum, it) => sum + handsOf(it) * handSizeFor(it, item), 0) / window_cycle_ticks,
         log,
     };
     const sinks = Array.from(new Set(takers.map(it => it.sink.entity_id.id))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));

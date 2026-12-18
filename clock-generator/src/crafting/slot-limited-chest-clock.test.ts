@@ -12,7 +12,7 @@ const quiet = { log() {}, warn() {}, error() {}, debug() {} };
  * free), caught as the maker makes it: its warm-up can be set longer, and its stability check is kept. Nothing else of
  * the run changes.
  */
-const outputOnlyRun = vi.hoisted(() => ({
+const output_only_run = vi.hoisted(() => ({
     inside: false,
     warmup_window_cycles: undefined as number | undefined,
     checks: [] as SimulationStabilityCheck[],
@@ -26,11 +26,11 @@ vi.mock("./tick-ledger", async importOriginal => {
             const [purpose, work, options] = args;
             if (purpose !== "window_derivation") return actual.withTickPurpose(purpose, work, options);
             return actual.withTickPurpose(purpose, () => {
-                outputOnlyRun.inside = true;
+                output_only_run.inside = true;
                 try {
                     return work();
                 } finally {
-                    outputOnlyRun.inside = false;
+                    output_only_run.inside = false;
                 }
             }, options);
         },
@@ -42,12 +42,12 @@ vi.mock("./trial", async importOriginal => {
     return {
         ...actual,
         runClockOnBuild: (...args: Parameters<typeof actual.runClockOnBuild>) => {
-            if (!outputOnlyRun.inside) return actual.runClockOnBuild(...args);
+            if (!output_only_run.inside) return actual.runClockOnBuild(...args);
             const [config, windows, window_cycle, logger, options = {}, fuel_clocks] = args;
-            const warmup = outputOnlyRun.warmup_window_cycles;
+            const warmup = output_only_run.warmup_window_cycles;
             const run = actual.runClockOnBuild(config, windows, window_cycle, logger,
                 warmup === undefined ? options : { ...options, warmup_window_cycles: warmup }, fuel_clocks);
-            outputOnlyRun.checks.push(run.stability_check);
+            output_only_run.checks.push(run.stability_check);
             return run;
         },
     };
@@ -83,15 +83,15 @@ const beltThroughChest = (storage_size: number) => ConfigSchema.parse({
 
 /** The output-only run of Time-Study Windows on a config, with the warm-up given in window cycles (undefined: its own) */
 function outputOnlyCheck(storage_size: number, warmup_window_cycles: number | undefined): SimulationStabilityCheck {
-    outputOnlyRun.warmup_window_cycles = warmup_window_cycles;
-    outputOnlyRun.checks = [];
+    output_only_run.warmup_window_cycles = warmup_window_cycles;
+    output_only_run.checks = [];
     try {
         timeStudyWindowsClock(beltThroughChest(storage_size), { logger: quiet }, "always");
     } finally {
-        outputOnlyRun.warmup_window_cycles = undefined;
+        output_only_run.warmup_window_cycles = undefined;
     }
-    expect(outputOnlyRun.checks.length).toBeGreaterThan(0);
-    return outputOnlyRun.checks[0];
+    expect(output_only_run.checks.length).toBeGreaterThan(0);
+    return output_only_run.checks[0];
 }
 
 /** What the run moves a window cycle over the window cycles its state repeats over, or over its one judged window cycle */

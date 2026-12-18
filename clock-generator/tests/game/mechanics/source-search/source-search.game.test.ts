@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import {expect, test} from "vitest";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 
 // This ordinary game test checks visible outcomes independently of the stored operation observations.
@@ -12,7 +12,7 @@ test("Mechanics: destination gates with one stack versus singleton source slots"
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "source-search-"));
     try {
-        const folder = GameFixturePaths.SOURCE_SEARCH;
+        const folder = game_fixture_paths.SOURCE_SEARCH;
         await recordInFactorio({factorio: factorio!, save: save!, blueprint: fs.readFileSync(path.join(folder, "scaffold.scaffold"), "utf8"),
             lua: composeProbeSource(path.join(folder, "probe.lua")), out: path.join(scratch, "recording.json"),
             work_dir: path.join(scratch, "game"), ticks: 32, warmup_ticks: 0, settle_ticks: 32, seed: [], unclocked: true,

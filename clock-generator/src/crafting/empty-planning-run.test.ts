@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import { loadConfigFromFile } from "../config/loader";
 import { checkProperties } from "../../tests/game/builds/record-properties";
 import { generateClockAlternatives, planClockAlternatives, type ClockAlternativeContext, type ClockAlternativeTask } from "./alternatives";
@@ -50,7 +50,7 @@ beforeEach(() => {
 });
 
 const quiet = { log() { }, warn() { }, error() { }, debug() { } };
-const REASON = (ticks: number) => `Its planning run moved no items in ${ticks} ticks. No enable window came from it.`;
+const reason = (ticks: number) => `Its planning run moved no items in ${ticks} ticks. No enable window came from it.`;
 
 /** The planning run's output count set to 0 */
 const movedNothing = (result: BlueprintGenerationResult): BlueprintGenerationResult =>
@@ -96,7 +96,7 @@ const gears = () => parseConfig(JSON.stringify({
 function generated(config: Config) {
     const not_made: NotMadeClock[] = [];
     const log: MakerLogEvent[] = [];
-    const result = generateClockAlternatives(config, { logger: quiet, on_not_made: clock => not_made.push(clock), maker_log: event => log.push(event) });
+    const result = generateClockAlternatives(config, { logger: quiet, onNotMade: clock => not_made.push(clock), makerLog: event => log.push(event) });
     return { result, not_made, log, refusals: log.filter(event => event.event === "not_made") };
 }
 
@@ -105,7 +105,7 @@ function planned(config: Config, logged: string[] = []) {
     const not_made: NotMadeClock[] = [];
     let given: { context: ClockAlternativeContext; tasks: ClockAlternativeTask[]; signature: string | null } | undefined;
     const logger = { ...quiet, log: (line: string) => { logged.push(line); } };
-    const plan = planClockAlternatives(config, { logger, on_not_made: clock => not_made.push(clock) },
+    const plan = planClockAlternatives(config, { logger, onNotMade: clock => not_made.push(clock) },
         (context, tasks, signature) => { given = { context, tasks, signature }; });
     return { plan, not_made, given: given! };
 }
@@ -119,7 +119,7 @@ describe("a task whose planning run moved nothing", () => {
         expect(target).toBeDefined();
         expect(meetsThePredicate(target!.result)).toBe(true);
         const ticks = target!.result.simulation_duration.ticks;
-        expect(not_made.find(it => it.id === "fractional")).toEqual({ id: "fractional", label: "Euclidean Swings", reason: REASON(ticks), only_where_nothing_holds: true });
+        expect(not_made.find(it => it.id === "fractional")).toEqual({ id: "fractional", label: "Euclidean Swings", reason: reason(ticks), only_where_nothing_holds: true });
         expect(refusals.find(it => it.id === "fractional")).toEqual({ event: "not_made", id: "fractional",
             reason: { code: "planning_run_moved_nothing", window_cycle_ticks: ticks, expected_items: target!.result.stability_check.expected_output_items } });
         expect(result.alternatives.map(it => it.maker)).not.toContain("fractional");
@@ -149,7 +149,7 @@ describe("a primary clock whose planning run moved nothing", () => {
         expect(given.context.fractional_is_primary).toBeUndefined();
         expect(given.signature).toBeNull();
         expect(plan.primary).toBeNull();
-        expect(not_made).toEqual([{ id: "planned-belt-slack", label: "Takt Batches", reason: REASON(primary.simulation_duration.ticks), only_where_nothing_holds: true }]);
+        expect(not_made).toEqual([{ id: "planned-belt-slack", label: "Takt Batches", reason: reason(primary.simulation_duration.ticks), only_where_nothing_holds: true }]);
     });
 
     it("that is kept by its as-built run moving nothing keeps that count after its output is settled by a long run", async () => {
@@ -171,7 +171,7 @@ describe("a primary clock whose planning run moved nothing", () => {
 
 describe("the fractional task beside a primary clock whose planning run moved nothing", () => {
     const military = async () => {
-        const sample = await loadConfigFromFile(TestConfigPaths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
+        const sample = await loadConfigFromFile(test_config_paths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
         return { ...sample, overrides: { ...sample.overrides, judged_start: "cold" as const } };
     };
 
@@ -227,7 +227,7 @@ describe("a chest drill fallback whose planning run moved nothing", () => {
         expect(plan.primary!.alternatives[0].result.clock_windows).toEqual(stub.calls[1].result.clock_windows);
         expect(plan.primary!.alternatives[0].result.clock_windows).not.toEqual(stub.calls[0].result.clock_windows);
         expect(not_made).toEqual([]);
-        expect(logged).toContain(`Clock "Takt Batches" with its drill enable windows always enabled could not be generated: ${REASON(stub.calls[2].result.simulation_duration.ticks)}`);
+        expect(logged).toContain(`Clock "Takt Batches" with its drill enable windows always enabled could not be generated: ${reason(stub.calls[2].result.simulation_duration.ticks)}`);
     });
 });
 
@@ -237,7 +237,7 @@ describe("a loop remake whose planning run moved nothing", () => {
             ...(result.stability_check.as_built !== undefined && { as_built: { ...result.stability_check.as_built, holds: false } }) } });
         stub.change = (result, call) => call.loop_windows === false ? emptied(movedNothing(result)) : failing(result);
         const logged: string[] = [];
-        const { plan, not_made } = planned(await loadConfigFromFile(TestConfigPaths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE), logged);
+        const { plan, not_made } = planned(await loadConfigFromFile(test_config_paths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE), logged);
         // the setup: the first clock has loop windows, the remake with every inserter always enabled ran last, and its clock is the case
         expect(stub.calls[0].result.loop_windows).toBeDefined();
         expect(stub.calls.at(-1)?.loop_windows).toBe(false);
@@ -245,6 +245,6 @@ describe("a loop remake whose planning run moved nothing", () => {
         expect(plan.primary).not.toBeNull();
         expect(Object.keys(plan.primary!.alternatives[0].result.clock_windows).length).toBeGreaterThan(0);
         expect(not_made).toEqual([]);
-        expect(logged).toContain(`Clock "Takt Batches" with the inserters out of its loop always enabled could not be generated: ${REASON(stub.calls.at(-1)!.result.simulation_duration.ticks)}`);
+        expect(logged).toContain(`Clock "Takt Batches" with the inserters out of its loop always enabled could not be generated: ${reason(stub.calls.at(-1)!.result.simulation_duration.ticks)}`);
     }, 300_000);
 });

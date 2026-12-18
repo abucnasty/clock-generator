@@ -28,7 +28,7 @@ function plan(metal: Metal) {
     };
 }
 
-export function capture(metal: Metal, cycles: number, drawByCycle: number[] = []) {
+export function capture(metal: Metal, cycles: number, draw_by_cycle: number[] = []) {
     const header = plan(metal);
     header.ticks = cycles * PERIOD;
     const { port, melter_port, members, capacity } = header.expected;
@@ -53,8 +53,8 @@ export function capture(metal: Metal, cycles: number, drawByCycle: number[] = []
         const phase = ((offset - 1) % 1800) + 1;
         const cycle = Math.floor((offset - 1) / PERIOD);
         const batch = Math.floor(((offset - 1) % PERIOD) / 1800);
-        const payoutBatch = batch % 2 === 1;
-        const numCasts = (payoutBatch ? 50 : 25) + (batch === 3 ? (drawByCycle[cycle] ?? 150) - 150 : 0);
+        const payout_batch = batch % 2 === 1;
+        const num_casts = (payout_batch ? 50 : 25) + (batch === 3 ? (draw_by_cycle[cycle] ?? 150) - 150 : 0);
         if (phase >= 1 && phase <= 19 && phase % 2 === 1) arms[0].count = 5;
         if (phase >= 2 && phase <= 20 && phase % 2 === 0) {
             arms[0].count = 0;
@@ -72,10 +72,10 @@ export function capture(metal: Metal, cycles: number, drawByCycle: number[] = []
         }
         if (phase === 151) {
             active = false;
-            molten += payoutBatch ? 1000 : 500;
-            melted += payoutBatch ? 2 : 1;
+            molten += payout_batch ? 1000 : 500;
+            melted += payout_batch ? 2 : 1;
         }
-        if (phase >= 201 && (phase - 201) % 30 === 0 && (phase - 201) / 30 < numCasts) {
+        if (phase >= 201 && (phase - 201) % 30 === 0 && (phase - 201) / 30 < num_casts) {
             starts++;
             cast += starts % 2 === 0 ? 2 : 1;
             plates += starts % 2 === 0 ? 4 : 2;

@@ -118,4 +118,4 @@ export interface LogMessage {
 /**
  * Default logger instance using console.
  */
-export const defaultLogger: Logger = new ConsoleLogger();
+export const default_logger: Logger = new ConsoleLogger();

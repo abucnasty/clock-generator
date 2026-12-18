@@ -139,7 +139,7 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
             }
         }
     }
-    const shared_out = (belt: Config["belts"][number]): Config["belts"][number] => {
+    const sharedOut = (belt: Config["belts"][number]): Config["belts"][number] => {
         if (!exporting.includes(belt)) return belt;
         const lanes = belt.lanes.map(lane => exportOf(lane) > 0 && lane.ingredient !== null && shared_exports.get(belt.id)?.has(lane.ingredient)
             ? { ...lane, consumption_per_second: exportOf(lane) / orbit.regions.length } : lane);
@@ -149,7 +149,7 @@ export function cutRegionConfig(config: Config, orbit: RegionOrbit, k: number): 
         ...config,
         machines: config.machines.filter(machine => kept_entities.has(`machine:${machine.id}`)),
         inserters,
-        belts: config.belts.filter(belt => belts.has(belt.id)).map(shared_out),
+        belts: config.belts.filter(belt => belts.has(belt.id)).map(sharedOut),
         ...(config.chests !== undefined && { chests: config.chests.filter(chest => chests.has(chest.id)) }),
         ...(config.drills !== undefined && { drills: { ...config.drills, configs: drills } }),
         setpoint: { ...config.setpoint, items_per_second: rateOver(config.setpoint.items_per_second, orbit.regions.length) },

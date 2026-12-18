@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { isNotChecked } from "./shared-lane-verdict";
 
@@ -11,7 +11,7 @@ const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 // those inserters on the planner's clocks, every copy's on the clock of its twin in the first copy.
 describe("a build of copies with inserters that carry only fuel", () => {
     it("checks the lanes its copies share", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const generated = generateClockAlternatives({ ...config, setpoint: { ...config.setpoint, copies: 2, items_per_second: 120 } }, { logger: quiet });
         const held = generated.alternatives.filter(alternative => alternative.assessment.holds);
         expect(held.length).toBeGreaterThan(0);

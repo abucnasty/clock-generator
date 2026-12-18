@@ -1,6 +1,6 @@
 import {expect, test} from "vitest";
 import {disturbanceTrialOf, clockFromWindows, generateClockAlternatives} from "./generate-blueprint";
-import {ConfigPaths} from "../config/config-paths";
+import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {timeStudyWindowsClock} from "./candidates/time-study-windows";
 import {verificationPlanningConfigOf} from "./round-robin-polling-primitive-policy";
@@ -13,7 +13,7 @@ import {clockInsights} from "./insights";
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 
 test("grenade: copies a tile closer put hands on each other, and the insight says so", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+    const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
     const closer = {...config, setpoint: {...config.setpoint, copy_offset: {x: 11, y: 0}}};
     const made = generateClockAlternatives(closer, {logger: quiet});
     const selected = made.alternatives[made.selected_index];
@@ -24,7 +24,7 @@ test("grenade: copies a tile closer put hands on each other, and the insight say
 });
 
 test("grenade: the hand-made clock, as windows, holds in the simulator and goes back to its rate by itself after every supply stop and output blockage", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+    const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
     const range = (start: number, end: number) => [{start, end}];
     // counted 0 to 111; a window decider reads the counter, so its first value is the window's first tick
     const windows = {
@@ -42,7 +42,7 @@ test("grenade: the hand-made clock, as windows, holds in the simulator and goes 
 // a user's build: the grenade build with one copy, three assemblers (the fourth, its inserters and its drill taken out) at crafting speed
 // 79.358762, and a setpoint of 28.98 a second; its Time-Study Windows clock runs a window cycle of 16000/161 ticks on a subtick clock
 async function threeAssemblerGrenade() {
-    const config = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+    const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
     return {
         ...config,
         setpoint: {item: config.setpoint.item, items_per_second: 28.98, copies: 1},

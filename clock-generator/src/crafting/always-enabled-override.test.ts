@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, timeStudyWindowsClock, type BlueprintGenerationResult } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import { config_paths } from "../config/config-paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import type { Config } from "../config/schema";
 import { quiet } from "./generate-blueprint-test-helpers";
 
@@ -27,7 +27,7 @@ describe("an inserter the config sets to always enabled", () => {
 
         beforeAll(async () => {
             // the sample is automatic; the plastic plant's input and two outputs are set to always enabled on this copy
-            const sample = await loadConfigFromFile(ConfigPaths.LDS_240);
+            const sample = await loadConfigFromFile(config_paths.LDS_240);
             config = { ...sample, inserters: sample.inserters.map((it, index) => [4, 7, 10].includes(index) ? { ...it, overrides: { ...it.overrides, ...ALWAYS } } : it) };
             result = generateClockForConfig(config, { logger: quiet, verify_as_built: true });
         });
@@ -45,7 +45,7 @@ describe("an inserter the config sets to always enabled", () => {
 
     it("has no windows made from what it was seen doing either (observed windows)", async () => {
         // a cryogenic plant fills a rocket silo that six furnaces empty: its input from an infinity chest (inserter 1) and its output into the silo (4) are set to always enabled
-        const sample = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST);
+        const sample = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST);
         const config: Config = { ...sample, inserters: sample.inserters.map((it, index) => [0, 3].includes(index) ? { ...it, overrides: { ...it.overrides, ...ALWAYS } } : it) };
         const result = timeStudyWindowsClock(config, { logger: quiet, verify_as_built: true }, "always");
         expect(result.derived_clock_windows).toBeDefined();
@@ -56,7 +56,7 @@ describe("an inserter the config sets to always enabled", () => {
     });
 
     it("has no fuel clock when it only fills a fuel slot, and the build is stable with it always enabled", async () => {
-        const sample = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
+        const sample = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
         const clocked = generateClockForConfig(sample, { logger: quiet, verify_as_built: true });
         expect(Object.keys(clocked.unplanned_inserter_clocks ?? {})).toEqual(["inserter:3"]);
 
@@ -69,7 +69,7 @@ describe("an inserter the config sets to always enabled", () => {
     });
 
     it("holds for a mining drill too", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+        const sample = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
         expect(Object.keys(generateClockForConfig(sample, { logger: quiet }).clock_windows)).toContain("drill:1");
 
         const config: Config = {
@@ -82,7 +82,7 @@ describe("an inserter the config sets to always enabled", () => {
     });
 
     it("holds for a drill into a chest, which otherwise gets windows from the inserters that empty the chest", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST);
+        const sample = await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST);
         const clocked = generateClockForConfig(sample, { logger: quiet, verify_as_built: true });
         expect(Object.keys(clocked.clock_windows)).toContain("drill:1");
 

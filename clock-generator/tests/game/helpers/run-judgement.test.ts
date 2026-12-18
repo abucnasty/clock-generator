@@ -5,7 +5,7 @@ import {judgeAfterLoss, judgeBaseline, judgeBaselineOfFinals, runHolds} from "./
 
 // one final machine worth 1 a product, 10 products a 60-tick cycle (10 a second), steady state at tick 3,600, a baseline of
 // 3,600 ticks: 60 whole cycles, then the end of the run at 7,200
-function record(made: (cycle: number) => number, stock: (cycle: number) => number, endStock: number, low = (cycle: number) => stock(cycle)) {
+function record(made: (cycle: number) => number, stock: (cycle: number) => number, end_stock: number, low = (cycle: number) => stock(cycle)) {
     const cycles = Array.from({length: 61}, (_, k) => ({t: 3600 + 60 * k, p: [made(k)], s: [stock(k)], low: low(k)}));
     return {
         window: 3600, expected: 600, steady: 3600, result: "holds", ended: 7200,
@@ -15,7 +15,7 @@ function record(made: (cycle: number) => number, stock: (cycle: number) => numbe
         series: {judged_by: "finals" as const, seconds: [], cycles, marks: [
             {t: 3600, at: "steady", p: [made(0)], s: [stock(0)]},
             {t: 7200, at: "baseline end", p: [made(60)], s: [stock(60)]},
-            {t: 7200, at: "end", p: [made(60)], s: [endStock]},
+            {t: 7200, at: "end", p: [made(60)], s: [end_stock]},
         ]},
     };
 }
@@ -103,8 +103,8 @@ describe("judgeBaseline: the stock after the last recovery (#587)", () => {
     });
 
     it("fails a slow drain, whether it reaches the baseline's lowest in the tail or not", () => {
-        const toBelow = judgeBaseline(tailed(levels(Array.from({length: 60}, (_, k) => 40 - k))), 10);
-        expect(toBelow.stock?.holds).toBe(false);
+        const to_below = judgeBaseline(tailed(levels(Array.from({length: 60}, (_, k) => 40 - k))), 10);
+        expect(to_below.stock?.holds).toBe(false);
         // 100 at the start, 1 less in every cycle: still far above the lowest at the end of the tail, but never settled
         const above = judgeBaseline(tailed(levels(Array.from({length: 60}, (_, k) => 100 - k))), 10);
         expect(above.stock).toMatchObject({holds: false, after: {settled: {falling: true, holds: false}}});
@@ -164,15 +164,15 @@ describe("judgeBaseline: a periodic output stock after the tail", () => {
 
     it("fails a draining sawtooth, though the first cycle read is a trough and the last a peak", () => {
         // 150, 130, 110, 130, 1 less after each repeat: 98 at cycle 50 and 125 at cycle 100
-        const fourCycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 4));
-        expect(fourCycles?.after?.stock[50]).toBe(98);
-        expect(fourCycles?.after?.stock[100]).toBe(125);
-        expect(fourCycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 4}}});
+        const four_cycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 4));
+        expect(four_cycles?.after?.stock[50]).toBe(98);
+        expect(four_cycles?.after?.stock[100]).toBe(125);
+        expect(four_cycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 4}}});
         // the same sawtooth 1 less after every second repeat: 104 at cycle 50 and 138 at cycle 100
-        const eightCycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 8));
-        expect(eightCycles?.after?.stock[50]).toBe(104);
-        expect(eightCycles?.after?.stock[100]).toBe(138);
-        expect(eightCycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 8}}});
+        const eight_cycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 8));
+        expect(eight_cycles?.after?.stock[50]).toBe(104);
+        expect(eight_cycles?.after?.stock[100]).toBe(138);
+        expect(eight_cycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 8}}});
     });
 
     it("holds a climbing sawtooth, though the first cycle read is a peak and the last a trough", () => {

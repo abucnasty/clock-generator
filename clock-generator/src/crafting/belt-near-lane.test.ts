@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { simulateClockOnly, type SerializableClockWindows } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
 import { ItemSet, itemRef } from "../data/item-ref";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { simulatedWakeUpsByStart } from "../verification/simulated-recording";
 
@@ -23,7 +23,7 @@ describe("an inserter that picks up from a belt with two items", () => {
 
     /** The sample with belt 2 as given and inserter 2 nearest to the lane given, or not told which */
     const build = async (belt_2_lanes: [string, string], near_lane?: 1 | 2): Promise<Config> => {
-        const config: Config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120));
+        const config: Config = structuredClone(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120));
         config.belts[1].lanes = belt_2_lanes.map(name => ({ ingredient: itemRef(name), stack_size: 4, lane_end: { kind: "infinite" } })) as typeof config.belts[1]["lanes"];
         config.inserters[1].filters = [{ name: "processing-unit", quality: "normal" }, { name: "low-density-structure", quality: "normal" }];
         config.inserters[1].source = { type: "belt", id: 2, ...(near_lane === undefined ? {} : { near_lane }) };
@@ -90,7 +90,7 @@ describe("a clock with more than one steady state", () => {
     };
 
     it("counts the wake-ups of each, by where in its period the clock starts", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120);
+        const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120);
         const figures = simulatedWakeUpsByStart(config, windows, 672, 24).map(figure => figure.toFixed(1));
         // from the staged start, counted by the rule "kept-lists" of the new dispatch
         expect(figures[0]).toBe("107.1");
@@ -98,7 +98,7 @@ describe("a clock with more than one steady state", () => {
     });
 
     it("has none for a period that is not a whole number of ticks", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120);
+        const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120);
         expect(simulatedWakeUpsByStart(config, windows, 672.5, 24)).toEqual([]);
     });
 });

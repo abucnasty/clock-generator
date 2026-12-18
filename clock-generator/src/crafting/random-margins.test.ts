@@ -6,10 +6,10 @@ import { OutputCyclePlan } from "./sequence/cycle/output-cycle";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { TargetProductionRate } from "./target-production-rate";
 import { backlogAtLevel, binomialQuantile, excessAtLevel, excessLossOf, randomAmountMargins } from "./random-margins";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 
 // the exact-speed recycler cell of the ore voider benchmark (save F), planned at 400 iron ore a second destroyed
-const FIXTURE = ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED;
+const FIXTURE = config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED;
 
 async function marginsOf(windows: Map<string, OpenRange[]>) {
     const config = await loadConfigFromFile(FIXTURE);

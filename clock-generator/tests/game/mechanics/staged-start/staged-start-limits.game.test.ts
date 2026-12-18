@@ -3,7 +3,7 @@ import os from "os";
 import path from "path";
 import { afterAll, describe, expect, test } from "vitest";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
-import { ConfigPaths } from "../../../../src/config/config-paths";
+import { config_paths } from "../../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { generateClockAlternatives } from "../../../../src/crafting/generate-blueprint";
 import { CachedHarnessSession, scheduledDrillIds } from "../../../../src/harness/factorio-harness";
@@ -30,7 +30,7 @@ describe("the staged start of a build the harness had two limits on", () => {
     test("a lane that only the inserters of the cell fill counts as saturated: automation science 120, foundries feeding a belt", async context => {
         context.skip(WHY_SKIPPED !== null, WHY_SKIPPED ?? undefined);
         scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "staged-start-lanes-"));
-        const config_path = ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER;
+        const config_path = config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER;
         const config = await loadConfigFromFile(config_path);
         const log: string[] = [];
         const session = new CachedHarnessSession({ factorio: FACTORIO!, save: SAVE!, work_dir: path.join(scratch, "lanes-work"), timeout_seconds: 900, log: message => log.push(message) });
@@ -64,7 +64,7 @@ describe("the staged start of a build the harness had two limits on", () => {
     test("a staged build with several mining drills wires each clock drill to its matched drill: electric furnace 20", async context => {
         context.skip(WHY_SKIPPED !== null, WHY_SKIPPED ?? undefined);
         scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "staged-start-drills-"));
-        const config_path = ConfigPaths.ELECTRIC_FURNACE_20;
+        const config_path = config_paths.ELECTRIC_FURNACE_20;
         const config = await loadConfigFromFile(config_path);
         const generated = generateClockAlternatives(config, { logger: quiet });
         const selected = generated.alternatives[generated.selected_index];
@@ -105,7 +105,7 @@ describe("the staged start of a build the harness had two limits on", () => {
     test("a backpressure start records settle_ticks after its lock opens, so the recording keeps the furnaces that had no recipe at the opening: inserter crafting 240", async context => {
         context.skip(WHY_SKIPPED !== null, WHY_SKIPPED ?? undefined);
         scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "staged-start-settle-"));
-        const config_path = ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK;
+        const config_path = config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK;
         const config = await loadConfigFromFile(config_path);
         const generated = generateClockAlternatives(config, { logger: quiet });
         const selected = generated.alternatives[generated.selected_index];

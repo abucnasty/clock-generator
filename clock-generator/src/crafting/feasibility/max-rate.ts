@@ -37,7 +37,7 @@ const cutsAt = (facts: PlannerFacts, per_copy: Fraction): Cut[] => {
 function tightestOf(cuts: readonly Cut[]): { cut: Cut; ratio: Fraction } | null {
     let best: { cut: Cut; ratio: Fraction } | null = null;
     for (const cut of cuts) {
-        if (cut.capacity === null || !(cut.need.getNumerator > 0)) continue;
+        if (cut.capacity === null || !(cut.need.get_numerator > 0)) continue;
         const ratio = cut.capacity.divide(cut.need);
         if (best === null || above(best.ratio, ratio)) best = { cut, ratio };
     }
@@ -57,15 +57,15 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
         const { facts } = built;
         let per_copy = facts.target.per_copy.numerator > 0 ? fractionOf(facts.target.per_copy) : fraction(1);
         let tightest = tightestOf(cutsAt(facts, per_copy));
-        for (let round = 0; tightest !== null && round < ROUNDS && tightest.ratio.subtract(1).getNumerator !== 0; round++) {
+        for (let round = 0; tightest !== null && round < ROUNDS && tightest.ratio.subtract(1).get_numerator !== 0; round++) {
             per_copy = per_copy.multiply(tightest.ratio);
             tightest = tightestOf(cutsAt(facts, per_copy));
         }
-        if (tightest === null || tightest.ratio.subtract(1).getNumerator !== 0) return null;
+        if (tightest === null || tightest.ratio.subtract(1).get_numerator !== 0) return null;
         // the maximum is the target at which no cut is refused: it holds, and a hair above it does not
         if (cutsAt(facts, per_copy).some(refuses)) return null;
         const original = fractionOf(facts.target.per_copy);
-        const lines = config.output_lines === undefined || !(original.getNumerator > 0) ? null : outputLinesLimitOf(config);
+        const lines = config.output_lines === undefined || !(original.get_numerator > 0) ? null : outputLinesLimitOf(config);
         const output_lines = lines === null ? null : original.multiply(lines.ratio);
         const shared = sharedLaneMaxOf(config, original);
         if (shared !== null && above(per_copy, shared) && (output_lines === null || above(output_lines, shared))) {
@@ -91,10 +91,10 @@ export function targetRateMaxOf(config: Config): TargetRateMax | null {
  * its supply over the copies' takes. Null where no lane bounds it or the config's target is not above 0.
  */
 function sharedLaneMaxOf(config: Config, per_copy: Fraction): Fraction | null {
-    if (!(per_copy.getNumerator > 0)) return null;
+    if (!(per_copy.get_numerator > 0)) return null;
     const copies = fraction(config.setpoint.copies);
     let least: Fraction | null = null;
-    for (const load of laneLoads(config).filter(load => load.kind === "take" && load.items_per_second.getNumerator > 0)) {
+    for (const load of laneLoads(config).filter(load => load.kind === "take" && load.items_per_second.get_numerator > 0)) {
         const bound = per_copy.multiply(sharedLaneSupplyOf(config, load)).divide(load.items_per_second.multiply(copies));
         if (least === null || above(least, bound)) least = bound;
     }

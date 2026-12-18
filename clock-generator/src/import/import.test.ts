@@ -94,15 +94,15 @@ function beltLinesOf(run: Pick<Run, "text" | "outcome">): Map<number, number[]> 
     const decoded = decodeBlueprint(run.text);
     if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
     const geometry = geometryOf(worldOf(decoded.entities, worldDataOf(DATA)), decoded.entities, geometryDataOf(DATA));
-    const beltOf = new Map(run.outcome.entities.flatMap((e) => (e.row?.list === "belts" ? [[e.entity_number, e.row.id] as const] : [])));
+    const belt_of = new Map(run.outcome.entities.flatMap((e) => (e.row?.list === "belts" ? [[e.entity_number, e.row.id] as const] : [])));
     const out = new Map<number, number[]>();
     for (const line of geometry.lines) {
-        for (const id of new Set(line.pieces.flatMap((p) => (beltOf.has(p) ? [beltOf.get(p)!] : [])))) out.set(id, [...(out.get(id) ?? []), line.first]);
+        for (const id of new Set(line.pieces.flatMap((p) => (belt_of.has(p) ? [belt_of.get(p)!] : [])))) out.set(id, [...(out.get(id) ?? []), line.first]);
     }
     return out;
 }
 
-type Compared = { differences: string[]; allowedUsed: string[]; compared: number; notHeldSkipped: number; pairs: Record<string, number> };
+type Compared = { differences: string[]; allowed_used: string[]; compared: number; not_held_skipped: number; pairs: Record<string, number> };
 
 /** Holds the import of one build to its read, under its frame */
 function compare(run: Run): Compared {
@@ -110,9 +110,9 @@ function compare(run: Run): Compared {
     const file = JSON.parse(read(path.join(FIXTURES, build.read))) as ReadFile;
     const t = build.frame.translation;
     const differences: string[] = [];
-    const allowedUsed: string[] = [];
+    const allowed_used: string[] = [];
     let compared = 0;
-    let notHeldSkipped = 0;
+    let not_held_skipped = 0;
     const pairs: Record<string, number> = {};
 
     const decoded = decodeBlueprint(run.text);
@@ -143,7 +143,7 @@ function compare(run: Run): Compared {
             : JSON.stringify(expected) === JSON.stringify(actual);
         if (equal) return;
         const row = allowed(where, field);
-        if (row) allowedUsed.push(`${build.name} ${what} ${field}: ${row.source}`);
+        if (row) allowed_used.push(`${build.name} ${what} ${field}: ${row.source}`);
         else differences.push(`${build.name} ${what} ${field}: read ${JSON.stringify(expected)}, import ${JSON.stringify(actual)}`);
     };
 
@@ -151,44 +151,44 @@ function compare(run: Run): Compared {
     const maps = { machine: new Map<number, number>(), chest: new Map<number, number>(), belt: new Map<number, number>() };
     // a read belt that the read's export joined over two or more lines maps to one import belt per line, only on a
     // row of the closed list of class "joined by the Sidecar export" (its entity_number lists the lines' first pieces)
-    const moreBelts = new Map<number, number[]>();
-    const linesOfBelt = beltLinesOf(run);
-    const joinedRows = new Set<Allowed>();
-    const joinedBy = (readBelt: number, importBelts: number[]): boolean => {
-        const row = ALLOWED.find((a) => a.build === build.name && a.kind === "belt" && a.class === JOINED_BY_EXPORT && a.read_belt === String(readBelt));
+    const more_belts = new Map<number, number[]>();
+    const lines_of_belt = beltLinesOf(run);
+    const joined_rows = new Set<Allowed>();
+    const joinedBy = (read_belt: number, import_belts: number[]): boolean => {
+        const row = ALLOWED.find((a) => a.build === build.name && a.kind === "belt" && a.class === JOINED_BY_EXPORT && a.read_belt === String(read_belt));
         if (!row) return false;
         const lines = row.entity_number.split(" ");
-        if (!importBelts.every((id) => (linesOfBelt.get(id) ?? []).length === 1 && lines.includes(String(linesOfBelt.get(id)![0])))) return false;
-        if (!joinedRows.has(row)) allowedUsed.push(`${build.name} belt ${readBelt} ${row.field}: ${row.source}`);
-        joinedRows.add(row);
+        if (!import_belts.every((id) => (lines_of_belt.get(id) ?? []).length === 1 && lines.includes(String(lines_of_belt.get(id)![0])))) return false;
+        if (!joined_rows.has(row)) allowed_used.push(`${build.name} belt ${read_belt} ${row.field}: ${row.source}`);
+        joined_rows.add(row);
         return true;
     };
-    const endOf = (what: string, where: Parameters<typeof allowed>[0], field: string, readEnd: End | undefined, importEnd: Raw | undefined) => {
-        check(what, where, `${field}.type`, readEnd?.type, importEnd?.type);
-        if (readEnd === undefined || importEnd === undefined || readEnd.type !== importEnd.type) return;
-        const map = maps[readEnd.type as keyof typeof maps];
-        let expected = map.get(readEnd.id);
-        if (readEnd.type === "belt") {
-            const id = importEnd.id as number;
-            const more = moreBelts.get(readEnd.id) ?? [];
-            if (expected === undefined) map.set(readEnd.id, (expected = id));
-            else if (id !== expected && (more.includes(id) || joinedBy(readEnd.id, [expected, ...more, id]))) {
-                if (!more.includes(id)) moreBelts.set(readEnd.id, [...more, id]);
+    const endOf = (what: string, where: Parameters<typeof allowed>[0], field: string, read_end: End | undefined, import_end: Raw | undefined) => {
+        check(what, where, `${field}.type`, read_end?.type, import_end?.type);
+        if (read_end === undefined || import_end === undefined || read_end.type !== import_end.type) return;
+        const map = maps[read_end.type as keyof typeof maps];
+        let expected = map.get(read_end.id);
+        if (read_end.type === "belt") {
+            const id = import_end.id as number;
+            const more = more_belts.get(read_end.id) ?? [];
+            if (expected === undefined) map.set(read_end.id, (expected = id));
+            else if (id !== expected && (more.includes(id) || joinedBy(read_end.id, [expected, ...more, id]))) {
+                if (!more.includes(id)) more_belts.set(read_end.id, [...more, id]);
                 expected = id;
             }
         }
-        check(what, where, `${field}.id (through the match)`, expected, importEnd.id);
+        check(what, where, `${field}.id (through the match)`, expected, import_end.id);
     };
     /** Every key the read holds, but ids, positions, the version stamp and the ends (compared through the maps) */
     const SKIP = new Set(["id", "position", "sidecar_version", "source", "sink", "target", "result_target"]);
     const SPEEDS = new Set(["crafting_speed", "speed_bonus"]);
-    const fields = (what: string, where: Parameters<typeof allowed>[0], readRow: Raw, importRow: Raw) => {
-        for (const [key, value] of Object.entries(readRow)) {
+    const fields = (what: string, where: Parameters<typeof allowed>[0], read_row: Raw, import_row: Raw) => {
+        for (const [key, value] of Object.entries(read_row)) {
             if (SKIP.has(key) || (where.kind === "machine" && key === "recipe_quality")) continue;
             // an empty list in the read is the same as none
             let expected = Array.isArray(value) && value.length === 0 ? undefined : value;
             if (where.kind === "machine" && key === "recipe" && typeof expected === "string") {
-                expected = { name: expected, quality: readRow.recipe_quality ?? "normal" };
+                expected = { name: expected, quality: read_row.recipe_quality ?? "normal" };
             }
             if (typeof expected === "string" && ["fuel", "item_filter", "mined_item_name"].includes(key)) expected = readItem(expected);
             if (Array.isArray(expected)) {
@@ -198,7 +198,7 @@ function compare(run: Run): Compared {
                     expected = expected.map(row => "item" in row ? { ...row, item: readItem(row.item) } : row);
                 }
             }
-            const actual = Array.isArray(importRow[key]) && (importRow[key] as unknown[]).length === 0 ? undefined : importRow[key];
+            const actual = Array.isArray(import_row[key]) && (import_row[key] as unknown[]).length === 0 ? undefined : import_row[key];
             check(what, where, key, expected, actual, SPEEDS.has(key));
         }
     };
@@ -210,14 +210,14 @@ function compare(run: Run): Compared {
         ["machine", file.machines ?? [], outcome.machines],
         ["chest", file.chests ?? [], outcome.chests],
     ] as const;
-    for (const [kind, readList, importList] of lists) {
+    for (const [kind, read_list, import_list] of lists) {
         pairs[kind] = 0;
-        for (const r of readList) {
-            const mine = importAt(importList as unknown as Raw[], r.position);
+        for (const r of read_list) {
+            const mine = importAt(import_list as unknown as Raw[], r.position);
             if (!mine) {
                 // a read chest that the import leaves out on purpose, on a row of the closed list of class "left out by the import"
                 const row = kind === "chest" ? allowed({ kind, entity_number: entityAt(r.position, `${kind} ${r.id}`)?.entity_number ?? -1 }, WHOLE_ENTITY) : undefined;
-                if (row?.class === LEFT_OUT_BY_IMPORT) allowedUsed.push(`${build.name} ${kind} ${r.id} ${WHOLE_ENTITY}: ${row.source}`);
+                if (row?.class === LEFT_OUT_BY_IMPORT) allowed_used.push(`${build.name} ${kind} ${r.id} ${WHOLE_ENTITY}: ${row.source}`);
                 else differences.push(`${build.name} ${kind} ${r.id}: no import entity at its place`);
                 continue;
             }
@@ -263,34 +263,34 @@ function compare(run: Run): Compared {
         const what = `inserter ${index + 1} (entity ${entity_number})`;
         fields(what, where, r, mine);
         for (const side of ["source", "sink"] as const) {
-            const readEnd = r[side];
-            const importEnd = mine[side] as Raw;
-            endOf(what, where, side, readEnd, importEnd);
-            const { type: _type, id: _id, pickup_capture: readCapture, drop_capture: _drop, belt_direction: _direction, ...rest } = readEnd as Raw;
-            fields(what, where, rest, importEnd);
-            if (readCapture !== undefined) {
-                const { sidecar_version: _stamp, ...capture } = readCapture as Raw;
-                const importCapture = (importEnd.pickup_capture ?? {}) as Raw;
-                for (const [key, value] of Object.entries(capture)) check(what, where, `pickup_capture.${key}`, value, importCapture[key]);
+            const read_end = r[side];
+            const import_end = mine[side] as Raw;
+            endOf(what, where, side, read_end, import_end);
+            const { type: _type, id: _id, pickup_capture: read_capture, drop_capture: _drop, belt_direction: _direction, ...rest } = read_end as Raw;
+            fields(what, where, rest, import_end);
+            if (read_capture !== undefined) {
+                const { sidecar_version: _stamp, ...capture } = read_capture as Raw;
+                const import_capture = (import_end.pickup_capture ?? {}) as Raw;
+                for (const [key, value] of Object.entries(capture)) check(what, where, `pickup_capture.${key}`, value, import_capture[key]);
             }
             // on a read drop onto a belt, the drop's side load and the belt's way there: absent is none
-            if (side === "sink" && readEnd.type === "belt" && importEnd.type === "belt") {
+            if (side === "sink" && read_end.type === "belt" && import_end.type === "belt") {
                 for (const [field, expected, actual] of [
-                    ["drop_capture.tiles", (readEnd.drop_capture as Raw | undefined)?.tiles, (importEnd.drop_capture as Raw | undefined)?.tiles],
-                    ["belt_direction", readEnd.belt_direction, importEnd.belt_direction],
+                    ["drop_capture.tiles", (read_end.drop_capture as Raw | undefined)?.tiles, (import_end.drop_capture as Raw | undefined)?.tiles],
+                    ["belt_direction", read_end.belt_direction, import_end.belt_direction],
                 ] as const) {
-                    if (notHeld(where, field)) notHeldSkipped += 1;
+                    if (notHeld(where, field)) not_held_skipped += 1;
                     else check(what, where, field, expected ?? null, actual ?? null);
                 }
-                const capture = readEnd.drop_capture as Raw | undefined;
-                if (capture !== undefined && importEnd.drop_capture !== undefined) check(what, where, "drop_capture.status", capture.status, (importEnd.drop_capture as Raw).status);
+                const capture = read_end.drop_capture as Raw | undefined;
+                if (capture !== undefined && import_end.drop_capture !== undefined) check(what, where, "drop_capture.status", capture.status, (import_end.drop_capture as Raw).status);
             }
         }
     }
 
     // belts, paired through the inserter ends: type, lanes, the end of each lane and the way the items pass the copies
     pairs.belt = 0;
-    for (const r of file.belts ?? []) for (const id of [maps.belt.get(r.id), ...(moreBelts.get(r.id) ?? [])]) {
+    for (const r of file.belts ?? []) for (const id of [maps.belt.get(r.id), ...(more_belts.get(r.id) ?? [])]) {
         const mine = outcome.belts.find((b) => b.id === id) as unknown as (Raw & { lanes: ReadLane[]; flow_direction?: number }) | undefined;
         if (!mine) {
             differences.push(`${build.name} belt ${r.id}: no import belt through the inserter ends`);
@@ -308,17 +308,17 @@ function compare(run: Run): Compared {
             const at = { ...where, line: lines[place], lane: place + 1 };
             if (lane.ingredient !== undefined) check(`${what} lane ${place + 1}`, at, "ingredient", readItem(lane.ingredient), theirs.ingredient);
             if (lane.stack_size !== undefined) check(`${what} lane ${place + 1}`, at, "stack_size", lane.stack_size, theirs.stack_size);
-            if (notHeld(at, "lane_end")) notHeldSkipped += 1;
+            if (notHeld(at, "lane_end")) not_held_skipped += 1;
             else check(`${what} lane ${place + 1}`, at, "lane_end", lane.lane_end?.kind ?? null, theirs.lane_end?.kind ?? null);
         });
-        if (notHeld(where, "flow_direction")) notHeldSkipped += 1;
+        if (notHeld(where, "flow_direction")) not_held_skipped += 1;
         else check(what, where, "flow_direction", r.flow_direction ?? null, mine.flow_direction ?? null);
     }
     for (const [kind, map] of Object.entries(maps)) {
-        const values = [...map.values(), ...(kind === "belt" ? [...moreBelts.values()].flat() : [])];
+        const values = [...map.values(), ...(kind === "belt" ? [...more_belts.values()].flat() : [])];
         if (new Set(values).size !== values.length) differences.push(`${build.name}: the map from read ${kind} ids to import ids is not one to one`);
     }
-    return { differences, allowedUsed, compared, notHeldSkipped, pairs };
+    return { differences, allowed_used, compared, not_held_skipped, pairs };
 }
 
 const RUNS = TIER1.map(settle);
@@ -345,7 +345,7 @@ describe("the 8 builds with reads, each held to its read", () => {
     });
 
     it("uses each row of the closed list, and no other", () => {
-        const used = [...COMPARED.values()].flatMap((c) => c.allowedUsed);
+        const used = [...COMPARED.values()].flatMap((c) => c.allowed_used);
         expect(used.length).toBe(ALLOWED.length);
         for (const row of ALLOWED) expect(used.some((u) => u.endsWith(row.source)), row.source).toBe(true);
     });
@@ -371,8 +371,8 @@ describe("the 8 builds with reads, each held to its read", () => {
                 expect(ids, run.build.name).toEqual([...ids].sort((a, b) => a - b));
             }
             const notes = run.outcome.notes.map((n) => [n.entity_number, n.code, n.lane ?? 0, n.field ?? ""] as const);
-            const sortedNotes = [...notes].sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) || a[2] - b[2] || (a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0));
-            expect(notes, run.build.name).toEqual(sortedNotes);
+            const sorted_notes = [...notes].sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) || a[2] - b[2] || (a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0));
+            expect(notes, run.build.name).toEqual(sorted_notes);
             const names = run.outcome.ignored.map((x) => x.name);
             expect(names).toEqual([...names].sort());
             const numbers = run.outcome.entities.map((e) => e.entity_number);
@@ -513,14 +513,14 @@ describe("copy spacing proved by the pasted entities", () => {
         id: { name, quality: "normal" }, items: { in_inventory: [{ inventory, stack }] },
     }));
 
-    function row(side: -1 | 1, count: number, withBeacons: boolean): Layout {
+    function row(side: -1 | 1, count: number, with_beacons: boolean): Layout {
         const copies: Copy[] = [];
         const entities: Raw[] = [];
         const input = side * 8.5;
         const mirror = side === 1;
         const inward = mirror ? 0 : 8;
         const outward = mirror ? 8 : 0;
-        if (withBeacons) {
+        if (with_beacons) {
             entities.push({ ...entity("infinity-chest", -2.5, input), infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 50, mode: "at-least" }] } });
             entities.push(entity("inserter", -1.5, input, 12));
         }
@@ -545,7 +545,7 @@ describe("copy spacing proved by the pasted entities", () => {
             copies.push({ machine, output, drop });
         }
         // Each machine sees two beacons. An interior beacon reaches the machines on both sides.
-        const beacons = withBeacons ? [4.5, 13.5, 22.5, 31.5].map((x) => entity("beacon", x, side * 5.5)) : [];
+        const beacons = with_beacons ? [4.5, 13.5, 22.5, 31.5].map((x) => entity("beacon", x, side * 5.5)) : [];
         entities.push(...beacons);
         return { entities, copies, beacons };
     }
@@ -569,8 +569,8 @@ describe("copy spacing proved by the pasted entities", () => {
         const build = buildOf(importBlueprint(text, NO_RESEARCH, DATA), "copy spacing mock");
         expect(geometry.copy_offset.value).toEqual(value);
         expect(build.copy_offset).toEqual(value);
-        const copyNotes = build.notes.filter((n) => n.code === "unread:copy-offset").map((n) => ({ code: n.code, please_check: n.please_check }));
-        expect({ basis: geometry.copy_offset.basis, copyNotes }).toEqual({
+        const copy_notes = build.notes.filter((n) => n.code === "unread:copy-offset").map((n) => ({ code: n.code, please_check: n.please_check }));
+        expect({ basis: geometry.copy_offset.basis, copyNotes: copy_notes }).toEqual({
             basis, copyNotes: basis === "unread" ? [{ code: "unread:copy-offset", please_check: true }] : [],
         });
     }
@@ -638,7 +638,7 @@ describe("input lane ends at the blueprint edge", () => {
         at(32, "assembling-machine-2", 20.5, 0.5, { recipe: "copper-cable" }),
         arm(33, 20.5, 2.5), at(34, "steel-chest", 20.5, 3.5),
     ];
-    const deadEnd = { kind: "dead_end" };
+    const dead_end = { kind: "dead_end" };
     const ends = (build: ImportBuild, piece: number) => {
         const row = build.entities.find(e => e.entity_number === piece)?.row;
         expect(row?.list).toBe("belts");
@@ -654,7 +654,7 @@ describe("input lane ends at the blueprint edge", () => {
         ["unpaired underground entrance", underground(3, 2.5, 0.5, 4, "input")],
     ])("reads a whole paste ending at a %s", (_shape, last) => {
         const build = run([belt(1, 0.5, 0.5), belt(2, 1.5, 0.5), last, arm(4, 1.5, 1.5), gear(5, 1.5, 3.5)]);
-        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(ends(build, 1)).toEqual([dead_end, dead_end]);
         expect(build.notes.filter(n => n.please_check).map(n => n.code)).toEqual([]);
     });
 
@@ -667,8 +667,8 @@ describe("input lane ends at the blueprint edge", () => {
             underground(13, 1.5, 11.5, 8, "input"), underground(14, 1.5, 14.5, 8, "output"),
             belt(15, 1.5, 15.5, 8), arm(16, 2.5, 10.5, 12), gear(17, 4.5, 10.5),
         ]);
-        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
-        expect(ends(build, 11)).toEqual([deadEnd, deadEnd]);
+        expect(ends(build, 1)).toEqual([dead_end, dead_end]);
+        expect(ends(build, 11)).toEqual([dead_end, dead_end]);
         expect(ends(build, 6)).toEqual([undefined, undefined]);
         expect(laneEndNotes(build)).toEqual([]);
     });
@@ -690,7 +690,7 @@ describe("input lane ends at the blueprint edge", () => {
         const build = run(shared, {}, selection);
         expect(build.parts.map(p => p.units)).toEqual([[12, 22], [32]]);
         if (selection) expect(build.selection?.units).toEqual(selection);
-        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(ends(build, 1)).toEqual([dead_end, dead_end]);
         expect(laneEndNotes(build)).toEqual(lanes.map(lane => ({
             code: "default:lane-end", entity_number: 1, lane, please_check: true,
         })));
@@ -708,7 +708,7 @@ describe("input lane ends at the blueprint edge", () => {
             ...independent,
         ], {}, [12]);
         expect(build.selection?.units).toEqual([12]);
-        expect(ends(build, 1)).toEqual([deadEnd, deadEnd]);
+        expect(ends(build, 1)).toEqual([dead_end, dead_end]);
         expect(laneEndNotes(build).map(n => n.lane)).toEqual([1, 2]);
     });
 
@@ -723,7 +723,7 @@ describe("input lane ends at the blueprint edge", () => {
             ...independent,
         ], {}, [12]);
         expect(build.selection?.units).toEqual([12]);
-        expect(ends(build, 1)).toEqual([deadEnd, { kind: "unknown" }]);
+        expect(ends(build, 1)).toEqual([dead_end, { kind: "unknown" }]);
         expect(laneEndNotes(build)).toEqual([]);
     });
 });
@@ -896,11 +896,11 @@ describe("filters", () => {
     it("writes a wagon's blocking filter as a blocked slot", () => {
         const wagon = (build: ImportBuild) => build.chests.find((c) => c.type === "cargo-wagon") as { slot_filters?: Raw[] };
         expect(wagon(runOf("steel").outcome).slot_filters!.filter((s) => s.blocked === true).map((s) => s.slot)).toEqual([31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
-        const noItem = changed("steel", (es) => {
+        const no_item = changed("steel", (es) => {
             const filters = (entity(es, 5).inventory as { filters: Raw[] }).filters;
             filters[0] = { ...filters[0], name: "no-item" };
         });
-        expect(wagon(noItem).slot_filters![0]).toEqual({ slot: 1, blocked: true });
+        expect(wagon(no_item).slot_filters![0]).toEqual({ slot: 1, blocked: true });
     });
 
     it("leaves out a filter row with no item, with a note to check it: an inserter's, a wagon's slot, a splitter's", () => {
@@ -986,7 +986,7 @@ describe("an inserter set to take spoiled or fresh items first", () => {
 });
 
 /** Two belt lines that inserters take from into infinity chests: line A ends, line B is a loop; and a side load where asked */
-function twoLines(sideLoad = false): string {
+function twoLines(side_load = false): string {
     const belt = (n: number, x: number, y: number, direction: number) => ({ entity_number: n, name: "transport-belt", position: { x, y }, direction });
     const entities: Raw[] = [
         // line A: three belts east, an inserter taking from its middle into a chest below
@@ -1000,7 +1000,7 @@ function twoLines(sideLoad = false): string {
         { entity_number: 20, name: "infinity-chest", position: { x: 1.5, y: 8.5 } },
     ];
     // a belt that side-loads onto line A at the pickup
-    if (sideLoad) entities.push(belt(30, 1.5, -0.5, 8));
+    if (side_load) entities.push(belt(30, 1.5, -0.5, 8));
     return pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
 }
 const plates = (b: string): PasteAnswers => ({ "lane-item:1:1": itemRef("iron-plate"), "lane-item:1:2": itemRef("iron-plate"), "lane-item:11:1": itemRef(b), "lane-item:11:2": itemRef(b) });
@@ -1027,17 +1027,17 @@ describe("a belt for each line, also of the same items", () => {
 describe("captures", () => {
     it("gives a supported capture with the belt's type and name and no version stamp", () => {
         const build = buildOf(importBlueprint(twoLines(), { ...NO_RESEARCH, answers: plates("copper-plate") }, DATA), "two lines");
-        const lineA = build.inserters.find((i) => i.position!.y === 1.5)!;
-        expect(lineA.source).toEqual({ type: "belt", id: 1, near_lane: expect.any(Number), path_position: { 1: 1.5, 2: 1.5 }, pickup_length: 1, pickup_layout: "side-straight", pickup_capture: { status: "supported", model: "belt", model_version: 2, entity_type: "transport-belt", entity_name: "transport-belt" } });
+        const line_a = build.inserters.find((i) => i.position!.y === 1.5)!;
+        expect(line_a.source).toEqual({ type: "belt", id: 1, near_lane: expect.any(Number), path_position: { 1: 1.5, 2: 1.5 }, pickup_length: 1, pickup_layout: "side-straight", pickup_capture: { status: "supported", model: "belt", model_version: 2, entity_type: "transport-belt", entity_name: "transport-belt" } });
     });
 
     it("gives a refused pickup its unsupported capture with the reason, and a note", () => {
         const build = buildOf(importBlueprint(twoLines(true), { ...NO_RESEARCH, answers: plates("copper-plate") }, DATA), "side load");
-        const lineA = build.inserters.find((i) => i.position!.y === 1.5)!;
-        const capture = (lineA.source as { pickup_capture?: { status: string; reason?: string } }).pickup_capture!;
+        const line_a = build.inserters.find((i) => i.position!.y === 1.5)!;
+        const capture = (line_a.source as { pickup_capture?: { status: string; reason?: string } }).pickup_capture!;
         expect(capture.status).toBe("unsupported");
         expect(build.notes.filter((n) => n.code.startsWith("pickup:")).map((n) => [n.code, n.entity_number])).toEqual([[`pickup:${capture.reason}`, 4]]);
-        expect(pickupCaptureProblem(lineA.source as Parameters<typeof pickupCaptureProblem>[0])).not.toBeNull();
+        expect(pickupCaptureProblem(line_a.source as Parameters<typeof pickupCaptureProblem>[0])).not.toBeNull();
     });
 });
 
@@ -1106,8 +1106,8 @@ describe("notes", () => {
         const build = changed(run.build.name, (es) => { entity(es, n).bar = 0; });
         expect(build.chests.map((c) => c.position)).not.toContainEqual(chest.position);
         expect(notesOf(build, "chest:no-slots")).toEqual([n]);
-        const chestIds = new Set(build.chests.map((c) => c.id));
-        for (const i of build.inserters) for (const end of [i.source, i.sink]) if (end.type === "chest") expect(chestIds.has(end.id)).toBe(true);
+        const chest_ids = new Set(build.chests.map((c) => c.id));
+        for (const i of build.inserters) for (const end of [i.source, i.sink]) if (end.type === "chest") expect(chest_ids.has(end.id)).toBe(true);
         expect([...notesOf(build, "inserter-left-out:drop"), ...notesOf(build, "inserter-left-out:pickup")].length).toBeGreaterThan(0);
         const parsed = ConfigSchema.safeParse({ setpoint: { item: run.build.setpoint.item, items_per_second: 1, copies: 1 }, machines: build.machines, drills: { configs: build.drills },
             inserters: build.inserters, belts: build.belts, chests: build.chests, research: build.research });
@@ -1150,7 +1150,7 @@ describe("witnesses", () => {
             const start = performance.now();
             importBlueprint(run.text, inputsOf(run.build, run.answers), DATA);
             const ms = (performance.now() - start).toFixed(1);
-            counts.push([run.build.name, c.pairs.machine, c.pairs.chest, c.pairs.drill, c.pairs.inserter, c.pairs.belt, c.compared, c.notHeldSkipped, c.allowedUsed.length, c.differences.length, ms,
+            counts.push([run.build.name, c.pairs.machine, c.pairs.chest, c.pairs.drill, c.pairs.inserter, c.pairs.belt, c.compared, c.not_held_skipped, c.allowed_used.length, c.differences.length, ms,
                 run.outcome.notes.map((n) => n.code).join(" ") || "-", run.outcome.read.map((r) => `${r.count} ${r.name}`).join(", "), run.outcome.ignored.map((r) => `${r.count} ${r.name}`).join(", ") || "-"].join("\t"));
         }
         fs.writeFileSync(path.join(WITNESS!, "comparison.tsv"), counts.join("\n") + "\n");
@@ -1195,12 +1195,12 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
     }
     const noRows = (build: ImportBuild, numbers: number[]) => numbers.every((n) => build.entities.find((e) => e.entity_number === n)!.row === undefined);
 
-    const EXPORT = (n: number, lane: 1 | 2) => `lane-export:${n}:${lane}`;
+    const exportValue = (n: number, lane: 1 | 2) => `lane-export:${n}:${lane}`;
     const keyed = (build: ImportBuild) => build.questions.map((q) => [q.key, q.kind, q.subject, q.candidates]);
 
     it("leaves out a throttle on lane 1 and its chest, and asks the rate of lane 1 with no end written for it", () => {
         const build = importOf([...beltRow(), ...throttle(10, 5, 1)]);
-        expect(keyed(build)).toEqual([[EXPORT(1, 1), "lane-export", { label: "Belt 1", entity_number: 1, lane: 1, item: { name: "iron-plate", quality: "normal" } }, []]]);
+        expect(keyed(build)).toEqual([[exportValue(1, 1), "lane-export", { label: "Belt 1", entity_number: 1, lane: 1, item: { name: "iron-plate", quality: "normal" } }, []]]);
         expect(build.inserters).toEqual([]);
         expect(build.chests).toEqual([]);
         expect(build.belts.map((b) => [b.strategy, b.lanes.map((l) => l.lane_end)])).toEqual([[undefined, [undefined, { kind: "dead_end" }]]]);
@@ -1213,7 +1213,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
 
     it("leaves out a throttle on each lane, as the scaffold has them, and asks the rate of both lanes", () => {
         const build = importOf([...beltRow(), ...throttle(10, 5, 1), ...throttle(12, 5, 2)]);
-        expect(build.questions.map((q) => q.key)).toEqual([EXPORT(1, 1), EXPORT(1, 2)]);
+        expect(build.questions.map((q) => q.key)).toEqual([exportValue(1, 1), exportValue(1, 2)]);
         expect(build.inserters).toEqual([]);
         expect(build.chests).toEqual([]);
         expect(build.belts.map((b) => b.lanes.map((l) => l.lane_end))).toEqual([[undefined, undefined]]);
@@ -1224,7 +1224,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
 
     it("leaves out two throttles that drop into one chest, each on the lane of its own line, and asks a lane of each line", () => {
         const build = importOf([...beltRow(), ...upperRow(), ...throttle(10, 5, 1), arm(20, 5, 1, { position: { x: 5.5, y: -2.5 }, direction: 0 })]);
-        expect(keyed(build).map(([key, , subject]) => [key, (subject as { label: string }).label])).toEqual([[EXPORT(1, 1), "Belt 1"], [EXPORT(21, 2), "Belt 2"]]);
+        expect(keyed(build).map(([key, , subject]) => [key, (subject as { label: string }).label])).toEqual([[exportValue(1, 1), "Belt 1"], [exportValue(21, 2), "Belt 2"]]);
         expect(build.inserters).toEqual([]);
         expect(build.chests).toEqual([]);
         expect(build.belts.map((b) => b.lanes.map((l) => l.lane_end?.kind))).toEqual([[undefined, "dead_end"], ["dead_end", undefined]]);
@@ -1235,7 +1235,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
 
     it("leaves out two throttles one after the other on one lane, and asks that lane once", () => {
         const build = importOf([...beltRow(), ...throttle(10, 3, 1), ...throttle(12, 5, 1)]);
-        expect(build.questions.map((q) => q.key)).toEqual([EXPORT(1, 1)]);
+        expect(build.questions.map((q) => q.key)).toEqual([exportValue(1, 1)]);
         expect(build.inserters).toEqual([]);
         expect(build.chests).toEqual([]);
         expect(build.notes.filter((n) => n.code.endsWith(":throttle")).map((n) => [n.code, n.entity_number])).toEqual([
@@ -1245,7 +1245,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
 
     it("keeps a real taker upstream of a throttle, with its id after the gap, and asks the lane's rate", () => {
         const build = importOf([...beltRow(), ...throttle(10, 5, 1), ...taker(30, 1, 1)]);
-        expect(build.questions.map((q) => q.key)).toEqual([EXPORT(1, 1)]);
+        expect(build.questions.map((q) => q.key)).toEqual([exportValue(1, 1)]);
         expect(sketch(build)).toEqual([
             "inserter 2: belt 1 lane 1 to chest 2",
             "chest 2: buffer-chest at 1.5,-1.5",
@@ -1261,7 +1261,7 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }), { ...NO_RESEARCH, answers: { ...ANSWERS, ...answers } }, DATA), "throttles");
 
         it("writes the answered lane as an export at that rate with no end, the belt as an export belt, and leaves the other lane as it was", () => {
-            const build = withRate({ [EXPORT(1, 1)]: "40" });
+            const build = withRate({ [exportValue(1, 1)]: "40" });
             expect(build.questions).toEqual([]);
             expect(build.belts).toEqual([expect.objectContaining({ strategy: "export", lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, consumption_per_second: 40 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1, lane_end: { kind: "dead_end" } }] })]);
             // the answered lane has no note; the other lane keeps its own
@@ -1269,13 +1269,13 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
         });
 
         it("takes a decimal and an exponent, as the number the text spells", () => {
-            expect(withRate({ [EXPORT(1, 1)]: "2.5" }).belts[0].lanes[0]).toMatchObject({ consumption_per_second: 2.5 });
-            expect(withRate({ [EXPORT(1, 1)]: "1e1" }).belts[0].lanes[0]).toMatchObject({ consumption_per_second: 10 });
+            expect(withRate({ [exportValue(1, 1)]: "2.5" }).belts[0].lanes[0]).toMatchObject({ consumption_per_second: 2.5 });
+            expect(withRate({ [exportValue(1, 1)]: "1e1" }).belts[0].lanes[0]).toMatchObject({ consumption_per_second: 10 });
         });
 
         it.each(["0", "-5", "abc", "", "Infinity", "40abc", " "])("leaves the question asked and writes nothing for the answer %j", (text) => {
-            const build = withRate({ [EXPORT(1, 1)]: text });
-            expect(build.questions.map((q) => q.key)).toEqual([EXPORT(1, 1)]);
+            const build = withRate({ [exportValue(1, 1)]: text });
+            expect(build.questions.map((q) => q.key)).toEqual([exportValue(1, 1)]);
             expect(build.belts[0].strategy).toBeUndefined();
             expect(build.belts[0].lanes[0]).toEqual({ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 1 });
         });
@@ -1285,11 +1285,11 @@ describe("a throttle: an inserter from a belt into an infinity chest that remove
             const asked = buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }), { ...NO_RESEARCH, answers: {} }, DATA), "throttles");
             expect(asked.questions.map((q) => [q.key, q.subject.item])).toEqual([["lane-item:1:1", undefined], ["lane-item:1:2", undefined]]);
             const answered = buildOf(importBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }), { ...NO_RESEARCH, answers: ANSWERS }, DATA), "throttles");
-            expect(answered.questions.map((q) => [q.key, q.subject.item])).toEqual([[EXPORT(1, 1), itemRef("iron-plate")]]);
+            expect(answered.questions.map((q) => [q.key, q.subject.item])).toEqual([[exportValue(1, 1), itemRef("iron-plate")]]);
         });
 
         it("gives a belt with one answered throttle lane and one dead-end lane that the configuration reads", () => {
-            const build = withRate({ [EXPORT(1, 1)]: "40" }, [...beltRow(), ...throttle(10, 5, 1), ...taker(30, 1, 2)]);
+            const build = withRate({ [exportValue(1, 1)]: "40" }, [...beltRow(), ...throttle(10, 5, 1), ...taker(30, 1, 2)]);
             const parsed = ConfigSchema.safeParse({ setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 }, machines: build.machines, drills: { configs: build.drills },
                 inserters: build.inserters, belts: build.belts, chests: build.chests, research: build.research });
             expect(parsed.success ? [] : parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`)).toEqual([]);
@@ -1457,8 +1457,8 @@ describe("fuel lane choices in an encoded paste", () => {
         const answered = paste(entities, { answers: { [keys[0]]: items[0], [keys[1]]: items[1] } });
         expect(saved(answered)).toEqual(items);
         expect(await missingFuel(answered)).toEqual([]);
-        const noFuel = paste(entities, { answers: { [keys[0]]: itemRef("jellynut"), [keys[1]]: itemRef("jellynut") } });
-        expect(await missingFuel(noFuel)).not.toEqual([]);
+        const no_fuel = paste(entities, { answers: { [keys[0]]: itemRef("jellynut"), [keys[1]]: itemRef("jellynut") } });
+        expect(await missingFuel(no_fuel)).not.toEqual([]);
     });
 
     it("keeps a downstream drop from settling a lane with an unreached fuel pickup", () => {
@@ -1538,9 +1538,9 @@ describe("a belt whose inserters take nothing from its dropped lane but bring bi
         const build = settled();
         const belt1 = build.layout.lines.find((l) => l.place === 1)!.belt;
         const takers = build.inserters.filter((i) => i.source.type === "belt" && i.source.id !== belt1 && i.sink.type === "machine");
-        const beltIds = [...new Set(takers.map((i) => i.source.id))];
-        expect(beltIds).toHaveLength(1);
-        const belt = build.belts.find((b) => b.id === beltIds[0])!;
+        const belt_ids = [...new Set(takers.map((i) => i.source.id))];
+        expect(belt_ids).toHaveLength(1);
+        const belt = build.belts.find((b) => b.id === belt_ids[0])!;
         expect(belt.lanes.map((l) => l.ingredient)).toEqual(sample.belts.find((b) => b.id === 3)!.lanes.map((l) => l.ingredient));
         const chambers = build.machines.filter((m) => m.prototype === "biochamber").map((m) => m.id).sort((a, b) => a - b);
         expect(chambers).toHaveLength(3);
@@ -1575,11 +1575,11 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         belt(23, 9, -7, 8), belt(24, 9, -6, 8), belt(25, 9, -5, 8),
     ];
     const straight = [3, 4, 5, 6, 7, 8].map(x => belt(x, x, 0));
-    const separateExport = [
+    const separate_export = [
         arm(104, 4, 5, 0, "nutrients"), belt(30, 3, 6), belt(31, 4, 6), belt(32, 5, 6),
         belt(33, 6, 5, 8), belt(34, 6, 6, 8), belt(35, 6, 7, 8),
     ];
-    const thirdPart = [
+    const third_part = [
         at(300, "assembling-machine-2", 20, 3, { recipe: "iron-gear-wheel" }),
         arm(301, 20, 1, 8, "iron-gear-wheel"), belt(40, 19, 0), belt(41, 20, 0), belt(42, 21, 0),
     ];
@@ -1611,7 +1611,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
     });
 
     it("still excludes nutrients when a separate nutrients lane leaves the build", () => {
-        const build = imported([...maker, ...straight, ...rocket, ...separateExport]);
+        const build = imported([...maker, ...straight, ...rocket, ...separate_export]);
         expect(laneItem(build, 30, 2)).toEqual({ name: "nutrients", quality: "normal" });
         expect(build.suggested_target?.target.item).toEqual({ name: "rocket-fuel", quality: "normal" });
     });
@@ -1620,16 +1620,16 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         const control_behavior = { circuit_set_filters: true };
         const drop = { ...arm(101, 4, 1, 8, "bioflux"), control_behavior };
         const pickup = { ...arm(201, 7, -1, 8, "bioflux"), control_behavior };
-        const entities = [maker[0], drop, ...maker.slice(2), ...straight, rocket[0], pickup, ...rocket.slice(2), ...separateExport];
-        const returned = imported(entities, { inserterFilters: { 101: [{ name: "nutrients", quality: "normal" }], 201: [{ name: "nutrients", quality: "normal" }] } });
+        const entities = [maker[0], drop, ...maker.slice(2), ...straight, rocket[0], pickup, ...rocket.slice(2), ...separate_export];
+        const returned = imported(entities, { inserter_filters: { 101: [{ name: "nutrients", quality: "normal" }], 201: [{ name: "nutrients", quality: "normal" }] } });
         expect(returned.suggested_target?.target.item).toEqual({ name: "rocket-fuel", quality: "normal" });
         // One edited arm breaks the return, so nutrients also leave the build and the paste asks for a product.
         for (const [arm, rate] of [[101, 21.428571], [201, 10.714286]] as const) {
-            const inserterFilters: NonNullable<ImportInputs["inserterFilters"]> = { [arm]: [itemRef("nutrients")] };
-            const whole = imported(entities, { inserterFilters });
+            const inserter_filters: NonNullable<ImportInputs["inserter_filters"]> = { [arm]: [itemRef("nutrients")] };
+            const whole = imported(entities, { inserter_filters });
             expect(whole.suggested_target).toBeNull();
             expect(whole.products?.map(product => product.item)).toEqual([{ name: "nutrients", quality: "normal" }, { name: "rocket-fuel", quality: "normal" }]);
-            const cut = imported(entities, { inserterFilters, product: itemRef("nutrients") });
+            const cut = imported(entities, { inserter_filters, product: itemRef("nutrients") });
             expect(cut.selection?.product).toEqual({ name: "nutrients", quality: "normal" });
             expect(cut.suggested_target?.target.item).toEqual({ name: "nutrients", quality: "normal" });
             expect(cut.suggested_target?.target.items_per_second).toBeCloseTo(rate, 6);
@@ -1642,7 +1642,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
             at(5, "turbo-underground-belt", 5, 0, { direction: 4, type: "input" }),
             at(6, "turbo-underground-belt", 6, 0, { direction: 4, type: "output" }),
         ];
-        const build = imported([...maker, ...underground, ...rocket, ...separateExport]);
+        const build = imported([...maker, ...underground, ...rocket, ...separate_export]);
         expect(build.suggested_target?.target.item).toEqual({ name: "rocket-fuel", quality: "normal" });
     });
 
@@ -1652,7 +1652,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         const taker = route === "filtered" ? arm(201, 7, -1, 8, "bioflux") : rocket[1];
         const answers: NonNullable<ImportInputs["answers"]> = route === "disconnected" ? { "lane-item:7:1": { name: "nutrients", quality: "normal" }, "lane-item:7:2": { name: "jelly", quality: "normal" } }
             : route === "upstream" ? { "lane-item:3:1": { name: "jelly", quality: "normal" }, "lane-item:3:2": { name: "bioflux", quality: "normal" } } : {};
-        const entities = [...maker, ...belts, rocket[0], taker, ...rocket.slice(2), ...separateExport];
+        const entities = [...maker, ...belts, rocket[0], taker, ...rocket.slice(2), ...separate_export];
         const build = imported(entities, { answers });
         expect(inserter(build, 201)).toMatchObject({ source: { type: "belt", near_lane: route === "upstream" ? 2 : 1 }, sink: { type: "machine", id: rowId(build, 200) } });
         if (route === "disconnected") expect(laneItem(build, 7, 1)).toEqual({ name: "nutrients", quality: "normal" });
@@ -1672,9 +1672,9 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
             arm(101, 4, -1, 0, "nutrients"),
             chest(102, 1, -3, "bioflux"), arm(103, 2, -3, 12),
         ];
-        const exportLane = [arm(104, 4, -5, 8, "nutrients"), belt(30, 3, -6), belt(31, 4, -6)];
+        const export_lane = [arm(104, 4, -5, 8, "nutrients"), belt(30, 3, -6), belt(31, 4, -6)];
         const taker = arm(201, 7, -1, 8, "nutrients");
-        const build = imported([...producer, ...straight, rocket[0], taker, ...rocket.slice(2), ...exportLane], { answers: { "lane-item:3:1": { name: "jelly", quality: "normal" } } });
+        const build = imported([...producer, ...straight, rocket[0], taker, ...rocket.slice(2), ...export_lane], { answers: { "lane-item:3:1": { name: "jelly", quality: "normal" } } });
         expect(inserter(build, 101)).toMatchObject({
             source: { type: "machine", id: rowId(build, 100) }, sink: { type: "belt", id: beltId(build, 3) },
         });
@@ -1689,11 +1689,11 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
     });
 
     it("has no suggestion when the only product returns to its maker", () => {
-        const returnBelt = [
+        const return_belt = [
             ...[1, 2, 3, 4, 5].map(y => belt(50 + y, 8, y, 8)),
             ...[9, 8, 7, 6, 5, 4, 3].map(x => belt(60 + x, x, 6, 12)),
         ];
-        const build = imported([...maker, ...straight.slice(0, -1), belt(8, 8, 0, 8), ...returnBelt, arm(105, 4, 5, 8)],
+        const build = imported([...maker, ...straight.slice(0, -1), belt(8, 8, 0, 8), ...return_belt, arm(105, 4, 5, 8)],
             { answers: { "lane-item:3:1": { name: "bioflux", quality: "normal" } } });
         const taker = inserter(build, 105);
         expect(taker).toMatchObject({ source: { type: "belt", near_lane: 2 }, sink: { type: "machine", id: rowId(build, 100) } });
@@ -1702,13 +1702,13 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         expect(build.suggested_target).toBeNull();
     });
 
-    const cutEntities = [...maker, ...straight, ...rocket, ...separateExport, ...thirdPart];
-    const cutResearch = { ...NO_RESEARCH.research, bonuses: { ...NO_RESEARCH.research.bonuses, belt_stack_size_bonus: 3 } };
+    const cut_entities = [...maker, ...straight, ...rocket, ...separate_export, ...third_part];
+    const cut_research = { ...NO_RESEARCH.research, bonuses: { ...NO_RESEARCH.research.bonuses, belt_stack_size_bonus: 3 } };
     const cutLane = (build: ImportBuild, line: number, lane: number) => build.selection?.lanes.find(l => l.line === line && l.lane === lane);
     const exportQuestions = (build: ImportBuild) => build.questions.filter(q => q.kind === "lane-export").map(q => q.key);
 
     it("uses the cut's eligible product for the output walk, lane flags and export questions", () => {
-        const build = imported(cutEntities, { selection: [100, 200], research: cutResearch });
+        const build = imported(cut_entities, { selection: [100, 200], research: cut_research });
         expect(build.selection?.units).toEqual([100, 200]);
         expect(build.machines.map(m => m.recipe.name)).toEqual(["nutrients-from-bioflux", "rocket-fuel-from-jelly"]);
         expect(cutLane(build, 20, 1)).toMatchObject({ role: "drops", item: { name: "rocket-fuel", quality: "normal" }, target: true });
@@ -1725,7 +1725,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
             position: { x: entity.position.x + 40, y: entity.position.y },
             ...(entity.entity_number === 2 && { override_stack_size: 1 }),
         }));
-        const entities = [...cutEntities, ...foundry];
+        const entities = [...cut_entities, ...foundry];
         const inputs = { selection: [100, 200, 400], research };
         expect(imported(entities, inputs).suggested_target?.target.item).toEqual({ name: "rocket-fuel", quality: "normal" });
 
@@ -1740,7 +1740,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
     });
 
     it("suggests nutrients again when a cut removes the taker", () => {
-        const build = imported(cutEntities, { selection: [100] });
+        const build = imported(cut_entities, { selection: [100] });
         expect(build.selection?.units).toEqual([100]);
         expect(build.machines.map(m => m.recipe.name)).toEqual(["nutrients-from-bioflux"]);
         expect(cutLane(build, 3, 1)).toMatchObject({ role: "drops", item: { name: "nutrients", quality: "normal" }, target: true });
@@ -1748,7 +1748,7 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
     });
 
     it("walks and asks about a cut using the explicit item while suggesting the eligible product", () => {
-        const build = imported(cutEntities, { selection: [100, 200], research: cutResearch, setpoint: { item: { name: "nutrients", quality: "normal" } } });
+        const build = imported(cut_entities, { selection: [100, 200], research: cut_research, setpoint: { item: { name: "nutrients", quality: "normal" } } });
         expect(build.selection?.units).toEqual([100, 200]);
         expect(cutLane(build, 30, 2)).toMatchObject({ role: "drops", item: { name: "nutrients", quality: "normal" }, target: true });
         expect(build.output_lines_item).toEqual({ name: "nutrients", quality: "normal" });
@@ -1827,7 +1827,7 @@ describe("circuit-controlled inserters in an encoded paste", () => {
         at(20, "fast-inserter", 0.5, 0.5, { direction: 0, ...filters }),
         at(30, "steel-chest", 0.5, 1.5),
     ]);
-    const edited = (filters: string[]): ImportInputs => ({ ...NO_RESEARCH, inserterFilters: { 20: filters.map(name => itemRef(name)) } });
+    const edited = (filters: string[]): ImportInputs => ({ ...NO_RESEARCH, inserter_filters: { 20: filters.map(name => itemRef(name)) } });
     const received = (build: ImportBuild) => {
         const id = build.entities.find(e => e.entity_number === 30)?.row?.id;
         const chest = build.chests.find(c => c.id === id);
@@ -1889,7 +1889,7 @@ describe("circuit-controlled inserters in an encoded paste", () => {
         const key = "lane-supply:1:1";
         const answers: PasteAnswers = { "lane-item:1:1": itemRef("iron-plate"), [key]: "12" };
         const cut = (filters?: string[]) => run(blueprint, {
-            ...NO_RESEARCH, selection: [21], answers, ...(filters && { inserterFilters: { 20: filters.map(name => itemRef(name)) } }),
+            ...NO_RESEARCH, selection: [21], answers, ...(filters && { inserter_filters: { 20: filters.map(name => itemRef(name)) } }),
         });
         const supplyKey = (b: ImportBuild) => {
             expect(b.selection?.units).toEqual([21]);
@@ -1906,9 +1906,9 @@ describe("circuit-controlled inserters in an encoded paste", () => {
         expect(supplyKey(allowed)).toBe(key);
         expect(rates(allowed)).toEqual([12]);
         expect(armOf(allowed, 20)?.filters).toEqual([{ name: "iron-plate", quality: "normal" }]);
-        const blockedAgain = cut(["copper-plate"]);
-        expect(supplyKey(blockedAgain)).toBeUndefined();
-        expect(rates(blockedAgain)).toEqual([]);
+        const blocked_again = cut(["copper-plate"]);
+        expect(supplyKey(blocked_again)).toBeUndefined();
+        expect(rates(blocked_again)).toEqual([]);
     });
 });
 
@@ -1965,22 +1965,22 @@ describe("a paste with labs", () => {
 
     describe("the selection: the whole paste is checked before the cut", () => {
         /** Part A: a chest into machine A (iron gear wheels), and with the lab an inserter from machine A into a lab. Part B: a chest into machine B (copper cable). */
-        const parts = (withLab: boolean): Raw[] => [
+        const parts = (with_lab: boolean): Raw[] => [
             ...chestIntoMachine(0.5, "iron-gear-wheel"),
             ...chestIntoMachine(20.5, "copper-cable"),
-            ...(withLab ? [at("inserter", 0.5, 5.5, { direction: 0 }), lab(0.5, 7.5)] : []),
+            ...(with_lab ? [at("inserter", 0.5, 5.5, { direction: 0 }), lab(0.5, 7.5)] : []),
         ];
-        const machineB = 6;
-        const partA = [1, 2, 3];
+        const machine_b = 6;
+        const part_a = [1, 2, 3];
 
         it("cuts part B alone from the paste without the lab (the cut is real)", () => {
-            const cut = buildOf(importBlueprint(blueprintOf(...parts(false)), { ...NO_RESEARCH, selection: [machineB] }, DATA), "cut");
+            const cut = buildOf(importBlueprint(blueprintOf(...parts(false)), { ...NO_RESEARCH, selection: [machine_b] }, DATA), "cut");
             expect(cut.selection!.units).toHaveLength(1);
-            expect(cut.entities.filter((e) => partA.includes(e.entity_number))).toEqual([]);
+            expect(cut.entities.filter((e) => part_a.includes(e.entity_number))).toEqual([]);
         });
 
         it("refuses the paste with the lab, though the cut of part B reaches no lab", () => {
-            expect(importBlueprint(blueprintOf(...parts(true)), { ...NO_RESEARCH, selection: [machineB] }, DATA)).toStrictEqual(refused);
+            expect(importBlueprint(blueprintOf(...parts(true)), { ...NO_RESEARCH, selection: [machine_b] }, DATA)).toStrictEqual(refused);
         });
     });
 
@@ -1996,7 +1996,7 @@ describe("a paste with labs", () => {
 describe("a paste with a parked car beside the jelly biochambers", () => {
     const biochamber = { name: "biochamber", quality: "legendary", recipe: "jellynut-processing" };
     const arm = { name: "bulk-inserter", quality: "legendary", use_filters: true, filters: [{ index: 1, name: "jelly" }], spoil_priority: "spoiled-first" };
-    const otherSection = [72, 73, 74];
+    const other_section = [72, 73, 74];
     const blueprint = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [
         { entity_number: 56, name: "car", position: { x: -191.50390625, y: 5.15625 }, orientation: 0 },
         { ...biochamber, entity_number: 68, position: { x: -190.5, y: 2.5 } },
@@ -2018,7 +2018,7 @@ describe("a paste with a parked car beside the jelly biochambers", () => {
         expect(rowOf(71)?.list).toBe("machines");
         if (selection) {
             expect(build.selection?.units.length).toBeGreaterThan(0);
-            expect(build.entities.filter((e) => otherSection.includes(e.entity_number))).toEqual([]);
+            expect(build.entities.filter((e) => other_section.includes(e.entity_number))).toEqual([]);
         } else {
             expect(rowOf(74)?.list).toBe("machines");
         }
@@ -2112,17 +2112,17 @@ describe("what the import leaves out", () => {
         // The route goes around the corner via the tile at (3.5, -0.5).
         const drop: Raw = { entity_number: 8, name: "stack-inserter", quality: "legendary", position: { x: 2.5, y: -0.5 }, direction: 12 };
         const pickup: Raw = { entity_number: 9, name: "stack-inserter", quality: "legendary", position: { x: 3.5, y: 0.5 }, direction: 0 };
-        const dropGeometry = { position: { x: 2.5, y: -0.5 }, pickup: { x: 1.5, y: -0.5 }, drop: { x: 3.69921875, y: -0.5 } };
-        const pickupGeometry = { position: { x: 3.5, y: 0.5 }, pickup: { x: 3.5, y: -0.5 }, drop: { x: 3.5, y: 1.69921875 } };
-        const dropRow = { ...dropGeometry, entity_number: 8, name: "stack-inserter", quality: "legendary", end: "drop", chained: true, connected: { list: "machines", id: 1 } };
-        const pickupRow = { ...pickupGeometry, entity_number: 9, name: "stack-inserter", quality: "legendary", end: "pickup", chained: true, connected: { list: "machines", id: 2 } };
+        const drop_geometry = { position: { x: 2.5, y: -0.5 }, pickup: { x: 1.5, y: -0.5 }, drop: { x: 3.69921875, y: -0.5 } };
+        const pickup_geometry = { position: { x: 3.5, y: 0.5 }, pickup: { x: 3.5, y: -0.5 }, drop: { x: 3.5, y: 1.69921875 } };
+        const drop_row = { ...drop_geometry, entity_number: 8, name: "stack-inserter", quality: "legendary", end: "drop", chained: true, connected: { list: "machines", id: 1 } };
+        const pickup_row = { ...pickup_geometry, entity_number: 9, name: "stack-inserter", quality: "legendary", end: "pickup", chained: true, connected: { list: "machines", id: 2 } };
         const groundCodes = (build: ImportBuild) => build.notes.filter(note => note.code.startsWith("inserter-left-out:ground-"));
 
         it("leaves out a ground chain and keeps the direct inserter", () => {
             const build = imported(blueprint(...machines, direct, pickup, drop));
             expect(build.inserters).toHaveLength(1);
             expect(build.entities.find(entity => entity.entity_number === 3)?.row).toEqual({ list: "inserters", id: 1 });
-            expect(build.ground_inserters).toEqual([dropRow, pickupRow]);
+            expect(build.ground_inserters).toEqual([drop_row, pickup_row]);
             expect(groundCodes(build)).toEqual([
                 expect.objectContaining({ code: "inserter-left-out:ground-drop", entity_number: 8, please_check: false }),
                 expect.objectContaining({ code: "inserter-left-out:ground-pickup", entity_number: 9, please_check: false }),
@@ -2131,7 +2131,7 @@ describe("what the import leaves out", () => {
             expect(readOf(build, "inserter")).toBe(build.inserters.length + build.layout.held_back.inserters.length + left.size);
         });
 
-        it.each([[drop, dropRow, "drop"], [pickup, pickupRow, "pickup"]] as const)(
+        it.each([[drop, drop_row, "drop"], [pickup, pickup_row, "pickup"]] as const)(
             "reports a standalone ground inserter (%j)", (inserter, row, end) => {
                 const build = imported(blueprint(...machines, inserter));
                 expect(codesOf(build, row.entity_number, "inserter-left-out:")).toEqual([`inserter-left-out:ground-${end}`]);
@@ -2143,7 +2143,7 @@ describe("what the import leaves out", () => {
             const build = imported(blueprint(drop));
             expect(codesOf(build, 8, "inserter-left-out:")).toEqual(["inserter-left-out:ground-both"]);
             expect(build.ground_inserters).toEqual([
-                { ...dropGeometry, entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: false },
+                { ...drop_geometry, entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: false },
             ]);
         });
 
@@ -2164,7 +2164,7 @@ describe("what the import leaves out", () => {
         it("reports the ground chain when the machines have no remaining inserters", () => {
             const build = imported(blueprint(...machines, drop, pickup));
             expect(build.inserters).toEqual([]);
-            expect(build.ground_inserters).toEqual([dropRow, pickupRow]);
+            expect(build.ground_inserters).toEqual([drop_row, pickup_row]);
         });
 
         it("reports a ground-only chain without any machine", () => {
@@ -2172,8 +2172,8 @@ describe("what the import leaves out", () => {
             expect(build.machines).toEqual([]);
             expect(build.inserters).toEqual([]);
             expect(build.ground_inserters).toEqual([
-                { ...dropGeometry, entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
-                { ...pickupGeometry, entity_number: 9, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
+                { ...drop_geometry, entity_number: 8, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
+                { ...pickup_geometry, entity_number: 9, name: "stack-inserter", quality: "legendary", end: "both", chained: true },
             ]);
         });
 
@@ -2352,11 +2352,11 @@ describe("requester feeds", () => {
 
     it.each([[2, 3, "calcite", "molten-iron"], [7, 6, "nutrients", "yumako-mash"]] as const)(
         "covers the ingredient or fuel on inserter %i into machine %i",
-        async (armNumber, machine, item, product) => {
+        async (arm_number, machine, item, product) => {
             // A fluid-only recipe refuses any other setpoint (#1015), so the nutrients case leaves the foundry out.
             const entities = item === "calcite" ? supported : [request(source, ...sections), ...bio];
             const present = run(entities);
-            const removed = run(entities.filter(e => e.entity_number !== armNumber));
+            const removed = run(entities.filter(e => e.entity_number !== arm_number));
             const target = { item: itemRef(product), copies: 1, items_per_second: 1 };
             const configOf = (build: ImportBuild) => parseConfig(JSON.stringify(pasteConfigOf(build, target)));
             for (const validate of [validateInserterCoverage, createInserterCoverageValidator()]) {
@@ -2366,7 +2366,7 @@ describe("requester feeds", () => {
                 expect(validate(await configOf(removed))).toContainEqual(expect.objectContaining(missing(removed)));
                 expect(validate(await configOf(present))).not.toContainEqual(expect.objectContaining(missing(present)));
             }
-            expectArm(present, armNumber, machine);
+            expectArm(present, arm_number, machine);
             expect(chest(present, 1)?.type).toBe("infinity-chest");
         },
     );
@@ -2626,7 +2626,7 @@ describe("qualified items in a pasted blueprint", () => {
         expect(run(entities.map(entity => entity.entity_number === 6 ? { ...entity, use_filters: false } : entity)).paste_causes).toEqual([]);
         const wired = entities.map(entity => entity.entity_number === 6
             ? { ...entity, control_behavior: { circuit_set_filters: true } } : entity);
-        expect(run(wired, { inserterFilters: { 6: [] } }).paste_causes).toEqual([]);
+        expect(run(wired, { inserter_filters: { 6: [] } }).paste_causes).toEqual([]);
     });
 
     it("keeps the belt-to-belt refusal independent of qualified item evidence", () => {
@@ -2756,9 +2756,9 @@ describe("lane sharing proof on belt paths", () => {
         ...xs.flatMap((x, i) => gears(30 + 10 * i, x, 0.5)),
     ];
     const shared = { value: "shared", basis: "blueprint" };
-    const perCopy = { value: "per_copy", basis: "blueprint" };
-    const defaultLane = { value: "shared", basis: "default" };
-    const pathOptions = { allowTailSideLoad: true, rejectSplitterOutput: true };
+    const per_copy = { value: "per_copy", basis: "blueprint" };
+    const default_lane = { value: "shared", basis: "default" };
+    const path_options = { allow_tail_side_load: true, reject_splitter_output: true };
     const sharingNotes = (build: ImportBuild) => build.notes.filter(n => n.code === "unread:sharing");
     const sharingQuestions = (build: ImportBuild) => build.questions.filter(q => q.kind === "lane-sharing")
         .map(q => q.subject.entity_number);
@@ -2800,7 +2800,7 @@ describe("lane sharing proof on belt paths", () => {
         const build = paste(entities);
         for (const first of [60, 70, 80]) {
             expect(sharing(build, first)).toEqual(["per_copy", "per_copy"]);
-            expect(lineOf(first).sharing).toEqual([perCopy, perCopy]);
+            expect(lineOf(first).sharing).toEqual([per_copy, per_copy]);
         }
         expect(sharingNotes(build)).toEqual([]);
     });
@@ -2821,7 +2821,7 @@ describe("lane sharing proof on belt paths", () => {
         expect(geometry.copy_offset.value).toEqual({ x: 6, y: 0 });
         expect(lineOf(1).sharing).toEqual(Array(2).fill({ value: "shared", basis: "unread" }));
         expect(notesOf(paste(entities), "unread:sharing")).toEqual([1, 1]);
-        expect(beltPathOf(world, lineOf(1).pieces, pathOptions)).toBeNull();
+        expect(beltPathOf(world, lineOf(1).pieces, path_options)).toBeNull();
     });
 
     const folded = [
@@ -2854,9 +2854,9 @@ describe("lane sharing proof on belt paths", () => {
         expect(line.sharing).toEqual(Array(2).fill(loop ? { value: "shared", basis: "unread" } : shared));
     });
 
-    const outputArms = [2.5, 8.5, 14.5].map((x, i) => at(32 + 10 * i, "stack-inserter", x, 5.5));
+    const output_arms = [2.5, 8.5, 14.5].map((x, i) => at(32 + 10 * i, "stack-inserter", x, 5.5));
     const individualBuffers = () => [
-        ...copyRow(), ...outputArms, ...[2.5, 8.5, 14.5].flatMap((x, i) => [
+        ...copyRow(), ...output_arms, ...[2.5, 8.5, 14.5].flatMap((x, i) => [
             at(100 + 10 * i, "turbo-underground-belt", x - 2, 8.5, 4, { type: "input" }),
             at(101 + 10 * i, "turbo-underground-belt", x, 8.5, 4, { type: "output" }),
             ...straight(102 + 10 * i, x + 1, 8.5, 3),
@@ -2877,13 +2877,13 @@ describe("lane sharing proof on belt paths", () => {
         const build = paste(entities);
         expect(sharing(build, 100).filter(value => value !== undefined)).toEqual(["per_copy"]);
         expect(notesOf(build, "unread:sharing")).toEqual([]);
-        expect(lineOf(100).sharing[lane]).toEqual(perCopy);
-        expect(lineOf(100).sharing[1 - lane]).toEqual(defaultLane);
+        expect(lineOf(100).sharing[lane]).toEqual(per_copy);
+        expect(lineOf(100).sharing[1 - lane]).toEqual(default_lane);
     });
 
     it("proves an output lane shared across three arms dropping onto one side-loading buffer", () => {
         const entities = [
-            ...copyRow(), ...outputArms,
+            ...copyRow(), ...output_arms,
             ...straight(100, 0.5, 8.5, 17), ...straight(130, 1.5, 6.5, 14),
             belt(144, 15.5, 6.5, 8), belt(145, 15.5, 7.5, 8),
         ];

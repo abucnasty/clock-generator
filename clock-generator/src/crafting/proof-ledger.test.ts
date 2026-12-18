@@ -12,9 +12,9 @@ import { currentRunMemo, withQuietSampledStarts, withoutShortStartMemo } from ".
 import { ShortStartMemo } from "./plan/short-start-memo";
 import * as planning from "./plan/unclocked-run";
 import { priceClockLedger } from "./priced-proof";
-import { clockProofReplayOf, lossProofRecipes, restoreClockProofReplay } from "./proof-ledger";
+import { clockProofReplayOf, loss_proof_recipes, restoreClockProofReplay } from "./proof-ledger";
 import { rankingOf } from "./rank";
-import { primitiveRecoveryRows } from "./round-robin-polling-primitive-policy";
+import { primitive_recovery_rows } from "./round-robin-polling-primitive-policy";
 import { withTickLedger, type TickLedgerCount } from "./tick-ledger";
 import * as tightening from "./tighten-verified-clock";
 import * as trial from "./trial";
@@ -24,27 +24,27 @@ const config = { ...base, overrides: { ...base.overrides, terminal_swing_count: 
 
 const inputs = [1, 73, 145].map(start => ({ start, end: start + 23 }));
 const outputs = [0, 36, 72, 108, 144, 180].map(start => ({ start, end: start + 3 }));
-const clockWindows = { "inserter:1": inputs, "inserter:3": inputs, "inserter:5": inputs,
+const clock_windows = { "inserter:1": inputs, "inserter:3": inputs, "inserter:5": inputs,
     "inserter:2": outputs, "inserter:4": outputs, "inserter:6": outputs };
-const asBuiltWindows = new Map(Object.entries(clockWindows).map(([id, windows]) =>
+const as_built_windows = new Map(Object.entries(clock_windows).map(([id, windows]) =>
     [id, windows.map(({ start, end }) => OpenRange.from(start, end))]));
 
 it("reuses exact short shifted measurements in a second as-built check", () => {
     let ledger: TickLedgerCount | undefined;
-    const check = () => trial.runAsBuiltCheck(config, asBuiltWindows, 216, quiet, 4).check;
+    const check = () => trial.runAsBuiltCheck(config, as_built_windows, 216, quiet, 4).check;
     withTickLedger(count => { ledger = count; }, () => withQuietSampledStarts(() => {
         const uncached = withoutShortStartMemo(check);
         const first = check();
         expect(first.start_phases_checked).toBeGreaterThan(1);
-        const rawHits = currentRunMemo()!.hits;
+        const raw_hits = currentRunMemo()!.hits;
         expect(check()).toEqual(uncached);
-        expect(currentRunMemo()!.hits).toBe(rawHits);
+        expect(currentRunMemo()!.hits).toBe(raw_hits);
     }), { read_shadows: false });
     expect(ledger?.memo_hits).toContainEqual({ maker: null, purpose: "start_phase", hits: expect.any(Number) });
 });
 
 describe("completed short start checks", () => {
-    const seam = (build = config, windows = asBuiltWindows, logger = quiet) => trial.clockSeamInputs(
+    const seam = (build = config, windows = as_built_windows, logger = quiet) => trial.clockSeamInputs(
         build, windows, 216, logger, { factorio_states: false, without_output_lines: true, main_clock_shift: 18 });
     const answer = (run: () => planning.BuildRun) => planning.trialRunOf(run()).stability_check;
     const memo = () => new ShortStartMemo<planning.SimulationStabilityCheck>();
@@ -53,10 +53,10 @@ describe("completed short start checks", () => {
 
     it("misses when a clock window or the configuration changes", () => {
         const cache = memo();
-        const changedWindows = new Map(asBuiltWindows).set("inserter:1", [OpenRange.from(1, 23), ...asBuiltWindows.get("inserter:1")!.slice(1)]);
-        const changedConfig = { ...config, setpoint: { ...config.setpoint, items_per_second: 79 } };
+        const changed_windows = new Map(as_built_windows).set("inserter:1", [OpenRange.from(1, 23), ...as_built_windows.get("inserter:1")!.slice(1)]);
+        const changed_config = { ...config, setpoint: { ...config.setpoint, items_per_second: 79 } };
         const check = vi.fn(answer);
-        for (const request of [seam(), seam(config, changedWindows), seam(changedConfig)]) {
+        for (const request of [seam(), seam(config, changed_windows), seam(changed_config)]) {
             const first = measure(cache, request, check);
             expect(first.holds).toBe(true);
             expect(measure(cache, request, check)).toEqual(first);
@@ -96,7 +96,7 @@ describe("completed short start checks", () => {
     it("reruns a check that logged an error", () => {
         const cache = memo();
         const error = vi.fn();
-        const request = seam(config, asBuiltWindows, { ...quiet, error });
+        const request = seam(config, as_built_windows, { ...quiet, error });
         const original = backend.backendRun;
         const failOnce = vi.spyOn(backend, "backendRun").mockImplementationOnce((build, options, ...args) => {
             options.logger!.error("sampled start diagnostic");
@@ -114,12 +114,12 @@ describe("completed short start checks", () => {
     });
 });
 
-const repeatEvidence = {
+const repeat_evidence = {
     first_bin: 0, closing_bin: 3, repeat_ticks: 648, observed_repeats: 1,
     epsilon: 1e-10, margin: null, margin_below: null, margin_above: null, drift_per_repeat: 0,
     ulp_per_repeat: 0, safe_repeats: null, safe_ticks: null, safe_ticks_two_sided: null, safe_ticks_strict: null,
 };
-const proved = { status: "proved", evidence: repeatEvidence } as const;
+const proved = { status: "proved", evidence: repeat_evidence } as const;
 
 it("accepts a proved witness copy through its counter bins", () => {
     const first = { recovers: true, ends_in: [8, 12], ends_in_on_the_clock: [10, 10] };
@@ -138,7 +138,7 @@ function buildClock() {
         return result;
     });
     try {
-        return trial.clockFromWindows(config, clockWindows, 216, quiet);
+        return trial.clockFromWindows(config, clock_windows, 216, quiet);
     } finally {
         observation.mockRestore();
     }
@@ -150,7 +150,7 @@ it("keeps short start cache hits outside the tighten-selected maker", () => {
     }, config, quiet)!.alternatives[0];
     const selected = tightenSelectedInputOf(alternative)!;
     expect(selected).toBeDefined();
-    const check = () => trial.runAsBuiltCheck(config, asBuiltWindows, 216, quiet, 4).check;
+    const check = () => trial.runAsBuiltCheck(config, as_built_windows, 216, quiet, 4).check;
     const passes = vi.spyOn(tightening, "tightenInPasses").mockImplementation(() => {
         expect(check().start_phases_checked).toBeGreaterThan(1);
         return null;
@@ -192,16 +192,16 @@ function pricedRecoveryAnswer(copies_not_judged?: number[]) {
 it.each([false, true])("explains a certified repeat that leaves a copy unjudged (baseline passed: %s)", baseline => {
     const pilot = { ...recovery };
     const copies = { ...recovery, copies_run: 1 };
-    const request = (caseName: string) => JSON.stringify({ caseName, options: JSON.stringify({ disturbance_trial: {} }) });
-    lossProofRecipes.set(pilot, { request: request("pilot"), baseline: true, witness: false });
-    lossProofRecipes.set(copies, { request: request("copies"), baseline, witness: false });
+    const request = (case_name: string) => JSON.stringify({ caseName: case_name, options: JSON.stringify({ disturbance_trial: {} }) });
+    loss_proof_recipes.set(pilot, { request: request("pilot"), baseline: true, witness: false });
+    loss_proof_recipes.set(copies, { request: request("copies"), baseline, witness: false });
     const run = vi.fn((text: string) => pricedRecoveryAnswer(JSON.parse(text).caseName === "copies" ? [2] : undefined));
     const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
     try {
         const result = priceClockLedger([{ part: "long_run", ...proved }, pilot, copies]);
         expect(run).toHaveBeenCalledTimes(2);
         expect(result?.proof_ledger[2]).toEqual(baseline
-            ? { ...copies, status: "contradicted", evidence: repeatEvidence }
+            ? { ...copies, status: "contradicted", evidence: repeat_evidence }
             : { ...copies, reason: "judgment_failed" });
     } finally {
         installed.mockRestore();
@@ -210,7 +210,7 @@ it.each([false, true])("explains a certified repeat that leaves a copy unjudged 
 
 it("replays the selected proof after transferring its ledger and recipes to another worker", () => {
     const pilot = { ...recovery };
-    lossProofRecipes.set(pilot, { request: JSON.stringify({ options: JSON.stringify({ disturbance_trial: {} }) }),
+    loss_proof_recipes.set(pilot, { request: JSON.stringify({ options: JSON.stringify({ disturbance_trial: {} }) }),
         baseline: true, witness: false });
     const ledger = [{ part: "long_run", ...proved }, pilot] as const;
     const wire = structuredClone({ ledger, recipes: clockProofReplayOf(ledger) });
@@ -228,20 +228,20 @@ it("replays the selected proof after transferring its ledger and recipes to anot
     }
 });
 
-it.each([true, false])("explains and skips recovery replays without a stride (pilot also missing: %s)", noPilotStride => {
+it.each([true, false])("explains and skips recovery replays without a stride (pilot also missing: %s)", no_pilot_stride => {
     const pilot = { ...recovery };
     const copies = { ...recovery, copies_run: 2 };
     const request = JSON.stringify({ options: JSON.stringify({ disturbance_trial: {} }) });
-    lossProofRecipes.set(pilot, { request, baseline: true, witness: false, no_stride: noPilotStride ? true : undefined });
-    lossProofRecipes.set(copies, { request, baseline: true, witness: false, no_stride: true });
+    loss_proof_recipes.set(pilot, { request, baseline: true, witness: false, no_stride: no_pilot_stride ? true : undefined });
+    loss_proof_recipes.set(copies, { request, baseline: true, witness: false, no_stride: true });
     const run = vi.fn(() => pricedRecoveryAnswer());
     const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
     try {
         const result = priceClockLedger([{ part: "long_run", ...proved }, pilot, copies]);
-        expect(run).toHaveBeenCalledTimes(noPilotStride ? 0 : 1);
-        expect(result?.priced_proof.pilot).toBe(noPilotStride ? "no_stride" : "proved");
+        expect(run).toHaveBeenCalledTimes(no_pilot_stride ? 0 : 1);
+        expect(result?.priced_proof.pilot).toBe(no_pilot_stride ? "no_stride" : "proved");
         expect(result?.proof_ledger).toContainEqual({ ...copies, reason: "no_stride" });
-        expect(result?.proof_ledger[1]).toMatchObject(noPilotStride ? { status: "sampled", reason: "no_stride" } : proved);
+        expect(result?.proof_ledger[1]).toMatchObject(no_pilot_stride ? { status: "sampled", reason: "no_stride" } : proved);
     } finally {
         installed.mockRestore();
     }
@@ -254,9 +254,9 @@ describe("reused_verification_keeps_recovery_rows", () => {
         const made = buildClock();
         expect(made.stability_check.as_built?.holds).toBe(true);
         const verdict = withSampledCounterRecovery({ survives: true, broken_by: [], recovered_after_window_cycles: 0 }, true);
-        let recoveryTicks = 0;
+        let recovery_ticks = 0;
         const tried = vi.spyOn(trial, "disturbanceTrialVerdictOf").mockImplementation(() => {
-            recoveryTicks += 40 * made.simulation_duration.ticks;
+            recovery_ticks += 40 * made.simulation_duration.ticks;
             return { disturbance_trial: verdict, recovery_proof_rows: [recovery] };
         });
         const cache: NonNullable<Parameters<typeof runAlternativeOf>[5]> = new Map();
@@ -264,7 +264,7 @@ describe("reused_verification_keeps_recovery_rows", () => {
             id: "proof-test", label: "Test clock", description: "", strategy: "time_study_windows", run: () => result,
         }, config, quiet, undefined, undefined, lookup)!.alternatives[0];
         const fresh = list(made, cache);
-        const freshTicks = recoveryTicks;
+        const fresh_ticks = recovery_ticks;
         const primitive: typeof made = {
             ...made,
             primitive_round_robin_polling: {
@@ -275,12 +275,12 @@ describe("reused_verification_keeps_recovery_rows", () => {
         };
         const verification = {
             signature: trial.clockVerificationSignature(config, primitive), disturbance_trial: verdict, start_dependence: null,
-            [primitiveRecoveryRows]: [recovery],
+            [primitive_recovery_rows]: [recovery],
         };
         primitive.primitive_round_robin_polling!.verification = verification;
         const reused = source === "request-local cache" ? list(made, cache) : list(primitive);
         expect(tried).toHaveBeenCalledOnce();
-        expect(recoveryTicks).toBe(freshTicks);
+        expect(recovery_ticks).toBe(fresh_ticks);
         expect(fresh.assessment.disturbance_trial).toBe(verdict);
         expect(reused.assessment.disturbance_trial).toBe(verdict);
         expect(needsSampledCounterRecovery(reused.assessment.disturbance_trial)).toBe(true);
@@ -289,30 +289,30 @@ describe("reused_verification_keeps_recovery_rows", () => {
         expect(reused.assessment.proof_ledger).toEqual(fresh.assessment.proof_ledger);
         expect(trial.clockProofOf(reused.assessment).status).toBe("sampled");
         expect(reused.ranking).toEqual(fresh.ranking);
-        const provedAssessment = { ...reused.assessment, proof_ledger: [{ part: "long_run", ...proved }, { ...recovery, ...proved }] } as const;
-        expect(trial.clockProofOf(provedAssessment)).toEqual({ status: "proved" });
-        expect(rankingOf({ ...reused, assessment: provedAssessment }, config, reused.ranking.no_enable_windows === true)).toEqual(reused.ranking);
+        const proved_assessment = { ...reused.assessment, proof_ledger: [{ part: "long_run", ...proved }, { ...recovery, ...proved }] } as const;
+        expect(trial.clockProofOf(proved_assessment)).toEqual({ status: "proved" });
+        expect(rankingOf({ ...reused, assessment: proved_assessment }, config, reused.ranking.no_enable_windows === true)).toEqual(reused.ranking);
     });
 
     it("keeps the same confirmation redo for sampled-counter recovery with a ledger", () => {
         const verdict = withSampledCounterRecovery({ survives: true, broken_by: [], recovered_after_window_cycles: 0 }, true);
-        const requestsFor = (withLedger: boolean) => {
+        const requestsFor = (with_ledger: boolean) => {
             const cuts: ConfirmationCutEvent[] = [];
-            const requestedStarts: number[] = [];
+            const requested_starts: number[] = [];
             const context = {
                 maker: "test-clock", incumbent: { id: "stable", label: "Stable", wake_ups_per_minute: 100 },
-                on_cut: (event: ConfirmationCutEvent) => cuts.push(event),
+                onCut: (event: ConfirmationCutEvent) => cuts.push(event),
             };
             madeUnderConfirmationCut(context, () => {
                 const confirmation_cut = confirmationCutOf(200, 112, 216, "confirm");
-                requestedStarts.push(confirmation_cut === undefined ? 112 : 12);
+                requested_starts.push(confirmation_cut === undefined ? 112 : 12);
                 return { run: { alternatives: [{
                     verdict: "stable",
-                    assessment: { disturbance_trial: verdict, ...(withLedger && { proof_ledger: [recovery] }) },
+                    assessment: { disturbance_trial: verdict, ...(with_ledger && { proof_ledger: [recovery] }) },
                     result: { stability_check: { as_built: { confirmation_cut } } },
                 }] }, keep() {} };
             });
-            return { cuts, requestedStarts };
+            return { cuts, requestedStarts: requested_starts };
         };
         const before = requestsFor(false);
         expect(before.requestedStarts).toEqual([12, 112]);
@@ -360,7 +360,7 @@ describe("proof rows for the retained checks", () => {
         vi.spyOn(copies, "verdictWithCopies").mockReturnValue({
             holds: true, lane_check: { losses: [], judgement: null },
             copies_trial: { survives: true, lanes: ["1/1"], expected_output_items: 288, recovered_after_window_cycles: 0 },
-            judged_config: () => ({ judged_config_sha256: "0".repeat(64) }),
+            judgedConfig: () => ({ judged_config_sha256: "0".repeat(64) }),
         });
 
         const clock = runAlternativeOf({
@@ -374,37 +374,37 @@ describe("proof rows for the retained checks", () => {
 
     it.each([["one window cycle", 36_000, false], ["orbit bin beyond the end", 216, true]] as const)(
         "uses the judged first span when there is no long run: %s", (_name, period, orbit) => {
-        const checkInput = planning.runBuild(...trial.clockSeamInputs(config, asBuiltWindows, 216, quiet));
-        expect(checkInput.stability_check.holds).toBe(true);
+        const check_input = planning.runBuild(...trial.clockSeamInputs(config, as_built_windows, 216, quiet));
+        expect(check_input.stability_check.holds).toBe(true);
         vi.stubEnv("CLOCK_ORBIT_JUDGING", orbit ? "1" : "0");
-        const run = vi.spyOn(planning, "runBuild").mockReturnValue(checkInput);
+        const run = vi.spyOn(planning, "runBuild").mockReturnValue(check_input);
         const orbitBin = vi.spyOn(planning, "provenRepeatBin").mockReturnValue({ ticks: 600_048, window_cycles: 2_778 });
-        const check = trial.runAsBuiltCheck(config, asBuiltWindows, period, quiet, 1, undefined, 36_000, undefined, false, "full", undefined, "long-run").check;
+        const check = trial.runAsBuiltCheck(config, as_built_windows, period, quiet, 1, undefined, 36_000, undefined, false, "full", undefined, "long-run").check;
 
         expect(check.holds).toBe(true);
         expect(run).toHaveBeenCalledOnce();
         expect(orbitBin).toHaveBeenCalledTimes(orbit ? 1 : 0);
-        expect(trial.clockRunProofOf({ ...checkInput.stability_check, as_built: check })).toEqual({
-            part: "first_span", status: "sampled", window_cycles: checkInput.stability_check.repeat_output_items === undefined
-                ? 1 : checkInput.stability_check.repeat_window_cycles,
+        expect(trial.clockRunProofOf({ ...check_input.stability_check, as_built: check })).toEqual({
+            part: "first_span", status: "sampled", window_cycles: check_input.stability_check.repeat_output_items === undefined
+                ? 1 : check_input.stability_check.repeat_window_cycles,
         });
     });
 
     it("counts full restore bins, including run-on, and keeps the smallest sample", () => {
-        const bySampledCounter = {
+        const by_sampled_counter = {
             plan_index: 0, output_per_bin: [4, 8, 8, 8], ran_on_bins: 2, proven: false, ends_in_on_the_clock: [8, 8],
         };
-        const runOnRepeat = { plan_index: 1, output_per_bin: [4, 8, 8, 8], ran_on_bins: 2, proven: true, repeat_proof: proved };
-        const roundedOnly = { plan_index: 2, output_per_bin: [8, 8], proven: true };
+        const run_on_repeat = { plan_index: 1, output_per_bin: [4, 8, 8, 8], ran_on_bins: 2, proven: true, repeat_proof: proved };
+        const rounded_only = { plan_index: 2, output_per_bin: [8, 8], proven: true };
         const outcome = { loss: { kind: "none" }, window_cycles_per_bin: 2,
-            trials: [bySampledCounter, runOnRepeat, roundedOnly] } as LossOutcome;
+            trials: [by_sampled_counter, run_on_repeat, rounded_only] } as LossOutcome;
         const rows = recoveryProofRows(outcome);
         expect(rows).toMatchObject([{ status: "sampled", window_cycles: 8 }, proved, { status: "sampled", window_cycles: 4 }]);
-        const firstSpan = { part: "first_span", status: "sampled", window_cycles: 10 } as const;
-        expect(trial.clockProofOf({ proof_ledger: [firstSpan, ...rows] })).toEqual({ status: "sampled", window_cycles: 4 });
-        expect(trial.clockProofOf({ proof_ledger: [firstSpan, { ...recovery, window_cycles: 4.5 }] }))
+        const first_span = { part: "first_span", status: "sampled", window_cycles: 10 } as const;
+        expect(trial.clockProofOf({ proof_ledger: [first_span, ...rows] })).toEqual({ status: "sampled", window_cycles: 4 });
+        expect(trial.clockProofOf({ proof_ledger: [first_span, { ...recovery, window_cycles: 4.5 }] }))
             .toEqual({ status: "sampled", window_cycles: 4 });
-        expect(trial.clockProofOf({ proof_ledger: [firstSpan, { part: "recovery", status: "not_tried" }] })).toEqual({ status: "none" });
+        expect(trial.clockProofOf({ proof_ledger: [first_span, { part: "recovery", status: "not_tried" }] })).toEqual({ status: "none" });
         expect(trial.clockProofOf({})).toEqual({ status: "none" });
     });
 });

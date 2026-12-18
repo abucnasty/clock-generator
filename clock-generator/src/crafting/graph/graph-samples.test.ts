@@ -1,8 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
-import { TestConfigPaths } from "../../../tests/configs/paths";
+import { config_paths } from "../../config/config-paths";
+import { test_config_paths } from "../../../tests/configs/paths";
 import { InserterCoverageError, InserterCoverageIssue } from "../../config/errors";
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
 import { loadConfigFromFile } from "../../config/loader";
@@ -96,7 +96,7 @@ const TERMINAL: Readonly<Record<string, number>> = {
 };
 
 describe("the planner graph", () => {
-    describe.each(Object.entries(ConfigPaths))("of %s", (key, file) => {
+    describe.each(Object.entries(config_paths))("of %s", (key, file) => {
         it("holds its invariants, leaves uncovered the ports the coverage check reports, and matches its snapshot", async () => {
             const { config, facts, graph } = await graphOf(file);
             expect(graphInvariantIssues(facts, graph, portsOfCoverageIssues(coverageIssuesOf(config)))).toEqual([]);
@@ -116,7 +116,7 @@ describe("the planner graph", () => {
     });
 
     it("of the refusal sample leaves uncovered the accumulator's iron plate and its result, as the coverage check does", async () => {
-        const { config, facts, graph } = await graphOf(TestConfigPaths.BAD_ACCUMULATOR_CONFIG);
+        const { config, facts, graph } = await graphOf(test_config_paths.BAD_ACCUMULATOR_CONFIG);
         const expected = [{ side: "input", at: "machine:1", item: itemRef("iron-plate") }, { side: "output", at: "machine:1", item: itemRef("accumulator") }];
         expect(uncoveredPortsOf(facts, graph)).toEqual(expected);
         expect(() => assertInserterCoverage(config)).toThrow(InserterCoverageError);
@@ -124,7 +124,7 @@ describe("the planner graph", () => {
     });
 
     it("keeps no snapshot of a sample that is gone, and an expectation for every sample", () => {
-        const keys = new Set(Object.keys(ConfigPaths));
+        const keys = new Set(Object.keys(config_paths));
         const files = fs.existsSync(SNAPSHOTS) ? fs.readdirSync(SNAPSHOTS).filter(file => file.endsWith(".graph.json")) : [];
         expect(files.filter(file => !keys.has(file.replace(/\.graph\.json$/, "")))).toEqual([]);
         expect(Object.keys(LOOPS).filter(key => !keys.has(key))).toEqual([]);

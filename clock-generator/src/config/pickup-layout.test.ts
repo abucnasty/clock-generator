@@ -69,7 +69,7 @@ test("a manual right-bend layout refuses belt tiers outside its measured timing"
     expect(() => createEntityRegistryFromConfig(parsed)).toThrow("calibrated for turbo belts only");
 });
 
-const leftOpen = {
+const left_open = {
     pickup_layout: "bend-left-open-side",
     pickup_lane_lines: [2, 1],
     near_lane: 2,
@@ -77,17 +77,17 @@ const leftOpen = {
 };
 
 test("a saved left open-side bend keeps physical line 2 as config lane 1", () => {
-    const saved: unknown = config(leftOpen);
+    const saved: unknown = config(left_open);
     const result = ConfigSchema.safeParse(saved);
     expect(result).toMatchObject({ success: true });
     if (!result.success) return;
-    expect(result.data.inserters[0].source).toMatchObject(leftOpen);
+    expect(result.data.inserters[0].source).toMatchObject(left_open);
     const arm = createEntityRegistryFromConfig(result.data).getAll().find(Entity.isInserter);
-    expect(arm).toMatchObject({ pickup_layout: leftOpen.pickup_layout, pickup_lane_lines: [2, 1], near_lane: 2 });
+    expect(arm).toMatchObject({ pickup_layout: left_open.pickup_layout, pickup_lane_lines: [2, 1], near_lane: 2 });
 });
 
 test.each([[1, 1], [2], [3], []])("rejects malformed bend line mapping %j", (...lines) => {
-    expect(ConfigSchema.safeParse(config({ ...leftOpen, pickup_lane_lines: lines })).success).toBe(false);
+    expect(ConfigSchema.safeParse(config({ ...left_open, pickup_lane_lines: lines })).success).toBe(false);
 });
 
 test("a terminal bend needs a lane that ends at the pickup", () => {

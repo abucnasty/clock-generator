@@ -15,7 +15,7 @@ const run = (args: string[], env: Record<string, string> = {}) =>
     spawnSync('python3', ['-I', '-B', script, ...args], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', ...env } });
 
 /** What `resolve_guard` gives, or the refusal's text, called without the runner's main */
-const resolve = (guardDir: string | null, noGuard: boolean, env: Record<string, string> = {}) =>
+const resolve = (guard_dir: string | null, no_guard: boolean, env: Record<string, string> = {}) =>
     spawnSync('python3', ['-I', '-B', '-c', [
         'import importlib.util, json, sys',
         'spec = importlib.util.spec_from_file_location("run_suite", sys.argv[1])',
@@ -23,7 +23,7 @@ const resolve = (guardDir: string | null, noGuard: boolean, env: Record<string, 
         'spec.loader.exec_module(module)',
         'guard_dir, no_guard, environ = json.loads(sys.argv[2])',
         'print(json.dumps(None if module.resolve_guard(guard_dir, no_guard, environ) is None else "guard"))',
-    ].join('\n'), script, JSON.stringify([guardDir, noGuard, env])], { encoding: 'utf8' });
+    ].join('\n'), script, JSON.stringify([guard_dir, no_guard, env])], { encoding: 'utf8' });
 
 /** The command `Runner.command` builds for a job of `file`, guarded or not, with `env` as the runner's own environment */
 const jobCommand = (file: string, guard: string | null, env: Record<string, string> = {}) => {

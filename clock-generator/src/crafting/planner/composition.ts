@@ -55,8 +55,8 @@ export function cycleMeasureOf(config: Config, cycle: OutputCyclePlan, groups: r
         for (const item of transfer.item_transfers) {
             if (ignored.some(ingredient => sameItem(ingredient, item.item_name))) continue;
             const group = group_of.get(entity_id.id)?.get(item.item_name);
-            if (group !== undefined) group_cycles[group] = exact ? exactCycleLcm(group_cycles[group], item.transfer_count.getDenominator, exact)
-                : lcm(group_cycles[group], item.transfer_count.getDenominator);
+            if (group !== undefined) group_cycles[group] = exact ? exactCycleLcm(group_cycles[group], item.transfer_count.get_denominator, exact)
+                : lcm(group_cycles[group], item.transfer_count.get_denominator);
         }
     });
     const override_lcm = planningPeriodOf(config) ?? null;
@@ -74,7 +74,7 @@ export function cycleMeasureOf(config: Config, cycle: OutputCyclePlan, groups: r
     };
 }
 
-const ratioOf = (value: Fraction) => ({ numerator: value.getNumerator, denominator: value.getDenominator });
+const ratioOf = (value: Fraction) => ({ numerator: value.get_numerator, denominator: value.get_denominator });
 
 /** The composition at the main clock's count, and what is done where the planned window cycle is over the limit */
 export function compositionOf(window_cycles: PlannedWindowCycles, groups: readonly GroupShape[]): PlanComposition {

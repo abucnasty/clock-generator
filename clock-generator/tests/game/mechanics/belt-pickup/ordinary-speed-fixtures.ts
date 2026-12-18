@@ -10,30 +10,30 @@ export function ordinaryAtSpeed(text: string, speed: FixtureBeltSpeed, gated = t
         {blueprint: {entities: LayoutEntity[]; wires?: number[][]}};
     const entities = decoded.blueprint.entities;
     const plant = entities.find(e => e.name === "electromagnetic-plant")!;
-    const ingredientY = plant.position.y + 3.5;
-    const maxDistance = speed.name === "normal" ? 5 : speed.name === "fast" ? 7 : speed.name === "express" ? 9 : 11;
-    let nextId = Math.max(...entities.map(e => e.entity_number)) + 1;
+    const ingredient_y = plant.position.y + 3.5;
+    const max_distance = speed.name === "normal" ? 5 : speed.name === "fast" ? 7 : speed.name === "express" ? 9 : 11;
+    let next_id = Math.max(...entities.map(e => e.entity_number)) + 1;
     for (const entrance of [...entities].filter(e => e.name === "turbo-underground-belt" && e.type === "input"
-        && e.position.y === ingredientY)) {
+        && e.position.y === ingredient_y)) {
         const exit = entities.filter(e => e.name === "turbo-underground-belt" && e.type === "output"
-            && e.position.y === ingredientY && e.position.x > entrance.position.x).sort((a, b) => a.position.x - b.position.x)[0];
-        if (!exit || exit.position.x - entrance.position.x <= maxDistance) continue;
+            && e.position.y === ingredient_y && e.position.x > entrance.position.x).sort((a, b) => a.position.x - b.position.x)[0];
+        if (!exit || exit.position.x - entrance.position.x <= max_distance) continue;
         if (entrance.position.x < plant.position.x - 5) {
-            const old = {...entrance, position: {...entrance.position}, entity_number: nextId++, name: "turbo-transport-belt" as const};
+            const old = {...entrance, position: {...entrance.position}, entity_number: next_id++, name: "turbo-transport-belt" as const};
             delete old.type;
             entities.push(old);
             entrance.position.x++;
         } else {
-            entities.push({...exit, entity_number: nextId++, position: {x: plant.position.x + 1.5, y: ingredientY}});
-            entities.push({...entrance, entity_number: nextId++, position: {x: plant.position.x + 2.5, y: ingredientY}});
+            entities.push({...exit, entity_number: next_id++, position: {x: plant.position.x + 1.5, y: ingredient_y}});
+            entities.push({...entrance, entity_number: next_id++, position: {x: plant.position.x + 2.5, y: ingredient_y}});
         }
     }
     if (gated) {
         const input = entities.find(e => e.name === "stack-inserter" && e.position.x === plant.position.x - 1.5
             && e.position.y === plant.position.y + 2.5)!;
-        const gateId = nextId++;
-        entities.push({entity_number: gateId, name: "constant-combinator", position: {x: input.position.x - 1, y: input.position.y}});
-        decoded.blueprint.wires = [...(decoded.blueprint.wires ?? []), [input.entity_number, 1, gateId, 1]];
+        const gate_id = next_id++;
+        entities.push({entity_number: gate_id, name: "constant-combinator", position: {x: input.position.x - 1, y: input.position.y}});
+        decoded.blueprint.wires = [...(decoded.blueprint.wires ?? []), [input.entity_number, 1, gate_id, 1]];
     }
     return blueprintAtSpeed(encodeBlueprintFile(decoded as unknown as FactorioBlueprintFile), speed);
 }

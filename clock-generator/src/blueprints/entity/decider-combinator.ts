@@ -50,8 +50,8 @@ class DeciderCombinatorEntityBuilder {
         return this;
     }
 
-    public setControlBehavior(controlBehavior: ControlBehavior): DeciderCombinatorEntityBuilder {
-        this.control_behavior = controlBehavior;
+    public setControlBehavior(control_behavior: ControlBehavior): DeciderCombinatorEntityBuilder {
+        this.control_behavior = control_behavior;
         return this;
     }
 
@@ -90,47 +90,47 @@ class DeciderCombinatorEntityBuilder {
  */
 function clock(
     /** The wraparound value: the N in the counter's condition `signal-clock < N`; the counter counts 1 to N, then starts again at 1 */
-    wraparoundValue: number,
+    wraparound_value: number,
     /** The signal the clock counts on */
-    clockSignalId: SignalId = SignalId.clock,
+    clock_signal_id: SignalId = SignalId.clock,
     /** The signals on the clock's network that count from 1 but are not counted by this combinator, such as modulos of the count */
     derived: SignalId[] = [],
 ): DeciderCombinatorEntityBuilder {
 
     const conditions = [
-        new DeciderCombinatorConditionBuilder(clockSignalId)
+        new DeciderCombinatorConditionBuilder(clock_signal_id)
             .setComparator(ComparatorString.LESS_THAN)
-            .setConstant(wraparoundValue)
+            .setConstant(wraparound_value)
             .build(),
         lockIsOff(CompareType.AND),
     ]
 
-    const startingAtOne = [clockSignalId, ...derived].map(signal => DeciderCombinatorOutput.constant(signal, 1));
+    const starting_at_one = [clock_signal_id, ...derived].map(signal => DeciderCombinatorOutput.constant(signal, 1));
 
     const outputs = [
-        new DeciderCombinatorOutputBuilder(clockSignalId)
+        new DeciderCombinatorOutputBuilder(clock_signal_id)
             .setCopyCountFromInput(true)
             .setNetworks(CircuitNetworkSelection.BOTH)
             .build(),
-        ...startingAtOne,
+        ...starting_at_one,
     ]
 
-    const controlBehavior = new ControlBehaviorBuilder()
+    const control_behavior = new ControlBehaviorBuilder()
         .setDeciderConditions(conditions)
         .setOutputs(outputs)
-        .setElseOutputs(startingAtOne)
+        .setElseOutputs(starting_at_one)
         .build()
 
     return new DeciderCombinatorEntityBuilder()
         .setPosition(Position.zero)
-        .setControlBehavior(controlBehavior)
+        .setControlBehavior(control_behavior)
 
 }
 
 /** The condition that the lock signal is off: absent, as a switched-off constant combinator puts nothing out */
-function lockIsOff(compareType?: CompareType): DeciderCombinatorCondition {
+function lockIsOff(compare_type?: CompareType): DeciderCombinatorCondition {
     const condition = new DeciderCombinatorConditionBuilder(SignalId.lock).setComparator(ComparatorString.EQUAL_TO);
-    return (compareType ? condition.setCompareType(compareType) : condition).build();
+    return (compare_type ? condition.setCompareType(compare_type) : condition).build();
 }
 
 /**
@@ -146,7 +146,7 @@ function lockFilter(starting_at_one: SignalId[] = []): DeciderCombinatorEntityBu
         ...starting_at_one.map(signal => DeciderCombinatorOutput.constant(signal, 1)),
     ]
 
-    const controlBehavior = new ControlBehaviorBuilder()
+    const control_behavior = new ControlBehaviorBuilder()
         .setDeciderConditions([lockIsOff()])
         .setOutputs(outputs)
         .setElseOutputs([])
@@ -154,20 +154,20 @@ function lockFilter(starting_at_one: SignalId[] = []): DeciderCombinatorEntityBu
 
     return new DeciderCombinatorEntityBuilder()
         .setPosition(Position.zero)
-        .setControlBehavior(controlBehavior)
+        .setControlBehavior(control_behavior)
 }
 
 function fromRanges(
-    inputSignal: SignalId,
-    inputRanges: OpenRange[],
-    outputSignals: SignalId[]
+    input_signal: SignalId,
+    input_ranges: OpenRange[],
+    signals: SignalId[]
 ): DeciderCombinatorEntityBuilder {
 
-    const conditions = inputRanges.flatMap(range => DeciderCombinatorCondition.fromOpenRange(range, inputSignal));
+    const conditions = input_ranges.flatMap(range => DeciderCombinatorCondition.fromOpenRange(range, input_signal));
 
-    const output_signals = outputSignals.map(signalId => DeciderCombinatorOutput.constant(signalId, 1));
+    const output_signals = signals.map(signal_id => DeciderCombinatorOutput.constant(signal_id, 1));
 
-    const controlBehavior = new ControlBehaviorBuilder()
+    const control_behavior = new ControlBehaviorBuilder()
         .setDeciderConditions(conditions)
         .setOutputs(output_signals)
         .build();
@@ -175,31 +175,31 @@ function fromRanges(
 
     return new DeciderCombinatorEntityBuilder()
         .setPosition(Position.zero)
-        .setControlBehavior(controlBehavior)
+        .setControlBehavior(control_behavior)
 }
 
 function fromSignalRanges(
     inputs: { signal: SignalId; ranges: OpenRange[] }[],
-    outputSignals: SignalId[]
+    output_signals: SignalId[]
 ): DeciderCombinatorEntityBuilder {
     const conditions = inputs.flatMap(({ signal, ranges }) =>
         ranges.flatMap(range => DeciderCombinatorCondition.fromOpenRange(range, signal)));
 
-    const controlBehavior = new ControlBehaviorBuilder()
+    const control_behavior = new ControlBehaviorBuilder()
         .setDeciderConditions(conditions)
-        .setOutputs(outputSignals.map(signalId => DeciderCombinatorOutput.constant(signalId, 1)))
+        .setOutputs(output_signals.map(signal_id => DeciderCombinatorOutput.constant(signal_id, 1)))
         .build();
 
     return new DeciderCombinatorEntityBuilder()
         .setPosition(Position.zero)
-        .setControlBehavior(controlBehavior)
+        .setControlBehavior(control_behavior)
 }
 
 function fromInventoryTransfers(
     clock_signal_id: SignalId,
     inventory_transfers: InventoryTransfer[]
 ): DeciderCombinatorEntityBuilder {
-    const inputRanges = inventory_transfers.flatMap(transfer => DeciderCombinatorCondition.fromInserterTransfer(transfer, clock_signal_id));
+    const input_ranges = inventory_transfers.flatMap(transfer => DeciderCombinatorCondition.fromInserterTransfer(transfer, clock_signal_id));
 
     const output = new DeciderCombinatorOutputBuilder(SignalId.each)
         .setCopyCountFromInput(false)
@@ -207,21 +207,21 @@ function fromInventoryTransfers(
         .setNetworks(CircuitNetworkSelection.RED)
         .build();
     
-    const controlBehavior = new ControlBehaviorBuilder()
-        .setDeciderConditions(inputRanges)
+    const control_behavior = new ControlBehaviorBuilder()
+        .setDeciderConditions(input_ranges)
         .setOutputs([output])
         .build();
 
     return new DeciderCombinatorEntityBuilder()
         .setPosition(Position.zero)
-        .setControlBehavior(controlBehavior)
+        .setControlBehavior(control_behavior)
 }
 
 
 export const DeciderCombinatorEntity = {
-    clock: clock,
-    lockFilter: lockFilter,
-    fromRanges: fromRanges,
-    fromSignalRanges: fromSignalRanges,
-    fromInventoryTransfers: fromInventoryTransfers,
+    clock,
+    lockFilter,
+    fromRanges,
+    fromSignalRanges,
+    fromInventoryTransfers,
 }

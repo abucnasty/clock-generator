@@ -4,7 +4,7 @@ import {clockFromWindows, runClockOnBuild} from "../../../src/crafting/trial";
 import {OpenRange} from "../../../src/data-types";
 import {clockHash, readControls} from "./clock-controls";
 import {reversedDeciders} from "./reversed-deciders";
-import {coldStart as controls, configOf, perWindowCycle, physicalColdClockOf} from "./pickup-clock-cold-start-runs";
+import {cold_start as controls, configOf, perWindowCycle, physicalColdClockOf} from "./pickup-clock-cold-start-runs";
 
 /**
  * The clocked cold starts (`pickup-clock-start-controls.json`, `cold_start`: the turbo runs, each recorded from placement until
@@ -17,7 +17,7 @@ import {coldStart as controls, configOf, perWindowCycle, physicalColdClockOf} fr
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 const sha = (series: number[]) => createHash("sha256").update(JSON.stringify(series)).digest("hex");
 const names = Object.keys(controls.runs);
-const recordedCases = [
+const recorded_cases = [
     ...names.map(name => ({name, run: controls.runs[name]})),
     ...Object.entries(controls.historical_runs ?? {}).map(([name, run]) => ({name: `historical ${name}`, run})),
 ];
@@ -39,14 +39,14 @@ const KNOWN_INPUT_DIFFERENCES: Record<string, string> = {
 // or phase but the lane phase at placement is given to it. Several start where a window the circuit latency carries over
 // the end of the window cycle would enable the input in the first two ticks, which no window reaches yet in the game.
 describe("clocked cold starts from placement", () => {
-    test.each(recordedCases)("$name", async ({name, run}) => {
+    test.each(recorded_cases)("$name", async ({name, run}) => {
         const clock = controls.clocks[run.clock];
         const config = await configOf(run.case);
         const windows = new Map(Object.entries(clock.clock_windows).map(([id, ranges]) =>
             [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
         const physical = physicalColdClockOf(clock, run);
-        const runConfig = physical ? config : {...config, overrides: {...config.overrides, terminal_swing_count: clock.terminal_swings}};
-        const result = runClockOnBuild(runConfig,
+        const run_config = physical ? config : {...config, overrides: {...config.overrides, terminal_swing_count: clock.terminal_swings}};
+        const result = runClockOnBuild(run_config,
             windows, clock.period, quiet, {
                 cold_start: true, warmup_window_cycles: 0, simulate_window_cycles: Math.ceil(run.ticks / clock.period), machine_stock: true, factorio_states: false,
                 decider_order: run.decider_order,
@@ -65,7 +65,7 @@ describe("clocked cold starts from placement", () => {
 });
 
 describe("the stored windows build the clock each run was recorded on", () => {
-    async function builtFromWindows(record: typeof recordedCases[number]) {
+    async function builtFromWindows(record: typeof recorded_cases[number]) {
         const {run} = record;
         const clock = controls.clocks[run.clock];
         const config = await configOf(run.case);
@@ -75,7 +75,7 @@ describe("the stored windows build the clock each run was recorded on", () => {
         return {run, clock, built};
     }
 
-    test.each(recordedCases.filter(({run}) => controls.clocks[run.clock].kind !== "physical"))("$name", async record => {
+    test.each(recorded_cases.filter(({run}) => controls.clocks[run.clock].kind !== "physical"))("$name", async record => {
         const {run, clock, built} = await builtFromWindows(record);
         let exported: {blueprint: any; schedule: any} = built();
         exported = (exported as any).subtick ?? exported;
@@ -87,11 +87,11 @@ describe("the stored windows build the clock each run was recorded on", () => {
 
 describe("the cold-start controls state themselves", () => {
     const pins = readControls("pickup-clock-controls.json").cases;
-    const sideRuns = names.filter(name => !controls.runs[name].case.startsWith("over-hood-"));
+    const side_runs = names.filter(name => !controls.runs[name].case.startsWith("over-hood-"));
 
     test("the matrix is 12 runs of the turbo side pickup fixtures, and 3 more decide the rule that a clock's first two ticks are dark", () => {
         expect(names).toHaveLength(15);
-        expect(sideRuns.filter(name => name === controls.runs[name].case)).toHaveLength(12);
+        expect(side_runs.filter(name => name === controls.runs[name].case)).toHaveLength(12);
         expect(names.filter(name => controls.runs[name].rotate !== 0 || controls.runs[name].decider_order !== "built"
             || controls.runs[name].case.startsWith("over-hood-") || name !== controls.runs[name].case)).toHaveLength(3);
     });
@@ -108,7 +108,7 @@ describe("the cold-start controls state themselves", () => {
     });
 
     test("every clock of the controls is the clock of some run, and was recorded as it is pinned", () => {
-        const used = new Set(recordedCases.map(({run}) => run.clock));
+        const used = new Set(recorded_cases.map(({run}) => run.clock));
         for (const [id, clock] of Object.entries(controls.clocks)) {
             expect(used.has(id), `${id} is the clock of no run`).toBe(true);
             expect(clock.recorded_clock_sha256, id).toBe(clock.clock_sha256);
@@ -117,8 +117,8 @@ describe("the cold-start controls state themselves", () => {
 
     // A run started at the window cycle's beginning (rotate 0) on a clock built in the game's order is on the selection of its
     // config, which pickup-clock-controls.json pins for the near lane 1 fixture and the generation test checks.
-    const onTheSelection = sideRuns.filter(name => controls.runs[name].rotate === 0 && controls.runs[name].decider_order === "built");
-    test.each(onTheSelection)("%s: the clock is the pinned selection of its fixture", name => {
+    const on_the_selection = side_runs.filter(name => controls.runs[name].rotate === 0 && controls.runs[name].decider_order === "built");
+    test.each(on_the_selection)("%s: the clock is the pinned selection of its fixture", name => {
         const run = controls.runs[name];
         const fixture = `electromagnetic-${run.case.replace(/-l[12]$/, "")}`;
         const pin = pins[fixture]?.generation;

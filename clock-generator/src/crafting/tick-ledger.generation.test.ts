@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives, type GenerateClockOptions } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -15,7 +15,7 @@ const total = (count: TickLedgerCount) => count.rows.reduce((sum, row) => sum + 
  * apart, at the tick itself: the native job reports its executed loop ticks independently of the ledger.
  */
 async function generatedCounted(options: Partial<GenerateClockOptions> = {}, overrides: Config["overrides"] = {},
-    read_shadows = true, file: string = ConfigPaths.ACCUMULATOR_320): Promise<{ count: TickLedgerCount; calls: number }> {
+    read_shadows = true, file: string = config_paths.ACCUMULATOR_320): Promise<{ count: TickLedgerCount; calls: number }> {
     const loaded = await loadConfigFromFile(file);
     const config = { ...loaded, overrides: { ...loaded.overrides, ...overrides } };
     const close = openNativeSession();
@@ -32,7 +32,7 @@ async function generatedCounted(options: Partial<GenerateClockOptions> = {}, ove
 
 /** The ticks simulated with no ledger asked for are the ticks simulated with one: the ledger asks for no run and changes none */
 async function callsWithNoLedger(): Promise<number> {
-    const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+    const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
     const close = openNativeSession();
     const watch = watchNativeTicks();
     try {
@@ -114,7 +114,7 @@ describe("the tick ledger of a generation with the maker log and its repeat chec
     let generation: Awaited<ReturnType<typeof generatedCounted>>;
 
     beforeAll(async () => {
-        generation = await generatedCounted({ maker_log: () => { }, maker_log_repeat_check: true }, {}, true, ConfigPaths.COPPER_CABLE_FAST);
+        generation = await generatedCounted({ makerLog: () => { }, maker_log_repeat_check: true }, {}, true, config_paths.COPPER_CABLE_FAST);
     }, 600_000);
 
     it("counts every tick, and the repeat check's runs to their own purpose", () => {
@@ -131,7 +131,7 @@ describe("the tick ledger of a generation that proves every start phase", () => 
 
     beforeAll(async () => {
         process.env.CLOCK_PROOF_PHASES = "1";
-        generation = await generatedCounted({}, {}, true, ConfigPaths.COPPER_CABLE_FAST);
+        generation = await generatedCounted({}, {}, true, config_paths.COPPER_CABLE_FAST);
     }, 900_000);
 
     afterAll(() => {
@@ -151,7 +151,7 @@ describe("the tick ledger of a generation that checks start dependence", () => {
     let generation: Awaited<ReturnType<typeof generatedCounted>>;
 
     beforeAll(async () => {
-        generation = await generatedCounted({}, { check_start_dependence: true }, true, ConfigPaths.COPPER_CABLE_FAST);
+        generation = await generatedCounted({}, { check_start_dependence: true }, true, config_paths.COPPER_CABLE_FAST);
     }, 600_000);
 
     it("counts every tick, and the runs from the other starts to their own purposes", () => {

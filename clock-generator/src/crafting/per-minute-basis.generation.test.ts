@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
-import { GameFixturePaths } from "../../tests/game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../tests/game/helpers/fixture-paths";
 import { rotateRanges, type SerializableClockWindows } from "./clock";
 import { signalsPerMinuteOf } from "./clock-signals";
 import { generateClockAlternatives, simulateClockOnly } from "./generate-blueprint";
@@ -24,7 +24,7 @@ describe("Copper Cable Fast", () => {
     let config: Awaited<ReturnType<typeof loadConfigFromFile>>;
     let copper: ReturnType<typeof generateClockAlternatives>["alternatives"][number];
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST);
+        config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
         const { alternatives } = generateClockAlternatives(config, { logger: quiet });
         copper = alternatives.find(clock => clock.id === "takt_batches_observed")!;
         expect(copper.result.simulation_duration.ticks).toBe(period);
@@ -55,7 +55,7 @@ describe("same-item straight belt pickup", () => {
     let config: Awaited<ReturnType<typeof loadConfigFromFile>>;
     let windows: SerializableClockWindows;
     beforeAll(async () => {
-        config = await loadConfigFromFile(GameFixturePaths.SAME_ITEM_STRAIGHT_CONFIG);
+        config = await loadConfigFromFile(game_fixture_paths.SAME_ITEM_STRAIGHT_CONFIG);
         const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
         const selected = alternatives[selected_index];
         expect(selected.result.simulation_duration.ticks).toBe(period);
@@ -86,13 +86,13 @@ describe("same-item straight belt pickup", () => {
 });
 
 test("counts the settled whole-bin samples at every start of an iron-bacteria loop", async () => {
-    const sample = await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION);
+    const sample = await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION);
     const config = { ...sample, setpoint: { ...sample.setpoint, items_per_second: 360 } };
     const { alternatives } = generateClockAlternatives(config, { logger: quiet });
     const { result } = alternatives.find(clock => clock.id === "time_study_windows")!;
     expect(result.simulation_duration.ticks).toBe(96);
-    const fromStarts = wakeUpsFromStartsOf(config, result.clock_windows, 96, 576, 7200, quiet);
-    expect(fromStarts?.places).toEqual([0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88]);
-    expect(fromStarts?.wake_ups_per_minute).toEqual([462, 462, 466.5, 534, 525, 525, 525, 525, 525, 525, 463.5, 462]);
-    expect(fromStarts?.mean).toBe(500);
+    const from_starts = wakeUpsFromStartsOf(config, result.clock_windows, 96, 576, 7200, quiet);
+    expect(from_starts?.places).toEqual([0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88]);
+    expect(from_starts?.wake_ups_per_minute).toEqual([462, 462, 466.5, 534, 525, 525, 525, 525, 525, 525, 463.5, 462]);
+    expect(from_starts?.mean).toBe(500);
 });

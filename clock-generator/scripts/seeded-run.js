@@ -309,6 +309,6 @@ function judgedWakeUps(config, game, gameMatch, clock, { offset = DEFAULT_SIM_OF
 }
 
 module.exports = {
-    DEFAULT_SIM_OFFSET, unsettledPeriods: unsettledWindowCycles, pairSeeded, pairPeriods: pairWindowCycles, rangeOf, binOf, wakesFromTicks, insertersByConfigId, cyclesOf, meanOverCycles,
+    default_sim_offset: DEFAULT_SIM_OFFSET, unsettledPeriods: unsettledWindowCycles, pairSeeded, pairPeriods: pairWindowCycles, rangeOf, binOf, wakesFromTicks, insertersByConfigId, cyclesOf, meanOverCycles,
     simulateRun, seedOfRecording, seedInput, seededPeriods: seededWindowCycles, coldPeriods: coldWindowCycles, judgedWakeUps,
 };

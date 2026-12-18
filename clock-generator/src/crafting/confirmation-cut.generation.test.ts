@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { withPlanningPeriod } from "../config/planning-period";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
@@ -20,8 +20,8 @@ const options = { logger: quiet };
  * A build's search tasks as the site's coordinator sends them: the plan, the tasks that run on every build, then each search
  * with the stable clock on offer when the searches start and the assessed signatures of the runs before it
  */
-async function searchStage(key: keyof typeof ConfigPaths) {
-    const config: Config = await loadConfigFromFile(ConfigPaths[key]);
+async function searchStage(key: keyof typeof config_paths) {
+    const config: Config = await loadConfigFromFile(config_paths[key]);
     let primary = "";
     const plan: ClockAlternativesPlan = planClockAlternatives(config, options, (_context, _tasks, signature) => { primary = signature ?? ""; });
     const runs: (ClockAlternativeRun | null)[] = [plan.primary];
@@ -36,8 +36,8 @@ async function searchStage(key: keyof typeof ConfigPaths) {
     const search = (task_id: string, cut: boolean) => {
         const not_made: NotMadeClock[] = [];
         const cuts: ConfirmationCutEvent[] = [];
-        const run = runClockAlternativeTask(config, plan.context, task_id, { ...options, on_not_made: clock => { not_made.push(clock); },
-            on_confirmation_cut: event => { cuts.push(event); } }, assessed, cut && incumbent !== undefined ? { incumbent, stable_signatures: stable } : undefined);
+        const run = runClockAlternativeTask(config, plan.context, task_id, { ...options, onNotMade: clock => { not_made.push(clock); },
+            onConfirmationCut: event => { cuts.push(event); } }, assessed, cut && incumbent !== undefined ? { incumbent, stable_signatures: stable } : undefined);
         return { run, not_made, cuts };
     };
     return { incumbent, search };
@@ -73,7 +73,7 @@ describe("a search task sent the stable clock on offer when the searches start (
     }, 600_000);
 
     it("redoes shortened confirmation when recovery was cached or the clock is already assessed", async () => {
-        const given = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const given = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const config = withoutOutsideSupply(given);
         const definition: AlternativeDefinition = {
             id: "derived", label: "Time-Study Windows", description: "", strategy: "time_study_windows",
@@ -91,7 +91,7 @@ describe("a search task sent the stable clock on offer when the searches start (
             for (const assessed of [undefined, new Set([shortened.signature])]) {
                 const cuts: ConfirmationCutEvent[] = [];
                 const runs: (ClockAlternativeRun | null)[] = [];
-                const result = madeUnderConfirmationCut({ ...context, on_cut: event => { cuts.push(event); } }, () => {
+                const result = madeUnderConfirmationCut({ ...context, onCut: event => { cuts.push(event); } }, () => {
                     const run = runAlternativeOf(definition, config, quiet, undefined, assessed, assessed === undefined ? cache : undefined);
                     runs.push(run);
                     return { run, keep: () => {} };
@@ -110,8 +110,8 @@ describe("Node's generation of a build whose searches start with no stable clock
     let generated: ReturnType<typeof generateClockAlternatives>;
     beforeAll(async () => {
         // the planner's period of five cycles, which the sample pinned before the pin was retired: no clock its searches start with holds
-        const config = withPlanningPeriod(await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45), 5);
-        generated = generateClockAlternatives(config, { ...options, on_confirmation_cut: event => { cuts.push(event); } });
+        const config = withPlanningPeriod(await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45), 5);
+        generated = generateClockAlternatives(config, { ...options, onConfirmationCut: event => { cuts.push(event); } });
     }, 600_000);
 
     it("cuts no search against a clock another search of the same stage made", () => {

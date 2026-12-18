@@ -13,10 +13,10 @@ interface OutputRate {
 
 export interface MachineOutput extends OutputRate {
     readonly ingredient: EnrichedIngredient;
-    readonly outputBlock: OutputBlock;
+    readonly output_block: OutputBlock;
 }
 
 export interface MachineFluidOutput extends OutputRate {
     readonly ingredient: FluidProduct;
-    readonly outputBlock: null;
+    readonly output_block: null;
 }

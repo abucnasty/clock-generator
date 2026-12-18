@@ -5,7 +5,7 @@ import path from 'path';
 import { spawnSync } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const scriptsDir = path.resolve(__dirname, '../../scripts/blast');
+const scripts_dir = path.resolve(__dirname, '../../scripts/blast');
 const git = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 
 /** The test's own environment without any CLOCK_* or CORE_* variable, so that a developer's setting never reaches key.py */
@@ -16,7 +16,7 @@ describe('the environment in the blast cache key', () => {
     const run = (command: string, args: string[], env: Record<string, string>, cwd?: string) =>
         spawnSync(command, args, { cwd, encoding: 'utf8', env });
     const key = (env: Record<string, string> = {}, ...args: string[]) =>
-        run('python3', [path.join(scriptsDir, 'key.py'), repo, ...args], { ...clean(), ...env });
+        run('python3', [path.join(scripts_dir, 'key.py'), repo, ...args], { ...clean(), ...env });
     const engineOf = (env: Record<string, string> = {}) => {
         const done = key(env);
         if (done.status !== 0) throw new Error(done.stderr);
@@ -77,7 +77,7 @@ describe('the environment in the blast cache key', () => {
 
     it('fails closed on a CLOCK_* variable that is on no list, naming it', () => {
         for (const args of [[], ['--state']]) {
-            const done = run('python3', [path.join(scriptsDir, 'key.py'), ...args, repo], { ...clean(), CLOCK_SOMETHING_NEW: '1' });
+            const done = run('python3', [path.join(scripts_dir, 'key.py'), ...args, repo], { ...clean(), CLOCK_SOMETHING_NEW: '1' });
             expect(done.status).not.toBe(0);
             expect(done.stdout).toBe('');
             expect(done.stderr).toContain('CLOCK_SOMETHING_NEW');
@@ -88,7 +88,7 @@ describe('the environment in the blast cache key', () => {
         expect(key({ CLOCK_ONE: '1', CLOCK_TWO: '1' }).stderr).toMatch(/CLOCK_ONE, CLOCK_TWO/);
         // the dispatch setting is gone: a run under it stops
         for (const args of [[], ['--state']]) {
-            const done = run('python3', [path.join(scriptsDir, 'key.py'), ...args, repo], { ...clean(), CLOCK_NEW_DISPATCH: '1' });
+            const done = run('python3', [path.join(scripts_dir, 'key.py'), ...args, repo], { ...clean(), CLOCK_NEW_DISPATCH: '1' });
             expect(done.status).not.toBe(0);
             expect(done.stderr).toContain('CLOCK_NEW_DISPATCH');
         }
@@ -106,7 +106,7 @@ describe('the environment in the blast cache key', () => {
         fs.writeFileSync(path.join(dir, 'jobs.json'), JSON.stringify({ format: 'f' }));
         const basesFor = (env: Record<string, string>) => {
             fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify(engineOf(env)));
-            return run('python3', [path.join(scriptsDir, 'cache.py'), 'bases', cache, path.join(dir, 'engine.json'), path.join(dir, 'jobs.json'), 'tool', repo], clean())
+            return run('python3', [path.join(scripts_dir, 'cache.py'), 'bases', cache, path.join(dir, 'engine.json'), path.join(dir, 'jobs.json'), 'tool', repo], clean())
                 .stdout.split('\n').filter(Boolean).map(line => JSON.parse(line).key).sort();
         };
         // an entry from before the field was made with none of them set
@@ -116,7 +116,7 @@ describe('the environment in the blast cache key', () => {
     describe('storing a run folder', () => {
         const check = (folder: string, current: Record<string, string>, ...claimed: string[]) => {
             fs.writeFileSync(path.join(dir, 'current.json'), JSON.stringify(engineOf(current)));
-            return run('python3', [path.join(scriptsDir, 'key.py'), '--check-store', folder, path.join(dir, 'current.json'), ...claimed], clean());
+            return run('python3', [path.join(scripts_dir, 'key.py'), '--check-store', folder, path.join(dir, 'current.json'), ...claimed], clean());
         };
         const folder = (name: string, record?: object) => {
             const made = path.join(dir, name);
@@ -130,10 +130,10 @@ describe('the environment in the blast cache key', () => {
         });
 
         it('refuses a folder made under another environment, naming both', () => {
-            const flagOn = check(folder('on-2', { CLOCK_NEW_DISPATCH: '1' }), {});
-            expect(flagOn.status).not.toBe(0);
-            expect(flagOn.stderr).toContain("CLOCK_NEW_DISPATCH='1'");
-            expect(flagOn.stderr).toContain('none set');
+            const flag_on = check(folder('on-2', { CLOCK_NEW_DISPATCH: '1' }), {});
+            expect(flag_on.status).not.toBe(0);
+            expect(flag_on.stderr).toContain("CLOCK_NEW_DISPATCH='1'");
+            expect(flag_on.stderr).toContain('none set');
             // the empty string is a value of its own
             expect(check(folder('on-3', { CLOCK_NEW_DISPATCH: '' }), {}).status).not.toBe(0);
         });
@@ -164,7 +164,7 @@ describe('the environment in the blast cache key', () => {
             }
         };
         const state = (env: Record<string, string>) => {
-            const done = run('python3', [path.join(scriptsDir, 'key.py'), '--state', repo], { ...clean(), ...env });
+            const done = run('python3', [path.join(scripts_dir, 'key.py'), '--state', repo], { ...clean(), ...env });
             if (done.status !== 0) throw new Error(done.stderr);
             return done.stdout.trim();
         };
@@ -219,7 +219,7 @@ describe('the environment in the blast cache key', () => {
             fs.writeFileSync(path.join(dir, 'jobs.json'), JSON.stringify({ format: 'f' }));
             const basesFor = (env: Record<string, string>) => {
                 fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify(engineOf(env)));
-                return run('python3', [path.join(scriptsDir, 'cache.py'), 'bases', cache, path.join(dir, 'engine.json'), path.join(dir, 'jobs.json'), 'tool', repo], clean())
+                return run('python3', [path.join(scripts_dir, 'cache.py'), 'bases', cache, path.join(dir, 'engine.json'), path.join(dir, 'jobs.json'), 'tool', repo], clean())
                     .stdout.split('\n').filter(Boolean).map(line => JSON.parse(line).key).sort();
             };
             expect(basesFor({})).toEqual(['core']);

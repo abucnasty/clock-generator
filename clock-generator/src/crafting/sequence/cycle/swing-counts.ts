@@ -74,7 +74,7 @@ export class EntityTransferCountMap extends MapExtended<EntityId, EntityTransfer
  * another machine is planned by what that machine uses. When every inserter hands it to a machine, they all count.
  */
 export function outputInsertersOf(machine: Machine, entity_registry: Pick<ReadableEntityRegistry, "getAll">): Inserter[] {
-    if (machine.output.outputBlock === null) return [];
+    if (machine.output.output_block === null) return [];
     const machine_ids = new Set(entity_registry.getAll().filter(Entity.isMachine).map(it => it.entity_id.id));
     const taking_from_it = entity_registry.getAll()
         .filter(Entity.isInserter)
@@ -171,7 +171,7 @@ function divideTransfers(
     original: EntityTransferCountMap,
     output_cycles: Fraction
 ): EntityTransferCountMap {
-    assert(output_cycles.getDenominator === 1, "Output cycles must be an integer");
+    assert(output_cycles.get_denominator === 1, "Output cycles must be an integer");
     return EntityTransferCountMap.fromEntries(
         original.map((value) => {
             return {
@@ -189,13 +189,13 @@ function divideTransfers(
 }
 
 function computeLCM(swing_counts: EntityTransferCountMap, ignored_items?: ItemRef[], exact?: Ratio): number {
-    const allTransfers = swing_counts.mapValues(it => it.item_transfers).flat();
+    const all_transfers = swing_counts.mapValues(it => it.item_transfers).flat();
     const filtered = ignored_items && ignored_items.length > 0
-        ? allTransfers.filter(it => !ignored_items.some(item => sameItem(item, it.item_name)))
-        : allTransfers;
+        ? all_transfers.filter(it => !ignored_items.some(item => sameItem(item, it.item_name)))
+        : all_transfers;
     const ratios = filtered.map(it => it.transfer_count);
 
-    const denominators = ratios.map(it => it.getDenominator);
+    const denominators = ratios.map(it => it.get_denominator);
 
     if (exact) return denominators.reduce((multiple, d) => exactCycleLcm(multiple, d, exact), 1);
     return denominators.reduce((lcm, denominator) => lcm / gcdNumberSigned(lcm, denominator) * denominator, 1);
@@ -207,15 +207,15 @@ function serializeTransferPlan(
     exact?: Ratio,
 ): SerializableTransferPlan {
     const entities: SerializableEntityTransferCount[] = [];
-    swing_counts.forEach((count, entityId) => {
+    swing_counts.forEach((count, entity_id) => {
         entities.push({
-            entity_id: entityId.id,
+            entity_id: entity_id.id,
             entity_type: Entity.isInserter(count.entity) ? 'inserter' : 'drill',
-            entity_number: entityId.number,
+            entity_number: entity_id.number,
             item_transfers: count.item_transfers.map(it => ({
                 item_name: it.item_name,
-                numerator: it.transfer_count.getNumerator,
-                denominator: it.transfer_count.getDenominator,
+                numerator: it.transfer_count.get_numerator,
+                denominator: it.transfer_count.get_denominator,
             })),
             stack_size: count.stack_size,
         });

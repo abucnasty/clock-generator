@@ -2,7 +2,7 @@ import { itemRef } from "../data/item-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 import { clockFromWindows, simulateClockOnly, type MachineStartStock, type SerializableClockWindows } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import type { StockRecording } from "./machine-stock";
 import { SIMULATED_TICK_TO_CLOCK_POSITION } from "../verification/simulated-recording";
@@ -85,7 +85,7 @@ describe("the advanced circuit build under evenly spaced windows of one hand", (
     const WINDOW_CYCLES = 12;
 
     beforeAll(async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const sample = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
         config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
         run = simulateClockOnly(config, startingAfter(evenly_spaced, RECORDED_CLOCK_POSITION), WINDOW_CYCLE, WINDOW_CYCLES, quiet,
             { keep_output_buffers: true, warmup_window_cycles: 0, start_stock: recorded_state });

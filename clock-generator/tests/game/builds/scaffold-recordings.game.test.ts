@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { afterAll, describe, expect, test } from "vitest";
 import { encodeBlueprintFile } from "../../../src/blueprints/serde";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { withUnstatedLaneEnds } from "../../../src/entities/traits/lane-ends";
@@ -194,21 +194,21 @@ const LOGISTIC_INSERTER_CRAFTING_WAKE_UPS_OPEN = "the wake-ups of the inserter c
 const BUILDS: Record<string, ScaffoldBuild> = {
     "iron gears with bulk inserters": {
         scaffold: path.join(SAMPLES, "intermediates", "iron-gear-wheel", "iron-gear-wheel-bulk.scaffold"),
-        config: ConfigPaths.IRON_GEAR_WHEEL_BULK,
+        config: config_paths.IRON_GEAR_WHEEL_BULK,
         seed: [],
         warmup_ticks: 0,
         staged_start: { dips: [], open_issues: [], judged_after_first_third: true, observe_output_belt: true },
     },
     "copper cable with fast inserters": {
         scaffold: path.join(SAMPLES, "intermediates", "copper-cable", "copper-cable-fast.scaffold"),
-        config: ConfigPaths.COPPER_CABLE_FAST,
+        config: config_paths.COPPER_CABLE_FAST,
         seed: [],
         warmup_ticks: 0,
         staged_start: { dips: [], open_issues: [], judged_after_first_third: true, observe_output_belt: true },
     },
     "electronic circuits with long-handed inserters": {
         scaffold: path.join(SAMPLES, "intermediates", "electronic-circuit", "electronic-circuit-long-handed.scaffold"),
-        config: ConfigPaths.ELECTRONIC_CIRCUIT_LONG_HANDED,
+        config: config_paths.ELECTRONIC_CIRCUIT_LONG_HANDED,
         seed: [],
         warmup_ticks: 0,
         staged_start: { dips: [], open_issues: [], judged_after_first_third: true, observe_output_belt: true },
@@ -221,7 +221,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // dead ends. Each copy puts its packs into a void chest. 50 a second a copy, 250 over five.
     "agricultural science": {
         scaffold: path.join(SAMPLES, "science", "agricultural", "agricultural-250.scaffold"),
-        config: ConfigPaths.AGRICULTURAL_SCIENCE_250,
+        config: config_paths.AGRICULTURAL_SCIENCE_250,
         // the egg loop cannot start itself, so the egg machines are given eggs to begin with
         seed: [{ target: { recipe: "pentapod-egg" }, item: "pentapod-egg", count: 200 }],
         warmup_ticks: 300,
@@ -257,7 +257,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // copy 5 in the first (720) on this clock: a settling the minute does not show the end of, so the entry no longer starts there.
     "agricultural science (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "agricultural", "agricultural-250.scaffold"),
-        config: ConfigPaths.AGRICULTURAL_SCIENCE_250,
+        config: config_paths.AGRICULTURAL_SCIENCE_250,
         seed: [{ target: { recipe: "pentapod-egg" }, item: "pentapod-egg", count: 200 }],
         warmup_ticks: 300,
         backed_up: true,
@@ -275,7 +275,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // a copy, 240 over nine. The scaffold before was one copy.
     "automation science": {
         scaffold: path.join(SAMPLES, "science", "automation", "automation-240.scaffold"),
-        config: ConfigPaths.AUTOMATION_SCIENCE_240,
+        config: config_paths.AUTOMATION_SCIENCE_240,
         seed: [],
         warmup_ticks: 3600,
         copies: 9,
@@ -283,7 +283,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // its selected clock has no belt pickup slack: full-hand output swings, which the simulator holds stable without it
     "automation science (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "automation", "automation-240.scaffold"),
-        config: ConfigPaths.AUTOMATION_SCIENCE_240,
+        config: config_paths.AUTOMATION_SCIENCE_240,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
@@ -291,7 +291,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     },
     "automation science with a belted buffer": {
         scaffold: path.join(SAMPLES, "science", "automation", "automation-120-foundries-feed-belt-to-assembler.scaffold"),
-        config: ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER,
+        config: config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER,
         seed: [],
         warmup_ticks: 3600,
         // Pre-existing, not from the belt window trim: the copper foundry's output inserter wakes 25 a minute in
@@ -307,13 +307,13 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // puts its packs onto another. 6 copies of it make 240 a second. The build was given 2026-10-21.
     "logistic science with direct insertion": {
         scaffold: path.join(SAMPLES, "science", "logistic", "logistic-240-direct-insert.scaffold"),
-        config: ConfigPaths.LOGISTIC_SCIENCE_240_DIRECT_INSERT,
+        config: config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT,
         seed: [],
         warmup_ticks: 3600,
     },
     "logistic science with direct insertion (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "logistic", "logistic-240-direct-insert.scaffold"),
-        config: ConfigPaths.LOGISTIC_SCIENCE_240_DIRECT_INSERT,
+        config: config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
@@ -325,7 +325,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // inserter item in both rows.
     "logistic science (22 assemblers in two rows)": {
         scaffold: path.join(SAMPLES, "science", "logistic", "logistic-240.scaffold"),
-        config: ConfigPaths.LOGISTIC_SCIENCE_240,
+        config: config_paths.LOGISTIC_SCIENCE_240,
         seed: [],
         warmup_ticks: 3600,
         copies: 22,
@@ -339,14 +339,14 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // underground entrance with nothing beyond; the product goes into a void chest. The output inserter runs all the time.
     "logistic science with inserter crafting": {
         scaffold: path.join(SAMPLES, "intermediates", "inserter-crafting", "inserter-crafting-240-shared-signal-clock.scaffold"),
-        config: ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK,
+        config: config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: LOGISTIC_INSERTER_CRAFTING_WAKE_UPS_OPEN,
     },
     "logistic science with inserter crafting (belts are backed up)": {
         scaffold: path.join(SAMPLES, "intermediates", "inserter-crafting", "inserter-crafting-240-shared-signal-clock.scaffold"),
-        config: ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK,
+        config: config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
@@ -356,7 +356,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // copies. Its clock counts 792 ticks.
     "advanced circuit": {
         scaffold: path.join(SAMPLES, "intermediates", "advanced-circuit", "advanced-circuit.scaffold"),
-        config: ConfigPaths.ADVANCED_CIRCUIT_240,
+        config: config_paths.ADVANCED_CIRCUIT_240,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: "the simulator shows an output inserter as waiting on its machine in ticks the game shows it as working: "
@@ -368,7 +368,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // the game against 600 in the simulator.
     "advanced circuit at 230 a second": {
         scaffold: path.join(SAMPLES, "intermediates", "advanced-circuit", "advanced-circuit.scaffold"),
-        config: ConfigPaths.ADVANCED_CIRCUIT_230,
+        config: config_paths.ADVANCED_CIRCUIT_230,
         seed: [],
         warmup_ticks: 3600,
     },
@@ -378,7 +378,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // block; with the selected clock, 256 in each of 11 window cycles of 352 ticks, recorded 2026-11-27.
     "chemical science with a shared foundry": {
         scaffold: path.join(SAMPLES, "science", "chemical", "chemical-240-shared-foundry.scaffold"),
-        config: ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
+        config: config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: "the simulator starts a science machine's craft on the first tick its belt inserter waits for space, and the game one tick later: "
@@ -403,7 +403,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // where the config states steel: a difference not yet confirmed, and the config is as committed.
     "chemical science with a shared foundry (abucnasty's whole build, 5.5 copies)": {
         scaffold: CHEMICAL_SCIENCE_WHOLE_BUILD,
-        config: ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
+        config: config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
         setpoint: CHEMICAL_WHOLE_BUILD_SETPOINT,
         seed: [],
         warmup_ticks: 3600,
@@ -418,7 +418,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // of each copy sees it.
     "chemical science with a shared foundry (abucnasty's whole build on the clock it came with)": {
         scaffold: CHEMICAL_SCIENCE_WHOLE_BUILD,
-        config: ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
+        config: config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
         setpoint: CHEMICAL_WHOLE_BUILD_SETPOINT,
         seed: [],
         warmup_ticks: 3600,
@@ -434,7 +434,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // beyond. Before, the scaffold was one copy: 1,056 in every window cycle checked on the selected clock (window cycle 2,112).
     "electromagnetic science": {
         scaffold: path.join(SAMPLES, "science", "electromagnetic", "electromagnetic-330.scaffold"),
-        config: ConfigPaths.ELECTROMAGNETIC_SCIENCE_330,
+        config: config_paths.ELECTROMAGNETIC_SCIENCE_330,
         seed: [],
         warmup_ticks: 3600,
         copies: 11,
@@ -446,13 +446,13 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // each takes first decides how the structures are split between them (near_lane in the config)
     "utility science": {
         scaffold: path.join(SAMPLES, "science", "utility", "utility-120.scaffold"),
-        config: ConfigPaths.UTILITY_SCIENCE_120,
+        config: config_paths.UTILITY_SCIENCE_120,
         seed: [],
         warmup_ticks: 3600,
     },
     "utility science (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "utility", "utility-120.scaffold"),
-        config: ConfigPaths.UTILITY_SCIENCE_120,
+        config: config_paths.UTILITY_SCIENCE_120,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
@@ -464,14 +464,14 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // 17.14 a second a copy, 120 over seven.
     "utility science with processing units and low density structures on one belt": {
         scaffold: path.join(SAMPLES, "science", "utility", "utility-120-processing-unit-and-lds-on-one-belt.scaffold"),
-        config: ConfigPaths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT,
+        config: config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT,
         seed: [],
         warmup_ticks: 3600,
         copies: 2,
     },
     "utility science with processing units and low density structures on one belt (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "utility", "utility-120-processing-unit-and-lds-on-one-belt.scaffold"),
-        config: ConfigPaths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT,
+        config: config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
@@ -479,7 +479,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     },
     "low density structure": {
         scaffold: path.join(SAMPLES, "intermediates", "lds", "lds-240.scaffold"),
-        config: ConfigPaths.LDS_240,
+        config: config_paths.LDS_240,
         seed: [],
         warmup_ticks: 3600,
     },
@@ -491,7 +491,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // made 512 to 544 of its 576 a window cycle.
     "accumulator": {
         scaffold: path.join(SAMPLES, "intermediates", "accumulator", "accumulator-320.scaffold"),
-        config: ConfigPaths.ACCUMULATOR_320,
+        config: config_paths.ACCUMULATOR_320,
         seed: [],
         warmup_ticks: 3600,
         copies: 9,
@@ -500,7 +500,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // 80 a second from one copy. The warm-up fills the silo, which the config exports empty.
     "lithium plates through a rocket silo": {
         scaffold: path.join(SAMPLES, "smelting", "lithium-plate", "lithium-plate-80-silo-chest.scaffold"),
-        config: ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST,
+        config: config_paths.LITHIUM_PLATE_80_SILO_CHEST,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: "the inserters into the silo agree (4 wake-ups a period each, game and simulator), but the furnace-to-belt "
@@ -511,7 +511,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // second from one copy. The harness puts the ore under the drill; at its research the drill keeps the car full.
     "iron plates through a car": {
         scaffold: path.join(SAMPLES, "smelting", "iron-plate", "iron-plate-80-car-chest.scaffold"),
-        config: ConfigPaths.IRON_PLATE_80_CAR_CHEST,
+        config: config_paths.IRON_PLATE_80_CAR_CHEST,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: "the simulator counts 200.0 a minute from the scaffold's cold start, its two output inserters woken by their "
@@ -528,7 +528,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // from one copy. The harness puts the ore under the drill and builds the wagon after its rails.
     "steel plates around a cargo wagon": {
         scaffold: path.join(SAMPLES, "smelting", "steel-plate", "steel-plate-26-wagon-chest.scaffold"),
-        config: ConfigPaths.STEEL_PLATE_26_WAGON_CHEST,
+        config: config_paths.STEEL_PLATE_26_WAGON_CHEST,
         seed: [],
         warmup_ticks: 3600,
     },
@@ -538,7 +538,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // 8 ticks in 61 through, and the seeds return on its other lane; water comes from an infinity pipe.
     "rocket fuel": {
         scaffold: path.join(SAMPLES, "gleba", "rocket-fuel", "rocket-fuel-60.scaffold"),
-        config: ConfigPaths.ROCKET_FUEL_60,
+        config: config_paths.ROCKET_FUEL_60,
         seed: [],
         warmup_ticks: 3600,
     },
@@ -547,7 +547,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // drains into a void chest; 40 a second from one copy, 120 over three. The harness puts the ore under the drill.
     "stone bricks from a drill into a furnace": {
         scaffold: path.join(SAMPLES, "smelting", "stone-brick", "stone-brick-120-drill-direct-insert.scaffold"),
-        config: ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT,
+        config: config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT,
         seed: [],
         warmup_ticks: 3600,
     },
@@ -559,7 +559,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // runs through an underground belt to a loader into a void chest. 17.14 a second from one copy, 120 over seven, 10 tiles apart.
     "production science with a drill into the rail assembler": {
         scaffold: path.join(SAMPLES, "science", "production", "production-120-two-belts.scaffold"),
-        config: ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS,
+        config: config_paths.PRODUCTION_SCIENCE_120_TWO_BELTS,
         seed: [],
         warmup_ticks: 3600,
     },
@@ -569,7 +569,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // chest, the item its inventory order puts last (#617); the clock selected before that rule (Takt Batches: 1 output swing each output cycle) made half.
     "processing units between two chests": {
         scaffold: path.join(SAMPLES, "intermediates", "processing-unit", "processing-unit-15-chest-fed.scaffold"),
-        config: ConfigPaths.PROCESSING_UNIT_15_CHEST_FED,
+        config: config_paths.PROCESSING_UNIT_15_CHEST_FED,
         seed: [],
         warmup_ticks: 3600,
     },
@@ -580,7 +580,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // priority splitters join, which the config does not model: it gives each copy coal lanes of its own.
     "military science with grenades (five mirrored pairs)": {
         scaffold: path.join(SAMPLES, "science", "military", "military-240.scaffold"),
-        config: ConfigPaths.MILITARY_SCIENCE_240,
+        config: config_paths.MILITARY_SCIENCE_240,
         seed: [],
         warmup_ticks: 3600,
         copies: 5,
@@ -593,7 +593,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // mirrored, 160 a second.
     "flying robot frames (12 assemblers in two rows)": {
         scaffold: path.join(SAMPLES, "intermediates", "flying-robot-frame", "flying-robot-frame-80.scaffold"),
-        config: ConfigPaths.FLYING_ROBOT_FRAME_80,
+        config: config_paths.FLYING_ROBOT_FRAME_80,
         seed: [],
         warmup_ticks: 3600,
         copies: 12,
@@ -604,13 +604,13 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // a void chest. 10 a second from one copy, 20 over two.
     "electric furnaces with a drill for each brick furnace": {
         scaffold: path.join(SAMPLES, "intermediates", "electric-furnace", "electric-furnace-20.scaffold"),
-        config: ConfigPaths.ELECTRIC_FURNACE_20,
+        config: config_paths.ELECTRIC_FURNACE_20,
         seed: [],
         warmup_ticks: 3600,
     },
     "iron bacteria cultivation": {
         scaffold: path.join(SAMPLES, "gleba", "iron-bacteria", "iron-bacteria-380-cultivation.scaffold"),
-        config: ConfigPaths.IRON_BACTERIA_380_CULTIVATION,
+        config: config_paths.IRON_BACTERIA_380_CULTIVATION,
         // the machines make bacteria from bacteria, so they are given some to begin with
         seed: [{ target: { recipe: "iron-bacteria-cultivation" }, item: "iron-bacteria", count: 50 }],
         warmup_ticks: 300,
@@ -677,12 +677,12 @@ afterAll(async () => {
 }, 60_000);
 
 /** The clocks the values of nine builds belong to (scaffold-recordings-clock-pins.json); clock-controls.test.ts checks the selection against the record, and clock-belt.generation.test.ts the build with backed-up belts */
-const clockPins = readControls<{ cases: Record<string, { config: string; clock_sha256: string }> }>("scaffold-recordings-clock-pins.json").cases;
+const clock_pins = readControls<{ cases: Record<string, { config: string; clock_sha256: string }> }>("scaffold-recordings-clock-pins.json").cases;
 
 test("every build with a pinned clock is a build of this file", () => {
-    for (const [name, pin] of Object.entries(clockPins)) {
+    for (const [name, pin] of Object.entries(clock_pins)) {
         expect(BUILDS[name], `${name} is in scaffold-recordings-clock-pins.json and not among the builds`).toBeDefined();
-        expect(BUILDS[name].config, name).toBe((ConfigPaths as Record<string, string>)[pin.config]);
+        expect(BUILDS[name].config, name).toBe((config_paths as Record<string, string>)[pin.config]);
     }
 });
 
@@ -747,9 +747,9 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // the clock with its schedule as the generator made it, which the harness wires without reading descriptions
             const exported = selected ? subtick ?? selected.result : null;
             // the dips and issues this build expects were seen on one clock: on another they say nothing
-            if (clockPins[name] && exported) {
+            if (clock_pins[name] && exported) {
                 expect(clockHash(exported), `the selected clock (${selected!.label}) is not the one the values of ${name} were recorded on (scaffold-recordings-clock-pins.json)`)
-                    .toBe(clockPins[name].clock_sha256);
+                    .toBe(clock_pins[name].clock_sha256);
             }
             const clock = exported ? { blueprint: encodeBlueprintFile({ blueprint: exported.blueprint }), schedule: exported.schedule } : undefined;
             // the probe ends the settle at steady state (a staged start: cuts the recording a minute after it); it writes its

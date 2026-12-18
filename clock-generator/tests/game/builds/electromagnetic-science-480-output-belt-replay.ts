@@ -38,11 +38,11 @@ export function replayRows(log: string, pieces: Piece[], layout: ReplayLayout): 
         if (!stacks) return [];
         return stacks.split(";").map(stack => {
             const [piece, line, uid, position, ...extra] = stack.split(",").map(Number);
-            const lineIndex = lines[piece - 1]?.get(line);
-            if (lineIndex === undefined || !Number.isSafeInteger(uid) || uid < 1 || !Number.isSafeInteger(position) || position < 0 || extra.length) {
+            const line_index = lines[piece - 1]?.get(line);
+            if (line_index === undefined || !Number.isSafeInteger(uid) || uid < 1 || !Number.isSafeInteger(position) || position < 0 || extra.length) {
                 throw new Error(`Invalid stack at tick ${t}: ${stack}`);
             }
-            return [lineIndex, position];
+            return [line_index, position];
         }).sort((a, b) => a[0] - b[0] || a[1] - b[1]).flat();
     });
 }

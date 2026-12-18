@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import type { Logger } from "../common/logger";
@@ -16,10 +16,10 @@ import { loopWindowsMargin } from "./trial";
 // ghost rounds among them, for a verdict that was false already.
 
 /** Every progress line and log line of a run, in the order they came */
-function recorded(): { events: string[]; options: Pick<GenerateClockOptions, "logger" | "on_progress_detail"> } {
+function recorded(): { events: string[]; options: Pick<GenerateClockOptions, "logger" | "onProgressDetail"> } {
     const events: string[] = [];
     const logger: Logger = { log: m => events.push(`log ${m}`), warn: () => { }, error: () => { }, debug: () => { } };
-    return { events, options: { logger, on_progress_detail: detail => events.push(`detail ${detail}`) } };
+    return { events, options: { logger, onProgressDetail: detail => events.push(`detail ${detail}`) } };
 }
 
 const details = (events: readonly string[]) => events.filter(it => it.startsWith("detail "));
@@ -31,7 +31,7 @@ const atCount = (config: Config, count: number): Config => ({ ...config, overrid
 describe("the swing backoff skips the checks of a count whose planning run does not hold", () => {
     let agricultural: Config;
     beforeAll(async () => {
-        agricultural = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250);
+        agricultural = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);
     });
 
     it("runs no as-built check, no margin and no ghost round at agricultural science's count 2, and gives the planning run's verdict", () => {
@@ -83,7 +83,7 @@ describe("the swing backoff checks a count whose planning run does not hold wher
     // the productivity module chain: at count 1 the planning run does not hold, and the grouped hands' clock, which the
     // build does not refuse, holds as built (the base's census of the record job)
     it("keeps the grouped hands' clock that holds at the productivity module chain's count 1", async () => {
-        const config = atCount(await loadConfigFromFile(ConfigPaths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN), 1);
+        const config = atCount(await loadConfigFromFile(config_paths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN), 1);
         const asked = recorded();
         const result = generateClockForConfig(config, primary({ ...asked.options, backoff_count: true }));
         const whole = generateClockForConfig(config, primary());
@@ -99,7 +99,7 @@ describe("the swing backoff checks a count whose planning run does not hold wher
 describe("the progress lines of the silent stages", () => {
     let config: Config;
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
     });
 
     it("numbers each move of the margin, of at most two for each set of identical windows", () => {

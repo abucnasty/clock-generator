@@ -3,7 +3,7 @@ import path from "path";
 import zlib from "zlib";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
@@ -53,10 +53,10 @@ export function steelWagonCases(): SteelWagonCase[] {
 
 /** The steel build's config: the wagon build, or the hub build */
 export async function steelWagonConfig(variant: SteelWagonCase): Promise<Config> {
-    return variant.hub ? steelHub() : await loadConfigFromFile(ConfigPaths.STEEL_PLATE_26_WAGON_CHEST);
+    return variant.hub ? steelHub() : await loadConfigFromFile(config_paths.STEEL_PLATE_26_WAGON_CHEST);
 }
 
-const SCAFFOLD = path.join(path.dirname(ConfigPaths.STEEL_PLATE_26_WAGON_CHEST), "steel-plate-26-wagon-chest.scaffold");
+const SCAFFOLD = path.join(path.dirname(config_paths.STEEL_PLATE_26_WAGON_CHEST), "steel-plate-26-wagon-chest.scaffold");
 
 interface Placed {entity_number: number; name: string; position: {x: number; y: number}; direction?: number}
 
@@ -108,7 +108,7 @@ export async function steelWagonScenario(variant: SteelWagonCase): Promise<Picku
         baseline: {ticks: variant.window_cycle_ticks, reason: "the subtick clock's output repeats only over its whole period, longer than a minute"},
         staged: variant.staged,
         backpressure: variant.backpressure,
-        probeFile: path.join(__dirname, "steel-plate-26-wagon-chest-clock-probe.lua"),
+        probe_file: path.join(__dirname, "steel-plate-26-wagon-chest-clock-probe.lua"),
         probe: {family: "steel-wagon"},
         controls: path.join(__dirname, "steel-plate-26-wagon-chest-clock-controls.json"),
         assertHardware: assertSteelWagonHardware,

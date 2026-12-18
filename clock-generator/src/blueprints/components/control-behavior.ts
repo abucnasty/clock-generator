@@ -30,14 +30,14 @@ export interface ControlBehavior {
 }
 
 export class ControlBehaviorBuilder {
-    private deciderConditions?: DeciderCombinatorCondition[] = undefined;
+    private decider_conditions?: DeciderCombinatorCondition[] = undefined;
     private sections?: ConstantCombinatorSection[] = undefined;
     private outputs?: DeciderCombinatorOutput[] = undefined;
-    private elseOutputs?: DeciderCombinatorOutput[] = undefined;
-    private isOn?: boolean = undefined;
+    private else_outputs?: DeciderCombinatorOutput[] = undefined;
+    private is_on?: boolean = undefined;
 
     public setDeciderConditions(conditions: DeciderCombinatorCondition[]): ControlBehaviorBuilder {
-        this.deciderConditions = conditions;
+        this.decider_conditions = conditions;
         return this;
     }
 
@@ -47,12 +47,12 @@ export class ControlBehaviorBuilder {
     }
 
     public setElseOutputs(outputs: DeciderCombinatorOutput[]): ControlBehaviorBuilder {
-        this.elseOutputs = outputs;
+        this.else_outputs = outputs;
         return this;
     }
 
-    public setIsOn(isOn: boolean): ControlBehaviorBuilder {
-        this.isOn = isOn;
+    public setIsOn(is_on: boolean): ControlBehaviorBuilder {
+        this.is_on = is_on;
         return this;
     }
 
@@ -67,23 +67,23 @@ export class ControlBehaviorBuilder {
         if (this.sections) {
             return {
                 sections: { sections: this.sections },
-                ...(this.isOn !== undefined ? { is_on: this.isOn } : {}),
+                ...(this.is_on !== undefined ? { is_on: this.is_on } : {}),
             }
         }
 
-        if (this.deciderConditions === undefined && this.outputs === undefined) {
+        if (this.decider_conditions === undefined && this.outputs === undefined) {
             return {};
         }
 
-        if (this.deciderConditions?.length === 0 && this.outputs?.length === 0) {
+        if (this.decider_conditions?.length === 0 && this.outputs?.length === 0) {
             return {};
         }
 
         return {
             decider_conditions: {
-                conditions: this.deciderConditions,
+                conditions: this.decider_conditions,
                 outputs: this.outputs,
-                ...(this.elseOutputs !== undefined ? { else_outputs: this.elseOutputs } : {}),
+                ...(this.else_outputs !== undefined ? { else_outputs: this.else_outputs } : {}),
             },
         };
     }

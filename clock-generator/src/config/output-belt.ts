@@ -55,17 +55,17 @@ export type BeltLane = typeof BELT_LANES[number];
 const SIDE_LOAD_LAYOUTS = ["side-straight", "side-entrance", "side-exit"] as const;
 type SideLoadLayout = typeof SIDE_LOAD_LAYOUTS[number];
 
-const laneSchema = (what: string) => z.enum(BELT_LANES).describe(`${what}: "left" or "right" in the direction of travel.`);
-const curvesSchema = () => z.number().int().nonnegative();
+const LaneSchema = (what: string) => z.enum(BELT_LANES).describe(`${what}: "left" or "right" in the direction of travel.`);
+const CurvesSchema = () => z.number().int().nonnegative();
 const priorityError = (which: string) => `State the splitter's ${which} priority as "left" or "right", as it is set in the game. `
     + "The generator does not model a splitter without a priority (\"none\").";
 
 const SideBeltSchema = z.strictObject({
-    lane: laneSchema("The lane of the side belt that the output inserter drops on"),
+    lane: LaneSchema("The lane of the side belt that the output inserter drops on"),
     tiles: z.number().int().positive().describe("The steps from the drop tile to the tile that the side belt side-loads onto: one step for each belt entity, "
         + "and the tiles between its ends for an underground pair. This is the number that `drop_capture.tiles` holds. On a drop tile and one curve, it is 2."),
-    left_curves: curvesSchema().optional().describe("The left curves of the side belt after its drop tile."),
-    right_curves: curvesSchema().optional().describe("The right curves of the side belt after its drop tile."),
+    left_curves: CurvesSchema().optional().describe("The left curves of the side belt after its drop tile."),
+    right_curves: CurvesSchema().optional().describe("The right curves of the side belt after its drop tile."),
 });
 
 const DropTileSchema = z.strictObject({
@@ -81,8 +81,8 @@ const PointSchema = z.strictObject({
         + "Each belt entity is one step. An underground pair is the tiles between its ends. "
         + "The tile that a stretch side-loads onto, the splitter and the infinite end are one step each. "
         + "After a point that lists copies, count from the last copy of the list. The first point of a stretch has no tiles."),
-    left_curves: curvesSchema().optional().describe("The left curves between the previous point and this point."),
-    right_curves: curvesSchema().optional().describe("The right curves between the previous point and this point."),
+    left_curves: CurvesSchema().optional().describe("The left curves between the previous point and this point."),
+    right_curves: CurvesSchema().optional().describe("The right curves between the previous point and this point."),
     side_load: z.union([
         z.array(z.number().int().positive()).min(1).describe("The copies whose side belts side-load onto this stretch, upstream first. "
             + "The first copy side-loads at this point, and each next copy `setpoint.copy_offset` further along the stretch. "
@@ -92,7 +92,7 @@ const PointSchema = z.strictObject({
         }),
     ]).optional().describe("What side-loads onto this point: a list of copies, or another stretch. A side load is stated once, at the point that takes it. "
         + "The first copy of a list side-loads at this point, and each next copy `setpoint.copy_offset` further along the stretch."),
-    lane: laneSchema("The lane that takes the side load or the drop").optional(),
+    lane: LaneSchema("The lane that takes the side load or the drop").optional(),
     layout: z.enum(SIDE_LOAD_LAYOUTS).optional().describe("The belt piece that takes the side load, as `pickup_layout` names it: "
         + "side-straight (a straight belt), side-entrance (an underground entrance) or side-exit (an underground exit)."),
     drop: z.number().int().positive().describe("The copy, from 1, with the output inserter that drops onto this point. "
@@ -100,8 +100,8 @@ const PointSchema = z.strictObject({
     drop_tile: DropTileSchema.optional().describe("With `drop`: the underground entrance or exit that the output inserter drops onto, where the drop tile is not a straight belt. "
         + "An inserter in line with the belt puts its stacks down past the middle of the tile, and an underground entrance or exit carries them on its own half only, "
         + "so the drop lands elsewhere on the tile than on a straight belt."),
-    splitter_input: laneSchema("The splitter's input that this stretch ends in").optional(),
-    splitter_output: laneSchema("The splitter's output that this stretch starts at").optional(),
+    splitter_input: LaneSchema("The splitter's input that this stretch ends in").optional(),
+    splitter_output: LaneSchema("The splitter's output that this stretch starts at").optional(),
     lane_end: withoutOutletWords(z.strictObject({
         kind: z.literal("infinite").describe("infinite: the items leave the build here, at the capacity of the lane."),
     })).optional().describe("The infinite end of the output belt, on the last point of its stretch."),
@@ -329,11 +329,11 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
     });
 
     // the lanes that carry items, to a fixed point through the splitter
-    const splitterInputs = belt.stretches.flatMap((stretch, index) => {
+    const splitter_inputs = belt.stretches.flatMap((stretch, index) => {
         const side = stretch.points[stretch.points.length - 1].splitter_input;
         return side !== undefined && stretch.points.length > 1 ? [{ side, stretch: index + 1 }] : [];
     });
-    const splitterOutputs = belt.stretches.flatMap((stretch, index) => {
+    const splitter_outputs = belt.stretches.flatMap((stretch, index) => {
         const side = stretch.points[0].splitter_output;
         return side !== undefined ? [{ side, stretch: index + 1 }] : [];
     });
@@ -341,8 +341,8 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
         (point.side_load !== undefined || point.drop !== undefined) && point.lane !== undefined ? [point.lane] : [])));
     for (let changed = true; changed;) {
         changed = false;
-        const through = new Set(splitterInputs.flatMap(input => [...carried[input.stretch - 1]]));
-        for (const output of splitterOutputs) {
+        const through = new Set(splitter_inputs.flatMap(input => [...carried[input.stretch - 1]]));
+        for (const output of splitter_outputs) {
             for (const lane of through) {
                 if (!carried[output.stretch - 1].has(lane)) {
                     carried[output.stretch - 1].add(lane);
@@ -393,7 +393,7 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
 
     // the side belts: a drop tile, then the tiles to the tile each side-loads onto
     const sideBeltEndOf = (shape: SideBeltShape): Lanes => plus(runLength(1, 0, 0), runLength(shape.tiles - 1, shape.left_curves ?? 0, shape.right_curves ?? 0));
-    const sideBeltEnd = belt.side_belt === undefined ? undefined : sideBeltEndOf(belt.side_belt);
+    const side_belt_end = belt.side_belt === undefined ? undefined : sideBeltEndOf(belt.side_belt);
     const side_belts: OutputBeltGeometry["side_belts"] = [];
     {
         const copies = side_loads.flatMap(load => "side_belt_of_copy" in load.sender ? [load.sender.side_belt_of_copy] : []);
@@ -425,22 +425,22 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
                 lines.push({ name, lane, length, feeds: next ? [next] : [] });
             });
             if (stretch.end.kind !== "none" && places.length > 0) {
-                const lastPlace = places[places.length - 1];
-                lines.push({ name: lineName(n, lane, lastPlace.name, endName(n)), lane,
-                    length: stretch.end.line_end[lane] - lastPlace.end_at[lane], feeds: feedsOfEnd(n, lane) });
+                const last_place = places[places.length - 1];
+                lines.push({ name: lineName(n, lane, last_place.name, endName(n)), lane,
+                    length: stretch.end.line_end[lane] - last_place.end_at[lane], feeds: feedsOfEnd(n, lane) });
             }
         }
     });
     if (belt.splitter !== undefined) {
-        const outputs = [...splitterOutputs].sort((a, b) => a.side.localeCompare(b.side));
+        const outputs = [...splitter_outputs].sort((a, b) => a.side.localeCompare(b.side));
         // each side of the splitter has its input lines, also a side that no stretch ends in: the lines of that input are fed by nothing
-        const sides = [...splitterInputs.map(input => input.side), ...BELT_LANES.filter(side => !splitterInputs.some(input => input.side === side))];
+        const sides = [...splitter_inputs.map(input => input.side), ...BELT_LANES.filter(side => !splitter_inputs.some(input => input.side === side))];
         for (const side of sides) {
             for (const lane of BELT_LANES) {
                 lines.push({ name: splitterIn(side, lane), lane, length: SPLITTER_INPUT_LANE, feeds: outputs.map(output => splitterOut(output.side, lane)) });
             }
         }
-        for (const output of splitterOutputs) {
+        for (const output of splitter_outputs) {
             const places = stretches[output.stretch - 1].places;
             for (const lane of BELT_LANES) {
                 const first = places.length > 1 ? lineName(output.stretch, lane, places[0].name, places[1].name)
@@ -450,8 +450,8 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
         }
     }
 
-    const side_belt = belt.side_belt === undefined || sideBeltEnd === undefined ? undefined
-        : { lane: belt.side_belt.lane, drop_tile_end: STRAIGHT_TILE, line_end: sideBeltEnd };
+    const side_belt = belt.side_belt === undefined || side_belt_end === undefined ? undefined
+        : { lane: belt.side_belt.lane, drop_tile_end: STRAIGHT_TILE, line_end: side_belt_end };
     // the lines each join, drop and infinite end is at, by the names above
     const lastLineOf = (n: number, lane: BeltLane) => {
         const places = stretches[n - 1].places;
@@ -475,7 +475,7 @@ export function outputBeltGeometry(belt: OutputBelt, copy_spacing: number): Outp
         ...(side_belt && { side_belt }),
         side_belts, groups,
         stretches, lines, side_loads: named_loads, drops: named_drops,
-        ...(belt.splitter && { splitter: { ...belt.splitter, inputs: splitterInputs, outputs: splitterOutputs } }),
+        ...(belt.splitter && { splitter: { ...belt.splitter, inputs: splitter_inputs, outputs: splitter_outputs } }),
         infinite_ends: named_infinite_ends,
     };
 }
@@ -609,7 +609,7 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
     }
 
     // the groups of stretches: each stretch in one group
-    const groupsOf = new Map<number, number[]>(); // a stretch, and the groups that name it
+    const groups_of = new Map<number, number[]>(); // a stretch, and the groups that name it
     belt.stretch_groups?.forEach((group, g) => {
         group.forEach((number, i) => {
             if (number > count) {
@@ -617,17 +617,17 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
                     + "State the number of a stretch of the output belt." });
                 return;
             }
-            const before = groupsOf.get(number) ?? [];
+            const before = groups_of.get(number) ?? [];
             if (before.length > 0 && !before.includes(g + 1)) {
                 shape.push({ path: ["stretch_groups", g, i], message: `Stretch ${number} is in groups ${words([...before, g + 1])} of \`stretch_groups\`. State each stretch in one group.` });
             } else if (before.includes(g + 1)) {
                 shape.push({ path: ["stretch_groups", g, i], message: `Stretch ${number} is twice in group ${g + 1} of \`stretch_groups\`. State each stretch once.` });
             }
-            groupsOf.set(number, [...before, g + 1]);
+            groups_of.set(number, [...before, g + 1]);
         });
     });
     if (belt.stretch_groups !== undefined) {
-        const left_out = belt.stretches.flatMap((_, s) => groupsOf.has(s + 1) ? [] : [s + 1]);
+        const left_out = belt.stretches.flatMap((_, s) => groups_of.has(s + 1) ? [] : [s + 1]);
         if (left_out.length > 0) {
             shape.push({ path: ["stretch_groups"], message: `${left_out.length === 1 ? `Stretch ${left_out[0]} is` : `Stretches ${words(left_out)} are`} in no group of \`stretch_groups\`. `
                 + "State every stretch in the group whose infinite end its items reach, or remove `stretch_groups` when the output belt has one infinite end." });
@@ -708,17 +708,17 @@ export function outputBeltProblems(belt: OutputBelt, copy_offset: { x: number; y
             }
         });
         // a side load of a stretch and the splitter join stretches of one group only
-        const group_of = (stretch: number) => groupsOf.get(stretch)?.[0];
+        const groupOf = (stretch: number) => groups_of.get(stretch)?.[0];
         for (const load of stretch_loads) {
-            const from = group_of(load.sender);
-            const onto = group_of(load.receiver);
+            const from = groupOf(load.sender);
+            const onto = groupOf(load.receiver);
             if (from !== undefined && onto !== undefined && from !== onto) {
                 rules.push({ path: load.path, message: `Stretch ${load.sender} (group ${from}) side-loads onto stretch ${load.receiver} (group ${onto}). `
                     + `A group holds the stretches that join: state both stretches in one group, or end stretch ${load.sender} in an infinite end of its own.` });
             }
         }
         const at_splitter = [...inputs, ...outputs];
-        const splitter_groups = [...new Set(at_splitter.flatMap(end => group_of(end.stretch) ?? []))].sort((a, b) => a - b);
+        const splitter_groups = [...new Set(at_splitter.flatMap(end => groupOf(end.stretch) ?? []))].sort((a, b) => a - b);
         if (splitter_groups.length > 1) {
             rules.push({ path: ["splitter"], message: `The splitter joins stretches of groups ${words(splitter_groups)} (its inputs are stretches ${words(inputs.map(end => end.stretch))}, `
                 + `its outputs are stretches ${words(outputs.map(end => end.stretch))}). State them in one group.` });

@@ -3,7 +3,7 @@ import { BlueprintBuilder, type FactorioBlueprint } from "../blueprints/blueprin
 import {
     ComparatorString, CompareType, ControlBehaviorBuilder, DeciderCombinatorConditionBuilder,
     DeciderCombinatorOutput, DeciderCombinatorOutputBuilder, Direction, EntityType, fitPlayerDescription,
-    Position, SignalId, Wire,
+    Position, SignalId, wire,
 } from "../blueprints/components";
 import { ArithmeticCombinatorEntity } from "../blueprints/entity/arithmetic-combinator";
 import { ConstantCombinatorEntity } from "../blueprints/entity/constant-combinator";
@@ -41,11 +41,11 @@ function decider(x: number, y: number, behavior: ControlBehaviorBuilder, descrip
 
 export function validWitnessWires({ entities, wires }: Pick<FactorioBlueprint, "entities" | "wires">): boolean {
     const positions = new Map(entities.map(entity => [entity.entity_number, entity.position]));
-    return wires.every(([from, fromConnector, to, toConnector]) => {
+    return wires.every(([from, from_connector, to, to_connector]) => {
         const a = positions.get(from);
         const b = positions.get(to);
-        return a !== undefined && b !== undefined && [1, 2, 3, 4].includes(fromConnector)
-            && [1, 2, 3, 4].includes(toConnector) && fromConnector % 2 === toConnector % 2
+        return a !== undefined && b !== undefined && [1, 2, 3, 4].includes(from_connector)
+            && [1, 2, 3, 4].includes(to_connector) && from_connector % 2 === to_connector % 2
             && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= 81;
     });
 }
@@ -87,18 +87,18 @@ export function createWitnessBlueprint(program: WitnessProgram, item: ItemRef, c
     const { period, buses } = program;
     if (buses.length < 1 || buses.length > residues.length || program.gates.length === 0
         || !buses.every(bus => validWitnessBus(bus, period)) || witnessConditionCount(program.gates) > 220) return null;
-    const byArm = new Map(program.gates.map(gate => [gate.arm, gate]));
-    if (byArm.size !== program.gates.length || program.openFeeds.some(arm => byArm.has(arm))) return null;
-    const arms = registry.getAll().filter(Entity.isInserter).filter(arm => byArm.has(arm.entity_id.id))
+    const by_arm = new Map(program.gates.map(gate => [gate.arm, gate]));
+    if (by_arm.size !== program.gates.length || program.open_feeds.some(arm => by_arm.has(arm))) return null;
+    const arms = registry.getAll().filter(Entity.isInserter).filter(arm => by_arm.has(arm.entity_id.id))
         .sort((a, b) => a.entity_id.number - b.entity_id.number);
-    if (arms.length !== byArm.size || arms.some(arm => arm.filtered_items.size === 0)) return null;
+    if (arms.length !== by_arm.size || arms.some(arm => arm.filtered_items.size === 0)) return null;
     for (const gate of program.gates) {
         const bus = buses[gate.bus];
         if (bus === undefined || gate.bands.some(([lo, hi], i) => !Number.isInteger(lo) || !Number.isInteger(hi)
             || lo < 1 || hi < lo || hi > bus.p || (i > 0 && gate.bands[i - 1][1] + 1 >= lo))) return null;
         const mask = Uint8Array.from({ length: period }, (_, tick) => Number(witnessBit(program, gate, tick)));
         const verified = encodeWitnessGate(mask, gate.arm, bus, gate.bus);
-        if (verified === null || verified.openAtPhaseTwo !== gate.openAtPhaseTwo) return null;
+        if (verified === null || verified.open_at_phase_two !== gate.open_at_phase_two) return null;
     }
     const ids = arms.map(arm => arm.entity_id);
     const metadata = witnessBlueprintMetadata(item, cycle, registry, period, ids);
@@ -125,18 +125,18 @@ export function createWitnessBlueprint(program: WitnessProgram, item: ItemRef, c
         condition(SignalId.clock, ComparatorString.GREATER_THAN, 0, CompareType.AND),
     ]).setOutputs([
         ...residues.slice(0, buses.length).flatMap(signal => [copy(signal), constant(signal)]),
-        ...(program.gates.some(gate => gate.openAtPhaseTwo) ? [copy(SignalId.clock)] : []),
+        ...(program.gates.some(gate => gate.open_at_phase_two) ? [copy(SignalId.clock)] : []),
     ]), lockFilterDescription("clock"));
     const letters = combinatorLetters({ inserters: ids.map(id => [id.number]), drills: [] });
     const gates = arms.map((arm, i) => {
         const id = arm.entity_id.number;
-        const gate = byArm.get(arm.entity_id.id)!;
+        const gate = by_arm.get(arm.entity_id.id)!;
         const signal = residues[gate.bus];
         const conditions = gate.bands.flatMap(([lo, hi], index) => [
             condition(signal, ComparatorString.GREATER_THAN_OR_EQUAL_TO, lo, index ? CompareType.OR : undefined),
             condition(signal, ComparatorString.LESS_THAN_OR_EQUAL_TO, hi, CompareType.AND),
         ]);
-        if (gate.openAtPhaseTwo) conditions.push(condition(SignalId.clock, ComparatorString.EQUAL_TO, 1, CompareType.OR));
+        if (gate.open_at_phase_two) conditions.push(condition(SignalId.clock, ComparatorString.EQUAL_TO, 1, CompareType.OR));
         const letter = letters.get(combinatorKey("inserter", [id]))!.letter;
         const row = Math.floor(i / 6);
         const column = row % 2 === 0 ? i % 6 : 5 - i % 6;
@@ -148,17 +148,17 @@ export function createWitnessBlueprint(program: WitnessProgram, item: ItemRef, c
         };
     });
 
-    const { input, output } = Wire;
+    const { input, output } = wire;
     const wires = [
-        Wire.red(output(counter), input(counter)),
-        Wire.greenChain([input(counter), Wire.circuit(lock), input(filter)]),
+        wire.red(output(counter), input(counter)),
+        wire.greenChain([input(counter), wire.circuit(lock), input(filter)]),
     ].flat();
     wires.push(
-        ...Wire.redChain([output(counter), ...branches.map(([multiply]) => input(multiply))]),
-        ...branches.map(([multiply, remainder]) => Wire.red(output(multiply), input(remainder))),
-        ...Wire.redChain([...branches.map(([, remainder]) => output(remainder)), input(filter)]),
-        Wire.red(buses.length > 4 ? input(branches.at(-1)![0]) : output(counter), input(filter)),
-        ...Wire.greenChain([output(filter), ...gates.map(input)]),
+        ...wire.redChain([output(counter), ...branches.map(([multiply]) => input(multiply))]),
+        ...branches.map(([multiply, remainder]) => wire.red(output(multiply), input(remainder))),
+        ...wire.redChain([...branches.map(([, remainder]) => output(remainder)), input(filter)]),
+        wire.red(buses.length > 4 ? input(branches.at(-1)![0]) : output(counter), input(filter)),
+        ...wire.greenChain([output(filter), ...gates.map(input)]),
     );
     const blueprint = new BlueprintBuilder().setLabel(metadata.label).setDescription(metadata.description)
         .setEntities([counter, lock, ...branches.flat(), filter, ...gates]).setWires(wires).build();

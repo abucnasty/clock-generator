@@ -7,7 +7,7 @@ import { createEntityRegistryFromConfig } from "../config-registry";
 import { exactPeriod } from "../../../config/setpoint-rate";
 import { ratioOf } from "../../../entities/traits/ratio";
 import { destroyedTargetBasisOf } from "../../planner/exhaust";
-import { ConfigPaths } from "../../../config/config-paths";
+import { config_paths } from "../../../config/config-paths";
 import { loadConfigFromFile } from "../../../config/loader";
 
 describe("the ticks of a whole number of crafting cycles", () => {
@@ -47,12 +47,12 @@ it("refuses the four-item period that would round to 105 ticks", () => {
 it("reduces the selected swing count before checking the base period", () => {
     const rate = { numerator: 342857142857143, denominator: 150000000000000 };
     const tick = TargetProductionRate.fromConfig(gearSetpoint(rate).setpoint).machine_production_rate.amount_per_tick;
-    expect(ratioOf(exactPeriod(rate, [4, 1, tick.getDenominator, 1], [tick.getNumerator, 4], "base cycle")))
+    expect(ratioOf(exactPeriod(rate, [4, 1, tick.get_denominator, 1], [tick.get_numerator, 4], "base cycle")))
         .toEqual({ numerator: 9000000000000000, denominator: 342857142857143 });
 });
 
 it("refuses an unrepresentable destroyed-hand basis", async () => {
-    const source = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+    const source = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED);
     const config = { ...source, setpoint: { ...source.setpoint, copies: 1,
         items_per_second: { numerator: 342857142857143, denominator: 150000000000000 } },
         inserters: source.inserters.map(arm => ({ ...arm, stack_size: 4 })) };

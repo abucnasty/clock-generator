@@ -8,7 +8,7 @@ const UNITS = 1;
 const LEFT_OUT: LeftOut = {};
 
 describe("a pasted blueprint of the utility science 320 sample", () => {
-    const run = tierSuite({ build: BUILD, record: RECORD, units: UNITS, leftOut: LEFT_OUT, searchDeeper: true });
+    const run = tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT, search_deeper: true });
 
     // The paste's two groups of machines drop onto the same two output lanes. Planned as one group, its clock had 1,173.143
     // wakeups a minute (coordinated_sources). The groups now share the lanes: one group's clock is lifted onto both (an id that

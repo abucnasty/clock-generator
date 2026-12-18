@@ -78,7 +78,7 @@ const PITCH = 9, TILE = 256, MACHINES = 3;
 const BUFFER = MACHINES * PITCH * TILE;
 const OUTPUT_INSERTERS = [2, 4, 6];
 
-const outputLines: OutputLines = {
+const output_lines: OutputLines = {
     lines: [
         { id: "buffer of copy 1", length: BUFFER },
         { id: "buffer of copy 2", length: BUFFER },
@@ -105,7 +105,7 @@ const outputLines: OutputLines = {
  * The lines the other way round: copy 2's buffer side-loads upstream of copy 1's, and copy 1's first output inserter has the
  * line of its own. Copy 2's 80 a second go first; copy 1's other two wait at their merge and fall behind.
  */
-const copyOneHeld: OutputLines = {
+const copy_one_held: OutputLines = {
     lines: [
         { id: "buffer of copy 1", length: BUFFER },
         { id: "buffer of copy 2", length: BUFFER },
@@ -114,7 +114,7 @@ const copyOneHeld: OutputLines = {
         { id: "drain", length: 128, end: "loader" },
         { id: "own line of copy 1", length: 2 * TILE, end: "loader" },
     ],
-    side_loads: outputLines.side_loads,
+    side_loads: output_lines.side_loads,
     splitters: [],
     drops: [1, 2].flatMap(copy => OUTPUT_INSERTERS.map((inserter, k) => copy === 1 && k === 0
         ? { inserter, copy, entity: null, line: "own line of copy 1", spot: TILE / 2 }
@@ -126,7 +126,7 @@ const copyOneHeld: OutputLines = {
 
 /** The section with the loader end of each line named taken off: a line with no way on, which the run refuses */
 function broken(...lines: string[]): OutputLines {
-    const section = structuredClone(outputLines) as OutputLines & { lines: { id: string; end?: string }[] };
+    const section = structuredClone(output_lines) as OutputLines & { lines: { id: string; end?: string }[] };
     for (const id of lines) delete section.lines.find(line => line.id === id)!.end;
     return section;
 }
@@ -135,7 +135,7 @@ function broken(...lines: string[]): OutputLines {
  * The row with each assembler fed from an infinity chest of its own, or (`shared_input`) the first assembler of each copy
  * fed from the input belt instead, a lane the copies share with room for both (53.3 a second of each ingredient)
  */
-function twoCopies(shared_input: boolean, lines: OutputLines = outputLines, offset = MACHINES * PITCH + 1): Config {
+function twoCopies(shared_input: boolean, lines: OutputLines = output_lines, offset = MACHINES * PITCH + 1): Config {
     const row = automationRow({ machines: MACHINES, pitch: PITCH, copies: 2, copy_offset: { x: offset, y: 0 }, items_per_second: 160,
         input: { belt: "turbo-transport-belt", lane_end: "infinite" } });
     const config = { ...row, overrides: { terminal_swing_count: 1 }, output_lines: lines } as Config;
@@ -189,7 +189,7 @@ describe("a build of two copies whose output lines hold copy 2 back at its merge
 describe("the rate judge with a loss on the input lane and a miss at a merge of another copy", () => {
     it("names copy 2's input loss and copy 1's miss at its merge, by the inserter's own wait", () => {
         // 27 tiles apart: copy 2's first input taker on the shared lane is short, and copy 1 waits at its merge
-        const config = twoCopies(true, copyOneHeld, MACHINES * PITCH);
+        const config = twoCopies(true, copy_one_held, MACHINES * PITCH);
         const judgement = judgeSharedLanes(config, windows, WINDOW_CYCLE, quiet, { by_rate: true });
         expect(judgement.by_rate).toEqual({ spans: [120, 240, 480] });
         const input = judgement.losses.filter(loss => loss.on_output_belt !== true);
@@ -263,7 +263,7 @@ describe("output lines the run of the copies does not take", () => {
         const config = { ...twoCopies(true), output_lines: broken("drain", "own line of copy 2") } as Config;
         const judgement = judgeSharedLanes(config, windows, WINDOW_CYCLE, quiet, { by_rate: true });
         const statuses = judgement.output_lines?.statuses ?? [];
-        expect(statuses.map(it => `${it.inserter}/${it.copy}`).sort()).toEqual(outputLines.drops.map(drop => `${drop.inserter}/${drop.copy}`).sort());
+        expect(statuses.map(it => `${it.inserter}/${it.copy}`).sort()).toEqual(output_lines.drops.map(drop => `${drop.inserter}/${drop.copy}`).sort());
         expect(statuses.every(it => it.status === "fallback" && it.rule === "runtime-refused")).toBe(true);
         const { output_lines: _lines, ...without } = config as Config & { output_lines?: unknown };
         const { output_lines: _member, provenance, ...rest } = judgement;
@@ -327,8 +327,8 @@ describe("a queue after placement, read by the graph judge", () => {
 
     it("attributes a failed one-copy shortfall to recorded holds without a reference", () => {
         const rateOf = (id: number) => rates.output_inserters.get(id);
-        const held = outputLinesEvidenceOf(runOf("held").run.lines_member, [0, 600], { section, rateOf, inferMissesFromWaits: true });
-        const free = outputLinesEvidenceOf(runOf("free").run.lines_member, [0, 600], { section, rateOf, inferMissesFromWaits: true });
+        const held = outputLinesEvidenceOf(runOf("held").run.lines_member, [0, 600], { section, rateOf, infer_misses_from_waits: true });
+        const free = outputLinesEvidenceOf(runOf("free").run.lines_member, [0, 600], { section, rateOf, infer_misses_from_waits: true });
         expect(held.misses).toMatchObject([{ inserter: 2, copy: 1, belt: 2, lane: 1, join, tick: 490 }]);
         expect(free.misses).toEqual([]);
     });
@@ -390,8 +390,8 @@ describe("the manager's rulings on the graph's losses, by a judged run of two co
         expect(evidence.deliveries).toEqual([{ line: "drain", belt: 7, lane: 1, expected: 16, crossed: 16, free_travel: 0 }]);
         expect(evidence.deliveries[0].crossed).toBe(delivered.reduce((a, b) => a + b, 0));
         // piece 9's rule: "Lanes exactly full" stays unless every contributor is `graph` and the crossed hands equal the expected
-        const exactlyFullStays = !evidence.statuses.every(it => it.status === "graph") || evidence.deliveries.some(it => it.crossed !== it.expected);
-        expect(exactlyFullStays).toBe(false);
+        const exactly_full_stays = !evidence.statuses.every(it => it.status === "graph") || evidence.deliveries.some(it => it.crossed !== it.expected);
+        expect(exactly_full_stays).toBe(false);
     });
 
     it("reports each graph miss alongside an input loss of the same copy", () => {
@@ -516,7 +516,7 @@ describe("the judge's runs of the copies made of hands given through the run sea
             const hands = spec.queued(window_cycles) === 0 ? [] : queued.map(tick => ({ inserter: 4, copy: 1, line: "buffer of copy 1", arrival: tick,
                 stacks: [{ put: tick, merged: null, terminal: null }], last: tick, blocked: null, free_cadence: false, queued: null, held: tick + 1,
                 join: { kind: "side_load", sender: "buffer of copy 1", receiver: "output line at copy 1" }, crossed: null }));
-            const statuses = outputLines.drops.map(drop => ({ inserter: drop.inserter, copy: drop.copy, status: "graph" }));
+            const statuses = output_lines.drops.map(drop => ({ inserter: drop.inserter, copy: drop.copy, status: "graph" }));
             return { statuses, window: [0, to + 1], hands };
         };
         return { made, member };

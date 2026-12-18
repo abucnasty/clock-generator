@@ -157,12 +157,12 @@ function buildNames(raw, filtered, table) {
         }
     }
 
-    const fallbackIds = new Set();
-    const fallbackCount = { item: 0, recipe: 0 };
+    const fallback_ids = new Set();
+    const fallback_count = { item: 0, recipe: 0 };
     const named = (kind, id, text) => {
         if (text !== null) return text;
-        fallbackIds.add(id);
-        fallbackCount[kind]++;
+        fallback_ids.add(id);
+        fallback_count[kind]++;
         return sentenceCase(id);
     };
 
@@ -171,7 +171,7 @@ function buildNames(raw, filtered, table) {
     const recipe = {};
     for (const id of Object.keys(filtered.recipe ?? {}).sort()) recipe[id] = named("recipe", id, recipeText(id, filtered.recipe[id]));
 
-    return { names: { item, recipe }, fallbackIds: [...fallbackIds].sort(), fallbackCount };
+    return { names: { item, recipe }, fallback_ids: [...fallback_ids].sort(), fallback_count };
 }
 
 module.exports = { parseLocale, evaluateLocalised, buildNames };

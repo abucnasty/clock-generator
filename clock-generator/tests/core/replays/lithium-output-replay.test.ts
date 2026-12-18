@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Config } from "../../../src/config";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { outputBeltProblems } from "../../../src/config/output-belt";
 import { OpenRange } from "../../../src/data-types";
@@ -34,7 +34,7 @@ const LITHIUM_CLOCKS: Readonly<Record<"short_in_game" | "holds_in_game", Recorde
 const LITHIUM_RUN_TICKS = 6 * 4320;
 const LITHIUM_WARM_UP_TICKS = 2 * 4320;
 const LITHIUM_PER_SECOND = 80;
-const quietLogger = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {}, info: () => {} };
+const quiet_logger = { log: () => {}, warn: () => {}, error: () => {}, debug: () => {}, info: () => {} };
 
 /**
  * The plates that the furnaces' output inserters (onto the belt or into the chest) put down in each window cycle of a run
@@ -55,7 +55,7 @@ function runOfClock(config: Config, clock: RecordedClock): { plates: number[]; b
     const output_ids = config.inserters.flatMap((inserter, index) => inserter.source.type === "machine" && furnaces.has(inserter.source.id)
         ? [EntityId.forInserter(inserter.id ?? index + 1).id] : []);
     const cycles = LITHIUM_RUN_TICKS / clock.window_cycle_ticks;
-    const input = copiesSpanSeamInput(under, windows, clock.window_cycle_ticks, sharedLaneLayoutOf(under, []), cycles, quietLogger);
+    const input = copiesSpanSeamInput(under, windows, clock.window_cycle_ticks, sharedLaneLayoutOf(under, []), cycles, quiet_logger);
     const request = copiesRequestOf(input, { copies: true });
     const { copies } = recordedCoreRun(request.text);
     const plates = new Array<number>(cycles).fill(0);
@@ -84,7 +84,7 @@ const holds = (plates: number[], clock: RecordedClock) => plates.every(made => m
 // the direction with the game's (short or full in a window cycle), not the counts.
 describe("the output belt of two lines, with three output inserters on each, on the lithium plate build", () => {
     let sample: Config;
-    beforeAll(async () => { sample = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST); });
+    beforeAll(async () => { sample = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST); });
     const { short_in_game, holds_in_game } = LITHIUM_CLOCKS;
 
     it("is stated with no problem as built, without the side loads, and with one furnace a row", () => {

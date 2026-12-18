@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { OpenRange } from "../../../src/data-types";
 import { Logger } from "../../../src/common/logger";
@@ -36,7 +36,7 @@ describe("the copper stop of the game on the nine copies of automation science 2
         const game: GameStop = JSON.parse(zlib.zstdDecompressSync(
             fs.readFileSync(path.join(__dirname, "../../../src/crafting/fixtures", "automation-science-240-copper-stop-game.json.zst"))).toString("utf8"));
         // the sample states its scaffold's feeders, the lanes' entries, and its underground entrances
-        const loaded = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const loaded = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const config = { ...loaded, overrides: { ...loaded.overrides, terminal_swing_count: 1 } };
         // pitch_pickups 0f8a8504, the clock the game ran
         const windows = new Map([["inserter:1", [OpenRange.from(1, 24)]], ["inserter:2", [OpenRange.from(0, 3), OpenRange.from(36, 39)]]]);

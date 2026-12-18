@@ -44,13 +44,13 @@ function firstRegularDrop(belt_speed: BeltSpeed): number {
     return Math.ceil((burstLength(belt_speed) * belt_speed) / 120);
 }
 
-function amountToDropAtTick(belt_speed: BeltSpeed, stackSize: BeltStackSize, tick_index: number): number {
+function amountToDropAtTick(belt_speed: BeltSpeed, stack_size: BeltStackSize, tick_index: number): number {
     if (tick_index < burstLength(belt_speed)) {
-        return stackSize;
+        return stack_size;
     }
     // 120 / speed is 2 ticks or more, so at most one drop n lands on a tick
     const n = Math.ceil((tick_index * belt_speed) / 120);
-    return n >= firstRegularDrop(belt_speed) && Math.floor((n * 120) / belt_speed) === tick_index ? stackSize : 0;
+    return n >= firstRegularDrop(belt_speed) && Math.floor((n * 120) / belt_speed) === tick_index ? stack_size : 0;
 }
 
 /** Ticks to drop an amount: up to the tick of its last stack, inclusive */
@@ -94,8 +94,8 @@ export function lanesOf(config: BeltConfig): Lane[] {
 }
 
 export const Belt = {
-    fromConfig: fromConfig,
-    amountToDropAtTick: amountToDropAtTick,
-    ticksPerTile: ticksPerTile,
+    fromConfig,
+    amountToDropAtTick,
+    ticksPerTile,
     dropDuration: durationToDropItemAmount
 }

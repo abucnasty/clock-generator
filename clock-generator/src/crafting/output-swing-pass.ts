@@ -89,20 +89,20 @@ export function nextOutputSwingPass(pass: OutputSwingPass, clocks: readonly Judg
 }
 
 let scope: { section: Config["output_lines"]; pass: OutputSwingPass } | undefined;
-let observedSection: Config["output_lines"];
+let observed_section: Config["output_lines"];
 
 export function withOutputWaitEvidence<T>(config: Config, run: () => T): T {
-    const previous = observedSection;
-    observedSection = config.output_lines;
+    const previous = observed_section;
+    observed_section = config.output_lines;
     try {
         return run();
     } finally {
-        observedSection = previous;
+        observed_section = previous;
     }
 }
 
 export function readsOutputWait(config: Config): boolean {
-    return activeOutputSwingPass(config) !== undefined || (observedSection !== undefined && observedSection === config.output_lines);
+    return activeOutputSwingPass(config) !== undefined || (observed_section !== undefined && observed_section === config.output_lines);
 }
 
 export function withOutputSwingPass<T>(config: Config, pass: OutputSwingPass | undefined, run: () => T): T {
@@ -115,11 +115,11 @@ export function withOutputSwingPass<T>(config: Config, pass: OutputSwingPass | u
     }
 }
 
-const internalCount = Symbol("internalTerminalSwingCount");
-type InternalCountOverrides = ConfigOverrides & { [internalCount]?: true };
+const internal_count = Symbol("internalTerminalSwingCount");
+type InternalCountOverrides = ConfigOverrides & { [internal_count]?: true };
 
 export function internalTerminalSwingCount(overrides: ConfigOverrides | undefined): boolean {
-    return (overrides as InternalCountOverrides | undefined)?.[internalCount] === true;
+    return (overrides as InternalCountOverrides | undefined)?.[internal_count] === true;
 }
 
 export function userForcedTerminalSwingCount(config: Config): boolean {
@@ -129,13 +129,13 @@ export function userForcedTerminalSwingCount(config: Config): boolean {
 export function withInternalTerminalSwingCount(config: Config, count: number): Config {
     const overrides: InternalCountOverrides = config.output_lines === undefined
         ? { ...config.overrides, terminal_swing_count: count }
-        : { ...config.overrides, terminal_swing_count: count, [internalCount]: true };
+        : { ...config.overrides, terminal_swing_count: count, [internal_count]: true };
     return { ...config, overrides };
 }
 
 export function withoutInternalTerminalSwingCount(overrides: ConfigOverrides | undefined): ConfigOverrides | undefined {
     if (!internalTerminalSwingCount(overrides)) return overrides;
-    const { [internalCount]: _dropped, ...plain } = overrides as InternalCountOverrides;
+    const { [internal_count]: _dropped, ...plain } = overrides as InternalCountOverrides;
     return plain;
 }
 

@@ -1,11 +1,11 @@
 import { expect, it, vi } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, generateQuietClockAlternatives, type ClockAlternativesResult } from "./alternatives";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { currentRunBackend } from "./plan/run-backend";
 import { hasPricedProof } from "./priced-proof";
-import { lossProofRecipes, proofRequests, spanProofRecipes, type RecoveryProof } from "./proof-ledger";
+import { loss_proof_recipes, proof_requests, span_proof_recipes, type RecoveryProof } from "./proof-ledger";
 
 /** The deeper search priced its selected clock and recorded the recipe of its pilot recovery row */
 function expectPilotRecorded(deeper: ClockAlternativesResult): void {
@@ -15,14 +15,14 @@ function expectPilotRecorded(deeper: ClockAlternativesResult): void {
     const pilot = ledger?.find((row): row is RecoveryProof => row.part === "recovery" && row.status !== "not_tried"
         && row.loss === "none" && row.copies_run === undefined);
     expect(pilot).toBeDefined();
-    expect(lossProofRecipes.has(pilot!)).toBe(true);
+    expect(loss_proof_recipes.has(pilot!)).toBe(true);
 }
 
 /** The next generation, without deeper search, keeps a proof ledger and records no request or recipe for any row */
 function expectRecordingDropped(generate: () => ClockAlternativesResult): void {
-    const requests = vi.spyOn(proofRequests, "set");
-    const spans = vi.spyOn(spanProofRecipes, "set");
-    const losses = vi.spyOn(lossProofRecipes, "set");
+    const requests = vi.spyOn(proof_requests, "set");
+    const spans = vi.spyOn(span_proof_recipes, "set");
+    const losses = vi.spyOn(loss_proof_recipes, "set");
     try {
         const { alternatives, selected_index } = generate();
         expect(alternatives[selected_index].assessment.proof_ledger?.length).toBeGreaterThan(0);
@@ -31,9 +31,9 @@ function expectRecordingDropped(generate: () => ClockAlternativesResult): void {
         expect(losses.mock.calls.length).toBe(0);
         for (const { assessment } of alternatives) {
             for (const row of assessment.proof_ledger ?? []) {
-                expect(proofRequests.has(row)).toBe(false);
-                expect(row.part === "recovery" ? row.status !== "not_tried" && lossProofRecipes.has(row)
-                    : spanProofRecipes.has(row)).toBe(false);
+                expect(proof_requests.has(row)).toBe(false);
+                expect(row.part === "recovery" ? row.status !== "not_tried" && loss_proof_recipes.has(row)
+                    : span_proof_recipes.has(row)).toBe(false);
             }
         }
     } finally {
@@ -57,7 +57,7 @@ function isPilotCertificate(text: string): boolean {
 
 it("records the pilot for deeper search and drops recording for the next public generation", async () => {
     const [search, config] = await Promise.all([
-        loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240), loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240),
+        loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240), loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240),
     ]);
     search.overrides = { ...search.overrides, search_for_fewer_wake_ups: true };
     expectPilotRecorded(generateClockAlternatives(search, { logger: quiet }));
@@ -68,7 +68,7 @@ it("records the pilot for deeper search and drops recording for the next public 
 // to a priced proof on a small build: everything else, the pilot's own recovery trial included, runs on the simulator.
 it("records the pilot for deeper search and drops recording for the next quiet generation", async () => {
     const [search, config] = await Promise.all([
-        loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT), loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT),
+        loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT), loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT),
     ]);
     search.overrides = { ...search.overrides, search_for_fewer_wake_ups: true };
     const core = currentRunBackend()!.core;

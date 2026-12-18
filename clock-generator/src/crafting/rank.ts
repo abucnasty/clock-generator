@@ -184,7 +184,7 @@ function failedFindLaneRow(rows: CheckedLaneRow[]): FindFailedClause | undefined
 /** The first Find check this candidate fails on its judged configuration, or undefined when it qualifies for Find. */
 export function findFailedClause(
     clock: FindCandidate,
-    topologyOf: FindTopology | (() => FindTopology),
+    topology_of: FindTopology | (() => FindTopology),
     pass?: Pick<OutputSwingPass, "wait">,
 ): FindFailedClause | undefined {
     const { ranking, assessment } = clock;
@@ -197,11 +197,11 @@ export function findFailedClause(
     if (clock.verdict !== "stable" || recovery?.survives !== true
         || recovery.not_tried !== undefined || assessment.disturbance_trial_not_tried !== undefined) return "one_copy_recovery";
     if (pass !== undefined && !qualifiesAtOutputWait(clock, pass.wait)) return "output_wait";
-    const topology = typeof topologyOf === "function" ? topologyOf() : topologyOf;
+    const topology = typeof topology_of === "function" ? topology_of() : topology_of;
     if (topology === "unknown") return "topology_unknown";
     const rows = clock.checked_lanes?.rows ?? [];
-    const laneFailure = failedFindLaneRow(rows);
-    if (laneFailure !== undefined) return laneFailure;
+    const lane_failure = failedFindLaneRow(rows);
+    if (lane_failure !== undefined) return lane_failure;
     if (!topology.shared.every(lane => rows.some(row => row.belt_id === lane.belt_id && row.lane === lane.lane))) {
         return "checked_lane_missing";
     }
@@ -333,9 +333,9 @@ export function stableClockOnOffer<T extends { id: string; label: string }>(
 
 /** Runs an applicable region search when asked, or when the selected clock has no stable, counted cost. */
 export function regionSearchIsNeeded<T extends { id: string; label: string }>(
-    runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking, searchDeeper: boolean,
+    runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking, search_deeper: boolean,
 ): boolean {
-    return searchDeeper || stableClockOnOffer(runs, rankingOf) === undefined;
+    return search_deeper || stableClockOnOffer(runs, rankingOf) === undefined;
 }
 
 /**
@@ -500,11 +500,11 @@ export function windowsKey(ranking: ClockRanking): number {
  * clocks), the signals to a thousandth (`signalsKey`), elapsed recovery, the saved recovery fallback, the period, and the
  * windows. The keys are compared one after the other and never added.
  */
-const afterTier = [distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, legacyRecoveryKey, periodKey, windowsKey];
-export const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, ...afterTier);
+const after_tier = [distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, legacyRecoveryKey, periodKey, windowsKey];
+export const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, ...after_tier);
 
 /** The same order without `windowsFirstKey`: what the selection would be if a clock with no enable windows were not put last */
-const byRankWithoutWindowsFirst = compareBy<ClockRanking>(tierKey, ...afterTier);
+const byRankWithoutWindowsFirst = compareBy<ClockRanking>(tierKey, ...after_tier);
 
 /**
  * Whether the clock at `selected_index` of `rankings` (listed in order, as the selection lists them) has enable windows, is in

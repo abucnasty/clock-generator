@@ -59,7 +59,7 @@ if (process.argv[3] !== undefined && !process.argv[3].startsWith("--")) process.
 const { ROOT, dist, quiet, loadSample } = require("./lib");
 const { scaffoldOf } = require("./scaffold-of");
 const {
-    DEFAULT_SIM_OFFSET, seedOfRecording, seedInput, seededPeriods, coldPeriods, simulateRun, unsettledPeriods, pairSeeded, pairPeriods, rangeOf, binOf,
+    default_sim_offset: DEFAULT_SIM_OFFSET, seedOfRecording, seedInput, seededPeriods, coldPeriods, simulateRun, unsettledPeriods, pairSeeded, pairPeriods, rangeOf, binOf,
     wakesFromTicks, insertersByConfigId, cyclesOf, meanOverCycles,
 } = require("./seeded-run");
 
@@ -451,8 +451,8 @@ async function check() {
 
 /** the file a config key or path names, for the sha256 stamp (a sample key gives the sample's file) */
 function configFileOf(config) {
-    const { ConfigPaths } = dist("config/config-paths.js");
-    const file = ConfigPaths[config] ?? config;
+    const { config_paths } = dist("config/config-paths.js");
+    const file = config_paths[config] ?? config;
     return fs.existsSync(file) ? file : undefined;
 }
 

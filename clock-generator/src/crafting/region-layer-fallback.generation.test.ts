@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { generateClockAlternatives, type ClockAlternativesResult } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
 import { REGION_LAYER_LABEL } from "./region-layer-task";
@@ -17,7 +17,7 @@ const lifted = (generated: ClockAlternativesResult) => generated.alternatives.fi
 describe("one group's clock on every repeated group of machines", () => {
     it("leaves the build's own clock recommended where no clock of the group holds on the whole build", async () => {
         // the utility science 320 build at the foundry and plant speeds the configuration was first read with
-        const config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS));
+        const config = structuredClone(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS));
         config.machines.find(it => it.id === 3)!.crafting_speed = 185;
         config.machines.find(it => it.id === 4)!.crafting_speed = 148.7405;
         const generated = generate(withSearches(config));
@@ -29,7 +29,7 @@ describe("one group's clock on every repeated group of machines", () => {
     });
 
     it("moves the other group by the offset of the build's own clock where the groups take from one machine at once", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+        const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
         const ordinary = generate(config);
         expect(ordinary.skipped_searches).toContain(REGION_LAYER_LABEL);
         expect(lifted(ordinary)).toEqual([]);
@@ -61,7 +61,7 @@ describe("one group's clock on every repeated group of machines", () => {
     it("lists a clock of the group that holds on the whole build and costs more, and recommends the build's own", async () => {
         // chemical science 240 shared foundry: two lifted clocks hold as built and recover, and rank behind the build's
         // own Coordinated Sources clock (more signals a minute or slower recovery)
-        const generated = generate(withSearches(await loadConfigFromFile(ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY)));
+        const generated = generate(withSearches(await loadConfigFromFile(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY)));
         const selected = selectedOf(generated);
         expect(selected.maker).not.toBe("region-layer");
         const dearer = lifted(generated).filter(it => it.verdict === "stable");
@@ -74,7 +74,7 @@ describe("one group's clock on every repeated group of machines", () => {
     });
 
     it("is not tried on a build whose output belt names its output inserters among all copies", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
         expect(config.output_belt).toBeDefined();
         expect(regionOrbitsOfConfig(config)?.some(it => it.kind === "orbit")).toBe(true);
         for (const options of [config, withSearches(config)]) {

@@ -27,7 +27,7 @@ const chest = (entity_number: number, x: number, y: number) => ({ entity_number,
 const only = (name: string) => ({ use_filters: true, filters: [{ index: 1, name }] });
 
 const LINE = [belt(1, 0.5, 0.5), belt(2, 0.5, 1.5)];
-const BASE = (taker: object = {}) => [
+const base = (taker: object = {}) => [
     ...LINE,
     arm(3, 1.5, 0.5, 12, taker),
     infinity(4, 2.5, 0.5, { filters: [], remove_unfiltered_items: false }),
@@ -74,17 +74,17 @@ const supplied = (build: ImportBuild) => allLanes(build).filter(l => "supply_rat
 describe("ruling 1: a selected pickup's supply field and rate", () => {
     /** Inserter 41 drops copper plate from infinity chest 42 onto lane 2 of belt 1, the near lane of pickup 68; lane 1 is asked */
     const COPPER_NEAR = [arm(41, 1.5, 0.5, 4), infinity(42, 2.5, 0.5, stock("copper-plate"))];
-    const nearLane = [...LINE, ...WIRED, ...IN_CHEST, ...COPPER_NEAR];
+    const near_lane = [...LINE, ...WIRED, ...IN_CHEST, ...COPPER_NEAR];
 
     it("shows no supply field on the near lane whose copper plate its iron-plate whitelist blocks, while lane 1 is asked", () => {
-        const build = paste(nearLane, { "lane-supply:1:2": "12" }, { selection: [67] });
+        const build = paste(near_lane, { "lane-supply:1:2": "12" }, { selection: [67] });
         expect(keys(build)).toEqual(["lane-item:1:1"]);
         expect(supplyKeys(build)).toEqual([]);
         expect(supplied(build)).toEqual([]);
     });
 
     it("shows lane 1's supply field once lane 1 is answered iron plate, and writes the rate there (control)", () => {
-        const build = paste(nearLane, { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-supply:1:1": "12" }, { selection: [67] });
+        const build = paste(near_lane, { "lane-item:1:1": { name: "iron-plate", quality: "normal" }, "lane-supply:1:1": "12" }, { selection: [67] });
         expect(supplyKeys(build)).toEqual(["lane-supply:1:1"]);
         expect(supplied(build)).toEqual([[fixtureItem("iron-plate"), 12]]);
     });
@@ -146,7 +146,7 @@ describe("ruling 1: a selected pickup's supply field and rate", () => {
     });
 
     it("does not mark the takes lane empty while lane 1 is asked (control)", () => {
-        const build = paste(nearLane, {}, { selection: [67] });
+        const build = paste(near_lane, {}, { selection: [67] });
         expect(keys(build)).toEqual(["lane-item:1:1"]);
         expect(build.selection?.lanes.filter(l => l.item === null && l.empty === true)).toEqual([]);
     });
@@ -161,11 +161,11 @@ describe("a known drop shares a lane with another feed", () => {
     const chestFeed = (filters: object = {}) => [belt(40, 0.5, -0.5), chest(37, 2.5, -0.5), arm(38, 1.5, -0.5, 4, filters)];
     const SECOND_DRILL = { entity_number: 36, name: "electric-mining-drill", position: { x: 2.5, y: -2.5 }, direction: 8 };
     const COPPER_FEED = [arm(41, -0.5, 0.5, 12), infinity(42, -1.5, 0.5, stock("copper-ore"))];
-    const firstAnswer: ImportInputs["answers"] = { "drill-ore:31": { name: "iron-ore", quality: "normal" } };
+    const first_answer: ImportInputs["answers"] = { "drill-ore:31": { name: "iron-ore", quality: "normal" } };
     const selection = { selection: [67], wires: [] };
-    const singleDrill = [...LINE, ...FIRST_DRILL, ...COPPER_FEED, ...IN_CHEST];
-    const drillAndChest = [...singleDrill, ...chestFeed()];
-    const twoDrills = [...drillAndChest, SECOND_DRILL];
+    const single_drill = [...LINE, ...FIRST_DRILL, ...COPPER_FEED, ...IN_CHEST];
+    const drill_and_chest = [...single_drill, ...chestFeed()];
+    const two_drills = [...drill_and_chest, SECOND_DRILL];
     const nearCut = (build: ImportBuild) => build.selection?.lanes.find(l => l.role === "takes" && l.line === 1 && l.lane === 2);
 
     function beltIngredients(build: ImportBuild) {
@@ -183,7 +183,7 @@ describe("a known drop shares a lane with another feed", () => {
         { answered: 31, open: 36 },
         { answered: 36, open: 31 },
     ])("withholds the item after drill $answered is answered while drill $open still reaches the lane", ({ answered, open }) => {
-        const build = paste(twoDrills, { [`drill-ore:${answered}`]: fixtureItem("iron-ore") }, selection);
+        const build = paste(two_drills, { [`drill-ore:${answered}`]: fixtureItem("iron-ore") }, selection);
         expect(keys(build)).toEqual([`drill-ore:${open}`]);
         expect.soft(nearCut(build)?.item).toBe(null);
         expect.soft(nearCut(build)).toHaveProperty("awaits_drill_ore", true);
@@ -193,12 +193,12 @@ describe("a known drop shares a lane with another feed", () => {
     });
 
     it.each([
-        { name: "through an unfiltered inserter", entities: drillAndChest },
-        { name: "through a multi-item filter", entities: [...singleDrill, ...chestFeed({
+        { name: "through an unfiltered inserter", entities: drill_and_chest },
+        { name: "through a multi-item filter", entities: [...single_drill, ...chestFeed({
             use_filters: true, filters: [{ index: 1, name: "iron-ore" }, { index: 2, name: "stone" }],
         })] },
     ])("withholds the drill's item while an unknown chest still feeds the lane $name", ({ entities }) => {
-        const build = paste(entities, firstAnswer, selection);
+        const build = paste(entities, first_answer, selection);
         expect(build.layout.drop_lanes).toContainEqual({ inserter: 38, piece: 40, line: 2 });
         expect(build.layout.lines.find(l => l.first === 1)?.pieces).toEqual([
             { entity_number: 1, x: 0.5, y: 0.5, direction: 8, shape: "straight" },
@@ -214,19 +214,19 @@ describe("a known drop shares a lane with another feed", () => {
     });
 
     it("keeps the provisional item out of the assembled belts when neither lane has a settled item", () => {
-        const build = paste([...LINE, ...FIRST_DRILL, ...chestFeed(), ...IN_CHEST], firstAnswer, selection);
+        const build = paste([...LINE, ...FIRST_DRILL, ...chestFeed(), ...IN_CHEST], first_answer, selection);
         expect(keys(build)).toEqual([]);
         expect.soft(nearCut(build)?.item).toBe(null);
         expect(allLanes(build).map(l => l.ingredient)).not.toContain("iron-ore");
     });
 
     it("settles matching answers and asks for the lane item when the two answers differ", () => {
-        const matching = paste(twoDrills, { ...firstAnswer, "drill-ore:36": { name: "iron-ore", quality: "normal" } }, selection);
+        const matching = paste(two_drills, { ...first_answer, "drill-ore:36": { name: "iron-ore", quality: "normal" } }, selection);
         expect(keys(matching)).toEqual([]);
         expect(nearCut(matching)).toMatchObject({ item: { name: "iron-ore", quality: "normal" } });
         expect(beltIngredients(matching)).toEqual([{ name: "copper-ore", quality: "normal" }, { name: "iron-ore", quality: "normal" }]);
 
-        const different = paste(twoDrills, { ...firstAnswer, "drill-ore:36": { name: "stone", quality: "normal" } }, selection);
+        const different = paste(two_drills, { ...first_answer, "drill-ore:36": { name: "stone", quality: "normal" } }, selection);
         expect(different.questions.map(q => [q.key, q.candidates])).toEqual([["lane-item:1:2", [fixtureItem("iron-ore"), fixtureItem("stone")]]]);
         expect(nearCut(different)).toMatchObject({ item: null });
         expect(beltIngredients(different)).toEqual([{ name: "copper-ore", quality: "normal" }, null]);
@@ -234,19 +234,19 @@ describe("a known drop shares a lane with another feed", () => {
 
     const orePickup = (entities: object[]) => entities.map(e =>
         "entity_number" in e && e.entity_number === 68 ? arm(68, -0.5, 1.5, 4, only("iron-ore")) : e);
-    const rateAnswer = { ...firstAnswer, "lane-supply:1:2": "12" };
+    const rate_answer = { ...first_answer, "lane-supply:1:2": "12" };
 
     it.each([
-        { name: "an unanswered drill", entities: twoDrills },
-        { name: "a chest of unknown items", entities: drillAndChest },
+        { name: "an unanswered drill", entities: two_drills },
+        { name: "a chest of unknown items", entities: drill_and_chest },
     ])("withholds the supply field and ignores its answer while $name feeds the lane", ({ entities }) => {
-        const build = paste(orePickup(entities), rateAnswer, selection);
+        const build = paste(orePickup(entities), rate_answer, selection);
         expect.soft(supplyKeys(build)).toEqual([]);
         expect(supplied(build)).toEqual([]);
     });
 
     it("shows the supply field and applies its answer after the only drill is answered", () => {
-        const build = paste(orePickup(singleDrill), rateAnswer, selection);
+        const build = paste(orePickup(single_drill), rate_answer, selection);
         expect(keys(build)).toEqual([]);
         expect(nearCut(build)).toMatchObject({ item: { name: "iron-ore", quality: "normal" }, supply_key: "lane-supply:1:2" });
         expect(beltIngredients(build)).toEqual([{ name: "copper-ore", quality: "normal" }, { name: "iron-ore", quality: "normal" }]);
@@ -259,21 +259,21 @@ describe("ruling 2: an inserter with a known empty hand is no feed", () => {
     const BELT_FEED = [arm(45, -0.5, 0.5, 12, only("iron-ore")), belt(46, -1.5, 0.5), arm(47, -2.5, 0.5, 12), infinity(48, -3.5, 0.5, stock("copper-ore"))];
 
     it("infers the iron plate recipe from the known iron ore alone (control)", () => {
-        const build = paste([...BASE(), ...UPSTREAM_IRON], {}, { wires: [] });
+        const build = paste([...base(), ...UPSTREAM_IRON], {}, { wires: [] });
         expect(keys(build)).toEqual([]);
         expect(recipeOf(build)).toBe("iron-plate");
     });
 
     it("puts no blocked item on the lane where inserter 45 blacklists the only item of its infinity chest", () => {
         const blacklist = [arm(45, -0.5, 0.5, 12, { use_filters: true, filter_mode: "blacklist", filters: [{ index: 1, name: "copper-ore" }] }), infinity(46, -1.5, 0.5, stock("copper-ore"))];
-        const build = paste([...BASE(), ...UPSTREAM_IRON, ...blacklist], {}, { wires: [] });
+        const build = paste([...base(), ...UPSTREAM_IRON, ...blacklist], {}, { wires: [] });
         expect(keys(build)).toEqual([]);
         expect(allLanes(build).map(l => l.ingredient)).not.toContain("copper-ore");
         expect(recipeOf(build)).toBe("iron-plate");
     });
 
     it("keeps the recipe where inserter 45 whitelists iron ore and takes from a belt known to carry only copper ore", () => {
-        const build = paste([...BASE(), ...UPSTREAM_IRON, ...BELT_FEED], {}, { wires: [] });
+        const build = paste([...base(), ...UPSTREAM_IRON, ...BELT_FEED], {}, { wires: [] });
         expect(keys(build)).toEqual([]);
         expect(recipeOf(build)).toBe("iron-plate");
     });
@@ -281,7 +281,7 @@ describe("ruling 2: an inserter with a known empty hand is no feed", () => {
     it("reads inserter 45 as an unknown feed where a chest of unknown items also drops onto its belt (control)", () => {
         // inserter 49 drops onto belt 46 from steel chest 52, whose items nothing shows
         const unknown = [arm(49, -1.5, 1.5, 8), { entity_number: 52, name: "steel-chest", position: { x: -1.5, y: 2.5 } }];
-        const build = paste([...BASE(), ...UPSTREAM_IRON, ...BELT_FEED, ...unknown], {}, { wires: [] });
+        const build = paste([...base(), ...UPSTREAM_IRON, ...BELT_FEED, ...unknown], {}, { wires: [] });
         expect(recipeOf(build)).not.toBe("iron-plate");
     });
 
@@ -289,7 +289,7 @@ describe("ruling 2: an inserter with a known empty hand is no feed", () => {
         // nothing drops onto belt 46; inserter 49 takes copper ore and stone off it, so lane 2 stays asked once lane 1 is answered
         const bare = [arm(45, -0.5, 0.5, 12, only("iron-ore")), belt(46, -1.5, 0.5), arm(49, -1.5, 1.5, 0, { use_filters: true, filters: [{ index: 1, name: "copper-ore" }, { index: 2, name: "stone" }] }),
             { entity_number: 52, name: "steel-chest", position: { x: -1.5, y: 2.5 } }];
-        const build = paste([...BASE(), ...UPSTREAM_IRON, ...bare], { "lane-item:46:1": { name: "copper-ore", quality: "normal" } }, { wires: [] });
+        const build = paste([...base(), ...UPSTREAM_IRON, ...bare], { "lane-item:46:1": { name: "copper-ore", quality: "normal" } }, { wires: [] });
         expect(keys(build)).toContain("lane-item:46:2");
         expect(recipeOf(build)).not.toBe("iron-plate");
     });
@@ -303,27 +303,27 @@ describe("ruling 3: a circuit-set inserter uses its imported filter to supply a 
     ];
 
     it("reads the shared lane as iron ore and infers the iron plate recipe with automatic filtering", () => {
-        const build = paste([...BASE(), ...UPSTREAM_IRON, ...circuit()], {}, { wires: [[45, 1, 50, 1]] });
+        const build = paste([...base(), ...UPSTREAM_IRON, ...circuit()], {}, { wires: [[45, 1, 50, 1]] });
         expect(keys(build)).toEqual([]);
         expect(build.belts[0]?.lanes[0]?.ingredient).toEqual({ name: "iron-ore", quality: "normal" });
         expect(recipeOf(build)).toBe("iron-plate");
     });
 
     it("reads the chest's iron ore from the only drop and flags inserter 45's filters for checking", () => {
-        const build = paste([...BASE(), ...circuit(), chest(44, 0.5, -0.5)], {}, { wires: [[45, 1, 50, 1]] });
+        const build = paste([...base(), ...circuit(), chest(44, 0.5, -0.5)], {}, { wires: [[45, 1, 50, 1]] });
         expect(keys(build)).toEqual([]);
         expect(build.belts[0]?.lanes[0]?.ingredient).toEqual({ name: "iron-ore", quality: "normal" });
         expect(build.notes).toContainEqual({ code: "circuit:filters", entity_number: 45, please_check: true });
     });
 
     it("uses the answer for lane 1: the furnace takes the iron plate recipe (control)", () => {
-        const build = paste([...BASE(), ...UPSTREAM_IRON, ...circuit()], { "lane-item:1:1": { name: "iron-ore", quality: "normal" } }, { wires: [[45, 1, 50, 1]] });
+        const build = paste([...base(), ...UPSTREAM_IRON, ...circuit()], { "lane-item:1:1": { name: "iron-ore", quality: "normal" } }, { wires: [[45, 1, 50, 1]] });
         expect(keys(build)).toEqual([]);
         expect(recipeOf(build)).toBe("iron-plate");
     });
 
     it("supplies nothing when the stored whitelist excludes the chest's iron ore (control)", () => {
-        const build = paste([...BASE(), ...circuit(only("copper-ore"))], {}, { wires: [[45, 1, 50, 1]] });
+        const build = paste([...base(), ...circuit(only("copper-ore"))], {}, { wires: [[45, 1, 50, 1]] });
         expect(allLanes(build).map(lane => lane.ingredient)).toEqual([null, null]);
     });
 });
@@ -337,11 +337,11 @@ describe("ruling 4: the export rate of a throttled lane", () => {
     const answers: ImportInputs["answers"] = { "lane-item:1:2": { name: "copper-ore", quality: "normal" } };
 
     const localPaste = (additional: ImportInputs['answers'] = {}) =>
-        paste([...BASE(only("iron-ore")), ...LOCAL, ...THROTTLE], { ...answers, ...additional }, { wires: [[43, 1, 50, 1]] });
+        paste([...base(only("iron-ore")), ...LOCAL, ...THROTTLE], { ...answers, ...additional }, { wires: [[43, 1, 50, 1]] });
 
     it("asks no item when a local wired drop and a known drop feed opposite lanes with no taker", () => {
-        const farDrop = [arm(3, 1.5, 1.5, 4), infinity(4, 2.5, 1.5, stock("iron-ore"))];
-        const build = paste([...LINE, ...LOCAL, ...farDrop], {}, { wires: [[43, 1, 50, 1]] });
+        const far_drop = [arm(3, 1.5, 1.5, 4), infinity(4, 2.5, 1.5, stock("iron-ore"))];
+        const build = paste([...LINE, ...LOCAL, ...far_drop], {}, { wires: [[43, 1, 50, 1]] });
         expect(keys(build)).toEqual([]);
     });
 
@@ -353,19 +353,19 @@ describe("ruling 4: the export rate of a throttled lane", () => {
 
     it("asks the local wired lane's export with its answered item, then writes the answered rate", () => {
         const item: ImportInputs["answers"] = { "lane-item:1:1": { name: "iron-ore", quality: "normal" } };
-        const withoutRate = localPaste(item);
-        expect.soft(withoutRate.questions).toEqual([
+        const without_rate = localPaste(item);
+        expect.soft(without_rate.questions).toEqual([
             { key: "lane-export:1:1", kind: "lane-export", subject: { label: "Belt 1", entity_number: 1, lane: 1, item: { name: "iron-ore", quality: "normal" } }, candidates: [] },
         ]);
-        expect(withoutRate.belts[0]?.lanes[0]?.ingredient).toEqual({ name: "iron-ore", quality: "normal" });
-        expect(allLanes(withoutRate).filter(l => "consumption_per_second" in l)).toEqual([]);
-        const withRate = localPaste({ ...item, "lane-export:1:1": "12" });
-        expect(keys(withRate)).toEqual([]);
-        expect(allLanes(withRate).filter(l => "consumption_per_second" in l).map(l => [l.ingredient, l.consumption_per_second])).toEqual([[fixtureItem("iron-ore"), 12]]);
+        expect(without_rate.belts[0]?.lanes[0]?.ingredient).toEqual({ name: "iron-ore", quality: "normal" });
+        expect(allLanes(without_rate).filter(l => "consumption_per_second" in l)).toEqual([]);
+        const with_rate = localPaste({ ...item, "lane-export:1:1": "12" });
+        expect(keys(with_rate)).toEqual([]);
+        expect(allLanes(with_rate).filter(l => "consumption_per_second" in l).map(l => [l.ingredient, l.consumption_per_second])).toEqual([[fixtureItem("iron-ore"), 12]]);
     });
 
     /** The wider reading (manager, round 5): inserter 41 drops known iron ore onto the lane that the wired drop of inserter 44 also reaches */
-    const SHARED = [...BASE(only("iron-ore")), ...LOCAL, ...THROTTLE, ...UPSTREAM_IRON];
+    const SHARED = [...base(only("iron-ore")), ...LOCAL, ...THROTTLE, ...UPSTREAM_IRON];
 
     it("asks lane 1 and no export where a known iron-ore drop and the wired drop share it", () => {
         const build = paste(SHARED, {}, { wires: [[43, 1, 50, 1]] });
@@ -386,7 +386,7 @@ describe("ruling 4: the export rate of a throttled lane", () => {
     });
 
     it("asks the export of lane 1 where no wired drop reaches it (control)", () => {
-        const build = paste([...BASE(only("iron-ore")), ...THROTTLE], answers, { wires: [] });
+        const build = paste([...base(only("iron-ore")), ...THROTTLE], answers, { wires: [] });
         expect(build.questions.filter(q => q.kind === "lane-export").map(q => [q.key, q.subject.item])).toEqual([["lane-export:1:1", fixtureItem("iron-ore")]]);
     });
 });
@@ -407,17 +407,17 @@ describe("ruling 5: a lane reached through a splitter waits for the drills upstr
     ];
 
     it("asks only the drill's ore first where the drill and the wired drop reach lane 1 through the splitter", () => {
-        const build = paste([...BASE(only("iron-ore")), ...WIRED, ...SAME_LANE]);
+        const build = paste([...base(only("iron-ore")), ...WIRED, ...SAME_LANE]);
         expect(keys(build)).toEqual(["drill-ore:31"]);
     });
 
     it("asks lane 1 with the drill's ore among its candidates once the drill is answered, and the lane the drill's ore shares with the wired drop (control)", () => {
-        const build = paste([...BASE(only("iron-ore")), ...WIRED, ...SAME_LANE], { "drill-ore:31": { name: "copper-ore", quality: "normal" } });
+        const build = paste([...base(only("iron-ore")), ...WIRED, ...SAME_LANE], { "drill-ore:31": { name: "copper-ore", quality: "normal" } });
         expect(build.questions.map(q => [q.key, q.candidates])).toEqual([["lane-item:1:1", [fixtureItem("copper-ore"), fixtureItem("iron-ore")]], ["lane-item:21:1", [fixtureItem("copper-ore")]]]);
     });
 
     it("asks only the drill's ore first where the drill reaches lane 2 through the splitter", () => {
-        const build = paste([...BASE(), ...WIRED, ...OTHER_LANE]);
+        const build = paste([...base(), ...WIRED, ...OTHER_LANE]);
         expect(keys(build)).toEqual(["drill-ore:31"]);
     });
 });

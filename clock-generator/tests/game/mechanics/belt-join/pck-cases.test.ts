@@ -14,20 +14,20 @@ const JOIN_X = 15, JOIN_Y = 4;
 // Project free-running side drops to the join. The first drop is one tick of
 // pickup plus the four-tick legendary swing, at one belt step past the midpoint.
 function firstArrival(arm: PeriodicInserter, step: number): number {
-    const [x, y] = arm.dropLine.split("/")[0].split(",").map(Number);
+    const [x, y] = arm.drop_line.split("/")[0].split(",").map(Number);
     const distance = y === JOIN_Y
         ? (JOIN_X - x) * STRAIGHT_LINE_LENGTH - SIDE_LOAD_POINT.belt.downstream!
         : (JOIN_Y - y - 1) * STRAIGHT_LINE_LENGTH;
     return arm.first + 5 + Math.ceil((distance + TILE_MIDDLE - step) / step);
 }
 
-function freeArrivals(arm: PeriodicInserter, step: number, stackSize: number): number[] {
+function freeArrivals(arm: PeriodicInserter, step: number, stack_size: number): number[] {
     const spacing = Math.ceil(GAP / step);
-    const stacks = Math.ceil(arm.hand / stackSize);
-    const handPeriod = stacks * spacing + 4;
+    const stacks = Math.ceil(arm.hand / stack_size);
+    const hand_period = stacks * spacing + 4;
     const first = firstArrival(arm, step);
     return Array.from({ length: arm.swings * stacks }, (_, i) =>
-        first + Math.floor(i / stacks) * handPeriod + (i % stacks) * spacing);
+        first + Math.floor(i / stacks) * hand_period + (i % stacks) * spacing);
 }
 
 // The rear arm has an empty drop lane. At the front arm its stacks reserve
@@ -37,30 +37,30 @@ function mergedTurboArrivals(back: PeriodicInserter, front: PeriodicInserter): n
     const step = TIER_STEP.turbo;
     const spacing = GAP / step;
     const arrivals = freeArrivals(back, step, 4);
-    const frontStacks = Math.ceil(front.hand / 4);
+    const front_stacks = Math.ceil(front.hand / 4);
     let tick = firstArrival(front, step);
-    for (let i = 0; i < front.swings * frontStacks; i++) {
+    for (let i = 0; i < front.swings * front_stacks; i++) {
         while (arrivals.some(other => Math.abs(other - tick) < spacing)) tick++;
         arrivals.push(tick);
         // Allow eight ticks from the previous final stack to the next hand.
-        tick += (i + 1) % frontStacks === 0 ? 8 : spacing;
+        tick += (i + 1) % front_stacks === 0 ? 8 : spacing;
     }
     return arrivals.sort((a, b) => a - b);
 }
 
-function exitRecording(name: string, exitTiles: string[]) {
+function exitRecording(name: string, exit_tiles: string[]) {
     const copy = PCK_COPIES.find(c => c.name === name)!;
-    const lastTick = 125;
+    const last_tick = 125;
     const own: JoinInfo["copies"][number] = {
         name, built: copy.entities.length, pieces: [], actions: [],
         streams: copy.streams.map(stream => ({ line: stream.line, done: [stream.first], failed: [] })),
         inserters: copy.inserters.map(arm => ({
             name: arm.name, hand: arm.hand, quality: "legendary", override: arm.override ?? 0,
-            pickup_target: arm.pickup, drop_target: arm.dropLine.split("/")[0], unpowered_ticks: [],
+            pickup_target: arm.pickup, drop_target: arm.drop_line.split("/")[0], unpowered_ticks: [],
             refills: [{ t: arm.first, requested: arm.swings * arm.hand, inserted: arm.swings * arm.hand }],
         })),
     };
-    const trace: InserterTrace[] = copy.inserters.flatMap(arm => Array.from({ length: lastTick + 1 }, (_, t) => ({
+    const trace: InserterTrace[] = copy.inserters.flatMap(arm => Array.from({ length: last_tick + 1 }, (_, t) => ({
         t, copy: name, inserter: arm.name, held_stack: { count: t > arm.first ? arm.hand : 0 },
         status: 1, status_name: "working", supply: 0,
     })));
@@ -68,12 +68,12 @@ function exitRecording(name: string, exitTiles: string[]) {
         name, factorio: "2.1.24", belt_stack_size: 4, ends: [],
         lines: [
             ...copy.layout.lines.map((line): [string, number] => [line.id, line.length]),
-            ...exitTiles.flatMap((tile): [string, number][] => [[`${tile}/3`, 256], [`${tile}/4`, 256]]),
+            ...exit_tiles.flatMap((tile): [string, number][] => [[`${tile}/3`, 256], [`${tile}/4`, 256]]),
         ],
-        put_ons: copy.inserters.map(arm => [arm.first + 5, arm.dropLine, 96, 1]),
-        rows: Array.from({ length: lastTick + 1 }, () => []),
+        put_ons: copy.inserters.map(arm => [arm.first + 5, arm.drop_line, 96, 1]),
+        rows: Array.from({ length: last_tick + 1 }, () => []),
     };
-    return { kept, check: () => checkPckSetup(copy, own, kept, trace, lastTick) };
+    return { kept, check: () => checkPckSetup(copy, own, kept, trace, last_tick) };
 }
 
 describe("Piece 6 setup audit for underground exits", () => {
@@ -162,7 +162,7 @@ describe("Piece 6 recording matrix", () => {
         for (const id of ids) expect(occupied.has(id.split("/")[0]), id).toBe(true);
         for (const s of copy.streams) expect(ids.has(s.line), s.line).toBe(true);
         for (const arm of copy.inserters) {
-            expect(ids.has(arm.dropLine), arm.dropLine).toBe(true);
+            expect(ids.has(arm.drop_line), arm.drop_line).toBe(true);
             expect(occupied.has(arm.pickup)).toBe(true);
             expect(occupied.has(arm.tile)).toBe(true);
             expect(arm.first).toBeGreaterThanOrEqual(120);
@@ -187,7 +187,7 @@ describe("Piece 6 recording matrix", () => {
 
     test("keeps all four exit arms clear of the full-lane tunnel", () => {
         const copy = PCK_COPIES.find(c => c.name === "pck-four-exits-other-full")!;
-        expect(copy.inserters.map(arm => [arm.tile, arm.dropLine, arm.first, arm.period])).toEqual(
+        expect(copy.inserters.map(arm => [arm.tile, arm.drop_line, arm.first, arm.period])).toEqual(
             [5, 14, 23, 32].map(x => [`${x - 1},4`, `${x - 1},3/1`, 120, 32]));
         expect(copy.entities.filter(e => e.name === "stack-inserter").every(e => e.direction === 8)).toBe(true);
         expect(layoutOf(copy).lines).toContainEqual({ id: "2,4/4", length: 768, feeds: "5,4/2" });
@@ -208,14 +208,14 @@ describe("Piece 6 recording matrix", () => {
         expect(demands.at(-1)).toBeLessThan(wall.at(-1)!);
     });
 
-    test.each(PCK_COPIES.filter(c => c.name.includes("-l50-") || c.beltStackSizeBonus === 0))(
+    test.each(PCK_COPIES.filter(c => c.name.includes("-l50-") || c.belt_stack_size_bonus === 0))(
         "$name sends the first buffer hand during the upstream feed", copy => {
             const [buffer, ...main] = copy.inserters;
             expect(main.every(arm => arm.period === buffer.period)).toBe(true);
             const step = TIER_STEP[copy.tier];
-            const stackSize = copy.beltStackSizeBonus + 1;
-            const upstream = main.flatMap(arm => freeArrivals(arm, step, stackSize));
-            const demand = freeArrivals({ ...buffer, swings: 1 }, step, stackSize);
+            const stack_size = copy.belt_stack_size_bonus + 1;
+            const upstream = main.flatMap(arm => freeArrivals(arm, step, stack_size));
+            const demand = freeArrivals({ ...buffer, swings: 1 }, step, stack_size);
             expect(demand[0]).toBeGreaterThan(Math.min(...upstream));
             expect(demand.at(-1)).toBeLessThan(Math.max(...upstream));
             expect(upstream.some(t => t >= demand[0] && t <= demand.at(-1)!)).toBe(true);
@@ -224,7 +224,7 @@ describe("Piece 6 recording matrix", () => {
 
     test("uses a five-tile yellow feed", () => {
         for (const copy of PCK_COPIES.filter(c => c.tier === "yellow")) {
-            expect(copy.inserters[1].dropLine).toBe("10,4/1");
+            expect(copy.inserters[1].drop_line).toBe("10,4/1");
             expect(copy.inserters[0].period).toBeLessThanOrEqual(320);
         }
     });

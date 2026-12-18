@@ -83,8 +83,8 @@ function readRequests(value: unknown): RequestRead[] {
         const item = requireString(field(id, "name"));
         const quality = optional(id, "quality", requireString) ?? "normal";
         const slots = optional(row, "items", requireRecord);
-        for (const rawSlot of slots ? optional(slots, "in_inventory", requireList) ?? [] : []) {
-            const slot = requireRecord(rawSlot);
+        for (const raw_slot of slots ? optional(slots, "in_inventory", requireList) ?? [] : []) {
+            const slot = requireRecord(raw_slot);
             const count = optional(slot, "count", requireNumber);
             rows.push({
                 item,
@@ -125,18 +125,18 @@ function readLogisticRequests(value: unknown): LogisticRequestsRead {
         const filters = (optional(section, "filters", requireList) ?? []).map(raw => {
             const row = requireRecord(raw);
             const type = optional(row, "type", requireString);
-            const importFrom = optional(row, "import_from", requireString);
-            const maxCount = optional(row, "max_count", requireNumber);
-            const minimumDeliveryCount = optional(row, "minimum_delivery_count", requireNumber);
-            const requestFrom = optional(row, "request_from", requireString);
+            const import_from = optional(row, "import_from", requireString);
+            const max_count = optional(row, "max_count", requireNumber);
+            const minimum_delivery_count = optional(row, "minimum_delivery_count", requireNumber);
+            const request_from = optional(row, "request_from", requireString);
             return {
                 ...readFilter(row),
                 count: requireNumber(field(row, "count")),
                 ...(type !== undefined && { type }),
-                ...(importFrom !== undefined && { import_from: importFrom }),
-                ...(maxCount !== undefined && { max_count: maxCount }),
-                ...(minimumDeliveryCount !== undefined && { minimum_delivery_count: minimumDeliveryCount }),
-                ...(requestFrom !== undefined && { request_from: requestFrom }),
+                ...(import_from !== undefined && { import_from }),
+                ...(max_count !== undefined && { max_count }),
+                ...(minimum_delivery_count !== undefined && { minimum_delivery_count }),
+                ...(request_from !== undefined && { request_from }),
             };
         });
         return {
@@ -200,64 +200,64 @@ function readInventoryKey(entity: Json, key: string): InventoryRead | undefined 
 function readEntity(raw: unknown): BlueprintEntityRead {
     const entity = requireRecord(raw);
     const position = requireRecord(field(entity, "position"));
-    const entityNumber = field(entity, "entity_number");
-    if (!Number.isInteger(entityNumber)) refuse();
+    const entity_number = field(entity, "entity_number");
+    if (!Number.isInteger(entity_number)) refuse();
 
     const recipe = optional(entity, "recipe", requireString);
-    const recipeQuality = optional(entity, "recipe_quality", requireString);
-    const filterMode = optional(entity, "filter_mode", requireString);
-    const overrideStackSize = optional(entity, "override_stack_size", requireNumber);
+    const recipe_quality = optional(entity, "recipe_quality", requireString);
+    const filter_mode = optional(entity, "filter_mode", requireString);
+    const override_stack_size = optional(entity, "override_stack_size", requireNumber);
     const bar = optional(entity, "bar", requireNumber);
-    const requestFilters = optional(entity, "request_filters", readLogisticRequests);
+    const request_filters = optional(entity, "request_filters", readLogisticRequests);
     const settings = optional(entity, "infinity_settings", requireRecord);
     const infinity = settings && !has(settings, "name") ? readInfinity(settings) : undefined;
-    const infinityName = settings?.name;
-    const infinityFluid = settings && typeof infinityName === "string" && infinityName !== "" ? {
-        name: infinityName,
+    const infinity_name = settings?.name;
+    const infinity_fluid = settings && typeof infinity_name === "string" && infinity_name !== "" ? {
+        name: infinity_name,
         ...(typeof settings.mode === "string" && { mode: settings.mode }),
         ...(typeof settings.percentage === "number" && Number.isFinite(settings.percentage) && settings.percentage >= 0 && { percentage: settings.percentage }),
         ...(typeof settings.temperature === "number" && Number.isFinite(settings.temperature) && { temperature: settings.temperature }),
     } : undefined;
     // both inventory keys are read, so that a wrong one is refused, though only one is kept
-    const wagonInventory = readInventoryKey(entity, "inventory");
-    const trunkInventory = readInventoryKey(entity, "trunk_inventory");
-    const inventory = wagonInventory ?? trunkInventory;
+    const wagon_inventory = readInventoryKey(entity, "inventory");
+    const trunk_inventory = readInventoryKey(entity, "trunk_inventory");
+    const inventory = wagon_inventory ?? trunk_inventory;
     const orientation = optional(entity, "orientation", requireNumber);
     const type = optional(entity, "type", requireString);
-    const inputPriority = optional(entity, "input_priority", requireString);
-    const outputPriority = optional(entity, "output_priority", requireString);
+    const input_priority = optional(entity, "input_priority", requireString);
+    const output_priority = optional(entity, "output_priority", requireString);
     const filter = optional(entity, "filter", readSplitterFilter);
-    const controlBehavior = optional(entity, "control_behavior", requireRecord);
+    const control_behavior = optional(entity, "control_behavior", requireRecord);
     // an inserter's spoil priority is kept only as text: any other value is passed over, and the blueprint is still read
     const spoil = field(entity, "spoil_priority");
-    const spoilPriority = typeof spoil === "string" ? spoil : undefined;
+    const spoil_priority = typeof spoil === "string" ? spoil : undefined;
 
     return {
-        entity_number: entityNumber as number,
+        entity_number: entity_number as number,
         name: requireString(field(entity, "name")),
         position: { x: requireNumber(field(position, "x")), y: requireNumber(field(position, "y")) },
         direction: optional(entity, "direction", requireNumber) ?? 0,
         mirror: optional(entity, "mirror", requireBoolean) ?? false,
         quality: optional(entity, "quality", requireString) ?? "normal",
         ...(recipe !== undefined ? { recipe } : {}),
-        ...(recipeQuality !== undefined ? { recipe_quality: recipeQuality } : {}),
-        ...(infinityFluid !== undefined && { infinity_fluid: infinityFluid }),
+        ...(recipe_quality !== undefined ? { recipe_quality } : {}),
+        ...(infinity_fluid !== undefined && { infinity_fluid }),
         requests: optional(entity, "items", readRequests) ?? [],
-        ...(requestFilters !== undefined && { request_filters: requestFilters }),
+        ...(request_filters !== undefined && { request_filters }),
         filters: optional(entity, "filters", readFilters) ?? [],
         use_filters: optional(entity, "use_filters", requireBoolean) ?? false,
-        ...(filterMode !== undefined ? { filter_mode: filterMode } : {}),
-        ...(overrideStackSize !== undefined ? { override_stack_size: overrideStackSize } : {}),
+        ...(filter_mode !== undefined ? { filter_mode } : {}),
+        ...(override_stack_size !== undefined ? { override_stack_size } : {}),
         ...(bar !== undefined ? { bar } : {}),
         ...(infinity !== undefined ? { infinity } : {}),
         ...(inventory !== undefined ? { inventory } : {}),
         ...(orientation !== undefined ? { orientation } : {}),
         ...(type !== undefined ? { type } : {}),
-        ...(inputPriority !== undefined ? { input_priority: inputPriority } : {}),
-        ...(outputPriority !== undefined ? { output_priority: outputPriority } : {}),
+        ...(input_priority !== undefined ? { input_priority } : {}),
+        ...(output_priority !== undefined ? { output_priority } : {}),
         ...(filter !== undefined ? { filter } : {}),
-        ...(controlBehavior !== undefined ? { control_behavior: controlBehavior } : {}),
-        ...(spoilPriority !== undefined ? { spoil_priority: spoilPriority } : {}),
+        ...(control_behavior !== undefined ? { control_behavior } : {}),
+        ...(spoil_priority !== undefined ? { spoil_priority } : {}),
     };
 }
 
@@ -297,8 +297,8 @@ function readBlueprint(blueprint: Json): DecodeOutcome {
     const wired = wiredOf(field(blueprint, "wires"));
     const entities = raw.map(readEntity).map((e) => (wired.has(e.entity_number) ? { ...e, wired: true as const } : e)).sort((a, b) => compareNumbers(a.entity_number, b.entity_number));
     if (entities.length === 0) return { kind: "problem", problem: "no-entities" };
-    const rawTiles = field(blueprint, "tiles");
-    const tiles = Array.isArray(rawTiles) ? rawTiles.filter((tile: unknown): tile is BlueprintTile =>
+    const raw_tiles = field(blueprint, "tiles");
+    const tiles = Array.isArray(raw_tiles) ? raw_tiles.filter((tile: unknown): tile is BlueprintTile =>
         isRecord(tile) && typeof tile.name === "string" && isRecord(tile.position)
         && Number.isInteger(tile.position.x) && Number.isInteger(tile.position.y)) : [];
     return { kind: "blueprint", version, entities, ...(tiles.length > 0 && { tiles }) };

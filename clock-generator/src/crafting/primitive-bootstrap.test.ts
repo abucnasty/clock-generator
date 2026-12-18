@@ -1,7 +1,7 @@
 import { type PlanningOverrides } from "../config/planning-period";
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from '../config';
-import { ConfigPaths } from '../config/config-paths';
+import { config_paths } from '../config/config-paths';
 import { loadConfigFromFile } from '../config/loader';
 import { ClockWindowCycleLimitError } from './plan/clock-window-cycle-limit';
 import type { BlueprintGenerationResult, GenerateClockOptions, UnclockedRun } from './plan/unclocked-run';
@@ -51,7 +51,7 @@ vi.mock('./candidates/exhaust-clock', async importOriginal => {
 });
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
-const acceptedReport: PrimitiveRoundRobinPollingAttemptReport = {
+const accepted_report: PrimitiveRoundRobinPollingAttemptReport = {
     strategy: 'primitive-grouped', eligibility: 'separate-windows-only', outcome: 'accepted', attempts: [],
 };
 
@@ -110,7 +110,7 @@ describe('verified primitive bootstrap orchestration', () => {
     const options: GenerateClockOptions = { logger: quiet, verify_as_built: true };
 
     beforeAll(async () => {
-        const loaded = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+        const loaded = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
         original = { ...loaded, overrides: undefined,
             inserters: loaded.inserters.map(inserter => ({ ...inserter, overrides: undefined })) };
     });
@@ -121,7 +121,7 @@ describe('verified primitive bootstrap orchestration', () => {
         const candidate = config();
         prepareOrdinaryRun(candidate);
         const constructed = result(1, true, true);
-        mocks.verifiedPrimitiveRoundRobinPollingClock.mockReturnValue({ clock: constructed, report: acceptedReport });
+        mocks.verifiedPrimitiveRoundRobinPollingClock.mockReturnValue({ clock: constructed, report: accepted_report });
 
         const generated = generateClockWithSwingBackoff(candidate, options);
 
@@ -134,7 +134,7 @@ describe('verified primitive bootstrap orchestration', () => {
         expect(generated.stability_check.actual_output_items).toBe(16); // Planner output is diagnostic, not as-built verdict.
         expect(generated.swing_backoff_report).toMatchObject({ triggered: false, initial_terminal_swing_count: 1,
             initial_attempt: { terminal_swing_count: 1, holds: true, actual_output_items: 32 }, attempts: [],
-            primitive_grouped_attempt: acceptedReport,
+            primitive_grouped_attempt: accepted_report,
             window_cycle_limit_pruning: { requested_terminal_swing_count: 602 } });
     });
 
@@ -142,10 +142,10 @@ describe('verified primitive bootstrap orchestration', () => {
         ['inapplicable/refused', report('inapplicable', 'not supported')],
         ['failed/incomplete', report('failed', 'the as-built check did not hold')],
         ['incomplete recovery', { ...report('failed', 'recovery was incomplete'), attempts: [{ construction_key: 'one', stage: 'recovery', reason: 'recovery was incomplete' }] }],
-    ] as const)('falls back unchanged after one primitive %s result', (_name, primitiveReport) => {
+    ] as const)('falls back unchanged after one primitive %s result', (_name, primitive_report) => {
         const candidate = config();
         prepareOrdinaryRun(candidate);
-        mocks.verifiedPrimitiveRoundRobinPollingClock.mockReturnValue({ clock: null, report: primitiveReport });
+        mocks.verifiedPrimitiveRoundRobinPollingClock.mockReturnValue({ clock: null, report: primitive_report });
 
         const generated = generateClockWithSwingBackoff(candidate, options);
 
@@ -156,7 +156,7 @@ describe('verified primitive bootstrap orchestration', () => {
         expect(generated.used_terminal_swing_count).toBe(495);
         expect(generated.swing_backoff_report).toMatchObject({ triggered: true, initial_terminal_swing_count: 550,
             initial_attempt: { terminal_swing_count: 550, holds: false },
-            attempts: [{ terminal_swing_count: 495, holds: true }], primitive_grouped_attempt: primitiveReport,
+            attempts: [{ terminal_swing_count: 495, holds: true }], primitive_grouped_attempt: primitive_report,
             window_cycle_limit_pruning: { requested_terminal_swing_count: 602 } });
     });
 
@@ -227,14 +227,14 @@ describe('verified primitive bootstrap orchestration', () => {
         ['shared-only request', () => config(), { ...options, shared_windows: true }],
         ['derived windows', () => config({ derive_clock_windows: true }), options],
         ['fuel hand room', () => config(), { ...options, fuel_hand_room: true }],
-    ] as const)('does not bootstrap with %s', (_name, makeConfig, actualOptions) => {
+    ] as const)('does not bootstrap with %s', (_name, makeConfig, actual_options) => {
         const candidate = makeConfig();
         prepareOrdinaryRun(candidate);
         mocks.checkedClock.mockImplementation((plan: UnclockedRun) => result(plan.config.overrides?.terminal_swing_count ?? 602, true));
-        expect(primitiveRoundRobinPollingOptionsSupported(candidate, actualOptions)).toBe(false);
-        if (actualOptions.shared_windows === true) mocks.roundRobinPollingClock.mockReturnValue(result(550, true));
+        expect(primitiveRoundRobinPollingOptionsSupported(candidate, actual_options)).toBe(false);
+        if (actual_options.shared_windows === true) mocks.roundRobinPollingClock.mockReturnValue(result(550, true));
 
-        const generated = generateClockWithSwingBackoff(candidate, actualOptions);
+        const generated = generateClockWithSwingBackoff(candidate, actual_options);
 
         expect(generated.stability_check.holds).toBe(true);
         expect(mocks.verifiedPrimitiveRoundRobinPollingClock).not.toHaveBeenCalled();

@@ -61,8 +61,8 @@ export class InfinityChest implements Chest {
         return this.remove_unfiltered_items || this.item_filters.some(filter => sameItem(filter.item_name, item));
     }
 
-    public getItemQuantity(itemName: ItemName): number {
-        const filter = this.item_filters.find(f => sameItem(f.item_name, itemName));
+    public getItemQuantity(item_name: ItemName): number {
+        const filter = this.item_filters.find(f => sameItem(f.item_name, item_name));
         return filter?.request_count ?? 0;
     }
 

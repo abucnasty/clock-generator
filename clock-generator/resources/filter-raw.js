@@ -261,13 +261,13 @@ async function main() {
     filtered["item_weight"] = itemWeights(rawData, filtered, JSON.parse(await fs.readFile(weights_file, "utf-8")));
     filtered["item_order"] = itemOrder(rawData, filtered);
     const table = await readLocale(FACTORIO_DATA_DIR);
-    const { names, fallbackIds, fallbackCount } = buildNames(rawData, filtered, table);
+    const { names, fallback_ids, fallback_count } = buildNames(rawData, filtered, table);
     filtered["names"] = names;
     for (const kind of ["item", "recipe"]) {
         const count = Object.keys(names[kind]).length;
-        console.log(`${kind} names: ${count - fallbackCount[kind]} from the locale in ${FACTORIO_DATA_DIR}, ${fallbackCount[kind]} sentence-case fallbacks, ${count} in all`);
+        console.log(`${kind} names: ${count - fallback_count[kind]} from the locale in ${FACTORIO_DATA_DIR}, ${fallback_count[kind]} sentence-case fallbacks, ${count} in all`);
     }
-    console.log(`The ${fallbackIds.length} ids with a fallback name: ${fallbackIds.join(", ")}`);
+    console.log(`The ${fallback_ids.length} ids with a fallback name: ${fallback_ids.join(", ")}`);
     const json = JSON.stringify(filtered, null, 2);
     const fluidJson = JSON.stringify(filtered.fluid_prototypes, null, 2).replace(/\[\s+(-?[\d.]+),\s+(-?[\d.]+)\s+\]/g, "[$1, $2]");
     const indented = (section) => section.replace(/\n/g, "\n  ");

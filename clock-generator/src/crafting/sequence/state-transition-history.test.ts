@@ -1,6 +1,6 @@
 import { planningPeriodOf } from "../../config/planning-period";
 import { describe, expect, it, vi } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withUnstatedLaneEnds } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives";
@@ -115,11 +115,11 @@ function trackUnarchivedRequests() {
 
 describe("a run's sealed state transition history, read back", () => {
     it.each([
-        ["a belt-fed build", ConfigPaths.AUTOMATION_SCIENCE_240, false],
-        ["a machine chain", ConfigPaths.LOGISTIC_SCIENCE_240, false],
-        ["drills", ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY, false],
-        ["drills into a furnace", ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false],
-        ["an inserter that does not move in some runs", ConfigPaths.UTILITY_SCIENCE_120, true],
+        ["a belt-fed build", config_paths.AUTOMATION_SCIENCE_240, false],
+        ["a machine chain", config_paths.LOGISTIC_SCIENCE_240, false],
+        ["drills", config_paths.GRENADE_240_FILLS_BELT_EXACTLY, false],
+        ["drills into a furnace", config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT, false],
+        ["an inserter that does not move in some runs", config_paths.UTILITY_SCIENCE_120, true],
     ])("equals what was serialized before, for every archived run in the generation of %s", async (_, path, backed) => {
         const config = await loadConfigFromFile(path);
         expect(reference.source).toBe("35a53566ed59862627622ba24fae5f9d9e3e568c");
@@ -141,7 +141,7 @@ describe("a run's sealed state transition history, read back", () => {
         const registries = new Map<string, ReturnType<typeof createEntityRegistryFromConfig>>();
         const archive = trackUnarchivedRequests();
         // Grenade's archive includes the region stage with the ordinary search schedule.
-        const archivedRegion = path === ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY
+        const archivedRegion = path === config_paths.GRENADE_240_FILLS_BELT_EXACTLY
             ? vi.spyOn(rank, "regionSearchIsNeeded").mockReturnValue(true) : undefined;
         const runLadder = backend.ladderLaneRun;
         const ladder = vi.spyOn(backend, "ladderLaneRun").mockImplementation((parts, judge) => {
@@ -192,7 +192,7 @@ describe("a run's sealed state transition history, read back", () => {
     }, 240_000);
 
     it("equals what was serialized before over two periods, and without the game's states", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330);
+        const config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
         const recorded = [runBuild(config, {logger: quiet, simulate_window_cycles: 2}),
             runBuild(config, {logger: quiet, factorio_states: false})].map(run => run.state_transition_history);
         expect({config, options:[{logger:"quiet",simulate_window_cycles:2},{logger:"quiet",factorio_states:false}]})
