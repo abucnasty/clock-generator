@@ -5,7 +5,7 @@ import { BLUEPRINT_FAILED_PROMPT, entitiesByNumber, IMPORT_CAUSE_WORDS } from '.
 
 /** A reason Import stays off, in its words; `progress` where it is a wait, not a fault */
 interface ImportCause {
-    code: 'failed' | 'circuit-recipe' | 'requester' | ImportBuild['paste_causes'][number]['code'] | 'questions' | 'product' | 'asking' | 'geometry' | 'crossings' | 'setpoint' | 'nothing';
+    code: 'failed' | 'circuit-recipe' | 'requester' | ImportBuild['paste_causes'][number]['code'] | 'questions' | 'lane-rate' | 'product' | 'asking' | 'geometry' | 'crossings' | 'setpoint' | 'nothing';
     text: string;
     progress: boolean;
 }
@@ -32,13 +32,18 @@ export interface PasteState {
     setpointDraft?: 'rate' | 'copies' | null;
     /** What is wrong with the precision of the setpoint Import writes, at its own Copies; null when it is exact */
     setpointPrecision?: string | null;
+    /**
+     * The lane rate fields (export or supply) that hold an entry they do not pass on, kept with its problem. Count only fields
+     * whose question is not already open: an open question is counted in `blueprint.questions`.
+     */
+    laneRateDrafts?: number;
 }
 
 /**
  * Why a paste cannot be imported yet, in the order the dialog lists them; none where Import can apply it. The dialog's
  * button, its handler and what it draws all read this one list.
  */
-export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged, itemLabel = item => isItemRef(item) ? defaultItemLabel(item) : item, setpointDraft = null, setpointPrecision = null }: PasteState): ImportCause[] {
+export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged, itemLabel = item => isItemRef(item) ? defaultItemLabel(item) : item, setpointDraft = null, setpointPrecision = null, laneRateDrafts = 0 }: PasteState): ImportCause[] {
     const causes: ImportCause[] = [];
     if (blueprint?.failed) causes.push({ code: 'failed', text: BLUEPRINT_FAILED_PROMPT.text, progress: false });
     for (const number of blueprint?.missingCircuitRecipes ?? []) {
@@ -51,6 +56,7 @@ export function pasteBlockers({ preview, writesSetpoint, blueprint, acknowledged
         causes.push({ code: cause.code, text: IMPORT_CAUSE_WORDS.paste(cause, itemLabel), progress: false });
     }
     if (blueprint !== null && blueprint.questions > 0) causes.push({ code: 'questions', text: IMPORT_CAUSE_WORDS.questions(blueprint.questions), progress: false });
+    if (laneRateDrafts > 0) causes.push({ code: 'lane-rate', text: `Correct the rate of ${laneRateDrafts} ${laneRateDrafts === 1 ? 'lane' : 'lanes'}.`, progress: false });
     if (blueprint?.choosingProduct) causes.push({ code: 'product', text: blueprint.choosingProduct === 'section' ? IMPORT_CAUSE_WORDS.sectionProduct : IMPORT_CAUSE_WORDS.product, progress: false });
     if (blueprint?.asking) causes.push({ code: 'asking', text: IMPORT_CAUSE_WORDS.asking, progress: true });
     if (preview.geometryProblem) causes.push({ code: 'geometry', text: preview.geometryProblem, progress: false });

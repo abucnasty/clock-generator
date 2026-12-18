@@ -1,6 +1,6 @@
 import { itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
-import { questionLanes, questionLayoutFeed, pictureOf, type FeedQuestion, type FeedSource } from './questionLayoutFeed';
+import { placeOfQuestion, questionLanes, questionLayoutFeed, pictureOf, type FeedQuestion, type FeedSource } from './questionLayoutFeed';
 import { madeBuild } from '../test/madeBuild';
 import { tileKey } from './layoutLanes';
 
@@ -243,5 +243,35 @@ describe('the picture of a selection is the whole paste', () => {
         const place = pictureOf(cut).layout.lines.find(line => line.first === asked.subject.entity_number)!.place;
         expect(lanes.keyOf(place, asked.subject.lane!)).toEqual({ first: asked.subject.entity_number, key: asked.key });
         expect(lanes.belts.get(place)!.lanes.find(lane => lane.id === asked.subject.lane)!.candidates).not.toBeNull();
+    });
+});
+
+describe('the belt or drill a question is about', () => {
+    const at = (key: string): FeedQuestion => {
+        const [kind, entity, lane] = key.split(':');
+        return { key, kind: kind as FeedQuestion['kind'], subject: { label: key, entity_number: Number(entity), ...(lane && { lane: Number(lane) as 1 | 2 }) }, candidates: [] };
+    };
+    const routed = (route_pieces?: object[]) => ({
+        ...paste().layout, output_lines: [{ first: 10, pieces: [10, 11, 12] }],
+        ...(route_pieces && { route_pieces }),
+    }) as unknown as FeedSource['layout'];
+
+    it('gives a lane, rate and sharing question the place of the line of its first piece, and a drill question the drill\'s', () => {
+        expect(placeOfQuestion(routed(), at('lane-item:30:2'))).toEqual({ kind: 'belt', place: 3, first: 30 });
+        expect(placeOfQuestion(routed(), at('lane-export:20:1'))).toEqual({ kind: 'belt', place: 4, first: 20 });
+        expect(placeOfQuestion(routed(), at('lane-sharing:40'))).toEqual({ kind: 'belt', place: 1, first: 40 });
+        expect(placeOfQuestion(routed(), at('drill-ore:101'))).toEqual({ kind: 'drill', place: 1, first: 101 });
+        expect(placeOfQuestion(routed(), at('lane-item:99:1'))).toBeNull();
+    });
+
+    it('resolves an output entrance through the route pieces, even on a line that is not an output line', () => {
+        const pieces = [{ entity_number: 12, line: 30, kind: 'underground' }, { entity_number: 77, line: 40, kind: 'underground' }];
+        expect(placeOfQuestion(routed(pieces), at('output-end:77'))).toEqual({ kind: 'belt', place: 1, first: 40 });
+        expect(placeOfQuestion(routed(pieces), at('output-end:12'))).toEqual({ kind: 'belt', place: 3, first: 30 });
+    });
+
+    it('falls back to the output lines where the layout has no route pieces', () => {
+        expect(placeOfQuestion(routed(), at('output-end:12'))).toEqual({ kind: 'belt', place: 2, first: 10 });
+        expect(placeOfQuestion(routed(), at('output-end:77'))).toBeNull();
     });
 });

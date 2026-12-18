@@ -85,15 +85,58 @@ const tilesOf = (x: number, y: number): [number, number][] => {
     return around(x).flatMap(column => around(y).map((row): [number, number] => [column, row]));
 };
 
+/** What the lanes of a line are read from: the belt rows, and the lines and held-back rows of the layout */
+interface LaneSource {
+    belts: readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[];
+    layout: Pick<FeedSource['layout'], 'lines' | 'held_back'>;
+}
+
 /**
  * The item on a belt line's physical lane, from the pasted belt row (or held-back belt row).
  */
-function laneItemOf(pasted: FeedSource, line: FeedSource['layout']['lines'][number], lane: 1 | 2): ItemRef | null {
+function laneItemOf(pasted: LaneSource, line: FeedSource['layout']['lines'][number], lane: 1 | 2): ItemRef | null {
     const row = line.belt === null
         ? pasted.layout.held_back.belts.find(belt => belt.id === line.place)
         : pasted.belts.find(belt => belt.id === line.belt);
     const at = line.lane_lines?.indexOf(lane) ?? -1;
     return at < 0 ? null : row?.lanes[at]?.ingredient ?? null;
+}
+
+/** The item the import gives a physical lane of the line that starts at `first`; null where none is known */
+export function laneItemAt(pasted: LaneSource, first: number, lane: 1 | 2): ItemRef | null {
+    const line = pasted.layout.lines.find(candidate => candidate.first === first);
+    return line === undefined ? null : laneItemOf(pasted, line, lane);
+}
+
+/** The pieces of the whole paste's belt network, where the import gives them (display only), by what the question model reads */
+interface RoutedPieces {
+    route_pieces?: readonly { entity_number: number; line: number }[];
+}
+
+/** The belt or drill a question is about, by the place the picture prints and the first piece (or the drill) the key names */
+export interface QuestionPlace {
+    kind: 'belt' | 'drill';
+    place: number;
+    /** The first piece of the belt's line, or the drill's entity number */
+    first: number;
+}
+
+/**
+ * Where a question is on the picture. A lane, rate or sharing question names the first piece of its line; an output-end
+ * question names its entrance, whose line the route pieces give (an entrance downstream of a splitter or a side-load too),
+ * else the output line that holds it. Null where the picture has no such belt or drill.
+ */
+export function placeOfQuestion(layout: Pick<FeedSource['layout'], 'lines' | 'drills' | 'output_lines'> & RoutedPieces, question: Pick<FeedQuestion, 'kind' | 'subject'>): QuestionPlace | null {
+    const number = question.subject.entity_number;
+    if (question.kind === 'drill-ore') {
+        const drill = layout.drills.find(candidate => candidate.entity_number === number);
+        return drill === undefined ? null : { kind: 'drill', place: drill.place, first: number };
+    }
+    const first = question.kind !== 'output-end' ? number
+        : layout.route_pieces !== undefined ? layout.route_pieces.find(piece => piece.entity_number === number)?.line
+            : layout.output_lines.find(line => line.pieces.includes(number))?.first;
+    const line = first === undefined ? undefined : layout.lines.find(candidate => candidate.first === first);
+    return line === undefined ? null : { kind: 'belt', place: line.place, first: line.first };
 }
 
 /**
@@ -102,7 +145,7 @@ function laneItemOf(pasted: FeedSource, line: FeedSource['layout']['lines'][numb
  * lane non-inferred (e.g., drop-fed), return its inferred belt-lane item so both Questions and the layout popover keep
  * it editable with that default.
  */
-export function inferredLaneDefault(pasted: FeedSource, question: FeedQuestion, answers: ImportInputs['answers']): ItemRef | null {
+export function inferredLaneDefault(pasted: LaneSource, question: FeedQuestion, answers: ImportInputs['answers']): ItemRef | null {
     if (question.kind !== 'lane-item' || question.subject.lane === undefined) return null;
     if (answers[question.key] !== undefined) return null;
     const lane = question.subject.lane;

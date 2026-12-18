@@ -1,5 +1,5 @@
-import { Box, FormControlLabel, Radio, RadioGroup, Typography, type SxProps, type Theme } from '@mui/material';
-import { useState } from 'react';
+import { Box, Button, Chip, FormControlLabel, Radio, RadioGroup, Typography, type SxProps, type Theme } from '@mui/material';
+import { useId, useState, type ReactNode } from 'react';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { rateDecimal, type LaneEnd, type LaneSharing } from 'clock-generator/light';
 import { FLOW_DIRECTIONS, LANE_FACT_COPY, type FlowDirectionValue } from '../utils/laneFacts';
@@ -69,16 +69,34 @@ export function LaneEndField({ value, engineEnd, ownerName, onChange, sx }: {
 }
 
 /** Shared radio confirmation group for import questions with a fixed set of named choices. */
-export function ConfirmationChoiceField<T extends string>({ value, options, ownerName, onChange }: {
+export function ConfirmationChoiceField<T extends string>({ value, options, ownerName, onChange, description, defaultState, onReset }: {
     value: T | undefined;
     options: readonly { value: T; label: string }[];
     ownerName: string;
     onChange: (value: T) => void;
+    /** What the choices mean, read out with the group */
+    description?: ReactNode;
+    /** The import's default: marked Default while it applies (`active`, nothing answered), else it can be restored */
+    defaultState?: { value: T; active: boolean };
+    /** Takes the answer away so the default applies again; offered while another answer is chosen */
+    onReset?: () => void;
 }) {
-    return <RadioGroup row aria-label={ownerName} value={value ?? ''}
+    const id = useId();
+    const describedBy = description === undefined ? undefined : `${id}-description`;
+    const resettable = defaultState !== undefined && !defaultState.active && onReset !== undefined;
+    const group = <RadioGroup row aria-label={ownerName} aria-describedby={describedBy} value={value ?? ''}
         onChange={(_, answer) => onChange(answer as T)}>
-        {options.map(({ value, label }) => <FormControlLabel key={value} value={value} control={<Radio size="small" />} label={label} />)}
+        {options.map(({ value: option, label }) => <FormControlLabel key={option} value={option} control={<Radio size="small" />}
+            label={defaultState?.active && defaultState.value === option
+                ? <Box component="span" sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'center' }}>{label}<Chip size="small" variant="outlined" label="Default" /></Box>
+                : label} />)}
     </RadioGroup>;
+    if (description === undefined && !resettable) return group;
+    return <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
+        {group}
+        {resettable && <Button size="small" onClick={onReset}>Use default</Button>}
+        {description !== undefined && <Typography id={describedBy} variant="caption" color="text.secondary" sx={{ flexBasis: '100%' }}>{description}</Typography>}
+    </Box>;
 }
 
 /** Whether the copies share the lane: Shared or Per copy, or not stated with the engine's default in grey */
@@ -99,8 +117,11 @@ export function LaneSharingField({ value, engineSharing, ownerName, onChange, sx
         options={SHARING_OPTIONS} defaultText={engineSharing === undefined ? undefined : LANE_FACT_COPY.sharings[engineSharing]} onChange={onChange} sx={sx} />;
 }
 
-/** Supply or consumption in items per second. Save the decimal on Enter or when leaving the field. */
-export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, inputAriaLabel, onChange, mode = 'optional', sx }: {
+/**
+ * Supply or consumption in items per second. Save the decimal on Enter or when leaving the field. With `onDraftChange`, the
+ * owner keeps the entry and its problem (`draft`), so an entry that is not passed on survives the field being unmounted.
+ */
+export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, inputAriaLabel, onChange, mode = 'optional', sx, draft: kept, onDraftChange }: {
     value: number | undefined;
     capacity?: number;
     label?: string;
@@ -109,12 +130,26 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
     /** A confirmation question requires a positive answer. Optional rates can be cleared. */
     mode?: 'optional' | 'positive';
     sx?: SxProps<Theme>;
+    /** The entry the owner keeps, with its problem once the user left the field; null for none */
+    draft?: { text: string; error: string | null } | null;
+    /** Each change of the kept entry; null once it is saved or taken back */
+    onDraftChange?: (draft: { text: string; error: string | null } | null) => void;
 }) {
-    const [draft, setDraft] = useState<{ text: string; previous: number | undefined; committed: boolean } | null>(null);
-    const current = draft?.previous === value ? draft : null;
+    const [local, setLocal] = useState<{ text: string; previous: number | undefined; committed: boolean } | null>(null);
+    const controlled = onDraftChange !== undefined;
+    const current = controlled ? (kept ? { text: kept.text, previous: value, committed: kept.error !== null } : null)
+        : local?.previous === value ? local : null;
     const parsed = current && (current.text.trim() || mode === 'positive') ? readRate(current.text) : null;
     const problem = parsed && 'error' in parsed ? parsed.error : null;
     const rate = parsed && 'value' in parsed ? rateDecimal(parsed.value) : null;
+    const setDraft = (next: { text: string; previous: number | undefined; committed: boolean } | null) => {
+        if (!controlled) { setLocal(next); return; }
+        if (next === null) onDraftChange(null);
+        else {
+            const read = next.text.trim() || mode === 'positive' ? readRate(next.text) : null;
+            onDraftChange({ text: next.text, error: next.committed && read && 'error' in read ? read.error : null });
+        }
+    };
     const save = (next: number | null) => {
         setDraft(null);
         if (next !== null && next > 0) onChange(next);
@@ -122,7 +157,7 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
     };
     return <NumberField label={label} inputAriaLabel={inputAriaLabel} value={value ?? null} min={0} size="small"
         shrinkLabel={label === LANE_FACT_COPY.supplyRate} placeholder={capacity === undefined ? undefined : formatNumberText(capacity, { maxDecimals: 2 })}
-        problem={current?.committed ? problem : null} inputMode="text"
+        problem={current?.committed ? (controlled ? kept?.error ?? problem : problem) : null} inputMode="text"
         draft={{
             // Keep the numerator in the draft while the user is still entering the fraction.
             text: current?.text,

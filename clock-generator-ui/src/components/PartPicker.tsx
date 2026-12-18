@@ -1,5 +1,6 @@
 import { RecipeSet } from 'clock-generator/light';
 import { Box, Button, Checkbox, Chip, FormControlLabel, Radio, RadioGroup, Typography } from '@mui/material';
+import { useId } from 'react';
 import { formatNumberText } from '../utils/numberText';
 import type { ImportCutLane, ImportInputs, ImportPart, ImportUnit } from 'clock-generator/browser';
 import { isItemRef, sameItem, type ItemRef } from 'clock-generator/light';
@@ -13,15 +14,29 @@ import { GameName } from './GameName';
 import { ItemIcon } from './ItemIcon';
 import { LaneRateField } from './LaneFactFields';
 
+/** The parts of the part picker that a caller can show on their own: the section choices, the groups or copies, the cut lanes */
+type PartRegion = 'sections' | 'groups' | 'cut';
+const PART_REGIONS: readonly PartRegion[] = ['sections', 'groups', 'cut'];
+/** The parts of the product picker: the product choices and the cut lanes */
+type ProductRegion = 'products' | 'cut';
+const PRODUCT_REGIONS: readonly ProductRegion[] = ['products', 'cut'];
+
+/** What the last checked unit says: there is no empty selection */
+const LAST_UNIT_NOTE = 'Unchecking it selects the whole paste again.';
+
 interface PartPickerProps {
     pasted: PastedBlueprint;
     answers: ImportInputs["answers"];
     onAnswer: (key: string, value: string) => void;
+    /** Takes an answer away (a supply emptied: the capacity applies again); without it an emptied supply is answered with '' */
+    onClearAnswer?: (key: string) => void;
     /** Asks for exactly these unit keys; none is the whole paste */
     onSelect: (units: readonly number[]) => void;
     /** The unit keys a box takes, live while it is drawn and after: the count says what they hold. Null where no box is in play */
     counted?: readonly number[] | null;
     productScope?: readonly number[];
+    /** The regions to show, in their own order; all of them by default */
+    regions?: readonly PartRegion[];
 }
 
 type PartCutLane = ImportCutLane & {
@@ -41,11 +56,12 @@ function Swatch({ part }: { part: number }) {
 }
 
 /** One lane where the selection is cut: where items come in (with the supply the user can state) or go out */
-function CutLane({ lane, itemAsked, answer, onAnswer }: {
+function CutLane({ lane, itemAsked, answer, onAnswer, onClearAnswer }: {
     lane: PartCutLane;
     itemAsked: boolean;
     answer: string | ItemRef | null | undefined;
     onAnswer: (key: string, value: string) => void;
+    onClearAnswer?: (key: string) => void;
 }) {
     const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
     const stated = answer !== undefined && Number.isFinite(typed) && typed > 0;
@@ -58,7 +74,11 @@ function CutLane({ lane, itemAsked, answer, onAnswer }: {
         {item}
         {lane.role === 'takes' && lane.supply_key !== undefined && <>
             <LaneRateField label="Supply, items a second" sx={{ width: 190 }} value={shown} inputAriaLabel={`Supply of ${laneText(lane)}`}
-                onChange={value => onAnswer(lane.supply_key!, value === undefined ? '' : String(value))} />
+                onChange={value => {
+                    if (value !== undefined) onAnswer(lane.supply_key!, String(value));
+                    else if (onClearAnswer) onClearAnswer(lane.supply_key!);
+                    else onAnswer(lane.supply_key!, '');
+                }} />
             {!stated && <Chip size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />}
             {!stated && <Typography variant="caption" color="text.secondary">the lane's capacity; what feeds it is not in the selection</Typography>}
         </>}
@@ -69,7 +89,8 @@ function CutLane({ lane, itemAsked, answer, onAnswer }: {
     </Box>;
 }
 
-function CutLanes({ lanes, questions, answers, onAnswer }: Pick<PartPickerProps, 'answers' | 'onAnswer'> & {
+/** Where the selection is cut: each lane it takes from (with the supply the user can state) or drops on */
+export function CutLanes({ lanes, questions, answers, onAnswer, onClearAnswer }: Pick<PartPickerProps, 'answers' | 'onAnswer' | 'onClearAnswer'> & {
     lanes: readonly ImportCutLane[];
     questions: PastedBlueprint['questions'];
 }) {
@@ -79,19 +100,22 @@ function CutLanes({ lanes, questions, answers, onAnswer }: Pick<PartPickerProps,
         {lanes.map(lane => <CutLane key={`${lane.role}:${lane.line}:${lane.lane}`} lane={lane}
             itemAsked={lane.awaits_drill_ore === true
                 || questions.some(question => question.kind === 'lane-item' && question.subject.entity_number === lane.line && question.subject.lane === lane.lane)}
-            answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} />)}
+            answer={lane.supply_key === undefined ? undefined : answers[lane.supply_key]} onAnswer={onAnswer} onClearAnswer={onClearAnswer} />)}
     </Box>;
 }
 
-export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect, withinSection = false }: Pick<PartPickerProps, 'pasted' | 'answers' | 'onAnswer'> & {
+export function ProductPicker({ pasted, answers, onAnswer, onClearAnswer, requested, onSelect, withinSection = false, regions = PRODUCT_REGIONS }: Pick<PartPickerProps, 'pasted' | 'answers' | 'onAnswer' | 'onClearAnswer'> & {
     requested: ItemRef | null;
     withinSection?: boolean;
     onSelect: (item: ItemRef | null) => void;
+    /** The regions to show; all of them by default */
+    regions?: readonly ProductRegion[];
 }) {
     const heading = withinSection ? 'Product to clock' : 'Section to clock';
     const selected = sameItem(pasted.selection?.product, requested) ? requested : null;
     const selectedIndex = pasted.products?.findIndex(product => sameItem(product.item, selected)) ?? -1;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {regions.includes('products') && <>
         <Typography variant="subtitle2">{heading}</Typography>
         {selected === null && <Typography variant="caption" color="text.secondary">{withinSection ? IMPORT_CAUSE_WORDS.sectionProduct : IMPORT_CAUSE_WORDS.product}</Typography>}
         <RadioGroup aria-label={heading} value={selectedIndex} onChange={(_, value) => onSelect(pasted.products?.[Number(value)]?.item ?? null)}>
@@ -109,7 +133,8 @@ export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect, 
             </Typography>}
             <Button size="small" onClick={() => onSelect(null)}>{withinSection ? 'Clear product selection' : 'Clear selection'}</Button>
         </Box>}
-        {selected !== null && <CutLanes lanes={pasted.selection?.lanes ?? []} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}
+        </>}
+        {regions.includes('cut') && selected !== null && <CutLanes lanes={pasted.selection?.lanes ?? []} questions={pasted.questions} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} />}
     </Box>;
 }
 
@@ -117,8 +142,9 @@ export function ProductPicker({ pasted, answers, onAnswer, requested, onSelect, 
  * The picker of the part to clock, on a paste that is cut at its belts into two or more parts. When a product narrows
  * the import, the picker stays on the manual scope. Every control asks for a set of unit keys.
  */
-export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null, productScope }: PartPickerProps) {
+export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onSelect, counted = null, productScope, regions = PART_REGIONS }: PartPickerProps) {
     const { recipeLabel } = useGameNames();
+    const noteId = useId();
     if (pasted.parts.length < 2) return null;
     const picture = pictureOf(pasted);
     const { parts, units, selection } = pasted;
@@ -160,7 +186,9 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
     })();
     const toggle = (key: number) => onSelect(taken.includes(key) ? taken.filter(unit => unit !== key) : [...taken, key].sort((a, b) => a - b));
     const clearable = taken.length > 0;
+    const lastUnit = taken.length === 1 ? taken[0] : null;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {regions.includes('sections') && <>
         <Typography variant="subtitle2">Section to clock</Typography>
         <Typography variant="caption" color="text.secondary">Pick a section here or on the layout. A box takes each group or copy with a machine centre inside.</Typography>
         <RadioGroup aria-label="Section to clock" value={value} onChange={(_, next) => onSelect(next === WHOLE ? [] : parts.find(part => `part:${part.key}` === next)?.units ?? [])}>
@@ -176,14 +204,19 @@ export function PartPicker({ pasted, answers, onAnswer, onSelect, counted = null
         <Typography variant="body2" aria-live="polite" data-box-count="" sx={{ minHeight: '1.5em' }}>
             {counted !== null && counted.length > 0 && `The selection takes ${machineCount(counted)} of ${total} machines${boxCount}`}
         </Typography>
+        </>}
+        {regions.includes('groups') && <>
         <Typography variant="caption" color="text.secondary">Inserters join machines in a group. A belt does not join groups.</Typography>
         {parts.map((part, index) => <Box key={part.key} component="details">
             <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>{part.copies === undefined ? 'Groups' : 'Copies'} in section {index + 1}</Typography>
             {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>
-                <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)} />}
+                <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)}
+                    slotProps={{ input: { 'aria-describedby': lastUnit === unit.key ? noteId : undefined } }} />}
                     label={part.copies === undefined ? `Group ${ordinal + 1}: ${machineNames(machineIds(unit))}` : `Copy ${ordinal + 1} of ${part.copies}`} />
+                {lastUnit === unit.key && <Typography id={noteId} variant="caption" color="text.secondary">{LAST_UNIT_NOTE}</Typography>}
             </Box>)}
         </Box>)}
-        {productScope === undefined && selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} />}
+        </>}
+        {regions.includes('cut') && productScope === undefined && selection !== null && <CutLanes lanes={selection.lanes} questions={pasted.questions} answers={answers} onAnswer={onAnswer} onClearAnswer={onClearAnswer} />}
     </Box>;
 }

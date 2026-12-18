@@ -1,5 +1,5 @@
 import { ArrowDropDown } from '@mui/icons-material';
-import { Box, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, OutlinedInput, Tooltip } from '@mui/material';
+import { Box, Button, FormControl, FormHelperText, IconButton, InputAdornment, InputLabel, OutlinedInput, Tooltip, Typography } from '@mui/material';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useContext, useId, useState, type ReactNode } from 'react';
 import { NoQualityRecipesContext, SearchOnlyRecipesContext, useGameNames } from '../hooks/useGameNames';
@@ -7,22 +7,60 @@ import { sameItem, type ItemRef, type RecipeRef } from 'clock-generator/light';
 import { FactorioIcon } from './FactorioIcon';
 import { FilterItemPicker } from './FilterItemPicker';
 import { ItemIcon } from './ItemIcon';
+import { SUGGESTION_LIMIT } from '../utils/itemSuggestions';
 
-/** The first eight suggested items, each applied immediately at its offered quality. */
-export function ItemPickerSuggestions({ options, value, onChange, labelFor = label => label }: {
+const itemKey = (item: ItemRef) => `${item.name}:${item.quality}`;
+
+/**
+ * The first eight suggested items, each applied immediately at its offered quality. `labelled` names each with its icon,
+ * quality pip and full name, in the column `columns` gives it (so the same item lines up across rows), with its state in words.
+ */
+export function ItemPickerSuggestions({ options, value, onChange, labelFor = label => label, labelled = false, columns, inferred, conflict }: {
     options: readonly ItemRef[];
     value: ItemRef | null | undefined;
     onChange: (item: ItemRef) => void;
     labelFor?: (itemLabel: string) => string;
+    /** Names each suggestion in a row of its own group, rather than an icon alone */
+    labelled?: boolean;
+    /** The order of the columns the labelled suggestions take, shared by the rows that line up; the options' own order by default */
+    columns?: readonly ItemRef[];
+    /** The item the import infers for the field, marked as inferred; no answer is written for it */
+    inferred?: ItemRef | null;
+    /** The item that conflicts with what feeds the lane */
+    conflict?: ItemRef | null;
 }) {
     const { itemLabel } = useGameNames();
-    return options.slice(0, 8).map(item => {
-        const selected = sameItem(value, item);
-        return <IconButton key={`${item.name}:${item.quality}`} size="small" aria-label={labelFor(itemLabel(item))} aria-pressed={selected}
-            onClick={() => onChange(item)} sx={selected ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
-            <ItemIcon item={item} size={20} alt="" />
-        </IconButton>;
-    });
+    const shown = options.slice(0, SUGGESTION_LIMIT);
+    if (!labelled) {
+        return shown.map(item => {
+            const selected = sameItem(value, item);
+            return <IconButton key={itemKey(item)} size="small" aria-label={labelFor(itemLabel(item))} aria-pressed={selected}
+                onClick={() => onChange(item)} sx={selected ? { outline: '2px solid', outlineColor: 'secondary.main' } : undefined}>
+                <ItemIcon item={item} size={20} alt="" />
+            </IconButton>;
+        });
+    }
+    if (shown.length === 0) return null;
+    const order = columns ?? shown;
+    const columnOf = (item: ItemRef) => {
+        const at = order.findIndex(candidate => sameItem(candidate, item));
+        return at < 0 ? undefined : at + 1;
+    };
+    const more = options.length - shown.length;
+    return <Box role="group" aria-label={labelFor('Suggested items')} sx={{ display: 'grid', gridAutoFlow: 'row dense', gridTemplateColumns: `repeat(${Math.max(order.length, 1)}, minmax(0, max-content))`, gap: 0.5, alignItems: 'center' }}>
+        {shown.map(item => {
+            const selected = sameItem(value, item);
+            const states = [selected ? 'selected' : null, sameItem(inferred, item) ? 'inferred' : null, sameItem(conflict, item) ? 'conflicts with its feed' : null].filter(Boolean);
+            const column = columnOf(item);
+            return <Button key={itemKey(item)} size="small" variant={selected ? 'contained' : 'outlined'} color={sameItem(conflict, item) ? 'error' : 'inherit'}
+                aria-label={[labelFor(itemLabel(item)), ...states].join(', ')} aria-pressed={selected} data-column={column}
+                onClick={() => onChange(item)} startIcon={<ItemIcon item={item} size={20} alt="" />}
+                sx={{ gridColumn: column, justifyContent: 'flex-start', textTransform: 'none', ...(sameItem(inferred, item) && { borderStyle: 'dashed' }) }}>
+                {itemLabel(item.name)}
+            </Button>;
+        })}
+        {more > 0 && <Typography variant="caption" color="text.secondary" sx={{ gridColumn: '1 / -1' }}>{more} more in Another item</Typography>}
+    </Box>;
 }
 
 /** What the field and its picker say for what they pick */
