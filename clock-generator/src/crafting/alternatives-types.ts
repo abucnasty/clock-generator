@@ -202,6 +202,13 @@ export interface ClockAlternativeTask {
      */
     only_when_needed: boolean;
     /**
+     * Marks a lower output swing count held back from the first batch on a build with more than 8 eligible lower counts
+     * (`splitLowerSwingDefinitions`). The task waits and runs before the searches only when `stableClockOnOffer` is
+     * `undefined` after the first batch. It is not a `fallback`, is never listed among the skipped searches, and is never
+     * set when Search deeper is on.
+     */
+    deferred_lower_swings?: true;
+    /**
      * A clock for a belt other than the one the config describes: it waits for the searches too, and only runs when
      * `searchesAreNeeded` says so of every run before it, theirs included. It is not listed among the skipped searches.
      */

@@ -64,20 +64,22 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     const pass = generation.context?.output_swing_pass;
     const ranking = (clock: ClockAlternativeView) => outputSwingRanking(clock, pass);
     while (generation.waiting.length > 0 && generation.queue.length === 0 && generation.running.size === 0 && !generation.primary_pending) {
-        // every clock made before them is in: the searches run when none of them can be selected as stable, or
-        // those that can still improve on the stable one (searchesToRun), and after them the fallbacks (a clock for
-        // another belt than the config's), when still none can; last the swing counts whose wake-ups the long run
-        // cannot count, when no stable clock with counted wake-ups is on offer (the engine's wakeLessFallbacksToRun)
-        const searches = generation.waiting.filter(task => !task.fallback);
+        // every clock made before them is in: first the deferred lower output swing counts when no stable clock with
+        // counted wake-ups is on offer, then the searches when none can be selected as stable or those that can still
+        // improve on the stable one (searchesToRun), then the fallbacks (a clock for another belt than the config's)
+        // when still none can; last the swing counts whose wake-ups the long run cannot count, when no stable clock
+        // with counted wake-ups is on offer (the engine's wakeLessFallbacksToRun)
+        const deferred_lower = generation.waiting.filter(task => task.deferred_lower_swings === true);
+        const searches = generation.waiting.filter(task => !task.fallback && task.deferred_lower_swings !== true);
         const fallbacks = generation.waiting.filter(task => task.fallback === true && task.wake_less_fallback !== true);
-        const stage = searches.length > 0 ? searches : fallbacks.length > 0 ? fallbacks : generation.waiting;
+        const stage = deferred_lower.length > 0 ? deferred_lower : searches.length > 0 ? searches : fallbacks.length > 0 ? fallbacks : generation.waiting;
         generation.waiting = generation.waiting.filter(task => !stage.includes(task));
-        const run = searches.length > 0
-            ? searchesToRun(generation.runs, ranking, stage, generation.context!.window_cycle_ticks)
+        const run = deferred_lower.length > 0 ? (stableClockOnOffer(generation.runs, ranking) === undefined ? stage : [])
+            : searches.length > 0 ? searchesToRun(generation.runs, ranking, stage, generation.context!.window_cycle_ticks)
             : fallbacks.length > 0 ? (searchesAreNeeded(generation.runs, ranking) ? stage : [])
             : stableClockOnOffer(generation.runs, ranking) === undefined ? stage : [];
-        // the searches are cut against the stable clock on offer now, whatever order they finish in (none for the fallbacks)
-        generation.incumbent = searches.length > 0 ? stableClockOnOffer(generation.runs, ranking) : undefined;
+        // the searches are cut against the stable clock on offer when that stage starts, whatever order they finish in (none for deferred counts or fallbacks)
+        generation.incumbent = deferred_lower.length === 0 && searches.length > 0 ? stableClockOnOffer(generation.runs, ranking) : undefined;
         generation.queue = queueOf(generation, run);
         generation.skipped = [...generation.skipped, ...stage.filter(task => !run.includes(task))];
         publishAlternatives(generation);

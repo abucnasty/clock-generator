@@ -35,7 +35,7 @@ import { confirmationCutApplies, madeUnderConfirmationCut, type TaskConfirmation
 import { inFindMaker, publishFindRun } from './find-production-preview';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, PER_HAND_WINDOWS_NOTE, PRIMARY_PLANNING_MAKER, SHARED_WINDOWS_NOTE, SMALLER_TIME_STUDY_DESCRIPTION, SMALLER_TIME_STUDY_MAKER, TIME_STUDY_WINDOWS_MAKER, active_smaller_time_study_allowance, holds, observedWindowCycleExceedsLimit, onlyWhenNeeded, quietOptions, runnable, shouldRecordProof, smallerTimeStudyCauseOf, smallerTimeStudyRefusalError, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativeTaskResult, ClockAlternativesPlan, SmallerTimeStudyAllowanceState, SmallerTimeStudyTaskOptions } from './alternatives-types';
-import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, repeatWindowsOf, takesFuelOffABelt, uncheckedRepeatWindows, withChestDrillFallbacks } from './alternatives-definitions';
+import { SkippedWindowVariant, alternativeDefinitions, primaryDefinition, primaryTaktDefinition, repeatWindowsOf, splitLowerSwingDefinitions, takesFuelOffABelt, uncheckedRepeatWindows, withChestDrillFallbacks } from './alternatives-definitions';
 import type { HandRoomComparison, VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOf } from './alternatives-run-one';
 
@@ -459,9 +459,13 @@ function planPrimaryAndTasks(
     if (!fluid_setpoint && config.setpoint.counts !== "destroyed" && observedWindowCycleExceedsLimit(context.window_cycle_ticks)) {
         reportObservedWindowCycleLimit(context.window_cycle_ticks, logger, options.onNotMade);
     }
-    const tasks: ClockAlternativeTask[] = fluid_setpoint ? [] : [...runnable(alternativeDefinitions(config, context, {}), options)
+    const definitions = fluid_setpoint ? [] : runnable(alternativeDefinitions(config, context, {}), options);
+    const shipped_first = definitions.filter(definition => !isExplored(definition.strategy) && !onlyWhenNeeded(definition, config));
+    const deferred = new Set(splitLowerSwingDefinitions(config, shipped_first).deferred_lower);
+    const tasks: ClockAlternativeTask[] = fluid_setpoint ? [] : [...definitions
         .map(definition => ({
-            id: definition.id, label: definition.label, only_when_needed: onlyWhenNeeded(definition, config),
+            id: definition.id, label: definition.label, only_when_needed: onlyWhenNeeded(definition, config) || deferred.has(definition),
+            ...(deferred.has(definition) && { deferred_lower_swings: true as const }),
             ...(definition.fallback === true ? { fallback: true } : {}),
             ...(definition.wake_less_fallback === true ? { wake_less_fallback: true as const } : {}),
             ...(isExplored(definition.strategy) && { explored: true as const }),

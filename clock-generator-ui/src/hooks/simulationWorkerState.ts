@@ -361,9 +361,9 @@ export const listedIdsOf = (run: ClockAlternativeRunView | null): string[] =>
     run === null ? [] : [...run.alternatives.map(clock => clock.id), ...(run.also ?? []).flatMap(listedIdsOf)];
 
 
-/** The labels of the searches a generation did not run; a fallback that was not needed is not one of them */
+/** The labels of the searches a generation did not run; a fallback or deferred lower swing count that was not needed is not one of them */
 export const skippedSearchesOf = (generation: Generation): string[] => [
-    ...generation.skipped.filter(task => !task.fallback && !task.coordinated_sources && !task.region_layer && task.id !== TAKT_WITNESS_MAKER).map(pendingClockName),
+    ...generation.skipped.filter(task => !task.fallback && task.deferred_lower_swings !== true && !task.coordinated_sources && !task.region_layer && task.id !== TAKT_WITNESS_MAKER).map(pendingClockName),
     ...(generation.region_deferred ? [REGION_LAYER_LABEL] : []),
 ];
 
@@ -457,7 +457,7 @@ export function regionInputOf(generation: Generation): RegionLayerInput | null {
  * signatures of those that list only stable clocks. Nothing for any other task, or where no clock was stable then.
  */
 export function confirmationCutFor(generation: Generation, task: ClockAlternativeTask, before: (ClockAlternativeRunView | null)[]): Pick<TaskRequest, 'confirmationCut'> {
-    if (generation.incumbent === undefined || !task.only_when_needed || task.fallback === true || task.coordinated_sources === true
+    if (generation.incumbent === undefined || !task.only_when_needed || task.deferred_lower_swings === true || task.fallback === true || task.coordinated_sources === true
         || task.region_layer === true || task.id === TAKT_WITNESS_MAKER) return {};
     const listsOnlyStable = (run: ClockAlternativeRunView): boolean => run.alternatives.every(it => it.verdict === 'stable') && (run.also ?? []).every(listsOnlyStable);
     const stable_signatures = [...new Set(before.flatMap(run => run !== null && run.alternatives.length > 0 && listsOnlyStable(run) ? [run.signature] : []))];
@@ -481,8 +481,12 @@ export function runSlotOf(generation: Generation, task_id: string): number {
 export function acceptPlan(generation: Generation, response: PlannedResponse): void {
     generation.assumptions = { ...response.assumptions, complete: false };
     generation.context = response.context;
-    const tasks = response.tasks.filter(task => task.id !== TAKT_WITNESS_MAKER).map(task =>
-        generation.reused_pass && task.only_when_needed && !task.fallback ? { ...task, only_when_needed: false } : task);
+    const tasks = response.tasks.filter(task => task.id !== TAKT_WITNESS_MAKER).map(task => {
+        if (!generation.reused_pass || !task.only_when_needed || task.fallback) return task;
+        const { deferred_lower_swings: _deferred, ...promoted } = task;
+        void _deferred;
+        return { ...promoted, only_when_needed: false };
+    });
     generation.tasks = tasks;
     generation.smaller_time_study_slot = 1 + tasks.filter(task => !task.coordinated_sources && !task.region_layer).length;
     generation.runs = [null, ...tasks.map(() => null), null];

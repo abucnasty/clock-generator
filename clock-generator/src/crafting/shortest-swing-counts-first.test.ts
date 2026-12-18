@@ -149,7 +149,7 @@ describe("shortest swing counts first", () => {
         expect(gate_split.deferred_lower).toEqual([]);
     });
 
-    it("keeps Search deeper untouched in Node and keeps all lower counts in planClockAlternatives", async () => {
+    it("keeps Search deeper untouched in splitLowerSwingDefinitions", async () => {
         const config = await stone();
         const first = firstDefinitionsFor(config, 101, 1200);
         const expected_descending = first.filter(def => def.lower_swing_count !== undefined).map(def => def.lower_swing_count);
@@ -161,17 +161,129 @@ describe("shortest swing counts first", () => {
         expect(split.first_run.filter(def => def.lower_swing_count !== undefined).map(def => def.lower_swing_count))
             .toEqual(expected_descending);
         expect(split.deferred_lower).toEqual([]);
+    });
 
-        const tasks = planClockAlternatives(config, options).tasks;
-        const planned_lower = tasks
-            .filter(task => task.id.startsWith("swings-") && !task.only_when_needed)
-            .map(task => Number(task.id.slice(7)));
-        const planned_wake_less = tasks
-            .filter(task => task.id.startsWith("swings-") && task.wake_less_fallback === true)
-            .map(task => Number(task.id.slice(7)))
-            .sort((a, b) => a - b);
-        expect(planned_lower).toEqual(expected_descending);
-        expect(planned_wake_less).toEqual([...stone_wake_less].sort((a, b) => a - b));
+    describe("planClockAlternatives deferral", () => {
+        const stone_initial_display = [24, 16, 12, 8, 6, 4, 3, 2, 1];
+        const stone_deferred_display = [
+            100, 96, 92, 88, 84, 80, 76, 74, 72, 70, 68, 66, 64, 62, 60, 58, 56, 54,
+            52, 50, 48, 46, 44, 42, 40, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28,
+            27, 26, 25, 23, 22, 21, 20, 19, 18, 17, 15, 14, 13, 11, 10, 9, 7, 5,
+        ];
+        const stone_non_swing_tasks = [
+            { id: "fractional", label: "Euclidean Swings", only_when_needed: false },
+            { id: "even-hands", label: "Time-Division Windows", only_when_needed: false },
+            { id: "shifted-swings", label: "Phase-Shifted Batch", only_when_needed: true },
+            { id: "full-hand", label: "Pitch Pickups", only_when_needed: true },
+            { id: "primitive-grouped", label: "Round-Robin Polling, shorter window cycle", only_when_needed: true, fallback: true },
+            { id: "metered-takers", label: "Round-Robin Polling, metered takers", only_when_needed: true, fallback: true },
+            { id: "per-branch", label: "Coordinated Sources", only_when_needed: false, coordinated_sources: true },
+        ];
+        const military_tasks = [
+            { id: "fractional", label: "Euclidean Swings", only_when_needed: false },
+            { id: "even-hands", label: "Time-Division Windows", only_when_needed: false },
+            { id: "derived", label: "Time-Study Windows", only_when_needed: true },
+            { id: "uneven-output", label: "Moved Output Swing", only_when_needed: true },
+            { id: "shifted-swings", label: "Phase-Shifted Batch", only_when_needed: true },
+            { id: "swings-3", label: "Takt Batches: 3 output swings each output cycle", only_when_needed: false },
+            { id: "swings-4", label: "Takt Batches: 4 output swings each output cycle", only_when_needed: false },
+            { id: "swings-5", label: "Takt Batches: 5 output swings each output cycle", only_when_needed: false },
+            { id: "swings-1", label: "Takt Batches: 1 output swing each output cycle", only_when_needed: false },
+            { id: "lcm-4", label: "Takt Batches, 2× repeat", only_when_needed: false },
+            { id: "lcm-6", label: "Takt Batches, 3× repeat", only_when_needed: false },
+            { id: "full-hand", label: "Pitch Pickups", only_when_needed: true },
+            { id: "primitive-grouped", label: "Round-Robin Polling, shorter window cycle", only_when_needed: true, fallback: true },
+            { id: "metered-takers", label: "Round-Robin Polling, metered takers", only_when_needed: true, fallback: true },
+            { id: "per-branch", label: "Coordinated Sources", only_when_needed: false, coordinated_sources: true },
+        ];
+
+        it("marks the 54 non-initial lower counts deferred in display order on a long default list", async () => {
+            const config = await stone();
+            const tasks = planClockAlternatives(config, options).tasks;
+            const swing_tasks = tasks.filter(task => /^swings-\d+$/.test(task.id));
+            expect(swing_tasks.map(task => Number(task.id.slice(7)))).toEqual(Array.from({ length: 100 }, (_, at) => 100 - at));
+
+            const initial_tasks = swing_tasks.filter(task => !task.only_when_needed);
+            expect(initial_tasks.map(task => Number(task.id.slice(7)))).toEqual(stone_initial_display);
+            for (const task of initial_tasks) {
+                expect(task.deferred_lower_swings).toBeUndefined();
+                expect("deferred_lower_swings" in task).toBe(false);
+            }
+
+            const deferred_tasks = swing_tasks.filter(task => task.deferred_lower_swings === true);
+            expect(deferred_tasks.map(task => Number(task.id.slice(7)))).toEqual(stone_deferred_display);
+            for (const task of deferred_tasks) {
+                expect(task.only_when_needed).toBe(true);
+                expect(task.fallback).toBeUndefined();
+                expect(task.wake_less_fallback).toBeUndefined();
+            }
+
+            const wake_less_tasks = swing_tasks.filter(task => task.wake_less_fallback === true);
+            expect(wake_less_tasks.map(task => Number(task.id.slice(7))).sort((a, b) => a - b))
+                .toEqual([...stone_wake_less].sort((a, b) => a - b));
+            for (const task of wake_less_tasks) {
+                expect(task).toMatchObject({ only_when_needed: true, fallback: true, wake_less_fallback: true });
+                expect(task.deferred_lower_swings).toBeUndefined();
+            }
+
+            expect(tasks.filter(task => !/^swings-\d+$/.test(task.id))).toEqual(stone_non_swing_tasks);
+        });
+
+        it("defers no lower counts when search_for_fewer_wake_ups is true", async () => {
+            const config = await stone();
+            const deeper: Config = { ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } };
+            const tasks = planClockAlternatives(deeper, options).tasks;
+            expect(tasks.filter(task => task.deferred_lower_swings === true)).toEqual([]);
+            const eligible = tasks
+                .filter(task => /^swings-\d+$/.test(task.id) && task.wake_less_fallback !== true);
+            expect(eligible).toHaveLength(63);
+            expect(eligible.every(task => task.only_when_needed === false)).toBe(true);
+        });
+
+        it("defers no lower counts when terminal_swing_count is forced", async () => {
+            const config = await stone();
+            const forced: Config = { ...config, overrides: { ...config.overrides, terminal_swing_count: 10 } };
+            const tasks = planClockAlternatives(forced, options).tasks;
+            expect(tasks.filter(task => task.deferred_lower_swings === true)).toEqual([]);
+        });
+
+        it("leaves a short lower-count list (Military 240) equal by value with no deferral", async () => {
+            const military = withoutOutsideSupply(await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240));
+            const tasks = planClockAlternatives(military, options).tasks;
+            expect(tasks).toEqual(military_tasks);
+            expect(tasks.filter(task => task.deferred_lower_swings === true)).toEqual([]);
+            expect(tasks.find(task => task.id === "swings-1")).toMatchObject({ only_when_needed: false });
+        });
+
+        it("applies output-swing pass eligibility before selecting deferred lower counts", async () => {
+            const config = await stone();
+            const pass = {
+                limit: { through_count: 4, wait: 6, swing_ticks: 24, placement: { belt: 1, tiles: 1, sender: "s", receiver: "r", copy: 1, upstream_copy: 1 } },
+                wait: 0,
+            } satisfies OutputSwingPass;
+            const tasks = planClockAlternatives(config, options, undefined, pass).tasks;
+            const swing_tasks = tasks.filter(task => /^swings-\d+$/.test(task.id));
+            for (const disallowed of [1, 2, 3, 4]) {
+                expect(swing_tasks.find(task => task.id === `swings-${disallowed}`)).toBeUndefined();
+            }
+            const allowed_eligible = swing_tasks.filter(task => task.wake_less_fallback !== true);
+            expect(allowed_eligible).toHaveLength(59);
+
+            const initial_set = new Set([8, 16, 24, 12, 6, 32, 40, 20, 10, 5]);
+            const deferred_tasks = allowed_eligible.filter(task => task.deferred_lower_swings === true);
+            const expected_deferred = allowed_eligible
+                .map(task => Number(task.id.slice(7)))
+                .filter(count => !initial_set.has(count));
+            expect(expected_deferred).toHaveLength(49);
+            expect(deferred_tasks.map(task => Number(task.id.slice(7)))).toEqual(expected_deferred);
+            for (const task of deferred_tasks) {
+                expect(task.only_when_needed).toBe(true);
+                expect(task.fallback).toBeUndefined();
+                expect(task.wake_less_fallback).toBeUndefined();
+            }
+            const initial_tasks = allowed_eligible.filter(task => !task.only_when_needed);
+            expect(initial_tasks.map(task => Number(task.id.slice(7)))).toEqual([40, 32, 24, 20, 16, 12, 10, 8, 6, 5]);
+        });
     });
 
     describe("local fallback firing and non-firing", () => {

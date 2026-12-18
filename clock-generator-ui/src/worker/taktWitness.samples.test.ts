@@ -96,7 +96,11 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         const ordinary = plan.tasks.filter(task => !task.coordinated_sources && !task.region_layer);
         for (const task of orderAlternativeTasks(ordinary.filter(task => !task.only_when_needed))) await runTask(task);
         const waiting = ordinary.filter(task => task.only_when_needed);
-        const searches = waiting.filter(task => !task.fallback);
+        const deferred_lower = waiting.filter(task => task.deferred_lower_swings === true);
+        if (deferred_lower.length > 0 && stableClockOnOffer(runs, clock => clock.ranking) === undefined) {
+            for (const task of orderAlternativeTasks(deferred_lower)) await runTask(task);
+        }
+        const searches = waiting.filter(task => !task.fallback && task.deferred_lower_swings !== true);
         const fallbacks = waiting.filter(task => task.fallback && !task.wake_less_fallback);
         const needed = searches.length ? searchesToRun(runs, clock => clock.ranking, searches, plan.context.window_cycle_ticks)
             : searchesAreNeeded(runs, clock => clock.ranking) ? fallbacks : [];

@@ -8,6 +8,14 @@ import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerReques
 
 const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature, ...(run.also ?? []).flatMap(signaturesOf)];
 const listsOnlyStable = (run: ClockAlternativeRunView): boolean => run.alternatives.every(it => it.verdict === 'stable') && (run.also ?? []).every(listsOnlyStable);
+const withStrategies = (run: ClockAlternativeRunView | null): Parameters<typeof coordinatedSourcesInputOf>[0][number] =>
+    run === null ? null : {
+        signature: run.signature,
+        parts: run.parts,
+        wider_composition: run.wider_composition,
+        alternatives: run.alternatives.flatMap(({ id, strategy, ranking }) => strategy === undefined ? [] : [{ id, strategy, ranking }]),
+        also: run.also?.map(withStrategies).filter(also => also !== null),
+    };
 
 /**
  * Every request text the worker's core is given, to `onRequest`: the module's instances are made through a stand-in of
@@ -91,6 +99,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
     const send = await startWorker(given, onRequest);
     const results: unknown[][] = [];
     const counts: CoreTaskCounts[][] = [];
+    const listed: string[][] = [];
     for (let run_id = 1; run_id <= generations; run_id++) {
         // the results without their generation's number, so that two generations can be compared
         const made: unknown[] = [];
@@ -129,9 +138,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             const request: Extract<WorkerRequest, { type: 'task' }> = { type: 'task', runId: run_id, config, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
                 ...(incumbent !== undefined && { confirmationCut: { incumbent,
                     stableSignatures: [...new Set(before.flatMap(it => it !== null && it.alternatives.length > 0 && listsOnlyStable(it) ? [it.signature] : []))] } }),
-                ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(it => it === null ? null : {
-                    signature: it.signature, parts: it.parts, wider_composition: it.wider_composition,
-                    alternatives: it.alternatives.flatMap(({ id, strategy, ranking }) => strategy === undefined ? [] : [{ id, strategy, ranking }]) }),
+                ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(withStrategies),
                 ranked.order.map(at => ranked.alternatives[at].id), composition_parts) }),
                 ...(task.region_layer === true && { regionLayer: { regions: planned.context.regions!, recommended: { id: so_far.id, wake_ups: so_far.assessment.wake_ups_per_minute,
                     window_cycle_ticks: so_far.simulationDurationTicks, windows: so_far.clockWindows } } }),
@@ -149,8 +156,12 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         };
         const waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
         for (const task of orderAlternativeTasks(tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer))) await run(task);
-        // as the page dispatches them: the searches, then the fallbacks, then the swing counts whose wake-ups the long run cannot count
-        const searches = waiting.filter(task => !task.fallback);
+        // as the page dispatches them: deferred lower swing counts, then the searches, then the fallbacks, then the swing counts whose wake-ups the long run cannot count
+        const deferred_lower = waiting.filter(task => task.deferred_lower_swings === true);
+        if (deferred_lower.length > 0 && stableClockOnOffer(runs, it => it.ranking) === undefined) {
+            for (const task of orderAlternativeTasks(deferred_lower)) await run(task);
+        }
+        const searches = waiting.filter(task => !task.fallback && task.deferred_lower_swings !== true);
         const fallbacks = waiting.filter(task => task.fallback === true && task.wake_less_fallback !== true);
         const stage = searches.length > 0 ? searches : fallbacks;
         const chosen = searches.length > 0 ? searchesToRun(runs, it => it.ranking, stage, planned.context.window_cycle_ticks) : searchesAreNeeded(runs, it => it.ranking) ? stage : [];
@@ -189,8 +200,9 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         made.push({ selected: ranked.alternatives[ranked.selected_index]?.id ?? null, order: ranked.order.map(at => ranked.alternatives[at].id) });
         results.push(made);
         counts.push(counted);
+        listed.push(ranked.alternatives.map(it => it.id));
         // the generation ends: the page tells each worker, which drops its core session
         expect(await send({ type: 'core-end' })).toEqual([]);
     }
-    return { results, counts };
+    return { results, counts, listed };
 }
