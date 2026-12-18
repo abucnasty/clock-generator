@@ -104,6 +104,17 @@ Changelogs and pull requests say "user", never "player".
 
 The [game verification guide](clock-generator/tests/game/README.md) explains setup, fixture conventions, capture commands and measured evidence.
 
+## Coding standard
+
+Lint rules are enforced in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js).
+
+- **Naming:** Use `snake_case` for variables, parameters, properties, accessors, enum names, and enum members (`_` and leading `_` are allowed on unused variables and parameters; `UPPER_CASE` is allowed alongside `snake_case` on `const` variables and `readonly` class properties). Use `PascalCase` for classes, interfaces, type aliases, type parameters, React components, React contexts, and in `clock-generator`, `const` Zod schemas (`*Schema`) and exported type-companion `const` values. Use `camelCase` for functions, methods, React hooks (`useX`), and callable variables, parameters, and properties.
+- **Non-owned and persisted names:** Never rename external APIs, library/DOM/Node/React/MUI/CSS option keys, wire/JSON/Lua/Sidecar/N-API/WASM boundaries, worker messages, or persisted configuration, record, export, share-link, or browser-storage keys without a dedicated migration. Exact boundary exemptions live in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js).
+- **File length:** Keep non-test, non-generated source files at or under 800 lines.
+- **Comments:** Explain reasons, game facts, or caller contracts; keep exported API docstrings short; delete restatements. Put history (issue or PR numbers, versions, dates, "used to" / "now" changelog narration, retired terms) in commits, PR bodies, `MOVES.md`, or docs rather than code comments.
+- **Helpers and dependencies:** Replace hand-rolled utilities in this order: platform built-ins first, then an existing dependency (`zod`, `fp-ts`, React, MUI), then one small well-known library. Measure bundle size and use an exact version pin for any new engine runtime dependency; run a zero-change blast for any replacement that could change generation or simulation results.
+- **Strategy names:** Name strategies after genuine practices supported by sources read (citing only read sources); keep established Factorio terms (for example, subtick clock); otherwise use plain language.
+
 ## Reuse shared UI components
 
 Use the shared component for a kind of input everywhere it appears, including dialogs. Add variants as props on the
