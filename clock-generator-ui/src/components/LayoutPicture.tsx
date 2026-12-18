@@ -126,15 +126,25 @@ function UnitFrames({ layout, tints }: { layout: Layout; tints: RegionTints }) {
 
 /** A stroke round each unit that a selection takes: the box of everything of it that the picture draws */
 function TakenFrames({ layout, taken }: { layout: Layout; taken: ReadonlyMap<string, number> }) {
+    // one pass over the boxes and inserters: the extent of each unit grows as its entities are met
+    const extents = new Map<number, { min_x: number; min_y: number; max_x: number; max_y: number }>();
+    const grow = (unit: number | undefined, x: number, y: number, w: number, h: number) => {
+        if (unit === undefined) return;
+        const extent = extents.get(unit);
+        if (extent === undefined) { extents.set(unit, { min_x: x - w / 2, min_y: y - h / 2, max_x: x + w / 2, max_y: y + h / 2 }); return; }
+        extent.min_x = Math.min(extent.min_x, x - w / 2);
+        extent.min_y = Math.min(extent.min_y, y - h / 2);
+        extent.max_x = Math.max(extent.max_x, x + w / 2);
+        extent.max_y = Math.max(extent.max_y, y + h / 2);
+    };
+    for (const box of layout.boxes) {
+        const side = Math.max(box.width, box.height);
+        grow(taken.get(`${box.kind}:${box.id}`), box.x, box.y, side, side);
+    }
+    for (const inserter of layout.inserters) grow(taken.get(`inserter:${inserter.id}`), inserter.x, inserter.y, 1, 1);
     return <g pointerEvents="none" data-taken-frames>
-        {[...new Set(taken.values())].sort((a, b) => a - b).map(unit => {
-            const parts = [
-                ...layout.boxes.filter(box => taken.get(`${box.kind}:${box.id}`) === unit).map(box => ({ x: box.x, y: box.y, w: Math.max(box.width, box.height), h: Math.max(box.width, box.height) })),
-                ...layout.inserters.filter(inserter => taken.get(`inserter:${inserter.id}`) === unit).map(inserter => ({ x: inserter.x, y: inserter.y, w: 1, h: 1 })),
-            ];
-            if (parts.length === 0) return null;
-            const min_x = Math.min(...parts.map(p => p.x - p.w / 2)) - 0.7, max_x = Math.max(...parts.map(p => p.x + p.w / 2)) + 0.7;
-            const min_y = Math.min(...parts.map(p => p.y - p.h / 2)) - 0.7, max_y = Math.max(...parts.map(p => p.y + p.h / 2)) + 0.7;
+        {[...extents].sort((a, b) => a[0] - b[0]).map(([unit, extent]) => {
+            const min_x = extent.min_x - 0.7, max_x = extent.max_x + 0.7, min_y = extent.min_y - 0.7, max_y = extent.max_y + 0.7;
             return <g key={unit} data-taken-unit={unit}>
                 <Rect x={(min_x + max_x) / 2} y={(min_y + max_y) / 2} width={max_x - min_x} height={max_y - min_y} fill="none" stroke={INK} strokeWidth={6} rx={7} />
                 <Rect x={(min_x + max_x) / 2} y={(min_y + max_y) / 2} width={max_x - min_x} height={max_y - min_y} fill="none" stroke={TAKEN} strokeWidth={3} rx={7} />

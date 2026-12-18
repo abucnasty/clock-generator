@@ -26,10 +26,10 @@ export function largeRouteScene(belts = 640, total = 12_000) {
     const boxes: LayoutBox[] = [];
     const inserters: LayoutInserter[] = [];
     let next = 1;
-    const per_belt = Math.floor(total / belts);
-    // each belt: `length` pieces, one machine and the rest inserters, in a band 8 tiles high, 20 bands to a column
-    const length = Math.floor(per_belt * 0.6);
+    // each belt: `length` pieces, one machine and the rest of its share inserters, in a band 8 tiles high, 20 bands to a column
+    const length = Math.floor((total / belts) * 0.6);
     for (let belt = 0; belt < belts; belt++) {
+        const per_belt = Math.floor((total * (belt + 1)) / belts) - Math.floor((total * belt) / belts);
         const column = Math.floor(belt / 20), row = belt % 20;
         const left = column * (length + 6), top = row * 8;
         const first = next;
@@ -46,7 +46,7 @@ export function largeRouteScene(belts = 640, total = 12_000) {
 }
 
 /** One call to the fake 2D context: its method (or `set:<property>`) and its arguments */
-export type PaintCall = [string, unknown[]];
+type PaintCall = [string, unknown[]];
 
 /** A 2D context that keeps every call and property write, for a test of what a paint drew without a canvas */
 export function recordingContext() {

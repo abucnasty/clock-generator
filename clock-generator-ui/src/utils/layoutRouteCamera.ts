@@ -1,0 +1,223 @@
+import { entityLabel } from './entityLabel';
+import { laneOrder, referenceOf } from './importSessionModel';
+import { LAYOUT_TILE_PX } from './layoutBounds';
+import { footprintOf, stretchOf, type RoutePiece, type RouteScene, type TileRect } from './layoutRouteScene';
+
+/** Where the picture stands: a tile at (tx, ty) is drawn at (tx · zoom · LAYOUT_TILE_PX + x, ty · zoom · LAYOUT_TILE_PX + y) */
+export interface RouteCamera { x: number; y: number; zoom: number }
+export interface ViewSize { width: number; height: number }
+
+const ROUTE_MAX_ZOOM = 4;
+/** The margin round the build at Fit, in tiles */
+const FIT_MARGIN = 1.5;
+/** The scale a question's stretch is framed at, in CSS pixels a tile */
+const FRAME_MIN_PX = 36, FRAME_MAX_PX = 52;
+/** A lane is a target of its own only where its half of the belt is at least this many CSS pixels across */
+const LANE_TARGET_PX = 24;
+
+const RUN: Record<number, readonly [number, number]> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
+
+/** The tiles a camera shows in a view of `size` */
+export function visibleTiles({ x, y, zoom }: RouteCamera, { width, height }: ViewSize): TileRect {
+    const scale = zoom * LAYOUT_TILE_PX;
+    return { min_x: -x / scale, min_y: -y / scale, max_x: (width - x) / scale, max_y: (height - y) / scale };
+}
+
+/**
+ * The camera that fits the whole build, and the least zoom the view allows: half the fit, and never more than 0.1, so a
+ * wide build is never cut off at Fit. Null where nothing is placed.
+ */
+export function routeFitOf(bounds: TileRect | null, { width, height }: ViewSize): { camera: RouteCamera; min_zoom: number } | null {
+    if (bounds === null) return null;
+    const tiles_wide = bounds.max_x - bounds.min_x + 2 * FIT_MARGIN, tiles_high = bounds.max_y - bounds.min_y + 2 * FIT_MARGIN;
+    const zoom = Math.min(ROUTE_MAX_ZOOM, width / (tiles_wide * LAYOUT_TILE_PX), height / (tiles_high * LAYOUT_TILE_PX));
+    const scale = zoom * LAYOUT_TILE_PX;
+    const centre = { x: (bounds.min_x + bounds.max_x) / 2, y: (bounds.min_y + bounds.max_y) / 2 };
+    return { camera: { zoom, x: width / 2 - centre.x * scale, y: height / 2 - centre.y * scale }, min_zoom: Math.min(0.1, zoom * 0.5) };
+}
+
+const clampRouteZoom = (zoom: number, min_zoom: number): number => Math.min(ROUTE_MAX_ZOOM, Math.max(min_zoom, zoom));
+
+/** Zooms by `factor` about the point `at` of the view, which stays where it is */
+export function zoomAbout(camera: RouteCamera, factor: number, at: { x: number; y: number }, min_zoom: number): RouteCamera {
+    const zoom = clampRouteZoom(camera.zoom * factor, min_zoom);
+    const ratio = zoom / camera.zoom;
+    return { zoom, x: at.x - (at.x - camera.x) * ratio, y: at.y - (at.y - camera.y) * ratio };
+}
+
+/** The camera that frames a stretch, with a tile of margin, at 36 to 52 CSS pixels a tile, centred in the view */
+export function frameStretchOf(rect: TileRect, { width, height }: ViewSize): RouteCamera {
+    const fits = Math.min(width / (rect.max_x - rect.min_x + 2), height / (rect.max_y - rect.min_y + 2));
+    const scale = Math.min(FRAME_MAX_PX, Math.max(FRAME_MIN_PX, fits));
+    const centre = { x: (rect.min_x + rect.max_x) / 2, y: (rect.min_y + rect.max_y) / 2 };
+    return { zoom: scale / LAYOUT_TILE_PX, x: width / 2 - centre.x * scale, y: height / 2 - centre.y * scale };
+}
+
+/** The least pan that brings `rect` into the view, `margin` pixels in from its edges; the same camera where it is in view */
+export function panToShow(camera: RouteCamera, rect: TileRect, { width, height }: ViewSize, margin: number): RouteCamera {
+    const scale = camera.zoom * LAYOUT_TILE_PX;
+    const shift = (low: number, high: number, size: number) => {
+        const from = low * scale, to = high * scale;
+        if (from < margin) return margin - from;
+        if (to > size - margin) return Math.max(margin - from, size - margin - to);
+        return 0;
+    };
+    const dx = shift(rect.min_x + camera.x / scale, rect.max_x + camera.x / scale, width);
+    const dy = shift(rect.min_y + camera.y / scale, rect.max_y + camera.y / scale, height);
+    return dx === 0 && dy === 0 ? camera : { ...camera, x: camera.x + dx, y: camera.y + dy };
+}
+
+/**
+ * The belt of the current question by its line's first piece, the lane its editor has in focus, and the reference tile of
+ * the visit (a direct pick, or Next's choice) that the lane order is read from; without one the stretch's own reference
+ */
+export interface RouteActive { first: number; lane?: 1 | 2; reference?: { x: number; y: number } }
+
+/** Whether a lane of a belt is a target of its own at this zoom: half a tile at least 24 CSS pixels across */
+export const lanePickable = (zoom: number): boolean => (zoom * LAYOUT_TILE_PX) / 2 >= LANE_TARGET_PX;
+
+/**
+ * The lane of a belt piece a point is on: lane 1 is on the left looking the way the piece runs. Null on a splitter and on a
+ * curve, where a small click does not say which side was meant: the whole belt is then the target.
+ */
+export function laneOfPick(piece: RoutePiece, point: { x: number; y: number }): 1 | 2 | null {
+    const run = RUN[piece.direction];
+    if (run === undefined || piece.kind === 'splitter' || piece.shape === 'left' || piece.shape === 'right') return null;
+    const left = (point.x - piece.x) * run[1] - (point.y - piece.y) * run[0];
+    return left > 0 ? 1 : 2;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The subjects the keyboard moves between
+
+type SubjectKind = 'belt' | 'drill' | 'entrance' | 'machine' | 'section';
+
+/** A thing of the picture the diagram's focus can rest on and activate */
+export interface RouteSubject {
+    key: string;
+    kind: SubjectKind;
+    /** Its anchor, in tiles */
+    x: number;
+    y: number;
+    /** The whole paste's place or entity number: the tie-break between subjects at the same distance */
+    order: number;
+    label: string;
+    /** A belt's first piece, or the line of an entrance */
+    first?: number;
+    /** An entrance's entity number; a machine's, drill's or section's id */
+    id?: number;
+    rect?: TileRect;
+}
+
+const HEADINGS: Record<string, string> = { north: 'north', east: 'east', south: 'south', west: 'west' };
+
+/** The belts of a scene, one subject each, anchored on the piece its stretch is read from */
+function beltSubjects(scene: RouteScene): RouteSubject[] {
+    return [...scene.lines.values()].flatMap(({ first, place }) => {
+        const stretch = stretchOf(scene, first);
+        const reference = referenceOf({ route_pieces: stretch, lines: [] }, first);
+        if (reference === null) return [];
+        const heading = laneOrder(reference.direction).heading;
+        return [{ key: `belt:${first}`, kind: 'belt' as const, x: reference.x, y: reference.y, order: place, first,
+            label: heading === null ? `Belt ${place}` : `Belt ${place}, ${HEADINGS[heading]}` }];
+    });
+}
+
+/**
+ * What the diagram's focus moves between: in question mode the belts, drills, unpaired output entrances and machines; in
+ * scope mode the sections (by the picture's tint), else the machines where nothing is tinted
+ */
+export function routeSubjectsOf(scene: RouteScene, mode: 'questions' | 'scope'): RouteSubject[] {
+    const machines = scene.boxes.filter(box => box.kind === 'machine').map((box): RouteSubject =>
+        ({ key: box.key, kind: 'machine', x: box.x, y: box.y, order: box.id, id: box.id, label: entityLabel('machine', box.id), rect: footprintOf(box) }));
+    if (mode === 'scope') {
+        const sections = new Map<number, TileRect>();
+        for (const box of scene.boxes) {
+            if (box.tint === undefined || box.tint === 0) continue;
+            const own = footprintOf(box), rect = sections.get(box.tint);
+            sections.set(box.tint, rect === undefined ? own
+                : { min_x: Math.min(rect.min_x, own.min_x), min_y: Math.min(rect.min_y, own.min_y), max_x: Math.max(rect.max_x, own.max_x), max_y: Math.max(rect.max_y, own.max_y) });
+        }
+        if (sections.size === 0) return machines;
+        return [...sections].sort((a, b) => a[0] - b[0]).map(([section, rect]) => ({
+            key: `section:${section}`, kind: 'section', x: (rect.min_x + rect.max_x) / 2, y: (rect.min_y + rect.max_y) / 2, order: section, id: section, label: `Section ${section}`, rect,
+        }));
+    }
+    const drills = scene.boxes.filter(box => box.kind === 'drill').map((box): RouteSubject => {
+        const place = scene.drill_places.get(box.id);
+        return { key: box.key, kind: 'drill', x: box.x, y: box.y, order: place ?? box.id, id: box.id, label: place === undefined ? entityLabel('drill', box.id) : `Drill ${place}`, rect: footprintOf(box) };
+    });
+    const entrances = scene.entrances.map((it): RouteSubject => {
+        const place = scene.lines.get(it.line)?.place;
+        return { key: `entrance:${it.entity_number}`, kind: 'entrance', x: it.x, y: it.y, order: it.entity_number, id: it.entity_number, first: it.line,
+            label: place === undefined ? `Output end ${it.entity_number}` : `Output end ${it.entity_number}, belt ${place}`, rect: footprintOf(it) };
+    });
+    return [...beltSubjects(scene), ...drills, ...entrances, ...machines];
+}
+
+/** The first subject to focus where none is: the active one, else the one nearest the top left, in reading order */
+export function firstSubjectOf(subjects: readonly RouteSubject[], active: string | null): RouteSubject | null {
+    const chosen = active === null ? undefined : subjects.find(subject => subject.key === active);
+    if (chosen !== undefined) return chosen;
+    let best: RouteSubject | null = null;
+    for (const subject of subjects) {
+        if (best === null || subject.y < best.y || (subject.y === best.y && (subject.x < best.x || (subject.x === best.x && subject.order < best.order)))) best = subject;
+    }
+    return best;
+}
+
+const ARROWS: Record<string, readonly [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+
+/**
+ * The subject an arrow key moves the focus to: the closest one within 45 degrees of the arrow's way, else the closest in
+ * the half plane that way; equal distances go by the whole paste's number. Null where nothing lies that way.
+ */
+export function nextSubjectOf(subjects: readonly RouteSubject[], from: Pick<RouteSubject, 'key' | 'x' | 'y'>, key: string): RouteSubject | null {
+    const way = ARROWS[key];
+    if (way === undefined) return null;
+    let best: { subject: RouteSubject; cone: boolean; distance: number } | null = null;
+    for (const subject of subjects) {
+        if (subject.key === from.key) continue;
+        const dx = subject.x - from.x, dy = subject.y - from.y;
+        const along = dx * way[0] + dy * way[1];
+        if (along <= 1e-9) continue;
+        const cone = Math.abs(dx * way[1] - dy * way[0]) <= along + 1e-9;
+        const distance = Math.hypot(dx, dy);
+        const better = best === null || (cone !== best.cone ? cone
+            : Math.abs(distance - best.distance) > 1e-9 ? distance < best.distance
+                : subject.order !== best.subject.order ? subject.order < best.subject.order : subject.key < best.subject.key);
+        if (better) best = { subject, cone, distance };
+    }
+    return best?.subject ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Callout tags
+
+/** A tag to place at screen text size by its anchor, in view pixels; a higher priority is placed first */
+export interface CalloutTag { key: string; x: number; y: number; width: number; height: number; priority: number }
+interface PlacedCallout extends CalloutTag { left: number; top: number }
+
+/** At most this many tags are placed: the active belt, its entrances and the sections of a scope, never every tile */
+const MAX_CALLOUTS = 24;
+const GAP = 6;
+
+/**
+ * Places the few tags of the view so that none covers another: each tries above its anchor, then below, right, left and
+ * further out, and keeps inside the view. Only the handful of tags given are compared with each other.
+ */
+export function placeCallouts(tags: readonly CalloutTag[], { width, height }: ViewSize): PlacedCallout[] {
+    const ordered = tags.map((tag, index) => ({ tag, index })).sort((a, b) => b.tag.priority - a.tag.priority || a.index - b.index).slice(0, MAX_CALLOUTS);
+    const placed: PlacedCallout[] = [];
+    const clear = (left: number, top: number, tag: CalloutTag) => placed.every(other =>
+        left + tag.width <= other.left || other.left + other.width <= left || top + tag.height <= other.top || other.top + other.height <= top);
+    for (const { tag } of ordered) {
+        const candidates = [
+            [tag.x - tag.width / 2, tag.y - tag.height - GAP], [tag.x - tag.width / 2, tag.y + GAP], [tag.x + GAP, tag.y - tag.height / 2], [tag.x - tag.width - GAP, tag.y - tag.height / 2],
+            [tag.x - tag.width / 2, tag.y - 2 * tag.height - 2 * GAP], [tag.x - tag.width / 2, tag.y + tag.height + 2 * GAP],
+        ].map(([left, top]) => [Math.min(Math.max(0, left), Math.max(0, width - tag.width)), Math.min(Math.max(0, top), Math.max(0, height - tag.height))]);
+        const free = candidates.find(([left, top]) => clear(left, top, tag)) ?? candidates[0];
+        placed.push({ ...tag, left: free[0], top: free[1] });
+    }
+    return placed;
+}

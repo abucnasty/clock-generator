@@ -143,6 +143,8 @@ describe('the camera', () => {
         expect(laneOfPick(piece(1, 0.5, 0.5, 4, 1), { x: 0.5, y: 0.3 })).toBe(1);
         expect(laneOfPick(piece(1, 0.5, 0.5, 4, 1), { x: 0.5, y: 0.7 })).toBe(2);
         expect(laneOfPick(piece(1, 0.5, 0.5, 8, 1), { x: 0.3, y: 0.5 })).toBe(2);
+        // a curve does not say which side a small click meant: the whole belt is the target
+        expect(laneOfPick(piece(1, 0.5, 0.5, 0, 1, { shape: 'left' }), { x: 0.3, y: 0.5 })).toBeNull();
     });
 
     it('moves the focus to the closest subject within 45 degrees, then the half plane, then by number', () => {

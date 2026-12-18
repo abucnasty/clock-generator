@@ -21,6 +21,7 @@ import type { EntityClickType } from './ConfigFlowDiagram';
 import type { LaneEditor } from '../utils/layoutLanes';
 import { LayoutGround, LayoutPicture, type BoxName, type LayoutPlayback } from './LayoutPicture';
 import { LayoutLanePopover } from './LayoutLanePopover';
+import { LayoutRouteView, type LayoutRouteMode } from './LayoutRouteView';
 import { FactorioIcon } from './FactorioIcon';
 import { ItemIcon } from './ItemIcon';
 import { CombinatorTag } from './CombinatorTag';
@@ -81,7 +82,15 @@ interface LayoutViewProps {
     edit?: EntityDialogProps;
     /** Highlight entities beside a timeline and hide the legend's help text. */
     playback?: LayoutPlayback | null;
+    /**
+     * The import's full-route mode, off where it is absent: the whole paste is drawn on a canvas from its route pieces, with
+     * one keyboard stop, and the SVG picture, its legend and its lane editor are not mounted. Selection and editing go
+     * through the mode's own `onActivate`.
+     */
+    route?: LayoutRouteMode | null;
 }
+
+export type { LayoutRouteMode };
 
 interface Transform { x: number; y: number; zoom: number }
 
@@ -195,9 +204,25 @@ function Legend({ unit_outline, part_tints = null, layout, regions, belts, combi
 /**
  * The Layout view of the Build panel: the build drawn from above from the positions its config holds, north up, with the
  * numbers of its inserters and the belts they reach. A click selects, as in the diagram; where `edit` is given it also opens
- * the diagram's edit dialog, and the view itself changes nothing.
+ * the diagram's edit dialog, and the view itself changes nothing. With `route` it is the import's full-route picture instead.
  */
-export function LayoutView({ machines, inserters, belts, chests, drills, not_clocked, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, lane_editor = null, unit_outline = null, part_tints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
+export function LayoutView(props: LayoutViewProps) {
+    return props.route ? <LayoutRoutePicture {...props} route={props.route} /> : <LayoutSvgView {...props} />;
+}
+
+/** The import's full-route picture of the paste: its boxes and inserters from the lists, its belts from the route pieces */
+function LayoutRoutePicture({ machines, inserters, belts, chests, drills, not_clocked, ground_inserters, orbits, unit_outline = null, part_tints = null, height = 640, box, zoom_slot, route }: LayoutViewProps & { route: LayoutRouteMode }) {
+    const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, ground_inserters]);
+    const tints = useMemo(() => (part_tints ?? unit_outline ?? regionTintsOf(orbits))?.of ?? null, [part_tints, unit_outline, orbits]);
+    return (
+        <Box sx={{ mb: 3 }}>
+            <LayoutRouteView route={route} layout={layout} tints={tints} height={height} box={box} empty={NO_POSITIONS} zoom_slot={zoom_slot} />
+            <Notes layout={layout} chests={chests} />
+        </Box>
+    );
+}
+
+function LayoutSvgView({ machines, inserters, belts, chests, drills, not_clocked, ground_inserters, orbits, selection, onSelectionChange, install = null, height = 640, zoom_slot, lane_editor = null, unit_outline = null, part_tints = null, box, taken = null, edit, playback = null }: LayoutViewProps) {
     const { recipeLabel } = useGameNames();
     const layout = useMemo(() => layoutOf({ machines, drills, inserters, belts, chests, not_clocked, ground_inserters }, tileSizeOf), [machines, drills, inserters, belts, chests, not_clocked, ground_inserters]);
     const tints = useMemo(() => unit_outline ?? regionTintsOf(orbits), [orbits, unit_outline]);
