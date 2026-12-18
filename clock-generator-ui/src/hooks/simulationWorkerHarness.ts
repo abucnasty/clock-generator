@@ -56,7 +56,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 const config = formDataToConfig(createDefaultConfig());
 
 type Hook = ReturnType<typeof useSimulationWorker>;
-let rendered: RenderHookResult<Hook, unknown>;
+export let rendered: RenderHookResult<Hook, unknown>;
 const latest = () => rendered.result.current;
 /** An action on the hook as last rendered, as a click makes it, giving back what it returns */
 const call = <T>(action: (hook: Hook) => T): T => { let value!: T; act(() => { value = action(latest()); }); return value; };
