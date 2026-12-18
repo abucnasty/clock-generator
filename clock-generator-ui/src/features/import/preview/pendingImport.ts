@@ -36,6 +36,7 @@ export const sameUnits = (a: readonly number[], b: readonly number[]): boolean =
 export interface BlueprintSession {
     text: string;
     answers: ImportInputs["answers"];
+    circuit_recipes?: ImportInputs['circuitRecipes'];
     inserter_filters: NonNullable<ImportInputs['inserterFilters']>;
     profile_id: string;
     setpoint: TargetValues;
@@ -61,7 +62,7 @@ export interface BlueprintSession {
 }
 
 /** What the dialog of a pasted blueprint can change in its session; the import is asked again where it can move the answer */
-export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>;
+export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>;
 
 export function hasCurrentProduct(session: BlueprintSession): boolean {
     const selected = session.pasted.selection;

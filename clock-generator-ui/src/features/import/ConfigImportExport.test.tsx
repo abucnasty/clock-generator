@@ -344,6 +344,42 @@ describe('a pasted blueprint', () => {
         props.item_names = ['iron-ore', 'iron-plate', 'copper-ore', 'stone'];
     }
     beforeEach(resetPastePreview);
+    it('keeps wired machines blocked until each fixed recipe is chosen and reloads the model', { timeout: 20_000 }, async () => {
+        const { user } = Render(data.names);
+        const entities = [1, 2, 3].map(entity_number => ({
+            entity_number, name: 'foundry', position: { x: entity_number * 6 + 0.5, y: 0.5 },
+            ...(entity_number === 3 ? { recipe: 'casting-steel' } : { control_behavior: { set_recipe: true } }),
+        }));
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities, wires: [[1, 1, 2, 1]] } } as never));
+        const dialog = await dialogOpen();
+        const field = (n: number) => within(dialog).getByRole('button', { name: `Machine ${n} recipe` });
+        const choose = async (n: number) => {
+            await user.click(field(n));
+            const picker = within(screen.getByRole('dialog', { name: /^Choose a recipe for/ }));
+            await user.type(picker.getByRole('textbox', { name: 'Search recipes' }), 'casting steel');
+            await user.click(picker.getByRole('button', { name: 'Casting steel' }));
+            await user.click(picker.getByRole('button', { name: 'Apply' }));
+            await vi.waitFor(() => expect(screen.queryByText('Reading the blueprint again…')).toBeNull());
+        };
+        expect(apply().disabled).toBe(true);
+        await choose(1);
+        expect(dialog.textContent).toContain('Machine 2 gets its recipe from the circuit network');
+        expect(dialog.textContent).not.toContain('Machine 1 gets its recipe from the circuit network');
+        expect(apply().disabled).toBe(true);
+        await choose(2);
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        await act(async () => { fireEvent.contextMenu(field(1)); });
+        await vi.waitFor(() => expect(dialog.textContent).toContain('Machine 1 gets its recipe from the circuit network'));
+        expect(apply().disabled).toBe(true);
+        await choose(1);
+        await vi.waitFor(() => expect(apply().disabled).toBe(false));
+        expect(dialog.textContent).toContain('The model uses a fixed recipe for each machine below. The circuit may change the recipe in game.');
+        fireEvent.click(apply());
+        const config = formDataToConfig(vi.mocked(props.onApplyPaste).mock.calls[0][0]);
+        const reloaded = parseConfigFromJson(JSON.stringify(withConfigFormat(config)));
+        expect(reloaded.machines.map(machine => machine.recipe.name)).toEqual(['casting-steel', 'casting-steel', 'casting-steel']);
+    });
+
     const dialogOpen = () => screen.findByRole('dialog', { name: 'Confirm Import from Factorio' });
     const pastePrompt = () => screen.findByRole('dialog', { name: 'Paste from Factorio' });
 
@@ -469,7 +505,7 @@ describe('a pasted blueprint', () => {
         const reading = 'Reading the blueprint again…';
         const settled = () => vi.waitFor(() => expect(screen.queryAllByText(reading)).toHaveLength(0));
         const circuitAnswer = reuseBlueprintAnswers(blueprintAnswer);
-        const missing_recipe = 'Machine 40 gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.';
+        const missing_recipe = 'Machine 40 gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.';
 
         function beltBlacklist(filter: { name: string; quality?: string; comparator?: string }, mode = 'blacklist', slot = 1) {
             const stock = (name: string) => ({ infinity_settings: { filters: [{ index: 1, name, count: 100, mode: 'at-least' }] } });

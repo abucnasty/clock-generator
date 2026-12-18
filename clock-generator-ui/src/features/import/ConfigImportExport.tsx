@@ -215,7 +215,7 @@ export function ConfigImportExport({
     const [profile_store] = useState(() => openProfileStore(profile_storage));
     const blueprint_ask_ref = useRef(0);
     /** Asks the import for the session, with `item`: the item of the setpoint that holds after import */
-    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'selection' | 'product' | 'route_pieces'>, item: ItemRef | null) => {
+    const askBlueprint = useCallback((session: Pick<BlueprintSession, 'text' | 'answers' | 'circuit_recipes' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'selection' | 'product' | 'route_pieces'>, item: ItemRef | null) => {
         const entry = profile_store.find(session.profile_id) ?? profile_store.find(STARTING_TEMPLATE_ID)!;
         const research: ImportInputs['research'] = researchChoiceOf(entry);
         return askEngine({ kind: 'pasted-blueprint', text: session.text, inputs: {
@@ -223,6 +223,7 @@ export function ConfigImportExport({
                 ...(item !== null && !(session.selection.length > 0 && session.product !== undefined) && { item }),
                 copies: session.setpoint.copies,
             },
+            ...(session.circuit_recipes && { circuitRecipes: session.circuit_recipes }),
             ...(Object.keys(session.inserter_filters).length > 0 && { inserterFilters: session.inserter_filters }),
             // the pieces of this text are kept from its first reply: they are not sent again for each answer
             ...(session.route_pieces !== undefined && { omitRouteGeometry: true as const }),
@@ -411,7 +412,7 @@ export function ConfigImportExport({
             }) };
         if (change.setpoint) setImportSelections(selections => selections.target ? selections : { ...selections, target: true });
         const ticked = change.setpoint !== undefined || import_selections.target;
-        const asks = change.answers !== undefined || change.inserter_filters !== undefined || change.profile_id !== undefined || change.selection !== undefined
+        const asks = change.circuit_recipes !== undefined || change.answers !== undefined || change.inserter_filters !== undefined || change.profile_id !== undefined || change.selection !== undefined
             || change.product !== undefined
             || (change.setpoint !== undefined && change.setpoint.copies !== current.setpoint.copies)
             || !sameItem(heldItem(next, ticked), heldItem(current, import_selections.target));

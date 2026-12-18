@@ -1,7 +1,7 @@
 /**
  * A machine whose recipe a circuit sets (control_behavior.set_recipe). With no wire, no signal reaches it, so the import
  * uses the recipe the blueprint holds, as the note `circuit:recipe` says. With a circuit wire, the recipe is the circuit's
- * and the import leaves the machine out: noted `circuit:wired-recipe`, with no row and in no unit. The import asks what
+ * and without an explicit model choice the import leaves the machine out: noted `circuit:wired-recipe`, with no row and in no unit. The import asks what
  * its drop puts on a lane that the build takes from, including a lane it shares with a known drop.
  *
  * The mock blueprint `fixtures/circuit-recipe/two-foundries.json`, read as JSON and encoded here: foundry 1 (casting iron
@@ -11,7 +11,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { itemRef } from "../data/item-ref";
+import { itemRef, recipeRef } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import type { FactorioBlueprintFile } from "../blueprints/blueprint";
 import { encodeBlueprintFileBrowser } from "../blueprints/serde-browser";
@@ -31,7 +31,7 @@ const wired = (wires: number[][], file = mock()): Mock => ({ blueprint: { ...fil
 /** The mock without some entities */
 const without = (numbers: number[], file = mock()): Mock => ({ blueprint: { ...file.blueprint, entities: file.blueprint.entities.filter(e => !numbers.includes(e.entity_number)) } });
 
-const run = (file: Mock, inputs: { selection?: number[]; answers?: ImportInputs["answers"] } = {}): ImportBuild => {
+const run = (file: Mock, inputs: Pick<Partial<ImportInputs>, "selection" | "answers" | "circuitRecipes"> = {}): ImportBuild => {
     const text = encodeBlueprintFileBrowser(file as unknown as FactorioBlueprintFile);
     const build = importBlueprint(text, { research: RESEARCH, answers: {}, ...inputs }, DATA);
     if (build.kind !== "build") throw new Error(build.problem);
@@ -131,4 +131,25 @@ describe("an inserter's quality in the import summary (other-inserters P8)", () 
         expect(rowOf(build, 50)).toBeUndefined();
         expect(entity(1)).not.toHaveProperty("quality");
     });
+});
+
+it("uses only explicit compatible recipes for wired foundries without saved recipes", () => {
+    const file = wired(BOTH);
+    for (const entity of file.blueprint.entities) {
+        if (entity.entity_number <= 2 && "recipe" in entity) delete entity.recipe;
+    }
+    const steel = recipeRef("casting-steel");
+    const partial = run(file, { circuitRecipes: { 1: steel, 2: recipeRef("iron-gear-wheel") } });
+    expect(partial.missing_circuit_recipes).toEqual([2]);
+    expect(partial.circuit_recipe_choices?.map(row => row.entity_number)).toEqual([1, 2]);
+    expect(partial.circuit_recipe_choices?.[0].options).toContain("casting-steel");
+    expect(partial.circuit_recipe_choices?.[0].options).not.toContain("iron-gear-wheel");
+    expect(partial.machines.find(m => m.id === rowOf(partial, 1)?.id)?.recipe).toEqual(steel);
+    const cut = run(file, { selection: [31], circuitRecipes: { 1: steel } });
+    expect(cut.missing_circuit_recipes).toEqual([2]);
+    expect(cut.circuit_recipe_choices).toEqual(partial.circuit_recipe_choices);
+    const complete = run(file, { circuitRecipes: { 1: steel, 2: steel } });
+    expect(complete.missing_circuit_recipes).toBeUndefined();
+    expect(complete.machines.filter(m => m.recipe.name === steel.name)).toHaveLength(2);
+    expect(run(file).missing_circuit_recipes).toEqual([1, 2]);
 });

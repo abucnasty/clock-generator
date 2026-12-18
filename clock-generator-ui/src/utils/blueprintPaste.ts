@@ -430,7 +430,7 @@ export const IMPORT_CAUSE_WORDS = {
         return `${prefix} ${reasons[blocker.reason]}.`;
     },
     missingCircuitRecipe: (number: number) =>
-        `${entityLabel('machine', number)} gets its recipe from the circuit network. Turn off Set recipe, choose a recipe in Factorio, and paste again.`,
+        `${entityLabel('machine', number)} gets its recipe from the circuit network. Choose a fixed recipe for the model before importing.`,
     product: 'This blueprint has more than one product. Choose one as the setpoint.',
     sectionProduct: 'This section has more than one product. Choose one as the setpoint.',
     questions: (count: number) => `Answer the ${count} open question${count === 1 ? '' : 's'}.`,
