@@ -846,6 +846,28 @@ describe('tasks alongside the primary alternative', () => {
             expect(latest().find_note?.slot).toEqual({ id: 'per-branch', index: 2 });
         });
 
+        it('excludes inapplicable composition and region tasks from Find', async () => {
+            await initialize(true);
+            const { finish, run_id } = start([first_batch, per_branch, task('region-layer', 'Region', { region_layer: true })]);
+            finish('one', null);
+            if (witnessWorker(run_id)) finishWitness(run_id);
+            expect(latest().deferred_find).toEqual([]);
+        });
+
+        it.each([true, false])('keeps the same stop and aliases with the short reply first: %s', async early => {
+            cores(4);
+            auto_finish_short_period = early;
+            await initialize(true);
+            const { run_id, finish, requests } = start(two_tasks, { initial_task_ids: ['two', 'one'] } as ClockAlternativeContext);
+            finish('two', [{ ...selectionClock('two', 1), qualification: { qualifies: false, failed_clause: 'one_copy_recovery', labels: [] } }]);
+            expect(requests().find(r => r.taskId === 'one')?.assessedSignatures).toEqual(['primary', 'two']);
+            finish('one', [selectionClock('one', 4)]);
+            if (!early) workers.forEach(w => w.finishEmptyShortPeriod());
+            expect(latest().find_note).toMatchObject({ slot: { id: 'one', index: 1 }, clock: 'one' });
+            expect(latest().is_running).toBe(false);
+            expect(run_id).toBeDefined();
+        });
+
         it('keeps a counts-only Improve offer after an unsuccessful Find', async () => {
             await initialize(true);
             generate({ ...config, overrides: { ...config.overrides, derive_clock_windows: true } });

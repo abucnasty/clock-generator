@@ -49,3 +49,44 @@ it("maps both default entries with the deeper switch to untightened Improve", as
     expect(withoutProof(generateClockAlternatives(deeper, { logger: quiet }))).toEqual(expected);
     expect(withoutProof(generateQuietClockAlternatives(deeper))).toEqual(expected);
 }, 600000);
+
+it("charges attempts with no export to repeated Find", async () => {
+    const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120);
+    const run = generateStaged(config, { ...options, stages: "full" });
+    expect(run.find_manifest.some(row => row.slot === "per-branch" && row.made === false)).toBe(true);
+    expect(run.stage_ticks.new_improve).toBe(0);
+    expect(run.stage_ticks.repeated_find).toBe(run.stage_ticks.find);
+}, 600000);
+
+it("logs one Find and one combined ledger through either deeper entry", async () => {
+    vi.stubEnv("CLOCK_FIND_PREVIEW", "0");
+    const { generateClockAlternatives } = await import("./alternatives");
+    const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+    const deeper = { ...config, overrides: { ...config.overrides, search_for_fewer_wake_ups: true } };
+    const a: MakerLogEvent[] = [], b: MakerLogEvent[] = [];
+    const staged = generateStaged(config, { ...options, stages: "find+improve", makerLog: e => a.push(e) });
+    expect(generateStaged(deeper, { ...options, stages: "find+improve" })).toEqual(staged);
+    generateClockAlternatives(deeper, { logger: quiet, makerLog: e => b.push(e) });
+    for (const name of ["ticks", "seconds", "find_confirmed"]) expect(b.filter(e => e.event === name)).toHaveLength(1);
+    const arrivals = (events: MakerLogEvent[]) => events.filter(e => ["find_examined", "find_confirmed"].includes(e.event));
+    expect(arrivals(b)).toEqual(arrivals(a));
+    const rows = (events: MakerLogEvent[]) => (events.find(e => e.event === "ticks")!.rows as { purpose: string }[]).filter(row => row.purpose !== "priced_proof");
+    expect(rows(b)).toEqual(rows(a));
+}, 600000);
+
+it("keeps output wait events in pass order and tightens full within its legacy pass", async () => {
+    vi.stubEnv("CLOCK_FIND_PREVIEW", "0");
+    const { isolatedPair } = await import("../../tests/configs/isolated-output-swing-pair");
+    const { generateClockAlternatives } = await import("./alternatives");
+    const config = await isolatedPair();
+    const events: MakerLogEvent[] = [];
+    const full = generateStaged(config, { ...options, stages: "full", makerLog: e => events.push(e) });
+    const examined = events.filter(e => e.event === "find_examined");
+    expect(new Set(examined.map(e => e.pass)).size).toBeGreaterThan(1);
+    const first = examined.find(e => e.qualifies);
+    expect(first).toBeDefined();
+    expect(events.find(e => e.event === "find_confirmed")).toMatchObject({ pass: first!.pass, ticks: first!.ticks, slot: first!.slot });
+    const legacy = generateClockAlternatives(config, { logger: quiet, search_stage: "full" });
+    expect(full.legacy.alternatives[full.legacy.selected_index].judged_output_wait).toBe(legacy.alternatives[legacy.selected_index].judged_output_wait);
+    expect(full.manifest.some(row => row.slot === "tighten-selected" && row.pass.startsWith("wait:"))).toBe(true);
+}, 600000);

@@ -66,3 +66,14 @@ it("explains deferred searches with the Find verdict", async () => {
         { logger: { ...quiet, log: message => messages.push(message) } });
     expect(messages.find(message => message.startsWith("Not searched"))).toContain("qualifies for Find");
 });
+
+it("hashes compact reasons like the same portable text", async () => {
+    const { reasonId } = await import("../state/reason-table");
+    const { valueKeyOf } = await import("./staged");
+    const { toPortable } = await import("./sequence/compact-history");
+    reasonId("earlier job");
+    const history = { total_duration_ticks: 1, entities: [{ columns: { reason: Uint32Array.of(reasonId("changed state")) } }] };
+    expect(valueKeyOf({ serializable_state_transition_history: history })).toBe(valueKeyOf({
+        serializable_state_transition_history: toPortable(history as unknown as Parameters<typeof toPortable>[0]),
+    }));
+});
