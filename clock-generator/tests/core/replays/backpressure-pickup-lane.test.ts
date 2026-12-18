@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../src/entities/traits/lane-ends";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep } from "../core-part";
 
 /**
@@ -40,16 +40,16 @@ test("partial stacks remain until consumed and one lane cannot give two stacks i
     expect(() => askCorePart(null, [...steps, { snapshot: { stock: 0, tick: 1 } }])).toThrow("behind");
 });
 
-// The first hands recorded from lanes under backpressure at rest in Factorio 2.1.21, 16-item hands on four-item belt stacks
+// The first hands recorded from lanes under backpressure at rest in Factorio, 16-item hands on four-item belt stacks
 // (docs/belt-pickup/experiments.md, tick-pattern matrix): a stack a tick while the pickup exposes enough of them, then as
 // fast as the belt brings them into reach.
 const TIERS = [["turbo", "turbo-transport-belt"], ["express", "express-transport-belt"], ["fast", "fast-transport-belt"], ["normal", "transport-belt"]] as const;
 const INSERTER = "inserter:2";
 let config: Config;
-beforeAll(async () => { config = await loadConfigFromFile(path.join(GameFixturePaths.DIFFERENT_ITEMS, "config.json")); });
+beforeAll(async () => { config = await loadConfigFromFile(path.join(game_fixture_paths.DIFFERENT_ITEMS, "config.json")); });
 
 /** The ticks the core's hand grabs a stack in, from the first grab: accumulators from lanes at rest of the tier */
-function grabTicks(type: string, length: 0.5 | 1, sameItem: boolean): number[] {
+function grabTicks(type: string, length: 0.5 | 1, same_item: boolean): number[] {
     const copy = withEveryLaneEnd(structuredClone(config), "dead_end");
     const input = copy.inserters.find(i => i.source.type === "belt")!;
     if (input.source.type !== "belt") throw Error("Expected a belt source");
@@ -59,7 +59,7 @@ function grabTicks(type: string, length: 0.5 | 1, sameItem: boolean): number[] {
     input.filters = [{ name: "accumulator", quality: "normal" }];
     const belt = copy.belts.find(b => b.id === input.source.id)!;
     belt.type = type as typeof belt.type;
-    belt.lanes.forEach((lane, index) => { lane.ingredient = sameItem || index === 0 ? { name: "accumulator", quality: "normal" } : { name: "supercapacitor", quality: "normal" }; lane.stack_size = 4; });
+    belt.lanes.forEach((lane, index) => { lane.ingredient = same_item || index === 0 ? { name: "accumulator", quality: "normal" } : { name: "supercapacitor", quality: "normal" }; lane.stack_size = 4; });
     // a stack spacing is 64 units, and every belt moves at least one unit a tick: 5 x 64 ticks hold a hand of four stacks
     const steps: PartStep[] = Array.from({ length: 5 * 64 }, (_, tick) => ({ pickup: { inserter: INSERTER, tick } }));
     const hands = askCorePart(copy, steps).answers as PartHand[];

@@ -15,15 +15,15 @@ export function useStickyHeaderHeight(ref: RefObject<HTMLElement | null>) {
             return;
         }
         const root = document.documentElement;
-        let previousHeight = 0;
+        let previous_height = 0;
         const observer = new ResizeObserver(() => {
             const box = header.getBoundingClientRect();
             const height = box.height;
             root.style.setProperty('--app-header-height', `${height}px`);
             // what is scrolled to by the keyboard or by script stops short of the header, instead of ending up under it
             root.style.scrollPaddingTop = `calc(${height}px + 8px + var(--sticky-under-header, 0px))`;
-            const grew = height > previousHeight;
-            previousHeight = height;
+            const grew = height > previous_height;
+            previous_height = height;
             const active = document.activeElement;
             if (grew && active instanceof HTMLElement && active.closest('main') && isUnderHeader(active.getBoundingClientRect(), box.bottom)) {
                 // honours the scroll padding just set

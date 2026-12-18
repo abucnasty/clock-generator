@@ -50,7 +50,7 @@ const zero = (): Bonuses => ({
 describe('the store', () => {
     it('lists the two templates for empty storage and writes nothing', () => {
         const { store, setItem, items } = open();
-        expect(store.entries().map(entry => [entry.name, entry.isTemplate])).toEqual([['No research', true], ['All research', true]]);
+        expect(store.entries().map(entry => [entry.name, entry.is_template])).toEqual([['No research', true], ['All research', true]]);
         expect(store.snapshot().profiles).toEqual([]);
         expect(store.saved).toBe(true);
         expect(setItem).not.toHaveBeenCalled();
@@ -333,13 +333,13 @@ describe('what the store refuses', () => {
             expect(store.snapshot()).toBe(before);
         }
 
-        const validBonuses = [
+        const valid_bonuses = [
             ['a belt bonus above 3', bonuses({ belt_stack_size_bonus: 4 })],
             ['a bulk bonus of 254', bonuses({ bulk_inserter_capacity_bonus: 254 })],
             ['mining productivity with decimals', bonuses({ mining_drill_productivity_bonus: 79990.1234 })],
             ['no bonus at all', zero()],
         ] satisfies [unknown, unknown, ...unknown[]][];
-        for (const [, change] of validBonuses) {
+        for (const [, change] of valid_bonuses) {
             expect(checkBonuses(change)).toBeNull();
             const { store } = open();
             store.create('Mine', 'no-research');
@@ -388,14 +388,14 @@ describe('the templates', () => {
     it('keeps the built-in template identities and order', () => {
         expect(TEMPLATES.map(template => template.name)).toEqual(['No research', 'All research']);
         expect(TEMPLATES[0].bonuses).toEqual(zero());
-        expect(TEMPLATES[0].setYours).toEqual({ mining: false, recipes: false });
+        expect(TEMPLATES[0].set_yours).toEqual({ mining: false, recipes: false });
 
         const all = TEMPLATES[1];
         expect(all.bonuses.mining_drill_productivity_bonus).toBe(30000);
         expect(all.bonuses.inserter_stack_size_bonus).toBe(3);
         expect(all.bonuses.bulk_inserter_capacity_bonus).toBe(11);
         expect(all.bonuses.belt_stack_size_bonus).toBe(3);
-        expect(all.setYours).toEqual({ mining: true, recipes: true });
+        expect(all.set_yours).toEqual({ mining: true, recipes: true });
         expect(TEMPLATES[0].bonuses.recipes).toEqual({});
 
         expect(TEMPLATES.map(template => template.id)).toEqual(['no-research', 'all-finite-research']);
@@ -474,7 +474,7 @@ describe('the templates', () => {
 
 describe('the starting profile', () => {
     const own = (id: string, mining: number) => ({ id, name: 'Own', template: 'all-finite-research', bonuses: { ...zero(), mining_drill_productivity_bonus: mining } });
-    const stored = (lastUsed: string | null, profiles: unknown[] = [], version = 1) => JSON.stringify({ version, profiles, lastUsed });
+    const stored = (last_used: string | null, profiles: unknown[] = [], version = 1) => JSON.stringify({ version, profiles, lastUsed: last_used });
 
     it('defaults to All research when storage is absent', () => {
         expect(STARTING_TEMPLATE_ID).toBe('all-finite-research');

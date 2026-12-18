@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "vitest";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartEvent, type PartHand, type PartMachine, type PartStep } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";
 
@@ -13,11 +13,11 @@ import { readCommittedJson } from "../../committed-data.cjs";
  * and each inserter's events of the ticks up to 20 are laid against the game's. The core's tick k is the TypeScript test's
  * tick k - 1 (its first update ran at tick 0), so the events are told by the TypeScript's tick.
  */
-const observedEventNames = { alarm: "Alarm", wake: "Activation", sleep: "Deactivation", update: "Update" } as const;
+const observed_event_names = { alarm: "Alarm", wake: "Activation", sleep: "Deactivation", update: "Update" } as const;
 
 interface NativePartial {
     visible: { tick: number; hands: number[]; source_output: number[]; finished: number[]; sink_cable: number[] }[];
-    events: { probe_tick: number; event: keyof typeof observedEventNames; role: string }[];
+    events: { probe_tick: number; event: keyof typeof observed_event_names; role: string }[];
 }
 
 /** The measured independent AM3 -> stack16 -> empty48-slot sink topology, with no injected held items (inserter-scheduling.fixture.ts) */
@@ -32,7 +32,7 @@ const CONFIG = {
 const CELLS = [1, 2, 3];
 
 test("Mechanics: the core's production source transfers derive RI5 partial sleep, activation and top-up outcomes", () => {
-    const native: NativePartial = readCommittedJson(path.join(GameFixturePaths.PARTIAL_HAND_NOTIFICATIONS, "observations.json.zst"));
+    const native: NativePartial = readCommittedJson(path.join(game_fixture_paths.PARTIAL_HAND_NOTIFICATIONS, "observations.json.zst"));
     const steps: PartStep[] = [
         ...CELLS.map((n, k) => ({ add: { machine: `machine:${n}`, item: { name: "copper-cable", quality: "normal" as const }, quantity: [0, 8, 16][k] } })),
         { observe: {} },
@@ -70,6 +70,6 @@ test("Mechanics: the core's production source transfers derive RI5 partial sleep
     const events = at.flatMap(({ tick, events }) => (answers[events] as PartEvent[]).map(([event, entity]) => ({ tick, event, entity })));
     for (const n of CELLS) {
         expect(events.filter(it => it.entity === `inserter:${n}` && it.tick <= 20).map(it => [it.tick, it.event]), `inserter:${n}`)
-            .toEqual(native.events.filter(it => it.role === `hand_${n}`).map(it => [it.probe_tick, observedEventNames[it.event]]));
+            .toEqual(native.events.filter(it => it.role === `hand_${n}`).map(it => [it.probe_tick, observed_event_names[it.event]]));
     }
 });

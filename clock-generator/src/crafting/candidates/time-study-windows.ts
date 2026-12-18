@@ -350,9 +350,9 @@ function feedObserved(
         return null;
     }
     const run = runAsBuiltCheck(config, windows, window_cycle, logger, start_phases,
-        (n, total) => options.on_progress_detail?.(`Checking observed windows for the loop's enable windows, clock start ${n}/${total}`),
+        (n, total) => options.onProgressDetail?.(`Checking observed windows for the loop's enable windows, clock start ${n}/${total}`),
         FREE_RUNNING_CHECK_TICKS, undefined, true);
-    return trialWithLoopWindows(config, windows, window_cycle, run, start_phases, logger, options.on_progress_detail, true,
+    return trialWithLoopWindows(config, windows, window_cycle, run, start_phases, logger, options.onProgressDetail, true,
         options.loop_windows !== "out-of-loop");
 }
 
@@ -385,14 +385,14 @@ export function timeStudyWindowsClock(
     const planned_stable = stability_check.holds;
     const non_deriving_config: Config = { ...plan.config, overrides: { ...config.overrides, derive_clock_windows: false } };
     const checkPlanned = () => runAsBuiltCheck(non_deriving_config, planned_windows, window_cycle, logger, AS_BUILT_START_PHASES,
-        (n, total) => options.on_progress_detail?.(`Checking planned windows, clock start ${n}/${total}`), FREE_RUNNING_CHECK_TICKS, undefined, true);
+        (n, total) => options.onProgressDetail?.(`Checking planned windows, clock start ${n}/${total}`), FREE_RUNNING_CHECK_TICKS, undefined, true);
     const planned_run = planned_stable && mode === "prefer_planned" ? withFindProductionTrial(checkPlanned) : checkPlanned();
     let planned_check = planned_run.check;
     let clock_only_run = clockOnlyRunOf(planned_run.result);
     if (planned_stable && planned_check.holds) {
         // the check just made covered the unshifted run, every pickup phase start and the long run on these windows
         planned_check = runAsBuiltCheck(non_deriving_config, planned_windows, window_cycle, logger, FULL_CHECK_START_PHASES,
-            (n, total) => options.on_progress_detail?.(`Confirming planned windows, clock start ${n}/${total}`),
+            (n, total) => options.onProgressDetail?.(`Confirming planned windows, clock start ${n}/${total}`),
             FREE_RUNNING_CHECK_TICKS, { run: planned_run, long_run_ticks: FREE_RUNNING_CHECK_TICKS }, true).check;
     }
     logger.log(`Derived enable windows: planned enable windows as-built actual=${planned_check.actual_output_items} stable=${planned_check.holds} (${planned_check.start_phases_checked} start phases)`);
@@ -400,7 +400,7 @@ export function timeStudyWindowsClock(
     const feedPlanned = () => {
         const fed = planned_stable && planned_check.holds && options.loop_windows !== false
             ? trialWithLoopWindows(non_deriving_config, planned_windows, window_cycle, { check: planned_check, stock: planned_run.stock },
-                planned_check.start_phases_checked > AS_BUILT_START_PHASES ? FULL_CHECK_START_PHASES : AS_BUILT_START_PHASES, logger, options.on_progress_detail, true,
+                planned_check.start_phases_checked > AS_BUILT_START_PHASES ? FULL_CHECK_START_PHASES : AS_BUILT_START_PHASES, logger, options.onProgressDetail, true,
                 options.loop_windows !== "out-of-loop")
             : null;
         if (fed !== null) {
@@ -423,11 +423,11 @@ export function timeStudyWindowsClock(
     const uneven = mode !== "moved_output_swing" ? null : movedOutputSwingWindows(
         config, final_history, output_inserter_ids, clock.lane_hand_room, window_cycle,
         Math.min(...output_machine_state_machines.map(machine => machine.crafting_rate.ticks_per_craft)),
-        logger, options.on_progress_detail, options.time_study_hand_room_outside);
+        logger, options.onProgressDetail, options.time_study_hand_room_outside);
     // without a moved swing that works there is nothing to export; plain observed windows are their own alternative
     const derived: Omit<TimeStudyWindows, "even_output_windows" | "search"> & { search?: SearchReport } = mode === "moved_output_swing"
         ? uneven ?? { windows: null, end_padding_ticks: null, verification: null, as_built: null }
-        : deriveClockWindows(plan.config, final_history, output_inserter_ids, clock.lane_hand_room, window_cycle, logger, options.on_progress_detail,
+        : deriveClockWindows(plan.config, final_history, output_inserter_ids, clock.lane_hand_room, window_cycle, logger, options.onProgressDetail,
             options.time_study_hand_room_outside);
     const report: TimeStudyWindowsReport = {
         succeeded: derived.windows !== null,
@@ -443,7 +443,7 @@ export function timeStudyWindowsClock(
 
     if (derived.windows !== null && derived.verification !== null) {
         const full_hand = pitchPickupsTransferWindows(non_deriving_config, derived.windows, derived.verification,
-            output_inserter_ids, entity_registry, window_cycle, logger, options.on_progress_detail);
+            output_inserter_ids, entity_registry, window_cycle, logger, options.onProgressDetail);
         let windows = full_hand?.windows ?? derived.windows;
         if (full_hand) {
             if (stability_check.as_built !== undefined) withdrawFindCheck(stability_check.as_built, "export changed");

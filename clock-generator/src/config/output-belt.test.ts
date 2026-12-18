@@ -1,14 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
-import { ConfigPaths } from "./config-paths";
+import { config_paths } from "./config-paths";
 import { OutputBelt, outputBeltGeometry, outputBeltProblems, streamPhase } from "./output-belt";
 import { outputBeltJoinOf } from "../entities/belt/join/output-belt-join";
 import { automationRow } from "../../tests/configs/automation-row";
 
 /**
- * The output belt of the automation science build of nine copies, as its scaffold has it (read in the game, Factorio
- * 2.1.24, by the API reads of each belt piece). Copies 1 to 4 side-load onto the exits of stretch 1, which side-loads
+ * The output belt of the automation science build of nine copies, as its scaffold has it (read in Factorio
+ * by the API reads of each belt piece). Copies 1 to 4 side-load onto the exits of stretch 1, which side-loads
  * onto the entrance at the start of stretch 2 (the lane change). Copy 5 drops onto stretch 2, copies 6 to 8 side-load
  * onto its exits, and it ends in the splitter's right input. Copy 9 drops at the start of stretch 3, which ends in the
  * splitter's left input. The splitter's right output (stretch 4) runs to the infinite end; its left output (stretch 5) turns
@@ -35,7 +35,7 @@ const SAMPLE_BELT: OutputBelt = {
     splitter: { input_priority: "right", output_priority: "right" },
 };
 
-const sampleText = () => JSON.parse(readFileSync(ConfigPaths.AUTOMATION_SCIENCE_240, "utf8"));
+const sampleText = () => JSON.parse(readFileSync(config_paths.AUTOMATION_SCIENCE_240, "utf8"));
 const withoutBelt = () => {
     const config = sampleText();
     delete config.output_belt;
@@ -56,7 +56,7 @@ describe("the output belt section of a config", () => {
     it("is optional: a config without it parses as before, with no output_belt", () => {
         const parsed = ConfigSchema.parse(withoutBelt());
         expect("output_belt" in parsed).toBe(false);
-        const direct = ConfigSchema.parse(JSON.parse(readFileSync(ConfigPaths.LOGISTIC_SCIENCE_240_DIRECT_INSERT, "utf8")));
+        const direct = ConfigSchema.parse(JSON.parse(readFileSync(config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT, "utf8")));
         expect("output_belt" in direct).toBe(false);
     });
 
@@ -137,7 +137,7 @@ describe("the refusals of an output belt that the generator does not model", () 
     describe("refuses a side load onto the lane that an underground's hood shuts", () => {
         // measured in the game: the side belt from the right onto an exit (the sample's copies) and the lane change from
         // the left onto an entrance (the sample); from the left onto an exit and from the right onto an entrance (two
-        // test scaffolds, Factorio 2.1.24): an exit passes the sender's lane on the side the stream comes from, an
+        // test scaffolds): an exit passes the sender's lane on the side the stream comes from, an
         // entrance the other one
         it("on an exit from the right: the side belt's right lane passes, its left lane is shut", () => {
             const belt = copyOf();
@@ -371,7 +371,7 @@ describe("the geometry derived from the sample's output belt", () => {
  * The phase of a join: where a sender's stacks stand on its line when they reach its end, in 1/256 tile modulo a turbo
  * belt's step of 32 a tick. It is the put-on spot (its distance to the end of its tile, an engine fact that the section
  * does not hold) plus the length of the sender's lane after that tile. The recorded phases are from the game recordings
- * of the sample (every landing, Factorio 2.1.24) and of the test scaffold with the splitter's loop.
+ * of the sample (every landing) and of the test scaffold with the splitter's loop.
  */
 describe("the phase of each join, from the derived lengths", () => {
     const TURBO_STEP = 32;
@@ -424,7 +424,7 @@ describe("the phase of each join, from the derived lengths", () => {
 });
 
 /**
- * The blocks of seven test scaffolds, read in the game by the API reads of each belt piece (Factorio 2.1.24). Each
+ * The blocks of seven test scaffolds, read in the game by the API reads of each belt piece. Each
  * stretch that a belt from outside feeds starts at a point `entry`, which is not a field: the generator does not model
  * such a belt. Without it, each block is refused by the rules it breaks.
  */
@@ -492,7 +492,7 @@ describe("the blocks of the seven test scaffolds", () => {
 });
 
 /** Two lines: two rows of two copies, each row's belt with its own infinite end */
-const TWO_LINES = (): OutputBelt => ({
+const twoLines = (): OutputBelt => ({
     stretch_groups: [[1], [2]],
     stretches: [
         { points: [{ drop: 1, lane: "right" }, { tiles: 6, drop: 2, lane: "right" }, { tiles: 3, lane_end: { kind: "infinite" } }] },
@@ -502,12 +502,12 @@ const TWO_LINES = (): OutputBelt => ({
 
 describe("several lines: the output belt states `stretch_groups`", () => {
     it("accepts two groups that each end in an infinite end of their own, and reads them as stated", () => {
-        expect(problems(TWO_LINES())).toEqual([]);
-        expect(ConfigSchema.parse(withBelt(TWO_LINES())).output_belt).toEqual(TWO_LINES());
+        expect(problems(twoLines())).toEqual([]);
+        expect(ConfigSchema.parse(withBelt(twoLines())).output_belt).toEqual(twoLines());
     });
 
     it("gives the geometry each group, its stretches and its infinite end, and each end's lines", () => {
-        const geometry = outputBeltGeometry(TWO_LINES(), 0);
+        const geometry = outputBeltGeometry(twoLines(), 0);
         expect(geometry.groups).toEqual([
             { group: 1, stretches: [1], infinite_end_stretch: 1 },
             { group: 2, stretches: [2], infinite_end_stretch: 2 },
@@ -523,40 +523,40 @@ describe("several lines: the output belt states `stretch_groups`", () => {
     });
 
     it("keeps the refusal of two ends without it, with the words of today", () => {
-        const belt = TWO_LINES();
+        const belt = twoLines();
         delete belt.stretch_groups;
         expect(problems(belt)).toEqual(["output_belt: The output belt states 2 infinite ends. "
             + "State exactly one: `lane_end: {\"kind\": \"infinite\"}` on the last point of the stretch whose items leave the build."]);
     });
 
     it("refuses a stretch that is not in `stretches`, one that is in two groups, and one that is in none", () => {
-        const unknown = TWO_LINES();
+        const unknown = twoLines();
         unknown.stretch_groups = [[1], [2, 5]];
         expect(problems(unknown)).toEqual(["output_belt.stretch_groups.1.1: `stretch_groups` names stretch 5, which is not in `stretches` (1 to 2). "
             + "State the number of a stretch of the output belt."]);
-        const twice = TWO_LINES();
+        const twice = twoLines();
         twice.stretch_groups = [[1, 2], [2]];
         expect(problems(twice)).toEqual([
             "output_belt.stretch_groups.1.0: Stretch 2 is in groups 1 and 2 of `stretch_groups`. State each stretch in one group.",
             "output_belt.stretch_groups.0: Group 1 (stretches 1 and 2) states 2 infinite ends. "
                 + "State exactly one: `lane_end: {\"kind\": \"infinite\"}` on the last point of the stretch whose items leave the build.",
         ]);
-        const none = TWO_LINES();
+        const none = twoLines();
         none.stretch_groups = [[1]];
         expect(problems(none)).toEqual(["output_belt.stretch_groups: Stretch 2 is in no group of `stretch_groups`. State every stretch in the group "
             + "whose infinite end its items reach, or remove `stretch_groups` when the output belt has one infinite end."]);
     });
 
     it("refuses a group with no infinite end, and a group with two", () => {
-        const noEnd = TWO_LINES();
-        noEnd.stretches[1].points[2] = { tiles: 3 };
-        expect(problems(noEnd)).toEqual([
+        const no_end = twoLines();
+        no_end.stretches[1].points[2] = { tiles: 3 };
+        expect(problems(no_end)).toEqual([
             "output_belt.stretches.1.points.2: The last point of stretch 2 holds only its run, but no `side_load` names stretch 2. "
                 + "State where its items go: `side_load: {\"stretch\": 2}` at the point that takes them, `splitter_input`, or the infinite end.",
             "output_belt.stretch_groups.1: Group 2 (stretch 2) states no infinite end. "
                 + "State exactly one: `lane_end: {\"kind\": \"infinite\"}` on the last point of the stretch whose items leave the build.",
         ]);
-        const both = TWO_LINES();
+        const both = twoLines();
         both.stretch_groups = [[1, 2]];
         expect(problems(both)).toEqual(["output_belt.stretch_groups.0: Group 1 (stretches 1 and 2) states 2 infinite ends. "
             + "State exactly one: `lane_end: {\"kind\": \"infinite\"}` on the last point of the stretch whose items leave the build."]);
@@ -590,7 +590,7 @@ describe("several lines: the output belt states `stretch_groups`", () => {
 
 describe("side belts a hand: the output belt states `side_belts`", () => {
     /** Outputs 1 and 2 on straight tiles of one stretch: output 1 on the side belt of `side_belt`, output 2 on a side belt of its own */
-    const OWN_SIDE_BELT = (): OutputBelt => ({
+    const ownSideBelt = (): OutputBelt => ({
         side_belt: { lane: "right", tiles: 2, left_curves: 1 },
         side_belts: [{ outputs: [2], lane: "left", tiles: 4, right_curves: 1 }],
         stretches: [{ points: [
@@ -601,12 +601,12 @@ describe("side belts a hand: the output belt states `side_belts`", () => {
     });
 
     it("accepts a side belt for some outputs beside the one of `side_belt`, and reads it as stated", () => {
-        expect(problems(OWN_SIDE_BELT())).toEqual([]);
-        expect(ConfigSchema.parse(withBelt(OWN_SIDE_BELT())).output_belt).toEqual(OWN_SIDE_BELT());
+        expect(problems(ownSideBelt())).toEqual([]);
+        expect(ConfigSchema.parse(withBelt(ownSideBelt())).output_belt).toEqual(ownSideBelt());
     });
 
     it("gives each output the lines of its own side belt, and `side_belt` to those that no entry names", () => {
-        const geometry = outputBeltGeometry(OWN_SIDE_BELT(), 0);
+        const geometry = outputBeltGeometry(ownSideBelt(), 0);
         const length = (name: string) => geometry.lines.find(line => line.name === name)?.length;
         // output 1: a drop tile and a left curve after it; output 2: a drop tile, three tiles and a right curve (the left lane is the outer one)
         expect([length("side belt of copy 1 left lane"), length("side belt of copy 1 right lane")]).toEqual([362, 551]);
@@ -618,14 +618,14 @@ describe("side belts a hand: the output belt states `side_belts`", () => {
     });
 
     it("is the same as `side_belt` alone where an entry repeats it", () => {
-        const alone = OWN_SIDE_BELT();
+        const alone = ownSideBelt();
         delete alone.side_belts;
         const repeated: OutputBelt = { ...alone, side_belts: [{ outputs: [2], lane: "right", tiles: 2, left_curves: 1 }] };
         expect(outputBeltGeometry(repeated, 0).lines).toEqual(outputBeltGeometry(alone, 0).lines);
     });
 
     it("checks the hood against the lane of each output's own side belt", () => {
-        const belt = OWN_SIDE_BELT();
+        const belt = ownSideBelt();
         belt.stretches[0].points[0].layout = "side-exit";
         belt.stretches[0].points[1].layout = "side-exit";
         // output 1 side-loads its right lane onto an exit from the right: it passes. Output 2 sends its left lane: shut.
@@ -635,24 +635,24 @@ describe("side belts a hand: the output belt states `side_belts`", () => {
     });
 
     it("refuses an output named twice, an output that no side load names, and a side belt with more curves than tiles", () => {
-        const twice = OWN_SIDE_BELT();
+        const twice = ownSideBelt();
         twice.side_belts = [{ outputs: [2], lane: "left", tiles: 4, right_curves: 1 }, { outputs: [2], lane: "right", tiles: 2 }];
         expect(problems(twice)).toEqual(["output_belt.side_belts.1.outputs.0: Output 2 is named by two entries of `side_belts`. State the side belt of each output once."]);
-        const unused = OWN_SIDE_BELT();
+        const unused = ownSideBelt();
         unused.side_belts = [{ outputs: [2, 7], lane: "left", tiles: 4, right_curves: 1 }];
         expect(problems(unused)).toEqual(["output_belt.side_belts.0.outputs.1: `side_belts` states a side belt for output 7, but no `side_load` names it. "
             + "Remove the number, or state its side load."]);
-        const curves = OWN_SIDE_BELT();
+        const curves = ownSideBelt();
         curves.side_belts = [{ outputs: [2], lane: "left", tiles: 2, right_curves: 2 }];
         expect(problems(curves)).toEqual(["output_belt.side_belts.0: The side belt of outputs 2 holds 2 curves in 1 tile after its drop tile; a curve takes a tile of its own."]);
     });
 
     it("refuses an output that side-loads and has no side belt, with `side_belt` stated or not", () => {
-        const noDefault = OWN_SIDE_BELT();
-        delete noDefault.side_belt;
-        expect(problems(noDefault)).toEqual(["output_belt.side_belts: Output 1 side-loads and has no side belt. "
+        const no_default = ownSideBelt();
+        delete no_default.side_belt;
+        expect(problems(no_default)).toEqual(["output_belt.side_belts: Output 1 side-loads and has no side belt. "
             + "State `side_belt` for every output that `side_belts` does not name, or name it in `side_belts`."]);
-        const none = OWN_SIDE_BELT();
+        const none = ownSideBelt();
         delete none.side_belt;
         delete none.side_belts;
         expect(problems(none)).toEqual(["output_belt: State `side_belt`: the belt that each copy's output inserter drops on, up to its side load."]);
@@ -661,7 +661,7 @@ describe("side belts a hand: the output belt states `side_belts`", () => {
 
 describe("a splitter with one input", () => {
     /** The logistic science 240 build's output belt: stretch 6 ends in the splitter's right input, and no stretch ends in its left input */
-    const ONE_INPUT = (): OutputBelt => ({
+    const oneInput = (): OutputBelt => ({
         stretches: [
             { points: [{ drop: 11, lane: "right" }, { tiles: 4, splitter_input: "right" }] },
             { points: [{ splitter_output: "right" }, { tiles: 3, left_curves: 1 }] },
@@ -673,11 +673,11 @@ describe("a splitter with one input", () => {
     });
 
     it("is accepted", () => {
-        expect(problems(ONE_INPUT())).toEqual([]);
+        expect(problems(oneInput())).toEqual([]);
     });
 
     it("has the lines of both inputs: the input that no stretch ends in is a line that nothing feeds", () => {
-        const geometry = outputBeltGeometry(ONE_INPUT(), 0);
+        const geometry = outputBeltGeometry(oneInput(), 0);
         for (const side of ["left", "right"]) {
             for (const lane of ["left", "right"]) {
                 const line = geometry.lines.find(each => each.name === `the splitter's ${side} input, ${lane} lane`);
@@ -689,18 +689,18 @@ describe("a splitter with one input", () => {
     });
 
     it("is a layout of the join model", () => {
-        const layout = outputBeltJoinOf(outputBeltGeometry(ONE_INPUT(), 0)).layout;
+        const layout = outputBeltJoinOf(outputBeltGeometry(oneInput(), 0)).layout;
         const ids = new Set(layout.lines.map(line => line.id));
         const splitter = layout.splitters![0];
         for (const id of [...splitter.inputs.left, ...splitter.inputs.right, ...splitter.outputs.left, ...splitter.outputs.right]) expect(ids.has(id)).toBe(true);
     });
 
     it("is refused without `splitter`, and with a `splitter` that no stretch ends in", () => {
-        const without = ONE_INPUT();
+        const without = oneInput();
         delete without.splitter;
         expect(problems(without)).toEqual(["output_belt: State `splitter` with its `input_priority` and `output_priority`: "
             + "stretches 1 end at its inputs, and stretches 2 and 3 start at its outputs."]);
-        const unfed = ONE_INPUT();
+        const unfed = oneInput();
         unfed.stretches[0].points[1] = { tiles: 4 };
         expect(problems(unfed)).toEqual([
             "output_belt.splitter: No stretch ends in an input of the splitter, or none starts at an output. "
@@ -718,7 +718,7 @@ describe("a splitter with one input", () => {
  * swapped: the sample does not state it again.
  */
 describe("the output belt of the logistic science 240 sample", () => {
-    const sample = () => ConfigSchema.parse(JSON.parse(readFileSync(ConfigPaths.LOGISTIC_SCIENCE_240, "utf8")));
+    const sample = () => ConfigSchema.parse(JSON.parse(readFileSync(config_paths.LOGISTIC_SCIENCE_240, "utf8")));
     const turned = (value: unknown): unknown => {
         if (Array.isArray(value)) return value.map(turned);
         if (value !== null && typeof value === "object") {

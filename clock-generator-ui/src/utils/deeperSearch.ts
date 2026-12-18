@@ -43,13 +43,13 @@ export function withDeeperSearch(config: Config): Config {
  */
 export function planGenerationRun(
     config: Config,
-    searchDeeper: boolean,
-): { engineConfig: Config; generatedFor: GeneratedFor; searchedDeeper: boolean } {
-    const engineConfig = searchDeeper ? withDeeperSearch(config) : config;
+    search_deeper: boolean,
+): { engine_config: Config; generated_for: GeneratedFor; searched_deeper: boolean } {
+    const engine_config = search_deeper ? withDeeperSearch(config) : config;
     return {
-        engineConfig,
-        generatedFor: generatedForOf(config),
-        searchedDeeper: engineConfig.overrides?.search_for_fewer_wake_ups === true,
+        engine_config,
+        generated_for: generatedForOf(config),
+        searched_deeper: engine_config.overrides?.search_for_fewer_wake_ups === true,
     };
 }
 
@@ -59,20 +59,20 @@ export function planGenerationRun(
  * or is kept on (`keptOn`, the form's switch); otherwise the offer when a search was left out.
  */
 export function deeperSearchNoticeOf(state: {
-    searchesSkipped: boolean;
-    searchedDeeper: boolean;
-    keptOn: boolean;
-    isRunning: boolean;
+    searches_skipped: boolean;
+    searched_deeper: boolean;
+    kept_on: boolean;
+    is_running: boolean;
     stale: boolean;
 }): DeeperSearchNoticeKind {
     if (state.stale) {
         return 'none';
     }
-    if (state.isRunning) {
-        return state.searchedDeeper ? 'searching' : 'none';
+    if (state.is_running) {
+        return state.searched_deeper ? 'searching' : 'none';
     }
-    if (state.searchedDeeper) {
-        return state.keptOn ? 'searched-kept' : 'searched-once';
+    if (state.searched_deeper) {
+        return state.kept_on ? 'searched-kept' : 'searched-once';
     }
-    return state.searchesSkipped ? 'offer' : 'none';
+    return state.searches_skipped ? 'offer' : 'none';
 }

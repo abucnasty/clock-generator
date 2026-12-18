@@ -15,11 +15,11 @@ export function useCraftingMachines(): CraftingMachineData {
  * The recipes a machine's picker offers: with a machine of the game data only those it can make (the recycler's
  * recycling recipes in the open list), as the game does; else every recipe, with the search-only ones found by a search
  */
-export function useMachineRecipeOptions(prototype: string | undefined, recipeNames: string[]): { options: string[]; searchOnly?: readonly string[] } {
+export function useMachineRecipeOptions(prototype: string | undefined, recipe_names: string[]): { options: string[]; search_only?: readonly string[] } {
     const data = useCraftingMachines();
-    const searchOnly = useContext(SearchOnlyRecipesContext);
+    const search_only = useContext(SearchOnlyRecipesContext);
     return useMemo(() => {
         const machine = craftingMachineOf(data, prototype);
-        return machine ? { options: recipesOfMachine(machine, [...recipeNames, ...searchOnly], data), searchOnly: [] } : { options: recipeNames };
-    }, [data, prototype, recipeNames, searchOnly]);
+        return machine ? { options: recipesOfMachine(machine, [...recipe_names, ...search_only], data), searchOnly: [] } : { options: recipe_names };
+    }, [data, prototype, recipe_names, search_only]);
 }

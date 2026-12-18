@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { BELT_SPEEDS, CLOCK_TEST_SPEEDS } from "../../game/helpers/belt-speed-fixtures";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { PICKUP_GEOMETRIES, PICKUP_INGREDIENTS, readFixtureFigures, sidePickupConfig } from "../../game/helpers/fixture-mechanics";
 import { frontClockConfig, frontEntranceClockCases, frontExitClockCases } from "../../game/builds/front-clock-fixtures";
 import { type OverHoodClockCase, overHoodClockCases, overHoodClockConfig } from "../../game/builds/over-hood-clock-fixtures";
@@ -16,7 +16,7 @@ import { firstHandPatterns } from "../../game/helpers/pickup-trace";
 const sorted = (hands: Set<string>) => [...hands].sort();
 
 describe("belt pickup family: the core's first hand at each tier and geometry against the game's recorded hands", () => {
-    const recorded = readFixtureFigures<{ patterns: string[] }>(GameFixturePaths.DIFFERENT_ITEMS, "speed-expectations.json.zst");
+    const recorded = readFixtureFigures<{ patterns: string[] }>(game_fixture_paths.DIFFERENT_ITEMS, "speed-expectations.json.zst");
     const backedFirstHand = (tier: string, geometry: string) =>
         geometry === "straight-belt" || tier === "turbo" || tier === "express" ? "0,1,2,3" : tier === "fast" ? "0,1,2,5" : "0,1,2,9";
     for (const speed of CLOCK_TEST_SPEEDS) for (const geometry of PICKUP_GEOMETRIES) for (const backed of [false, true]) {
@@ -82,7 +82,7 @@ describe("front family: the core's first hand at each tier against the recorded 
 });
 
 describe("over-the-hood family: the core's first hand against the game's recorded first hands", () => {
-    const recorded = readFixtureFigures<{ offsets: number[] }>(GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT, "expectations.json.zst");
+    const recorded = readFixtureFigures<{ offsets: number[] }>(game_fixture_paths.OVER_THE_HOOD_UNDERGROUND_EXIT, "expectations.json.zst");
     const cases = (["different-items", "same-item"] as const).flatMap(family => overHoodClockCases(family));
     const caseNamed = (name: string) => cases.find(variant => variant.name === name)!;
     const figureOf = (variant: OverHoodClockCase) =>
@@ -91,9 +91,9 @@ describe("over-the-hood family: the core's first hand against the game's recorde
     test.each(cases.map(variant => variant.name))("%s", name => {
         const variant = caseNamed(name);
         const simulated = [...firstHandPatterns(overHoodClockConfig(variant))];
-        const recordedHand = recorded[figureOf(variant)].offsets.join(",");
-        if (variant.backed) expect(simulated).toEqual([recordedHand]);
-        else expect(simulated, "a first hand the game recorded").toContain(recordedHand);
+        const recorded_hand = recorded[figureOf(variant)].offsets.join(",");
+        if (variant.backed) expect(simulated).toEqual([recorded_hand]);
+        else expect(simulated, "a first hand the game recorded").toContain(recorded_hand);
     });
 
     test("turbo: moving different items take 0,1,k,k+d over the lane phases (k 2 or 3, d 2, 5 to 6 ticks)", () => {

@@ -36,12 +36,12 @@ const throttle = (n: number, x: number, lane: 1 | 2): Raw[] => [inserter(n, x, l
 /** A real taker: an inserter into a steel chest */
 const taker = (n: number, x: number, lane: 1 | 2): Raw[] => [inserter(n, x, lane), chest(n + 1, x, lane, "steel-chest")];
 
-function throttlesIn(entities: Raw[], laneLines: readonly (1 | 2)[] = [1, 2]): [number, number, number][] {
+function throttlesIn(entities: Raw[], lane_lines: readonly (1 | 2)[] = [1, 2]): [number, number, number][] {
     const decoded = decodeBlueprint(pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } }));
     if (decoded.kind !== "blueprint") throw new Error("not a blueprint");
     const world = worldOf(decoded.entities, worldDataOf(DATA));
     const geometry = geometryOf(world, decoded.entities, geometryDataOf(DATA));
-    return throttlesOf(world, geometry, decoded.entities, () => laneLines).map((t) => [t.inserter, t.chest, t.lane]);
+    return throttlesOf(world, geometry, decoded.entities, () => lane_lines).map((t) => [t.inserter, t.chest, t.lane]);
 }
 
 describe("the throttles of a blueprint", () => {

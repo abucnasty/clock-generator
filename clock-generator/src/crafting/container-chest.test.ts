@@ -4,13 +4,13 @@ import { CraftingStatus, InserterPhase } from "../../tests/state/phase-codes";
 import { expect, it } from 'vitest';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { loadConfigFromFile } from '../config/loader';
-import { ConfigPaths } from '../config/config-paths';
+import { config_paths } from '../config/config-paths';
 import { ConfigSchema } from '../config/schema';
 
 const item = itemRef('automation-science-pack');
 
 it('fills a cargo wagon at the end of the line to its last free slot, then holds its output inserter at target full', async () => {
-    const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
+    const sample = withoutOutsideSupply(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
     // 39 of its 40 slots hold wood: one slot, a stack of 200 packs, is left
     const contents = Array.from({ length: 39 }, (_, index) => ({ slot: index + 2, item: { name: "wood", quality: "normal" }, count: 100 }));
     const config = ConfigSchema.parse({ ...sample,

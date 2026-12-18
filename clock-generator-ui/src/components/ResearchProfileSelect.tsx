@@ -4,7 +4,7 @@ import { SelectField } from './SelectField';
 interface ResearchProfileChoice {
     id: string;
     name: string;
-    isTemplate: boolean;
+    is_template: boolean;
 }
 
 interface ResearchProfileSelectProps {
@@ -14,19 +14,19 @@ interface ResearchProfileSelectProps {
     value: string;
     onChange: (id: string) => void;
     label?: string;
-    fullWidth?: boolean;
+    full_width?: boolean;
     /** The small inline form for a header bar: as wide as the chosen name, never the full width */
     compact?: boolean;
 }
 
 /** The list of research profiles and the two templates, to choose one from. A template is marked as one in the list. */
-export function ResearchProfileSelect({ entries, value, onChange, label = 'Profile', fullWidth = true, compact = false }: ResearchProfileSelectProps) {
-    const byId = new Map(entries.map(entry => [entry.id, entry]));
-    const field = <SelectField label={label} fullWidth={compact ? false : fullWidth} value={value} options={entries.map(entry => entry.id)} onChange={onChange}
-        render={id => byId.get(id)?.name ?? id}
+export function ResearchProfileSelect({ entries, value, onChange, label = 'Profile', full_width = true, compact = false }: ResearchProfileSelectProps) {
+    const by_id = new Map(entries.map(entry => [entry.id, entry]));
+    const field = <SelectField label={label} fullWidth={compact ? false : full_width} value={value} options={entries.map(entry => entry.id)} onChange={onChange}
+        render={id => by_id.get(id)?.name ?? id}
         renderOption={id => <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline', justifyContent: 'space-between', width: '100%' }}>
-            <span>{byId.get(id)?.name ?? id}</span>
-            {byId.get(id)?.isTemplate && <Typography variant="caption" color="text.secondary">Template</Typography>}
+            <span>{by_id.get(id)?.name ?? id}</span>
+            {by_id.get(id)?.is_template && <Typography variant="caption" color="text.secondary">Template</Typography>}
         </Box>} />;
     return compact ? <Box data-compact="" sx={{ display: 'inline-flex', minWidth: 160, maxWidth: 260 }}>{field}</Box> : field;
 }

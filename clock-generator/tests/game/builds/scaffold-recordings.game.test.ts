@@ -5,7 +5,7 @@ import os from "os";
 import path from "path";
 import { afterAll, describe, expect, test } from "vitest";
 import { encodeBlueprintFile } from "../../../src/blueprints/serde";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { withUnstatedLaneEnds } from "../../../src/entities/traits/lane-ends";
@@ -72,7 +72,7 @@ const SETTLE_CAP_TICKS = 36_000;
 const STEADY_REPORT = "scaffold-steady-state.json";
 /**
  * How far the simulator's wake-ups a minute may be off the game's (GOALS.md, goal 2), as a share of the game's. On
- * 2026-10-10 the simulator counted what the game did on automation science and 7 to 21% fewer on the other four
+ * the simulator counted what the game did on automation science and 7 to 21% fewer on the other four
  * builds: the states of the inserters agree, what is left is when the machines finish their crafts within a window.
  * To be tightened as that is found; before the game's rule for a waiting inserter was in the simulator it was off by
  * up to 47%.
@@ -83,7 +83,7 @@ const WAKE_UPS_TOLERANCE = 0.25;
  * first tick of its window, and in the next the nutrient biochamber it takes from, at its output block, puts out the
  * products it holds as the inserter takes. The game counts a wake there, the simulator does not (docs/simulator.md,
  * "Products a machine cannot put out"). The gap was inside the tolerance while the inserters into the science biochamber
- * were always on (3,187.9 a minute in the game against 2,673.8 on the same clock, 2026-10-24), and is not since they
+ * were always on (3,187.9 a minute in the game against 2,673.8 on the same clock), and is not since they
  * have windows.
  */
 const AGRICULTURAL_SCIENCE_WAKE_UPS_OPEN = "the game counts a wake of the inserters that bring nutrients to the egg biochambers in the tick after "
@@ -187,33 +187,33 @@ interface ScaffoldBuild {
     crafts_open?: { machine_ids: number[]; why: string };
 }
 
-/** The logistic science build with inserter crafting: an accepted gap in the wake-ups (#586), production and every hand held all the same */
+/** The logistic science build with inserter crafting: an accepted gap in the wake-ups, production and every hand held all the same */
 const LOGISTIC_INSERTER_CRAFTING_WAKE_UPS_OPEN = "the wake-ups of the inserter crafting build differ between the game and the simulator, "
     + "with the game's order of service and the production the same (#586, an accepted 0.27.0 gap)";
 
 const BUILDS: Record<string, ScaffoldBuild> = {
     "iron gears with bulk inserters": {
         scaffold: path.join(SAMPLES, "intermediates", "iron-gear-wheel", "iron-gear-wheel-bulk.scaffold"),
-        config: ConfigPaths.IRON_GEAR_WHEEL_BULK,
+        config: config_paths.IRON_GEAR_WHEEL_BULK,
         seed: [],
         warmup_ticks: 0,
         staged_start: { dips: [], open_issues: [], judged_after_first_third: true, observe_output_belt: true },
     },
     "copper cable with fast inserters": {
         scaffold: path.join(SAMPLES, "intermediates", "copper-cable", "copper-cable-fast.scaffold"),
-        config: ConfigPaths.COPPER_CABLE_FAST,
+        config: config_paths.COPPER_CABLE_FAST,
         seed: [],
         warmup_ticks: 0,
         staged_start: { dips: [], open_issues: [], judged_after_first_third: true, observe_output_belt: true },
     },
     "electronic circuits with long-handed inserters": {
         scaffold: path.join(SAMPLES, "intermediates", "electronic-circuit", "electronic-circuit-long-handed.scaffold"),
-        config: ConfigPaths.ELECTRONIC_CIRCUIT_LONG_HANDED,
+        config: config_paths.ELECTRONIC_CIRCUIT_LONG_HANDED,
         seed: [],
         warmup_ticks: 0,
         staged_start: { dips: [], open_issues: [], judged_after_first_third: true, observe_output_belt: true },
     },
-    // abucnasty's build of five copies (2026-11-10), 10 tiles apart in one row. Two input lines run east past the copies,
+    // abucnasty's build of five copies, 10 tiles apart in one row. Two input lines run east past the copies,
     // bioflux on the left lane and nutrients on the right: the upper one feeds the nutrient biochambers, the lower one the
     // science biochambers, weaving north and south between them, so the science biochamber's pickup has the nutrients on its
     // near lane in the second and fourth copy from the west and the bioflux in the others; the config states one near lane,
@@ -221,19 +221,19 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // dead ends. Each copy puts its packs into a void chest. 50 a second a copy, 250 over five.
     "agricultural science": {
         scaffold: path.join(SAMPLES, "science", "agricultural", "agricultural-250.scaffold"),
-        config: ConfigPaths.AGRICULTURAL_SCIENCE_250,
+        config: config_paths.AGRICULTURAL_SCIENCE_250,
         // the egg loop cannot start itself, so the egg machines are given eggs to begin with
         seed: [{ target: { recipe: "pentapod-egg" }, item: "pentapod-egg", count: 200 }],
         warmup_ticks: 300,
         copies: 5,
-        // Recorded again 2026-11-18 at Factorio 2.1.24 on Takt Batches (2 output swings each output cycle, a window cycle of 960
-        // ticks, clock 997b3c3c: windows on the four egg inserters, #818), from the staged start to steady state and a minute more
+        // Recorded again at Factorio on Takt Batches (2 output swings each output cycle, a window cycle of 960
+        // ticks, clock 997b3c3c: windows on the four egg inserters), from the staged start to steady state and a minute more
         // (10 window cycles): every copy makes 656, 784 and 736 of 800 in its first three window cycles (the start-up) and 800 in each
         // of the seven after, from tick 2,880 on. Judged by the standing rule (decision 956): per copy, every window cycle from the
         // first third of the samples on (cycles 5 to 10), all at 800. The five copies are alike: copies 1 to 5, by x from the west, as
         // the copies are found. The machines run at the config's speed and productivity. The clock before (Time-Study Windows,
-        // 8de16d68, 400 a copy in a window cycle of 480) was recorded 2026-11-11 with other dips, which belong to it; before
-        // the build of five copies the sample's one copy was recorded from the staged start on other clocks (2026-10-24, 2026-11-03).
+        // 8de16d68, 400 a copy in a window cycle of 480) was with other dips, which belong to it; before
+        // the build of five copies the sample's one copy was recorded from the staged start on other clocks.
         staged_start: {
             dips: [],
             judged_after_first_third: true,
@@ -243,21 +243,21 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     },
     // its clocks have no belt pickup slack: batched swings has room for a hand of fuel in the windows of the three
     // inserters that take nutrients off the belt with their bioflux, without which they do not hold. Takt Batches is
-    // selected, the same clock as with belts that move (recorded 2026-10-24: 400 in every one of 74 window cycles, no
+    // selected, the same clock as with belts that move (400 in every one of 74 window cycles, no
     // difference between the game and the simulator); the 2-swing clock was while a loss of nutrients broke batched
-    // swings (2026-10-10 to 2026-10-14), and again while its nutrients trials dipped a hand late in their 40 window cycles,
-    // until such a trial ran on (2026-10-24). That was the one-copy build. On the five copies the lanes are dead ends, the
+    // swings (to), and again while its nutrients trials dipped a hand late in their 40 window cycles,
+    // until such a trial ran on. That was the one-copy build. On the five copies the lanes are dead ends, the
     // clocks are made for backed-up belts either way, and the same clock is selected as with belts that move (Time-Study
-    // Windows, clock 8de16d68): recorded 2026-11-11 at Factorio 2.1.24, 400 on each of the five copies in each of the 7
-    // window cycles checked. Since windows on the four egg inserters (#818) the same clock is Takt Batches (997b3c3c), and the
+    // Windows, clock 8de16d68): at Factorio, 400 on each of the five copies in each of the 7
+    // window cycles checked. Since windows on the four egg inserters the same clock is Takt Batches (997b3c3c), and the
     // entry is recorded from the staged start, as the build with belts that move is and as the judged start of the generator
     // is (the harness does not read the lane ends: only the clock differs, and it is the same): the same start-up as that
-    // build, judged the same way (from the first third of the samples on), 2026-11-18, Factorio 2.1.24. Its start before, a warm-up of 300 ticks and a seed of 200 eggs until steady state
+    // build, judged the same way (from the first third of the samples on), Factorio. Its start before, a warm-up of 300 ticks and a seed of 200 eggs until steady state
     // and a minute more (4 window cycles), left copy 2 short in each of the 3 window cycles checked (768, 720, 720 of 800) and
     // copy 5 in the first (720) on this clock: a settling the minute does not show the end of, so the entry no longer starts there.
     "agricultural science (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "agricultural", "agricultural-250.scaffold"),
-        config: ConfigPaths.AGRICULTURAL_SCIENCE_250,
+        config: config_paths.AGRICULTURAL_SCIENCE_250,
         seed: [{ target: { recipe: "pentapod-egg" }, item: "pentapod-egg", count: 200 }],
         warmup_ticks: 300,
         backed_up: true,
@@ -269,13 +269,13 @@ const BUILDS: Record<string, ScaffoldBuild> = {
         },
         wake_ups_open: AGRICULTURAL_SCIENCE_WAKE_UPS_OPEN,
     },
-    // abucnasty's build of nine copies (2026-11-11), 9 tiles apart in one row on one input belt whose two lanes are dead
+    // abucnasty's build of nine copies, 9 tiles apart in one row on one input belt whose two lanes are dead
     // ends (gears left, copper right). The copies' packs go onto one shared line into a loader and a void chest: copies 1-4
     // and 6-8 side-load from short stubs, copy 5 drops onto the line, and copy 9 joins it through a splitter. 26.67 a second
     // a copy, 240 over nine. The scaffold before was one copy.
     "automation science": {
         scaffold: path.join(SAMPLES, "science", "automation", "automation-240.scaffold"),
-        config: ConfigPaths.AUTOMATION_SCIENCE_240,
+        config: config_paths.AUTOMATION_SCIENCE_240,
         seed: [],
         warmup_ticks: 3600,
         copies: 9,
@@ -283,7 +283,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // its selected clock has no belt pickup slack: full-hand output swings, which the simulator holds stable without it
     "automation science (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "automation", "automation-240.scaffold"),
-        config: ConfigPaths.AUTOMATION_SCIENCE_240,
+        config: config_paths.AUTOMATION_SCIENCE_240,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
@@ -291,94 +291,94 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     },
     "automation science with a belted buffer": {
         scaffold: path.join(SAMPLES, "science", "automation", "automation-120-foundries-feed-belt-to-assembler.scaffold"),
-        config: ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER,
+        config: config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER,
         seed: [],
         warmup_ticks: 3600,
         // Pre-existing, not from the belt window trim: the copper foundry's output inserter wakes 25 a minute in
         // the game and 5 in the simulator, because the game counts a held product when it enters the output and
         // the simulator when it is made (docs/simulator.md). The gap crossed the tolerance only once the trim cut
         // the build's total wake-ups 100 -> 75 a minute; the trimmed belt inserter itself matches the game tick
-        // for tick (#265; the comparison's recordings were not kept in the repository):
+        // for tick (the comparison's recordings were not kept in the repository):
         wake_ups_open: "the game counts a foundry's held product entering its output, the simulator the make: ",
     },
     // Two logistic science assemblers (legendary, 4 legendary productivity modules, 10 legendary beacons: 63.0078) fed
     // transport belts by one foundry (8 beacons) between them, whose plates and gears come from two casting foundries (6
     // beacons each) on molten iron from infinity pipes; each assembler takes inserters from a turbo belt of its own and
-    // puts its packs onto another. 6 copies of it make 240 a second. The build was given 2026-10-21.
+    // puts its packs onto another. 6 copies of it make 240 a second. The build was given.
     "logistic science with direct insertion": {
         scaffold: path.join(SAMPLES, "science", "logistic", "logistic-240-direct-insert.scaffold"),
-        config: ConfigPaths.LOGISTIC_SCIENCE_240_DIRECT_INSERT,
+        config: config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT,
         seed: [],
         warmup_ticks: 3600,
     },
     "logistic science with direct insertion (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "logistic", "logistic-240-direct-insert.scaffold"),
-        config: ConfigPaths.LOGISTIC_SCIENCE_240_DIRECT_INSERT,
+        config: config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
     },
-    // abucnasty's full build (2026-11-04): 22 legendary assemblers in two rows of 11 (6 tiles apart), 120 beacons and 10 infinity
+    // abucnasty's full build: 22 legendary assemblers in two rows of 11 (6 tiles apart), 120 beacons and 10 infinity
     // chests, the hand-made clock removed. The config is one row: 240 a second over 11 copies; the build is two of them, 480 over 22.
     // The bottom row is a mirror of the top (its inserters stand north of the belt: near lane 1, with the inserters on lane 1, where
     // the config has near lane 2 and the inserters on lane 2), accepted as the same pickup by abucnasty: the near lane holds the
     // inserter item in both rows.
     "logistic science (22 assemblers in two rows)": {
         scaffold: path.join(SAMPLES, "science", "logistic", "logistic-240.scaffold"),
-        config: ConfigPaths.LOGISTIC_SCIENCE_240,
+        config: config_paths.LOGISTIC_SCIENCE_240,
         seed: [],
         warmup_ticks: 3600,
         copies: 22,
     },
-    // An accepted 0.27.0 gap (#586): the game serves the inserters in the simulator's order and the production is exact; the
+    // An accepted gap: the game serves the inserters in the simulator's order and the production is exact; the
     // wake-ups differ
-    // The first of the three copies of the inserter build, 240 inserters a second over the three, as abucnasty gave it
-    // (2026-11-10): an inserter assembler (4 speed modules, 8 beacons) fed plates by two furnaces and gears by a gear
+    // The first of the three copies of the inserter build, 240 inserters a second over the three:
+    // an inserter assembler (4 speed modules, 8 beacons) fed plates by two furnaces and gears by a gear
     // assembler (5 beacons), which two more furnaces feed, all legendary. Each pair of furnaces takes its ore from a line
     // of its own; the ore and the circuits come from infinity chests, normal. The ore lines and the circuit belt end at an
     // underground entrance with nothing beyond; the product goes into a void chest. The output inserter runs all the time.
     "logistic science with inserter crafting": {
         scaffold: path.join(SAMPLES, "intermediates", "inserter-crafting", "inserter-crafting-240-shared-signal-clock.scaffold"),
-        config: ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK,
+        config: config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: LOGISTIC_INSERTER_CRAFTING_WAKE_UPS_OPEN,
     },
     "logistic science with inserter crafting (belts are backed up)": {
         scaffold: path.join(SAMPLES, "intermediates", "inserter-crafting", "inserter-crafting-240-shared-signal-clock.scaffold"),
-        config: ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK,
+        config: config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
         wake_ups_open: LOGISTIC_INSERTER_CRAFTING_WAKE_UPS_OPEN,
     },
-    // The build of issue 98: two foundries, two electromagnetic plants and a cryogenic plant, 240 a second over three
+    // The build: two foundries, two electromagnetic plants and a cryogenic plant, 240 a second over three
     // copies. Its clock counts 792 ticks.
     "advanced circuit": {
         scaffold: path.join(SAMPLES, "intermediates", "advanced-circuit", "advanced-circuit.scaffold"),
-        config: ConfigPaths.ADVANCED_CIRCUIT_240,
+        config: config_paths.ADVANCED_CIRCUIT_240,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: "the simulator shows an output inserter as waiting on its machine in ticks the game shows it as working: "
             + "510 wake-ups a minute against 400 on 2026-10-10 (samples README, Advanced circuit)",
     },
     // The same build at 230 a second, the target the issue was reported at: its window cycle is not a whole number of ticks
-    // (550.957), so its clock counts 12,672 ticks for 23 window cycles. No clock held it until the one search of 2026-10-11
+    // (550.957), so its clock counts 12,672 ticks for 23 window cycles. No clock held it until the one search
     // found full-hand output swings that do; recorded that day, 16,192 in each of 2 repeats, 769 wake-ups a minute in
     // the game against 600 in the simulator.
     "advanced circuit at 230 a second": {
         scaffold: path.join(SAMPLES, "intermediates", "advanced-circuit", "advanced-circuit.scaffold"),
-        config: ConfigPaths.ADVANCED_CIRCUIT_230,
+        config: config_paths.ADVANCED_CIRCUIT_230,
         seed: [],
         warmup_ticks: 3600,
     },
     // One block of four chemical science assemblers, four engine assemblers and one foundry casting the pipes of all four
     // engines, all legendary with legendary modules and 40 legendary beacons. The sample is this block as one copy at 480/11 a second
-    // (5.5 copies of it make 240 a second). The build was given 2026-10-15. Without a clock it makes 44.0 a second, a hair over the 43.636 the target asks of one
-    // block; with the selected clock, 256 in each of 11 window cycles of 352 ticks, recorded 2026-11-27.
+    // (5.5 copies of it make 240 a second). The build was given. Without a clock it makes 44.0 a second, a hair over the 43.636 the target asks of one
+    // block; with the selected clock, 256 in each of 11 window cycles of 352 ticks,.
     "chemical science with a shared foundry": {
         scaffold: path.join(SAMPLES, "science", "chemical", "chemical-240-shared-foundry.scaffold"),
-        config: ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
+        config: config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: "the simulator starts a science machine's craft on the first tick its belt inserter waits for space, and the game one tick later: "
@@ -391,7 +391,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
                 + "inserter moves the same items in the game and the simulator",
         },
     },
-    // abucnasty's whole chemical science build (#725, 2026-11-09), as he gave it: both mirrored sides, 22 science and 22 engine
+    // abucnasty's whole chemical science build, as he gave it: both mirrored sides, 22 science and 22 engine
     // machines and 6 pipe foundries on the centre line 18 tiles apart, 5 whole blocks of the config and a half block at the east
     // end (a pipe foundry, the engine machine above and below it and the science machine each feeds), and two foundries at the
     // west end that cast the gears and the steel of both engine lines. Every input line ends in an underground entrance with
@@ -403,22 +403,22 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // where the config states steel: a difference not yet confirmed, and the config is as committed.
     "chemical science with a shared foundry (abucnasty's whole build, 5.5 copies)": {
         scaffold: CHEMICAL_SCIENCE_WHOLE_BUILD,
-        config: ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
+        config: config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
         setpoint: CHEMICAL_WHOLE_BUILD_SETPOINT,
         seed: [],
         warmup_ticks: 3600,
         copies: 5.5,
     },
-    // The same build on the clock it came with (made for one side of the build by the generator of 0.28.1, Coordinated Sources,
+    // The same build on the clock it came with (made for one side of the build by the generator, Coordinated Sources,
     // 352 ticks): it opens the advanced circuit takers of all the copies of a side together, and the dead-ended circuit lane
-    // refills too late for the copy where the refill's edge stands, which makes too few packs (#725, measured in the game then:
-    // 22, 12 and 30 of 32 in turn). Recorded 2026-11-11 at Factorio 2.1.24: the third science machine of each side from the
+    // refills too late for the copy where the refill's edge stands, which makes too few packs (measured in the game then:
+    // 22, 12 and 30 of 32 in turn). at Factorio: the third science machine of each side from the
     // west moves 464 of 704 over the recording, and its copy, the second, 224, 192, 224 of its 256 in turn; every other copy
     // its target, the part copy 128, the build 1,376 or 1,344 of 1,408. An expected shortfall, kept as the proof that the check
     // of each copy sees it.
     "chemical science with a shared foundry (abucnasty's whole build on the clock it came with)": {
         scaffold: CHEMICAL_SCIENCE_WHOLE_BUILD,
-        config: ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
+        config: config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY,
         setpoint: CHEMICAL_WHOLE_BUILD_SETPOINT,
         seed: [],
         warmup_ticks: 3600,
@@ -434,7 +434,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // beyond. Before, the scaffold was one copy: 1,056 in every window cycle checked on the selected clock (window cycle 2,112).
     "electromagnetic science": {
         scaffold: path.join(SAMPLES, "science", "electromagnetic", "electromagnetic-330.scaffold"),
-        config: ConfigPaths.ELECTROMAGNETIC_SCIENCE_330,
+        config: config_paths.ELECTROMAGNETIC_SCIENCE_330,
         seed: [],
         warmup_ticks: 3600,
         copies: 11,
@@ -446,32 +446,32 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // each takes first decides how the structures are split between them (near_lane in the config)
     "utility science": {
         scaffold: path.join(SAMPLES, "science", "utility", "utility-120.scaffold"),
-        config: ConfigPaths.UTILITY_SCIENCE_120,
+        config: config_paths.UTILITY_SCIENCE_120,
         seed: [],
         warmup_ticks: 3600,
     },
     "utility science (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "utility", "utility-120.scaffold"),
-        config: ConfigPaths.UTILITY_SCIENCE_120,
+        config: config_paths.UTILITY_SCIENCE_120,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
     },
-    // abucnasty's two copies of the build (2026-11-10), 9 tiles apart in one row: each a legendary utility science assembler (4
+    // abucnasty's two copies of the build, 9 tiles apart in one row: each a legendary utility science assembler (4
     // legendary productivity modules, 10 legendary beacons: 63.0078) taking flying robot frames from one turbo belt and low density
     // structures and processing units (one lane each) from another; both belts come from stack inserters at infinity chests, run
     // east past the two copies and end at an underground entrance with nothing beyond. The packs go onto a belt into a void chest.
     // 17.14 a second a copy, 120 over seven.
     "utility science with processing units and low density structures on one belt": {
         scaffold: path.join(SAMPLES, "science", "utility", "utility-120-processing-unit-and-lds-on-one-belt.scaffold"),
-        config: ConfigPaths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT,
+        config: config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT,
         seed: [],
         warmup_ticks: 3600,
         copies: 2,
     },
     "utility science with processing units and low density structures on one belt (belts are backed up)": {
         scaffold: path.join(SAMPLES, "science", "utility", "utility-120-processing-unit-and-lds-on-one-belt.scaffold"),
-        config: ConfigPaths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT,
+        config: config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT,
         seed: [],
         warmup_ticks: 3600,
         backed_up: true,
@@ -479,19 +479,19 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     },
     "low density structure": {
         scaffold: path.join(SAMPLES, "intermediates", "lds", "lds-240.scaffold"),
-        config: ConfigPaths.LDS_240,
+        config: config_paths.LDS_240,
         seed: [],
         warmup_ticks: 3600,
     },
-    // abucnasty's build of nine copies (2026-11-10), 16 tiles apart in one row: each copy is two electromagnetic plants, two
+    // abucnasty's build of nine copies, 16 tiles apart in one row: each copy is two electromagnetic plants, two
     // cryogenic plants and two foundries, all of it from machine to machine, the fluids from infinity pipes. The upper plants
     // drop onto one line and the lower plants onto another; on each line the drops of the first four copies are side-loaded onto
     // the other lane before the last five drop, and the line ends in a loader into a void chest. 35.56 a second a copy, 320 over
-    // nine. The scaffold before was the build of issue 152 (one copy of 18 at 640 a second), where the clock 0.9.0 selected
+    // nine. The scaffold before was the build (one copy of 18 at 640 a second), where the clock selected
     // made 512 to 544 of its 576 a window cycle.
     "accumulator": {
         scaffold: path.join(SAMPLES, "intermediates", "accumulator", "accumulator-320.scaffold"),
-        config: ConfigPaths.ACCUMULATOR_320,
+        config: config_paths.ACCUMULATOR_320,
         seed: [],
         warmup_ticks: 3600,
         copies: 9,
@@ -500,7 +500,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // 80 a second from one copy. The warm-up fills the silo, which the config exports empty.
     "lithium plates through a rocket silo": {
         scaffold: path.join(SAMPLES, "smelting", "lithium-plate", "lithium-plate-80-silo-chest.scaffold"),
-        config: ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST,
+        config: config_paths.LITHIUM_PLATE_80_SILO_CHEST,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: "the inserters into the silo agree (4 wake-ups a period each, game and simulator), but the furnace-to-belt "
@@ -511,7 +511,7 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // second from one copy. The harness puts the ore under the drill; at its research the drill keeps the car full.
     "iron plates through a car": {
         scaffold: path.join(SAMPLES, "smelting", "iron-plate", "iron-plate-80-car-chest.scaffold"),
-        config: ConfigPaths.IRON_PLATE_80_CAR_CHEST,
+        config: config_paths.IRON_PLATE_80_CAR_CHEST,
         seed: [],
         warmup_ticks: 3600,
         wake_ups_open: "the simulator counts 200.0 a minute from the scaffold's cold start, its two output inserters woken by their "
@@ -528,30 +528,30 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // from one copy. The harness puts the ore under the drill and builds the wagon after its rails.
     "steel plates around a cargo wagon": {
         scaffold: path.join(SAMPLES, "smelting", "steel-plate", "steel-plate-26-wagon-chest.scaffold"),
-        config: ConfigPaths.STEEL_PLATE_26_WAGON_CHEST,
+        config: config_paths.STEEL_PLATE_26_WAGON_CHEST,
         seed: [],
         warmup_ticks: 3600,
     },
-    // abucnasty's rocket fuel build (2026-11-04): jellynut processing between two rocket fuel biochambers (legendary, four
+    // abucnasty's rocket fuel build: jellynut processing between two rocket fuel biochambers (legendary, four
     // legendary productivity modules each, 13 legendary beacons), 60 a second from one copy. Bioflux and jellynut come on one
     // moving turbo belt from infinity chests and drain into a void chest; nutrients come on a belt of their own whose end lets
     // 8 ticks in 61 through, and the seeds return on its other lane; water comes from an infinity pipe.
     "rocket fuel": {
         scaffold: path.join(SAMPLES, "gleba", "rocket-fuel", "rocket-fuel-60.scaffold"),
-        config: ConfigPaths.ROCKET_FUEL_60,
+        config: config_paths.ROCKET_FUEL_60,
         seed: [],
         warmup_ticks: 3600,
     },
-    // abucnasty's stone brick build (2026-11-04): a drill (6 beacons, no modules) drops its stone straight into an electric
+    // abucnasty's stone brick build: a drill (6 beacons, no modules) drops its stone straight into an electric
     // furnace (two legendary productivity modules, 8 beacons) whose one output inserter puts the bricks on a moving belt that
     // drains into a void chest; 40 a second from one copy, 120 over three. The harness puts the ore under the drill.
     "stone bricks from a drill into a furnace": {
         scaffold: path.join(SAMPLES, "smelting", "stone-brick", "stone-brick-120-drill-direct-insert.scaffold"),
-        config: ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT,
+        config: config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT,
         seed: [],
         warmup_ticks: 3600,
     },
-    // abucnasty's production science build (2026-11-05), one copy of it as abucnasty gave it (2026-11-10): one science assembler
+    // abucnasty's production science build, one copy of it as abucnasty gave it: one science assembler
     // (legendary, 63.0078) fed rails by a rail assembler (four legendary speed modules, 2 beacons: 46.3713), whose steel comes from
     // one foundry and whose iron sticks come from another, both on molten iron from infinity pipes; a drill drops stone straight
     // into the rail assembler. Electric furnaces and productivity modules come on one turbo belt (one lane each) from two infinity
@@ -559,33 +559,33 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // runs through an underground belt to a loader into a void chest. 17.14 a second from one copy, 120 over seven, 10 tiles apart.
     "production science with a drill into the rail assembler": {
         scaffold: path.join(SAMPLES, "science", "production", "production-120-two-belts.scaffold"),
-        config: ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS,
+        config: config_paths.PRODUCTION_SCIENCE_120_TWO_BELTS,
         seed: [],
         warmup_ticks: 3600,
     },
-    // abucnasty's processing unit build (2026-11-05): one electromagnetic plant (legendary, 90.372) between two infinity chests, one
+    // abucnasty's processing unit build: one electromagnetic plant (legendary, 90.372) between two infinity chests, one
     // chest of circuits (200 of each kind) and one that voids the units, each through one inserter; the sulfuric acid comes from an
     // infinity pipe. 15 a second from one copy (the build's most is 36.1). The game's inserter takes advanced circuits first from the
-    // chest, the item its inventory order puts last (#617); the clock selected before that rule (Takt Batches: 1 output swing each output cycle) made half.
+    // chest, the item its inventory order puts last; the clock selected before that rule (Takt Batches: 1 output swing each output cycle) made half.
     "processing units between two chests": {
         scaffold: path.join(SAMPLES, "intermediates", "processing-unit", "processing-unit-15-chest-fed.scaffold"),
-        config: ConfigPaths.PROCESSING_UNIT_15_CHEST_FED,
+        config: config_paths.PROCESSING_UNIT_15_CHEST_FED,
         seed: [],
         warmup_ticks: 3600,
     },
-    // abucnasty's military science build (2026-11-09), the whole of it: five copies 9 tiles apart, each a mirrored pair around one
+    // abucnasty's military science build, the whole of it: five copies 9 tiles apart, each a mirrored pair around one
     // foundry (a military science assembler fed grenades by a grenade assembler above the foundry, and the same below it), 48 a second
     // a copy, 240 over the five. Each half has a belt of stone walls and piercing rounds and a coal belt from stack inserters at
     // infinity chests, both ending in a dead end, and a packs belt into a void chest. Each half's coal comes on two belts that three
     // priority splitters join, which the config does not model: it gives each copy coal lanes of its own.
     "military science with grenades (five mirrored pairs)": {
         scaffold: path.join(SAMPLES, "science", "military", "military-240.scaffold"),
-        config: ConfigPaths.MILITARY_SCIENCE_240,
+        config: config_paths.MILITARY_SCIENCE_240,
         seed: [],
         warmup_ticks: 3600,
         copies: 5,
     },
-    // abucnasty's flying robot frame build (2026-11-09): 12 legendary assemblers (68.8906) in two rows of 6, 6 tiles apart. Each
+    // abucnasty's flying robot frame build: 12 legendary assemblers (68.8906) in two rows of 6, 6 tiles apart. Each
     // input belt is one line that runs past one row, turns, runs back past the other row and ends in a dead end: steel and
     // engine units on one, circuits and batteries on the other, from stack inserters at infinity chests. 8 of the 12 copies take
     // steel and engine units from an underground belt's half tile. Each row puts its frames onto a belt of its own into a void
@@ -593,30 +593,30 @@ const BUILDS: Record<string, ScaffoldBuild> = {
     // mirrored, 160 a second.
     "flying robot frames (12 assemblers in two rows)": {
         scaffold: path.join(SAMPLES, "intermediates", "flying-robot-frame", "flying-robot-frame-80.scaffold"),
-        config: ConfigPaths.FLYING_ROBOT_FRAME_80,
+        config: config_paths.FLYING_ROBOT_FRAME_80,
         seed: [],
         warmup_ticks: 3600,
         copies: 12,
     },
-    // abucnasty's electric furnace build (2026-11-05): an electric furnace assembler (57.8125) taking steel from a foundry (185),
+    // abucnasty's electric furnace build: an electric furnace assembler (57.8125) taking steel from a foundry (185),
     // stone bricks from three furnaces (80.0375) that each have a drill of their own dropping stone into them (speed bonuses 15.3075,
     // 12.5 and 13.975), and advanced circuits from two infinity chests on one backed-up belt. The furnaces go onto a moving belt into
     // a void chest. 10 a second from one copy, 20 over two.
     "electric furnaces with a drill for each brick furnace": {
         scaffold: path.join(SAMPLES, "intermediates", "electric-furnace", "electric-furnace-20.scaffold"),
-        config: ConfigPaths.ELECTRIC_FURNACE_20,
+        config: config_paths.ELECTRIC_FURNACE_20,
         seed: [],
         warmup_ticks: 3600,
     },
     "iron bacteria cultivation": {
         scaffold: path.join(SAMPLES, "gleba", "iron-bacteria", "iron-bacteria-380-cultivation.scaffold"),
-        config: ConfigPaths.IRON_BACTERIA_380_CULTIVATION,
+        config: config_paths.IRON_BACTERIA_380_CULTIVATION,
         // the machines make bacteria from bacteria, so they are given some to begin with
         seed: [{ target: { recipe: "iron-bacteria-cultivation" }, item: "iron-bacteria", count: 50 }],
         warmup_ticks: 300,
-        // recorded again 2026-11-18 at Factorio 2.1.24 on Time-Study Windows (2 output swings each output cycle, subtick, a window cycle of 1,728
-        // ticks, clock 3f820d74: windows on the loop's inserters, #818): 10,944 in each of the 2 window cycles after the first, no difference between
-        // the game and the simulator in what any inserter or machine moved, and the wake-ups below. Recorded before 2026-10-24 on Takt Batches
+        // recorded again at Factorio on Time-Study Windows (2 output swings each output cycle, subtick, a window cycle of 1,728
+        // ticks, clock 3f820d74: windows on the loop's inserters): 10,944 in each of the 2 window cycles after the first, no difference between
+        // the game and the simulator in what any inserter or machine moved, and the wake-ups below. Recorded on Takt Batches
         // with 6 output swings (clock e1c6fc90): 10,944 in every one of the 20 repeats after the first
         wake_ups_open: IRON_BACTERIA_WAKE_UPS_OPEN,
     },
@@ -677,12 +677,12 @@ afterAll(async () => {
 }, 60_000);
 
 /** The clocks the values of nine builds belong to (scaffold-recordings-clock-pins.json); clock-controls.test.ts checks the selection against the record, and clock-belt.generation.test.ts the build with backed-up belts */
-const clockPins = readControls<{ cases: Record<string, { config: string; clock_sha256: string }> }>("scaffold-recordings-clock-pins.json").cases;
+const clock_pins = readControls<{ cases: Record<string, { config: string; clock_sha256: string }> }>("scaffold-recordings-clock-pins.json").cases;
 
 test("every build with a pinned clock is a build of this file", () => {
-    for (const [name, pin] of Object.entries(clockPins)) {
+    for (const [name, pin] of Object.entries(clock_pins)) {
         expect(BUILDS[name], `${name} is in scaffold-recordings-clock-pins.json and not among the builds`).toBeDefined();
-        expect(BUILDS[name].config, name).toBe((ConfigPaths as Record<string, string>)[pin.config]);
+        expect(BUILDS[name].config, name).toBe((config_paths as Record<string, string>)[pin.config]);
     }
 });
 
@@ -747,9 +747,9 @@ describe.sequential("the selected clock holds the target rate in Factorio", () =
             // the clock with its schedule as the generator made it, which the harness wires without reading descriptions
             const exported = selected ? subtick ?? selected.result : null;
             // the dips and issues this build expects were seen on one clock: on another they say nothing
-            if (clockPins[name] && exported) {
+            if (clock_pins[name] && exported) {
                 expect(clockHash(exported), `the selected clock (${selected!.label}) is not the one the values of ${name} were recorded on (scaffold-recordings-clock-pins.json)`)
-                    .toBe(clockPins[name].clock_sha256);
+                    .toBe(clock_pins[name].clock_sha256);
             }
             const clock = exported ? { blueprint: encodeBlueprintFile({ blueprint: exported.blueprint }), schedule: exported.schedule } : undefined;
             // the probe ends the settle at steady state (a staged start: cuts the recording a minute after it); it writes its

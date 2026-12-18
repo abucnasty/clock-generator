@@ -1,7 +1,7 @@
 import { trueStartsOfDump } from "./true-starts";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { simulateClockOnly } from "./generate-blueprint";
 import { generateClockAlternatives } from "./alternatives";
@@ -15,14 +15,14 @@ import { quiet } from "./generate-blueprint-test-helpers";
 
 // The logistic science sample: one machine, two inserters. The figures are of its 4-swing clock of 176 ticks
 // (planned-belt-slack), the selected clock, stable at 20.6 wake-ups a minute: two pickup windows a window cycle with the
-// belt pickup slack inside them (#595).
+// belt pickup slack inside them.
 describe("the rule count of a simulated run", () => {
     let config: Config;
     let clock: ReturnType<typeof generateClockAlternatives>["alternatives"][number];
     let selected: ReturnType<typeof generateClockAlternatives>["alternatives"][number];
 
     beforeAll(async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         // its lanes as one line each (no underground entrances): the selected clock is the same either way, and lines cost time
         config = { ...sample, belts: sample.belts.map(belt => ({ ...belt, lanes: belt.lanes.map(lane => ({ ...lane, underground_entrances: undefined })) })) as Config["belts"] };
         const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });

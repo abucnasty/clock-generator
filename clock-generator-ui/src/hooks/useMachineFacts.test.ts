@@ -41,19 +41,19 @@ describe('shared machine facts cache', () => {
     it('asks separately for normal and uncommon recipes, independent of machine quality', async () => {
         const qualified = { ...params, recipe: { ...params.recipe, quality: 'uncommon' as const } };
         const labelled = { ...params, quality: 'uncommon' as const };
-        const uncommonFacts = { ...facts, output_item: fixtureItem('iron-plate', 'uncommon') };
-        askEngine.mockResolvedValueOnce(facts).mockResolvedValueOnce(uncommonFacts);
-        const normalResult = renderFacts();
-        const uncommonResult = renderHook(() => hooks.useMachineFacts(qualified));
-        const labelledResult = renderHook(() => hooks.useMachineFacts(labelled));
+        const uncommon_facts = { ...facts, output_item: fixtureItem('iron-plate', 'uncommon') };
+        askEngine.mockResolvedValueOnce(facts).mockResolvedValueOnce(uncommon_facts);
+        const normal_result = renderFacts();
+        const uncommon_result = renderHook(() => hooks.useMachineFacts(qualified));
+        const labelled_result = renderHook(() => hooks.useMachineFacts(labelled));
         const capacity = renderHook(() => hooks.useMachinesMax({ name: "iron-plate", quality: "uncommon" }, [{ ...qualified, id: 1 }, { ...labelled, id: 2 }]));
         await settle();
 
         expect(askEngine.mock.calls).toEqual([params, qualified].map(params => [{ kind: 'machine-facts', params }]));
-        expect(normalResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
-        expect(uncommonResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "uncommon" });
-        expect(labelledResult.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
-        expect(capacity.result.current).toEqual({ machineIds: [1], perCopy: 2 });
+        expect(normal_result.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
+        expect(uncommon_result.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "uncommon" });
+        expect(labelled_result.result.current.facts?.output_item).toEqual({ name: "iron-plate", quality: "normal" });
+        expect(capacity.result.current).toEqual({ machine_ids: [1], per_copy: 2 });
     });
 
     it('drops settled facts on a draft change and ignores a late answer for the previous draft', async () => {
@@ -69,10 +69,10 @@ describe('shared machine facts cache', () => {
         draft.rerender({ crafting_speed: 2 });
         expect(draft.result.current).toEqual({ facts: null, error: null, updating: true });
         draft.rerender({ crafting_speed: 3 });
-        const newFacts = { ...facts, crafting_speed: 3, output_item: fixtureItem('iron-plate', 'uncommon') };
-        await act(async () => current.resolve(newFacts));
-        await act(async () => older.resolve({ ...newFacts, crafting_speed: 2 }));
-        expect(draft.result.current).toEqual({ facts: newFacts, error: null, updating: false });
+        const new_facts = { ...facts, crafting_speed: 3, output_item: fixtureItem('iron-plate', 'uncommon') };
+        await act(async () => current.resolve(new_facts));
+        await act(async () => older.resolve({ ...new_facts, crafting_speed: 2 }));
+        expect(draft.result.current).toEqual({ facts: new_facts, error: null, updating: false });
     });
 
     it('deduplicates pending work across machine facts and capacity consumers, then serves cached facts immediately', async () => {
@@ -85,7 +85,7 @@ describe('shared machine facts cache', () => {
         pending.resolve(facts);
         await settle();
         expect(renderFacts().result.current).toEqual({ facts, error: null, updating: false });
-        expect(renderMax()).toEqual({ machineIds: [1, 2], perCopy: 4 });
+        expect(renderMax()).toEqual({ machine_ids: [1, 2], per_copy: 4 });
         expect(askEngine).toHaveBeenCalledOnce();
     });
 
@@ -119,8 +119,8 @@ describe('shared machine facts cache', () => {
         });
         await settle();
         expect(askEngine).toHaveBeenCalledOnce();
-        expect(max.result.current).toEqual(answer === null ? null : { machineIds: [1], perCopy: 2 });
-        expect(renderMax()).toEqual(answer === null ? null : { machineIds: [1, 2], perCopy: 4 });
+        expect(max.result.current).toEqual(answer === null ? null : { machine_ids: [1], per_copy: 2 });
+        expect(renderMax()).toEqual(answer === null ? null : { machine_ids: [1, 2], per_copy: 4 });
     });
 
     it('retains null as a completed answer without repeatedly asking the worker', async () => {

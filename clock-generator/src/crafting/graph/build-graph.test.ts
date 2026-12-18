@@ -162,8 +162,8 @@ function graphOf(facts: PlannerFacts): PlannerGraph {
         ...facts.edges.map(edge => edge.item.name),
         ...facts.nodes.flatMap(node => node.kind === "lane" && node.lane.item !== null ? [node.lane.item.name] : []),
     ])].sort();
-    const edgeNames = new Map(facts.edges.map(edge => [edge.key, edge.key.replace(/\d+$/, edge.item.name)]));
-    const edgeName = (key: string) => edgeNames.get(key) ?? key;
+    const edge_names = new Map(facts.edges.map(edge => [edge.key, edge.key.replace(/\d+$/, edge.item.name)]));
+    const edgeName = (key: string) => edge_names.get(key) ?? key;
     const portName = (key: string) => key.replace(/(#(?:input:)?)(\d+)$/, (_, prefix, number) => {
         const name = names[Number(number) - 1];
         if (name === undefined) throw new Error(`Unexpected port ${key}`);

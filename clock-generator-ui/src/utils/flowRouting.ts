@@ -3,7 +3,7 @@ import { outputLabelLayout } from './flowLabelLayout';
 
 export interface FlowPoint { x: number; y: number }
 export interface FlowPort { id: string; type: 'source' | 'target'; position: Position; fraction: number }
-export interface FlowRoute { points: FlowPoint[]; label: FlowPoint; labelAnchor?: FlowPoint; labelBounds?: FlowRect }
+export interface FlowRoute { points: FlowPoint[]; label: FlowPoint; label_anchor?: FlowPoint; label_bounds?: FlowRect }
 export interface FlowRect extends FlowPoint { width: number; height: number }
 export type FlowMeasurements = Record<string, { width: number; height: number }>;
 const CLEARANCE = 12, STUB = 18, LANE = 10;
@@ -23,10 +23,10 @@ function portSide(node: Node, handle: string | null | undefined, type: FlowPort[
 
 /** Fan-in and fan-out get separate, ordered ports instead of sharing a single ambiguous junction. */
 export function assignFlowPorts(nodes: Node[], edges: Edge[]): { nodes: Node[]; edges: Edge[] } {
-    const byId = new Map(nodes.map(node => [node.id, node]));
+    const by_id = new Map(nodes.map(node => [node.id, node]));
     const groups = new Map<string, { edge: Edge; node: Node; other: Node; type: FlowPort['type']; position: Position }[]>();
     for (const edge of edges) for (const type of ['source', 'target'] as const) {
-        const node = byId.get(edge[type]), other = byId.get(edge[type === 'source' ? 'target' : 'source']);
+        const node = by_id.get(edge[type]), other = by_id.get(edge[type === 'source' ? 'target' : 'source']);
         if (!node || !other) continue;
         const position = portSide(node, edge[type === 'source' ? 'sourceHandle' : 'targetHandle'], type);
         const key = `${node.id}:${position}`;
@@ -104,11 +104,11 @@ class Queue {
 export function routeFlowEdges(nodes: Node[], edges: Edge[], measurements: FlowMeasurements = {}): Map<string, FlowRoute> {
     const result = new Map<string, FlowRoute>();
     if (!nodes.length || !edges.length) return result;
-    const byId = new Map(nodes.map(node => [node.id, node]));
+    const by_id = new Map(nodes.map(node => [node.id, node]));
     const rects = new Map(nodes.map(node => [node.id, flowNodeRect(node, measurements)]));
     const obstacles = [...rects.values()].map(r => ({ x: r.x - CLEARANCE, y: r.y - CLEARANCE, width: r.width + 2 * CLEARANCE, height: r.height + 2 * CLEARANCE }));
     const ends = edges.flatMap(edge => {
-        const source = byId.get(edge.source), target = byId.get(edge.target);
+        const source = by_id.get(edge.source), target = by_id.get(edge.target);
         return source && target ? [{ edge, source: endpoint(source, rects.get(source.id)!, edge.sourceHandle, 'source'),
             target: endpoint(target, rects.get(target.id)!, edge.targetHandle, 'target') }] : [];
     });
@@ -126,9 +126,9 @@ export function routeFlowEdges(nodes: Node[], edges: Edge[], measurements: FlowM
         return [...new Set(values)].sort((a, b) => a - b);
     };
     const xs = coordinates('x'), ys = coordinates('y'), width = xs.length, count = width * ys.length;
-    const xIndex = new Map(xs.map((x, i) => [x, i])), yIndex = new Map(ys.map((y, i) => [y, i]));
+    const x_index = new Map(xs.map((x, i) => [x, i])), y_index = new Map(ys.map((y, i) => [y, i]));
     const pointAt = (index: number) => ({ x: xs[index % width], y: ys[Math.floor(index / width)] });
-    const pointIndex = (point: FlowPoint) => yIndex.get(point.y)! * width + xIndex.get(point.x)!;
+    const pointIndex = (point: FlowPoint) => y_index.get(point.y)! * width + x_index.get(point.x)!;
     // per grid step (keyOf): 0 not checked yet, 1 clear of every obstacle, 2 blocked; and how many routes use it
     const clear = new Uint8Array(count * 2), occupied = new Uint16Array(count * 2);
     const vertices = new Uint16Array(count * 2);
@@ -145,33 +145,33 @@ export function routeFlowEdges(nodes: Node[], edges: Edge[], measurements: FlowM
         const round = ++search;
         const costOf = (state: number) => reached[state] === round ? costs[state] : Infinity;
         const queue = new Queue();
-        const targetX = target.stub.x, targetY = target.stub.y;
-        const heuristic = (i: number) => Math.abs(xs[i % width] - targetX) + Math.abs(ys[Math.floor(i / width)] - targetY);
+        const target_x = target.stub.x, target_y = target.stub.y;
+        const heuristic = (i: number) => Math.abs(xs[i % width] - target_x) + Math.abs(ys[Math.floor(i / width)] - target_y);
         const initial = start * 2 + (horizontal(source.side) ? 0 : 1);
         costs[initial] = 0; parents[initial] = -1; reached[initial] = round;
         queue.push({ state: initial, cost: 0, score: heuristic(start) });
         let last = -1;
         for (let entry = queue.pop(); entry; entry = queue.pop()) {
-            const { state, cost } = entry, index = Math.floor(state / 2), previousDirection = state % 2;
+            const { state, cost } = entry, index = Math.floor(state / 2), previous_direction = state % 2;
             if (cost !== costOf(state)) continue;
             if (index === finish) { last = state; break; }
             const col = index % width, row = Math.floor(index / width);
-            const fromX = xs[col], fromY = ys[row];
+            const from_x = xs[col], from_y = ys[row];
             for (let n = 0; n < 4; n++) {
                 const next = n === 0 ? (col > 0 ? index - 1 : -1) : n === 1 ? (col + 1 < width ? index + 1 : -1)
                     : n === 2 ? (row > 0 ? index - width : -1) : (row + 1 < ys.length ? index + width : -1);
                 if (next < 0) continue;
                 const direction = n < 2 ? 0 : 1, key = keyOf(index, next, direction);
-                const toX = xs[next % width], toY = ys[Math.floor(next / width)];
-                if (clear[key] === 0) clear[key] = blocked({ x: fromX, y: fromY }, { x: toX, y: toY }) ? 2 : 1;
+                const to_x = xs[next % width], to_y = ys[Math.floor(next / width)];
+                if (clear[key] === 0) clear[key] = blocked({ x: from_x, y: from_y }, { x: to_x, y: to_y }) ? 2 : 1;
                 if (clear[key] === 2) continue;
-                const distance = Math.abs(fromX - toX) + Math.abs(fromY - toY);
-                const nextCost = cost + distance * (1 + occupied[key] * 12) + (previousDirection === direction ? 0 : 18) +
+                const distance = Math.abs(from_x - to_x) + Math.abs(from_y - to_y);
+                const next_cost = cost + distance * (1 + occupied[key] * 12) + (previous_direction === direction ? 0 : 18) +
                     (vertices[next * 2 + 1 - direction] > 0 ? 30 : 0);
-                const nextState = next * 2 + direction;
-                if (nextCost >= costOf(nextState)) continue;
-                costs[nextState] = nextCost; parents[nextState] = state; reached[nextState] = round;
-                queue.push({ state: nextState, cost: nextCost, score: nextCost + heuristic(next) });
+                const next_state = next * 2 + direction;
+                if (next_cost >= costOf(next_state)) continue;
+                costs[next_state] = next_cost; parents[next_state] = state; reached[next_state] = round;
+                queue.push({ state: next_state, cost: next_cost, score: next_cost + heuristic(next) });
             }
         }
         if (last < 0) continue; // The renderer retains its normal edge until valid node measurements arrive.
@@ -189,37 +189,37 @@ export function routeFlowEdges(nodes: Node[], edges: Edge[], measurements: FlowM
     }
     // Place labels after routing so a badge does not cover a node, another badge, or an unrelated line.
     const labels: FlowRect[] = [];
-    const allSegments = [...result].flatMap(([id, route]) => route.points.slice(1).map((p, i) => ({ id, a: route.points[i], b: p })));
+    const all_segments = [...result].flatMap(([id, route]) => route.points.slice(1).map((p, i) => ({ id, a: route.points[i], b: p })));
     for (const [id, route] of result) {
         const candidates = route.points.slice(1).flatMap((b, i) => [0.5, 0.25, 0.75].map(t => ({ x: route.points[i].x + (b.x - route.points[i].x) * t, y: route.points[i].y + (b.y - route.points[i].y) * t })));
         const edge = edges.find(edge => edge.id === id)!;
-        const inserter = [byId.get(edge.source), byId.get(edge.target)].find(node => node?.type === 'inserterNode');
-        const icons = inserter?.data.filterIcons;
-        const outputItems = edge.data?.outputItems;
-        const outputLabels = Array.isArray(outputItems) ? outputItems.flatMap((item: unknown) =>
+        const inserter = [by_id.get(edge.source), by_id.get(edge.target)].find(node => node?.type === 'inserterNode');
+        const icons = inserter?.data.filter_icons;
+        const output_items = edge.data?.output_items;
+        const output_labels = Array.isArray(output_items) ? output_items.flatMap((item: unknown) =>
             item !== null && typeof item === 'object' && 'label' in item && typeof item.label === 'string' ? [{ label: item.label }] : []) : [];
-        const card = outputLabels.length ? outputLabelLayout(outputLabels) : null;
+        const card = output_labels.length ? outputLabelLayout(output_labels) : null;
         const height = card?.height ?? 24 * Math.max(1, Math.min(3, Array.isArray(icons) ? icons.length : 1));
-        const labelWidth = card?.width ?? 86;
+        const label_width = card?.width ?? 86;
         let placed = false;
         placement: for (const distance of [0, 28, 56, 84, 112, 168, 224]) {
             for (const anchor of candidates) for (const [dx, dy] of distance ? [[distance, 0], [-distance, 0], [0, distance], [0, -distance]] : [[0, 0]]) {
                 const label = { x: anchor.x + dx, y: anchor.y + dy };
-                const box = { x: label.x - labelWidth / 2, y: label.y - height / 2, width: labelWidth, height };
-                if ([...rects.values(), ...labels].some(rect => overlaps(box, rect)) || allSegments.some(segment => segment.id !== id && segmentRect(segment.a, segment.b, box))) continue;
-                route.label = label; if (distance) route.labelAnchor = anchor;
-                if (card || edge.data?.labelText) route.labelBounds = box;
+                const box = { x: label.x - label_width / 2, y: label.y - height / 2, width: label_width, height };
+                if ([...rects.values(), ...labels].some(rect => overlaps(box, rect)) || all_segments.some(segment => segment.id !== id && segmentRect(segment.a, segment.b, box))) continue;
+                route.label = label; if (distance) route.label_anchor = anchor;
+                if (card || edge.data?.label_text) route.label_bounds = box;
                 labels.push(box); placed = true; break placement;
             }
         }
         if (!placed) {
             const anchor = route.points[Math.floor(route.points.length / 2)];
-            const x = Math.min(...obstacles.map(rect => rect.x)) - (card ? labelWidth / 2 + 24 : 120);
+            const x = Math.min(...obstacles.map(rect => rect.x)) - (card ? label_width / 2 + 24 : 120);
             let y = anchor.y;
-            while (labels.some(rect => overlaps({ x: x - labelWidth / 2, y: y - height / 2, width: labelWidth, height }, rect))) y += height + 12;
-            route.label = { x, y }; route.labelAnchor = anchor;
-            const box = { x: x - labelWidth / 2, y: y - height / 2, width: labelWidth, height };
-            if (card || edge.data?.labelText) route.labelBounds = box;
+            while (labels.some(rect => overlaps({ x: x - label_width / 2, y: y - height / 2, width: label_width, height }, rect))) y += height + 12;
+            route.label = { x, y }; route.label_anchor = anchor;
+            const box = { x: x - label_width / 2, y: y - height / 2, width: label_width, height };
+            if (card || edge.data?.label_text) route.label_bounds = box;
             labels.push(box);
         }
     }
@@ -228,7 +228,7 @@ export function routeFlowEdges(nodes: Node[], edges: Edge[], measurements: FlowM
 
 /** Fit visible result cards along with the nodes, including labels routed outside the node envelope. */
 export function flowGraphBounds(nodes: Node[], routes: ReadonlyMap<string, FlowRoute>, measurements: FlowMeasurements = {}): FlowRect | null {
-    const rects = [...nodes.map(node => flowNodeRect(node, measurements)), ...[...routes.values()].flatMap(route => route.labelBounds ? [route.labelBounds] : [])];
+    const rects = [...nodes.map(node => flowNodeRect(node, measurements)), ...[...routes.values()].flatMap(route => route.label_bounds ? [route.label_bounds] : [])];
     if (!rects.length) return null;
     const x = Math.min(...rects.map(rect => rect.x)), y = Math.min(...rects.map(rect => rect.y));
     return { x, y, width: Math.max(...rects.map(rect => rect.x + rect.width)) - x, height: Math.max(...rects.map(rect => rect.y + rect.height)) - y };
@@ -237,19 +237,19 @@ export function flowGraphBounds(nodes: Node[], routes: ReadonlyMap<string, FlowR
 /** Match measured handle centres without introducing diagonal endpoint segments. */
 export function attachFlowRoute(points: FlowPoint[], source: FlowPoint, target: FlowPoint): FlowPoint[] {
     if (points.length < 2) return [source, target];
-    const sourceHorizontal = points[0].y === points[1].y;
+    const source_horizontal = points[0].y === points[1].y;
     if (points.length === 2) {
-        const middle = sourceHorizontal ? (source.x + target.x) / 2 : (source.y + target.y) / 2;
-        return simplify(sourceHorizontal ? [source, { x: middle, y: source.y }, { x: middle, y: target.y }, target]
+        const middle = source_horizontal ? (source.x + target.x) / 2 : (source.y + target.y) / 2;
+        return simplify(source_horizontal ? [source, { x: middle, y: source.y }, { x: middle, y: target.y }, target]
             : [source, { x: source.x, y: middle }, { x: target.x, y: middle }, target]);
     }
     const attached = points.map(point => ({ ...point }));
     attached[0] = source;
-    attached[1][sourceHorizontal ? 'y' : 'x'] = source[sourceHorizontal ? 'y' : 'x'];
+    attached[1][source_horizontal ? 'y' : 'x'] = source[source_horizontal ? 'y' : 'x'];
     const last = attached.length - 1;
-    const targetHorizontal = points[last].y === points[last - 1].y;
+    const target_horizontal = points[last].y === points[last - 1].y;
     attached[last] = target;
-    attached[last - 1][targetHorizontal ? 'y' : 'x'] = target[targetHorizontal ? 'y' : 'x'];
+    attached[last - 1][target_horizontal ? 'y' : 'x'] = target[target_horizontal ? 'y' : 'x'];
     return simplify(attached);
 }
 

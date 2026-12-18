@@ -6,7 +6,7 @@ export const SAMPLE_BUILDS_DIR = path.join(ENGINE_ROOT, "resources/config-sample
 const PICKUP = path.join(ENGINE_ROOT, "tests/game/mechanics/belt-pickup/fixtures");
 
 /** Mechanic fixtures are deliberately separate from ConfigPaths and ordinary sample sweeps. */
-export const GameFixturePaths = {
+export const game_fixture_paths = {
     BUSY_INPUT_OBSERVATIONS: path.join(ENGINE_ROOT, "tests/game/mechanics/busy-input/fixtures/observations.json.zst"),
     SOURCE_SEARCH: path.join(ENGINE_ROOT, "tests/game/mechanics/source-search/fixtures"),
     CIRCUIT_EVALUATION: path.join(ENGINE_ROOT, "tests/game/mechanics/circuit-evaluation/fixtures"),

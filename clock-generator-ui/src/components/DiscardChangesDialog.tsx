@@ -11,6 +11,6 @@ interface DiscardChangesDialogProps {
 
 /** Asks before an editor with unsaved changes is closed. Esc and a click outside it mean Keep editing. */
 export function DiscardChangesDialog({ open, title, onKeepEditing, onDiscard }: DiscardChangesDialogProps) {
-    return <AppDialog open={open} onClose={onKeepEditing} maxWidth="xs" title={title} description="Your changes have not been saved."
-        cancel="Keep editing" focusCancel actions={<Button onClick={onDiscard} color="error">Discard</Button>} />;
+    return <AppDialog open={open} onClose={onKeepEditing} max_width="xs" title={title} description="Your changes have not been saved."
+        cancel="Keep editing" focus_cancel actions={<Button onClick={onDiscard} color="error">Discard</Button>} />;
 }

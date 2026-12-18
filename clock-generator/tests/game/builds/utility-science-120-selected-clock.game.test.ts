@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import {expect, test} from "vitest";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {withUnstatedLaneEnds} from "../../../src/entities/traits/lane-ends";
 import {generateClockAlternatives} from "../../../src/crafting/generate-blueprint";
@@ -13,7 +13,7 @@ import {recipesMaking} from "../../../src/harness/recording-output";
 import {composeProbeSource} from "../helpers/probe-source";
 import {clockHash} from "./clock-controls";
 import {runSummary} from "./pickup-clock-capture";
-import {scaffoldClockPins} from "./scaffold-recordings-clock-pins";
+import {scaffold_clock_pins} from "./scaffold-recordings-clock-pins";
 
 /**
  * The selected clock of UTILITY_SCIENCE_120 (Takt Batches, 3 output swings each output cycle, a window cycle of 672 ticks) on the
@@ -43,17 +43,17 @@ for (const backed of [false, true]) {
         const kept = process.env.UTILITY_120_CAPTURE_DIR;
         const directory = path.join(kept ? path.resolve(kept) : fs.mkdtempSync(path.join(os.tmpdir(), "utility-science-120-")), name);
         fs.mkdirSync(directory, {recursive: true});
-        const loaded = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120);
+        const loaded = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120);
         const config = backed ? withUnstatedLaneEnds(loaded, "dead_end") : loaded;
         const generated = generateClockAlternatives(config, {logger: quiet});
         const selected = generated.alternatives[generated.selected_index];
         const exported = selected.result.subtick ?? selected.result;
         const period = selected.result.subtick?.clock.window_cycle_ticks ?? selected.result.simulation_duration.ticks;
-        expect(clockHash(exported), "the selected clock is the one pinned").toBe(scaffoldClockPins[PIN].clock_sha256);
+        expect(clockHash(exported), "the selected clock is the one pinned").toBe(scaffold_clock_pins[PIN].clock_sha256);
         // the scaffold holds one of the config's seven copies: 17.14 a second
         const target = rateDecimal(config.setpoint.items_per_second) / config.setpoint.copies;
         const recipes = [...recipesMaking(config, config.setpoint.item)];
-        const blueprint = fs.readFileSync(path.join(path.dirname(ConfigPaths.UTILITY_SCIENCE_120), "utility-120.scaffold"), "utf8").trim();
+        const blueprint = fs.readFileSync(path.join(path.dirname(config_paths.UTILITY_SCIENCE_120), "utility-120.scaffold"), "utf8").trim();
         const probe = composeProbeSource(path.join(__dirname, "utility-science-120-selected-clock-probe.lua"), {
             window: WINDOW, expected: Math.round(target * WINDOW / 60 * 1e6) / 1e6, baseline: BASELINE, cap: CAP, recover_bound: RECOVER_BOUND, period,
             recipes, item: config.setpoint.item.name, ticks: CAP,
@@ -78,14 +78,14 @@ for (const backed of [false, true]) {
             if (before) cycles.push({t: row.t, net: items - before.items});
             before = {t: row.t, items};
         }
-        const expectedCycle = target * period / 60;
+        const expected_cycle = target * period / 60;
         const loss = summary.disturbances[0];
-        const lossAt = loss?.start ?? run.ended;
-        const judged = cycles.filter(cycle => cycle.t <= lossAt);
-        const short = judged.filter(cycle => cycle.net < expectedCycle - 1e-6);
+        const loss_at = loss?.start ?? run.ended;
+        const judged = cycles.filter(cycle => cycle.t <= loss_at);
+        const short = judged.filter(cycle => cycle.net < expected_cycle - 1e-6);
         const verdict = {
-            case: name, clock: clockHash(exported), result: summary.result, steady: summary.steady, ticks_before_the_loss: lossAt,
-            baseline: summary.baseline, loss: loss ?? null, expected_per_window_cycle: expectedCycle,
+            case: name, clock: clockHash(exported), result: summary.result, steady: summary.steady, ticks_before_the_loss: loss_at,
+            baseline: summary.baseline, loss: loss ?? null, expected_per_window_cycle: expected_cycle,
             window_cycles_before_the_loss: judged.length, window_cycles_short: short.map(cycle => cycle.net),
             holds_before_the_loss: summary.baseline?.meets === true && short.length === 0,
             after_the_loss: loss?.recovered !== undefined ? "recovers" : "stays short",

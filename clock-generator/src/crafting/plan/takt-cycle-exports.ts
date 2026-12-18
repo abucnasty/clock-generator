@@ -74,9 +74,9 @@ export function cycleAmountsOf(shorter: RecordedSpan, longer: RecordedSpan, wind
             const final = finalAmountOf(span, filler, item);
             if (raw !== final) return { lost: { filler, item, window_cycles: span.window_cycles, amount: raw - final, why: "trimmed" } };
         }
-        const byItem = amounts.get(filler) ?? new ItemMap<number>();
-        byItem.set(item, long.filter(r => r.end > k * window_cycle && r.end <= (k + 1) * window_cycle).reduce((s, r) => s + r.amount, 0));
-        amounts.set(filler, byItem);
+        const by_item = amounts.get(filler) ?? new ItemMap<number>();
+        by_item.set(item, long.filter(r => r.end > k * window_cycle && r.end <= (k + 1) * window_cycle).reduce((s, r) => s + r.amount, 0));
+        amounts.set(filler, by_item);
     }
     return { amounts };
 }

@@ -7,15 +7,15 @@ import { FilterItemPicker } from './FilterItemPicker';
 import { ItemPickerField, ItemPickerSuggestions } from './ItemPickerField';
 import { suggestionPriority } from '../utils/itemSuggestions';
 
-const gameNames = names({ 'iron-ore': 'Iron ore', 'copper-cable': 'Copper cable', 'molten-iron': 'Molten iron', 'no-item': 'No item',
+const game_names = names({ 'iron-ore': 'Iron ore', 'copper-cable': 'Copper cable', 'molten-iron': 'Molten iron', 'no-item': 'No item',
     'iron-plate': 'Iron plate', 'automation-science-pack': 'Automation science pack' });
 const options = ['iron-ore', 'iron-plate', 'copper-cable', 'molten-iron'];
-const uncommonOre: ItemRef = { name: 'iron-ore', quality: 'uncommon' };
+const uncommon_ore: ItemRef = { name: 'iron-ore', quality: 'uncommon' };
 
 function field(value: ItemRef | null, extra: Partial<Extract<Parameters<typeof ItemPickerField>[0], { value: ItemRef | null }>> = {}) {
     const onChange = vi.fn();
-    const view = show(<ItemPickerField label="Lane 1" inputAriaLabel="Ingredient, Belt 1, lane 1" value={value} options={options}
-        onChange={onChange} {...extra} />, { names: gameNames });
+    const view = show(<ItemPickerField label="Lane 1" input_aria_label="Ingredient, Belt 1, lane 1" value={value} options={options}
+        onChange={onChange} {...extra} />, { names: game_names });
     const open = async () => {
         await view.user.click(screen.getByRole('button', { name: 'Ingredient, Belt 1, lane 1' }));
         return screen.getByRole('dialog');
@@ -27,8 +27,8 @@ const tabs = (dialog: HTMLElement) => within(dialog).getAllByRole('tab').map(tab
 
 describe('the item+quality picker', () => {
     it('shows the item name alone after its icon with the quality pip, and says the quality in its tooltip and description', () => {
-        show(<ItemPickerField label="Item" inputAriaLabel="Item, Setpoint" value={{ name: 'automation-science-pack', quality: 'uncommon' }}
-            options={['automation-science-pack']} onChange={vi.fn()} />, { names: gameNames });
+        show(<ItemPickerField label="Item" input_aria_label="Item, Setpoint" value={{ name: 'automation-science-pack', quality: 'uncommon' }}
+            options={['automation-science-pack']} onChange={vi.fn()} />, { names: game_names });
         const item = screen.getByRole<HTMLInputElement>('button', { name: 'Item, Setpoint' });
         expect(item.value).toBe('Automation science pack');
         expect(item.closest('.MuiInputBase-root')!.querySelector('img[src$="badge-uncommon.png"]')).not.toBeNull();
@@ -38,7 +38,7 @@ describe('the item+quality picker', () => {
     });
 
     it('describes an icon-only field by its item and quality, on the control a keyboard reaches', () => {
-        show(<ItemPickerField label="Item" inputAriaLabel="Item" iconOnly value={uncommonOre} options={options} onChange={vi.fn()} />, { names: gameNames });
+        show(<ItemPickerField label="Item" input_aria_label="Item" icon_only value={uncommon_ore} options={options} onChange={vi.fn()} />, { names: game_names });
         const item = screen.getByRole<HTMLInputElement>('button', { name: 'Item' });
         expect(item.value).toBe('');
         const described = (item.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '');
@@ -53,7 +53,7 @@ describe('the item+quality picker', () => {
     });
 
     it('opens on uncommon iron ore in Intermediate products, not Other, with the tile and Uncommon chosen', async () => {
-        const { open } = field(uncommonOre);
+        const { open } = field(uncommon_ore);
         const dialog = await open();
         expect(within(dialog).getByRole('tab', { name: 'Intermediate products' }).getAttribute('aria-selected')).toBe('true');
         expect(tabs(dialog)).not.toContain('Other');
@@ -63,7 +63,7 @@ describe('the item+quality picker', () => {
     });
 
     it('applies the quality picked with the item', async () => {
-        const { open, user, onChange } = field(uncommonOre);
+        const { open, user, onChange } = field(uncommon_ore);
         const dialog = await open();
         await user.click(quality(dialog).getByRole('radio', { name: 'Rare' }));
         await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
@@ -76,7 +76,7 @@ describe('the item+quality picker', () => {
     });
 
     it('offers fluids with allowFluids, and locks a fluid to normal quality', async () => {
-        const { open, user, onChange } = field(uncommonOre, { allowFluids: true });
+        const { open, user, onChange } = field(uncommon_ore, { allow_fluids: true });
         const dialog = await open();
         await user.click(within(dialog).getByRole('tab', { name: 'Fluids' }));
         await user.click(within(dialog).getByRole('button', { name: 'Molten iron' }));
@@ -88,7 +88,7 @@ describe('the item+quality picker', () => {
     });
 
     it('says "Choose an item or fluid" with allowFluids', () => {
-        field(null, { allowFluids: true });
+        field(null, { allow_fluids: true });
         expect(screen.getByRole<HTMLInputElement>('button', { name: 'Ingredient, Belt 1, lane 1' }).placeholder).toBe('Choose an item or fluid');
     });
 
@@ -103,7 +103,7 @@ describe('the item+quality picker', () => {
     });
 
     it('uses one tile for an offered prototype regardless of selected quality', async () => {
-        const { open } = field(uncommonOre, { options: ['iron-ore', 'iron-ore', 'iron-plate'] });
+        const { open } = field(uncommon_ore, { options: ['iron-ore', 'iron-ore', 'iron-plate'] });
         const dialog = await open();
         expect(tabs(dialog)).toEqual(['Intermediate products']);
         expect(within(dialog).getAllByRole('button', { name: 'Iron ore' })).toHaveLength(1);
@@ -112,8 +112,8 @@ describe('the item+quality picker', () => {
 
 it('forces normal quality when the pick moves from uncommon ore to a block marker of the catalog, and gives the quality back after', async () => {
     const onApply = vi.fn();
-    const { user } = show(<FilterItemPicker anchor={document.body} label="Choose a slot filter" itemNames={['no-item', 'iron-ore']}
-        lockedNames={['no-item']} initialItem={uncommonOre} onClose={() => {}} onApply={onApply} />, { names: gameNames });
+    const { user } = show(<FilterItemPicker anchor={document.body} label="Choose a slot filter" item_names={['no-item', 'iron-ore']}
+        locked_names={['no-item']} initial_item={uncommon_ore} onClose={() => {}} onApply={onApply} />, { names: game_names });
     const dialog = screen.getByRole('dialog');
     expect(quality(dialog).getByRole('radio', { name: 'Uncommon' }).getAttribute('aria-checked')).toBe('true');
     // no priority tab: the marker's tile is the catalog's own
@@ -136,9 +136,9 @@ it('forces normal quality when the pick moves from uncommon ore to a block marke
 
 it('locks a block marker to normal quality', async () => {
     const onApply = vi.fn();
-    const { user } = show(<FilterItemPicker anchor={document.body} label="Choose a slot filter" itemNames={['no-item', 'iron-ore']}
-        lockedNames={['no-item']} priority={{ label: 'Block slots', items: [{ name: 'no-item', quality: 'normal' }] }} initialItem={uncommonOre}
-        onClose={() => {}} onApply={onApply} />, { names: gameNames });
+    const { user } = show(<FilterItemPicker anchor={document.body} label="Choose a slot filter" item_names={['no-item', 'iron-ore']}
+        locked_names={['no-item']} priority={{ label: 'Block slots', items: [{ name: 'no-item', quality: 'normal' }] }} initial_item={uncommon_ore}
+        onClose={() => {}} onApply={onApply} />, { names: game_names });
     const dialog = screen.getByRole('dialog');
     await user.click(within(dialog).getByRole('tab', { name: 'Block slots' }));
     await user.click(within(dialog).getByRole('button', { name: 'No item' }));
@@ -152,10 +152,10 @@ it('locks a block marker to normal quality', async () => {
 describe('the labelled suggestions', () => {
     const many: ItemRef[] = ['iron-ore', 'iron-plate', 'copper-cable', 'molten-iron', 'no-item', 'automation-science-pack', 'coal', 'stone', 'wood', 'sulfur']
         .map(name => ({ name, quality: name === 'coal' ? 'uncommon' : 'normal' }));
-    const labelledNames = names({ ...gameNames.item, coal: 'Coal' });
+    const labelled_names = names({ ...game_names.item, coal: 'Coal' });
 
     it('names each suggestion in full with its icon and quality pip, at most eight, and counts the rest for Another item', () => {
-        const { container } = show(<ItemPickerSuggestions labelled options={many} value={null} onChange={vi.fn()} labelFor={name => `${name}, lane 1`} />, { names: labelledNames });
+        const { container } = show(<ItemPickerSuggestions labelled options={many} value={null} onChange={vi.fn()} labelFor={name => `${name}, lane 1`} />, { names: labelled_names });
         const group = within(container).getByRole('group');
         const buttons = within(group).getAllByRole('button');
         expect(buttons).toHaveLength(8);
@@ -168,7 +168,7 @@ describe('the labelled suggestions', () => {
     it('keeps matching candidates in the same column, and marks selected, inferred and conflicting choices in words', () => {
         const columns: ItemRef[] = [{ name: 'iron-plate', quality: 'normal' }, { name: 'copper-cable', quality: 'normal' }, { name: 'iron-ore', quality: 'normal' }];
         const { container } = show(<ItemPickerSuggestions labelled columns={columns} options={[columns[2], columns[0]]} value={columns[0]}
-            inferred={columns[2]} conflict={columns[0]} onChange={vi.fn()} />, { names: labelledNames });
+            inferred={columns[2]} conflict={columns[0]} onChange={vi.fn()} />, { names: labelled_names });
         const [ore, plate] = within(container).getAllByRole('button');
         expect(ore.dataset.column).toBe('3');
         expect(plate.dataset.column).toBe('1');
@@ -178,15 +178,15 @@ describe('the labelled suggestions', () => {
     });
 
     it('keeps the default icon buttons where the variant is not asked for', () => {
-        const { container } = show(<ItemPickerSuggestions options={many} value={null} onChange={vi.fn()} />, { names: labelledNames });
+        const { container } = show(<ItemPickerSuggestions options={many} value={null} onChange={vi.fn()} />, { names: labelled_names });
         expect(within(container).queryByRole('group')).toBeNull();
         expect(within(container).getAllByRole('button')).toHaveLength(8);
         expect(within(container).getAllByRole('button')[0].textContent).toBe('');
     });
 
     it('offers the whole priority group in Another item where the suggestions overflow', async () => {
-        const { user } = show(<ItemPickerField label="Lane 1" inputAriaLabel="Ingredient, Belt 1, lane 1" value={null} options={['iron-ore', 'iron-plate', 'coal']}
-            priority={suggestionPriority(many)} onChange={vi.fn()} />, { names: labelledNames });
+        const { user } = show(<ItemPickerField label="Lane 1" input_aria_label="Ingredient, Belt 1, lane 1" value={null} options={['iron-ore', 'iron-plate', 'coal']}
+            priority={suggestionPriority(many)} onChange={vi.fn()} />, { names: labelled_names });
         expect(suggestionPriority(many.slice(0, 8))).toBeUndefined();
         await user.click(screen.getByRole('button', { name: 'Ingredient, Belt 1, lane 1' }));
         expect(within(screen.getByRole('dialog')).getByRole('tab', { name: 'Suggested items' })).toBeDefined();
@@ -194,6 +194,6 @@ describe('the labelled suggestions', () => {
 });
 
 it('draws no empty group of labelled suggestions', () => {
-    const { container } = show(<ItemPickerSuggestions labelled options={[]} value={null} onChange={vi.fn()} />, { names: gameNames });
+    const { container } = show(<ItemPickerSuggestions labelled options={[]} value={null} onChange={vi.fn()} />, { names: game_names });
     expect(within(container).queryByRole('group')).toBeNull();
 });

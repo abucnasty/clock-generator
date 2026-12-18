@@ -287,10 +287,10 @@ describe("the choice of a stagger", () => {
             reference: `inserter:${input}`,
             changes: { [`inserter:${input}`]: shared, ...out.changes },
             staggered: { [`inserter:${input}`]: { kind: "staggered", role: "input", reference: `inserter:${input}`, shift_ticks: 0, service_ticks: SERVICE }, ...out.staggered } });
-        const outputOne = every(70, 81), outputTwo = every(90, 101);
-        const belt2 = proposalFor(12, every(41, 58), output(outputOne, 70));
-        const belt5 = proposalFor(2, every(14, 41), output(outputOne, 70));
-        const belt5Other = proposalFor(2, every(14, 41), output(outputTwo, 90));
+        const output_one = every(70, 81), output_two = every(90, 101);
+        const belt2 = proposalFor(12, every(41, 58), output(output_one, 70));
+        const belt5 = proposalFor(2, every(14, 41), output(output_one, 70));
+        const belt5_other = proposalFor(2, every(14, 41), output(output_two, 90));
         const start: SerializableClockWindows = { "inserter:1": whole, "inserter:2": whole, "inserter:12": whole };
 
         /** Each group has the one proposal it is given, judged against the clock at its turn: `seen[n]` is what the judge says of group n's proposal */
@@ -319,7 +319,7 @@ describe("the choice of a stagger", () => {
 
         it("keeps the staggered decision of an output that the first group took and the second refused", () => {
             const result = choose([belt2, belt5], [964.77, 565.39], [{ wake_ups: 565.39 }, { wake_ups: 600 }]);
-            expect(result.clock).toEqual({ "inserter:1": outputOne, "inserter:2": whole, "inserter:12": every(41, 58) });
+            expect(result.clock).toEqual({ "inserter:1": output_one, "inserter:2": whole, "inserter:12": every(41, 58) });
             expect(result.decisions["inserter:1"]).toEqual(belt2.staggered["inserter:1"]);
             expect(result.decisions["inserter:12"]).toEqual(belt2.staggered["inserter:12"]);
             expect(result.decisions["inserter:2"]).toEqual({ kind: "retained", reason: "no_fewer_wake_ups" });
@@ -328,7 +328,7 @@ describe("the choice of a stagger", () => {
 
         it("gives the output to the second group where the first refused and the second took", () => {
             const result = choose([belt2, belt5], [964.77, 964.77], [{ wake_ups: 964.77 }, { wake_ups: 565.39 }]);
-            expect(result.clock).toEqual({ "inserter:1": outputOne, "inserter:2": every(14, 41), "inserter:12": whole });
+            expect(result.clock).toEqual({ "inserter:1": output_one, "inserter:2": every(14, 41), "inserter:12": whole });
             expect(result.decisions["inserter:1"]).toEqual(belt5.staggered["inserter:1"]);
             expect(result.decisions["inserter:2"]).toEqual(belt5.staggered["inserter:2"]);
             expect(result.decisions["inserter:12"]).toEqual({ kind: "retained", reason: "no_fewer_wake_ups" });
@@ -336,12 +336,12 @@ describe("the choice of a stagger", () => {
         });
 
         it("gives the output to the second group where both took it with different windows, as the clock has them", () => {
-            const result = choose([belt2, belt5Other], [964.77, 565.39], [{ wake_ups: 565.39 }, { wake_ups: 500 }]);
-            expect(result.clock).toEqual({ "inserter:1": outputTwo, "inserter:2": every(14, 41), "inserter:12": every(41, 58) });
-            expect(result.decisions["inserter:1"]).toEqual(belt5Other.staggered["inserter:1"]);
+            const result = choose([belt2, belt5_other], [964.77, 565.39], [{ wake_ups: 565.39 }, { wake_ups: 500 }]);
+            expect(result.clock).toEqual({ "inserter:1": output_two, "inserter:2": every(14, 41), "inserter:12": every(41, 58) });
+            expect(result.decisions["inserter:1"]).toEqual(belt5_other.staggered["inserter:1"]);
             expect(result.decisions["inserter:12"]).toEqual(belt2.staggered["inserter:12"]);
-            expect(result.decisions["inserter:2"]).toEqual(belt5Other.staggered["inserter:2"]);
-            expectTheLastTaken(result, [belt2, belt5Other], [belt2, belt5Other]);
+            expect(result.decisions["inserter:2"]).toEqual(belt5_other.staggered["inserter:2"]);
+            expectTheLastTaken(result, [belt2, belt5_other], [belt2, belt5_other]);
         });
 
         it("gives the output the code of the last group where both refused", () => {

@@ -72,7 +72,7 @@ export interface CycleArithmetic {
      * as the planning run's prepare step finds them on the config with fractional swings on or off (planOutputCycle's
      * `max_swings_possible`); null for a target that counts an item destroyed
      */
-    readonly max_swings: ((fractional: boolean) => Fraction) | null;
+    readonly maxSwings: ((fractional: boolean) => Fraction) | null;
 }
 
 /** A count planned: its cycle and what it measures */
@@ -100,7 +100,7 @@ export interface PlannedWindowCycles {
     readonly listed_from: { readonly swings: number; readonly planned: number } | null;
 }
 
-const ratioOf = (value: Fraction) => ({ numerator: value.getNumerator, denominator: value.getDenominator });
+const ratioOf = (value: Fraction) => ({ numerator: value.get_numerator, denominator: value.get_denominator });
 
 /** An alternative's count whose cycle the cycle plan refuses */
 interface RefusedCount {
@@ -122,7 +122,7 @@ function choiceOf(count: ListedCount, group: number): WindowCycleChoice {
     const exact = count.swings_exact;
     const head = {
         swings: count.swings,
-        ...(exact === undefined || exact.getDenominator === 1 ? {} : { swings_exact: ratioOf(exact) }),
+        ...(exact === undefined || exact.get_denominator === 1 ? {} : { swings_exact: ratioOf(exact) }),
         fractional: count.fractional,
         listed_as: count.listed_as,
     };
@@ -204,8 +204,8 @@ function listWindowCycles(
         return { per_group: groups.map((_, at) => [choiceOf(main, at)]), tried: [main], main, can_back_off: false, listed_from: null };
     }
 
-    assert(input.max_swings !== null, "a target that counts an item made is planned on the swings its prepare step found");
-    const max_swings = input.max_swings;
+    assert(input.maxSwings !== null, "a target that counts an item made is planned on the swings its prepare step found");
+    const maxSwings = input.maxSwings;
     const atCount = (count: number, listed_as: WindowCycleListing) => planned(OutputCyclePlan.create(target, registry, config, fraction(count),
         { ...overrides, terminal_swing_count: count }), listed_as);
     const under = (count: PlannedCount) => !periodAtLimit(count.measure.main_window_cycle, SIMULATION_BUDGET_TICKS, !!target.exact_setpoint);
@@ -223,7 +223,7 @@ function listWindowCycles(
             return { swings: error.terminal_swing_count, listed_as, fractional: false, refused: error.message };
         }
     };
-    const max_whole = max_swings(false);
+    const max_whole = maxSwings(false);
     const first = tryWholeCount("planned", () =>
         planned(OutputCyclePlan.create(target, registry, config, max_whole, overrides), "planned", false, max_whole));
     const listed_tried: ListedCount[] = [first];
@@ -261,14 +261,14 @@ function listWindowCycles(
     const fractionalAt = (swings: Fraction, count_overrides: typeof overrides) => OutputCyclePlan.create(target, registry, config, swings,
         count_overrides, undefined, true);
     const toggled = alternative(null, "fractional", true, () => {
-        const exact = max_swings(true);
+        const exact = maxSwings(true);
         try {
             return planned(fractionalAt(exact, overrides), "fractional", true, exact);
         } catch (error) {
             if (forced || !(error instanceof FractionalSwingsRefusedError) || error.swings_per_cycle === undefined) throw error;
             // as the run backs off (generateClockWithSwingBackoff): the first whole count below that the cycle plan accepts
             const refused = error.swings_per_cycle;
-            for (let count = Math.ceil(refused.getNumerator / refused.getDenominator) - 1; count >= 1; count--) {
+            for (let count = Math.ceil(refused.get_numerator / refused.get_denominator) - 1; count >= 1; count--) {
                 let cycle: OutputCyclePlan;
                 try {
                     cycle = fractionalAt(fraction(count), { ...overrides, terminal_swing_count: count });

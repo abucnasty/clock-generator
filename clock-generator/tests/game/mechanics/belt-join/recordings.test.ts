@@ -41,7 +41,7 @@ describe("the new recordings are present and agree with the model for their belt
         const recording = loadKept(copy.name);
         expect(recording.factorio).toBe("2.1.24");
         expect(recording.belt_tier).toBe(copy.tier);
-        expect(recording.belt_stack_size).toBe(copy.beltStackSizeBonus + 1);
+        expect(recording.belt_stack_size).toBe(copy.belt_stack_size_bonus + 1);
         expect(recording.drop_lines).toEqual(dropLinesOf(copy));
         expect(recording.rows.length).toBe(copy.ticks + 1);
         const lengths = expectedRecordedLines(copy);

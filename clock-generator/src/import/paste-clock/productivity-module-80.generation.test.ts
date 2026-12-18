@@ -8,5 +8,5 @@ const UNITS = 1;
 const LEFT_OUT: LeftOut = {"inserter": [1], "chest": [1]};
 
 describe("a pasted blueprint of the productivity module 80 sample", () => {
-    tierSuite({ build: BUILD, record: RECORD, units: UNITS, leftOut: LEFT_OUT, paired: { moved: false } });
+    tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT, paired: { moved: false } });
 });

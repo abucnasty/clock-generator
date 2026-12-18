@@ -20,6 +20,6 @@ export interface InternalError {
 }
 
 /** The text a bug report carries: the error, its stack and the page's version */
-export function bugReportText(error: InternalError, pageVersion: string): string {
-    return [error.message, error.stack, `Page version: ${pageVersion}`].filter(Boolean).join('\n');
+export function bugReportText(error: InternalError, page_version: string): string {
+    return [error.message, error.stack, `Page version: ${page_version}`].filter(Boolean).join('\n');
 }

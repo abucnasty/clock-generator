@@ -48,17 +48,17 @@ it('places a full multi-output card clear of nodes and includes it in graph fit 
     const items = ['Advanced circuit', 'Battery', 'Concrete', 'Copper cable', 'Holmium ore', 'Ice', 'Iron gear wheel',
         'Low density structure', 'Processing unit', 'Solid fuel', 'Steel plate', 'Stone'].map(name => ({ name, label: name }));
     const nodes = [node('source', 0, 100), node('target', 700, 100)];
-    const edges: Edge[] = [{ ...edge('direct', 'source', 'target'), data: { outputItems: items } }];
+    const edges: Edge[] = [{ ...edge('direct', 'source', 'target'), data: { output_items: items } }];
     const routes = routeFlowEdges(nodes, edges);
     const route = routes.get('direct')!;
     const expected = outputLabelLayout(items);
-    expect(route.labelBounds).toMatchObject({ width: expected.width, height: expected.height });
-    expect(nodes.some(item => overlap(route.labelBounds!, flowNodeRect(item)))).toBe(false);
+    expect(route.label_bounds).toMatchObject({ width: expected.width, height: expected.height });
+    expect(nodes.some(item => overlap(route.label_bounds!, flowNodeRect(item)))).toBe(false);
     const bounds = flowGraphBounds(nodes, routes)!;
-    expect(bounds.x).toBeLessThanOrEqual(route.labelBounds!.x);
-    expect(bounds.y).toBeLessThanOrEqual(route.labelBounds!.y);
-    expect(bounds.x + bounds.width).toBeGreaterThanOrEqual(route.labelBounds!.x + expected.width);
-    expect(bounds.y + bounds.height).toBeGreaterThanOrEqual(route.labelBounds!.y + expected.height);
+    expect(bounds.x).toBeLessThanOrEqual(route.label_bounds!.x);
+    expect(bounds.y).toBeLessThanOrEqual(route.label_bounds!.y);
+    expect(bounds.x + bounds.width).toBeGreaterThanOrEqual(route.label_bounds!.x + expected.width);
+    expect(bounds.y + bounds.height).toBeGreaterThanOrEqual(route.label_bounds!.y + expected.height);
 });
 
 it.each([false, true])('attaches measured handles orthogonally for horizontal=%s', horizontal => {
@@ -82,9 +82,9 @@ it.each([agriculture, bacteria, circuit])('routes real sample builds with clear,
         for (const [id, route] of routes) {
             const connection = edges.find(edge => edge.id === id)!;
             const ins = nodes.find(node => [connection.source, connection.target].includes(node.id) && node.type === 'inserterNode');
-            const items = ins?.data.filterIcons as string[] | undefined;
-            const labelHeight = 24 * Math.max(1, Math.min(3, items?.length ?? 1));
-            const label = { x: route.label.x - 43, y: route.label.y - labelHeight / 2, width: 86, height: labelHeight };
+            const items = ins?.data.filter_icons as string[] | undefined;
+            const label_height = 24 * Math.max(1, Math.min(3, items?.length ?? 1));
+            const label = { x: route.label.x - 43, y: route.label.y - label_height / 2, width: 86, height: label_height };
             expect(nodes.some(node => overlap(label, flowNodeRect(node))), id).toBe(false);
             expect(labels.some(previous => overlap(label, previous)), id).toBe(false);
             labels.push(label);

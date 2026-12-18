@@ -151,10 +151,10 @@ function rebuildIndex(storage: StorageLike, now: number): LibraryIndex {
 }
 
 /** The most recently opened build, leaving out `exceptId`; null when there is none */
-export function mostRecent(index: LibraryIndex, exceptId?: string): BuildMeta | null {
+export function mostRecent(index: LibraryIndex, except_id?: string): BuildMeta | null {
     let best: BuildMeta | null = null;
     for (const build of index.builds) {
-        if (build.id === exceptId) continue;
+        if (build.id === except_id) continue;
         if (best === null || build.openedAt > best.openedAt) best = build;
     }
     return best;
@@ -170,7 +170,7 @@ export function mostRecent(index: LibraryIndex, exceptId?: string): BuildMeta | 
  */
 export function openLibrary(local: StorageLike, session: Pick<Storage, 'getItem'> | null, now: number): {
     index: LibraryIndex;
-    activeId: string;
+    active_id: string;
     writable: boolean;
 } {
     const read = readIndex(readItem(local, LIBRARY_KEY));
@@ -195,9 +195,9 @@ export function openLibrary(local: StorageLike, session: Pick<Storage, 'getItem'
             // kept in memory: the next load writes it
         }
     }
-    const tabId = readItem(session, TAB_BUILD_KEY);
-    const activeId = index.builds.some((build) => build.id === tabId) ? tabId! : mostRecent(index)!.id;
-    return { index, activeId, writable };
+    const tab_id = readItem(session, TAB_BUILD_KEY);
+    const active_id = index.builds.some((build) => build.id === tab_id) ? tab_id! : mostRecent(index)!.id;
+    return { index, active_id, writable };
 }
 
 // ---- edits of the index: each gives a new index, or the same one when nothing changes
@@ -268,8 +268,8 @@ function baseTitle(build: BuildMeta, itemLabel: (item: ItemRef) => string): stri
 export function buildTitles(builds: readonly BuildMeta[], itemLabel: (item: ItemRef) => string = labelItem): Map<string, string> {
     const titles = new Map<string, string>();
     const used = new Set<string>();
-    const byAge = [...builds].sort((a, b) => a.createdAt - b.createdAt);
-    for (const build of byAge) {
+    const by_age = [...builds].sort((a, b) => a.createdAt - b.createdAt);
+    for (const build of by_age) {
         const base = baseTitle(build, itemLabel);
         let title = base;
         for (let n = 2; used.has(title); n++) {
@@ -308,15 +308,15 @@ type StorageChange = 'ignore' | 'index' | 'changed-elsewhere' | 'deleted-elsewhe
  */
 export function classifyStorageEvent(
     event: { key: string | null; newValue: string | null },
-    context: { activeId: string; lastText: string | null; index: LibraryIndex },
+    context: { active_id: string; last_text: string | null; index: LibraryIndex },
 ): StorageChange {
-    const listed = (index: LibraryIndex) => index.builds.some((build) => build.id === context.activeId);
+    const listed = (index: LibraryIndex) => index.builds.some((build) => build.id === context.active_id);
     if (event.key === null) {
         return listed(context.index) ? 'index' : 'deleted-elsewhere';
     }
-    if (event.key === buildKey(context.activeId)) {
+    if (event.key === buildKey(context.active_id)) {
         if (event.newValue === null) return 'deleted-elsewhere';
-        return event.newValue === context.lastText ? 'ignore' : 'changed-elsewhere';
+        return event.newValue === context.last_text ? 'ignore' : 'changed-elsewhere';
     }
     if (event.key === LIBRARY_KEY) {
         const read = readIndex(event.newValue);

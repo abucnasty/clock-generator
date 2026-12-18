@@ -56,9 +56,9 @@ export function throttlesOf(
     laneLinesOf: (line: number) => readonly (1 | 2)[],
 ): Throttle[] {
     const read = new Map(entities.map((e) => [e.entity_number, e]));
-    const lineOfPiece = new Map<number, number>();
-    for (const line of geometry.lines) for (const piece of line.pieces) lineOfPiece.set(piece, line.first);
-    const endsOf = new Map(geometry.ends.map((e) => [e.inserter, e]));
+    const line_of_piece = new Map<number, number>();
+    for (const line of geometry.lines) for (const piece of line.pieces) line_of_piece.set(piece, line.first);
+    const ends_of = new Map(geometry.ends.map((e) => [e.inserter, e]));
 
     // the chests that something else uses: an inserter takes from it, or a loader reaches it
     const used = new Set<number>();
@@ -84,10 +84,10 @@ export function throttlesOf(
     const candidates: Candidate[] = [];
     for (const pickup of geometry.pickups) {
         const lane = pickup.near_lane.value;
-        const end = endsOf.get(pickup.inserter);
+        const end = ends_of.get(pickup.inserter);
         const sink = end?.sink;
         const piece = world.piece(pickup.piece);
-        const line = lineOfPiece.get(pickup.piece);
+        const line = line_of_piece.get(pickup.piece);
         if (lane === null || piece === undefined || line === undefined || sink == null || sink.target !== "chest") continue;
         if (world.entity(pickup.inserter)?.prototype !== "inserter" || !unfiltered(pickup.inserter)) continue;
         if (!voids(sink.entity_number) || used.has(sink.entity_number)) continue;

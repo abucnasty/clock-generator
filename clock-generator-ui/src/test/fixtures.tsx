@@ -54,16 +54,16 @@ export const names = (item: Record<string, string> = {}, recipe: Record<string, 
 
 interface PageContext {
     names?: GameNames;
-    craftingMachines?: CraftingMachineData;
+    crafting_machines?: CraftingMachineData;
     /** What the page reads out; a mock to check */
     announce?: (text: string) => void;
 }
 
 /** What the page puts around everything it shows: the game's names, its crafting machines, its messages */
-function PageContext({ names, craftingMachines, announce, children }: PageContext & { children: ReactNode }) {
+function PageContext({ names, crafting_machines, announce, children }: PageContext & { children: ReactNode }) {
     let page = children;
     if (names) page = <GameNamesContext.Provider value={names}>{page}</GameNamesContext.Provider>;
-    if (craftingMachines) page = <CraftingMachinesContext value={craftingMachines}>{page}</CraftingMachinesContext>;
+    if (crafting_machines) page = <CraftingMachinesContext value={crafting_machines}>{page}</CraftingMachinesContext>;
     if (announce) page = <MessageActionsContext.Provider value={{ notify: () => 0, dismiss: () => {}, announceMessage: () => {}, announce }}>{page}</MessageActionsContext.Provider>;
     return page;
 }
@@ -77,8 +77,8 @@ export function pageWidth(width: number) {
 }
 
 /** Renders `ui` as the page would, and gives a user to drive it: `const { user } = show(<Form … />, { names })` */
-export function show(ui: ReactElement, { names, craftingMachines, announce = vi.fn(), ...options }: PageContext & Omit<RenderOptions, 'wrapper'> = {}) {
+export function show(ui: ReactElement, { names, crafting_machines, announce = vi.fn(), ...options }: PageContext & Omit<RenderOptions, 'wrapper'> = {}) {
     const user = userEvent.setup();
-    const view = render(ui, { ...options, wrapper: ({ children }) => <PageContext names={names} craftingMachines={craftingMachines} announce={announce}>{children}</PageContext> });
+    const view = render(ui, { ...options, wrapper: ({ children }) => <PageContext names={names} crafting_machines={crafting_machines} announce={announce}>{children}</PageContext> });
     return { ...view, user, announce };
 }

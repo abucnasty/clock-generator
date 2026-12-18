@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { fuelPlan, type FuelPlan } from "./fuel-view";
@@ -17,7 +17,7 @@ let plan: FuelPlan;
 let view: FuelConsumptionView;
 
 beforeAll(async () => {
-    config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+    config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
     result = generateClockForConfig(config, { logger: quiet });
     plan = result.fuel_plan!;
     view = result.fuel_consumption_view!;

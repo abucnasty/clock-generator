@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import path from "node:path";
 import {expect, it, vi} from "vitest";
-import {ConfigPaths} from "../config/config-paths";
+import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {OpenRange} from "../data-types";
 import {clockFromWindows, type SerializableClockWindows} from "./generate-blueprint";
@@ -24,7 +24,7 @@ function handsDifferingFromStock(replay: ReturnType<typeof recordSimulationTimel
 }
 
 it("replays the judged clock state after the measured warm-up, keeping stock indices relative", async () => {
-    const loaded = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+    const loaded = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
     // from the cold start: from the backpressure start the three casting foundries start full and this plan's check does not hold
     const config = {...loaded, overrides: {...loaded.overrides, terminal_swing_count: 1, lcm: 1, judged_start: "cold" as const}};
     // Explicit native-pinned 24-tick plan, independent of candidate generation/ranking.
@@ -53,13 +53,13 @@ it("replays the judged clock state after the measured warm-up, keeping stock ind
     expect(recordSimulationTimeline({...request, settle_ticks: 1201}).ticks_before_recording).toBe(1201);
 });
 
-// A clock of p/q ticks starts again with the recorded run (#568), in the long run and in a replay alike: no one tick from
+// A clock of p/q ticks starts again with the recorded run, in the long run and in a replay alike: no one tick from
 // the cold start stands for the state the long run judged, so the check names none, and a replay asks for whole window cycles.
 it("names no judged clock tick for a clock of p/q ticks, whose replay by whole periods shows the judged state", async () => {
     const controls = JSON.parse(readFileSync(path.join(__dirname, "fixtures/metallurgic-subtick-controls.json"), "utf8")) as {
         lcm: number; terminal_swing_count: number; window_cycle_ticks: number; clock_windows: Record<string, {start: number; end: number}[]>;
     };
-    const sample = await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45);
+    const sample = await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45);
     const config = {...sample, overrides: {...sample.overrides, lcm: controls.lcm, terminal_swing_count: controls.terminal_swing_count}};
     const windows = new Map(Object.entries(controls.clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
     const run = runAsBuiltCheck(config, windows, controls.window_cycle_ticks, quiet);
@@ -73,7 +73,7 @@ it("names no judged clock tick for a clock of p/q ticks, whose replay by whole p
     expect(handsDifferingFromStock(recordSimulationTimeline({...request, settle_ticks: 2134 + 3200}), run.stock!, 3200, 200)).toBeGreaterThan(0);
 });
 
-// One copy of the advanced circuit build of issue 98 under evenly spaced windows (wake-after-output-block.test.ts): the
+// One copy of the advanced circuit build under evenly spaced windows (wake-after-output-block.test.ts): the
 // check fails from a shifted start, so what its unshifted long run judged names no replay of the failure.
 it.each([false, true])("does not replay the successful unshifted recording for a failed phase (exhaustive=%s)", async exhaustive => {
     const WINDOW_CYCLE = 528;
@@ -92,7 +92,7 @@ it.each([false, true])("does not replay the successful unshifted recording for a
         "inserter:5": evenly(71, 4, 132),
         "inserter:2": evenly(10, 8, 24), "inserter:9": evenly(10, 8, 24),
     };
-    const sample = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+    const sample = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
     const config = {...sample, overrides: {...sample.overrides, terminal_swing_count: 2}};
     vi.stubEnv("CLOCK_PROOF_PHASES", exhaustive ? "1" : "0");
     try {

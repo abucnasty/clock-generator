@@ -1,8 +1,8 @@
-import { coreAssets } from '../test/coreWasm';
+import { core_assets } from '../test/coreWasm';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
-import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
+import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from './types';
 import { readConfigFile, serializeConfig } from '../hooks/usePersistedConfigForm';
 import { readSavedBuild } from '../test/savedBuild';
@@ -25,14 +25,14 @@ beforeAll(async () => {
         await port.onmessage!({ data });
         return posted.at(-1)!;
     };
-    expect(await send({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
+    expect(await send({ type: 'initialize', factorioData, core: core_assets })).toEqual({ type: 'initialized' });
 });
 afterAll(() => { vi.unstubAllGlobals(); });
 
-let requestId = 0;
+let request_id = 0;
 
 async function ask<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { kind: K }>): Promise<EngineAnswers[K]> {
-    const response = await send({ type: 'query', requestId: ++requestId, query });
+    const response = await send({ type: 'query', requestId: ++request_id, query });
     if (response.type !== 'answer') throw new Error(`no answer: ${JSON.stringify(response)}`);
     return (response as unknown as { answer: EngineAnswers[K] }).answer;
 }
@@ -43,7 +43,7 @@ function sampleText(file: string): string {
     if (key === undefined) throw new Error(`no sample ${file}`);
     return SAMPLE_FILES[key];
 }
-const samples = Object.entries(ConfigPaths) as [string, string][];
+const samples = Object.entries(config_paths) as [string, string][];
 
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value)) as unknown;
 
@@ -63,8 +63,8 @@ function statedLaneFacts(config: Pick<Config, 'setpoint' | 'belts'>): Record<str
 }
 
 /** A config file as Open configuration file and Try an example read it: the worker's 'config-file', then the form */
-async function opened(text: string, prototypeSource?: 'sample'): Promise<ConfigFormData> {
-    return configToFormData(await ask({ kind: 'config-file', config: readConfigFile(text) }), prototypeSource);
+async function opened(text: string, prototype_source?: 'sample'): Promise<ConfigFormData> {
+    return configToFormData(await ask({ kind: 'config-file', config: readConfigFile(text) }), prototype_source);
 }
 
 const PATHS: Record<string, (text: string) => Promise<Config>> = {

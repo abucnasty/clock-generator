@@ -19,7 +19,7 @@ interface NearLaneSelectProps {
     belts: BeltFormData[];
     onChange: (source: InserterFormData['source']) => void;
     /** "Inserter 3": added to the accessible name where several rows have the same select */
-    entityLabel?: string;
+    entity_label?: string;
     /** For a List row: no helper text under the field, the same sentence in a tooltip instead */
     compact?: boolean;
 }
@@ -38,25 +38,25 @@ function LaneText({ lane, item }: { lane: number; item: ItemRef }) {
             <Box component="span" aria-hidden sx={{ display: 'flex', flexShrink: 0 }}>
                 <ItemIcon item={item} size={18} alt="" />
             </Box>
-            <Box component="span" title={text} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Lane {lane}: <GameName id={item} withQualityPip /></Box>
+            <Box component="span" title={text} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Lane {lane}: <GameName id={item} with_quality_pip /></Box>
         </Box>
     );
 }
 
-export function NearLaneSelect({ source, belts, onChange, entityLabel, compact }: NearLaneSelectProps) {
-    const helpId = useId();
-    const [tipOpen, setTipOpen] = useState(false);
-    const [menuOpen, setMenuOpen] = useState(false);
-    const fixedLane = source.pickup_layout?.startsWith('bend-');
+export function NearLaneSelect({ source, belts, onChange, entity_label, compact }: NearLaneSelectProps) {
+    const help_id = useId();
+    const [tip_open, setTipOpen] = useState(false);
+    const [menu_open, setMenuOpen] = useState(false);
+    const fixed_lane = source.pickup_layout?.startsWith('bend-');
     const lanes = nearLaneItems(source, belts);
     if (!lanes) return null;
-    const help = source.pickup_lane_lines ? MAPPED_BEND_HELP : fixedLane ? BEND_HELP : HELP;
+    const help = source.pickup_lane_lines ? MAPPED_BEND_HELP : fixed_lane ? BEND_HELP : HELP;
 
     const field = (
         <SelectField
             fullWidth={!compact}
             label={LABEL}
-            helperText={compact ? undefined : help}
+            helper_text={compact ? undefined : help}
             value={source.near_lane ?? 0}
             options={[0, 1, 2] as const}
             onChange={lane => onChange(withNearLane(source, lane))}
@@ -66,9 +66,9 @@ export function NearLaneSelect({ source, belts, onChange, entityLabel, compact }
             onOpen={() => { setMenuOpen(true); setTipOpen(false); }}
             onClose={() => setMenuOpen(false)}
             render={lane => lane === 0 ? NOT_SET : <LaneText lane={lane} item={lanes[lane - 1]} />}
-            disabled={lane => Boolean(fixedLane) && (lane === 0 || lane !== source.near_lane)}
-            inputAriaLabel={entityLabel ? `${LABEL}, ${entityLabel}` : undefined}
-            describedBy={compact ? helpId : undefined}
+            disabled={lane => Boolean(fixed_lane) && (lane === 0 || lane !== source.near_lane)}
+            input_aria_label={entity_label ? `${LABEL}, ${entity_label}` : undefined}
+            described_by={compact ? help_id : undefined}
         />
     );
 
@@ -78,14 +78,14 @@ export function NearLaneSelect({ source, belts, onChange, entityLabel, compact }
             <Tooltip
                 title={help}
                 describeChild
-                open={tipOpen && !menuOpen}
+                open={tip_open && !menu_open}
                 onOpen={() => setTipOpen(true)}
                 onClose={() => setTipOpen(false)}
             >
                 {field}
             </Tooltip>
             {/* hidden, but aria-describedby still reads it */}
-            <span id={helpId} hidden>{help}</span>
+            <span id={help_id} hidden>{help}</span>
         </>
     );
 }

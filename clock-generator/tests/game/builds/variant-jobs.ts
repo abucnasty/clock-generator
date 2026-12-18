@@ -1,4 +1,4 @@
-// The variants of the blast (`BLAST_GROUPS=variants`, job keys `variants-<name>`; #600): a sample with the options a test or a game
+// The variants of the blast (`BLAST_GROUPS=variants`, job keys `variants-<name>`): a sample with the options a test or a game
 // recording sets on it, built here in code (a build with belts backed up is a sample with a dead end stated on each lane that
 // states no end, and a build with an ingredient left out of the window cycle is a sample plus the option). Each is one job of the record, so that its result is pinned there and
 // the property module runs on it; the test or the recording that qualifies it is named beside it. A variant is a job only
@@ -10,7 +10,7 @@ import type { Config } from '../../../src/config/schema';
 import type { GenerateClockOptions } from '../../../src/crafting/generate-blueprint';
 import { parseConfig } from '../../../src/config/loader';
 import { decompressed } from '../../committed-data.cjs';
-import { ConfigPaths } from '../../../src/config/config-paths';
+import { config_paths } from '../../../src/config/config-paths';
 import { withUnstatedLaneEnds } from '../../../src/entities/traits/lane-ends';
 import { loadConfigFromFile } from '../../../src/config/loader';
 import { productionScienceSharedPickup } from '../../../src/crafting/generate-blueprint-test-helpers';
@@ -61,32 +61,32 @@ const superCapacitorWitness = async (): Promise<Config> => {
 export function variantJobs(): VariantJob[] {
     return [
         // the game recordings tied to a clock of a build that is not the sample as it is
-        { name: 'INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP', config: sample(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, backedUp),
+        { name: 'INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP', config: sample(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, backedUp),
             qualifies: 'game recording generated-backed-up-one-copy (inserter-crafting-240-shared-signal-clock-controls.json)' },
-        { name: 'PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP', config: sample(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, backedUp),
+        { name: 'PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP', config: sample(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, backedUp),
             qualifies: 'game recording generated-backed-up (processing-unit-80-circuit-export-clock-controls.json); processing-unit-80-circuit-export-backed' },
         // tests
-        { name: 'ADVANCED_CIRCUIT_240_BACKED_UP', config: sample(ConfigPaths.ADVANCED_CIRCUIT_240, backedUp),
+        { name: 'ADVANCED_CIRCUIT_240_BACKED_UP', config: sample(config_paths.ADVANCED_CIRCUIT_240, backedUp),
             qualifies: 'small-batches-fallback.generation.test.ts' },
-        { name: 'CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP', config: sample(ConfigPaths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, backedUp),
+        { name: 'CHEMICAL_SCIENCE_240_SHARED_FOUNDRY_BACKED_UP', config: sample(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY, backedUp),
             qualifies: 'decider-order.generation.test.ts' },
-        { name: 'ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP', config: sample(ConfigPaths.ROCKET_FUEL_60, config => backedUp(withJellyHandsOf15(config))),
+        { name: 'ROCKET_FUEL_60_JELLY_HANDS_15_BACKED_UP', config: sample(config_paths.ROCKET_FUEL_60, config => backedUp(withJellyHandsOf15(config))),
             qualifies: 'decider-order.generation.test.ts (fuel clocks of their own). The decider-order test also ran ACCUMULATOR_320 and IRON_BACTERIA_380_CULTIVATION with belts backed up: their samples already are, so their config jobs hold the same clocks' },
         { name: 'AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING',
-            config: sample(ConfigPaths.AUTOMATION_SCIENCE_240, config => ({ ...config, overrides: { ...config.overrides, terminal_swing_count: 1 } })),
+            config: sample(config_paths.AUTOMATION_SCIENCE_240, config => ({ ...config, overrides: { ...config.overrides, terminal_swing_count: 1 } })),
             qualifies: 'per-job checks (job-checks/variants.ts): the sample no longer forces one output swing a cycle; no clock made without a search is stable with it' },
         { name: 'LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS',
-            config: sample(ConfigPaths.LOGISTIC_SCIENCE_240_DIRECT_INSERT, config => ({ ...config, overrides: { ...config.overrides, terminal_swing_count: 2 } })),
+            config: sample(config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT, config => ({ ...config, overrides: { ...config.overrides, terminal_swing_count: 2 } })),
             qualifies: 'per-job checks (job-checks/variants.ts): forced output swing count' },
-        { name: 'PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP', config: sample(ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS, productionScienceSharedPickup),
+        { name: 'PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP', config: sample(config_paths.PRODUCTION_SCIENCE_120_TWO_BELTS, productionScienceSharedPickup),
             qualifies: 'per-job checks (job-checks/variants.ts): one pickup for the two input items, the fractional swings alternative' },
         { name: 'STEEL_HUB_26_CONTAINER_OUTPUT', config: async () => steelHub(),
             qualifies: 'container-output.generation.test.ts (a product that leaves through a container)' },
         // a path of the generator no sample takes
-        { name: 'INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS', config: sample(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, partCopyOnInfiniteEnds),
+        { name: 'INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS', config: sample(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK, partCopyOnInfiniteEnds),
             qualifies: 'per-job checks (job-checks/variants.ts): the run twice as long of the lane check, where the rate judge leaves a part copy to the run of one copy alone' },
         // the proof of every start phase (exhaustiveStartPhases, trial.ts), which the blast's cleared CLOCK_PROOF_PHASES leaves off on every other job
-        { name: 'COPPER_CABLE_FAST_PROOF_PHASES', config: () => loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST), options: { prove_start_phases: true },
+        { name: 'COPPER_CABLE_FAST_PROOF_PHASES', config: () => loadConfigFromFile(config_paths.COPPER_CABLE_FAST), options: { prove_start_phases: true },
             qualifies: 'per-job checks (job-checks/variants.ts): the selected clock proves every start phase; main-clock-phase.test.ts (the option against CLOCK_PROOF_PHASES=1)' },
         // a build whose full-period clock holds on a long window cycle and part of which works on under a supply cut, so that its
         // cuts run to the cap of 200 window cycles (advanced-circuit-240-circuit-plant-chain.ts)

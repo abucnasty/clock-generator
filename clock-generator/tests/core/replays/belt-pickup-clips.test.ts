@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from "vitest";
 import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../src/entities/traits/lane-ends";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, askPartsOfConfig, handOf, type PartHand, type PartStep, type PartStock } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";
 
@@ -24,14 +24,14 @@ interface Clip {
     lane_items: string[]; frames: [number, [number, number][], [number, number][]][];
 }
 interface Clips { seed_tick: number; last_tick: number; clips: Clip[] }
-const read = (name: string) => readCommittedJson<Clips>(path.join(GameFixturePaths.DIFFERENT_ITEMS, name));
+const read = (name: string) => readCommittedJson<Clips>(path.join(game_fixture_paths.DIFFERENT_ITEMS, name));
 const jammed = read("jammed-pickup-clips.json.zst");
 const ends = read("front-pickup-end-clips.json.zst");
 const INSERTER = "inserter:2";
 const BELT_TYPES = { "0.125": "turbo-transport-belt", "0.09375": "express-transport-belt", "0.0625": "fast-transport-belt", "0.03125": "transport-belt" } as const;
 
 let config: Config;
-beforeAll(async () => { config = await loadConfigFromFile(path.join(GameFixturePaths.DIFFERENT_ITEMS, "config.json")); });
+beforeAll(async () => { config = await loadConfigFromFile(path.join(game_fixture_paths.DIFFERENT_ITEMS, "config.json")); });
 
 /** Each frame of the clip on the core: the hand after the tick's pickup, and each lane's stacks */
 function onCore(copy: Config, clip: Clip, seed_tick: number): { hands: PartHand[]; lanes: [number, number][][][] } {
@@ -134,16 +134,16 @@ test.each([1, 2] as const)("front pickup with preferred lane %i uses the scaffol
     const compare = (config: Config) => askPartsOfConfig(config, [{ pickup: { inserter: INSERTER, tick: 0 } }]);
     const end = compare(straight);
     const underground = compare(exit);
-    const endPickup = end.build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
-    const exitPickup = underground.build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
-    expect(endPickup.lengths).toEqual([256, 256]);
-    expect(exitPickup.lengths).toEqual([128, 128]);
+    const end_pickup = end.build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
+    const exit_pickup = underground.build.inserters.find(i => i.id === INSERTER)!.belt_pickup!;
+    expect(end_pickup.lengths).toEqual([256, 256]);
+    expect(exit_pickup.lengths).toEqual([128, 128]);
     for (const lane of [0, 1]) {
-        expect(endPickup.radius[lane].slice(0, 128)).toEqual(exitPickup.radius[lane]);
+        expect(end_pickup.radius[lane].slice(0, 128)).toEqual(exit_pickup.radius[lane]);
         // The pivot is 1 tile past the last tile center. The belt ends half a tile past that center.
         const pivot = { x: 256, y: 0 };
         const grab = { x: 128 - 224, y: lane === 0 ? 60 : -60 };
-        expect(endPickup.radius[lane][224]).toBeCloseTo(Math.hypot(pivot.x - grab.x, pivot.y - grab.y));
+        expect(end_pickup.radius[lane][224]).toBeCloseTo(Math.hypot(pivot.x - grab.x, pivot.y - grab.y));
     }
     expect((end.answers[0] as PartHand).item).toEqual(fixtureItem(clip.item));
     expect((underground.answers[0] as PartHand).item).toEqual(fixtureItem(clip.item));

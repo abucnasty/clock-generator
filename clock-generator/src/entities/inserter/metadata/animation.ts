@@ -70,7 +70,7 @@ function fromSourceAndSink(
     source: EntityType,
     sink: EntityType,
     overrides: InserterAnimationOverrideConfig,
-    beltDropMetadata?: BeltDropMetadata
+    belt_drop_metadata?: BeltDropMetadata
 ): InserterAnimationMetadata {
     const builder = new InserterAnimationMetadataBuilder();
 
@@ -83,14 +83,14 @@ function fromSourceAndSink(
     }
 
     if (sink === "belt") {
-        if (beltDropMetadata) {
+        if (belt_drop_metadata) {
             // Calculate dynamic drop duration based on belt and inserter properties
-            const dropDuration = Belt.dropDuration(
-                beltDropMetadata.belt_speed,
-                beltDropMetadata.belt_stack_size,
-                beltDropMetadata.inserter_stack_size
+            const drop_duration = Belt.dropDuration(
+                belt_drop_metadata.belt_speed,
+                belt_drop_metadata.belt_stack_size,
+                belt_drop_metadata.inserter_stack_size
             );
-            builder.setDropDuration(dropDuration);
+            builder.setDropDuration(drop_duration);
         } else {
             // Fallback to static drop duration from spec
             builder.setDropDuration(meta.belt.drop);

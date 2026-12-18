@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { Worker } from "node:worker_threads";
 import { expect, it } from "vitest";
 import { decompressed } from "../../tests/committed-data.cjs";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import type { Config } from "../config";
 import { openNativeSession } from "../core-node";
@@ -22,7 +22,7 @@ const witness = async () => {
     return config;
 };
 
-const stoneBrick = () => loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+const stoneBrick = () => loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
 
 function deeperSearch(config: Config): void {
     config.overrides = { ...config.overrides, search_for_fewer_wake_ups: true };
@@ -72,14 +72,14 @@ function decided(proof: PricedProofSummary | undefined) {
 it("continues the selected witness with the same proofs and charges only newly simulated ticks", async ({ onTestFinished }) => {
     const config = await witness();
     deeperSearch(config);
-    const witnessId = "takt_batches_observed_witness";
+    const witness_id = "takt_batches_observed_witness";
     let reference: Promise<ReferenceProof> | undefined;
-    const on = run(budget, maker_log => {
+    const on = run(budget, makerLog => {
         let original: ClockAlternative | undefined;
-        const listing = generateClockAlternatives(config, { logger: quiet, maker_log,
-            on_clock_arrival(run) {
+        const listing = generateClockAlternatives(config, { logger: quiet, makerLog,
+            onClockArrival(run) {
                 if (reference !== undefined) return;
-                original = run.alternatives.find(clock => clock.id === witnessId);
+                original = run.alternatives.find(clock => clock.id === witness_id);
                 const ledger = original?.assessment.proof_ledger;
                 if (ledger === undefined) return;
 
@@ -97,34 +97,34 @@ it("continues the selected witness with the same proofs and charges only newly s
             },
         });
         const selected = listing.alternatives[listing.selected_index];
-        expect(selected.id).toBe(witnessId);
+        expect(selected.id).toBe(witness_id);
         expect(original?.result).toBe(selected.result);
         return { proof: decided(selected.assessment.priced_proof), priced_ledger: selected.assessment.proof_ledger };
     });
     if (reference === undefined) throw new Error("Expected the selected clock's sampled ledger");
     const off = await reference;
-    const offProof = decided(off.proof?.priced_proof);
+    const off_proof = decided(off.proof?.priced_proof);
 
     expect(on.counts?.hits).toBeGreaterThanOrEqual(11);
     expect(on.counts?.trials).toBeGreaterThanOrEqual(176);
     expect(on.counts?.retained_bytes).toBe(0);
     expect(on.result.proof.credited_ticks).toBeGreaterThan(0);
     expect(on.result.priced_ledger).toEqual(off.proof?.proof_ledger);
-    expect(on.result.proof.decision).toEqual(offProof.decision);
+    expect(on.result.proof.decision).toEqual(off_proof.decision);
     // The fresh reference job may need to prepare worlds that generation already prepared.
-    expect(on.result.proof.replay - proofPrepareTicks(on.events)).toEqual(offProof.replay - proofPrepareTicks(off.events));
+    expect(on.result.proof.replay - proofPrepareTicks(on.events)).toEqual(off_proof.replay - proofPrepareTicks(off.events));
     expect(off.counts?.saves ?? 0).toBe(0);
     expect(cacheEvents(off.events)).toEqual([]);
-    const onEvents = cacheEvents(on.events);
-    expect(onEvents).toHaveLength(1);
-    expect(onEvents[0]).toMatchObject({ hits: on.counts?.hits, retained_bytes: 0 });
+    const on_events = cacheEvents(on.events);
+    expect(on_events).toHaveLength(1);
+    expect(on_events[0]).toMatchObject({ hits: on.counts?.hits, retained_bytes: 0 });
 });
 
 it("replays the same proof when the budget is too small to save a recovery", async () => {
     const config = await stoneBrick();
     deeperSearch(config);
-    const simulate = (maker_log: MakerLogSink) => {
-        const listing = generateClockAlternatives(config, { logger: quiet, maker_log });
+    const simulate = (makerLog: MakerLogSink) => {
+        const listing = generateClockAlternatives(config, { logger: quiet, makerLog });
         return { selection: listing.selected_index, order: listing.order,
             ledgers: listing.alternatives.map(clock => clock.assessment.proof_ledger),
             proof: decided(listing.alternatives[listing.selected_index].assessment.priced_proof) };
@@ -142,8 +142,8 @@ it("clears an interrupted generation before reusing the same native job", async 
     deeperSearch(config);
     const interrupted = new Error("stop after a recovery was saved");
     withNativeBudget(budget, () => {
-        expect(() => generateClockAlternatives(config, { logger: quiet, maker_log() {},
-            on_clock_arrival() {
+        expect(() => generateClockAlternatives(config, { logger: quiet, makerLog() {},
+            onClockArrival() {
                 if ((cacheCounts()?.retained_bytes ?? 0) > 0) throw interrupted;
             },
         })).toThrow(interrupted);
@@ -152,7 +152,7 @@ it("clears an interrupted generation before reusing the same native job", async 
         expect(previous.retained_bytes).toBe(0);
         withRunMemo(() => {
             expect(cacheCounts()).toMatchObject({ epoch: previous.epoch + 1, saves: 0, hits: 0, retained_bytes: 0 });
-            const second = generateClockAlternatives(config, { logger: quiet, maker_log() {} });
+            const second = generateClockAlternatives(config, { logger: quiet, makerLog() {} });
             expect(second.alternatives[second.selected_index].assessment.priced_proof?.pilot).toBe("no_repeat");
             const counts = cacheCounts()!;
             expect(counts.hits).toBeLessThanOrEqual(counts.saves);
@@ -164,7 +164,7 @@ it("clears an interrupted generation before reusing the same native job", async 
 it("saves no recoveries in a default generation, with either budget", async () => {
     const config = await stoneBrick();
     for (const bytes of [0, budget]) {
-        const result = run(bytes, maker_log => generateClockAlternatives(config, { logger: quiet, maker_log }));
+        const result = run(bytes, makerLog => generateClockAlternatives(config, { logger: quiet, makerLog }));
         expect(result.counts?.saves ?? 0).toBe(0);
         expect(cacheEvents(result.events)).toEqual([]);
     }

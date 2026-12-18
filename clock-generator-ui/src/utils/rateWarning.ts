@@ -29,8 +29,8 @@ export function lossesOf(alternative: Pick<ClockAlternativeView, 'assessment'>):
  * (" Not tried, since one failure is enough: coal stops arriving, iron plate is not taken away."); empty when all were tried
  */
 export function notTriedOf(alternative: Pick<ClockAlternativeView, 'assessment'>): string {
-    const notTried = alternative.assessment.disturbance_trial?.not_tried ?? [];
-    return notTried.length === 0 ? '' : ` Not tried, since one failure is enough: ${notTried.join(', ')}.`;
+    const not_tried = alternative.assessment.disturbance_trial?.not_tried ?? [];
+    return not_tried.length === 0 ? '' : ` Not tried, since one failure is enough: ${not_tried.join(', ')}.`;
 }
 
 /**
@@ -73,10 +73,10 @@ export function cardWarningOf(
 
 function clockWarningOf(
     alternative: Pick<ClockAlternativeView, 'verdict' | 'assessment' | 'ranking' | 'checkedLanes'> & Partial<Pick<ClockAlternativeView, 'asBuilt'>>,
-    noClockCard = false,
+    no_clock_card = false,
 ): string | null {
     const warnings: string[] = [];
-    const run = noClockCard ? 'The unclocked run' : 'This clock';
+    const run = no_clock_card ? 'The unclocked run' : 'This clock';
     if (alternative.assessment.start_dependence?.verdict === 'start-dependent') {
         warnings.push(`${run} depends on how it is started: it reaches the setpoint from some sampled starts and reaches a different steady state from others. See Model and tested starts.`);
     } else if (alternative.assessment.start_dependence?.verdict === 'unstable') {
@@ -87,43 +87,43 @@ function clockWarningOf(
         warnings.push(losses
             ? `${run} has no recovery: after ${losses} for a while, the build does not go back to its rate by itself in the simulator.${notTriedOf(alternative)}`
             : alternative.assessment.disturbance_trial === null
-                ? noClockCard ? UNCLOCKED_RECOVERY_UNAVAILABLE : 'No usable recovery result is available for this clock.'
+                ? no_clock_card ? UNCLOCKED_RECOVERY_UNAVAILABLE : 'No usable recovery result is available for this clock.'
                 : 'Recovery could not be assessed: the simulator baseline for the loss trials was off its expected output.');
     }
     // the rate the page shows (shownRateOf); the target is the assessment's rate less how far it is off it
     const items_per_second = shownRateOf(alternative);
     const { rate_off_target, runs_fast, stable_above_target } = alternative.ranking;
     const target = alternative.assessment.items_per_second - rate_off_target;
-    const productKind = alternative.assessment.product_kind;
-    const showRateComparison = !noClockCard || formatRateValue(items_per_second) !== formatRateValue(alternative.assessment.items_per_second);
+    const product_kind = alternative.assessment.product_kind;
+    const show_rate_comparison = !no_clock_card || formatRateValue(items_per_second) !== formatRateValue(alternative.assessment.items_per_second);
     // the rate of a clock with no enable windows whose run was not checked is the planning run's: not given
     if (rateNotChecked({ ranking: alternative.ranking, asBuilt: alternative.asBuilt })) {
         // no rate sentence
     } else if (runs_fast !== undefined) {
-        const rounding = noClockCard
+        const rounding = no_clock_card
             ? 'The modeled cycle time is rounded down to whole ticks, so the unclocked run is'
             : 'This clock’s window cycle time is rounded down to whole ticks, so it runs';
         warnings.push(`${rounding} ${sentencePercent(runs_fast)} fast: `
             // to three decimals: a rate 0.1% fast prints as the target at two
-            + `${formatRateText(items_per_second, { productKind, maxDecimals: 3 })} for the ${formatRateText(target, { productKind, maxDecimals: 3 })} requested, `
+            + `${formatRateText(items_per_second, { product_kind, max_decimals: 3 })} for the ${formatRateText(target, { product_kind, max_decimals: 3 })} requested, `
             + 'within the 0.1% a rounded clock may run and what the machines can make.');
     } else if (stable_above_target === true) {
         // The percentage still tells the reader about a gap that the summary prints as 0/s.
-        if (showRateComparison || Math.abs(rate_off_target) < MIN_SHORTFALL) {
-            warnings.push(`${run} runs over the setpoint: ${formatRateText(items_per_second, { productKind })} for the ${formatRateText(target, { productKind })} requested, `
+        if (show_rate_comparison || Math.abs(rate_off_target) < MIN_SHORTFALL) {
+            warnings.push(`${run} runs over the setpoint: ${formatRateText(items_per_second, { product_kind })} for the ${formatRateText(target, { product_kind })} requested, `
                 + `${sentencePercent(rate_off_target / target)} over, in the simulator.`);
         }
-    } else if (showRateComparison && Math.abs(rate_off_target) >= MIN_SHORTFALL) {
-        const scope = noClockCard ? ' across all copies' : '';
-        warnings.push(`${run}’s output rate${scope} differs from the setpoint: it runs at ${formatRateText(items_per_second, { productKind })}; requested `
-            + `${formatRateText(target, { productKind })} in the simulator.`);
+    } else if (show_rate_comparison && Math.abs(rate_off_target) >= MIN_SHORTFALL) {
+        const scope = no_clock_card ? ' across all copies' : '';
+        warnings.push(`${run}’s output rate${scope} differs from the setpoint: it runs at ${formatRateText(items_per_second, { product_kind })}; requested `
+            + `${formatRateText(target, { product_kind })} in the simulator.`);
     }
     if (alternative.assessment.holds === false) {
         // at the setpoint, a clock whose status is Oscillates (outputTermOf: the engine's reason `oscillation`) says what it means
         const oscillates = alternative.asBuilt?.output_reason?.code === 'oscillation' && Math.abs(rate_off_target) < MIN_SHORTFALL
             && (alternative.assessment.shared_lane_losses?.length ?? 0) === 0;
-        const checks = noClockCard ? 'the simulator' : 'the modeled clock checks';
-        const period = noClockCard ? 'period measured by the simulator' : 'window cycle';
+        const checks = no_clock_card ? 'the simulator' : 'the modeled clock checks';
+        const period = no_clock_card ? 'period measured by the simulator' : 'window cycle';
         warnings.push(oscillates
             ? `${run} makes the setpoint on average, but not in every ${period}.`
             : `${run} does not hold its expected output in ${checks}.`);
@@ -157,8 +157,8 @@ export function copyBlueprintLabelOf(
     }
     const label = running ? COPY_CURRENT_BEST_LABEL : COPY_BLUEPRINT_LABEL;
     if (alternative && isBelowTarget(alternative)) {
-        const productKind = alternative.assessment.product_kind;
-        return `${label} (${formatRateText(shownRateOf(alternative), { productKind })}, below setpoint)`;
+        const product_kind = alternative.assessment.product_kind;
+        return `${label} (${formatRateText(shownRateOf(alternative), { product_kind })}, below setpoint)`;
     }
     return label;
 }

@@ -5,7 +5,7 @@
 // also gives copper cable to a void chest (an infinity chest that removes what it is given), so that under a supply cut that part of
 // the build works on. Built in code from the sample's machines, belts and hands (variant-jobs.ts); it is not a sample of the UI.
 import type { Config } from '../../../src/config/schema';
-import { ConfigPaths } from '../../../src/config/config-paths';
+import { config_paths } from '../../../src/config/config-paths';
 import { loadConfigFromFile } from '../../../src/config/loader';
 
 type Machine = Config['machines'][number];
@@ -25,7 +25,7 @@ const VOID_CHEST = 1;
 const item = (name: string) => ({ name, quality: 'normal' as const });
 
 export async function circuitPlantChain(): Promise<Config> {
-    const sample = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+    const sample = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
     const machineOf = (recipe: string): Machine => sample.machines.find(machine => machine.recipe.name === recipe)!;
     const beltOf = (ingredient: string): Belt => sample.belts.find(belt => belt.lanes.some(lane => lane.ingredient?.name === ingredient))!;
     const stack_size = sample.inserters[0].stack_size;

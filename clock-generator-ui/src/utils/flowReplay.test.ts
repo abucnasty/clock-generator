@@ -22,8 +22,8 @@ const index = flowReplayIndex(recording);
 
 describe('flow replay', () => {
     it('supports exact backward seeking, partial deliveries and baseline inventory/fuel without mutating the recording', () => {
-        expect(flowReplaySnapshot(index, 'inserter:1', 8)).toMatchObject({ hand: 0, handItem: null, enabled: false });
-        expect(flowReplaySnapshot(index, 'inserter:1', 5)).toMatchObject({ hand: 10, handItem: { name: "iron-plate", quality: "normal" }, enabled: true });
+        expect(flowReplaySnapshot(index, 'inserter:1', 8)).toMatchObject({ hand: 0, hand_item: null, enabled: false });
+        expect(flowReplaySnapshot(index, 'inserter:1', 5)).toMatchObject({ hand: 10, hand_item: { name: "iron-plate", quality: "normal" }, enabled: true });
         expect(flowReplaySnapshot(index, 'inserter:1', 0).hand).toBe(0);
         expect(flowReplaySnapshot(index, 'machine:1', 0).inventory).toEqual([
             { label: 'Ingredient', item: { name: "iron-plate", quality: "normal" }, value: 2, unit: 'items' },
@@ -79,21 +79,21 @@ describe('route-aware transfers', () => {
             { tick: 9, kind: 'produce', entity_id: 'machine:1', amount: 4 },
         ],
     } as TimelineRecording;
-    const routeIndex = flowReplayIndex(routes);
+    const route_index = flowReplayIndex(routes);
     it('includes both halves of every connected route for belts and machines, excluding unrelated transfers and production', () => {
-        expect(flowTransferTicks(routeIndex, 'belt:1')).toEqual([3, 4, 5, 6, 8]);
-        expect(flowTransferTicks(routeIndex, 'machine:1')).toEqual([3, 5, 7, 8]);
-        expect(flowTransferTicks(routeIndex, 'inserter:1')).toEqual([3, 5, 8]);
-        expect(flowTransferTicks(routeIndex, 'drill:1')).toEqual([]);
-        expect(flowTransferTicks(routeIndex, null)).toEqual([2, 3, 4, 5, 6, 7, 8]);
+        expect(flowTransferTicks(route_index, 'belt:1')).toEqual([3, 4, 5, 6, 8]);
+        expect(flowTransferTicks(route_index, 'machine:1')).toEqual([3, 5, 7, 8]);
+        expect(flowTransferTicks(route_index, 'inserter:1')).toEqual([3, 5, 8]);
+        expect(flowTransferTicks(route_index, 'drill:1')).toEqual([]);
+        expect(flowTransferTicks(route_index, null)).toEqual([2, 3, 4, 5, 6, 7, 8]);
     });
     it('steps forward and backward within the chosen scope and cycle bounds', () => {
-        const scoped = { transferTicks: flowTransferTicks(routeIndex, 'machine:1') };
+        const scoped = { transferTicks: flowTransferTicks(route_index, 'machine:1') };
         expect(adjacentTransfer(scoped, 5, 1)).toBe(7);
         expect(adjacentTransfer(scoped, 5, -1)).toBe(3);
         expect(adjacentTransfer(scoped, 5, 1, 0, 6)).toBeNull();
         expect(adjacentTransfer(scoped, 5, -1, 4, 8)).toBeNull();
-        expect(adjacentTransfer(routeIndex, 5, 1)).toBe(6);
+        expect(adjacentTransfer(route_index, 5, 1)).toBe(6);
     });
 });
 

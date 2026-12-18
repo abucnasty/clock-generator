@@ -12,7 +12,7 @@ bash scripts/blast/blast.sh run .. <out> --repeat-check   # the log, with the re
 - A log has one JSON line for each event. The first key of a line is `job`, the blast's job key.
 - The record compares the clocks and results with or without the log. The job file reports the generation's loop work in both modes.
 - A file is written whole when its job ends. A job that failed to generate has no log.
-- A generation is given a log by `maker_log` in `GenerateClockOptions`. With none, no event is built and nothing is timed.
+- A generation is given a log by `makerLog` in `GenerateClockOptions`. With none, no event is built and nothing is timed.
 - The log reads what the generation computed. It asks for no check the generation did not run.
 - The repeat check is not like that. It runs each listed clock that holds on one copy again (event `repeat_check`).
   Its switch is `BLAST_REPEAT_CHECK=1`, which `--repeat-check` sets with `BLAST_LOG=1`.

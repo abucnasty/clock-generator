@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativesPlan, Config } from 'clock-generator/browser';
 import { generate } from '../test/coreGeneration';
-import { coreAssets } from '../test/coreWasm';
+import { core_assets } from '../test/coreWasm';
 import type { ClockAlternativeRunView } from './types';
 
 // The engine's plan, with its primary's first clock marked as one with no enable windows, as the engine marks a clock whose
@@ -41,7 +41,7 @@ const GEARS = {
 
 describe('the worker\'s view of a clock with no enable windows', () => {
     it('carries the mark of its ranking to the page', async () => {
-        const { results } = await generate(GEARS, coreAssets);
+        const { results } = await generate(GEARS, core_assets);
         // the setup: the wrapper ran, and the plan has a primary
         expect(wrapped.calls).toBeGreaterThan(0);
         const completed = results[0].find(it => (it as { type?: string }).type === 'primary-completed') as { primary: ClockAlternativeRunView | null } | undefined;

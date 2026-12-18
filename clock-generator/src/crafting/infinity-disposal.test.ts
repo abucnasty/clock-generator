@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { Config, ConfigSchema } from '../config/schema';
 import { loadConfigFromFile } from '../config/loader';
-import { ConfigPaths } from '../config/config-paths';
+import { config_paths } from '../config/config-paths';
 import { Chest, Entity, EntityId } from '../entities';
 import { CraftingStatus } from '../../tests/state/phase-codes';
 import { PartScenario } from '../../tests/core/part-scenario';
@@ -20,7 +20,7 @@ function infinityOf(config: Config) {
 
 const item = itemRef('automation-science-pack');
 async function disposalConfig(explicit = false): Promise<Config> {
-    const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
+    const sample = withoutOutsideSupply(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
     return ConfigSchema.parse({ ...sample,
         chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
         inserters: sample.inserters.map(inserter => inserter.source.type === 'machine'
@@ -150,9 +150,9 @@ describe('an empty infinity chest that keeps what a belt pickup gives it', () =>
     });
 
     it('still asks for removal when only a machine output, or a belt arm with no filters that moves nothing, feeds it', () => {
-        const machineFed = fedBy(['iron-plate', 'iron-plate']);
-        machineFed.inserters = [machineFed.inserters[1], { ...machineFed.inserters[2], sink: { type: 'chest', id: 1 } }];
-        for (const config of [machineFed, fedBy(['', ''])]) {
+        const machine_fed = fedBy(['iron-plate', 'iron-plate']);
+        machine_fed.inserters = [machine_fed.inserters[1], { ...machine_fed.inserters[2], sink: { type: 'chest', id: 1 } }];
+        for (const config of [machine_fed, fedBy(['', ''])]) {
             const parsed = ConfigSchema.safeParse(config);
             expect(parsed.success).toBe(false);
             if (!parsed.success) expect(parsed.error.issues[0].message).toBe('Chest 1: enable Remove unfiltered items to use an empty infinity chest as an output, or configure a filter.');

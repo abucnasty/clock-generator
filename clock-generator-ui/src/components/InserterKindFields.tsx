@@ -33,14 +33,14 @@ export function InserterKindFields({ value, label, compact, onChange }: {
         const prototype = kindOf(choice);
         return prototype === undefined ? 'Automatic' : withPicture(<FactorioIcon name={prototype} size={16} alt="" />, itemLabel(prototype));
     };
-    const fieldSx = compact ? { width: 220, maxWidth: '100%' } : { flex: '1 1 200px', minWidth: 0 };
+    const field_sx = compact ? { width: 220, maxWidth: '100%' } : { flex: '1 1 200px', minWidth: 0 };
     return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0, ...(!compact && { width: '100%' }) }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, minWidth: 0 }}>
-            <SelectField label="Type" shrink inputAriaLabel={`Type, ${label}`} options={kinds} value={current} sx={fieldSx}
+            <SelectField label="Type" shrink input_aria_label={`Type, ${label}`} options={kinds} value={current} sx={field_sx}
                 render={kindName} disabled={blocked}
                 renderOption={choice => blocked(choice) ? <OptionWithNote label={kindName(choice)} note={REACH_FIXED_NOTE} /> : kindName(choice)}
                 onChange={choice => { if (choice !== current) onChange({ prototype: kindOf(choice) }); }} />
-            <QualityField automatic inputAriaLabel={`Quality, ${label}`} value={value.quality} sx={fieldSx}
+            <QualityField automatic input_aria_label={`Quality, ${label}`} value={value.quality} sx={field_sx}
                 onChange={quality => { if (quality !== value.quality) onChange({ quality }); }} />
         </Box>
         {(value.prototype === undefined || value.quality === undefined) &&

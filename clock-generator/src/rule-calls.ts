@@ -4,7 +4,7 @@ import { dataVersionText } from "./data/data-version";
 import fs from "fs";
 import path from "path";
 import { loadConfigFromFile } from "./config/loader";
-import { ConfigPaths } from "./config/config-paths";
+import { config_paths } from "./config/config-paths";
 import "./data/factorio-data-file";
 import { EntityId } from "./entities";
 import { RULE_CALL_CAVEATS, RULE_THRESHOLDS, removedBetween, RuleCall, RuleRemoval } from "./crafting/rule-call";
@@ -153,7 +153,7 @@ async function main() {
     const header = `clock-generator ${generator.version}, commit ${generator.commit}, game data from ${generator.game_data}; call in true starts from ${call_page.page} (sha256 ${call_page.sha256})`;
 
     if (sample !== undefined) {
-        const config_path = (ConfigPaths as Record<string, string>)[sample] ?? sample;
+        const config_path = (config_paths as Record<string, string>)[sample] ?? sample;
         const config = await loadConfigFromFile(config_path);
         const calls = ruleCallsOfSample(config);
         console.log(header);

@@ -5,7 +5,7 @@ import { DEFAULT_DIRECT_MACHINE_STOP_MARGIN } from 'clock-generator/light';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import type { ConfigFormData } from '../utils/configForm/formData';
 import type { StorageLike } from '../utils/buildLibrary';
-import { editText, outsideText, pageStorage, RESEARCH_LINE, researchChoiceOf, yoursText } from '../utils/researchLine';
+import { editText, outsideText, page_storage, RESEARCH_LINE, researchChoiceOf, yoursText } from '../utils/researchLine';
 import { openProfileStore } from '../utils/researchProfiles';
 import { askEngine } from '../worker/engineClient';
 import { AppDialog } from './AppDialog';
@@ -23,20 +23,20 @@ function researchBuildOf(form: ConfigFormData): ResearchBuild {
  */
 function withResearch(form: ConfigFormData, build: ResearchBuild, block: NonNullable<ConfigFormData['research']>, kept: readonly ResearchEdit[]): ConfigFormData {
     const keep = (kind: ResearchEdit['kind'], id: number, lane?: 1 | 2) => kept.find(edit => edit.kind === kind && edit.id === id && edit.lane === lane)?.actual;
-    const machineOf = new Map(build.machines.map(row => [row.id, row]));
-    const drillOf = new Map((build.drills?.configs ?? []).map(row => [row.id, row]));
-    const inserterOf = new Map(build.inserters.flatMap(row => row.id === undefined ? [] : [[row.id, row] as const]));
-    const beltOf = new Map(build.belts.map(row => [row.id, row]));
-    const chestOf = new Map((build.chests ?? []).map(row => [row.id, row]));
+    const machine_of = new Map(build.machines.map(row => [row.id, row]));
+    const drill_of = new Map((build.drills?.configs ?? []).map(row => [row.id, row]));
+    const inserter_of = new Map(build.inserters.flatMap(row => row.id === undefined ? [] : [[row.id, row] as const]));
+    const belt_of = new Map(build.belts.map(row => [row.id, row]));
+    const chest_of = new Map((build.chests ?? []).map(row => [row.id, row]));
     return {
         ...form,
         research: block,
         machines: form.machines.map(row => {
-            const next = machineOf.get(row.id);
+            const next = machine_of.get(row.id);
             return next ? { ...row, productivity: keep('machine', row.id) ?? next.productivity } : row;
         }),
         ...(form.drills && { drills: { ...form.drills, configs: form.drills.configs.map(row => {
-            const next = drillOf.get(row.id);
+            const next = drill_of.get(row.id);
             if (!next) return row;
             const margin = keep('drill-stop-margin', row.id);
             const target = next.target.type === 'machine' && margin !== undefined
@@ -44,17 +44,17 @@ function withResearch(form: ConfigFormData, build: ResearchBuild, block: NonNull
             return { ...row, productivity: keep('drill', row.id) ?? next.productivity, target };
         }) } }),
         inserters: form.inserters.map(row => {
-            const next = inserterOf.get(row.id);
+            const next = inserter_of.get(row.id);
             if (!next) return row;
             const hand = keep('inserter', row.id) ?? next.stack_size;
             return hand === undefined ? row : { ...row, stack_size: hand };
         }),
         belts: form.belts.map(row => {
-            const next = beltOf.get(row.id);
+            const next = belt_of.get(row.id);
             return next ? { ...row, lanes: row.lanes.map((lane, i) => ({ ...lane, stack_size: keep('lane', row.id, (i + 1) as 1 | 2) ?? next.lanes[i]?.stack_size ?? lane.stack_size })) } as typeof row : row;
         }),
         chests: form.chests.map(row => {
-            const next = chestOf.get(row.id);
+            const next = chest_of.get(row.id);
             if (!next || next.type !== 'rocket-silo' || row.type !== 'rocket-silo') return row;
             return { ...row, productivity: keep('silo', row.id) ?? next.productivity } as typeof row;
         }),
@@ -77,7 +77,7 @@ interface BuildResearchLineProps {
  * numbers on the build from the block's base; where a value was changed by hand it asks first. A build with no block
  * says so, with no chooser. Nothing is written into the profiles but the choice of one.
  */
-export function BuildResearchLine({ form, onApply, storage = pageStorage, compact = false }: BuildResearchLineProps) {
+export function BuildResearchLine({ form, onApply, storage = page_storage, compact = false }: BuildResearchLineProps) {
     const [store] = useState(() => openProfileStore(storage));
     const block = form.research;
     // only a build with a block is read: a build typed by hand never goes through the engine's shape here
@@ -121,9 +121,9 @@ export function BuildResearchLine({ form, onApply, storage = pageStorage, compac
         if (changed.length === 0) onApply(withResearch(form, next.build, next.block, []), RESEARCH_LINE.undo(entry.name));
         else setAsking({ name: entry.name, next, edited: changed });
     };
-    const answer = (keepMine: boolean) => {
+    const answer = (keep_mine: boolean) => {
         if (!asking) return;
-        onApply(withResearch(form, asking.next.build, asking.next.block, keepMine ? asking.edited : []), RESEARCH_LINE.undo(asking.name));
+        onApply(withResearch(form, asking.next.build, asking.next.block, keep_mine ? asking.edited : []), RESEARCH_LINE.undo(asking.name));
         setAsking(null);
     };
     const profileValue = (edit: ResearchEdit) => {

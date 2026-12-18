@@ -3,7 +3,7 @@ import {describe, expect, test} from "vitest";
 import {SerializableClockWindows} from "../../../src/crafting/clock";
 import {disturbanceTrialOf} from "../../../src/crafting/trial";
 import {BELT_SPEEDS} from "../helpers/belt-speed-fixtures";
-import {GameFixturePaths} from "../helpers/fixture-paths";
+import {game_fixture_paths} from "../helpers/fixture-paths";
 import {expectRunIsConsistent, readFixtureFigures} from "../helpers/fixture-mechanics";
 import {BLOCKED_OUTPUT_GENERATED} from "./blocked-output-clock-cases";
 import {
@@ -26,7 +26,7 @@ const controls = readControls<RunControls>("blocked-output-clock-controls.json")
 const cases = blockedOutputClockCases();
 
 interface RecordedHand {start: number; offsets: number[]; amounts: number[]}
-const drops = readFixtureFigures<RecordedHand[]>(GameFixturePaths.TURBO_BELT_DROP, "speed-expectations.json.zst");
+const drops = readFixtureFigures<RecordedHand[]>(game_fixture_paths.TURBO_BELT_DROP, "speed-expectations.json.zst");
 const firstHandOf = (variant: BlockedOutputClockCase) => drops[`${variant.speed.name}/${variant.stackSize}`][0];
 
 /**
@@ -75,7 +75,7 @@ describe("the drop figures the cases rest on (belt-drop turbo-stacks calibration
     test("the turbo belt drops a hand at stack sizes 1-4 on the ticks the calibration documents", () => {
         // tests/game/mechanics/belt-drop/fixtures/turbo-stacks/README.md "Findings"
         const turbo = BELT_SPEEDS.find(speed => speed.name === "turbo")!;
-        const offsets = (stackSize: 1 | 2 | 3 | 4) => firstHandOf({name: "", speed: turbo, stackSize}).offsets;
+        const offsets = (stack_size: 1 | 2 | 3 | 4) => firstHandOf({name: "", speed: turbo, stackSize: stack_size}).offsets;
         expect(offsets(1)).toEqual([0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28]);
         expect(offsets(2)).toEqual([0, 1, 2, 4, 6, 8, 10, 12]);
         expect(offsets(3)).toEqual([0, 1, 2, 4, 6]);

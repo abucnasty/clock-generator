@@ -13,7 +13,7 @@ const builds = [
 function open(props: Partial<Parameters<typeof BuildSwitcher>[0]> = {}) {
     const handlers = { onOpen: vi.fn(), onNew: vi.fn(), onDuplicate: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(),
         onDownloadRefused: vi.fn(), onRemoveRefused: vi.fn() };
-    const shown = show(<BuildSwitcher builds={builds} currentId="a" currentTitle="Utility science 320" {...handlers} {...props} />);
+    const shown = show(<BuildSwitcher builds={builds} current_id="a" current_title="Utility science 320" {...handlers} {...props} />);
     return { ...shown, ...handlers };
 }
 
@@ -41,7 +41,7 @@ describe('Your configurations with a build that is no longer supported', () => {
     });
 
     it('keeps Download but not Remove when the list is read only', async () => {
-        const { user } = open({ readOnly: true });
+        const { user } = open({ read_only: true });
         await user.click(screen.getByRole('button', { name: 'Build: Utility science 320' }));
         expect(screen.getByRole('menuitem', { name: 'Download Plastic 90' }).getAttribute('aria-disabled')).not.toBe('true');
         expect(screen.getByRole('menuitem', { name: 'Remove Plastic 90' }).getAttribute('aria-disabled')).toBe('true');

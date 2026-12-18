@@ -11,7 +11,7 @@ import { TransferPlanPanel } from './TransferPlanPanel';
 
 interface CheckPlanSectionProps {
     validation: ValidationState;
-    checkStatus: CheckStatus;
+    check_status: CheckStatus;
     /** A check or a generation is running */
     busy: boolean;
     onCheckOnly: () => void;
@@ -25,28 +25,28 @@ interface CheckPlanSectionProps {
  */
 export function CheckPlanSection({
     validation,
-    checkStatus,
+    check_status,
     busy,
     onCheckOnly,
     note,
 }: CheckPlanSectionProps) {
     // the plan last shown, kept on screen while a check runs again: the page does not jump. A replaced build has none
     const current = validation.status === 'valid' ? validation.validation : validation.status === 'none' ? null : undefined;
-    const [lastPlan, setLastPlan] = useState<ConfigValidation | null>(current ?? null);
-    if (current !== undefined && current !== lastPlan) {
+    const [last_plan, setLastPlan] = useState<ConfigValidation | null>(current ?? null);
+    if (current !== undefined && current !== last_plan) {
         setLastPlan(current);
     }
-    const running = checkStatus === 'running';
-    const checkingRow = (
+    const running = check_status === 'running';
+    const checking_row = (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
             <CircularProgress size={16} color="inherit" aria-hidden />
             <Typography variant="body2">{CHECK_TEXT.checking}</Typography>
         </Box>
     );
-    if (running && !lastPlan) {
-        return checkingRow;
+    if (running && !last_plan) {
+        return checking_row;
     }
-    if (checkStatus === 'invalid') {
+    if (check_status === 'invalid') {
         return <Typography variant="body2" color="text.secondary">{CHECK_TEXT.planFailed}</Typography>;
     }
     if (!running && validation.status !== 'valid') {
@@ -72,21 +72,21 @@ export function CheckPlanSection({
             </Box>
         );
     }
-    const isOutOfDate = checkStatus === 'out-of-date';
+    const is_out_of_date = check_status === 'out-of-date';
     // The last plan stays readable while checking.
-    const plan = running ? lastPlan : validation.status === 'valid' ? validation.validation : null;
+    const plan = running ? last_plan : validation.status === 'valid' ? validation.validation : null;
     if (!plan) {
         return null;
     }
     return (
         <>
-            {running ? checkingRow : isOutOfDate ? (
+            {running ? checking_row : is_out_of_date ? (
                 // not an alert: it follows every edit, and is not news to read out
                 <Alert severity="warning" role="none" sx={{ mb: 1 }}>{CHECK_TEXT.planOutOfDate}</Alert>
             ) : null}
             {/* Old values remain available to read and scroll. */}
             <Box aria-busy={running || undefined}>
-                {!isOutOfDate && (
+                {!is_out_of_date && (
                     // not an alert: the check's result is read out once, from the workflow bar
                     <Alert severity="success" role="none" sx={{ mb: 1 }}>
                         {plan.counts === 'destroyed'
@@ -100,7 +100,7 @@ export function CheckPlanSection({
                         if this count does not hold the rate.
                     </Alert>
                 )}
-                <TransferPlanPanel transferPlan={plan.transfer_plan} />
+                <TransferPlanPanel transfer_plan={plan.transfer_plan} />
             </Box>
         </>
     );

@@ -79,7 +79,7 @@ export const TEST_PIPELINE_COPY = {
     recoversFrom: (recovered: number, of: number, item: string, losses: string) =>
         `Recovers from ${formatNumberText(recovered)} of ${formatNumberText(of)} ${item} ${losses}.`,
     // the tick counts from 0 at the tick the clock counts 1, where the window cycle starts
-    notFrom: (first: string, cutAt: number, lasts: string) => `Not from the ${first} at tick ${formatNumberText(cutAt)} of the window cycle${lasts}.`,
+    notFrom: (first: string, cut_at: number, lasts: string) => `Not from the ${first} at tick ${formatNumberText(cut_at)} of the window cycle${lasts}.`,
     forTicks: (ticks: number) => `, for ${formatNumberText(ticks)} ticks`,
     untilStopped: ', until the build stops',
 };
@@ -142,10 +142,10 @@ function oneCopyBox(clock: PipelineClock): TestBox {
  * Whether the run of the copies stopped with an error: a loss of kind `not_checked`, with its reason, and whether it is a
  * feature the generator does not have (code `missing_feature`)
  */
-function lanesNotChecked(clock: PipelineClock): { reason: string; missingFeature: boolean } | undefined {
+function lanesNotChecked(clock: PipelineClock): { reason: string; missing_feature: boolean } | undefined {
     const loss = clock.assessment.shared_lane_losses?.find(it => 'kind' in it && it.kind === 'not_checked');
     return loss && 'reason' in loss && typeof loss.reason === 'string'
-        ? { reason: loss.reason, missingFeature: 'code' in loss && loss.code === 'missing_feature' } : undefined;
+        ? { reason: loss.reason, missing_feature: 'code' in loss && loss.code === 'missing_feature' } : undefined;
 }
 
 /**
@@ -165,7 +165,7 @@ function allCopiesBox(clock: PipelineClock): TestBox {
     if (!clock.assessment.holds) return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: TEST_PIPELINE_COPY.oneCopyFails(clock.copies) };
     const stopped = lanesNotChecked(clock);
     if (stopped) {
-        return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: stopped.missingFeature
+        return { ...box, state: 'not-run', result: TEST_PIPELINE_COPY.notRun, detail: stopped.missing_feature
             ? TEST_PIPELINE_COPY.checkNotAvailable(stopped.reason) : TEST_PIPELINE_COPY.lanesNotChecked(stopped.reason) };
     }
     if ((clock.assessment.shared_lane_losses?.length ?? 0) > 0) {
@@ -183,7 +183,7 @@ function allCopiesBox(clock: PipelineClock): TestBox {
  * the copies lose swings on a shared lane they are not tried, and the box says what one copy does. A failed box has a line
  * for each loss that breaks the clock, with its trials as numbers, where the result gives them (trialCountText).
  */
-function lossesBox(clock: PipelineClock, copiesFail: boolean, itemLabel: ItemLabel): TestBox {
+function lossesBox(clock: PipelineClock, copies_fail: boolean, itemLabel: ItemLabel): TestBox {
     const box = { test: 'losses' as const, name: TEST_PIPELINE_COPY.losses };
     const counts = trialCountsOf(clock).map(count => trialCountText(count, itemLabel));
     const counted = counts.length > 0 ? { counts } : {};
@@ -206,11 +206,11 @@ function lossesBox(clock: PipelineClock, copiesFail: boolean, itemLabel: ItemLab
             : { ...box, state: 'failed', result: TEST_PIPELINE_COPY.copiesDoNotRecover(clock.copies), detail: TEST_PIPELINE_COPY.oneCopyAloneRecovers(clock.copies), ...counted };
     }
     if (trial.survives) {
-        return copiesFail
+        return copies_fail
             ? { ...box, state: 'passed', result: TEST_PIPELINE_COPY.oneCopyRecovers(clock.copies), detail: TEST_PIPELINE_COPY.copiesNotTried(clock.copies) }
             : { ...box, state: 'passed', result: TEST_PIPELINE_COPY.recovers, detail: TEST_PIPELINE_COPY.afterLosses };
     }
-    return { ...box, state: 'failed', result: copiesFail ? TEST_PIPELINE_COPY.oneCopyDoesNotRecover(clock.copies) : TEST_PIPELINE_COPY.doesNotRecover, detail: TEST_PIPELINE_COPY.notBackByItself, ...counted };
+    return { ...box, state: 'failed', result: copies_fail ? TEST_PIPELINE_COPY.oneCopyDoesNotRecover(clock.copies) : TEST_PIPELINE_COPY.doesNotRecover, detail: TEST_PIPELINE_COPY.notBackByItself, ...counted };
 }
 
 /** The three tests of a clock, in the order the graphic draws them; the items named by `itemLabel` (the game's names on the site) */

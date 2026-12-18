@@ -122,7 +122,7 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
     }
     assert(Number.isFinite(window_cycle_ticks) && window_cycle_ticks > 0, `Window cycle time must be positive and finite, got ${window_cycle_ticks}`);
     // the turns are planned in whole ticks of the window cycle, as roundRobinPollingPlan refuses any other
-    if (period ? period.getDenominator !== 1 : !Number.isInteger(window_cycle_ticks)) throw new RoundRobinPollingNotApplicable(`not offered on a fractional window cycle (${window_cycle_ticks} ticks)`);
+    if (period ? period.get_denominator !== 1 : !Number.isInteger(window_cycle_ticks)) throw new RoundRobinPollingNotApplicable(`not offered on a fractional window cycle (${window_cycle_ticks} ticks)`);
     const clocks = unplannedInserterClocks(registry, window_cycle_ticks);
     if ([...clocks.values()].some(clock => clock.kind !== "by-product")) throw new RoundRobinPollingNotApplicable("primitive grouped construction retains by-product clocks only");
     const composition: RoundRobinPollingComposition = { ...route_facts, retained_clocks: clocks };

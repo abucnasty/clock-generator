@@ -35,15 +35,15 @@ export interface DeciderCombinatorCondition {
 
 export class DeciderCombinatorConditionBuilder {
 
-    private compareType: CompareType | undefined = undefined;
+    private compare_type: CompareType | undefined = undefined;
     private constant: number | undefined = undefined;
-    private secondSignal: SignalId | undefined = undefined;
-    private firstSignalNetworks: CircuitNetworkSelection | undefined = undefined;
-    private secondSignalNetworks: CircuitNetworkSelection | undefined = undefined;
+    private second_signal: SignalId | undefined = undefined;
+    private first_signal_networks: CircuitNetworkSelection | undefined = undefined;
+    private second_signal_networks: CircuitNetworkSelection | undefined = undefined;
     private comparator: ComparatorString = ComparatorString.LESS_THAN;
 
     constructor(
-        private readonly firstSignal: SignalId,
+        private readonly first_signal: SignalId,
     ) { }
 
     public setComparator(comparator: ComparatorString): DeciderCombinatorConditionBuilder {
@@ -51,8 +51,8 @@ export class DeciderCombinatorConditionBuilder {
         return this;
     }
 
-    public setCompareType(compareType: CompareType): DeciderCombinatorConditionBuilder {
-        this.compareType = compareType;
+    public setCompareType(compare_type: CompareType): DeciderCombinatorConditionBuilder {
+        this.compare_type = compare_type;
         return this;
     }
 
@@ -61,30 +61,30 @@ export class DeciderCombinatorConditionBuilder {
         return this;
     }
 
-    public setSecondSignal(secondSignal: SignalId): DeciderCombinatorConditionBuilder {
-        this.secondSignal = secondSignal;
+    public setSecondSignal(second_signal: SignalId): DeciderCombinatorConditionBuilder {
+        this.second_signal = second_signal;
         return this;
     }
 
     public setFirstSignalNetworks(networks: CircuitNetworkSelection): DeciderCombinatorConditionBuilder {
-        this.firstSignalNetworks = networks;
+        this.first_signal_networks = networks;
         return this;
     }
 
     public setSecondSignalNetworks(networks: CircuitNetworkSelection): DeciderCombinatorConditionBuilder {
-        this.secondSignalNetworks = networks;
+        this.second_signal_networks = networks;
         return this;
     }
 
     public build(): DeciderCombinatorCondition {
         return {
-            first_signal: this.firstSignal,
+            first_signal: this.first_signal,
             comparator: this.comparator,
-            compare_type: this.compareType,
+            compare_type: this.compare_type,
             constant: this.constant,
-            second_signal: this.secondSignal,
-            first_signal_networks: this.firstSignalNetworks,
-            second_signal_networks: this.secondSignalNetworks,
+            second_signal: this.second_signal,
+            first_signal_networks: this.first_signal_networks,
+            second_signal_networks: this.second_signal_networks,
         };
     }
 }
@@ -93,22 +93,22 @@ export class DeciderCombinatorConditionBuilder {
  * The conditions that hold while `signalId` is in the range: at least its start and at most its end, or, for a range
  * of one value, equal to it (one condition where two would say the same).
  */
-function fromOpenRange(openRange: OpenRange, signalId: SignalId): DeciderCombinatorCondition[] {
-    if (openRange.start_inclusive === openRange.end_inclusive) {
-        return [new DeciderCombinatorConditionBuilder(signalId)
+function fromOpenRange(open_range: OpenRange, signal_id: SignalId): DeciderCombinatorCondition[] {
+    if (open_range.start_inclusive === open_range.end_inclusive) {
+        return [new DeciderCombinatorConditionBuilder(signal_id)
             .setComparator(ComparatorString.EQUAL_TO)
-            .setConstant(openRange.start_inclusive)
+            .setConstant(open_range.start_inclusive)
             .build()];
     }
 
-    const start = new DeciderCombinatorConditionBuilder(signalId)
+    const start = new DeciderCombinatorConditionBuilder(signal_id)
         .setComparator(ComparatorString.GREATER_THAN_OR_EQUAL_TO)
-        .setConstant(openRange.start_inclusive)
+        .setConstant(open_range.start_inclusive)
         .build();
 
-    const end = new DeciderCombinatorConditionBuilder(signalId)
+    const end = new DeciderCombinatorConditionBuilder(signal_id)
         .setComparator(ComparatorString.LESS_THAN_OR_EQUAL_TO)
-        .setConstant(openRange.end_inclusive)
+        .setConstant(open_range.end_inclusive)
         .setCompareType(CompareType.AND)
         .build();
 
@@ -136,6 +136,6 @@ function fromInserterTransfer(
 }
 
 export const DeciderCombinatorCondition = {
-    fromOpenRange: fromOpenRange,
-    fromInserterTransfer: fromInserterTransfer,
+    fromOpenRange,
+    fromInserterTransfer,
 }

@@ -21,20 +21,20 @@ export function QualityPip({ quality, size }: { quality: string; size: number })
  */
 export function QualityBadge({ quality, size, svg }: { quality: string | undefined; size: number; svg?: boolean }) {
     if (quality === undefined || !QUALITIES.has(quality)) return null;
-    const pipSize = Math.round(size * 0.42);
-    if (svg) return <image href={pipSrc(quality)} x={-1} y={size - pipSize + 1} width={pipSize} height={pipSize}
+    const pip_size = Math.round(size * 0.42);
+    if (svg) return <image href={pipSrc(quality)} x={-1} y={size - pip_size + 1} width={pip_size} height={pip_size}
         style={{ imageRendering: 'pixelated', filter: 'drop-shadow(0 1px 1px #000)' }} />;
     return <Box component="img" src={pipSrc(quality)} alt=""
-        sx={{ position: 'absolute', bottom: -1, left: -1, width: pipSize, height: pipSize, imageRendering: 'pixelated', filter: 'drop-shadow(0 1px 1px #000)' }} />;
+        sx={{ position: 'absolute', bottom: -1, left: -1, width: pip_size, height: pip_size, imageRendering: 'pixelated', filter: 'drop-shadow(0 1px 1px #000)' }} />;
 }
 
 /** A quality dropdown, each quality with the game's pip before its name */
 export function QualityField(props: {
-    label?: string; value: Quality | undefined; inputAriaLabel: string; sx?: SxProps<Theme>;
+    label?: string; value: Quality | undefined; input_aria_label: string; sx?: SxProps<Theme>;
 } & ({ automatic: true; onChange: (quality: Quality | undefined) => void } | { automatic?: false; onChange: (quality: Quality) => void })) {
-    const { label = 'Quality', value, inputAriaLabel, sx } = props;
+    const { label = 'Quality', value, input_aria_label, sx } = props;
     return <SelectField label={label} shrink value={value ?? (props.automatic ? AUTOMATIC : 'normal')}
-        options={props.automatic ? AUTOMATIC_QUALITIES : MACHINE_QUALITIES} inputAriaLabel={inputAriaLabel} sx={sx}
+        options={props.automatic ? AUTOMATIC_QUALITIES : MACHINE_QUALITIES} input_aria_label={input_aria_label} sx={sx}
         onChange={quality => {
             if (props.automatic) props.onChange(quality === AUTOMATIC ? undefined : quality);
             else if (quality !== AUTOMATIC) props.onChange(quality);
@@ -45,10 +45,10 @@ export function QualityField(props: {
 }
 
 /** An icon with its quality pip, the size of the icon */
-export function WithQuality({ quality, size, children, svgPosition, width = size }: {
-    quality: string | undefined; size: number; children: React.ReactNode; svgPosition?: { x: number; y: number }; width?: number;
+export function WithQuality({ quality, size, children, svg_position, width = size }: {
+    quality: string | undefined; size: number; children: React.ReactNode; svg_position?: { x: number; y: number }; width?: number;
 }) {
-    if (svgPosition) return <g transform={`translate(${svgPosition.x}, ${svgPosition.y})`}>
+    if (svg_position) return <g transform={`translate(${svg_position.x}, ${svg_position.y})`}>
         {children}
         <QualityBadge quality={quality} size={size} svg />
     </g>;

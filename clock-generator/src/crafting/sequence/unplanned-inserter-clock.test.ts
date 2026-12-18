@@ -1,7 +1,7 @@
 import { createEntityRegistryFromConfig } from "./config-registry";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
-import { TestConfigPaths } from "../../../tests/configs/paths";
+import { config_paths } from "../../config/config-paths";
+import { test_config_paths } from "../../../tests/configs/paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { FactorioDataService } from "../../data";
 import { byProductClockFor, byProductOnlyInserters, fuelDeliveryTicks, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters, largestDivisorAtMost, loopInserters, sharedFuelClockTicks, unplannedInserterClocks } from "./unplanned-inserter-clock";
@@ -27,7 +27,7 @@ describe("largestDivisorAtMost", () => {
 
 describe("fuel clocks", () => {
     const registryOf = async (bonus?: number) => {
-        const config = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
+        const config = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
         const machines = config.machines.map(machine => ({ ...machine, energy_consumption_bonus: bonus ?? machine.energy_consumption_bonus }));
         return createEntityRegistryFromConfig({ ...config, machines });
     };
@@ -89,7 +89,7 @@ describe("fuel clocks", () => {
 describe("by-product clocks", () => {
     // the rocket fuel build: jellynut-processing makes jelly for two machines and jellynut-seed at 2% on the side
     const registryOf = async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         return createEntityRegistryFromConfig(config);
     };
 
@@ -190,18 +190,18 @@ describe("sharedFuelClockTicks", () => {
 
 describe("inserters of a loop of machines", () => {
     it("are the ones between machines that feed each other", async () => {
-        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250));
+        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250));
         expect(loopInserters(registry).map(inserter => inserter.entity_id.id).sort()).toEqual(["inserter:5", "inserter:8"]);
     });
 
     it("are left always enabled, as are the inserters taking eggs from the loop to the science machine", async () => {
-        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250));
+        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250));
         expect(alwaysEnabledInserters(registry).map(inserter => inserter.entity_id.number).sort((a, b) => a - b))
             .toEqual([5, 8, 9, 10]);
     });
 
     it("leave the clock of an inserter that takes from a machine outside the loop: nutrients for the egg machines", async () => {
-        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250));
+        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250));
         const always_enabled = alwaysEnabledInserters(registry).map(inserter => inserter.entity_id.id);
         for (const id of ["inserter:3", "inserter:4", "inserter:6", "inserter:7"]) {
             expect(always_enabled).not.toContain(id);
@@ -209,7 +209,7 @@ describe("inserters of a loop of machines", () => {
     });
 
     it("are none in a build without a loop", async () => {
-        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60));
+        const registry = createEntityRegistryFromConfig(await loadConfigFromFile(config_paths.ROCKET_FUEL_60));
         expect(alwaysEnabledInserters(registry)).toEqual([]);
         expect(loopInserters(registry)).toEqual([]);
     });

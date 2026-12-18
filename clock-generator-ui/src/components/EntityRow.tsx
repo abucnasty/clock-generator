@@ -16,7 +16,7 @@ interface EntityRowProps {
     icon?: ReactNode;
     chip?: ReactNode;
     /** What the chip's picture stands for, on hover */
-    chipTitle?: string;
+    chip_title?: string;
     sx?: SxProps<Theme>;
     /** The row, given its drag handle: an `EntityRowTop` and what goes under it */
     children: (dragHandle: ReactNode) => ReactNode;
@@ -28,10 +28,10 @@ interface EntityRowProps {
  * One entity of a build's section: a card that can be dragged to reorder, named for a screen reader, and found by
  * `#entity-<kind>-<id>`. Its width is a container, so that its fields can go under its name on a narrow screen.
  */
-export function EntityRow({ kind, row, label, icon, chip, chipTitle, sx, children, ...data }: EntityRowProps) {
-    return <SortableItem stableKey={row._uuid} label={label} displayTitle={chipTitle}
-        displayLabel={chip ?? (icon && <EntityBadge id={row.id}>{icon}</EntityBadge>)}>
-        {dragHandle => <Box id={`entity-${kind}-${row.id}`} role="group" aria-label={label} {...data} sx={[{
+export function EntityRow({ kind, row, label, icon, chip, chip_title, sx, children, ...data }: EntityRowProps) {
+    return <SortableItem stable_key={row._uuid} label={label} display_title={chip_title}
+        display_label={chip ?? (icon && <EntityBadge id={row.id}>{icon}</EntityBadge>)}>
+        {drag_handle => <Box id={`entity-${kind}-${row.id}`} role="group" aria-label={label} {...data} sx={[{
             mb: 0.5,
             px: 0.75,
             pt: 1,
@@ -59,7 +59,7 @@ export function EntityRow({ kind, row, label, icon, chip, chipTitle, sx, childre
                     },
                 }),
             }}>
-                {children(dragHandle)}
+                {children(drag_handle)}
             </Box>
         </Box>}
     </SortableItem>;
@@ -69,21 +69,21 @@ export function EntityRow({ kind, row, label, icon, chip, chipTitle, sx, childre
  * A row's top line: its drag handle and chip, its main fields, its actions. Narrower than `stackBelow` pixels, the
  * fields go on a line of their own under the other two; without it they stay in line.
  */
-export function EntityRowTop({ dragHandle, actions, stackBelow, children }: {
-    dragHandle: ReactNode; actions: ReactNode; stackBelow?: number; children: ReactNode;
+export function EntityRowTop({ drag_handle, actions, stack_below, children }: {
+    drag_handle: ReactNode; actions: ReactNode; stack_below?: number; children: ReactNode;
 }) {
-    const stacked = stackBelow === undefined ? {} : { [`@container (max-width: ${stackBelow}px)`]: { gridColumn: '1 / -1', gridRow: 2 } };
+    const stacked = stack_below === undefined ? {} : { [`@container (max-width: ${stack_below}px)`]: { gridColumn: '1 / -1', gridRow: 2 } };
     return <Box data-row-top="" sx={{
         display: 'grid',
         gridTemplateColumns: 'auto minmax(0, 1fr) auto',
         gap: 1,
         alignItems: 'center',
-        ...(stackBelow !== undefined && { [`@container (max-width: ${stackBelow}px)`]: { gridTemplateColumns: 'minmax(0, 1fr) auto' } }),
+        ...(stack_below !== undefined && { [`@container (max-width: ${stack_below}px)`]: { gridTemplateColumns: 'minmax(0, 1fr) auto' } }),
     }}>
-        <Box sx={{ gridColumn: 1, gridRow: 1 }}>{dragHandle}</Box>
+        <Box sx={{ gridColumn: 1, gridRow: 1 }}>{drag_handle}</Box>
         <Box sx={{ minWidth: 0, gridColumn: 2, gridRow: 1, ...stacked }}>{children}</Box>
         <Box data-row-actions="" sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, gridColumn: 3, gridRow: 1,
-            ...(stackBelow !== undefined && { [`@container (max-width: ${stackBelow}px)`]: { gridColumn: 2 } }) }}>
+            ...(stack_below !== undefined && { [`@container (max-width: ${stack_below}px)`]: { gridColumn: 2 } }) }}>
             {actions}
         </Box>
     </Box>;
@@ -93,7 +93,7 @@ export function EntityRowTop({ dragHandle, actions, stackBelow, children }: {
  * A row's actions: its Entity details button (when it has details), the menu with Duplicate and the moves, and
  * Delete, which a section's focus handling finds by `data-row-delete`.
  */
-export function EntityRowActions({ kind, id, label, details = true, index, count, onReorder, onDuplicate, onDelete, canDelete = true }: {
+export function EntityRowActions({ kind, id, label, details = true, index, count, onReorder, onDuplicate, onDelete, can_delete = true }: {
     kind: LabelKind; id: number; label: string;
     /** Whether the row has an Entity details button */
     details?: boolean;
@@ -102,14 +102,14 @@ export function EntityRowActions({ kind, id, label, details = true, index, count
     onReorder?: (from: number, to: number) => void;
     onDuplicate: (index: number) => void;
     onDelete: (index: number) => void;
-    canDelete?: boolean;
+    can_delete?: boolean;
 }) {
     return <>
         {details && <Box id={settingsSlotId(kind, id)} sx={{ display: 'flex' }} />}
-        <RowActionsMenu label={label} onDuplicate={() => onDuplicate(index)} showReorder={onReorder !== undefined}
+        <RowActionsMenu label={label} onDuplicate={() => onDuplicate(index)} show_reorder={onReorder !== undefined}
             onMoveUp={onReorder && index > 0 ? () => onReorder(index, index - 1) : undefined}
             onMoveDown={onReorder && index < count - 1 ? () => onReorder(index, index + 1) : undefined} />
-        <IconButton onClick={() => onDelete(index)} color="error" disabled={!canDelete} aria-label={`Delete ${label}`} data-row-delete="">
+        <IconButton onClick={() => onDelete(index)} color="error" disabled={!can_delete} aria-label={`Delete ${label}`} data-row-delete="">
             <Delete />
         </IconButton>
     </>;

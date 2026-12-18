@@ -9,7 +9,7 @@ import { moduleSha256 } from '../game/builds/record-properties';
 import { moduleSha256 as checksSha256 } from '../game/builds/record-job-checks';
 
 const record = path.resolve(__dirname, '../../scripts/blast/record.py');
-const recordDir = path.resolve(__dirname, '../../record');
+const record_dir = path.resolve(__dirname, '../../record');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blast-record-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -102,9 +102,9 @@ describe('record.py write', () => {
         const empty = path.join(tmp, `side${count++}`);
         fs.mkdirSync(empty);
         expect(run('write', '--dir', folder(), empty).stderr).toContain('no job files');
-        const noList = side({ A: jobFile('A') });
-        fs.rmSync(path.join(noList, '_jobs.json'));
-        expect(run('write', '--dir', folder(), noList).stderr).toContain('no _jobs.json');
+        const no_list = side({ A: jobFile('A') });
+        fs.rmSync(path.join(no_list, '_jobs.json'));
+        expect(run('write', '--dir', folder(), no_list).stderr).toContain('no _jobs.json');
     });
 });
 
@@ -179,8 +179,8 @@ describe('record.py check', () => {
         const empty = path.join(tmp, `side${count++}`);
         fs.mkdirSync(empty);
         expect(run('check', '--dir', written({ A: jobFile('A') }), empty).status).toBe(1);
-        const noRecord = folder(); fs.mkdirSync(noRecord);
-        expect(run('check', '--dir', noRecord, side({ A: jobFile('A') })).stderr).toContain('no records');
+        const no_record = folder(); fs.mkdirSync(no_record);
+        expect(run('check', '--dir', no_record, side({ A: jobFile('A') })).stderr).toContain('no records');
     });
 });
 
@@ -488,7 +488,7 @@ describe('record.py worse (the never-worse rule)', () => {
 });
 
 describe('the committed record', () => {
-    const files = fs.existsSync(recordDir) ? fs.readdirSync(recordDir).filter(f => f.endsWith('.json')) : [];
+    const files = fs.existsSync(record_dir) ? fs.readdirSync(record_dir).filter(f => f.endsWith('.json')) : [];
     it('has a CI duration for every job and for no other (ci/record-durations.json deals the jobs out to the shards)', () => {
         const durations = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../ci/record-durations.json'), 'utf8')) as Record<string, number>;
         expect(Object.keys(durations).sort()).toEqual(files.map(f => f.replace(/\.json$/, '')).sort());
@@ -498,7 +498,7 @@ describe('the committed record', () => {
     it('has one well-formed record per file', () => {
         expect(files.length).toBeGreaterThan(0);
         for (const file of files) {
-            const body = JSON.parse(fs.readFileSync(path.join(recordDir, file), 'utf8'));
+            const body = JSON.parse(fs.readFileSync(path.join(record_dir, file), 'utf8'));
             expect(body.format, file).toBe('clock-record-3');
             expect(body.job, file).toBe(file.replace(/\.json$/, ''));
             expect(`${body.group}-${body.name}`, file).toBe(body.job);

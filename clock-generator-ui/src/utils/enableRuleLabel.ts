@@ -27,9 +27,9 @@ const RANGE_SEPARATOR = ', ';
 const WINDOW_CYCLE_JOINER = ' of ';
 const TICKS_SUFFIX = ' ticks';
 const NO_RANGES = ', no enable windows';
-const MORE_RANGES = (count: number) => ` +${count} more`;
+const moreRanges = (count: number) => ` +${count} more`;
 const CONDITION_COUNT_JOINER = ': ';
-const CONDITION_COUNT = (count: number) => (count === 0 ? 'no conditions' : `${count} ${count === 1 ? 'condition' : 'conditions'}`);
+const conditionCount = (count: number) => (count === 0 ? 'no conditions' : `${count} ${count === 1 ? 'condition' : 'conditions'}`);
 const LATCHED = ', latched';
 const ELLIPSIS = '…';
 
@@ -53,8 +53,8 @@ function cut(text: string, limit = ENABLE_CHIP_MAX_CHARS): string {
     return text.length <= limit ? text : `${text.slice(0, limit - 1)}${ELLIPSIS}`;
 }
 
-function countConditions(ruleSet: RuleSet): number {
-    return ruleSet.rules.reduce((total, rule) => total + (isCondition(rule) ? 1 : countConditions(rule)), 0);
+function countConditions(rule_set: RuleSet): number {
+    return rule_set.rules.reduce((total, rule) => total + (isCondition(rule) ? 1 : countConditions(rule)), 0);
 }
 
 function rangesText(ranges: Range[]): string {
@@ -66,7 +66,7 @@ function clockedChip(ranges: Range[], window_cycle: string): string {
     const head = `${MODE_CLOCKED} `;
     const candidates = [`${head}${rangesText(ranges)}${window_cycle}`, `${head}${rangesText(ranges)}`];
     for (let kept = ranges.length - 1; kept >= 1; kept--) {
-        candidates.push(`${head}${rangesText(ranges.slice(0, kept))}${MORE_RANGES(ranges.length - kept)}`);
+        candidates.push(`${head}${rangesText(ranges.slice(0, kept))}${moreRanges(ranges.length - kept)}`);
     }
     return candidates.find((text) => text.length <= ENABLE_CHIP_MAX_CHARS) ?? cut(`${head}${rangesText(ranges.slice(0, 1))}`);
 }
@@ -99,7 +99,7 @@ export function describeEnableRule(
             };
         }
         case EnableControlMode.CONDITIONAL: {
-            const counted = `${MODE_CONDITIONAL}${CONDITION_COUNT_JOINER}${CONDITION_COUNT(countConditions(override.rule_set))}`;
+            const counted = `${MODE_CONDITIONAL}${CONDITION_COUNT_JOINER}${conditionCount(countConditions(override.rule_set))}`;
             const text = `${counted}${override.latch ? LATCHED : ''}`;
             // the latch goes from the chip, not the end of a word, when both do not fit; the summary keeps it
             return { mode, quiet, chip: text.length <= CONDITIONAL_CHIP_MAX_CHARS ? text : cut(counted, CONDITIONAL_CHIP_MAX_CHARS), summary: text };

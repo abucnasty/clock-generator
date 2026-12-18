@@ -29,9 +29,9 @@ function Section({ initial, refusal }: { initial: Row[]; refusal?: string }) {
     });
     return <section ref={cardRef}>
         <AddButton label="Add Belt" onClick={() => add(() => setRows(current => [...current, { id: nextId(), _uuid: `new-${nextId()}` }]))} />
-        <SortableList itemKeys={rows.map(row => row._uuid)} onReorder={reorder}>
+        <SortableList item_keys={rows.map(row => row._uuid)} onReorder={reorder}>
             {rows.map((row, index) => <EntityRow key={row._uuid} kind="belt" row={row} label={entityLabel('belt', row.id)}>
-                {dragHandle => <EntityRowTop dragHandle={dragHandle} actions={<EntityRowActions kind="belt" id={row.id} label={entityLabel('belt', row.id)}
+                {drag_handle => <EntityRowTop drag_handle={drag_handle} actions={<EntityRowActions kind="belt" id={row.id} label={entityLabel('belt', row.id)}
                     index={index} count={rows.length} onReorder={reorder} onDuplicate={duplicate} onDelete={remove} />}>
                     <input data-row-first="" aria-label={`Field of ${entityLabel('belt', row.id)}`} />
                 </EntityRowTop>}

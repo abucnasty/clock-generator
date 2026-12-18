@@ -13,8 +13,8 @@ import { ValueReferenceSelector } from './ValueReferenceSelector';
 import { createDefaultRuleSet } from './ruleSetUtils';
 
 it('steps each rule tick and keeps whole-tick validation on a fractional draft (17)', async () => {
-    const { user } = show(<EnableControlFormContent entityType="inserter" entityId={1}
-        currentOverride={{ mode: EnableControlMode.CLOCKED, ranges: [{ start: 1, end: 6 }], window_cycle_ticks: 12 }}
+    const { user } = show(<EnableControlFormContent entity_type="inserter" entity_id={1}
+        current_override={{ mode: EnableControlMode.CLOCKED, ranges: [{ start: 1, end: 6 }], window_cycle_ticks: 12 }}
         onSave={vi.fn()} onCancel={vi.fn()} />);
     for (const [name, next] of [[windowFieldName('start', 1), '2'], [windowFieldName('end', 1), '7'], [REPEAT_LABEL, '13']]) {
         const input = screen.getByLabelText<HTMLInputElement>(name);
@@ -32,7 +32,7 @@ it('steps each rule tick and keeps whole-tick validation on a fractional draft (
 it('steps a signed decimal rule constant without truncating it (18)', async () => {
     const onChange = vi.fn();
     const { user } = show(<ValueReferenceSelector value={{ type: ValueReferenceType.CONSTANT, value: -2.5 }}
-        sourceType={TargetType.MACHINE} sinkType={TargetType.CHEST} availableItems={[]} onChange={onChange} />);
+        source_type={TargetType.MACHINE} sink_type={TargetType.CHEST} available_items={[]} onChange={onChange} />);
     const input = screen.getByLabelText(SELECT_NAMES.constantValue);
     await user.click(within(input.closest('.MuiFormControl-root')!).getByRole('button', { name: 'Increase' }));
     expect(onChange).toHaveBeenLastCalledWith({ type: ValueReferenceType.CONSTANT, value: -1.5 });
@@ -42,7 +42,7 @@ it('keeps a cleared rule constant empty while editing and uses zero when left bl
     const onChange = vi.fn();
     function RuleConstant() {
         const [value, setValue] = useState<ComponentProps<typeof ValueReferenceSelector>['value']>({ type: ValueReferenceType.CONSTANT, value: 2.5 });
-        return <ValueReferenceSelector value={value} sourceType={TargetType.MACHINE} sinkType={TargetType.CHEST} availableItems={[]}
+        return <ValueReferenceSelector value={value} source_type={TargetType.MACHINE} sink_type={TargetType.CHEST} available_items={[]}
             onChange={next => { onChange(next); setValue(next); }} />;
     }
     const { user } = show(<RuleConstant />);
@@ -60,8 +60,8 @@ it('keeps a cleared rule constant empty while editing and uses zero when left bl
 
 it('steps the template amount and lets Apply report a fractional draft (18)', async () => {
     const onApply = vi.fn();
-    const { user } = show(<QuickTemplateSelect sourceType={TargetType.MACHINE} sinkType={TargetType.CHEST} movedItems={[itemRef('iron-plate')]}
-        availableItems={[itemRef('iron-plate')]} idPrefix="rule" ruleSet={createDefaultRuleSet()} latchEnabled={false} onApply={onApply} />);
+    const { user } = show(<QuickTemplateSelect source_type={TargetType.MACHINE} sink_type={TargetType.CHEST} moved_items={[itemRef('iron-plate')]}
+        available_items={[itemRef('iron-plate')]} id_prefix="rule" rule_set={createDefaultRuleSet()} latch_enabled={false} onApply={onApply} />);
     await user.click(screen.getByRole('combobox'));
     await user.click(screen.getByRole('option', { name: /^Latched output drain/ }));
     const input = screen.getByLabelText<HTMLInputElement>('Switch on at (items)');

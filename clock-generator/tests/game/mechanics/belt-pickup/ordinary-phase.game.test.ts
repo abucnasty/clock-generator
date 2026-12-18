@@ -6,7 +6,7 @@ import {Config} from "../../../../src/config";
 import {loadConfigFromFile} from "../../../../src/config/loader";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {BELT_SPEEDS, FixtureBeltSpeed, configAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {useAccumulatorsOnBothLanes} from "./belt-pickup-fixtures";
 import {ordinaryAtSpeed} from "./ordinary-speed-fixtures";
@@ -39,16 +39,16 @@ for (const speed of BELT_SPEEDS) {
     for (const geometry of ["straight-belt", "underground-entrance", "underground-exit"]) {
         for (const ingredient of ["accumulator", "supercapacitor", "same-item"] as const) {
             for (let delay = 0; delay < cycle; delay++) {
-                const baseName = `${speed.name}-${geometry}-moving-${ingredient}`;
-                const name = `${baseName}-phase-${delay}`;
+                const base_name = `${speed.name}-${geometry}-moving-${ingredient}`;
+                const name = `${base_name}-phase-${delay}`;
                 test(name, async context => {
                     const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
-                    const baselineRoot = delay === 0 ? process.env.ORDINARY_PHASE_BASELINE_DIR : undefined;
-                    const replayRoot = process.env.ORDINARY_PHASE_REPLAY_DIR;
-                    context.skip(!baselineRoot && !replayRoot && (!factorio || !save || !fs.existsSync(save)), "Factorio harness is not configured");
-                    const retained = baselineRoot ?? replayRoot;
-                    const capture = retained ? {directory: path.resolve(retained, baselineRoot ? baseName : name), cleanup() {}} : speedCapture(name);
-                    const fixture = GameFixturePaths.DIFFERENT_ITEMS;
+                    const baseline_root = delay === 0 ? process.env.ORDINARY_PHASE_BASELINE_DIR : undefined;
+                    const replay_root = process.env.ORDINARY_PHASE_REPLAY_DIR;
+                    context.skip(!baseline_root && !replay_root && (!factorio || !save || !fs.existsSync(save)), "Factorio harness is not configured");
+                    const retained = baseline_root ?? replay_root;
+                    const capture = retained ? {directory: path.resolve(retained, baseline_root ? base_name : name), cleanup() {}} : speedCapture(name);
+                    const fixture = game_fixture_paths.DIFFERENT_ITEMS;
                     try {
                         const config = await loadConfigFromFile(path.join(fixture, "config.json"));
                         configAtSpeed(config, speed);
@@ -77,7 +77,7 @@ for (const speed of BELT_SPEEDS) {
                                 game_speed: 1000, watch: false, timeout_seconds: 180, log() {}});
                         }
                         const report = JSON.parse(fs.readFileSync(path.join(capture.directory, "game/script-output",
-                            baselineRoot ? "backed-up-pickups.json" : "ordinary-phase.json"), "utf8")) as Report;
+                            baseline_root ? "backed-up-pickups.json" : "ordinary-phase.json"), "utf8")) as Report;
                         expect(report.belt_speed).toBe(speed.units / 32);
                         expect(report.item).toBe(wanted);
                         expect(report.belt).toBe(`${speed.prefix}${geometry === "straight-belt" ? "transport-belt" : "underground-belt"}`);
@@ -85,21 +85,21 @@ for (const speed of BELT_SPEEDS) {
                             : geometry === "underground-entrance" ? "input" : "output");
                         expect(report.gate_tick ?? 64).toBe(gate);
                         expect(report.samples.length).toBeGreaterThanOrEqual(100);
-                        const heldUntilGate = report.samples.filter(sample => sample.tick <= gate);
-                        expect(heldUntilGate.every(sample => sample.held === 0)).toBe(true);
-                        if (!baselineRoot) expect(heldUntilGate.every(sample => sample.enabled === false && sample.circuit_disabled === true)).toBe(true);
-                        const gateSample = report.samples.find(sample => sample.tick === gate)!;
+                        const held_until_gate = report.samples.filter(sample => sample.tick <= gate);
+                        expect(held_until_gate.every(sample => sample.held === 0)).toBe(true);
+                        if (!baseline_root) expect(held_until_gate.every(sample => sample.enabled === false && sample.circuit_disabled === true)).toBe(true);
+                        const gate_sample = report.samples.find(sample => sample.tick === gate)!;
                         const at64 = report.samples.find(sample => sample.tick === 64)!;
                         for (let lane = 0; lane < 2; lane++) {
-                            expect(gateSample.lanes[lane].length).toBe(input.source.pickup_length);
-                            const stacks = Object.values(gateSample.lanes[lane].stacks);
+                            expect(gate_sample.lanes[lane].length).toBe(input.source.pickup_length);
+                            const stacks = Object.values(gate_sample.lanes[lane].stacks);
                             expect(stacks).toHaveLength(input.source.pickup_length * 4);
                             for (const stack of stacks) {
                                 expect(stack.count).toBe(4);
                                 expect(stack.item).toBe(lane === 0 || ingredient === "same-item" ? "accumulator" : "supercapacitor");
-                                expect(modulo(Math.round(stack.at * 256), 64)).toBe(phaseOf(gateSample, lane));
+                                expect(modulo(Math.round(stack.at * 256), 64)).toBe(phaseOf(gate_sample, lane));
                             }
-                            expect(phaseOf(gateSample, lane)).toBe(modulo(phaseOf(at64, lane) - delay * speed.units * 8, 64));
+                            expect(phaseOf(gate_sample, lane)).toBe(modulo(phaseOf(at64, lane) - delay * speed.units * 8, 64));
                         }
                         const first = report.samples.find(sample => sample.held > 0)!;
                         const full = report.samples.find(sample => sample.held === 16)!;
@@ -110,14 +110,14 @@ for (const speed of BELT_SPEEDS) {
                         const grabs = hand.filter(sample => sample.held > report.samples[sample.tick - 2].held);
                         expect(grabs.map(sample => sample.held)).toEqual([4, 8, 12, 16]);
                         for (let lane = 0; lane < 2; lane++) {
-                            expect(phaseOf(first, lane)).toBe(modulo(phaseOf(gateSample, lane)
+                            expect(phaseOf(first, lane)).toBe(modulo(phaseOf(gate_sample, lane)
                                 - (first.tick - gate) * speed.units * 8, 64));
                         }
-                        const matchingLane = ingredient === "same-item" ? undefined : ingredient === "accumulator" ? 1 : 2;
+                        const matching_lane = ingredient === "same-item" ? undefined : ingredient === "accumulator" ? 1 : 2;
                         const replay = assessSameItemPickups({...report, samples: report.samples.filter(sample => sample.tick <= full.tick)},
-                            speed.units, 1, gate + 1, matchingLane);
+                            speed.units, 1, gate + 1, matching_lane);
                         expect(replay.hands).toBe(1);
-                        const summary = {gate_phases: gateSample.lanes.map((_, index) => phaseOf(gateSample, index)),
+                        const summary = {gate_phases: gate_sample.lanes.map((_, index) => phaseOf(gate_sample, index)),
                             first_grab_phases: first.lanes.map((_, index) => phaseOf(first, index)),
                             first_grab_after_gate: first.tick - gate, offsets: grabs.map(sample => sample.tick - first.tick),
                             pickup_ticks: full.tick - first.tick + 1,
@@ -142,7 +142,7 @@ for (const speed of BELT_SPEEDS) {
 
 /** Count measured phases at first pickup, rather than assuming named release delays cover them. */
 test("ordinary phase coverage spans every measured first-grab phase", () => {
-    const expected = readCommittedJson(path.join(GameFixturePaths.DIFFERENT_ITEMS, "phase-expectations.json.zst")) as
+    const expected = readCommittedJson(path.join(game_fixture_paths.DIFFERENT_ITEMS, "phase-expectations.json.zst")) as
         Record<string, {gate_phases: number[]; first_grab_phases: number[]}>;
     for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "underground-entrance", "underground-exit"])
         for (const ingredient of ["accumulator", "supercapacitor", "same-item"]) {

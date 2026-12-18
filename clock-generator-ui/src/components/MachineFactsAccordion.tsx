@@ -19,16 +19,16 @@ import { productKindOf } from '../utils/fluids';
 import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateLabel } from '../utils/numberText';
 
 interface MachineFactsAccordionProps {
-    machineId: number;
+    machine_id: number;
     facts: SerializableMachineFacts | null;
     error?: string | null;
-    headingLevel?: 3 | 4;
+    heading_level?: 3 | 4;
     inline?: boolean;
-    targetRate?: MachineTargetRate;
+    target_rate?: MachineTargetRate;
 }
 
-export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineId, inline = false, targetRate }: MachineFactsAccordionProps) {
-    const [expanded, setExpanded] = useBuildSection(`machine-facts:${machineId}`);
+export function MachineFactsAccordion({ facts, error, heading_level = 4, machine_id, inline = false, target_rate }: MachineFactsAccordionProps) {
+    const [expanded, setExpanded] = useBuildSection(`machine-facts:${machine_id}`);
     if (error) {
         return (
             <Typography variant="caption" sx={{ color: 'error.light' }}>
@@ -41,14 +41,14 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
         return null;
     }
 
-    const share = targetRate?.crafting_share ?? 1;
-    const outputRate = targetRate?.output_rate_per_second ?? facts.output_rate_per_second;
-    const outputRateText = formatRateText(outputRate, { productKind: facts.product_kind });
-    const rateContext = targetRate ? 'planned at target' : 'at maximum crafting speed';
+    const share = target_rate?.crafting_share ?? 1;
+    const output_rate = target_rate?.output_rate_per_second ?? facts.output_rate_per_second;
+    const output_rate_text = formatRateText(output_rate, { product_kind: facts.product_kind });
+    const rate_context = target_rate ? 'planned at target' : 'at maximum crafting speed';
     const details = (
             <AccordionDetails sx={{ pt: 0 }}>
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-                    {targetRate ? 'Planned rates at target, per machine in one copy of the build.' : 'Maximum rates while crafting continuously.'}
+                    {target_rate ? 'Planned rates at target, per machine in one copy of the build.' : 'Maximum rates while crafting continuously.'}
                 </Typography>
                 {/* Output Section */}
                 <Box sx={{ mb: 2 }}>
@@ -62,21 +62,21 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                         <FactItem
                             icon={facts.output_item}
                             label="Output Item"
-                            value={<GameName id={facts.output_item} withQualityPip />}
+                            value={<GameName id={facts.output_item} with_quality_pip />}
                         />
                         <FactItem
                             label="Amount Per Craft"
                             value={formatNumberText(facts.output_per_craft)}
                         />
                         <FactItem
-                            label={targetRate ? 'Rate at the setpoint' : 'Max rate'}
-                            value={outputRateText}
-                            tooltip={`${outputRateText} ${rateContext}`}
+                            label={target_rate ? 'Rate at the setpoint' : 'Max rate'}
+                            value={output_rate_text}
+                            tooltip={`${output_rate_text} ${rate_context}`}
                         />
-                        {targetRate && <FactItem
+                        {target_rate && <FactItem
                             label="Capacity used"
                             value={<Box component="span" sx={{ color: share > 1 ? 'warning.main' : 'inherit' }}>
-                                {formatNumberText(share * 100, { maxDecimals: 1 })}%{share > 1 ? ' — above max' : ''}
+                                {formatNumberText(share * 100, { max_decimals: 1 })}%{share > 1 ? ' — above max' : ''}
                             </Box>}
                         />}
                         {facts.output_block_size !== null && <FactItem
@@ -99,22 +99,22 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
                         <FactItem
                             label="Craft"
-                            value={`${formatNumberText(facts.ticks_per_craft, { maxDecimals: TICK_DECIMALS })} ticks`}
+                            value={`${formatNumberText(facts.ticks_per_craft, { max_decimals: TICK_DECIMALS })} ticks`}
                             tooltip={`${facts.ticks_per_craft} ticks`}
                         />
                         <FactItem
                             label="Bonus"
-                            value={`${formatNumberText(facts.ticks_per_bonus_craft, { maxDecimals: TICK_DECIMALS })} ticks`}
+                            value={`${formatNumberText(facts.ticks_per_bonus_craft, { max_decimals: TICK_DECIMALS })} ticks`}
                             tooltip={`${facts.ticks_per_bonus_craft} ticks`}
                         />
                         <FactItem
                             label="Insertion Duration"
-                            value={`${formatNumberText(facts.insertion_duration_ticks, { maxDecimals: TICK_DECIMALS })} ticks`}
+                            value={`${formatNumberText(facts.insertion_duration_ticks, { max_decimals: TICK_DECIMALS })} ticks`}
                             tooltip={`${facts.insertion_duration_ticks} ticks`}
                         />
                         <FactItem
                             label="Insertion Limit Multiplier"
-                            value={formatNumberText(facts.overload_multiplier, { maxDecimals: TICK_DECIMALS })}
+                            value={formatNumberText(facts.overload_multiplier, { max_decimals: TICK_DECIMALS })}
                         />
                     </Box>
                 </Box>
@@ -125,13 +125,13 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
                             <FactItem
                                 icon={facts.fuel.item_name}
-                                label={targetRate ? 'Fuel at target' : 'Fuel'}
-                                value={<>{`${formatNumberText(facts.fuel.consumption_rate_per_second * share)}/s `}<GameName id={facts.fuel.item_name} withQualityPip /></>}
-                                tooltip={`${facts.fuel.consumption_rate_per_second * share}/s ${targetRate ? 'averaged at target' : 'while crafting'}`}
+                                label={target_rate ? 'Fuel at target' : 'Fuel'}
+                                value={<>{`${formatNumberText(facts.fuel.consumption_rate_per_second * share)}/s `}<GameName id={facts.fuel.item_name} with_quality_pip /></>}
+                                tooltip={`${facts.fuel.consumption_rate_per_second * share}/s ${target_rate ? 'averaged at target' : 'while crafting'}`}
                             />
                             <FactItem
                                 label="Fuel Per Craft"
-                                value={formatNumberText(facts.fuel.amount_per_craft, { maxDecimals: TICK_DECIMALS })}
+                                value={formatNumberText(facts.fuel.amount_per_craft, { max_decimals: TICK_DECIMALS })}
                                 tooltip={`${facts.fuel.amount_per_craft}`}
                             />
                         </Box>
@@ -147,7 +147,7 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
                                 <Input sx={{ fontSize: 18, color: 'text.secondary' }} />
                                 <Typography variant="subtitle2" color="text.secondary">
-                                    {targetRate ? 'Inputs at target' : 'Inputs'}
+                                    {target_rate ? 'Inputs at target' : 'Inputs'}
                                 </Typography>
                             </Box>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -166,13 +166,13 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                                     >
                                         <ItemIcon item={input.item_name} size={24} alt="" />
                                         <Typography variant="body2" sx={{ minWidth: 120 }}>
-                                            <GameName id={input.item_name} withQualityPip />
+                                            <GameName id={input.item_name} with_quality_pip />
                                         </Typography>
-                                        <Tooltip title={`${formatRateText(input.consumption_rate_per_second * share, { productKind: productKindOf(input.item_name) })} ${rateContext}`} arrow describeChild>
+                                        <Tooltip title={`${formatRateText(input.consumption_rate_per_second * share, { product_kind: productKindOf(input.item_name) })} ${rate_context}`} arrow describeChild>
                                             <span>
                                                 <Chip
                                                     size="small"
-                                                    label={formatRateText(input.consumption_rate_per_second * share, { productKind: productKindOf(input.item_name) })}
+                                                    label={formatRateText(input.consumption_rate_per_second * share, { product_kind: productKindOf(input.item_name) })}
                                                     variant="outlined"
                                                     sx={{ fontSize: '0.7rem' }}
                                                 />
@@ -213,7 +213,7 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
             expanded={expanded}
             onChange={(_, open) => setExpanded(open)}
             // Under the List's section heading, or the Diagram dialog's title.
-            slotProps={{ heading: { component: `h${headingLevel}` } }}
+            slotProps={{ heading: { component: `h${heading_level}` } }}
             sx={{
                 mt: 1,
                 bgcolor: 'background.paper',
@@ -236,10 +236,10 @@ export function MachineFactsAccordion({ facts, error, headingLevel = 4, machineI
                 <Typography variant="body2" component="span" color="text.secondary">
                     Machine Facts
                 </Typography>
-                <Tooltip title={`${targetRate ? 'Planned output at target' : 'The most this machine can make'}: ${outputRateText}`} arrow describeChild>
+                <Tooltip title={`${target_rate ? 'Planned output at target' : 'The most this machine can make'}: ${output_rate_text}`} arrow describeChild>
                     <Chip
                         size="small"
-                        label={targetRate ? `at target ${outputRateText}` : maxRateLabel(outputRate, undefined, facts.product_kind)}
+                        label={target_rate ? `at target ${output_rate_text}` : maxRateLabel(output_rate, undefined, facts.product_kind)}
                         variant="outlined"
                         sx={{ fontSize: '0.7rem' }}
                     />
@@ -279,10 +279,10 @@ const FACT_DESCRIPTIONS: Record<string, string> = {
 };
 
 function FactItem({ icon, label, value, tooltip }: FactItemProps) {
-    const baseDescription = FACT_DESCRIPTIONS[label];
-    const description = tooltip && baseDescription
-        ? <>{baseDescription}<br />{tooltip}</>
-        : tooltip ?? baseDescription;
+    const base_description = FACT_DESCRIPTIONS[label];
+    const description = tooltip && base_description
+        ? <>{base_description}<br />{tooltip}</>
+        : tooltip ?? base_description;
     const content = (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             {icon && <ItemIcon item={icon} size={18} alt="" />}

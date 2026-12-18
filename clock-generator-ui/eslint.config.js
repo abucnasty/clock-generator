@@ -5,6 +5,73 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
+const wcagStrip = /\bWCAG\s+\d+\.\d+(?:\.\d+)?\b|\b\d+\.\d+\.\d+\s+for\s+(?:text|controls)\b/gi
+const historyRegex =
+  /(?:^|[\s([,;:])#(?!\d{6}\b)\d{2,}\b|\b(?:issue|pr|pull request)\s+#?\d+\b|\bv\d+\.\d+(?:\.\d+)?\b|\b\d+\.\d+\.\d+\b|\b(?:version|factorio|sidecar)\s+\d+\.\d+\b|\b\d{4}[-/]\d{1,2}[-/]\d{1,2}\b|\b\d{1,2}[-/]\d{1,2}[-/]\d{4}\b/i
+
+const noHistoryRule = {
+  create(context) {
+    return {
+      Program() {
+        for (const token of context.sourceCode.getAllComments()) {
+          const cleaned = token.value.replace(wcagStrip, '')
+          if (historyRegex.test(cleaned)) {
+            context.report({
+              loc: token.loc,
+              message: 'Do not keep issue/PR numbers, versions, or dates in code comments.',
+            })
+          }
+        }
+      },
+    }
+  },
+}
+
+function baseNamingRules({ isTsx = false } = {}) {
+  const constFormats = isTsx ? ['snake_case', 'UPPER_CASE', 'PascalCase'] : ['snake_case', 'UPPER_CASE']
+  const rules = [
+    // Functions and methods
+    { selector: 'function', format: isTsx ? ['camelCase', 'PascalCase'] : ['camelCase'] },
+    { selector: ['classMethod', 'typeMethod'], format: ['camelCase'] },
+    {
+      selector: ['variable', 'parameter'],
+      types: ['function'],
+      format: isTsx ? ['camelCase', 'PascalCase'] : ['camelCase'],
+      leadingUnderscore: 'allow',
+    },
+    { selector: ['parameterProperty', 'classProperty', 'typeProperty'], types: ['function'], format: ['camelCase'] },
+    // Types
+    { selector: ['class', 'interface', 'typeAlias', 'typeParameter'], format: ['PascalCase'] },
+    // Variables, parameters, properties, accessors, enums
+    { selector: ['variable', 'parameter'], format: ['snake_case'], leadingUnderscore: 'allow' },
+    { selector: 'variable', modifiers: ['const'], format: constFormats, leadingUnderscore: 'allow' },
+    {
+      selector: ['parameterProperty', 'classProperty', 'typeProperty', 'classicAccessor', 'autoAccessor'],
+      format: ['snake_case'],
+    },
+    { selector: 'classProperty', modifiers: ['readonly'], format: ['snake_case', 'UPPER_CASE'] },
+    { selector: ['enum', 'enumMember'], format: ['snake_case'] },
+    // Non-owned name exemptions
+    { selector: ['objectLiteralProperty', 'objectLiteralMethod'], format: null },
+    { selector: ['variable', 'parameter'], modifiers: ['destructured'], format: null },
+    {
+      selector: ['classProperty', 'typeProperty', 'classMethod', 'typeMethod', 'classicAccessor', 'autoAccessor'],
+      modifiers: ['requiresQuotes'],
+      format: null,
+    },
+  ]
+  if (!isTsx) {
+    // React Context objects created in .ts hook files
+    rules.push({
+      selector: 'variable',
+      modifiers: ['const'],
+      filter: { regex: 'Context$', match: true },
+      format: ['PascalCase'],
+    })
+  }
+  return rules
+}
+
 export default defineConfig([
   globalIgnores(['dist']),
   {
@@ -18,11 +85,265 @@ export default defineConfig([
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
+      parserOptions: {
+        project: './tsconfig.eslint.json',
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    plugins: {
+      standard: { rules: { 'no-history': noHistoryRule } },
     },
     rules: {
       '@typescript-eslint/consistent-type-imports': ['error', { disallowTypeAnnotations: false }],
       // an inline `type` import leaves a side-effect import behind, which would bundle the module anyway
       '@typescript-eslint/no-import-type-side-effects': 'error',
+      '@typescript-eslint/naming-convention': ['error', ...baseNamingRules({ isTsx: false })],
+      'standard/no-history': 'error',
+    },
+  },
+  {
+    files: ['**/*.tsx'],
+    rules: {
+      '@typescript-eslint/naming-convention': ['error', ...baseNamingRules({ isTsx: true })],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['**/*.{test,spec}.{ts,tsx}', '**/{test,tests,__tests__}/**'],
+    rules: {
+      'max-lines': ['error', { max: 800, skipBlankLines: false, skipComments: false }],
+    },
+  },
+  // WASM C-ABI boundary
+  {
+    files: ['src/worker/coreSession.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        {
+          selector: 'typeMethod',
+          filter: {
+            regex: '^(input_alloc|out_ptr|out_free|take_panic|open_builtin_job|open_job|run_job|close_job|job_sizes|output_lines_preflight|panic_for_test)$',
+            match: true,
+          },
+          format: null,
+        },
+      ],
+    },
+  },
+  // Worker message protocol types (postMessage, worker-reference JSON, IndexedDB KeptResults)
+  {
+    files: ['src/worker/types.ts', 'src/worker/resultTypes.ts', 'src/worker/installFacts.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '.*', match: true }, format: null },
+      ],
+    },
+  },
+  // Worker-protocol / worker-reference JSON nested type: ClockModelAssumptions.laneTakers
+  {
+    files: ['src/utils/laneTakers.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(beltId|inserterId)$', match: true }, format: null },
+      ],
+    },
+  },
+  // Worker-protocol nested type: WorkerResponse.internal (InternalError)
+  {
+    files: ['src/utils/internalError.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^dataMismatch$', match: true }, format: null },
+      ],
+    },
+  },
+  // Persisted localStorage: build library index + DOM StorageEvent.newValue
+  {
+    files: [
+      'src/utils/buildLibrary.ts',
+      'src/utils/buildLibrary.test.ts',
+      'src/hooks/usePersistedConfigForm.ts',
+      'src/hooks/usePersistedConfigForm.format.test.ts',
+    ],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(createdAt|openedAt|newValue)$', match: true }, format: null },
+      ],
+    },
+  },
+  // Persisted localStorage: build view context & timeline inspection
+  {
+    files: ['src/utils/buildViewContext.ts', 'src/utils/timelineInspection.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        {
+          selector: 'typeProperty',
+          filter: {
+            regex: '^(configView|resultDetail|detailsTab|wakeAsTable|diagramDetailed|entityConfigKey|viewMode|sortMode|entityId|showConnections|cycleIndex|replaySpeed|replayCycleOnly|replayFocus|replayTransferScope|replayViewport)$',
+            match: true,
+          },
+          format: null,
+        },
+      ],
+    },
+  },
+  // Persisted localStorage: research profiles
+  {
+    files: ['src/utils/researchProfiles.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^lastUsed$', match: true }, format: null },
+      ],
+    },
+  },
+  // Persisted IndexedDB: results cache + DOM Window.indexedDB
+  {
+    files: ['src/utils/resultsCache.ts', 'src/utils/resultsStaleness.ts', 'src/utils/resultsStore.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        {
+          selector: 'typeProperty',
+          filter: {
+            regex: '^(generatedFor|generationAssumptions|runStats|pickRule|skippedSearches|notMade|searchedDeeper|appVersion|savedAt|shownAt|itemsPerSecond|generatedAt|indexedDB)$',
+            match: true,
+          },
+          format: null,
+        },
+      ],
+    },
+  },
+  // Persisted IndexedDB: KeptResults.pickRule (PickRule)
+  {
+    files: ['src/utils/recommendedClock.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^searchedForFewerWakeUps$', match: true }, format: null },
+      ],
+    },
+  },
+  // UI-only leading-underscore fields on ConfigFormData (distinguished from persisted Config keys)
+  {
+    files: [
+      'src/utils/configForm/formData.ts',
+      'src/utils/configForm/configMapping.ts',
+      'src/utils/configForm/edits.test.ts',
+      'src/utils/undoSnapshot.ts',
+    ],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^_(uuid|prototype_source|chest_settings|ground_inserters|marker)$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['src/components/EntityRow.tsx', 'src/components/EntityRow.test.tsx'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules({ isTsx: true }),
+        { selector: 'typeProperty', filter: { regex: '^_uuid$', match: true }, format: null },
+      ],
+    },
+  },
+  // DOM / Intl / XYFlow / React / happy-dom structural types and test mocks
+  {
+    files: ['src/utils/undoKeys.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(altKey|ctrlKey|defaultPrevented|isContentEditable|metaKey|shiftKey|tagName)$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['src/utils/tickScrub.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^pointerId$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['src/components/LayoutView.tsx'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules({ isTsx: true }),
+        { selector: 'typeProperty', filter: { regex: '^pointerId$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['src/utils/numberText.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^useGrouping$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['src/utils/buildFlowGraph.ts', 'src/utils/flowRouting.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(sourceHandle|targetHandle)$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['src/utils/messages.test.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'classProperty', filter: { regex: '^(isConnected|textContent)$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['src/test/setup.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^IS_REACT_ACT_ENVIRONMENT$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['src/test/fixtures.tsx', 'src/components/ConfigImportExport.test.tsx'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules({ isTsx: true }),
+        { selector: 'typeProperty', filter: { regex: '^happyDOM$', match: true }, format: null },
+      ],
     },
   },
   {

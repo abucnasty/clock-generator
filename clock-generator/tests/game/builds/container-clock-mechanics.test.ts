@@ -53,10 +53,10 @@ describe("the stock each cut has to use up", () => {
             const window_cycle_ticks = controls[variant.name].generation!.period;
             const [cut1, cut2] = variant.recipe === "iron-gear-wheel" ? ["iron-plate", "iron-plate"] : ["iron-plate", "copper-cable"];
             for (const item of new Set([cut1, cut2])) {
-                const perCraft = variant.recipe === "iron-gear-wheel" ? 2 : item === "iron-plate" ? 1 : 3;
+                const per_craft = variant.recipe === "iron-gear-wheel" ? 2 : item === "iron-plate" ? 1 : 3;
                 // stock over what the machine takes of it in a window cycle at the target
                 expect(containerDrainWindowCycles(variant, item), item).toBe(expected.stock[item].periods);
-                expect(Math.ceil(expected.stock[item].items / (CONTAINER_TARGET * window_cycle_ticks / 60 * perCraft)), item).toBe(expected.stock[item].periods);
+                expect(Math.ceil(expected.stock[item].items / (CONTAINER_TARGET * window_cycle_ticks / 60 * per_craft)), item).toBe(expected.stock[item].periods);
             }
         });
     }

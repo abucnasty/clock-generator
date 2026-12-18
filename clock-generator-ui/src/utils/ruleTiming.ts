@@ -8,38 +8,38 @@ import { normalizeWindows } from './wakeWindows';
 
 export interface RuleTiming {
     /** One output cycle, in ticks */
-    cycleTicks: number | null;
+    cycle_ticks: number | null;
     /** The window cycle, in ticks: a whole number of output cycles, fractional for a subtick clock */
-    windowCycleTicks: number | null;
+    window_cycle_ticks: number | null;
     /** Where the numbers come from: the clock on Results for this build, the last check, or nowhere yet */
     from: 'results' | 'check' | null;
     /** The selected clock's windows by entity id ("inserter:3"); only from Results */
     windows: SerializableClockWindows | null;
 }
 
-export const NO_TIMING: RuleTiming = { cycleTicks: null, windowCycleTicks: null, from: null, windows: null };
+export const NO_TIMING: RuleTiming = { cycle_ticks: null, window_cycle_ticks: null, from: null, windows: null };
 
 interface TimingInput {
     /** The selected clock, only when its generation is for the build as it is now */
-    results: { cycleTicks: number; windowCycleTicks: number; windows: SerializableClockWindows } | null;
+    results: { cycle_ticks: number; window_cycle_ticks: number; windows: SerializableClockWindows } | null;
     /** The last check, only when it is for the build as it is now */
-    check: { cycleTicks: number; windowCycleTicks: number } | null;
+    check: { cycle_ticks: number; window_cycle_ticks: number } | null;
 }
 
 /** Results first, as a generation can lower the output swings and so change the cycle the check planned */
 export function ruleTimingOf({ results, check }: TimingInput): RuleTiming {
     if (results) {
-        return { cycleTicks: results.cycleTicks, windowCycleTicks: results.windowCycleTicks, from: 'results', windows: results.windows };
+        return { cycle_ticks: results.cycle_ticks, window_cycle_ticks: results.window_cycle_ticks, from: 'results', windows: results.windows };
     }
     if (check) {
-        return { cycleTicks: check.cycleTicks, windowCycleTicks: check.windowCycleTicks, from: 'check', windows: null };
+        return { cycle_ticks: check.cycle_ticks, window_cycle_ticks: check.window_cycle_ticks, from: 'check', windows: null };
     }
     return NO_TIMING;
 }
 
 /** The engine's id of an entity, as the clock's windows are keyed: "inserter:3", "drill:1" */
-export function entityKey(entityType: 'inserter' | 'drill', id: number): string {
-    return `${entityType}:${id}`;
+export function entityKey(entity_type: 'inserter' | 'drill', id: number): string {
+    return `${entity_type}:${id}`;
 }
 
 /**
@@ -48,7 +48,7 @@ export function entityKey(entityType: 'inserter' | 'drill', id: number): string 
  * (a rule can't repeat with any other) and the entity has a window.
  */
 export function plannedWindowsOf(timing: RuleTiming, key: string): { start: number; end: number }[] | null {
-    const window_cycle_ticks = timing.windowCycleTicks;
+    const window_cycle_ticks = timing.window_cycle_ticks;
     if (timing.from !== 'results' || timing.windows === null || window_cycle_ticks === null || !Number.isInteger(window_cycle_ticks)) return null;
     const raw = timing.windows[key];
     if (raw === undefined) return null;

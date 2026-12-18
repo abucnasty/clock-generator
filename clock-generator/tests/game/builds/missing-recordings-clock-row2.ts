@@ -19,13 +19,13 @@ const MINUTE = 3600;
 const SAVE_RESERVE = 1000;
 
 export function row2ProtocolTiming(period: number) {
-    const samePhaseLookback = period * Math.max(1, Math.floor(MINUTE / period));
-    const steadyBound = Math.max(8000, MINUTE + samePhaseLookback + period);
-    const recoverBound = 6000;
-    const dropBound = 4000;
+    const same_phase_lookback = period * Math.max(1, Math.floor(MINUTE / period));
+    const steady_bound = Math.max(8000, MINUTE + same_phase_lookback + period);
+    const recover_bound = 6000;
+    const drop_bound = 4000;
     // One period covers up to period - 1 ticks of tail alignment and the strict Lua cap.
-    const cap = steadyBound + 2 * MINUTE + 2 * (dropBound + recoverBound) + period;
-    return {steadyBound, recoverBound, dropBound, cap};
+    const cap = steady_bound + 2 * MINUTE + 2 * (drop_bound + recover_bound) + period;
+    return {steadyBound: steady_bound, recoverBound: recover_bound, dropBound: drop_bound, cap};
 }
 
 export interface ArmTick {
@@ -61,7 +61,7 @@ export interface Row2Tick {
 }
 
 /**
- * The record's known difference (abucnasty, Q449, 2026-12-11, as the car clocks' backlog-01-037): bound to the record's clock, so a
+ * The record's known difference (abucnasty, Q449, as the car clocks' backlog-01-037): bound to the record's clock, so a
  * moved record does not inherit it. Every other rule of the run is still asserted, and the stock after the tail must still settle
  * flat and above zero.
  */
@@ -108,21 +108,21 @@ export function judgeArmTrace(trace: readonly Row2Tick[], name: "stone" | "brick
     const moves = (before: ArmTick, after: ArmTick) => before.x !== after.x || before.y !== after.y;
     // Combinator output and the effective inserter enable are observed separately. Look for a fixed delay on every
     // edge. The clock value is one-based, and the receiver can see the output from the prior clock update.
-    const fromClock = [0, 1, 2].find(delay => rows.every((row, k) =>
+    const from_clock = [0, 1, 2].find(delay => rows.every((row, k) =>
         (row[name].signal > 0) === windowEnabled(phaseOf(trace[k + 3 - delay].phase, period), windows)));
-    const fromWire = [0, 1].find(delay => rows.every((row, k) => row[name].enabled === (trace[k + 3 - delay][name].signal > 0)));
+    const from_wire = [0, 1].find(delay => rows.every((row, k) => row[name].enabled === (trace[k + 3 - delay][name].signal > 0)));
     const open = rows.filter(row => row[name].enabled).length;
-    const disabledPickups = rows.filter((row, k) => row[name].pickup > 0 && !row[name].enabled && !trace[k + 2][name].enabled);
-    const disabledStarts = rows.filter((row, k) => {
+    const disabled_pickups = rows.filter((row, k) => row[name].pickup > 0 && !row[name].enabled && !trace[k + 2][name].enabled);
+    const disabled_starts = rows.filter((row, k) => {
         const hand = row[name], before = trace[k + 2][name], earlier = trace[k + 1][name];
         // The return after a drop that emptied the hand finishes a swing committed in the window (the pickup is checked above)
         const returns = before.drop > 0 && before.held === 0;
         return !hand.enabled && !before.enabled && !earlier.enabled && !moves(earlier, before) && moves(before, hand) && !returns;
     });
-    return {fromClock, fromWire, open, closed: rows.length - open,
-        disabledPickups: disabledPickups.map(row => row.t), disabledStarts: disabledStarts.map(row => row.t),
-        holds: fromClock !== undefined && fromWire !== undefined && open > 0 && open < rows.length
-            && disabledPickups.length === 0 && disabledStarts.length === 0};
+    return {fromClock: from_clock, fromWire: from_wire, open, closed: rows.length - open,
+        disabledPickups: disabled_pickups.map(row => row.t), disabledStarts: disabled_starts.map(row => row.t),
+        holds: from_clock !== undefined && from_wire !== undefined && open > 0 && open < rows.length
+            && disabled_pickups.length === 0 && disabled_starts.length === 0};
 }
 
 export function judgeRow2(report: Row2Report, identity: Row2Identity) {
@@ -134,17 +134,17 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
     const from = (tick: number | undefined) => tick === undefined ? undefined : trace[tick];
     const between = (start: number | undefined, end: number | undefined) => start === undefined || end === undefined
         ? [] : trace.slice(start + 1, end + 1);
-    const cutRows = between(cut?.start, cut?.release);
+    const cut_rows = between(cut?.start, cut?.release);
     const refill = between(cut?.release, cut?.recovered);
     const placed = refill.find(row => row.placed > 0);
     const arrived = refill.find(row => row.terminal > 0 || row.stone.pickup > 0);
     const picked = refill.find(row => row.stone.pickup > 0);
     const fed = refill.find(row => row.stone.drop > 0);
-    const blockRows = between(block?.start, block?.drop);
-    const full = blockRows.some((row, k) => k > 0 && row.furnace_full && row.chest_full
-        && row.output === 100 && row.products === blockRows[k - 1].products);
+    const block_rows = between(block?.start, block?.drop);
+    const full = block_rows.some((row, k) => k > 0 && row.furnace_full && row.chest_full
+        && row.output === 100 && row.products === block_rows[k - 1].products);
     const restarted = between(block?.release, report.ended).some(row => row.placed > 0);
-    const armChecks = {
+    const arm_checks = {
         stone: judgeArmTrace(trace, "stone", windows["inserter:1"] ?? [], period),
         brick: judgeArmTrace(trace, "brick", windows["inserter:2"] ?? [], period),
     };
@@ -152,12 +152,12 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
     const stateOf = (row: Row2Tick) => JSON.stringify([row.input, row.output,
         row.stone.held, row.stone.x, row.stone.y, row.brick.held, row.brick.x, row.brick.y,
         row.crafting.toFixed(8)]);
-    const steadyPhase = from(summary.steady ?? undefined)?.phase ?? 1;
-    const phaseRows = trace.filter(row => row.phase > 0 && phaseOf(row.phase, period) === phaseOf(steadyPhase, period));
-    const repeat = phaseRows.find((row, i) => i > 0 && row.t <= 13 * period
-        && row.t <= (cut?.start ?? 0) && row.t - phaseRows[i - 1].t === period && stateOf(row) === stateOf(phaseRows[i - 1]));
-    const cycles = phaseRows.flatMap((end, index) => {
-        const start = phaseRows[index - 1];
+    const steady_phase = from(summary.steady ?? undefined)?.phase ?? 1;
+    const phase_rows = trace.filter(row => row.phase > 0 && phaseOf(row.phase, period) === phaseOf(steady_phase, period));
+    const repeat = phase_rows.find((row, i) => i > 0 && row.t <= 13 * period
+        && row.t <= (cut?.start ?? 0) && row.t - phase_rows[i - 1].t === period && stateOf(row) === stateOf(phase_rows[i - 1]));
+    const cycles = phase_rows.flatMap((end, index) => {
+        const start = phase_rows[index - 1];
         if (!start || end.t - start.t !== period) return [];
         const rows = between(start.t, end.t);
         const hands = (name: "stone" | "brick") => ({
@@ -176,34 +176,34 @@ export function judgeRow2(report: Row2Report, identity: Row2Identity) {
             work: rows.filter((row, i) => row.mining !== (i ? rows[i - 1] : start).mining).length,
             holds: net >= target * period / 60 && matches(stone, planned.stone) && matches(brick, planned.brick)}];
     });
-    const baselineCycles = cycles.filter(cycle => cycle.judged && cycle.from >= (summary.steady ?? Infinity) && cycle.to <= (cut?.start ?? 0));
-    const tailCycles = cycles.filter(cycle => cycle.from >= (protocol.tail?.from ?? Infinity));
-    const cutHeld = report.cut.cleared > 0 && cutRows.length > 0
-        && cutRows.every(row => !row.drill_active && row.stock === 0 && row.placed === 0)
-        && cutRows.some(row => row.input === 0 && row.stone.pickup === 0 && row.stone.enabled)
+    const baseline_cycles = cycles.filter(cycle => cycle.judged && cycle.from >= (summary.steady ?? Infinity) && cycle.to <= (cut?.start ?? 0));
+    const tail_cycles = cycles.filter(cycle => cycle.from >= (protocol.tail?.from ?? Infinity));
+    const cut_held = report.cut.cleared > 0 && cut_rows.length > 0
+        && cut_rows.every(row => !row.drill_active && row.stock === 0 && row.placed === 0)
+        && cut_rows.some(row => row.input === 0 && row.stone.pickup === 0 && row.stone.enabled)
         && placed !== undefined && arrived !== undefined && picked !== undefined && fed !== undefined
         && placed.t <= arrived.t && arrived.t <= picked.t && picked.t <= fed.t;
     const ordered = cut?.kind === "cut stone" && block?.kind === "block" && cut.recovered === block.start
         && [cut, block].every(loss => loss.drop !== undefined && loss.release === loss.drop && loss.recovered !== undefined
             && loss.start < loss.drop && loss.release < loss.recovered && loss.recovered - loss.release <= recoverBound);
     // The record's known stock step (Q449): the stock guard gives way to a settled, flat level above zero; nothing else does
-    const knownDifferences = identity.clock === ROW2_STOCK_STEP.clock ? {stock_guard: ROW2_STOCK_STEP.stock_guard} : undefined;
+    const known_differences = identity.clock === ROW2_STOCK_STEP.clock ? {stock_guard: ROW2_STOCK_STEP.stock_guard} : undefined;
     const settled = summary.stock?.after?.settled;
     // the tail's own readings must not fall either: at the record's period its second half holds one reading
-    const tailStock = summary.stock?.after?.stock ?? [];
-    const tailFlat = tailStock.length > 0 && tailStock[tailStock.length - 1] >= tailStock[0];
-    const stockHolds = knownDifferences
-        ? runHolds({...summary, stock: null}) && settled != null && !settled.falling && settled.lowest > 0 && tailFlat
+    const tail_stock = summary.stock?.after?.stock ?? [];
+    const tail_flat = tail_stock.length > 0 && tail_stock[tail_stock.length - 1] >= tail_stock[0];
+    const stock_holds = known_differences
+        ? runHolds({...summary, stock: null}) && settled != null && !settled.falling && settled.lowest > 0 && tail_flat
         : runHolds(summary);
-    const holds = stockHolds && !protocol.error && ordered && period > 0 && identity.counted % period === 0
+    const holds = stock_holds && !protocol.error && ordered && period > 0 && identity.counted % period === 0
         && summary.steady !== null && summary.steady <= steadyBound && summary.baseline?.ticks === MINUTE && protocol.tail?.ticks === MINUTE
         && trace.length === report.ended + 1 && trace.every((row, tick) => row.t === tick && row.powered)
         && trace.some(row => row.recipe === "stone-brick") && from(0)?.input === 0
-        && cutHeld && full && restarted && report.block.prefilled > 0
-        && report.block.cleared >= 0 && armChecks.stone.holds && armChecks.brick.holds
-        && repeat !== undefined && baselineCycles.length > 0 && tailCycles.length > 0
+        && cut_held && full && restarted && report.block.prefilled > 0
+        && report.block.cleared >= 0 && arm_checks.stone.holds && arm_checks.brick.holds
+        && repeat !== undefined && baseline_cycles.length > 0 && tail_cycles.length > 0
         && cycles.filter(cycle => cycle.judged).every(cycle => cycle.holds);
-    return {holds, summary, knownDifferences, cutHeld, full, restarted, repeat: repeat?.t, armChecks, cycles,
+    return {holds, summary, knownDifferences: known_differences, cutHeld: cut_held, full, restarted, repeat: repeat?.t, armChecks: arm_checks, cycles,
         refill: {placed: placed?.t, arrived: arrived?.t, picked: picked?.t, fed: fed?.t}};
 }
 
@@ -214,20 +214,20 @@ export async function captureRow2(directory: string, options: HarnessOptions, sc
     // The empty furnace has no recipe when the lock opens. Let the probe finish before extracting recorder tracks.
     const settle_ticks = cap + 1;
     expect(TRIAL + SATURATION_CAP + FILL_CAP + settle_ticks + MINUTE + SAVE_RESERVE).toBeLessThanOrEqual(TOTAL_CAP);
-    const captureOptions = {
+    const capture_options = {
         ...options, ticks: MINUTE, settle_ticks,
         staged_start: {trial_build_ticks: TRIAL, saturation_cap_ticks: SATURATION_CAP,
             backpressure: {window_ticks: FILL_WINDOW, cap_ticks: FILL_CAP}},
         lua: composeProbeSource(path.join(__dirname, "missing-recordings-clock-row2.lua"), timing),
     };
-    const session = await HarnessSession.start(captureOptions);
+    const session = await HarnessSession.start(capture_options);
     const write = (file: string, contents: unknown) => fs.writeFileSync(path.join(directory, file), JSON.stringify(contents, null, 2) + "\n");
     try {
         // The trial build and all later stages use the player force on this session's own copy of the save.
-        const miningBonus = await session["command"]("/sc local force = game.forces.player; "
+        const mining_bonus = await session["command"]("/sc local force = game.forces.player; "
             + "force.mining_drill_productivity_bonus = 0; rcon.print(force.mining_drill_productivity_bonus)");
-        expect(miningBonus.trim(), "player force mining productivity before the trial build").toBe("0");
-        const {build, start, recording} = await session.record(captureOptions);
+        expect(mining_bonus.trim(), "player force mining productivity before the trial build").toBe("0");
+        const {build, start, recording} = await session.record(capture_options);
         const report = JSON.parse(fs.readFileSync(path.join(options.work_dir!, "script-output", "row2-clock.json"), "utf8")) as Row2Report;
         const staged = start.staged as {
             backpressure: {tick: number; ended: string; machines: {input: number; output: number; products_finished: number}[];

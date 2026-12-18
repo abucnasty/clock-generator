@@ -1,4 +1,4 @@
-import { GameFixturePaths } from "../../helpers/fixture-paths";
+import { game_fixture_paths } from "../../helpers/fixture-paths";
 import { composeProbeSource } from "../../helpers/probe-source";
 import fs from "fs";
 import os from "os";
@@ -78,7 +78,7 @@ for (const row of ROWS) test(row.name, async context => {
         const total = 1 + row.phases.reduce((sum, phase) => sum + phase + 1 + TRIAL_TICKS, 0);
         const work_dir = path.join(scratch, "game");
         await recordInFactorio({
-            factorio: factorio!, save: save!, blueprint: fs.readFileSync(path.join(GameFixturePaths.INPUT_LANE_GAP, `gear-row-${row.machines}-at-${row.pitch}.scaffold`), "utf8").trim(),
+            factorio: factorio!, save: save!, blueprint: fs.readFileSync(path.join(game_fixture_paths.INPUT_LANE_GAP, `gear-row-${row.machines}-at-${row.pitch}.scaffold`), "utf8").trim(),
             config, clock: { blueprint: encodeBlueprintFile({ blueprint: alternative.result.blueprint }), schedule: alternative.result.schedule },
             out: path.join(scratch, "capture.json"), work_dir, ticks: total + 30, warmup_ticks: 600, settle_ticks: 0, record_at_once: true,
             seed: [], unclocked: false, game_speed: 1000, watch: false, timeout_seconds: 1500, log() {},

@@ -35,18 +35,18 @@ export function DrillFlowNode({ data }: NodeProps<DrillFlowNodeType>) {
                 }}
             >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
-                    <FactorioIcon name={data.drillType} size={24} />
+                    <FactorioIcon name={data.drill_type} size={24} />
                     <Box sx={{ minWidth: 0, flex: 1 }}>
                         <Typography
                             variant="caption"
                             className="flow-node-title"
                             sx={{ fontWeight: 700, fontSize: FLOW_NODE_FONT_SIZE, display: 'block', lineHeight: 1.2, color: tokens.role.orange.main }}
                         >
-                            {entityLabel('drill', data.drillId)}
+                            {entityLabel('drill', data.drill_id)}
                         </Typography>
-                        {data.minedItem ? (
+                        {data.mined_item ? (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <ItemIcon item={data.minedItem} size={14} alt="" />
+                                <ItemIcon item={data.mined_item} size={14} alt="" />
                                 <Typography
                                     variant="caption"
                                     sx={{
@@ -58,7 +58,7 @@ export function DrillFlowNode({ data }: NodeProps<DrillFlowNodeType>) {
                                         whiteSpace: 'nowrap',
                                     }}
                                 >
-                                    <GameName id={data.minedItem} withQualityPip />
+                                    <GameName id={data.mined_item} with_quality_pip />
                                 </Typography>
                             </Box>
                         ) : (

@@ -32,9 +32,9 @@ export type WakeWindowRowMode = 'windows' | 'always-on' | 'own-clock' | 'never';
 
 /** A fuel inserter on a clock of its own: on `windowTicks` ticks every `everyTicks` */
 export interface OwnClock {
-    windowTicks: number;
-    everyTicks: number;
-    perMinute: number;
+    window_ticks: number;
+    every_ticks: number;
+    per_minute: number;
     item: ItemRef;
 }
 
@@ -63,19 +63,19 @@ export interface WakeWindowRow {
     windows: WakeWindow[];
     mode: WakeWindowRowMode;
     /** Why the clock leaves it always on, when the engine says; only on a row in 'always-on' mode */
-    alwaysOnReason?: AlwaysOnReason;
+    always_on_reason?: AlwaysOnReason;
     /**
      * The drill or inserter that the reason names, by its items ("the inserter that takes iron ore", the engine's names);
      * absent where the reason names none, or the names were not carried
      */
-    alwaysOnNamed?: string;
-    ownClock?: OwnClock;
+    always_on_named?: string;
+    own_clock?: OwnClock;
     /** Ticks of the window cycle it is on: the windows' lengths, the whole window cycle when always on */
-    onTicks: number;
+    on_ticks: number;
     /** Share of the window cycle it is on, 0 to 1 */
-    onShare: number;
+    on_share: number;
     /** The engine's count for this inserter, a minute, one copy; null for a drill and when the clock has none */
-    wakeUpsPerMinute: number | null;
+    wake_ups_per_minute: number | null;
 }
 
 export type WakeWindowSource = Pick<
@@ -84,11 +84,11 @@ export type WakeWindowSource = Pick<
 > & Partial<Pick<ClockAlternativeView, 'assumptions'>>;
 
 /** The drill or inserter that a drill's always-on reason names, by its items, from the names the engine carried */
-function alwaysOnNamedOf(reason: AlwaysOnReason | undefined, entityNames: Readonly<Record<string, string>> | undefined): string | undefined {
+function alwaysOnNamedOf(reason: AlwaysOnReason | undefined, entity_names: Readonly<Record<string, string>> | undefined): string | undefined {
     if (reason?.kind !== 'chest-drill') return undefined;
     const why = reason.why;
     const id = why.kind === 'other-drill' ? `drill:${why.drill_number}` : why.kind === 'filler' || why.kind === 'taker-without-window' ? `inserter:${why.inserter_number}` : undefined;
-    return id === undefined ? undefined : entityNames?.[id];
+    return id === undefined ? undefined : entity_names?.[id];
 }
 
 /** Last tick of a window cycle: a window cycle of 600 ticks runs 0 to 599, a subtick one of 550.957 runs 0 to 550 */
@@ -112,9 +112,9 @@ function windowOf(segments: TickSpan[]): WakeWindow {
  * touching windows merged, and a window that runs past the end of the window cycle joined with its rest from tick 0.
  */
 export function normalizeWindows(raw: readonly TickSpan[], window_cycle_ticks: number): WakeWindow[] {
-    const lastTick = lastTickOf(window_cycle_ticks);
+    const last_tick = lastTickOf(window_cycle_ticks);
     const clamped = raw
-        .map(window => ({ start: Math.max(0, window.start), end: Math.min(lastTick, window.end) }))
+        .map(window => ({ start: Math.max(0, window.start), end: Math.min(last_tick, window.end) }))
         .filter(window => window.end >= window.start)
         .sort((a, b) => a.start - b.start || a.end - b.end);
     const merged: TickSpan[] = [];
@@ -126,7 +126,7 @@ export function normalizeWindows(raw: readonly TickSpan[], window_cycle_ticks: n
             merged.push({ ...window });
         }
     }
-    if (merged.length >= 2 && merged[0].start === 0 && merged[merged.length - 1].end === lastTick) {
+    if (merged.length >= 2 && merged[0].start === 0 && merged[merged.length - 1].end === last_tick) {
         const [head, ...rest] = merged;
         const tail = rest.pop()!;
         return [...rest.map(window => windowOf([window])), windowOf([tail, head])].sort((a, b) => a.start - b.start);
@@ -163,12 +163,12 @@ function endLabel(end: { entity_id: string; label: string } | undefined): string
 }
 
 /** The end as the wiring reference names it: its name from its id, and for a sink the recipe the engine's label carries, "Machine 2 (iron-gear-wheel)" */
-function rowEnd(end: { entity_id: string; label: string } | undefined, withRecipe: boolean): RowEnd | undefined {
+function rowEnd(end: { entity_id: string; label: string } | undefined, with_recipe: boolean): RowEnd | undefined {
     const label = endLabel(end);
     if (label === null) {
         return undefined;
     }
-    const recipe = withRecipe ? /^Machine \d+ \((.+)\)$/.exec(end?.label ?? '')?.[1] : undefined;
+    const recipe = with_recipe ? /^Machine \d+ \((.+)\)$/.exec(end?.label ?? '')?.[1] : undefined;
     return { label, ...(recipe !== undefined ? { recipe } : {}) };
 }
 
@@ -182,10 +182,10 @@ export function buildWakeWindowRows(alternative: WakeWindowSource, options: read
             .filter(entity => entity.entity_type === 'inserter' || entity.entity_type === 'drill')
             .map(entity => [entity.entity_id, entity]),
     );
-    const wakeUps = alternative.asBuilt?.wake_ups;
-    const wakeUpsById = new Map(wakeUps?.inserters.map(inserter => [inserter.inserter_id, inserter.wake_ups_per_minute]) ?? []);
-    const ownClocks = new Map(alternative.fuelView?.plan.inserters.map(inserter => [inserter.inserter_id, inserter]) ?? []);
-    const ids = new Set([...entities.keys(), ...Object.keys(alternative.clockWindows), ...wakeUpsById.keys(), ...ownClocks.keys()]);
+    const wake_ups = alternative.asBuilt?.wake_ups;
+    const wake_ups_by_id = new Map(wake_ups?.inserters.map(inserter => [inserter.inserter_id, inserter.wake_ups_per_minute]) ?? []);
+    const own_clocks = new Map(alternative.fuelView?.plan.inserters.map(inserter => [inserter.inserter_id, inserter]) ?? []);
+    const ids = new Set([...entities.keys(), ...Object.keys(alternative.clockWindows), ...wake_ups_by_id.keys(), ...own_clocks.keys()]);
 
     const rows: WakeWindowRow[] = [];
     for (const id of ids) {
@@ -197,35 +197,35 @@ export function buildWakeWindowRows(alternative: WakeWindowSource, options: read
         const number = Number(match[2]);
         const entity = entities.get(id);
         const raw = alternative.clockWindows[id];
-        const ownClockPlan = ownClocks.get(id);
+        const own_clock_plan = own_clocks.get(id);
         const windows = raw === undefined ? [] : normalizeWindows(raw, window_cycle_ticks);
 
         let mode: WakeWindowRowMode;
         if (raw !== undefined) {
             mode = windows.length > 0 ? 'windows' : 'never';
-        } else if (ownClockPlan) {
+        } else if (own_clock_plan) {
             mode = 'own-clock';
         } else {
             mode = 'always-on';
         }
-        const ownClock = mode === 'own-clock' && ownClockPlan ? {
-            windowTicks: ownClockPlan.window.end - ownClockPlan.window.start + 1,
-            everyTicks: ownClockPlan.modulus,
-            perMinute: ownClockPlan.enables_per_minute,
-            item: ownClockPlan.fuel_item,
+        const own_clock = mode === 'own-clock' && own_clock_plan ? {
+            window_ticks: own_clock_plan.window.end - own_clock_plan.window.start + 1,
+            every_ticks: own_clock_plan.modulus,
+            per_minute: own_clock_plan.enables_per_minute,
+            item: own_clock_plan.fuel_item,
         } : undefined;
 
-        let onTicks = 0;
-        let onShare = 0;
+        let on_ticks = 0;
+        let on_share = 0;
         if (mode === 'windows') {
-            onTicks = windows.reduce((sum, window) => sum + window.length, 0);
-            onShare = coverage(windows, window_cycle_ticks);
+            on_ticks = windows.reduce((sum, window) => sum + window.length, 0);
+            on_share = coverage(windows, window_cycle_ticks);
         } else if (mode === 'always-on') {
-            onTicks = window_cycle_ticks;
-            onShare = 1;
-        } else if (ownClock && ownClock.everyTicks > 0) {
-            onShare = Math.min(1, ownClock.windowTicks / ownClock.everyTicks);
-            onTicks = onShare * window_cycle_ticks;
+            on_ticks = window_cycle_ticks;
+            on_share = 1;
+        } else if (own_clock && own_clock.every_ticks > 0) {
+            on_share = Math.min(1, own_clock.window_ticks / own_clock.every_ticks);
+            on_ticks = on_share * window_cycle_ticks;
         }
 
         const from = entity && kind === 'inserter' ? rowEnd(entity.source, false) : undefined;
@@ -245,15 +245,15 @@ export function buildWakeWindowRows(alternative: WakeWindowSource, options: read
             sink: endpoint(entity?.sink?.entity_id),
             windows,
             mode,
-            ...(mode === 'always-on' && alternative.alwaysOnReasons?.[id] ? { alwaysOnReason: alternative.alwaysOnReasons[id] } : {}),
+            ...(mode === 'always-on' && alternative.alwaysOnReasons?.[id] ? { always_on_reason: alternative.alwaysOnReasons[id] } : {}),
             ...(() => {
                 const named = mode === 'always-on' ? alwaysOnNamedOf(alternative.alwaysOnReasons?.[id], alternative.assumptions?.entityNames) : undefined;
-                return named === undefined ? {} : { alwaysOnNamed: named };
+                return named === undefined ? {} : { always_on_named: named };
             })(),
-            ...(ownClock ? { ownClock } : {}),
-            onTicks,
-            onShare,
-            wakeUpsPerMinute: kind === 'inserter' ? wakeUpsById.get(id) ?? null : null,
+            ...(own_clock ? { own_clock } : {}),
+            on_ticks,
+            on_share,
+            wake_ups_per_minute: kind === 'inserter' ? wake_ups_by_id.get(id) ?? null : null,
         });
     }
     return rows.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'inserter' ? -1 : 1) || a.number - b.number);

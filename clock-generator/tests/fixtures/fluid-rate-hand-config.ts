@@ -60,7 +60,7 @@ export function fluidRateHandConfig(metal: "iron" | "copper", copies = 1) {
         pumps: [], boundaries: [], diagnostics: [],
     };
     const bulk = { prototype: "bulk-inserter", quality };
-    const casterArm = { x: casting.x + 3, y: casting.y };
+    const caster_arm = { x: casting.x + 3, y: casting.y };
     return {
         setpoint: { item: fixtureItem(fluid), items_per_second: 25 * copies, copies },
         machines: [melter, caster].map(({ recipe, recipe_quality, ...machine }, index) => ({ ...machine, id: index + 1, recipe: recipeRef(recipe, recipe_quality) })),
@@ -70,7 +70,7 @@ export function fluidRateHandConfig(metal: "iron" | "copper", copies = 1) {
                 source: { type: "chest", id: 1 }, sink: { type: "machine", id: 1 } },
             { ...bulk, id: 2, stack_size: 1, position: { x: 1.5, y: 3.5 }, direction: 8,
                 source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 } },
-            { ...bulk, id: 3, stack_size: 5, position: casterArm, direction: 12,
+            { ...bulk, id: 3, stack_size: 5, position: caster_arm, direction: 12,
                 source: { type: "machine", id: 2 }, sink: { type: "chest", id: 3 } },
         ],
         chests: [

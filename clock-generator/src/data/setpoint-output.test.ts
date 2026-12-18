@@ -12,7 +12,7 @@ type RawResult = { type: string; name: string; amount: number; main_product?: st
 type RawRecipe = { name: string; main_product?: unknown; ingredients?: RawResult[]; results?: RawResult[] };
 const raw: Record<string, RawRecipe> = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../resources/data-filtered.json"), "utf-8")).recipe;
 const names = Object.keys(raw);
-const fixedFluids = new Map([
+const fixed_fluids = new Map([
     ["iron-ore-melting", "molten-iron"], ["copper-ore-melting", "molten-copper"],
     ["ice-melting", "water"], ["biolubricant", "lubricant"],
 ]);
@@ -83,19 +83,19 @@ describe("the output a setpoint counts for a recipe", () => {
     });
 
     it("holds the counts of the recipes in the game data", () => {
-        const withItem = names.filter(name => itemResultsOf(raw[name]).length > 0);
+        const with_item = names.filter(name => itemResultsOf(raw[name]).length > 0);
         const without = names.filter(name => itemResultsOf(raw[name]).length === 0);
-        expect(withItem).toHaveLength(629);
+        expect(with_item).toHaveLength(629);
         expect(without).toHaveLength(33);
         for (const name of without) {
-            const fluid = fixedFluids.get(name);
+            const fluid = fixed_fluids.get(name);
             expect(outputOf(name), name).toEqual(fluid === undefined ? { kind: "none" }
                 : { kind: "output", item: itemRef(fluid), choices: [itemRef(fluid)], product_kind: "fluid" });
         }
         // 22 make a fluid only, 11 have no results at all
         expect(without.filter(name => Array.isArray(raw[name].results) && raw[name].results!.length > 0)).toHaveLength(22);
 
-        const several = withItem.filter(name => itemResultsOf(raw[name]).length > 1 && !hasMainProduct(raw[name]));
+        const several = with_item.filter(name => itemResultsOf(raw[name]).length > 1 && !hasMainProduct(raw[name]));
         expect(several).toHaveLength(212);
         const choices = (name: string) => { const output = outputOf(name); return output?.kind === "output" ? output.choices.length : -1; };
         const choice = several.filter(name => choices(name) > 1);
@@ -105,8 +105,8 @@ describe("the output a setpoint counts for a recipe", () => {
         expect(one.sort()).toEqual(["carbonic-asteroid-crushing", "metallic-asteroid-crushing", "oxide-asteroid-crushing"]);
         expect(nothing.sort()).toEqual(["carbonic-asteroid-reprocessing", "kovarex-enrichment-process", "metallic-asteroid-reprocessing", "oxide-asteroid-reprocessing"]);
         // The two bacteria recipes and the two lava recipes also offer a choice.
-        expect(withItem.filter(name => choices(name) > 1)).toHaveLength(209);
-        expect(withItem.filter(name => hasMainProduct(raw[name]) && itemResultsOf(raw[name]).length > 1).sort()).toEqual(["copper-bacteria", "iron-bacteria"]);
+        expect(with_item.filter(name => choices(name) > 1)).toHaveLength(209);
+        expect(with_item.filter(name => hasMainProduct(raw[name]) && itemResultsOf(raw[name]).length > 1).sort()).toEqual(["copper-bacteria", "iron-bacteria"]);
     });
 
     it("is the item the engine counts, for every recipe with an item result", () => {
@@ -130,13 +130,13 @@ describe("the output a setpoint counts for a recipe", () => {
     });
 
     it("lists item results that count and offers fluid among mixed results only for the two lava recipes", () => {
-        const lavaFluids = new Map([["molten-iron-from-lava", "molten-iron"], ["molten-copper-from-lava", "molten-copper"]]);
+        const lava_fluids = new Map([["molten-iron-from-lava", "molten-iron"], ["molten-copper-from-lava", "molten-copper"]]);
         for (const name of names) {
             const output = setpointOutputOf(name);
             if (output?.kind !== "output" || output.product_kind === "fluid") continue;
             const recipe = FactorioDataService.findRecipe(name)!;
             const results = recipe.results.filter(result => result.type === "item");
-            const fluid = lavaFluids.get(name);
+            const fluid = lava_fluids.get(name);
             expect(output.fluid_choice, name).toEqual(fluid === undefined ? undefined : itemRef(fluid));
             if (fluid !== undefined) expect(output.choices).toEqual([itemRef(fluid), itemRef("stone")]);
             for (const item of output.choices) expect(item.name === fluid || results.some(result => result.name === item.name), `${name} ${item.name}`).toBe(true);

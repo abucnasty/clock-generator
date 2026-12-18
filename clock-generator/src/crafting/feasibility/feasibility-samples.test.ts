@@ -4,8 +4,8 @@ import { containerClockCases, containerClockConfig } from "../../../tests/game/b
 import { frontClockConfig, frontEntranceClockCases, frontExitClockCases } from "../../../tests/game/builds/front-clock-fixtures";
 import { overHoodClockCases, overHoodClockConfig } from "../../../tests/game/builds/over-hood-clock-fixtures";
 import { pickupClockConfig, pickupClockSpeedCases } from "../../../tests/game/builds/pickup-clock-speed-coverage";
-import { ConfigPaths } from "../../config/config-paths";
-import { TestConfigPaths } from "../../../tests/configs/paths";
+import { config_paths } from "../../config/config-paths";
+import { test_config_paths } from "../../../tests/configs/paths";
 import { withJellyHandsOf15 } from "../../../tests/configs/rocket-fuel-hands";
 import { describeFeasibilityIssue, InserterCoverageError } from "../../config/errors";
 import { assertInserterCoverage } from "../../config/inserter-coverage-validator";
@@ -20,9 +20,9 @@ import { refuses } from "./checks";
 function feasibilityOfConfig(config: Config) {
     const facts = toPlannerFacts(config);
     const { cuts, issues } = feasibilityOf(facts, plannerGraphOf(facts));
-    const bounded = cuts.filter(cut => cut.capacity !== null && cut.capacity.getNumerator > 0);
+    const bounded = cuts.filter(cut => cut.capacity !== null && cut.capacity.get_numerator > 0);
     const tightest = bounded.reduce<typeof bounded[number] | null>((most, cut) => most === null
-        || cut.need.multiply(most.capacity!).subtract(most.need.multiply(cut.capacity!)).getNumerator > 0 ? cut : most, null);
+        || cut.need.multiply(most.capacity!).subtract(most.need.multiply(cut.capacity!)).get_numerator > 0 ? cut : most, null);
     return { cuts, issues, tightest };
 }
 
@@ -34,14 +34,14 @@ const texts = (issues: readonly Parameters<typeof describeFeasibilityIssue>[0][]
  * refused by the coverage check before the feasibility pass runs.
  */
 describe("every sample passes the feasibility pass", () => {
-    const samples = Object.entries(ConfigPaths);
+    const samples = Object.entries(config_paths);
     it.each(samples)("%s", async (_key, file) => {
         const { issues } = feasibilityOfConfig(await loadConfigFromFile(file) as Config);
         expect(texts(issues)).toEqual([]);
     });
 
     it("the coverage refusal fixture is refused by the coverage check first", async () => {
-        const config = await loadConfigFromFile(TestConfigPaths.BAD_ACCUMULATOR_CONFIG) as Config;
+        const config = await loadConfigFromFile(test_config_paths.BAD_ACCUMULATOR_CONFIG) as Config;
         expect(() => assertInserterCoverage(config)).toThrow(InserterCoverageError);
     });
 });
@@ -60,13 +60,13 @@ describe("the samples at exactly their bound pass", () => {
         ["LDS_240", "C3 low-density-structure", 240, 240],
     ] as const)("%s: %s, %d against %d", async (key, name, need, capacity) => {
         const config = key === "GLEBA_ROCKET_FUEL_JELLY_HANDS_15"
-            ? withJellyHandsOf15(await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60) as Config)
-            : await loadConfigFromFile({ ...ConfigPaths, ...TestConfigPaths }[key]) as Config;
+            ? withJellyHandsOf15(await loadConfigFromFile(config_paths.ROCKET_FUEL_60) as Config)
+            : await loadConfigFromFile({ ...config_paths, ...test_config_paths }[key]) as Config;
         const { issues, tightest } = feasibilityOfConfig(config);
         expect(issues).toEqual([]);
         expect(tightest!.name).toBe(name);
         expect([tightest!.need.toDecimal(), tightest!.capacity!.toDecimal()]).toEqual([need, capacity]);
-        expect(tightest!.need.subtract(tightest!.capacity!).getNumerator).toBe(0);
+        expect(tightest!.need.subtract(tightest!.capacity!).get_numerator).toBe(0);
         expect(refuses(tightest!)).toBe(false);
     });
 });

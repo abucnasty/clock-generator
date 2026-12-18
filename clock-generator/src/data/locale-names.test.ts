@@ -9,8 +9,8 @@ interface LocaleNames {
         table: Record<string, string>,
     ): {
         names: { item: Record<string, string>; recipe: Record<string, string> };
-        fallbackIds: string[];
-        fallbackCount: { item: number; recipe: number };
+        fallback_ids: string[];
+        fallback_count: { item: number; recipe: number };
     };
 }
 
@@ -166,7 +166,7 @@ describe("buildNames", () => {
             "capture-robot-rocket": { name: "capture-robot-rocket" },
         },
     };
-    const { names, fallbackIds, fallbackCount } = buildNames(raw, filtered, table);
+    const { names, fallback_ids, fallback_count } = buildNames(raw, filtered, table);
 
     it("names an item by its own localised_name", () => {
         expect(names.item["water-barrel"]).toBe("Water barrel");
@@ -207,8 +207,8 @@ describe("buildNames", () => {
     it("gives an id with no text a sentence-case name and lists it", () => {
         expect(names.item["ee-infinity-chest"]).toBe("Ee infinity chest");
         expect(names.recipe["ee-infinity-chest"]).toBe("Ee infinity chest");
-        expect(fallbackIds).toEqual(["ee-infinity-chest"]);
-        expect(fallbackCount).toEqual({ item: 1, recipe: 1 });
+        expect(fallback_ids).toEqual(["ee-infinity-chest"]);
+        expect(fallback_count).toEqual({ item: 1, recipe: 1 });
     });
 
     it("names every item, ingredient and result, and writes the ids in order", () => {

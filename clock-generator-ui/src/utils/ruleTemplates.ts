@@ -20,8 +20,8 @@ export interface RuleTemplate {
     id: RuleTemplateId;
     name: string;
     description: string;
-    needsItem: boolean;
-    needsAmount: boolean;
+    needs_item: boolean;
+    needs_amount: boolean;
 }
 
 type EndType = typeof TargetType[keyof typeof TargetType];
@@ -31,44 +31,44 @@ const TEMPLATES: Record<RuleTemplateId, RuleTemplate> = {
         id: 'source-output-full',
         name: 'Source output full',
         description: 'On while the source machine is Output full.',
-        needsItem: false,
-        needsAmount: false,
+        needs_item: false,
+        needs_amount: false,
     },
     'destination-below-limit': {
         id: 'destination-below-limit',
         name: 'Destination below its insertion limit',
         description: 'On while the destination machine holds less of the item than its insertion limit.',
-        needsItem: true,
-        needsAmount: false,
+        needs_item: true,
+        needs_amount: false,
     },
     'latched-output-drain': {
         id: 'latched-output-drain',
         name: 'Latched output drain',
         description:
             'Switches on when the source machine holds at least an amount of the item, and stays on until it holds less than its output block.',
-        needsItem: true,
-        needsAmount: true,
+        needs_item: true,
+        needs_amount: true,
     },
 };
 
 /** The templates that can work for an inserter between these two ends: each reads a machine at the end it names */
-export function templatesFor(sourceType: EndType, sinkType: EndType): RuleTemplate[] {
+export function templatesFor(source_type: EndType, sink_type: EndType): RuleTemplate[] {
     const list: RuleTemplate[] = [];
-    if (sourceType === TargetType.MACHINE) list.push(TEMPLATES['source-output-full']);
-    if (sinkType === TargetType.MACHINE) list.push(TEMPLATES['destination-below-limit']);
-    if (sourceType === TargetType.MACHINE) list.push(TEMPLATES['latched-output-drain']);
+    if (source_type === TargetType.MACHINE) list.push(TEMPLATES['source-output-full']);
+    if (sink_type === TargetType.MACHINE) list.push(TEMPLATES['destination-below-limit']);
+    if (source_type === TargetType.MACHINE) list.push(TEMPLATES['latched-output-drain']);
     return list;
 }
 
 /**
  * The rule a template makes. The latched drain is the repo's own electromagnetic-science sample: on at `amount` of the
- * item in the source, off again once the source holds less than its output block (decided 2026-10-14)
+ * item in the source, off again once the source holds less than its output block.
  */
-export function templateRule(id: RuleTemplateId, { item, amount }: { item: ItemRef | null; amount: number }): { ruleSet: RuleSet; release?: RuleSet } {
+export function templateRule(id: RuleTemplateId, { item, amount }: { item: ItemRef | null; amount: number }): { rule_set: RuleSet; release?: RuleSet } {
     switch (id) {
         case 'source-output-full':
             return {
-                ruleSet: {
+                rule_set: {
                     operator: RuleOperator.AND,
                     rules: [{
                         left: { type: ValueReferenceType.MACHINE_STATUS, entity: EntityReference.SOURCE, status: MachineStatus.OUTPUT_FULL },
@@ -80,7 +80,7 @@ export function templateRule(id: RuleTemplateId, { item, amount }: { item: ItemR
         case 'destination-below-limit':
             if (item === null) throw new Error('Choose an item for the insertion limit');
             return {
-                ruleSet: {
+                rule_set: {
                     operator: RuleOperator.AND,
                     rules: [{
                         left: { type: ValueReferenceType.INVENTORY_ITEM, entity: EntityReference.SINK, item_name: item },
@@ -92,7 +92,7 @@ export function templateRule(id: RuleTemplateId, { item, amount }: { item: ItemR
         case 'latched-output-drain':
             if (item === null) throw new Error('Choose an item for the output drain');
             return {
-                ruleSet: {
+                rule_set: {
                     operator: RuleOperator.AND,
                     rules: [{
                         left: { type: ValueReferenceType.INVENTORY_ITEM, entity: EntityReference.SOURCE, item_name: item },
@@ -113,16 +113,16 @@ export function templateRule(id: RuleTemplateId, { item, amount }: { item: ItemR
 }
 
 /** The latched drain's amount to start from: two hands of the inserter (32 at stack size 16, as the sample has) */
-export function defaultAmount(stackSize: number | undefined): number {
-    return 2 * (stackSize ?? 16);
+export function defaultAmount(stack_size: number | undefined): number {
+    return 2 * (stack_size ?? 16);
 }
 
 /** How many conditions a rule set holds, in its groups too */
-export function replacedCount(ruleSet: RuleSet): number {
-    return ruleSet.rules.reduce((count, rule) => count + (isCondition(rule) ? 1 : replacedCount(rule)), 0);
+export function replacedCount(rule_set: RuleSet): number {
+    return rule_set.rules.reduce((count, rule) => count + (isCondition(rule) ? 1 : replacedCount(rule)), 0);
 }
 
 /** Whether a rule set is the one a new Conditional rule starts with, untouched */
-export function isDefaultRuleSet(ruleSet: RuleSet): boolean {
-    return JSON.stringify(ruleSet) === JSON.stringify(createDefaultRuleSet());
+export function isDefaultRuleSet(rule_set: RuleSet): boolean {
+    return JSON.stringify(rule_set) === JSON.stringify(createDefaultRuleSet());
 }

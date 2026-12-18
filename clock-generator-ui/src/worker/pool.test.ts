@@ -64,17 +64,17 @@ describe('checkToResend', () => {
 });
 
 describe('crashOutcome', () => {
-    const base = { started: true, isCheckWorker: true, checkRunning: true, runOnScreen: false };
+    const base = { started: true, is_check_worker: true, check_running: true, run_on_screen: false };
 
     // what it ends, how the crash differs from `base`, and the outcome
     it('settles the affected work and replaces only a started worker', () => {
         const cases = [
-            ['ends a check waiting on the worker that stopped, and replaces it', {}, { settleCheck: true, endRun: false, replace: true }],
+            ['ends a check waiting on the worker that stopped, and replaces it', {}, { settle_check: true, end_run: false, replace: true }],
             ['ends the check also when the worker stopped while it was still loading the data, without starting another', { started: false },
-                { settleCheck: true, endRun: false, replace: false }],
-            ['ends the generation on screen whichever worker stopped', { isCheckWorker: false, checkRunning: false, runOnScreen: true },
-                { settleCheck: false, endRun: true, replace: true }],
-            ['leaves a check on another worker alone', { isCheckWorker: false }, { settleCheck: false, endRun: false, replace: true }],
+                { settle_check: true, end_run: false, replace: false }],
+            ['ends the generation on screen whichever worker stopped', { is_check_worker: false, check_running: false, run_on_screen: true },
+                { settle_check: false, end_run: true, replace: true }],
+            ['leaves a check on another worker alone', { is_check_worker: false }, { settle_check: false, end_run: false, replace: true }],
         ] as const;
         for (const [name, changes, outcome] of cases) {
             expect(crashOutcome({ ...base, ...changes }), name).toEqual(outcome);

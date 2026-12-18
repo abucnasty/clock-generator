@@ -1,6 +1,6 @@
 /**
  * The fuel a crafting machine's burner takes, read from the game data as the engine's energy trait reads it: the items
- * with a fuel value whose fuel categories meet the burner's. No item is named here: in Factorio 2.1 the biochamber burns
+ * with a fuel value whose fuel categories meet the burner's. No item is named here: in Factorio the biochamber burns
  * nutrients and the captive biter spawner bioflux only because the data says so.
  */
 import { compareItems, itemRef, type ItemRef, type ItemSet } from "../data/item-ref";

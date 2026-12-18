@@ -72,8 +72,8 @@ type TraceRow = {
     data?: { tick?: number; phase?: number; counter?: number; clock?: { installed_tick: number } };
 };
 
-function wired(copy: string, tick: number, installedTick = 1120) {
-    return { kind: "wired", copy, tick, data: { clock: { installed_tick: installedTick } } };
+function wired(copy: string, tick: number, installed_tick = 1120) {
+    return { kind: "wired", copy, tick, data: { clock: { installed_tick } } };
 }
 
 function sample(copy: string, tick: number, phase: number, counter = 8) {
@@ -122,15 +122,15 @@ describe("raw witness capture", () => {
         const raw = ndjson(captureRows());
         expect(validate(raw, { ...manifest, game_build: 87809 })).toMatchObject({ capture_valid: false, reason: "game-build" });
         expect(validate(raw, { ...manifest, game_version: "2.1.23" })).toMatchObject({ capture_valid: false, reason: "game-build" });
-        const failedManifest = { ...manifest, harness_error: "anchor recorder did not finish" };
-        expect(validate(raw, failedManifest)).toMatchObject({ capture_valid: false, reason: "harness" });
+        const failed_manifest = { ...manifest, harness_error: "anchor recorder did not finish" };
+        expect(validate(raw, failed_manifest)).toMatchObject({ capture_valid: false, reason: "harness" });
     });
 
     it("rejects a missing or wrong-version header and a missing calibration", () => {
         const [header, calibration, ...rest] = captureRows();
         expect(validate(ndjson([calibration, ...rest]))).toMatchObject({ capture_valid: false, reason: "missing-header" });
-        const wrongHeader = { ...header, mods: { base: "2.1.23" } };
-        expect(validate(ndjson([wrongHeader, calibration, ...rest]))).toMatchObject({ capture_valid: false, reason: "game-version" });
+        const wrong_header = { ...header, mods: { base: "2.1.23" } };
+        expect(validate(ndjson([wrong_header, calibration, ...rest]))).toMatchObject({ capture_valid: false, reason: "game-version" });
         expect(validate(ndjson([header, ...rest]))).toMatchObject({ capture_valid: false, reason: "missing-calibration" });
     });
 
@@ -147,9 +147,9 @@ describe("raw witness capture", () => {
 
     it("requires all cells to be wired together after the scheduled installation", () => {
         const rows = captureRows();
-        const longWired = rows.findIndex(row => row.kind === "wired" && row.copy === "long");
+        const long_wired = rows.findIndex(row => row.kind === "wired" && row.copy === "long");
         for (const replacement of [wired("long", 1121, 1119), wired("long", 1121, 1121), wired("long", 1122)]) {
-            const altered = rows.map((row, index) => index === longWired ? replacement : row);
+            const altered = rows.map((row, index) => index === long_wired ? replacement : row);
             expect(validate(ndjson(altered))).toMatchObject({ capture_valid: false, reason: "trace-bounds" });
         }
         expect(validate(ndjson(rows.filter(row => row.copy !== "long")))).toMatchObject({ capture_valid: false });
@@ -158,9 +158,9 @@ describe("raw witness capture", () => {
     it("requires the scheduled end and the release counter at phase zero", () => {
         const rows = captureRows();
         expect(validate(ndjson([...rows.slice(0, -1), { kind: "end", tick: 1125 }]))).toMatchObject({ capture_valid: false, reason: "trace-bounds" });
-        for (const firstSample of [sample("short", 1121, 0, 7), sample("short", 1121, 1)]) {
+        for (const first_sample of [sample("short", 1121, 0, 7), sample("short", 1121, 1)]) {
             const start = rows.findIndex(row => row.kind === "sample");
-            const altered = rows.map((row, index) => index === start ? firstSample : row);
+            const altered = rows.map((row, index) => index === start ? first_sample : row);
             expect(validate(ndjson(altered))).toMatchObject({ capture_valid: false });
         }
     });

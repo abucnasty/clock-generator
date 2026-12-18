@@ -39,12 +39,12 @@ it("widens peer groups after producer and mixed-belt shortages", () => {
         }
         const widened = (arms: readonly PackedMask[], before: number) => arms.map(({ arm }) => arm)
             .filter(arm => duty(candidates[before + 1], arm) > duty(candidates[before], arm));
-        const widenedProducers = widened(oracle.narrowProducerMasks, 0);
-        const widenedMixed = widened(oracle.narrowMixedMasks, 1);
-        expect(widenedProducers).toHaveLength(2);
-        expect(widenedMixed).toEqual(["inserter:10", "inserter:19"]);
+        const widened_producers = widened(oracle.narrowProducerMasks, 0);
+        const widened_mixed = widened(oracle.narrowMixedMasks, 1);
+        expect(widened_producers).toHaveLength(2);
+        expect(widened_mixed).toEqual(["inserter:10", "inserter:19"]);
         expect(result?.output_witness?.feed_gates).toBeDefined();
-        console.log(JSON.stringify({ drainedCandidates: candidates.length, widenedProducers, widenedMixed }));
+        console.log(JSON.stringify({ drainedCandidates: candidates.length, widenedProducers: widened_producers, widenedMixed: widened_mixed }));
     } finally {
         replay.mockRestore();
     }

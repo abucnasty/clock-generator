@@ -32,10 +32,10 @@ describe('pickup type edits and saved assumptions', () => {
         const config = formDataToConfig(buildFrom(source));
         expect(config.inserters[0].source).toEqual({ ...source, pickup_length: 1 });
         expect(formDataToConfig(configToFormData(config)).inserters[0].source).toEqual(config.inserters[0].source);
-        const legacyImport = { ...config, inserters: [{ ...config.inserters[0], source }] };
-        expect(formDataToConfig(configToFormData(legacyImport)).inserters[0].source).toEqual(config.inserters[0].source);
+        const legacy_import = { ...config, inserters: [{ ...config.inserters[0], source }] };
+        expect(formDataToConfig(configToFormData(legacy_import)).inserters[0].source).toEqual(config.inserters[0].source);
         expect(source).not.toHaveProperty('pickup_length');
-        expect(isStale(generatedForOf(legacyImport), configKeyOf(config))).toBe(true);
+        expect(isStale(generatedForOf(legacy_import), configKeyOf(config))).toBe(true);
     });
     it.each([
         ['splitter', 'splitter', 'turbo-splitter'],

@@ -240,8 +240,8 @@ describe("the block that applyResearch returns", () => {
         });
         const first = choiceOf({ mining_drill_productivity_bonus: 20, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3, recipes: { "iron-gear-wheel": { productivity_bonus: 40 } } }, "P1");
         const second = choiceOf({ mining_drill_productivity_bonus: 5, bulk_inserter_capacity_bonus: 2, belt_stack_size_bonus: 0, recipes: { "rocket-part": { productivity_bonus: 7 } } }, "P2");
-        const viaFirst = applyResearch(applyResearch(source, base, first, DATA).build, applyResearch(source, base, first, DATA).block.base, second, DATA);
-        expect(viaFirst).toEqual(applyResearch(source, base, second, DATA));
+        const via_first = applyResearch(applyResearch(source, base, first, DATA).build, applyResearch(source, base, first, DATA).block.base, second, DATA);
+        expect(via_first).toEqual(applyResearch(source, base, second, DATA));
     });
 
     it("does not change its input", () => {
@@ -251,11 +251,11 @@ describe("the block that applyResearch returns", () => {
             machines: [{ id: 1, recipe: "iron-gear-wheel", productivity: 50 }], drills: [{ id: 2, productivity: 0 }], silos: [{ id: 6, recipe: "rocket-part", productivity: 0 }],
             inserters: [{ id: 3 }], belts: [{ id: 5 }],
         });
-        const baseBefore = structuredClone(base);
+        const base_before = structuredClone(base);
         const choice = choiceOf({ mining_drill_productivity_bonus: 20, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3 });
         const result = applyResearch(source, base, choice, DATA);
         expect(source).toEqual(before);
-        expect(base).toEqual(baseBefore);
+        expect(base).toEqual(base_before);
         expect(result.build).not.toEqual(before);
     });
 });
@@ -356,10 +356,10 @@ describe("researchDifferences", () => {
     });
 
     it("does not count 79990.00000001134 against 79990 as an edit", () => {
-        const drillBuild = build({ drills: [drill(1)] });
-        const drillBase = baseOf({ drills: [{ id: 1, productivity: 0 }] });
-        const drillChoice = choiceOf({ mining_drill_productivity_bonus: 79990 });
-        const made = applyResearch(drillBuild, drillBase, drillChoice, DATA);
+        const drill_build = build({ drills: [drill(1)] });
+        const drill_base = baseOf({ drills: [{ id: 1, productivity: 0 }] });
+        const drill_choice = choiceOf({ mining_drill_productivity_bonus: 79990 });
+        const made = applyResearch(drill_build, drill_base, drill_choice, DATA);
         const read = structuredClone(made.build) as unknown as { drills: { configs: Row[] } };
         read.drills.configs[0].productivity = 79990.00000001134;
         expect(researchDifferences({ ...(read as unknown as ResearchBuild), research: made.block }, DATA)).toMatchObject({ edited: [] });

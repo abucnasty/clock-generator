@@ -60,7 +60,7 @@ interface Template {
     name: string;
     bonuses: Bonuses;
     /** The numbers that depend on the user's own game, which the template can only guess */
-    setYours: { mining: boolean; recipes: boolean };
+    set_yours: { mining: boolean; recipes: boolean };
 }
 
 export const TEMPLATES: readonly Template[] = [
@@ -68,7 +68,7 @@ export const TEMPLATES: readonly Template[] = [
         id: 'no-research',
         name: 'No research',
         bonuses: { mining_drill_productivity_bonus: 0, inserter_stack_size_bonus: 0, bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} },
-        setYours: { mining: false, recipes: false },
+        set_yours: { mining: false, recipes: false },
     },
     {
         // The final numbers of a force with all research that has a last step done. Each recipe's productivity is at its
@@ -102,7 +102,7 @@ export const TEMPLATES: readonly Template[] = [
                 'rocket-part': { productivity_bonus: 300 },
             },
         },
-        setYours: { mining: true, recipes: true },
+        set_yours: { mining: true, recipes: true },
     },
 ];
 
@@ -187,7 +187,7 @@ export type Outcome =
 interface ProfileEntry {
     id: string;
     name: string;
-    isTemplate: boolean;
+    is_template: boolean;
     /** For a profile, the template it was made from */
     template: TemplateId | null;
     bonuses: Bonuses;
@@ -279,8 +279,8 @@ function parse(text: string): Read {
         seen.add(profile.id);
         profiles.push(profile);
     }
-    const lastUsed = typeof parsed.lastUsed === 'string' && (seen.has(parsed.lastUsed) || templateOf(parsed.lastUsed)) ? parsed.lastUsed : null;
-    return { kind: 'ok', data: { version: STORE_VERSION, profiles, lastUsed }, dropped, writable: parsed.version <= STORE_VERSION, text };
+    const last_used = typeof parsed.lastUsed === 'string' && (seen.has(parsed.lastUsed) || templateOf(parsed.lastUsed)) ? parsed.lastUsed : null;
+    return { kind: 'ok', data: { version: STORE_VERSION, profiles, lastUsed: last_used }, dropped, writable: parsed.version <= STORE_VERSION, text };
 }
 
 const EMPTY: ProfileStoreData = { version: STORE_VERSION, profiles: [], lastUsed: null };
@@ -299,16 +299,16 @@ function freeCopyName(name: string, taken: ReadonlySet<string>): string {
     }
 }
 
-const takenNames = (data: ProfileStoreData, exceptId?: string): Set<string> => new Set([
+const takenNames = (data: ProfileStoreData, except_id?: string): Set<string> => new Set([
     ...TEMPLATES.map(template => lower(template.name)),
-    ...data.profiles.filter(profile => profile.id !== exceptId).map(profile => lower(profile.name)),
+    ...data.profiles.filter(profile => profile.id !== except_id).map(profile => lower(profile.name)),
 ]);
 
-function checkName(data: ProfileStoreData, input: string, exceptId?: string): { name: string } | { reason: Refusal } {
+function checkName(data: ProfileStoreData, input: string, except_id?: string): { name: string } | { reason: Refusal } {
     const name = cleanName(input);
     if (name === null) return { reason: 'empty-name' };
     if (TEMPLATES.some(template => lower(template.name) === lower(name))) return { reason: 'template-name' };
-    if (takenNames(data, exceptId).has(lower(name))) return { reason: 'name-in-use' };
+    if (takenNames(data, except_id).has(lower(name))) return { reason: 'name-in-use' };
     return { name };
 }
 
@@ -323,7 +323,7 @@ export function openProfileStore(storage: StorageLike | null, newId: () => strin
     let current: ProfileStoreData = EMPTY;
     let saved = true;
     let writable = true;
-    let backupText: string | null = null;
+    let backup_text: string | null = null;
 
     function readStorage(): Read {
         if (storage === null) return { kind: 'blocked' };
@@ -353,7 +353,7 @@ export function openProfileStore(storage: StorageLike | null, newId: () => strin
                 break;
             case 'unreadable':
                 // what is in memory stays; the text is kept before it is written over
-                backupText = read.text;
+                backup_text = read.text;
                 saved = true;
                 writable = true;
                 break;
@@ -361,7 +361,7 @@ export function openProfileStore(storage: StorageLike | null, newId: () => strin
                 adopt(read.data);
                 writable = read.writable;
                 saved = read.writable;
-                backupText = read.dropped ? read.text : null;
+                backup_text = read.dropped ? read.text : null;
                 break;
         }
     }
@@ -372,9 +372,9 @@ export function openProfileStore(storage: StorageLike | null, newId: () => strin
             return;
         }
         try {
-            if (backupText !== null) {
-                storage.setItem(`${PROFILES_KEY}${BACKUP_SUFFIX}`, backupText);
-                backupText = null;
+            if (backup_text !== null) {
+                storage.setItem(`${PROFILES_KEY}${BACKUP_SUFFIX}`, backup_text);
+                backup_text = null;
             }
             storage.setItem(PROFILES_KEY, JSON.stringify(current));
             saved = true;
@@ -403,8 +403,8 @@ export function openProfileStore(storage: StorageLike | null, newId: () => strin
     });
 
     const entries = (): ProfileEntry[] => [
-        ...TEMPLATES.map(template => ({ id: template.id, name: template.name, isTemplate: true, template: null, bonuses: template.bonuses })),
-        ...current.profiles.map(profile => ({ id: profile.id, name: profile.name, isTemplate: false, template: profile.template, bonuses: profile.bonuses })),
+        ...TEMPLATES.map(template => ({ id: template.id, name: template.name, is_template: true, template: null, bonuses: template.bonuses })),
+        ...current.profiles.map(profile => ({ id: profile.id, name: profile.name, is_template: false, template: profile.template, bonuses: profile.bonuses })),
     ];
 
     load();

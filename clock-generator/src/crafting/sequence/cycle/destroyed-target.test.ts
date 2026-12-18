@@ -8,11 +8,11 @@ import { TargetProductionRate } from "../../target-production-rate";
 import { OutputCyclePlan } from "./output-cycle";
 import { targetInsertersOf, targetMachinesOf } from "./target-ends";
 import { fraction } from "../../../data-types/fraction";
-import { ConfigPaths } from "../../../config/config-paths";
+import { config_paths } from "../../../config/config-paths";
 
 // the exact-speed recycler cell of the ore voider benchmark (save F): 400 iron ore a second destroyed, brought in by four
 // stack inserters; the recycler (9 crafts a tick) gives a quarter back into its car, which two stack inserters empty into it
-const FIXTURE = ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED;
+const FIXTURE = config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED;
 
 async function planOf(edit: (config: Config) => Config = config => config): Promise<OutputCyclePlan> {
     const config = edit(await loadConfigFromFile(FIXTURE));
@@ -34,7 +34,7 @@ describe("a target that counts an item destroyed", () => {
         const plan = await planOf();
         // 16 ore a hand at 400/60 a tick is 2.4 ticks; 5 hands are the fewest that last whole ticks
         expect(plan.total_duration_ticks.toString()).toBe("12");
-        const transfers = Object.fromEntries(plan.entity_transfer_map.entries_array()
+        const transfers = Object.fromEntries(plan.entity_transfer_map.entriesArray()
             .map(([entity_id, planned]) => [entity_id.id, planned.total_transfer_count.toString()]));
         // 80 ore brought a cycle, 320/3 crafts, 80/3 ore back: 5/4 hands each of the four, 5/6 each of the two
         expect(transfers).toEqual({
@@ -42,13 +42,13 @@ describe("a target that counts an item destroyed", () => {
             "inserter:1": "5/6", "inserter:2": "5/6",
         });
         // 12 cycles make every hand whole: 144 ticks, 15 hands of each of the four and 10 of each of the two
-        expect(EntityTransferLcm(plan)).toBe(12);
+        expect(entityTransferLcm(plan)).toBe(12);
     });
 
     it("is what a target written as the recycler's returns is refused for, with the rate to write", async () => {
         // the cut of the benchmark as it was first written: the 400/3 ore a second the recycler gives back, as made
-        const as_cut = (config: Config): Config => ({ ...config, setpoint: { item: { name: "iron-ore", quality: "normal" }, items_per_second: 133.333333333, copies: 1 } });
-        await expect(planOf(as_cut)).rejects.toThrow("Machine 1 places the iron-ore of the target into chest:1, and the build takes all of it "
+        const asCut = (config: Config): Config => ({ ...config, setpoint: { item: { name: "iron-ore", quality: "normal" }, items_per_second: 133.333333333, copies: 1 } });
+        await expect(planOf(asCut)).rejects.toThrow("Machine 1 places the iron-ore of the target into chest:1, and the build takes all of it "
             + "back into the machine: none leaves the build, so it is not made. A machine that destroys an item it is brought is planned "
             + "on what it destroys: set `setpoint.counts` to \"destroyed\" and `items_per_second` to the iron-ore it is brought from "
             + "outside, 400 for the 133.333333 a second it gives back.");
@@ -70,8 +70,8 @@ describe("a target that counts an item destroyed", () => {
     });
 });
 
-function EntityTransferLcm(plan: OutputCyclePlan): number {
-    const denominators = plan.entity_transfer_map.entries_array().map(([, planned]) => planned.total_transfer_count.getDenominator);
+function entityTransferLcm(plan: OutputCyclePlan): number {
+    const denominators = plan.entity_transfer_map.entriesArray().map(([, planned]) => planned.total_transfer_count.get_denominator);
     const gcd = (a: number, b: number): number => b === 0 ? a : gcd(b, a % b);
     return denominators.reduce((lcm, denominator) => lcm / gcd(lcm, denominator) * denominator, 1);
 }

@@ -83,18 +83,18 @@ export function candidateFrames(blueprint: readonly FrameBlueprintEntity[], read
     TRANSFORMS.forEach(({ name, matrix }, place) => {
         const [a, b, c, d] = matrix;
         const at = new Map<string, FrameBlueprintEntity>();
-        const byName = new Map<string, { x: number; y: number }[]>();
+        const by_name = new Map<string, { x: number; y: number }[]>();
         for (const e of blueprint) {
             const x = a * e.position.x + b * e.position.y;
             const y = c * e.position.x + d * e.position.y;
             at.set(spot(e.name, x, y), e);
-            const list = byName.get(e.name);
+            const list = by_name.get(e.name);
             if (list) list.push({ x, y });
-            else byName.set(e.name, [{ x, y }]);
+            else by_name.set(e.name, [{ x, y }]);
         }
         const seen = new Set<string>();
         for (const read of reads) {
-            for (const q of byName.get(read.name) ?? []) {
+            for (const q of by_name.get(read.name) ?? []) {
                 const tx = read.position.x - q.x;
                 const ty = read.position.y - q.y;
                 const key = `${tx + 0},${ty + 0}`;

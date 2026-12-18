@@ -25,14 +25,14 @@ export function verdictOf(on: TestOnCore): 'core' | 'none' {
     return on.answered + on.part_answered > 0 ? 'core' : 'none';
 }
 
-let open_call: ((request: string) => string) | undefined;
+let openCall: ((request: string) => string) | undefined;
 let installed: RunBackend | undefined;
 let part_answered = 0;
 let direct_runs = 0;
 
 /** A complete native run whose recording is inspected directly by an offline replay. */
 export function recordedCoreRun(text: string): Record<string, any> {
-    const call = open_call ?? currentRunBackend()?.core.run;
+    const call = openCall ?? currentRunBackend()?.core.run;
     if (!call) throw new Error('a native replay needs an open core job');
     const answer = JSON.parse(call(text));
     if (answer?.ok !== true) throw new Error(`the native simulator refused the replay: ${answer?.refused ?? 'missing answer'}`);
@@ -78,7 +78,7 @@ export function askingMembers<T>(
  * the core's answer. Throws where no job is open (the setup file skips every test then).
  */
 export function callCorePart(request: string): string {
-    const call = open_call ?? currentRunBackend()?.core.run;
+    const call = openCall ?? currentRunBackend()?.core.run;
     if (call === undefined) throw new Error('a part request needs an open native simulator job');
     const text = call(request);
     if (JSON.parse(text)?.ok === true) part_answered++;
@@ -118,7 +118,7 @@ export function openCoreForTests(): { watch(): void; read(): TestOnCore; close()
     const job = openCoreJob(binding);
     const backend: RunBackend = { core: job.call };
     registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
-    open_call = job.call.run;
+    openCall = job.call.run;
     installed = backend;
     return {
         watch() {
@@ -131,7 +131,7 @@ export function openCoreForTests(): { watch(): void; read(): TestOnCore; close()
             return { answered, part_answered };
         },
         close() {
-            open_call = undefined;
+            openCall = undefined;
             installed = undefined;
             installRunBackend(undefined);
             job.close();

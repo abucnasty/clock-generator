@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { fraction } from "../../data-types/fraction";
@@ -10,17 +10,17 @@ import { buildPlanOfConfig } from "./plan-build";
 import { planOfSample } from "../../../tests/crafting/planner/plan-test-helpers";
 import { exhaustDecisionOf } from "./exhaust";
 
-const sampleOf = async (key: keyof typeof ConfigPaths) => await loadConfigFromFile(ConfigPaths[key]) as Config;
+const sampleOf = async (key: keyof typeof config_paths) => await loadConfigFromFile(config_paths[key]) as Config;
 
 describe("the result windows' decision of a target that counts an item destroyed", () => {
     it("the ore voider: 5 hands of 16 ore last 12 ticks, and the hands it gives back come out whole: whole hands, the windows not asked", async () => {
-        const { plan } = await planOfSample(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+        const { plan } = await planOfSample(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED);
         expect(plan.exhaust).toMatchObject({ kind: "whole-hands", hands: 5,
             terms: { base_hands: 5, cycle_ticks: 12, whole_hands_fit: true, windows_feasible: null } });
     });
 
     it("a target that counts an item made has no such decision", async () => {
-        expect((await planOfSample(ConfigPaths.LOGISTIC_SCIENCE_240)).plan.exhaust).toBeNull();
+        expect((await planOfSample(config_paths.LOGISTIC_SCIENCE_240)).plan.exhaust).toBeNull();
     });
 
     it("the cycle plan made with the decision is the one made without it", async () => {
@@ -42,7 +42,7 @@ describe("the plan a generation reads", () => {
         const registry = createEntityRegistryFromConfig(config);
         const plan = buildPlanOfConfig(config, registry);
         expect(buildPlanOfConfig(config, registry)).toBe(plan);
-        expect(plan!.exhaust).toEqual((await planOfSample(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED)).plan.exhaust);
+        expect(plan!.exhaust).toEqual((await planOfSample(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED)).plan.exhaust);
         // nothing reads a made target's plan yet
         const made = await sampleOf("LOGISTIC_SCIENCE_240");
         expect(buildPlanOfConfig(made, createEntityRegistryFromConfig(made))).toBeNull();

@@ -86,7 +86,7 @@ it("lists a genuine share refusal between a duration rejection and the usable co
 
     const { facts, graph } = graphOf(config)!;
     const registry = createEntityRegistryFromConfig(config);
-    const plan = planBuild(facts, graph, feasibilityOf(facts, graph), { config, registry, max_swings: () => fraction(11) });
+    const plan = planBuild(facts, graph, feasibilityOf(facts, graph), { config, registry, maxSwings: () => fraction(11) });
     expect(plan.composition).toMatchObject({ swings: 9, main_window_cycle: { ticks: 147_000 } });
     expect(plan.groups.flatMap(group => group.window_cycles)).toContainEqual(expect.objectContaining({
         swings: 10, pruned: { rule: "cycle-refused", terms: { reason: expect.stringMatching(/Output shares cannot fit 60 hands/) } },

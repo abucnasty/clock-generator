@@ -4,8 +4,8 @@ import * as backend from "./plan/run-backend";
 import { SimulatorExecutionError } from "./plan/core-check";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import { config_paths } from "../config/config-paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import type { Config } from "../config/schema";
 import { OpenRange } from "../data-types";
 import * as planning from "./plan/unclocked-run";
@@ -43,7 +43,7 @@ function assertTranslated(canonical: Config, shifted: Config, window_cycle_ticks
 describe("shared main-clock phase composition", () => {
     let auto: Config, derived: Config, windows: Map<string, OpenRange[]>;
     beforeAll(async () => {
-        const control = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+        const control = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
         auto = { ...control, overrides: undefined, inserters: control.inserters.map(inserter => ({ ...inserter, overrides: undefined })) };
         const construction = constructPrimitiveRoundRobinPolling(auto);
         const compact = construction.attempts.find(attempt => !attempt.options.share_windows && attempt.options.feeder_offset === 1)!;
@@ -122,7 +122,7 @@ describe("shared main-clock phase composition", () => {
     });
 
     it("retains ordinary no-byproduct phase masks and keeps actual shifted configurations distinct in memo identity", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const ranges = new Map(config.inserters.map((inserter, index) => [`inserter:${inserter.id ?? index + 1}`, [OpenRange.from(0, 3)]]));
         expect(unplannedInserterClocks(createEntityRegistryFromConfig(config), 40).size).toBe(0);
         const canonical = buildAsBuiltConfig(config, ranges, 40), shifted = buildAsBuiltConfig(config, ranges, 40, undefined, "built", 3);
@@ -132,15 +132,15 @@ describe("shared main-clock phase composition", () => {
     });
 
     it("shifts by a whole-tick start of a fractional period exactly, as rotating the windows does, with no float noise at the window's first tick", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const window_cycle_ticks = 19200 / 83;
         const ranges = new Map(config.inserters.map((inserter, index) => [`inserter:${inserter.id ?? index + 1}`, [OpenRange.from(1, 34)]]));
         for (const offset of [197, 209, 212, 225]) {
             const rotated = new Map(Array.from(ranges, ([key, windows]) => [key, rotateRanges(windows, offset, window_cycle_ticks)] as const));
             const shifted = buildAsBuiltConfig(config, ranges, window_cycle_ticks, undefined, "built", offset);
-            const rotatedFirst = buildAsBuiltConfig(config, rotated, window_cycle_ticks);
+            const rotated_first = buildAsBuiltConfig(config, rotated, window_cycle_ticks);
             for (const { id } of controlsOf(shifted)) {
-                expect(clocked(shifted, id).ranges, `offset ${offset}, inserter ${id}`).toEqual(clocked(rotatedFirst, id).ranges);
+                expect(clocked(shifted, id).ranges, `offset ${offset}, inserter ${id}`).toEqual(clocked(rotated_first, id).ranges);
             }
         }
     });
@@ -152,7 +152,7 @@ describe("shared main-clock phase composition", () => {
     });
 
     it("preserves independent own-fuel predicates and the existing exhaustive-proof refusal", async () => {
-        const loaded = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
+        const loaded = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
         const fuel = { ...loaded, inserters: loaded.inserters.map(inserter => ({ ...inserter, overrides: undefined })) };
         const clocks = unplannedInserterClocks(createEntityRegistryFromConfig(fuel), 600);
         const own = [...clocks.values()].filter(clock => clock.own_clock);
@@ -248,7 +248,7 @@ describe("the proof of every start phase as a generation option (prove_start_pha
     };
 
     it("proves every start phase with CLOCK_PROOF_PHASES unset, as CLOCK_PROOF_PHASES=1 does, and the default generation does not", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST);
+        const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
         try {
             vi.stubEnv("CLOCK_PROOF_PHASES", undefined);
             const asked = generated(config, { prove_start_phases: true });
@@ -266,7 +266,7 @@ describe("the proof of every start phase as a generation option (prove_start_pha
     });
 
     it("turns the proof on in the planned clock's generator too, which a search calls with options of its own", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.COPPER_CABLE_FAST);
+        const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
         try {
             vi.stubEnv("CLOCK_PROOF_PHASES", undefined);
             expect(generateClockForConfig(config, { logger: quiet, verify_as_built: true, prove_start_phases: true }).stability_check.as_built?.start_phases_proven).toBe(true);

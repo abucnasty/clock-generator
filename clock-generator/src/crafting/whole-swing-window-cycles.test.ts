@@ -1,7 +1,7 @@
 import { type PlanningOverrides } from "../config/planning-period";
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadConfigFromFile } from '../config/loader';
-import { ConfigPaths } from '../config/config-paths';
+import { config_paths } from '../config/config-paths';
 import type { Config } from '../config/schema';
 import { wholeSwingWindowCyclesBelow } from './whole-swing-window-cycles';
 import { ClockWindowCycleLimitError, type WholeSwingArithmeticSnapshot } from './plan/clock-window-cycle-limit';
@@ -16,7 +16,7 @@ import { fraction } from '../data-types/fraction';
 
 const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 // A newly exposed generation duration policy must also update the arithmetic-snapshot eligibility contract.
-const generationExcludesDuration: Extract<keyof GenerateClockOptions, 'window_cycle_ticks' | 'timeline_recording'> extends never ? true : false = true;
+const generation_excludes_duration: Extract<keyof GenerateClockOptions, 'window_cycle_ticks' | 'timeline_recording'> extends never ? true : false = true;
 function result(count: number, holds: boolean): BlueprintGenerationResult {
     return { used_terminal_swing_count: count, stability_check: { holds, actual_output_items: holds ? 32 : 16,
         expected_output_items: 32, used_lcm: 1 } } as BlueprintGenerationResult;
@@ -31,7 +31,7 @@ function refusalOf(config: Config, options: RunOptions = {}): ClockWindowCycleLi
 describe('automatic whole-swing period eligibility', () => {
     let config: Config, refusal: ClockWindowCycleLimitError;
     beforeAll(async () => {
-        const control = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+        const control = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
         config = { ...control, overrides: undefined, inserters: control.inserters.map(inserter => ({ ...inserter, overrides: undefined })) };
         refusal = refusalOf(config);
     });
@@ -94,9 +94,9 @@ describe('automatic whole-swing period eligibility', () => {
 
     it('continues the lazy cursor after 550 fails, calls only eligible generators and preserves options/config', () => {
         const before = JSON.stringify(config);
-        const options: GenerateClockOptions = { logger: quiet, verify_as_built: true, on_progress_detail: vi.fn(), loop_windows: true };
-        const generate = vi.fn((candidate: Config, actualOptions: GenerateClockOptions) => {
-            expect(actualOptions).toBe(options);
+        const options: GenerateClockOptions = { logger: quiet, verify_as_built: true, onProgressDetail: vi.fn(), loop_windows: true };
+        const generate = vi.fn((candidate: Config, actual_options: GenerateClockOptions) => {
+            expect(actual_options).toBe(options);
             expect({ ...candidate, overrides: undefined }).toEqual(config);
             if (candidate.overrides?.terminal_swing_count === undefined) throw refusal;
             return result(candidate.overrides.terminal_swing_count, candidate.overrides.terminal_swing_count === 495);
@@ -175,7 +175,7 @@ describe('automatic whole-swing period eligibility', () => {
     });
 
     it.each(['window_cycle_ticks', 'timeline_recording'] as const)('keeps an explicit %s duration refusal outside automatic pruning', field => {
-        expect(generationExcludesDuration).toBe(true);
+        expect(generation_excludes_duration).toBe(true);
         const options: RunOptions = field === 'window_cycle_ticks' ? { window_cycle_ticks: 500000 } : { timeline_recording: { window_cycle_ticks: 500000 } };
         const fixed = refusalOf(config, options);
         expect(fixed.rejection.window_cycle_ticks).toBe(500000);
@@ -227,7 +227,7 @@ describe('strict period limits and existing arithmetic policies', () => {
     });
 
     it('recomputes rounded burner fuel instead of scaling a previous period', async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250);
+        const config = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);
         const registry = createEntityRegistryFromConfig(config), target = TargetProductionRate.fromConfig(config.setpoint);
         const at = (count: number) => OutputCyclePlan.create(target, registry, config, fraction(count));
         const seven = at(7), six = at(6);

@@ -22,11 +22,11 @@ function createEmpty(): BonusProductivityRate {
 }
 
 function fromCraftingRate(
-    craftingRate: CraftingRate,
-    productivityPercent: Percentage
+    crafting_rate: CraftingRate,
+    productivity_percent: Percentage
 ): BonusProductivityRate {
     // if the productivity percent is 0, there is no bonus productivity and thus no need to calculate further
-    if (productivityPercent.value === 0) {
+    if (productivity_percent.value === 0) {
         return createEmpty();
     }
 
@@ -36,28 +36,28 @@ function fromCraftingRate(
     // if the productivity is 100%, then the bonus productivity will occur every craft.
     // if the crafting rate is 120 ticks per craft, and the productivity is 50%, then
     // the bonus productivity will occur every 240 ticks.
-    const productivity = productivityPercent.normalized;
-    const progressPerTick = craftingRate.crafts_per_tick * productivity;
-    const progressPerSecond = progressPerTick * 60;
+    const productivity = productivity_percent.normalized;
+    const progress_per_tick = crafting_rate.crafts_per_tick * productivity;
+    const progress_per_second = progress_per_tick * 60;
 
-    const bonusCraftsPerTick = craftingRate.crafts_per_tick * productivity;
-    const amountPerBonus = craftingRate.amount_per_craft
+    const bonus_crafts_per_tick = crafting_rate.crafts_per_tick * productivity;
+    const amount_per_bonus = crafting_rate.amount_per_craft
 
-    const ticksPerBonus = craftingRate.ticks_per_craft * productivity
+    const ticks_per_bonus = crafting_rate.ticks_per_craft * productivity
 
     const bonus_per_craft = productivity;
 
     return {
-        progress_per_second: progressPerSecond,
-        progress_per_tick: progressPerTick,
-        bonus_crafts_per_tick: bonusCraftsPerTick,
-        bonus_per_craft: bonus_per_craft,
-        ticks_per_bonus: ticksPerBonus,
-        amount_per_bonus: amountPerBonus
+        progress_per_second,
+        progress_per_tick,
+        bonus_crafts_per_tick,
+        bonus_per_craft,
+        ticks_per_bonus,
+        amount_per_bonus
     };
 }
 
 export const BonusProductivityRate = { 
-    fromCraftingRate: fromCraftingRate,
-    createEmpty: createEmpty,
+    fromCraftingRate,
+    createEmpty,
 }

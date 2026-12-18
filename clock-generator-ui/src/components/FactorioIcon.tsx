@@ -17,7 +17,7 @@ interface FactorioIconProps {
     /** The name is a recipe's: some, like filling a barrel, have a picture apart from the item of that name */
     recipe?: boolean;
     /** For ItemIcon: add the quality pip to the sprite or fallback. */
-    withQuality?: boolean;
+    with_quality?: boolean;
     /** Shown in place of the picture when the item has no icon; nothing by default */
     fallback?: React.ReactNode;
 }
@@ -26,22 +26,22 @@ interface FactorioIconProps {
  * Displays a Factorio icon if available in public/icons folder.
  * Shows `fallback` (nothing by default) if the icon doesn't exist.
  */
-export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = false, withQuality = false, fallback = null }: FactorioIconProps) {
+export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = false, with_quality = false, fallback = null }: FactorioIconProps) {
     const { iconLabel, itemLabel, recipeLabel } = useGameNames();
     const label = recipe ? recipeLabel(name) : isItemRef(name) ? itemLabel(name) : iconLabel(name);
     // the path of the picture that failed to load
-    const [failedPath, setFailedPath] = useState<string | null>(null);
+    const [failed_path, setFailedPath] = useState<string | null>(null);
     // Normalize the name to match icon file naming convention
     const prototype = isItemRef(name) ? name.name : name;
-    const iconName = prototype.toLowerCase().replace(/_/g, '-');
+    const icon_name = prototype.toLowerCase().replace(/_/g, '-');
     // No item is a blocking marker. Render it inline so every picker can show it without a game sprite.
-    if (iconName === 'no-item') {
+    if (icon_name === 'no-item') {
         return <Block titleAccess={alt === '' ? undefined : titled ? nameWithId(label, prototype) : alt ?? label}
             aria-hidden={alt === '' ? true : undefined} sx={{ width: size, height: size, flexShrink: 0 }} />;
     }
-    const iconPath = factorioIconPath(prototype, recipe);
-    const quality = withQuality && isItemRef(name) && name.quality !== 'normal' ? name.quality : undefined;
-    if (iconPath === null || failedPath === iconPath) {
+    const icon_path = factorioIconPath(prototype, recipe);
+    const quality = with_quality && isItemRef(name) && name.quality !== 'normal' ? name.quality : undefined;
+    if (icon_path === null || failed_path === icon_path) {
         if (quality === undefined) return <>{fallback}</>;
         return <WithQuality size={size} quality={quality}>
             <Box component="span" role={alt === '' ? undefined : 'img'} aria-label={alt === '' ? undefined : alt ?? label}
@@ -53,8 +53,8 @@ export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = fa
         <Box
             component="img"
             // a new element for a new picture: one that failed to load hid itself, and the next one must show
-            key={iconPath}
-            src={iconPath}
+            key={icon_path}
+            src={icon_path}
             alt={alt ?? label}
             title={titled ? nameWithId(label, prototype) : undefined}
             sx={{
@@ -63,10 +63,10 @@ export function FactorioIcon({ name, size = 24, alt, titled = false, recipe = fa
                 objectFit: 'contain',
                 imageRendering: 'pixelated', // Crisp pixel art scaling
             }}
-            onError={() => setFailedPath(iconPath)}
+            onError={() => setFailedPath(icon_path)}
         />
     );
-    return withQuality && isItemRef(name)
+    return with_quality && isItemRef(name)
         ? <WithQuality size={size} quality={quality}>{sprite}</WithQuality>
         : sprite;
 }

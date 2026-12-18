@@ -14,7 +14,7 @@ export interface Fuel {
 export interface BurnerEnergySource {
     /** Energy usage while crafting at 100% energy consumption, in kW. */
     readonly energy_usage_kw: number;
-    /** Share of the fuel's energy the burner turns into work: 1 on every burner of 2.1.21. */
+    /** Share of the fuel's energy the burner turns into work: 1 on every burner. */
     readonly effectivity: number;
     /**
      * Fuels the machine accepts, in the game data's order. A machine that names no fuel burns the first the build supplies

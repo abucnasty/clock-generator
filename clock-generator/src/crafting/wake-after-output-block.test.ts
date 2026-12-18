@@ -2,7 +2,7 @@ import { itemRef } from "../data/item-ref";
 import { beforeAll, describe, expect, it } from "vitest";
 import { clockFromWindows, simulateClockOnly, type MachineStartStock, type SerializableClockWindows } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import type { StockRecording } from "./machine-stock";
 import { SIMULATED_TICK_TO_CLOCK_POSITION } from "../verification/simulated-recording";
@@ -18,11 +18,11 @@ const windows = (text: string) => text.split(" ").map(range => {
 const evenly = (first: number, length: number, every: number, window_cycle_ticks: number) =>
     Array.from({ length: window_cycle_ticks / every }, (_, index) => ({ start: first + index * every, end: first + index * every + length - 1 }));
 
-// One copy of the advanced circuit build of issue 98 (see clock-from-windows.test.ts for the build), under a clock with
+// One copy of the advanced circuit build (see clock-from-windows.test.ts for the build), under a clock with
 // evenly spaced windows of 4 ticks for the inserters that take off a belt: one hand of electronic circuits every 33
 // ticks, one of coal every 132, and 8 ticks every 24 for the advanced circuits.
 //
-// Recorded on the scaffold in Factorio 2.1.21 on 2026-10-10 for 36,000 ticks: 608 and 624 advanced circuits a window cycle
+// Recorded on the scaffold in Factorio for 36,000 ticks: 608 and 624 advanced circuits a window cycle
 // in turn, of 704. One electromagnetic plant (machine 2 of the config) finished its 352 products in every window cycle, the
 // other (machine 4) 264: its output stood at 12 after the output inserter had taken its hand, where the other's stood
 // at 0, so it was over its output block of 21 for the ticks before every output window. An inserter whose window opened
@@ -85,7 +85,7 @@ describe("the advanced circuit build under evenly spaced windows of one hand", (
     const WINDOW_CYCLES = 12;
 
     beforeAll(async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const sample = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
         config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
         run = simulateClockOnly(config, startingAfter(evenly_spaced, RECORDED_CLOCK_POSITION), WINDOW_CYCLE, WINDOW_CYCLES, quiet,
             { keep_output_buffers: true, warmup_window_cycles: 0, start_stock: recorded_state });

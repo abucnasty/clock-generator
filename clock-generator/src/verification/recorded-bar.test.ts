@@ -7,7 +7,7 @@ type Samples = RecordedMachine["samples"];
 const samples = (status: [number, string][], crafting_progress: number[], bonus_progress: number[], products_finished: number[]): Samples =>
     ({ status, crafting_progress, bonus_progress, products_finished, inputs: {}, outputs: {} });
 
-// the first samples of two recordings of Factorio 2.1.24 (sim-game-check's stored games)
+// the first samples of two recordings of Factorio (sim-game-check's stored games)
 // an electromagnetic plant at +175% on electromagnetic science packs, crafting speed 109.475, 10 s a craft
 const EM_PLANT = { crafts_per_tick: 109.475 / 10 / 60, bonus_per_craft: 1.75 };
 // a chemical plant at +300% on plastic bars, crafting speed 38.936, 1 s a craft: its bar fills about 1.95 a tick

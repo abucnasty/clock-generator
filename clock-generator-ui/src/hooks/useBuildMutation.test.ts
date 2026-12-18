@@ -19,7 +19,7 @@ function useBuild() {
 }
 type Build = ReturnType<typeof useBuild>;
 let rendered: RenderHookResult<Build, unknown>;
-const mount = (options?: { reactStrictMode: boolean }) => (rendered = renderHook(useBuild, options)).result.current;
+const mount = (options?: Parameters<typeof renderHook>[1]) => (rendered = renderHook(useBuild, options)).result.current;
 const latest = () => rendered.result.current;
 /** A synchronous action in one React update, giving back what it returns */
 const run = <T>(action: () => T): T => { let value!: T; act(() => { value = action(); }); return value; };
@@ -50,7 +50,7 @@ const saved = { ...createDefaultConfig(), setpoint: { item: fixtureItem("iron-ge
 const withCopies = (form: ConfigFormData, copies: number) => ({ ...form, setpoint: { ...form.setpoint, copies } });
 
 function savedBuilds() {
-    const initial = mount(), snapshot = initial.captureBuildMutation(), meta = initial.library.currentMeta;
+    const initial = mount(), snapshot = initial.captureBuildMutation(), meta = initial.library.current_meta;
     const first = run(() => initial.library.addBuild(saved, 'First'));
     const second = run(() => initial.library.addBuild({ ...createDefaultConfig(), setpoint: { item: fixtureItem("copper-cable"), items_per_second: 2, copies: 1 } }, 'Second'));
     run(() => initial.library.restore({ meta, form: snapshot.form }));
@@ -59,7 +59,7 @@ function savedBuilds() {
 
 /** Another tab saves `form` over the open build */
 const changedElsewhere = (form: ConfigFormData) => act(() => {
-    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(latest().library.currentId), newValue: JSON.stringify({ format: 2, ...form }) }));
+    window.dispatchEvent(new StorageEvent('storage', { storageArea: localStorage, key: buildKey(latest().library.current_id), newValue: JSON.stringify({ format: 2, ...form }) }));
 });
 
 /** Starts up on the saved build, its check waiting, while another tab saves it with 4 copies, which starts loading */
@@ -88,12 +88,12 @@ describe('async build loading ownership', () => {
         expect(latest().config.setpoint.copies).toBe(4);
     });
 
-    it.each([true, false])('finishes startup if the newer load fails (initial answer first: %s)', async initialFirst => {
+    it.each([true, false])('finishes startup if the newer load fails (initial answer first: %s)', async initial_first => {
         const { initial, newer, loading } = startupOvertaken(vi.fn());
-        if (initialFirst) { initial.resolve(null); await tick(); }
+        if (initial_first) { initial.resolve(null); await tick(); }
         newer.resolve('Invalid newer config');
         expect(await settle(loading)).toBe(false);
-        if (!initialFirst) { initial.resolve(null); await tick(); }
+        if (!initial_first) { initial.resolve(null); await tick(); }
         expect(latest().isLoaded).toBe(true);
         expect(latest().config.setpoint).toEqual(saved.setpoint);
     });
@@ -112,13 +112,13 @@ describe('async build loading ownership', () => {
 
     it('opens the latest requested build and discards the older refusal without a backup', async () => {
         const { hook, first, second } = savedBuilds();
-        const older = pendingCheck(), openFirst = hook.library.openBuild(first);
-        const newer = pendingCheck(), openSecond = hook.library.openBuild(second);
+        const older = pendingCheck(), open_first = hook.library.openBuild(first);
+        const newer = pendingCheck(), open_second = hook.library.openBuild(second);
         newer.resolve(null);
-        expect(await settle(openSecond)).toBe(true);
+        expect(await settle(open_second)).toBe(true);
         older.resolve('Old validation problem');
-        expect(await settle(openFirst)).toBe(false);
-        expect(latest().library.currentId).toBe(second);
+        expect(await settle(open_first)).toBe(false);
+        expect(latest().library.current_id).toBe(second);
         expect(latest().config.setpoint.item).toEqual(fixtureItem("copper-cable"));
         expect(latest().loadNotice).toBeNull();
         expect(localStorage.getItem(backupKey(first))).toBeNull();
@@ -126,16 +126,16 @@ describe('async build loading ownership', () => {
 
     it('cancels deletion without deleting storage, clearing results, or offering Undo after a newer open', async () => {
         const { hook, second } = savedBuilds();
-        const originalText = localStorage.getItem(buildKey(hook.library.currentId));
+        const original_text = localStorage.getItem(buildKey(hook.library.current_id));
         const before = vi.fn(), check = pendingCheck(), deleting = hook.library.deleteBuild(before);
         expect(await settle(hook.library.openBuild(second))).toBe(true);
         const index = localStorage.getItem(LIBRARY_KEY);
         check.resolve(null);
         expect(await settle(deleting)).toBeNull();
         expect(before).not.toHaveBeenCalled();
-        expect(localStorage.getItem(buildKey(hook.library.currentId))).toBe(originalText);
+        expect(localStorage.getItem(buildKey(hook.library.current_id))).toBe(original_text);
         expect(localStorage.getItem(LIBRARY_KEY)).toBe(index);
-        expect(latest().library.currentId).toBe(second);
+        expect(latest().library.current_id).toBe(second);
     });
 
     it('rejects deletion after a same-build edit and commits a current deletion once', async () => {
@@ -146,20 +146,20 @@ describe('async build loading ownership', () => {
         expect(await settle(deleting)).toBeNull();
         expect(before).not.toHaveBeenCalled();
         const result = await settle(hook.library.deleteBuild(before));
-        expect(result?.deleted.id).toBe(hook.library.currentId);
+        expect(result?.deleted.id).toBe(hook.library.current_id);
         expect(before).toHaveBeenCalledOnce();
-        expect(localStorage.getItem(buildKey(hook.library.currentId))).toBeNull();
+        expect(localStorage.getItem(buildKey(hook.library.current_id))).toBeNull();
     });
 
     // a change made synchronously while the check runs, before React commits, owns the build from then on
-    it.each<{ pending: 'open' | 'cross-tab load'; newer: string; change: (hook: Build) => void; thenLoads?: number }>([
+    it.each<{ pending: 'open' | 'cross-tab load'; newer: string; change: (hook: Build) => void; then_loads?: number }>([
         { pending: 'open', newer: 'new build', change: hook => hook.library.newBuild() },
         { pending: 'open', newer: 'edit', change: hook => hook.setConfig(form => withCopies(form, 5)) },
-        { pending: 'open', newer: 'restore', change: hook => hook.library.restore({ meta: hook.library.currentMeta, form: hook.config }) },
+        { pending: 'open', newer: 'restore', change: hook => hook.library.restore({ meta: hook.library.current_meta, form: hook.config }) },
         // which a later load then loads
-        { pending: 'cross-tab load', newer: 'cross-tab save', change: hook => changedElsewhere(withCopies(hook.config, 7)), thenLoads: 7 },
+        { pending: 'cross-tab load', newer: 'cross-tab save', change: hook => changedElsewhere(withCopies(hook.config, 7)), then_loads: 7 },
         { pending: 'cross-tab load', newer: 'dismiss', change: hook => hook.library.closeConflict() },
-    ])('drops the $pending whose check finishes after a newer $newer', async ({ pending, change, thenLoads }) => {
+    ])('drops the $pending whose check finishes after a newer $newer', async ({ pending, change, then_loads }) => {
         const { hook, first } = savedBuilds();
         if (pending === 'cross-tab load') changedElsewhere(withCopies(hook.config, 4));
         const check = pendingCheck(), before = vi.fn();
@@ -173,9 +173,9 @@ describe('async build loading ownership', () => {
         });
         expect(before).not.toHaveBeenCalled();
         expect(hook.captureBuildMutation()).toEqual(expected);
-        if (thenLoads !== undefined) {
+        if (then_loads !== undefined) {
             expect(await settle(hook.library.loadOtherTabVersion(before))).toBe(true);
-            expect(hook.captureBuildMutation().form.setpoint.copies).toBe(thenLoads);
+            expect(hook.captureBuildMutation().form.setpoint.copies).toBe(then_loads);
             expect(before).toHaveBeenCalledOnce();
         }
     });
@@ -193,19 +193,19 @@ describe('async build loading ownership', () => {
 describe('authoritative build mutation with whole-build Undo', () => {
     it('rejects changed-then-restored ownership and keeps beforeCommit once outside React updates with exact synchronous Undo snapshot', () => {
         const hook = mount(), captured = hook.captureBuildMutation();
-        const metadataEdit = { ...captured.form, machines: captured.form.machines.map(row => ({ ...row, _uuid: 'new-ui-identity' })) };
+        const metadata_edit = { ...captured.form, machines: captured.form.machines.map(row => ({ ...row, _uuid: 'new-ui-identity' })) };
         let expected!: BuildMutationSnapshot;
-        const commit = vi.fn(() => hook.offerUndo('Converted complete unit.', { snapshot: expected.form, deferAnnouncement: true }));
+        const commit = vi.fn(() => hook.offerUndo('Converted complete unit.', { snapshot: expected.form, defer_announcement: true }));
         act(() => {
-            hook.setConfig(metadataEdit);
-            expect(formDataToConfig(metadataEdit)).toEqual(formDataToConfig(captured.form));
+            hook.setConfig(metadata_edit);
+            expect(formDataToConfig(metadata_edit)).toEqual(formDataToConfig(captured.form));
             hook.setConfig(captured.form);
             const before = vi.fn();
             expect(hook.commitBuildReplacement(captured, createDefaultConfig(), before)).toBe(false);
             expect(before).not.toHaveBeenCalled();
 
             // No render/effect between this edit, capture and commit: useUndo's default effect-ref is still older.
-            hook.setConfig(metadataEdit);
+            hook.setConfig(metadata_edit);
             const current = hook.captureBuildMutation(), next = { ...current.form, setpoint: { ...current.form.setpoint, copies: 8 } };
             const transform = vi.fn((form: typeof current.form) => ({ ...form, overrides: { kick_start_items: 0 } }));
             hook.setConfig(transform);
@@ -226,10 +226,10 @@ describe('authoritative build mutation with whole-build Undo', () => {
     it('does not accept delayed initial saved data after a build switch away and back', async () => {
         localStorage.setItem(buildKey('default'), JSON.stringify({ format: 2, ...saved }));
         const check = pendingCheck(), hook = mount(), initial = hook.captureBuildMutation();
-        const meta = hook.library.currentMeta;
+        const meta = hook.library.current_meta;
         act(() => { hook.library.newBuild(); hook.library.restore({ meta, form: initial.form }); });
         const returned = hook.captureBuildMutation();
-        expect(returned.buildId).toBe(initial.buildId);
+        expect(returned.build_id).toBe(initial.build_id);
         expect(returned.form).toBe(initial.form);
         expect(returned.revision).toBeGreaterThan(initial.revision);
         check.resolve(null); await tick();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { generateClockForConfig } from "./generate-blueprint";
@@ -10,7 +10,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
  * ticks, with the output window starting at `output_window_start`.
  */
 const runAsBuilt = async (output_window_start: number) => {
-    const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+    const config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
     const window_cycle_ticks = 72;
     const window = (start: number, end: number) => end < window_cycle_ticks
         ? [{ start, end }]
@@ -19,13 +19,13 @@ const runAsBuilt = async (output_window_start: number) => {
         ...config,
         inserters: config.inserters.map(inserter => ({
             ...inserter,
-            overrides: { enable_control: { mode: "CLOCKED" as const, ranges: window(output_window_start, output_window_start + 33), window_cycle_ticks: window_cycle_ticks } },
+            overrides: { enable_control: { mode: "CLOCKED" as const, ranges: window(output_window_start, output_window_start + 33), window_cycle_ticks } },
         })),
         drills: {
             ...config.drills!,
             configs: config.drills!.configs.map(drill => ({
                 ...drill,
-                overrides: { enable_control: { mode: "CLOCKED" as const, ranges: [{ start: 1, end: 5 }], window_cycle_ticks: window_cycle_ticks } },
+                overrides: { enable_control: { mode: "CLOCKED" as const, ranges: [{ start: 1, end: 5 }], window_cycle_ticks } },
             })),
         },
     };

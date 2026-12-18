@@ -24,10 +24,10 @@ describe('Fuel text equivalents', () => {
     it('reproduces every event exactly, associates feed machines and sorts by start, inserter and end', () => {
         const view = fuel(), before = structuredClone(view);
         expect(fuelEventRows(view)).toEqual([
-            { inserterNumber: 1, machineNumber: 3, startTick: 0, endTick: 2, amount: 1 },
-            { inserterNumber: 1, machineNumber: 3, startTick: 4.5, endTick: 6, amount: 0.5 },
-            { inserterNumber: 1, machineNumber: 3, startTick: 4.5, endTick: 7, amount: 3 },
-            { inserterNumber: 2, machineNumber: 7, startTick: 4.5, endTick: 6.5, amount: 2 },
+            { inserter_number: 1, machine_number: 3, start_tick: 0, end_tick: 2, amount: 1 },
+            { inserter_number: 1, machine_number: 3, start_tick: 4.5, end_tick: 6, amount: 0.5 },
+            { inserter_number: 1, machine_number: 3, start_tick: 4.5, end_tick: 7, amount: 3 },
+            { inserter_number: 2, machine_number: 7, start_tick: 4.5, end_tick: 6.5, amount: 2 },
         ]);
         expect(view).toEqual(before);
     });
@@ -49,7 +49,7 @@ describe('Fuel text equivalents', () => {
     });
     it('merges adjacent sampled bins, separates others and clips a partial last bin', () => {
         expect(fuelSampledEmptyIntervals(levels({ empty_ticks: 3, min: [0, -1, 2, 0, 0] }), 43)).toEqual([
-            { startTick: 0, endTick: 20 }, { startTick: 30, endTick: 43 },
+            { start_tick: 0, end_tick: 20 }, { start_tick: 30, end_tick: 43 },
         ]);
     });
     it('uses the chart condition: zero empty ticks suppresses zero minima, and positive total requires nonpositive minima', () => {
@@ -59,7 +59,7 @@ describe('Fuel text equivalents', () => {
     });
     it('still labels one-tick recorder bins as sampled and ignores bins beyond the run', () => {
         const series = levels({ ticks_per_sample: 1, empty_ticks: 1, first_empty_tick: 2, min: [1, 0, 0, 0] });
-        expect(fuelSampledEmptyIntervals(series, 2)).toEqual([{ startTick: 1, endTick: 2 }]);
+        expect(fuelSampledEmptyIntervals(series, 2)).toEqual([{ start_tick: 1, end_tick: 2 }]);
         expect(fuelTraceSummary(series, 2)).toContain('Sampled intervals containing an empty level: 1 to 2 ticks. Exact empty-interval boundaries are unavailable.');
     });
 });

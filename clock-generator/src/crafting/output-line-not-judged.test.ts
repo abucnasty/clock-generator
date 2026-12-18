@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { automationRow } from "../../tests/configs/automation-row";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { outputLineNotJudgedInsights } from "./insights";
@@ -54,17 +54,17 @@ describe("the notice that the output line of hands that share a belt was not jud
     it("says nothing of the samples that state their output line", async () => {
         for (const name of ["AUTOMATION_SCIENCE_240", "MILITARY_SCIENCE_240", "GRENADE_240_FILLS_BELT_EXACTLY", "CHEMICAL_SCIENCE_240_SHARED_FOUNDRY", "LITHIUM_PLATE_80_SILO_CHEST",
             "FLYING_ROBOT_FRAME_80", "LOGISTIC_SCIENCE_240", "UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT"] as const) {
-            expect(ids(await loadConfigFromFile(ConfigPaths[name])), name).toEqual([]);
+            expect(ids(await loadConfigFromFile(config_paths[name])), name).toEqual([]);
         }
     });
 
     it("names the belt of the samples whose hands share a belt and state no line", async () => {
-        expect(ids(await loadConfigFromFile(ConfigPaths.LDS_240))).toEqual(["output-line-not-judged-1"]);
-        expect(ids(await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60))).toEqual(["output-line-not-judged-2"]);
-        expect(ids(await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20))).toEqual(["output-line-not-judged-2"]);
+        expect(ids(await loadConfigFromFile(config_paths.LDS_240))).toEqual(["output-line-not-judged-1"]);
+        expect(ids(await loadConfigFromFile(config_paths.ROCKET_FUEL_60))).toEqual(["output-line-not-judged-2"]);
+        expect(ids(await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20))).toEqual(["output-line-not-judged-2"]);
     });
 
     it("counts the hands of the target only: the circuits that a processing unit build exports do not count", async () => {
-        expect(ids(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT))).toEqual([]);
+        expect(ids(await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT))).toEqual([]);
     });
 });

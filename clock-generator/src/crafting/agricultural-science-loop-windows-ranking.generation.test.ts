@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { generateClockAlternatives, generateClockForConfig } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { TestConfigPaths } from "../../tests/configs/paths";
-import { ConfigPaths } from "../config/config-paths";
+import { test_config_paths } from "../../tests/configs/paths";
+import { config_paths } from "../config/config-paths";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives";
 import type { MakerLogEvent } from "./maker-log";
 import { rankingWindowCount } from "./rank";
@@ -18,13 +18,13 @@ describe("generateClockForConfig", () => {
     describe("agricultural science: windows for the inserters of the egg loop", async () => {
         // the sample's config before it stated its build of five copies: on the five-copy config the 5-swing clock holds without
         // windows on the loop, so the windows of the loop do not show there
-        const sample = await loadConfigFromFile(TestConfigPaths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE);
+        const sample = await loadConfigFromFile(test_config_paths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE);
 
         it("counts a clock's windows without those of its feeders; the 5-swing clock does not go back to its rate by itself after a supply stop or an output blockage and the 2-swing clock is selected", () => {
             // With hands of 12 on the sample this was 354 windows with the feeders', 324 without: the 3-swing clock has
             // 336 and was selected while the fewest windows were, before the windows of the feeders were left out of the
             // count. Wake-ups decide now, which the windows of the feeders bring down, and the windows only between
-            // clocks with the same wake-ups. Since the rules of issue 152 (a hand from a machine waits while the machine
+            // clocks with the same wake-ups. Since the rules (a hand from a machine waits while the machine
             // it puts into is at its block) the sample with hands of 12 keeps no windows for its feeders, and the case is
             // made with egg biochambers at speed 80 and feeder hands of 8: 118 windows with the feeders', 108 without.
             //
@@ -39,13 +39,13 @@ describe("generateClockForConfig", () => {
                 inserters: sample.inserters.map(it => it.id === 9 || it.id === 10 ? { ...it, stack_size: 8 } : it),
             };
             const events: MakerLogEvent[] = [];
-            const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet, maker_log: event => events.push(event) });
+            const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet, makerLog: event => events.push(event) });
             const five_swings = alternatives.find(it => it.maker === "planned-belt-slack")!;
             expect(five_swings.verdict).toBe("no recovery");
-            // its windows shaped against ghost wakeups (#641) wake fewer and do not get back from the nutrients loss on
+            // its windows shaped against ghost wakeups wake fewer and do not get back from the nutrients loss on
             // the shared lanes
             expect(five_swings.assessment.disturbance_trial).toMatchObject({ survives: false, broken_by: ["nutrients stops arriving on the copies that share a lane"] });
-            // 108 windows before 8 were dropped against ghost wakeups (#641)
+            // 108 windows before 8 were dropped against ghost wakeups
             expect(five_swings.inserter_window_count).toBe(100);
             expect(five_swings.ranking_window_count).toBe(100);
             expect(five_swings.result.simulation_duration.ticks).toBe(480);
@@ -69,10 +69,10 @@ describe("generateClockForConfig", () => {
         });
     });
 
-    // #516: the sample of five copies, its clock tried from the starts of the start-dependence check too; the Time-Study
+    // the sample of five copies, its clock tried from the starts of the start-dependence check too; the Time-Study
     // Windows alone are made after the primary clock, as the page makes each alternative
     describe("agricultural science, five copies: a clock with windows on all four egg inserters", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250);
+        const sample = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);
         const config: Config = { ...sample, overrides: { ...sample.overrides, check_start_dependence: true } };
 
         // On the clock of one output swing (an output window every 19.2 ticks) the science biochamber is under its block

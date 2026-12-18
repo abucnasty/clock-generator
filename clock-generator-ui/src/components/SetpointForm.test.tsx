@@ -11,14 +11,14 @@ import { ELEMENT_IDS } from '../utils/firstProblem';
 import { COUNTS_TEXT } from '../utils/targetCounts';
 
 type Props = Parameters<typeof SetpointForm>[0];
-const props: Props = { item: { name: "grenade", quality: "normal" }, itemsPerSecond: 240, copies: 7, counts: 'made', machinesMax: null, itemNames: ['grenade'],
+const props: Props = { item: { name: "grenade", quality: "normal" }, items_per_second: 240, copies: 7, counts: 'made', machines_max: null, item_names: ['grenade'],
     onItemChange: () => {}, onItemsPerSecondChange: () => {}, onCountsChange: () => {}, onCopiesChange: () => {} };
 const form = (overrides: Partial<Props> = {}) => show(<SetpointForm {...props} {...overrides} />);
 const countsField = () => screen.getByRole('combobox', { name: COUNTS_TEXT.label });
 
 describe('what the rate counts', () => {
     it('labels the fluid rate and shows the product and flow assumption for a made fluid', () => {
-        show(<SetpointForm {...props} item={{ name: "molten-iron", quality: "normal" }} itemsPerSecond={75} copies={1} fluid />, {
+        show(<SetpointForm {...props} item={{ name: "molten-iron", quality: "normal" }} items_per_second={75} copies={1} fluid />, {
             names: names({ 'molten-iron': 'Molten iron' }),
         });
         expect.soft(screen.queryByText('Fluid per Second', { selector: 'label' })).not.toBeNull();
@@ -28,9 +28,9 @@ describe('what the rate counts', () => {
     });
 
     it('chooses the item destroyed from every item, the items the machines take in first, and offers no fluids', async () => {
-        const gameNames = names({ scrap: 'Scrap', 'iron-gear-wheel': 'Iron gear wheel' });
-        const { user } = show(<SetpointForm {...props} item={{ name: "scrap", quality: "normal" }} itemsPerSecond={2} copies={1} counts="destroyed"
-            itemNames={['scrap', 'iron-gear-wheel']} usedItems={[{ name: "scrap", quality: "normal" }]} />, { names: gameNames });
+        const game_names = names({ scrap: 'Scrap', 'iron-gear-wheel': 'Iron gear wheel' });
+        const { user } = show(<SetpointForm {...props} item={{ name: "scrap", quality: "normal" }} items_per_second={2} copies={1} counts="destroyed"
+            item_names={['scrap', 'iron-gear-wheel']} used_items={[{ name: "scrap", quality: "normal" }]} />, { names: game_names });
         await user.click(screen.getByRole('button', { name: TARGET_ITEM_NAME }));
         const picker = screen.getByRole('dialog', { name: `Choose an item for ${TARGET_ITEM_NAME}` });
         expect(within(picker).getAllByRole('tab').map(tab => tab.getAttribute('aria-label'))).toEqual(['Used by this build', 'Intermediate products']);
@@ -49,13 +49,13 @@ describe('what the rate counts', () => {
         expect(onCountsChange).toHaveBeenCalledExactlyOnceWith(picked);
     });
 
-    const max = { machineIds: [1], perCopy: 405, perCopyRatio: { numerator: 405, denominator: 1 } };
+    const max = { machine_ids: [1], per_copy: 405, per_copy_ratio: { numerator: 405, denominator: 1 } };
     it.each([
         { counts: 'destroyed', itemsPerSecond: 500, line: /^At most 405\/s: Machine 1 destroys 405\/s\./ },
         { counts: 'made', itemsPerSecond: 500, line: /^At most 405\/s: Machine 1 makes 405\/s\./ },
         { counts: 'destroyed', itemsPerSecond: 400, line: /e.g. 2, 2.5 or 16\/7/ },
     ] as const)('says what the machines make or destroy in the problem line under Items per Second, past what they can ($counts, $itemsPerSecond/s)', ({ counts, itemsPerSecond, line }) => {
-        form({ item: { name: "iron-ore", quality: "normal" }, itemsPerSecond, copies: 1, counts, machinesMax: max });
+        form({ item: { name: "iron-ore", quality: "normal" }, items_per_second: itemsPerSecond, copies: 1, counts, machines_max: max });
         // the line is read with the field
         expect(screen.getByRole('textbox', { name: 'Items per Second', description: line })).toBeDefined();
     });
@@ -64,8 +64,8 @@ describe('what the rate counts', () => {
 describe('the gap between copies', () => {
     const note = 'At about 112 ticks a period, the hands of the 7 copies fit between each other on belt 1.';
     it.each([
-        { when: 'they do, the engine saying nothing', overrides: { showCopyOffset: true, onCopyOffsetChange: () => {}, copyOffsetNote: null }, asked: true, says: null },
-        { when: 'they do not, whatever the engine says', overrides: { showCopyOffset: false, onCopyOffsetChange: () => {}, copyOffsetNote: note }, asked: false, says: null },
+        { when: 'they do, the engine saying nothing', overrides: { show_copy_offset: true, onCopyOffsetChange: () => {}, copy_offset_note: null }, asked: true, says: null },
+        { when: 'they do not, whatever the engine says', overrides: { show_copy_offset: false, onCopyOffsetChange: () => {}, copy_offset_note: note }, asked: false, says: null },
     ] satisfies { when: string; overrides: Partial<Props>; asked: boolean; says: string | null }[])(
         'is asked for beside Copies when the copies drop onto a belt from inserters with places, with the engine\'s word on the fit under it: $when', async ({ overrides, asked, says }) => {
             const { user } = form(overrides);
@@ -80,7 +80,7 @@ describe('the gap between copies', () => {
 
     it('reports the side picked in the field named for it', async () => {
         const onCopyOffsetChange = vi.fn();
-        const { user } = form({ showCopyOffset: true, onCopyOffsetChange, copyOffset: { x: 12, y: 0 } });
+        const { user } = form({ show_copy_offset: true, onCopyOffsetChange, copy_offset: { x: 12, y: 0 } });
         await user.click(screen.getByRole('combobox', { name: 'Side of the next copy' }));
         await user.click(screen.getByRole('option', { name: 'north' }));
         expect(onCopyOffsetChange).toHaveBeenCalledExactlyOnceWith({ x: 0, y: -12 });
@@ -88,8 +88,8 @@ describe('the gap between copies', () => {
 
     /** The form as the page holds it: the gap it reports is the gap it shows next */
     function Gap({ initial, onCopyOffsetChange }: { initial: CopyOffset; onCopyOffsetChange: (value: CopyOffset | undefined) => void }) {
-        const [copyOffset, setCopyOffset] = useState<CopyOffset | undefined>(initial);
-        return <SetpointForm {...props} showCopyOffset copyOffset={copyOffset} onCopyOffsetChange={value => { setCopyOffset(value); onCopyOffsetChange(value); }} />;
+        const [copy_offset, setCopyOffset] = useState<CopyOffset | undefined>(initial);
+        return <SetpointForm {...props} show_copy_offset copy_offset={copy_offset} onCopyOffsetChange={value => { setCopyOffset(value); onCopyOffsetChange(value); }} />;
     }
     /** The gap field of a form at `initial`, focused; the arrow keys step it as its buttons do */
     const gap = async (initial: CopyOffset) => {
@@ -132,9 +132,9 @@ describe('the gap between copies', () => {
 
 it('keeps slash entry editable and commits its reduced total independently of Copies', async () => {
     function Editor() {
-        const [rate, setRate] = useState<Props['itemsPerSecond']>(3);
+        const [rate, setRate] = useState<Props['items_per_second']>(3);
         const [copies, setCopies] = useState(1);
-        return <SetpointForm {...props} itemsPerSecond={rate} copies={copies} onCopiesChange={setCopies} onItemsPerSecondChange={setRate} />;
+        return <SetpointForm {...props} items_per_second={rate} copies={copies} onCopiesChange={setCopies} onItemsPerSecondChange={setRate} />;
     }
     const { user } = show(<Editor />);
     const input = screen.getByRole('textbox', { name: /Items per Second/ }) as HTMLInputElement;
@@ -163,8 +163,8 @@ it('keeps invalid pasted rates editable and clears the previously checked rate',
     for (const text of cases) {
         const changed = vi.fn();
         function Editor() {
-            const [rate, setRate] = useState<Props['itemsPerSecond']>({ numerator: 16, denominator: 7 });
-            return <SetpointForm {...props} itemsPerSecond={rate} onItemsPerSecondChange={next => { setRate(next); changed(next); }} />;
+            const [rate, setRate] = useState<Props['items_per_second']>({ numerator: 16, denominator: 7 });
+            return <SetpointForm {...props} items_per_second={rate} onItemsPerSecondChange={next => { setRate(next); changed(next); }} />;
         }
         const { user } = show(<Editor />);
         const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
@@ -186,8 +186,8 @@ it('commits decimal, localized and fractional rate input in the corresponding wi
     for (const [text, expected] of cases) {
         const changed = vi.fn();
         function Editor() {
-            const [rate, setRate] = useState<Props['itemsPerSecond']>(3);
-            return <SetpointForm {...props} itemsPerSecond={rate} onItemsPerSecondChange={next => { setRate(next); changed(next); }} />;
+            const [rate, setRate] = useState<Props['items_per_second']>(3);
+            return <SetpointForm {...props} items_per_second={rate} onItemsPerSecondChange={next => { setRate(next); changed(next); }} />;
         }
         const { user } = show(<Editor />);
         const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
@@ -202,7 +202,7 @@ it('commits decimal, localized and fractional rate input in the corresponding wi
 });
 
 it('marks a reopened zero draft as invalid on its rate field', () => {
-    form({ itemsPerSecond: 0 });
+    form({ items_per_second: 0 });
     const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Items per Second' });
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Rate must be more than 0.')).toBeDefined();
@@ -212,25 +212,25 @@ it.each([
     ['No room, so no spacing of the copies fits: some hands always wait for room.', 'No spacing fits — hands wait for room', 'Details'],
     ['Some of them wait for room. They would fit with 14 tiles.', 'Hands wait for room at this spacing', 'Details'],
     ['At about 112 ticks a period, the hands of the copies fit.', null, 'Belt spacing note'],
-] as const)('folds the belt spacing explanation: %s', async (copyOffsetNote, warning, label) => {
-    const { user } = form({ showCopyOffset: true, onCopyOffsetChange: () => {}, copyOffsetNote });
+] as const)('folds the belt spacing explanation: %s', async (copy_offset_note, warning, label) => {
+    const { user } = form({ show_copy_offset: true, onCopyOffsetChange: () => {}, copy_offset_note });
     if (warning) expect(screen.getByRole('status').textContent).toBe(warning);
     const details = screen.getByRole('button', { name: label, expanded: false });
     await user.click(details);
     expect(screen.getByRole('button', { name: label, expanded: true })).toBe(details);
-    expect(screen.getByText(copyOffsetNote)).toBeDefined();
+    expect(screen.getByText(copy_offset_note)).toBeDefined();
     await user.click(details);
     expect(screen.getByRole('button', { name: label, expanded: false })).toBe(details);
 });
 
 describe('the Setpoint item picker', () => {
-    const gameNames = names({ 'advanced-circuit': 'Advanced circuit', 'iron-plate': 'Iron plate', 'molten-iron': 'Molten iron',
+    const game_names = names({ 'advanced-circuit': 'Advanced circuit', 'iron-plate': 'Iron plate', 'molten-iron': 'Molten iron',
         jelly: 'Jelly', 'jellynut-seed': 'Jellynut seed' });
-    const uncommonCircuit = { item: fixtureItem('advanced-circuit', 'uncommon'), itemNames: ['advanced-circuit', 'iron-plate'], madeItems: [fixtureItem('advanced-circuit', 'uncommon')] };
+    const uncommon_circuit = { item: fixtureItem('advanced-circuit', 'uncommon'), item_names: ['advanced-circuit', 'iron-plate'], made_items: [fixtureItem('advanced-circuit', 'uncommon')] };
     const itemField = () => screen.getByRole<HTMLInputElement>('button', { name: TARGET_ITEM_NAME });
 
     it('shows the item the build makes at its quality, with its pip, labelled Item; no Recipe field and no Output choice', () => {
-        show(<SetpointForm {...props} {...uncommonCircuit} />, { names: gameNames });
+        show(<SetpointForm {...props} {...uncommon_circuit} />, { names: game_names });
         expect([itemField().value, itemField().closest('[title]')?.getAttribute('title')]).toEqual(['Advanced circuit', 'Uncommon advanced circuit']);
         expect(itemField().closest('.MuiInputBase-root')!.querySelector('img[src$="badge-uncommon.png"]')).not.toBeNull();
         expect(screen.getByText('Item', { selector: 'label' })).toBeDefined();
@@ -239,7 +239,7 @@ describe('the Setpoint item picker', () => {
     });
 
     it('offers what the build makes first, then the item groups and Fluids, and no recipe', async () => {
-        const { user } = show(<SetpointForm {...props} {...uncommonCircuit} />, { names: gameNames });
+        const { user } = show(<SetpointForm {...props} {...uncommon_circuit} />, { names: game_names });
         await user.click(itemField());
         const picker = screen.getByRole('dialog', { name: `Choose an item or fluid for ${TARGET_ITEM_NAME}` });
         expect(within(picker).getAllByRole('tab').map(tab => tab.getAttribute('aria-label'))).toEqual(['Made by this build', 'Intermediate products', 'Fluids']);
@@ -248,7 +248,7 @@ describe('the Setpoint item picker', () => {
 
     it('writes a fluid picked as the setpoint item', async () => {
         const onItemChange = vi.fn();
-        const { user } = show(<SetpointForm {...props} {...uncommonCircuit} onItemChange={onItemChange} />, { names: gameNames });
+        const { user } = show(<SetpointForm {...props} {...uncommon_circuit} onItemChange={onItemChange} />, { names: game_names });
         await user.click(itemField());
         const picker = screen.getByRole('dialog');
         await user.click(within(picker).getByRole('tab', { name: 'Fluids' }));
@@ -258,13 +258,13 @@ describe('the Setpoint item picker', () => {
     });
 
     it('shows an empty Item field for no item', () => {
-        show(<SetpointForm {...props} item={null} />, { names: gameNames });
+        show(<SetpointForm {...props} item={null} />, { names: game_names });
         expect(itemField().value).toBe('');
         expect(itemField().placeholder).toBe('Choose an item or fluid');
     });
 
     it('says what the engine does not count yet for an item of the build that is not the one it counts', () => {
-        show(<SetpointForm {...props} item={{ name: "jellynut-seed", quality: "normal" }} reason={{ code: 'not-counted-yet', item: { name: "jellynut-seed", quality: "normal" }, choice: { name: "jelly", quality: "normal" } }} />, { names: gameNames });
+        show(<SetpointForm {...props} item={{ name: "jellynut-seed", quality: "normal" }} reason={{ code: 'not-counted-yet', item: { name: "jellynut-seed", quality: "normal" }, choice: { name: "jelly", quality: "normal" } }} />, { names: game_names });
         expect(screen.getByText('Jellynut seed is not counted yet; choose Jelly')).toBeDefined();
         expect(itemField().value).toBe('Jellynut seed');
     });

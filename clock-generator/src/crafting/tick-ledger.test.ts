@@ -185,11 +185,11 @@ describe("the shadow: the first warm-up window cycle whose output equals the jud
      * A warm-up of 8 window cycles and a recorded run of 1 on a build whose output is scripted: `per_cycle(c)` is the items the
      * one output gives in window cycle c (from 1; the judged cycle is the 9th). The reader gives the running total at the tick.
      */
-    const shadowsOf = (per_cycle: (cycle: number) => number, options: { stops_at_repeat?: boolean; recorded_ticks?: number; asked_cycles?: number } = {}) => {
+    const shadowsOf = (perCycle: (cycle: number) => number, options: { stops_at_repeat?: boolean; recorded_ticks?: number; asked_cycles?: number } = {}) => {
         let elapsed = 0;
         const total = () => {
             let items = 0;
-            for (let cycle = 1; cycle <= Math.floor(elapsed / WINDOW_CYCLE); cycle++) items += per_cycle(cycle);
+            for (let cycle = 1; cycle <= Math.floor(elapsed / WINDOW_CYCLE); cycle++) items += perCycle(cycle);
             return [items];
         };
         const asked = options.asked_cycles ?? WARM_UP_CYCLES;
@@ -197,7 +197,7 @@ describe("the shadow: the first warm-up window cycle whose output equals the jud
             const shadow = beginShadow(WINDOW_CYCLE, asked, 1, total)!;
             for (let cycle = 0; cycle < asked; cycle++) {
                 elapsed += WINDOW_CYCLE;
-                shadow.warm_up?.cycle_ended();
+                shadow.warm_up?.cycleEnded();
                 if (options.stops_at_repeat) break;
             }
             const start = elapsed;
@@ -239,7 +239,7 @@ describe("the shadow: the first warm-up window cycle whose output equals the jud
         const count = counted(() => {
             const shadow = beginShadow(WINDOW_CYCLE, 8, 2, outputs)!;
             elapsed += WINDOW_CYCLE;
-            shadow.warm_up!.cycle_ended();
+            shadow.warm_up!.cycleEnded();
             shadow.finish();
         });
         expect(count.shadows).toEqual([{ maker: null, purpose: "no_purpose", outcome: "not_judged", cycle: null, stays: false, ran: 1, asked: 8, runs: 1 }]);
@@ -272,7 +272,7 @@ describe("the shadow: the first warm-up window cycle whose output equals the jud
             for (const maker of ["derived", "derived", "per-branch"]) {
                 withTickMaker(maker, () => withTickPurpose("first_span", () => {
                     const shadow = beginShadow(WINDOW_CYCLE, 8, 1, () => [0])!;
-                    shadow.warm_up!.cycle_ended();
+                    shadow.warm_up!.cycleEnded();
                     if (maker === "per-branch") return;
                     shadow.finish();
                 }));

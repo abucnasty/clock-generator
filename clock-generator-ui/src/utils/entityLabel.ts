@@ -77,7 +77,7 @@ export function settingsSlotId(kind: LabelKind, id: number): string {
  * the names the engine carried (entityNames, by entity id); its label, "Inserter 3", where they are not known (a view kept
  * before they were carried)
  */
-export function entityInSentence(kind: Exclude<LabelKind, 'machine'>, id: number, entityNames: Readonly<Record<string, string>> | undefined): string {
-    const name = entityNames?.[`${kind}:${id}`];
+export function entityInSentence(kind: Exclude<LabelKind, 'machine'>, id: number, entity_names: Readonly<Record<string, string>> | undefined): string {
+    const name = entity_names?.[`${kind}:${id}`];
     return name === undefined ? entityLabel(kind, id) : theName(name);
 }

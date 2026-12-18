@@ -28,21 +28,21 @@ export interface TextWords {
 }
 
 /** Where the game's names come from: nothing until the data service says how to read them (factorio-data-service.ts) */
-let game_words: () => TextWords | undefined = () => undefined;
+let gameWords: () => TextWords | undefined = () => undefined;
 
 /**
  * Says where the game's names come from: a source that gives them where the game data is loaded and undefined where it is
  * not. The data service sets it when it is loaded; the light entry never loads it. Gives the source it replaces.
  */
 export function setGameWords(source: () => TextWords | undefined): () => TextWords | undefined {
-    const previous = game_words;
-    game_words = source;
+    const previous = gameWords;
+    gameWords = source;
     return previous;
 }
 
 /** Whether the caller's source still supplies the game's names. */
 export function hasGameWordsSource(source: () => TextWords | undefined): boolean {
-    return game_words === source;
+    return gameWords === source;
 }
 
 /**
@@ -51,7 +51,7 @@ export function hasGameWordsSource(source: () => TextWords | undefined): boolean
  * caller passes (the site's names in a sentence); else the ids.
  */
 export function textWords(passed: Partial<TextWords> = {}): TextWords {
-    return game_words() ?? { item: passed.item ?? itemWordsOfId, recipe: passed.recipe ?? recipeWordsOfId };
+    return gameWords() ?? { item: passed.item ?? itemWordsOfId, recipe: passed.recipe ?? recipeWordsOfId };
 }
 
 /** Where an inserter takes from or drops to */

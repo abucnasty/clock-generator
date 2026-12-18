@@ -1,8 +1,8 @@
 import { withPlanningPeriod } from "../../config/planning-period";
 import { beforeAll, describe, expect, it } from "vitest";
 import { Config } from "../../config";
-import { ConfigPaths } from "../../config/config-paths";
-import { TestConfigPaths } from "../../../tests/configs/paths";
+import { config_paths } from "../../config/config-paths";
+import { test_config_paths } from "../../../tests/configs/paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withEveryLaneEnd } from "../../entities/traits/lane-ends";
 import { generateClockAlternatives } from "../alternatives";
@@ -52,7 +52,7 @@ describe("canonicalKey", () => {
 
     it("has a key for the config of every sample", async () => {
         const without: string[] = [];
-        for (const [name, path] of Object.entries(ConfigPaths)) {
+        for (const [name, path] of Object.entries(config_paths)) {
             if (canonicalKey(await loadConfigFromFile(path)) === null) without.push(name);
         }
         expect(without).toEqual([]);
@@ -62,7 +62,7 @@ describe("canonicalKey", () => {
 describe("the memo of the runs of a generation", () => {
     let config: Config;
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
     });
     const options = { logger: quiet, factorio_states: false };
 
@@ -216,7 +216,7 @@ describe("the memo of the runs of a generation", () => {
     });
 
     it("changes nothing a generation yields", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_15_CHEST_FED);
+        const sample = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
         const generate = (min_ticks: number) => withRunMemo(() => {
             const result = generateClockAlternatives(sample, { logger: quiet });
             return { result, hits: currentRunMemo()!.hits };
@@ -233,7 +233,7 @@ describe("the memo of the backpressure loss verdicts of a generation", () => {
     let config: Config;
     let clock: BlueprintGenerationResult;
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         clock = generateClockForConfig(config, { logger: quiet, verify_as_built: false, fuel_consumption_view: false, modulo_blueprint: false, factorio_states: false });
     });
 
@@ -274,7 +274,7 @@ describe("the memo of the backpressure loss verdicts of a generation", () => {
     });
 
     it("tells clocks apart by the cycles they are planned on where those set the clocks of the inserters outside the plan", async () => {
-        const fuel = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
+        const fuel = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
         const built = generateClockForConfig(fuel, { logger: quiet, verify_as_built: false, fuel_consumption_view: false, modulo_blueprint: false, factorio_states: false });
         expect(Object.keys(built.unplanned_inserter_clocks ?? {})).not.toEqual([]);
         expect(disturbanceTrialKey(withPlanningPeriod(fuel, 7), built)).not.toBe(disturbanceTrialKey(fuel, built));

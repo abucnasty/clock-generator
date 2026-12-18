@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Config } from "../../../src/config";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { withEveryLaneEnd } from "../../../src/entities/traits/lane-ends";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartBuild, type PartHand, type PartStep, type PartStock } from "../core-part";
 
 /**
@@ -15,7 +15,7 @@ import { askCorePart, type PartBuild, type PartHand, type PartStep, type PartSto
  */
 const INSERTER = "inserter:2";
 let sample: Config;
-beforeAll(async () => { sample = await loadConfigFromFile(GameFixturePaths.SAME_ITEM_CONFIG); });
+beforeAll(async () => { sample = await loadConfigFromFile(game_fixture_paths.SAME_ITEM_CONFIG); });
 const copy = () => structuredClone(sample);
 
 interface Taken {
@@ -48,7 +48,7 @@ const hasHole = (stock: PartStock) => stock.kind === "moving" && stock.taken!.so
 
 describe("physical belt lane fallback on the core", () => {
     it.each([1, 2] as const)("front underground exit with the same item on both backed-up lanes: preferred=%i", async preferred => {
-        const config = await loadConfigFromFile(path.join(GameFixturePaths.FRONT_UNDERGROUND_EXIT, "config.json"));
+        const config = await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_EXIT, "config.json"));
         for (const lane of config.belts.find(belt => belt.id === 2)!.lanes) lane.ingredient = { name: "accumulator", quality: "normal" };
         const source = config.inserters[1].source;
         if (source.type !== "belt") throw new Error("expected belt input");
@@ -60,7 +60,7 @@ describe("physical belt lane fallback on the core", () => {
     });
 
     it.each([1, 2] as const)("front underground entrance with the same item on both backed-up lanes: preferred=%i", async preferred => {
-        const config = withEveryLaneEnd(await loadConfigFromFile(GameFixturePaths.FRONT_UNDERGROUND_ENTRANCE_SAME_ITEM_CONFIG), "dead_end");
+        const config = withEveryLaneEnd(await loadConfigFromFile(game_fixture_paths.FRONT_UNDERGROUND_ENTRANCE_SAME_ITEM_CONFIG), "dead_end");
         const source = config.inserters[1].source;
         if (source.type !== "belt") throw new Error("expected belt input");
         source.near_lane = preferred;
@@ -72,7 +72,7 @@ describe("physical belt lane fallback on the core", () => {
     });
 
     for (const preferred of [1, 2] as const) it.each([0, 1])(`front underground entrance with the same item on both moving lanes: preferred=${preferred}, phase start=%i`, async start => {
-        const config = await loadConfigFromFile(GameFixturePaths.FRONT_UNDERGROUND_ENTRANCE_SAME_ITEM_CONFIG);
+        const config = await loadConfigFromFile(game_fixture_paths.FRONT_UNDERGROUND_ENTRANCE_SAME_ITEM_CONFIG);
         const source = config.inserters[1].source;
         if (source.type !== "belt") throw new Error("expected belt input");
         source.near_lane = preferred;
@@ -95,7 +95,7 @@ describe("physical belt lane fallback on the core", () => {
         { backedUp: false, start: 1, ticks: [0, 1, 2, 4] },
         { backedUp: true, start: 0, ticks: [0, 1, 2, 3] },
     ])(`front underground entrance: mirrored=${mirrored}, lane ${preferred}, backedUp=$backedUp, phase start=$start`, async ({ backedUp, start, ticks }) => {
-        const config = withEveryLaneEnd(await loadConfigFromFile(path.join(GameFixturePaths.FRONT_UNDERGROUND_ENTRANCE, "config.json")), backedUp ? "dead_end" : "infinite");
+        const config = withEveryLaneEnd(await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_ENTRANCE, "config.json")), backedUp ? "dead_end" : "infinite");
         const source = config.inserters[1].source;
         if (source.type !== "belt") throw new Error("expected belt input");
         source.near_lane = preferred;
@@ -112,12 +112,12 @@ describe("physical belt lane fallback on the core", () => {
         { label: "swapped lanes", swapped: true, preferred: 2, item: "accumulator" },
         { label: "flipped inserter, swapped lanes", swapped: true, preferred: 1, item: "supercapacitor" },
     ] as const)("matches the front underground exit's measured first hand: $label", async ({ swapped, preferred, item }) => {
-        const config = await loadConfigFromFile(path.join(GameFixturePaths.FRONT_UNDERGROUND_EXIT, "config.json"));
+        const config = await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_EXIT, "config.json"));
         if (swapped) config.belts.find(belt => belt.id === 2)!.lanes.reverse();
         const source = config.inserters[1].source;
         if (source.type !== "belt") throw new Error("expected belt input");
         source.near_lane = preferred;
-        // Factorio 2.1.21: mirrored selects lane 2; flipping with swapped ingredients selects lane 1.
+        // Factorio: mirrored selects lane 2; flipping with swapped ingredients selects lane 1.
         const input = take(config, [0, 1, 2, 3]);
         expect(input.takes).toEqual([4, 4, 4, 4]);
         expect(held(input.hand)).toEqual({ item_name: { name: item, quality: "normal" }, quantity: 16 });

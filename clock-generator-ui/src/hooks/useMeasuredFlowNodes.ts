@@ -30,6 +30,6 @@ export function useFlowMeasurements<T extends Node = Node>() {
 
 export function useMeasuredFlowNodes<T extends Node>(nodes: T[]) {
     const { measurements, onNodesChange } = useFlowMeasurements<T>();
-    const measuredNodes = useMemo(() => retainFlowMeasurements(nodes, measurements), [nodes, measurements]);
-    return { nodes: measuredNodes, onNodesChange, measurements };
+    const measured_nodes = useMemo(() => retainFlowMeasurements(nodes, measurements), [nodes, measurements]);
+    return { nodes: measured_nodes, onNodesChange, measurements };
 }

@@ -4,7 +4,7 @@
  * none. Observer only: an event is made from what the call made already, at 0 simulated ticks, and changes no row, verdict or
  * ranking. With no observer, no event is made and nothing more is worked out. An error the observer throws goes to the logger.
  */
-import { defaultLogger, type Logger } from "../common/logger";
+import { default_logger, type Logger } from "../common/logger";
 import type { CheckedLaneRow } from "./checked-lanes";
 import type { OutputLinesStatus } from "./plan/core-result";
 
@@ -49,7 +49,7 @@ let scope: LaneCheckScope = "main";
 export function withLaneCheckObserver<T>(on: LaneCheckObserver | undefined, logger: Logger | undefined, work: () => T): T {
     if (on === undefined || observer?.on === on) return work();
     const outer = observer, outer_scope = scope;
-    observer = { on, logger: logger ?? defaultLogger };
+    observer = { on, logger: logger ?? default_logger };
     scope = "main";
     try {
         return work();

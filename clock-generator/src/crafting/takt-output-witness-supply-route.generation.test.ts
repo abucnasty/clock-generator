@@ -10,9 +10,9 @@ import { quiet } from "./generate-blueprint-test-helpers";
 it("keeps an explicit Always on supply route when requested as a separate task", async () => {
     const fixture = await parseConfig(decompressed(path.join(__dirname, "fixtures", "takt-output-only.json.zst")));
     const config: Config = { ...fixture, setpoint: { ...fixture.setpoint, items_per_second: 87.27272727272727 } };
-    const withOverride: Config = { ...config, inserters: config.inserters.map(arm => arm.id === 6
+    const with_override: Config = { ...config, inserters: config.inserters.map(arm => arm.id === 6
         ? { ...arm, overrides: { ...arm.overrides, enable_control: { mode: "ALWAYS" } } } : arm) };
-    const run = runTaktWitnessTask(withOverride, { logger: quiet });
+    const run = runTaktWitnessTask(with_override, { logger: quiet });
     expect(run?.alternatives[0]).toMatchObject({ id: "takt_batches_observed_witness", maker: "takt-witness",
         assessment: { holds: true }, result: { always_on_reasons: { "inserter:6": { kind: "override" } } } });
 });

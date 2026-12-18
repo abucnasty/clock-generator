@@ -53,7 +53,7 @@ export interface OutputWalkInputs {
     flows: BuildFlows;
     /** The blueprint's entities, by entity number: loader and chest settings, a splitter's filter */
     read: ReadonlyMap<number, BlueprintEntityRead>;
-    geometryData: GeometryData;
+    geometry_data: GeometryData;
     /** The item the walk follows: the setpoint's, else the one the machines suggest */
     target: ItemRef | null;
     /** The stack size of a belt lane, from the research */
@@ -117,7 +117,7 @@ interface Line {
 
 /** The lines of each piece and where each goes on */
 function linesOf(inputs: OutputWalkInputs): Map<string, Line> {
-    const { world, read, geometryData } = inputs;
+    const { world, read, geometry_data } = inputs;
     const lines = new Map<string, Line>();
     const add = (piece: number, line: number, length: number, next: Next) => lines.set(lineId(piece, line), { id: lineId(piece, line), piece, line, length, next });
     const tileOf = (p: BeltPiece) => world.entity(p.entity_number)!.tiles[0];
@@ -171,8 +171,8 @@ function linesOf(inputs: OutputWalkInputs): Map<string, Line> {
                     for (const t of lanes) {
                         if (exit === undefined) {
                             const edge = inputs.whole_edges?.has(lineId(n, t)) === true;
-                            const endChoice = edge ? "drain" : (inputs.output_end_answers?.get(n) ?? OUTPUT_END_DEFAULT);
-                            add(n, t, UNDERGROUND_END_LINE_LENGTH, endChoice === "shut" ? { kind: "end", end: "shut" } : { kind: "drain" });
+                            const end_choice = edge ? "drain" : (inputs.output_end_answers?.get(n) ?? OUTPUT_END_DEFAULT);
+                            add(n, t, UNDERGROUND_END_LINE_LENGTH, end_choice === "shut" ? { kind: "end", end: "shut" } : { kind: "drain" });
                             continue;
                         }
                         add(n, t, UNDERGROUND_END_LINE_LENGTH, { kind: "feeds", line: lineId(n, t + 2) });
@@ -187,7 +187,7 @@ function linesOf(inputs: OutputWalkInputs): Map<string, Line> {
             case "loader": {
                 if (p.end !== "input") break;
                 const before = world.inputsOf(p)[0];
-                const voids = before !== undefined && loaderVoids(world, read, geometryData, p, before);
+                const voids = before !== undefined && loaderVoids(world, read, geometry_data, p, before);
                 for (const t of lanes) add(n, t, LOADER_LINE_LENGTH, { kind: "loader", loader: n, voids });
                 break;
             }
@@ -355,7 +355,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     const dropLine = (d: Drop) => lineId(d.piece, d.lane);
 
     // the trigger: a target drop's stream reaches a sender lane that lands; a stream onto a shut lane is kept for its note
-    const shutBy = new Map<number, Line>();
+    const shut_by = new Map<number, Line>();
     const seeds: Drop[] = [];
     for (const d of drops.filter(isTarget)) {
         const seen = new Set<string>();
@@ -368,7 +368,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
             seen.add(id);
             if (line.next.kind === "side") {
                 if (line.next.passing) triggered = true;
-                else if (!shutBy.has(d.entity)) shutBy.set(d.entity, line);
+                else if (!shut_by.has(d.entity)) shut_by.set(d.entity, line);
                 continue;
             }
             queue.push(...nextsOf(line));
@@ -378,9 +378,9 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
 
     // the closure of the triggered drops' lines
     const taken = new Set<string>();
-    const usedLines = new Set(drops.map(dropLine));
-    const pieceLines = new Map<number, string[]>();
-    for (const line of lines.values()) pieceLines.set(line.piece, [...(pieceLines.get(line.piece) ?? []), line.id]);
+    const used_lines = new Set(drops.map(dropLine));
+    const piece_lines = new Map<number, string[]>();
+    for (const line of lines.values()) piece_lines.set(line.piece, [...(piece_lines.get(line.piece) ?? []), line.id]);
     const grow = (start: string) => {
         const stack = [start];
         while (stack.length > 0) {
@@ -389,7 +389,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
             taken.add(id);
             const line = lines.get(id)!;
             stack.push(...nextsOf(line), ...(feeders.get(id) ?? []));
-            if (line.next.kind === "splitter") stack.push(...pieceLines.get(line.piece)!);
+            if (line.next.kind === "splitter") stack.push(...piece_lines.get(line.piece)!);
         }
     };
     /** The lines from a line downstream to its ends, and every line that goes into them: what a lane of a walked piece would add */
@@ -416,10 +416,10 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     for (let changed = true; changed;) {
         changed = false;
         for (const id of [...taken]) {
-            for (const other of pieceLines.get(lines.get(id)!.piece) ?? []) {
+            for (const other of piece_lines.get(lines.get(id)!.piece) ?? []) {
                 if (taken.has(other)) continue;
                 const added = reach(other);
-                const used = [...added].some((x) => usedLines.has(x) || lines.get(x)!.next.kind === "side");
+                const used = [...added].some((x) => used_lines.has(x) || lines.get(x)!.next.kind === "side");
                 const mapped = [...added].some((x) => { const s = endSource(x); return s !== null && s.belt !== null && s.lane !== null; });
                 if (used || mapped) {
                     grow(other);
@@ -436,19 +436,19 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
     for (const id of taken) {
         const line = lines.get(id)!;
         for (const next of nextsOf(line)) join(id, next);
-        for (const other of pieceLines.get(line.piece) ?? []) join(id, other);
+        for (const other of piece_lines.get(line.piece) ?? []) join(id, other);
     }
-    const byRoot = new Map<string, Component>();
+    const by_root = new Map<string, Component>();
     for (const id of taken) {
         const r = root(id);
-        if (!byRoot.has(r)) byRoot.set(r, { lines: new Set(), drops: [] });
-        byRoot.get(r)!.lines.add(id);
+        if (!by_root.has(r)) by_root.set(r, { lines: new Set(), drops: [] });
+        by_root.get(r)!.lines.add(id);
     }
     for (const d of drops) {
         const id = dropLine(d);
-        if (taken.has(id)) byRoot.get(root(id))!.drops.push(d);
+        if (taken.has(id)) by_root.get(root(id))!.drops.push(d);
     }
-    const components = [...byRoot.values()].filter((c) => c.drops.some((d) => seeds.includes(d)));
+    const components = [...by_root.values()].filter((c) => c.drops.some((d) => seeds.includes(d)));
 
     const fallbacks: OutputLinesFallback[] = [];
     const walked: WalkedComponent[] = [];
@@ -493,7 +493,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
             fallback(d, "drop-no-rule", `It drops ${item} onto a belt that side-loads, and ${read}.`, "other-item");
             continue;
         }
-        const shut = shutBy.get(d.entity);
+        const shut = shut_by.get(d.entity);
         if (shut !== undefined && shut.next.kind === "side") {
             const receiver = world.piece(shut.next.piece)!;
             fallback(d, "drop-no-rule", `It drops onto a belt whose lane ${shut.line} side-loads onto lane ${shut.next.lane} of ${withArticle(nameOf(receiver.name))}, which the underground's hood shuts: no item passes.`, "shut-lane");
@@ -520,21 +520,21 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
     const { world, geometry, read, target } = inputs;
     const ids = [...component.lines];
     const pieces = [...new Set(ids.map((id) => lines.get(id)!.piece))].sort((a, b) => a - b);
-    const pieceSet = new Set(pieces);
+    const piece_set = new Set(pieces);
     const nameOf = nameInSentence(inputs);
     const refuse = (rule: FallbackRule, reason: string) => ({ rule, reason });
 
     // a loop that reaches no end
     const ends = (id: string) => { const k = lines.get(id)!.next.kind; return k === "loader" || k === "end" || k === "drain"; };
-    const reachesEnd = new Set<string>(ids.filter(ends));
+    const reaches_end = new Set<string>(ids.filter(ends));
     for (let changed = true; changed;) {
         changed = false;
         for (const id of ids) {
-            if (reachesEnd.has(id)) continue;
-            if (nextsOf(lines.get(id)!).some((x) => reachesEnd.has(x))) { reachesEnd.add(id); changed = true; }
+            if (reaches_end.has(id)) continue;
+            if (nextsOf(lines.get(id)!).some((x) => reaches_end.has(x))) { reaches_end.add(id); changed = true; }
         }
     }
-    const loop = ids.find((id) => !reachesEnd.has(id));
+    const loop = ids.find((id) => !reaches_end.has(id));
     if (loop !== undefined) return refuse("cycle-no-end", "Only lines that reach an end are modelled there; this line goes round in a loop.");
 
     const splitters = pieces.filter((n) => world.piece(n)!.kind === "splitter");
@@ -549,24 +549,24 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
     for (const n of splitters) {
         if (read.get(n)?.filter !== undefined) return refuse("splitter-filtered", "Only splitters with no filter are modelled there; this line's splitter has a filter.");
     }
-    const notTurbo = pieces.find((n) => world.piece(n)!.kind !== "loader" && !MODELLED_BELTS.includes(world.piece(n)!.name));
-    if (notTurbo !== undefined) return refuse("belt-not-modelled", `Only turbo belts are modelled there; this line uses ${nameOf(world.piece(notTurbo)!.name)}s.`);
+    const not_turbo = pieces.find((n) => world.piece(n)!.kind !== "loader" && !MODELLED_BELTS.includes(world.piece(n)!.name));
+    if (not_turbo !== undefined) return refuse("belt-not-modelled", `Only turbo belts are modelled there; this line uses ${nameOf(world.piece(not_turbo)!.name)}s.`);
     if (inputs.stack !== MODELLED_STACK) return { ...refuse("belt-not-modelled", `Only belts with stacks of ${MODELLED_STACK} items are modelled there; this line has stacks of ${inputs.stack}.`), cause: "belt-stack-size" };
     const loader = ids.map((id) => lines.get(id)!.next).find((next) => next.kind === "loader" && !next.voids);
     if (loader !== undefined && loader.kind === "loader") {
         return refuse("loader-end-not-modelled", "Only loader ends that take every item into an infinity chest that removes them are modelled there; this line's loader end does not.");
     }
-    const pickup = geometry.pickups.find((p) => pieceSet.has(p.piece));
+    const pickup = geometry.pickups.find((p) => piece_set.has(p.piece));
     if (pickup !== undefined) return refuse("pickup-from-line", "Only lines that no inserter takes from are modelled there; an inserter takes from this line.");
     // any other feed: a loader that puts items onto a walked piece, a drop of another item or of an inserter the import leaves out
     for (const p of world.pieces) {
         if (p.kind !== "loader" || p.end !== "output" || p.loader?.chest == null) continue;
-        if (pieceSet.has(p.loader.chest)) return refuse("other-feed", "A loader puts items onto this line; that is not modelled.");
+        if (piece_set.has(p.loader.chest)) return refuse("other-feed", "A loader puts items onto this line; that is not modelled.");
     }
-    const ownDrops = new Set(drops.map((d) => d.entity));
+    const own_drops = new Set(drops.map((d) => d.entity));
     for (const d of geometry.drops) {
-        if (!pieceSet.has(d.piece)) continue;
-        if (!ownDrops.has(d.inserter)) return refuse("other-feed", "An inserter that the site leaves out drops onto this line; that is not modelled.");
+        if (!piece_set.has(d.piece)) continue;
+        if (!own_drops.has(d.inserter)) return refuse("other-feed", "An inserter that the site leaves out drops onto this line; that is not modelled.");
     }
     const other = component.drops.find((d) => !(d.items.length === 1 && sameItem(d.items[0], target)));
     if (other !== undefined && target !== null) {
@@ -579,40 +579,40 @@ function componentRefusal(inputs: OutputWalkInputs, lines: ReadonlyMap<string, L
 /** The walk of one component for the writer, with its terminal sources, its loader ends and the validator's problems */
 function graphOf(lines: ReadonlyMap<string, Line>, component: Component, inputs: OutputWalkInputs, drops: OutputLinesWalk["drops"]) {
     const { world } = inputs;
-    const walkLines: OutputLinesLine[] = [];
+    const walk_lines: OutputLinesLine[] = [];
     const side_loads: OutputLinesSideLoad[] = [];
     const terminal_sources = new Map<string, OutputLineSource>();
     const loaders: number[] = [];
-    const unpairedEntrances = new Set<number>();
+    const unpaired_entrances = new Set<number>();
     const physical = (line: Line) => ((line.line - 1) % 2 + 1) as 1 | 2;
     for (const id of component.lines) {
         const line = lines.get(id)!;
         const piece = world.piece(line.piece);
         if (piece?.kind === "underground" && piece.end === "input" && piece.partner === null
             && inputs.whole_edges?.has(id) !== true) {
-            unpairedEntrances.add(line.piece);
+            unpaired_entrances.add(line.piece);
         }
         const base = { id, length: line.length };
         const named = { entity: line.piece, line: line.line };
         switch (line.next.kind) {
-            case "feeds": walkLines.push({ ...base, feeds: line.next.line, ...named }); break;
+            case "feeds": walk_lines.push({ ...base, feeds: line.next.line, ...named }); break;
             case "side":
-                walkLines.push({ ...base, ...named });
+                walk_lines.push({ ...base, ...named });
                 side_loads.push({ sender: id, receiver: line.next.receiver, side: line.next.side, onto: line.next.onto });
                 break;
-            case "splitter": walkLines.push({ ...base, ...named }); break;
+            case "splitter": walk_lines.push({ ...base, ...named }); break;
             case "end":
-                walkLines.push({ ...base, end: "shut", ...named });
+                walk_lines.push({ ...base, end: "shut", ...named });
                 terminal_sources.set(id, inputs.sourceOf(line.piece, physical(line)));
                 break;
             case "loader":
-                walkLines.push({ ...base, end: "loader", ...named });
+                walk_lines.push({ ...base, end: "loader", ...named });
                 terminal_sources.set(id, inputs.sourceOf(line.piece, physical(line)));
                 loaders.push(line.next.loader);
                 break;
             case "drain": {
                 const drain = `${DRAIN}${id}`;
-                walkLines.push({ ...base, feeds: drain, ...named }, { id: drain, length: LOADER_LINE_LENGTH, end: "loader" });
+                walk_lines.push({ ...base, feeds: drain, ...named }, { id: drain, length: LOADER_LINE_LENGTH, end: "loader" });
                 terminal_sources.set(id, inputs.sourceOf(line.piece, physical(line)));
                 break;
             }
@@ -628,8 +628,8 @@ function graphOf(lines: ReadonlyMap<string, Line>, component: Component, inputs:
                 input_priority: s.input_priority as OutputLinesSplitter["input_priority"], output_priority: s.output_priority as OutputLinesSplitter["output_priority"],
             };
         });
-    const walk: OutputLinesWalk = { lines: walkLines, side_loads, splitters, drops, copies: 1, fallbacks: [] };
-    return { walk, terminal_sources, loaders, unpaired_entrances: [...unpairedEntrances].sort((a, b) => a - b) };
+    const walk: OutputLinesWalk = { lines: walk_lines, side_loads, splitters, drops, copies: 1, fallbacks: [] };
+    return { walk, terminal_sources, loaders, unpaired_entrances: [...unpaired_entrances].sort((a, b) => a - b) };
 }
 
 export type { OutputLinesFallback };

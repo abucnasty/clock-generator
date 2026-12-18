@@ -19,7 +19,7 @@ interface LayoutFeed {
     belts: BeltFormData[];
     chests: ChestFormData[];
     drills: DrillFormData[];
-    notClocked: NotClockedRow[];
+    not_clocked: NotClockedRow[];
 }
 
 /** What the feed reads of a pasted blueprint */
@@ -35,35 +35,35 @@ const EVERY_LIST = { machines: true, drills: true, inserters: true, belts: true,
  * made on an empty form, never on the open build, so no row of the open build is drawn. They go to the view only.
  */
 export function questionLayoutFeed(pasted: FeedSource): LayoutFeed {
-    const { lines, drills: drillPlaces, inserter_lines, held_back } = pasted.layout;
-    const placeOfLine = new Map(lines.map(line => [line.first, line.place]));
-    const beltById = new Map(pasted.belts.map(belt => [belt.id, belt]));
+    const { lines, drills: drill_places, inserter_lines, held_back } = pasted.layout;
+    const place_of_line = new Map(lines.map(line => [line.first, line.place]));
+    const belt_by_id = new Map(pasted.belts.map(belt => [belt.id, belt]));
     const belts = lines.flatMap(line => {
-        const row = line.belt === null ? undefined : beltById.get(line.belt);
+        const row = line.belt === null ? undefined : belt_by_id.get(line.belt);
         return row === undefined ? [] : [{ ...row, id: line.place }];
     });
-    const placeOfDrill = new Map(drillPlaces.flatMap(drill => drill.drill === null ? [] : [[drill.drill, drill.place] as const]));
-    const linesOfInserter = new Map(inserter_lines.filter(row => !row.held_back).map(row => [row.id, row]));
+    const place_of_drill = new Map(drill_places.flatMap(drill => drill.drill === null ? [] : [[drill.drill, drill.place] as const]));
+    const lines_of_inserter = new Map(inserter_lines.filter(row => !row.held_back).map(row => [row.id, row]));
     const inserters = pasted.inserters.map(inserter => {
-        const row = linesOfInserter.get(inserter.id ?? 0);
+        const row = lines_of_inserter.get(inserter.id ?? 0);
         const pointed = <End extends { type: string; id: number }>(end: End, first: number | null | undefined): End => {
-            const place = first === null || first === undefined ? undefined : placeOfLine.get(first);
+            const place = first === null || first === undefined ? undefined : place_of_line.get(first);
             return end.type === 'belt' && place !== undefined ? { ...end, id: place } : end;
         };
         return { ...inserter, source: pointed(inserter.source, row?.source_line), sink: pointed(inserter.sink, row?.sink_line) };
     });
-    const emptyForm = { ...createDefaultConfig(), machines: [] };
-    const made = applyPaste(emptyForm, {
+    const empty_form = { ...createDefaultConfig(), machines: [] };
+    const made = applyPaste(empty_form, {
         machines: pasted.machines,
-        drills: pasted.drills.map(drill => ({ ...drill, id: placeOfDrill.get(drill.id) ?? drill.id })),
+        drills: pasted.drills.map(drill => ({ ...drill, id: place_of_drill.get(drill.id) ?? drill.id })),
         inserters: [...inserters, ...held_back.inserters],
         belts: [...belts, ...held_back.belts],
         chests: pasted.chests,
         guidance: O.none,
         suggested_target: O.none,
     }, EVERY_LIST);
-    const notClocked = pasted.layout.not_clocked.map(row => ({ ...row, words: notClockedText(row.code) }));
-    return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: [...made.drills?.configs ?? [], ...held_back.drills.map(drill => ({ ...drill, _uuid: crypto.randomUUID() }))], notClocked };
+    const not_clocked = pasted.layout.not_clocked.map(row => ({ ...row, words: notClockedText(row.code) }));
+    return { machines: made.machines, inserters: made.inserters, belts: made.belts, chests: made.chests, drills: [...made.drills?.configs ?? [], ...held_back.drills.map(drill => ({ ...drill, _uuid: crypto.randomUUID() }))], not_clocked };
 }
 
 /** What the lanes read of a question */
@@ -149,8 +149,8 @@ export function inferredLaneDefault(pasted: LaneSource, question: FeedQuestion, 
     if (question.kind !== 'lane-item' || question.subject.lane === undefined) return null;
     if (answers[question.key] !== undefined) return null;
     const lane = question.subject.lane;
-    const siblingKey = `lane-item:${question.subject.entity_number}:${3 - lane}`;
-    if (answers[siblingKey] === undefined) return null;
+    const sibling_key = `lane-item:${question.subject.entity_number}:${3 - lane}`;
+    if (answers[sibling_key] === undefined) return null;
     const line = pasted.layout.lines.find(candidate => candidate.first === question.subject.entity_number);
     if (line === undefined || line.filled_lanes?.includes(lane) !== true) return null;
     return laneItemOf(pasted, line, lane);
@@ -167,7 +167,7 @@ export function questionLanes(pasted: FeedSource & Pick<PastedBlueprint, 'questi
     const { lines } = pasted.layout;
     const asked = new Set(pasted.questions.map(question => question.key));
     const keys = new Map<string, { first: number; key: string }>();
-    const rateKeys = new Map<string, { first: number; key: string }>();
+    const rate_keys = new Map<string, { first: number; key: string }>();
     const belts = new Map<number, LaneEditorBelt>();
     for (const line of lines) {
         if (line.pieces.length === 0) continue;
@@ -181,16 +181,16 @@ export function questionLanes(pasted: FeedSource & Pick<PastedBlueprint, 'questi
             const given = laneItemOf(pasted, line, lane);
             const item = edited && (answer === null || isItemRef(answer)) ? answer : inferred ?? given;
             // a lane is given a rate where its rate question was shown and is asked now or has an answer
-            const rateKey = `lane-export:${line.first}:${lane}`;
-            rateKeys.set(`${line.place}:${lane}`, { first: line.first, key: rateKey });
-            const rated = shown.has(rateKey) && (asked.has(rateKey) || answers[rateKey] !== undefined);
-            const rateAnswer = answers[rateKey];
-            const typed = rateAnswer == null || isItemRef(rateAnswer) ? NaN : Number(rateAnswer);
+            const rate_key = `lane-export:${line.first}:${lane}`;
+            rate_keys.set(`${line.place}:${lane}`, { first: line.first, key: rate_key });
+            const rated = shown.has(rate_key) && (asked.has(rate_key) || answers[rate_key] !== undefined);
+            const rate_answer = answers[rate_key];
+            const typed = rate_answer == null || isItemRef(rate_answer) ? NaN : Number(rate_answer);
             const rate = rated ? (Number.isFinite(typed) && typed > 0 ? typed : null) : undefined;
             return { id: lane, side: lane === 1 ? 'left' : 'right', item, candidates: edited ? question.candidates.filter(isItemRef) : null, ...(rate !== undefined && { rate }) };
         });
         const directions = new Map(line.pieces.flatMap(piece => tilesOf(piece.x, piece.y).map(([x, y]) => [tileKey(x, y), piece.direction] as const)));
         belts.set(line.place, { lanes, directions });
     }
-    return { belts, keyOf: (beltId, lane) => keys.get(`${beltId}:${lane}`) ?? null, rateKeyOf: (beltId, lane) => rateKeys.get(`${beltId}:${lane}`) ?? null };
+    return { belts, keyOf: (belt_id, lane) => keys.get(`${belt_id}:${lane}`) ?? null, rateKeyOf: (belt_id, lane) => rate_keys.get(`${belt_id}:${lane}`) ?? null };
 }

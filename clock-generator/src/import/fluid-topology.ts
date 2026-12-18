@@ -38,9 +38,9 @@ const advance = (from: Point, direction: number, distance = 1) => {
 const storageCapacity = (volume?: number): Capacity => volume !== undefined && Number.isFinite(volume) && volume > 0
     ? { kind: "known", volume, source: "prototype" }
     : { kind: "unresolved", reason: "storage-volume" };
-const machineCapacity = { kind: "unresolved", reason: "effective-machine-volume" } as const;
+const machine_capacity = { kind: "unresolved", reason: "effective-machine-volume" } as const;
 
-function placePort(node: Node, prototype: FluidPortPrototype, box: number, localIndex: number): Port | null {
+function placePort(node: Node, prototype: FluidPortPrototype, box: number, local_index: number): Port | null {
     const { direction, mirror, position } = node.entity;
     const kind = prototype.connection_type ?? "normal";
     if ((kind !== "normal" && kind !== "underground") || prototype.direction === undefined || !Number.isInteger(prototype.direction)
@@ -50,7 +50,7 @@ function placePort(node: Node, prototype: FluidPortPrototype, box: number, local
     const turned = prototype.positions ? point : turnedVector({ x: mirror ? -point.x : point.x, y: point.y }, direction);
     if (prototype.positions && mirror) return null;
     return {
-        id: `${node.id}:${box}:${localIndex + 1}`,
+        id: `${node.id}:${box}:${local_index + 1}`,
         position: { x: position.x + turned.x, y: position.y + turned.y },
         direction: (direction + (mirror ? 16 - prototype.direction : prototype.direction)) % 16,
         flow: prototype.flow_direction ?? "input-output",
@@ -104,22 +104,22 @@ function components(nodes: readonly Node[]) {
 }
 
 function connect(ports: Port[], tiles: readonly BlueprintTile[], data: FluidPrototypes, report: Report): Edge[] {
-    const byKey = new Map<string, Port[]>();
+    const by_key = new Map<string, Port[]>();
     for (const port of ports) {
         const key = portKey(port.position, port.direction);
-        const group = byKey.get(key) ?? [];
+        const group = by_key.get(key) ?? [];
         group.push(port);
-        byKey.set(key, group);
+        by_key.set(key, group);
     }
     const mates = new Map<Port, Port>();
-    const tileAt = new Map(tiles.map(tile => [pointKey(tile.position), tile.name]));
-    const knownTiles = new Set(data.tiles);
-    const blockedTiles = new Map(Object.entries(data.tile_obstructions).map(([layer, names]) => [layer, new Set(names)]));
+    const tile_at = new Map(tiles.map(tile => [pointKey(tile.position), tile.name]));
+    const known_tiles = new Set(data.tiles);
+    const blocked_tiles = new Map(Object.entries(data.tile_obstructions).map(([layer, names]) => [layer, new Set(names)]));
     const shareCategory = (a: Port, b: Port) => a.categories.some(category => b.categories.includes(category));
     for (const port of ports) {
         for (let distance = 1; distance <= (port.kind === "surface" ? 1 : port.reach); distance++) {
             const position = advance(port.position, port.direction, distance);
-            const candidates = (byKey.get(portKey(position, opposite(port.direction))) ?? []).filter(other =>
+            const candidates = (by_key.get(portKey(position, opposite(port.direction))) ?? []).filter(other =>
                 other.node.entity !== port.node.entity && other.kind === port.kind && shareCategory(port, other)
                 && (other.kind !== "underground" || distance <= other.reach)
                 && (port.flow === "input-output" || other.flow === "input-output" || port.flow !== other.flow));
@@ -145,9 +145,9 @@ function connect(ports: Port[], tiles: readonly BlueprintTile[], data: FluidProt
         const layers = [...new Set([...a.layers, ...b.layers])];
         let unknown = false, blocked = false;
         for (let step = 1; layers.length > 0 && step < distance; step++) {
-            const tile = tileAt.get(pointKey(tileOf(advance(a.position, a.direction, step))));
-            if (tile === undefined || !knownTiles.has(tile)) unknown = true;
-            else if (layers.some(layer => blockedTiles.get(layer)?.has(tile))) blocked = true;
+            const tile = tile_at.get(pointKey(tileOf(advance(a.position, a.direction, step))));
+            if (tile === undefined || !known_tiles.has(tile)) unknown = true;
+            else if (layers.some(layer => blocked_tiles.get(layer)?.has(tile))) blocked = true;
         }
         if (blocked) report("underground-tile-blocked", a.node, a, b);
         else {
@@ -250,10 +250,10 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
     if (prototypes === undefined) return undefined;
     const sources = new Map(entities.map(entity => [entity.entity_number, entity]));
     const configured = new Map(machines.map(machine => [machine.entity_number, machine.config]));
-    const badPlacement = new Set(world.problems.filter(problem => problem.code === "off-grid" || problem.code === "bad-direction").map(problem => problem.entity_number));
+    const bad_placement = new Set(world.problems.filter(problem => problem.code === "off-grid" || problem.code === "bad-direction").map(problem => problem.entity_number));
     const nodes: Node[] = [];
-    const placedMachines: { profile: Omit<Machine, "boxes">; boxes: { node: Node; profile: Pick<MachineBox, "index" | "role" | "amount" | "multiplier" | "prototype_volumes"> }[] }[] = [];
-    const pumpNodes: Pump[] = [];
+    const placed_machines: { profile: Omit<Machine, "boxes">; boxes: { node: Node; profile: Pick<MachineBox, "index" | "role" | "amount" | "multiplier" | "prototype_volumes"> }[] }[] = [];
+    const pump_nodes: Pump[] = [];
     const diagnostics: Diagnostic[] = [];
     const report: Report = (reason, node, port, other) => diagnostics.push({
         reason, ...(node && { entity_number: node.entity.entity_number, box: node.id }),
@@ -271,7 +271,7 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
             return node;
         };
         const addPorts = (node: Node, box: FluidBoxPrototype, index: number, use: (port: FluidPortPrototype) => boolean) => {
-            if (!entity.placed || badPlacement.has(number)) {
+            if (!entity.placed || bad_placement.has(number)) {
                 report("missing-geometry", node);
                 return;
             }
@@ -291,14 +291,14 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
             if (active.length === 0) continue;
             const boxes = active.map(({ fluid, role, boxes, unresolved }, i) => {
                 const index = i + 1;
-                const node = addNode("machine", index, fluid.name, machineCapacity);
+                const node = addNode("machine", index, fluid.name, machine_capacity);
                 report("machine-capacity-unknown", node);
                 if (unresolved) report("missing-geometry", node);
                 else for (const row of boxes) addPorts(node, row.box, row.index, () => true);
                 return { node, profile: { index, role, amount: fluid.amount ?? null, multiplier: fluid.fluidbox_multiplier ?? 3,
                     prototype_volumes: boxes.map(({ box }) => box.volume ?? null) } };
             });
-            placedMachines.push({ boxes, profile: { entity_number: number, machine_id: config.id, prototype: entity.name,
+            placed_machines.push({ boxes, profile: { entity_number: number, machine_id: config.id, prototype: entity.name,
                 recipe: config.recipe.name, quality: source.quality, recipe_quality: config.recipe.quality,
                 crafting_speed: config.crafting_speed, productivity: config.productivity, position: entity.position,
                 direction: entity.direction, mirror: entity.mirror } });
@@ -315,7 +315,7 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
                     addPorts(input, box, 1, port => port.flow_direction === "input");
                     addPorts(output, box, 1, port => port.flow_direction === "output");
                 } else report("missing-geometry", input);
-                pumpNodes.push({ entity: source, input, output });
+                pump_nodes.push({ entity: source, input, output });
                 report("pump-transfer-unverified", input);
             } else {
                 const node = addNode("storage", 1, fluid, capacity);
@@ -327,40 +327,40 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
         }
     }
     if (nodes.length === 0) return undefined;
-    const blueprintVersion = version && `${version.major}.${version.minor}.${version.patch}`;
-    if (blueprintVersion !== null && blueprintVersion !== prototypes.version) diagnostics.push({ reason: "prototype-version-mismatch" });
+    const blueprint_version = version && `${version.major}.${version.minor}.${version.patch}`;
+    if (blueprint_version !== null && blueprint_version !== prototypes.version) diagnostics.push({ reason: "prototype-version-mismatch" });
 
     const ports = nodes.flatMap(node => node.ports);
     const edges = compatibleEdges(nodes, connect(ports, tiles, prototypes, report), report);
     const { segments, memberships, live, firstFluid } = buildSegments(nodes, edges, diagnostics);
     const systems = components(nodes);
     for (const { a, b } of edges) systems.join(a.node, b.node);
-    const systemFluid = new Map<Node, string>();
-    for (const node of nodes) if (node.fluid !== null) systemFluid.set(systems.root(node), node.fluid);
-    for (const { input, output } of pumpNodes) {
-        const left = systemFluid.get(systems.root(input));
-        const right = systemFluid.get(systems.root(output));
+    const system_fluid = new Map<Node, string>();
+    for (const node of nodes) if (node.fluid !== null) system_fluid.set(systems.root(node), node.fluid);
+    for (const { input, output } of pump_nodes) {
+        const left = system_fluid.get(systems.root(input));
+        const right = system_fluid.get(systems.root(output));
         if (left !== undefined && right !== undefined && left !== right) {
             diagnostics.push({ reason: "incompatible-fluid", entity_number: input.entity.entity_number });
             continue;
         }
         systems.join(input, output);
         const fluid = left ?? right;
-        if (fluid !== undefined) systemFluid.set(systems.root(input), fluid);
+        if (fluid !== undefined) system_fluid.set(systems.root(input), fluid);
     }
     const systemId = (node: Node) => `system:${systems.root(node).id}`;
-    const segmentRows: FluidTopology["segments"] = [];
+    const segment_rows: FluidTopology["segments"] = [];
     const connections: FluidTopology["connections"] = [];
-    const systemRows = new Map<Node, FluidTopology["systems"][number]>();
+    const system_rows = new Map<Node, FluidTopology["systems"][number]>();
     for (const node of nodes) if (systems.root(node) === node) {
-        systemRows.set(node, { id: systemId(node), fluid: systemFluid.get(node) ?? null, segments: [] });
+        system_rows.set(node, { id: systemId(node), fluid: system_fluid.get(node) ?? null, segments: [] });
     }
     for (const [id, row] of segments) {
         const root = systems.root(row.members.values().next().value!);
-        const system = systemRows.get(root)!;
+        const system = system_rows.get(root)!;
         system.segments.push(id);
         const volume = row.storage.reduce((sum, node) => sum + (node.capacity.kind === "known" ? node.capacity.volume : 0), 0);
-        segmentRows.push({
+        segment_rows.push({
             id, system: system.id, fluid: firstFluid(row.members) ?? system.fluid, capacity: row.storage.some(node => node.capacity.kind === "unresolved")
                 ? { kind: "unresolved", reason: "storage-volume" } : { kind: "known", volume, source: "prototype" },
             boxes: nodes.filter(node => node.kind === "machine" && row.members.has(node)).map(node => node.id),
@@ -372,27 +372,27 @@ export function fluidTopologyOf({ world, entities, machines, version, tiles = []
         })));
     }
     for (const node of nodes) {
-        const livePorts = node.ports.filter(port => live.has(port));
-        if (node.kind === "machine" && livePorts.length === 0) report("unconnected-box", node);
-        if (node.kind === "storage" && node.entity.prototype === "pipe" && livePorts.length <= 1) report("open-end", node);
+        const live_ports = node.ports.filter(port => live.has(port));
+        if (node.kind === "machine" && live_ports.length === 0) report("unconnected-box", node);
+        if (node.kind === "storage" && node.entity.prototype === "pipe" && live_ports.length <= 1) report("open-end", node);
     }
-    const currentPorts = new Map(ports.map(port => [port.id, port]));
+    const current_ports = new Map(ports.map(port => [port.id, port]));
     for (const { a, b } of cut?.whole?.connections ?? []) for (const [kept, other] of [[a, b], [b, a]]) {
-        const port = currentPorts.get(kept);
-        const otherNumber = Number(other.split(":")[0]);
-        if (port !== undefined && cut?.removed.has(otherNumber)) diagnostics.push({ reason: "selection-cut",
-            entity_number: port.node.entity.entity_number, other_entity_number: otherNumber, port: kept, box: port.node.id });
+        const port = current_ports.get(kept);
+        const other_number = Number(other.split(":")[0]);
+        if (port !== undefined && cut?.removed.has(other_number)) diagnostics.push({ reason: "selection-cut",
+            entity_number: port.node.entity.entity_number, other_entity_number: other_number, port: kept, box: port.node.id });
     }
     return {
         prototype_version: prototypes.version, prototype_build: prototypes.build,
-        blueprint_version: blueprintVersion === null ? null : `${blueprintVersion}.${version!.build}`,
-        machines: placedMachines.map(({ profile, boxes }) => ({ ...profile, boxes: boxes.map(({ node, profile: box }) => ({
+        blueprint_version: blueprint_version === null ? null : `${blueprint_version}.${version!.build}`,
+        machines: placed_machines.map(({ profile, boxes }) => ({ ...profile, boxes: boxes.map(({ node, profile: box }) => ({
             ...box, id: node.id, fluid: node.fluid!, capacity: node.capacity, system: systemId(node),
             segments: memberships.get(node) ?? [], live_ports: node.ports.filter(port => live.has(port)).length,
             ports: node.ports.map(({ id, position, direction, flow, kind, prototype_box }) => ({ id, position, direction, flow, kind, prototype_box })),
         })) })),
-        systems: [...systemRows.values()], segments: segmentRows, connections,
-        pumps: pumpNodes.map(({ entity, input, output }) => ({
+        systems: [...system_rows.values()], segments: segment_rows, connections,
+        pumps: pump_nodes.map(({ entity, input, output }) => ({
             entity_number: entity.entity_number, system: systemId(input) === systemId(output) ? systemId(input) : null,
             from: memberships.get(input)?.[0] ?? null, to: memberships.get(output)?.[0] ?? null,
             control: entity.wired && entity.control_behavior?.circuit_enabled === true ? "circuit-dependent" : "always-on",

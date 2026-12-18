@@ -15,11 +15,11 @@ function PlanCounts({ before, after }: { before: ReturnType<typeof counts>; afte
 }
 
 /** One explicit choice before Import. Whole build always means the original paste, never a split-1 candidate. */
-export function PlanAs({ config, checked, structure, setpointPrompt, selected, onSelect }: {
+export function PlanAs({ config, checked, structure, setpoint_prompt, selected, onSelect }: {
     config: Preview;
     checked: CheckedRepeatedUnitConversion | null;
     structure?: RepeatedUnitStructure | null;
-    setpointPrompt?: string;
+    setpoint_prompt?: string;
     selected: RepeatedUnitConversionPlan | null;
     onSelect: (plan: RepeatedUnitConversionPlan | null) => void;
 }) {
@@ -66,7 +66,7 @@ export function PlanAs({ config, checked, structure, setpointPrompt, selected, o
         </FormControl>
         <PlanCounts before={before} after={after} />
         {available.length > 0 && <Typography variant="caption" color="text.secondary">The layout frames each group. Gold frames show the groups used to make the clock. Faded frames show where they repeat.</Typography>}
-        {structure && setpointPrompt && <Typography variant="body2" sx={{ mt: 1 }}>{setpointPrompt}</Typography>}
+        {structure && setpoint_prompt && <Typography variant="body2" sx={{ mt: 1 }}>{setpoint_prompt}</Typography>}
         {structure && checked?.kind === 'unavailable' && <Typography variant="body2" sx={{ mt: 1 }}>{checked.reason.message}</Typography>}
         {checked?.kind === 'available' && checked.splits.filter(split => split.kind === 'unavailable').map(split => {
             const copies = multipliedCopies(before.copies, split.split);

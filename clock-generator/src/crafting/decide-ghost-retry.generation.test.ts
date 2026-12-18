@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { openNativeSession } from "../core-node";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives } from "../index";
 import { generateQuietClockAlternatives } from "./alternatives";
@@ -15,7 +15,7 @@ const shiftedWorkOf = (ledger: TickLedgerCount) => ledger.rows
     .map(({ loop, runs, ticks }) => ({ loop, runs, ticks }));
 
 it("keeps the better ghost wakeup retry in the quiet listing without repeating the losing trial's shifted start", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
+    const config = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
     const generate = () => {
         const events: MakerLogEvent[] = [];
         let ledger: TickLedgerCount | undefined;
@@ -60,12 +60,12 @@ it("keeps the better ghost wakeup retry in the quiet listing without repeating t
 });
 
 it("reports every shifted start to a callback supplied by the options object", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
+    const config = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
     const reports: GenerationProgress[] = [];
     const report = (progress: GenerationProgress) => { reports.push(progress); };
     const options = new Proxy({ logger: quiet }, {
         get(target, key, receiver) {
-            return key === "on_progress" ? report : Reflect.get(target, key, receiver);
+            return key === "onProgress" ? report : Reflect.get(target, key, receiver);
         },
     });
     generateClockAlternatives(config, options);
@@ -75,14 +75,14 @@ it("reports every shifted start to a callback supplied by the options object", a
 });
 
 it("reports shifted starts to a progress callback registered during generation", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
+    const config = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
     const reports: GenerationProgress[] = [];
     const options: GenerateClockOptions = { logger: quiet };
     let fills = 0;
     // The three Takt hand-validation replays precede Euclidean Swings. Register at its first fill.
     const stopObserving = observeFills(() => {
         if (++fills !== 53) return;
-        options.on_progress = progress => { reports.push(progress); };
+        options.onProgress = progress => { reports.push(progress); };
         stopObserving();
     });
     try {

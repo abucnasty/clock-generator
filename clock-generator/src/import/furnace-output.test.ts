@@ -22,7 +22,7 @@ const RESEARCH = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/parts
  */
 const TWO_UNITS = {
     item: "blueprint",
-    // Factorio 2.1.25.10
+    // Factorio.10
     version: 562954250027018,
     entities: [
         { entity_number: 1, name: "turbo-transport-belt", position: { x: 20.5, y: 5.5 }, direction: 8 },

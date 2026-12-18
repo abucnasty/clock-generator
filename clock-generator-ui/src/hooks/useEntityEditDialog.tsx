@@ -3,7 +3,7 @@ import { EntityEditDialog, type EntityEditDialogProps } from '../components/Enti
 import type { EntityClickType } from '../components/ConfigFlowDiagram';
 
 /** What a view gives the edit dialog: the build and its changes. The view opens and closes it, and says which entity */
-export type EntityDialogProps = Omit<EntityEditDialogProps, 'open' | 'onClose' | 'entityType' | 'entityId'>;
+export type EntityDialogProps = Omit<EntityEditDialogProps, 'open' | 'onClose' | 'entity_type' | 'entity_id'>;
 
 /** What a view says after the selected entity where choosing one opens the dialog */
 export const OPEN_TO_EDIT = 'Open it to edit.';
@@ -18,9 +18,9 @@ type Selection = { kind: EntityClickType; id: number } | null;
  * fades out its id would name the next entity
  */
 export function useEntityEditDialog(onSelectionChange: (selection: Selection) => void) {
-    const [dialogOpen, setDialogOpen] = useState(false);
-    const [selectedType, setSelectedType] = useState<EntityClickType | null>(null);
-    const [selectedId, setSelectedId] = useState<number | null>(null);
+    const [dialog_open, setDialogOpen] = useState(false);
+    const [selected_type, setSelectedType] = useState<EntityClickType | null>(null);
+    const [selected_id, setSelectedId] = useState<number | null>(null);
 
     // the same function while the selection handler is, so a memoised picture that is given it is not drawn again
     const open = useCallback((type: EntityClickType, id: number) => {
@@ -45,10 +45,10 @@ export function useEntityEditDialog(onSelectionChange: (selection: Selection) =>
             onDeleteBelt={deselectOnDelete(props.onDeleteBelt)}
             onDeleteChest={deselectOnDelete(props.onDeleteChest)}
             onDeleteDrill={deselectOnDelete(props.onDeleteDrill)}
-            open={dialogOpen}
+            open={dialog_open}
             onClose={() => setDialogOpen(false)}
-            entityType={selectedType}
-            entityId={selectedId}
+            entity_type={selected_type}
+            entity_id={selected_id}
         />
     );
 

@@ -56,7 +56,7 @@ describe("a pasted rocket fuel build whose nutrients row only the seeds drop ont
     let build: ImportBuild;
     let clock: ClockSummary | null = null;
     let refusal: string | null = null;
-    let notChecked: string[] = [];
+    let not_checked: string[] = [];
 
     beforeAll(async () => {
         build = settled();
@@ -65,7 +65,7 @@ describe("a pasted rocket fuel build whose nutrients row only the seeds drop ont
             const generated = generateClockAlternatives(config, { logger: quiet });
             clock = summaryOf(generated);
             const selected = generated.alternatives[generated.selected_index] as { assessment: { shared_lane_losses?: { kind: string; reason?: string }[] } } | undefined;
-            notChecked = (selected?.assessment.shared_lane_losses ?? []).filter((loss) => loss.kind === "not_checked").map((loss) => loss.reason ?? "");
+            not_checked = (selected?.assessment.shared_lane_losses ?? []).filter((loss) => loss.kind === "not_checked").map((loss) => loss.reason ?? "");
         } catch (error) {
             refusal = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
         }
@@ -75,7 +75,7 @@ describe("a pasted rocket fuel build whose nutrients row only the seeds drop ont
         if (witness) {
             const selected = clock === null ? null : { id: clock.id, verdict: clock.verdict, rate: clock.rate };
             fs.mkdirSync(witness, { recursive: true });
-            fs.writeFileSync(path.join(witness, "rocket-fuel-60-nutrients.json"), JSON.stringify({ selected, not_checked: notChecked, refusal }, null, 1) + "\n");
+            fs.writeFileSync(path.join(witness, "rocket-fuel-60-nutrients.json"), JSON.stringify({ selected, not_checked, refusal }, null, 1) + "\n");
         }
     });
 

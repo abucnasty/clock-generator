@@ -4,7 +4,7 @@ import { COLOR_BLIND_PALETTE as colors } from '../components/colors';
 import { BELT_CHART, itemChartStyles } from './beltCharts';
 import { AA, contrastRatio, parseColor, relativeLuminance } from './contrast';
 import { flowRouteStyle, flowNodeTitleColor, type FlowRouteKind } from './flowDiagram';
-import { appTheme, createAppTheme } from './theme';
+import { app_theme, createAppTheme } from './theme';
 import { TILE_GRID_SHADE } from './tileGrid';
 import { timingColor, timingPaint, UNRECORDED_PAINT } from './timingPaint';
 import { CONTROL, ROLE, SURFACE, TEXT, TOKEN_PAIRS, tokenPairsFor, tokensFor } from './tokens';
@@ -41,9 +41,9 @@ describe('TOKEN_PAIRS', () => {
     });
 
     it('never puts green or red text straight on the page (the placement rule)', () => {
-        const onPage = TOKEN_PAIRS.filter(pair => pair.kind === 'text' && pair.bg === SURFACE.page);
-        expect(onPage.length).toBeGreaterThan(0);
-        for (const pair of onPage) {
+        const on_page = TOKEN_PAIRS.filter(pair => pair.kind === 'text' && pair.bg === SURFACE.page);
+        expect(on_page.length).toBeGreaterThan(0);
+        for (const pair of on_page) {
             expect([ROLE.green.main, ROLE.red.main], pair.name).not.toContain(pair.fg);
         }
     });
@@ -71,7 +71,7 @@ describe('the grey mark of a clock with no lane check (text.secondary) in the cl
         const { palette } = createAppTheme(mode);
         const { selectedOpacity, hoverOpacity } = palette.action;
         const selected = alpha(palette.primary.main, selectedOpacity);
-        const selectedHovered = alpha(palette.primary.main, selectedOpacity + hoverOpacity);
+        const selected_hovered = alpha(palette.primary.main, selectedOpacity + hoverOpacity);
         // the list rows sit in the body of a card (a Paper, `surface.panel`), as does the compare table in its dialog; `surface.row` is measured as well
         return (['row', 'panel'] as const).flatMap(surface => {
             const under = tokens.surface[surface];
@@ -80,7 +80,7 @@ describe('the grey mark of a clock with no lane check (text.secondary) in the cl
                 [`${mode}: hovered on ${surface} (the token)`, tokens.hover[surface]],
                 [`${mode}: hovered on ${surface} (the theme's action.hover)`, composite(palette.action.hover, under)],
                 [`${mode}: selected on ${surface}`, composite(selected, under)],
-                [`${mode}: selected and hovered on ${surface}`, composite(selectedHovered, under)],
+                [`${mode}: selected and hovered on ${surface}`, composite(selected_hovered, under)],
             ] as const;
         }).map(([name, background]) => ({ name, mode, background }));
     });
@@ -135,7 +135,7 @@ describe('belt-charts identity', () => {
     });
 });
 
-const { palette } = appTheme;
+const { palette } = app_theme;
 const ROLES = ['primary', 'secondary', 'success', 'warning', 'error', 'info'] as const;
 
 describe('appTheme', () => {
@@ -158,10 +158,10 @@ describe('appTheme', () => {
     });
 
     it('keeps 1.11\'s focus ring and removes no outline', () => {
-        const components = JSON.stringify(appTheme.components);
+        const components = JSON.stringify(app_theme.components);
         expect(components).not.toMatch(/"outline":\s*("none"|0)/);
-        const buttonBase = appTheme.components?.MuiButtonBase?.styleOverrides?.root as Record<string, { outline: string }>;
-        expect(buttonBase['&.Mui-focusVisible'].outline).toBe(`2px solid ${ROLE.orange.main}`);
+        const button_base = app_theme.components?.MuiButtonBase?.styleOverrides?.root as Record<string, { outline: string }>;
+        expect(button_base['&.Mui-focusVisible'].outline).toBe(`2px solid ${ROLE.orange.main}`);
     });
 });
 
@@ -196,13 +196,13 @@ describe('diagram contrast', () => {
         const kinds = ['neutral', 'selected', 'transfer', 'recent'] satisfies FlowRouteKind[];
         for (const mode of modes) {
             const tokens = tokensFor(mode);
-            const shadedTile = composite(TILE_GRID_SHADE, tokens.surface.inset);
+            const shaded_tile = composite(TILE_GRID_SHADE, tokens.surface.inset);
             for (const kind of kinds) {
                 const style = flowRouteStyle(tokens, kind);
                 const { r, g, b } = parseColor(style.stroke);
                 // Measure the rendered stroke, including opacity.
                 const rendered = `rgba(${r}, ${g}, ${b}, ${style.opacity})`;
-                for (const surface of [tokens.surface.inset, shadedTile, tokens.surface.panel, tokens.hover.panel, tokens.surface.page]) {
+                for (const surface of [tokens.surface.inset, shaded_tile, tokens.surface.panel, tokens.hover.panel, tokens.surface.page]) {
                     expect(contrastRatio(rendered, surface), `${mode}: ${kind} on ${surface}`).toBeGreaterThanOrEqual(AA.nonText);
                 }
             }

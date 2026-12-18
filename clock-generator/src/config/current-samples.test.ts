@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "./config-paths";
+import { config_paths } from "./config-paths";
 import { normalizePickupCaptureConfig } from "./pickup-capture";
 
 type Raw = Record<string, unknown>;
@@ -48,8 +48,8 @@ describe("the readers before the schema", () => {
 
 describe("the samples", () => {
     it("are every config of ConfigPaths and the game fixtures", () => {
-        expect(SAMPLES).toEqual(expect.arrayContaining(Object.values(ConfigPaths)));
-        expect(SAMPLES.length).toBeGreaterThan(Object.values(ConfigPaths).length);
+        expect(SAMPLES).toEqual(expect.arrayContaining(Object.values(config_paths)));
+        expect(SAMPLES.length).toBeGreaterThan(Object.values(config_paths).length);
     });
 
     it.each(SAMPLES.map(file => path.relative(ENGINE, file)))("%s states each value as the engine reads it: no reader changes it", file => {

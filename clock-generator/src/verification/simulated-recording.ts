@@ -13,7 +13,7 @@ import { wakeUpsOfRecording } from "./recording-wake-ups";
 /**
  * Ticks from a tick of a simulated run to the sample of a recording that reads the same clock position: tick `i` of
  * a run that starts on a window cycle is what the recorder samples at clock position `i + 3`. Read off recordings of the
- * scaffolded builds in Factorio 2.1.21, where an inserter shows as enabled at the positions of its window plus 3.
+ * scaffolded builds in Factorio, where an inserter shows as enabled at the positions of its window plus 3.
  */
 export const SIMULATED_TICK_TO_CLOCK_POSITION = 3;
 

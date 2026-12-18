@@ -3,7 +3,7 @@ import { automationRow } from '../../tests/configs/automation-row';
 import { modelLanesOf } from '../crafting/shared-lane-lanes';
 import { laneFactsOfConfig } from '../entities/traits/build-traits';
 import { loadConfigFromFile } from './loader';
-import { ConfigPaths } from './config-paths';
+import { config_paths } from './config-paths';
 import { outsideSupplyOf, withoutOutsideSupply } from './outside-supply';
 import { validateConfig } from '../crafting/plan/validate-config';
 import type { Config } from './schema';
@@ -56,7 +56,7 @@ describe('outside supply', () => {
         });
 
         it('the wagon chest of the steel plate sample, which its inserter fills', async () => {
-            const config = await loadConfigFromFile(ConfigPaths.STEEL_PLATE_26_WAGON_CHEST);
+            const config = await loadConfigFromFile(config_paths.STEEL_PLATE_26_WAGON_CHEST);
             expect(config.inserters.some(inserter => inserter.source.type === 'chest' && inserter.sink.type === 'belt')).toBe(true);
             expect(outsideSupplyOf(config).inserters.size).toBe(0);
         });

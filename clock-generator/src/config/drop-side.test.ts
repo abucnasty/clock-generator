@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FactorioDataService } from '../data';
-import { ConfigPaths } from './config-paths';
+import { config_paths } from './config-paths';
 import { dropSideLane } from './drop-side';
 import { loadConfigFromFile } from './loader';
 import { Config } from './schema';
@@ -42,7 +42,7 @@ describe('the lane a drop lands on', () => {
     });
 
     it('is the lane the grenade 240 sample states for each of its drops', async () => {
-        const config = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+        const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
         const drops = dropsOf(config, [1, 2, 7, 8]);
         expect(drops.map(({ inserter, sink }) => dropSideLane(inserter, sink))).toEqual([2, 2, 1, 1]);
         expect(drops.map(({ sink }) => sink.drop?.lane)).toEqual([2, 2, 1, 1]);
@@ -52,7 +52,7 @@ describe('the lane a drop lands on', () => {
         const ARMS = [1, 4, 13, 11, 18, 19];
 
         it('reads the way an output inserter faces as the side it takes from: its machine is one tile ahead, not one behind', async () => {
-            const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+            const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
             const step = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] } as Record<number, [number, number]>;
             for (const { inserter } of dropsOf(config, ARMS)) {
                 if (inserter.source.type !== 'machine') throw new Error(`inserter ${inserter.id} does not take from a machine`);
@@ -68,7 +68,7 @@ describe('the lane a drop lands on', () => {
         });
 
         it('puts the drops onto belt 4 on lane 1, the lane it lists, and those onto belt 3 on lane 2', async () => {
-            const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+            const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
             expect(dropsOf(config, ARMS).map(({ inserter, sink }) => [inserter.id, sink.id, dropSideLane(inserter, sink)]))
                 .toEqual([[1, 4, 1], [4, 4, 1], [13, 4, 1], [11, 3, 2], [18, 3, 2], [19, 3, 2]]);
         });

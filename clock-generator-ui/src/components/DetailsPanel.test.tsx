@@ -3,12 +3,12 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { DetailsPanel } from './DetailsPanel';
 
-const empty = { insights: [], shiftOptions: null, swingBackoffReport: null, fuelView: null };
+const empty = { insights: [], shift_options: null, swing_backoff_report: null, fuel_view: null };
 
 describe('Stats for nerds', () => {
     it('shows clock metrics as six rows and keeps the clock notes below them', () => {
         const { container } = render(<DetailsPanel {...empty}
-            madeBy={[{ ticks: { prepare: 2000, warm_up: 40_000, judged: 370_000 }, ms: 1000, clocks: 2, planning: true }]} />);
+            made_by={[{ ticks: { prepare: 2000, warm_up: 40_000, judged: 370_000 }, ms: 1000, clocks: 2, planning: true }]} />);
         const section = container.querySelector('details[data-nerd-stats]')!;
         expect(section.hasAttribute('open')).toBe(false);
         fireEvent.click(screen.getByText('Stats for nerds'));

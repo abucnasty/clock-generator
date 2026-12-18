@@ -35,14 +35,14 @@ import { EnableControlFormContent, type CopyFromOption, type EnableControlFormSt
 
 interface InserterConfigPanelProps {
     inserter: InserterFormData;
-    entityIndex: number;
+    entity_index: number;
     machines: MachineFormData[];
     inserters: InserterFormData[];
     belts: BeltFormData[];
     chests: ChestFormData[];
     /** The drills: a container holds what the ones that drop into it mine */
     drills?: readonly DrillFormData[];
-    itemNames: string[];
+    item_names: string[];
     getRecipeInfo: RecipeLookup;
     /** Called once, on Save, with the changed fields */
     onUpdate: (index: number, updates: Partial<InserterFormData>) => void;
@@ -81,13 +81,13 @@ function TabLabel({ text, unsaved }: { text: string; unsaved: boolean }) {
  */
 export function InserterConfigPanel({
     inserter,
-    entityIndex,
+    entity_index,
     machines,
     inserters,
     belts,
     chests,
     drills,
-    itemNames,
+    item_names,
     getRecipeInfo,
     onUpdate,
     onClose,
@@ -96,30 +96,30 @@ export function InserterConfigPanel({
     onDraftChange,
 }: InserterConfigPanelProps) {
     const id = useId();
-    const [activeTab, setActiveTab] = useState(0);
+    const [active_tab, setActiveTab] = useState(0);
     const [draft, setDraft] = useState(inserter);
     const announce = useAnnounce();
     // whether Save was pressed while the rule had problems: the bar says why until they are fixed
-    const [saveRefused, setSaveRefused] = useState(false);
+    const [save_refused, setSaveRefused] = useState(false);
     // raised on each refused Save, so that the rule form shows every problem
-    const [revealProblems, setRevealProblems] = useState(0);
+    const [reveal_problems, setRevealProblems] = useState(0);
     const [rule, setRule] = useState<EnableControlFormState>({ override: inserter.overrides?.enable_control, changed: false, problems: [] });
 
     // the tab's chip shows the saved rule, in the words of the List row's chip
-    const currentOverride = inserter.overrides?.enable_control;
-    const savedRule = describeEnableRule(currentOverride);
+    const current_override = inserter.overrides?.enable_control;
+    const saved_rule = describeEnableRule(current_override);
 
-    const craftingMachines = useCraftingMachines();
-    const availableItems = useMemo(() => itemsAround(draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills), [draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills]);
+    const crafting_machines = useCraftingMachines();
+    const available_items = useMemo(() => itemsAround(draft, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills), [draft, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills]);
 
     // the items the inserter moves: its filters, else what the game would pick; a template's item picker starts on them
-    const movedItems = useMemo<ItemRef[]>(() => {
+    const moved_items = useMemo<ItemRef[]>(() => {
         const filters = draft.filters?.filter(Boolean) ?? [];
         if (filters.length > 0 && draft.filter_mode !== 'blacklist') return filters;
-        return inferInserterItems(draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills).filter(item => !filters.some(entry => sameItem(entry, item)));
-    }, [draft, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills]);
+        return inferInserterItems(draft, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills).filter(item => !filters.some(entry => sameItem(entry, item)));
+    }, [draft, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills]);
 
-    const copyFromOptions = useMemo<CopyFromOption[]>(() => {
+    const copy_from_options = useMemo<CopyFromOption[]>(() => {
         return inserters
             .filter(ins =>
                 ins.id !== inserter.id &&
@@ -132,9 +132,9 @@ export function InserterConfigPanel({
             }));
     }, [inserter.id, inserters]);
 
-    const changedFields = useMemo(() => changedConfigFields(draft, inserter), [draft, inserter]);
-    const configDirty = Object.keys(changedFields).length > 0;
-    const dirty = rule.changed || configDirty;
+    const changed_fields = useMemo(() => changedConfigFields(draft, inserter), [draft, inserter]);
+    const config_dirty = Object.keys(changed_fields).length > 0;
+    const dirty = rule.changed || config_dirty;
 
     useLayoutEffect(() => { onDraftChange?.(draft); }, [draft, onDraftChange]);
 
@@ -159,28 +159,28 @@ export function InserterConfigPanel({
                 setSaveRefused(true);
                 setRevealProblems((n) => n + 1);
             });
-            document.getElementById(rule.problems[0].fieldId)?.focus();
+            document.getElementById(rule.problems[0].field_id)?.focus();
             announce(blockedSummaryOf(rule.problems));
             return;
         }
-        const updates: Partial<InserterFormData> = { ...changedFields };
+        const updates: Partial<InserterFormData> = { ...changed_fields };
         if (rule.changed) {
             updates.overrides = { ...inserter.overrides, enable_control: rule.override };
         }
-        onUpdate(entityIndex, updates);
+        onUpdate(entity_index, updates);
         onClose();
     };
 
     return (
         <Box>
             <Tabs
-                value={activeTab}
+                value={active_tab}
                 onChange={(_, v) => setActiveTab(v)}
                 sx={{ borderBottom: 1, borderColor: 'divider', px: 2 }}
             >
                 {/* a tab with unsaved edits is marked "•" (its chip still shows the saved rule) */}
                 <Tab
-                    label={<TabLabel text="Settings" unsaved={configDirty} />}
+                    label={<TabLabel text="Settings" unsaved={config_dirty} />}
                     id={`${id}-tab-0`}
                     aria-controls={`${id}-tabpanel-0`}
                 />
@@ -190,15 +190,15 @@ export function InserterConfigPanel({
                     aria-controls={`${id}-tabpanel-1`}
                     iconPosition="end"
                     icon={
-                        savedRule.quiet
+                        saved_rule.quiet
                             ? undefined
-                            : <Chip label={savedRule.chip} title={savedRule.summary} size="small" color="primary" sx={{ fontSize: '0.7rem' }} />
+                            : <Chip label={saved_rule.chip} title={saved_rule.summary} size="small" color="primary" sx={{ fontSize: '0.7rem' }} />
                     }
                 />
             </Tabs>
 
             {/* both tabs stay mounted, so a draft on one survives a visit to the other */}
-            <Box role="tabpanel" id={`${id}-tabpanel-0`} aria-labelledby={`${id}-tab-0`} hidden={activeTab !== 0} sx={{ p: 2 }}>
+            <Box role="tabpanel" id={`${id}-tabpanel-0`} aria-labelledby={`${id}-tab-0`} hidden={active_tab !== 0} sx={{ p: 2 }}>
                 <InserterEditor
                     value={draft}
                     label={entityLabel('inserter', inserter.id)}
@@ -208,30 +208,30 @@ export function InserterConfigPanel({
                     belts={belts}
                     chests={chests}
                     drills={drills}
-                    itemNames={itemNames}
+                    item_names={item_names}
                     getRecipeInfo={getRecipeInfo}
                     onChange={handleDraftUpdate}
                 />
             </Box>
-            <Box role="tabpanel" id={`${id}-tabpanel-1`} aria-labelledby={`${id}-tab-1`} hidden={activeTab !== 1} sx={{ p: 2 }}>
+            <Box role="tabpanel" id={`${id}-tabpanel-1`} aria-labelledby={`${id}-tab-1`} hidden={active_tab !== 1} sx={{ p: 2 }}>
                 <EnableControlFormContent
-                    entityType="inserter"
-                    entityId={inserter.id}
-                    stackSize={effectiveInserterStackSize(draft)}
-                    movedItems={movedItems}
-                    currentOverride={currentOverride}
+                    entity_type="inserter"
+                    entity_id={inserter.id}
+                    stack_size={effectiveInserterStackSize(draft)}
+                    moved_items={moved_items}
+                    current_override={current_override}
                     onDraftChange={setRule}
-                    hideActions
-                    sourceType={draft.source.type}
-                    sinkType={draft.sink.type}
-                    availableItems={availableItems}
-                    copyFromOptions={copyFromOptions}
-                    revealProblems={revealProblems}
+                    hide_actions
+                    source_type={draft.source.type}
+                    sink_type={draft.sink.type}
+                    available_items={available_items}
+                    copy_from_options={copy_from_options}
+                    reveal_problems={reveal_problems}
                 />
             </Box>
 
             <DraftFooter dirty={dirty} onCancel={onCancel ?? onClose} onSave={handleSave}>
-                {saveRefused && rule.problems.length > 0 && (
+                {save_refused && rule.problems.length > 0 && (
                     <Typography variant="body2" color="error" sx={{ mr: 1 }} data-rule-blocked="">
                         {blockedSummaryOf(rule.problems)}
                     </Typography>

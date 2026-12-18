@@ -7,7 +7,7 @@ const OWN_PICTURE = new Set(recipePictures);
 /** Public icon URL for an item, entity, or recipe name; null when the name has no sprite file. */
 export function factorioIconPath(name: string | ItemRef, recipe = false): string | null {
     const prototype = isItemRef(name) ? name.name : name;
-    const iconName = prototype.toLowerCase().replace(/_/g, '-');
-    if (iconName === '' || iconName === 'no-item') return null;
-    return `/icons/${recipe && OWN_PICTURE.has(iconName) ? `${iconName}-recipe` : iconName}.png`;
+    const icon_name = prototype.toLowerCase().replace(/_/g, '-');
+    if (icon_name === '' || icon_name === 'no-item') return null;
+    return `/icons/${recipe && OWN_PICTURE.has(icon_name) ? `${icon_name}-recipe` : icon_name}.png`;
 }

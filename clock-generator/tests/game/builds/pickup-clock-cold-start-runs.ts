@@ -100,12 +100,12 @@ export function perWindowCycle(held: number[], window_cycle_ticks: number) {
     return {drops, pickups};
 }
 
-export const coldStart = readControls<{cold_start: ColdStartControls}>("pickup-clock-start-controls.json").cold_start;
+export const cold_start = readControls<{cold_start: ColdStartControls}>("pickup-clock-start-controls.json").cold_start;
 
 /** The config of a run's fixture; near lane 2 is the reflected side cell, whose near lane keeps its item */
 export async function configOf(name: string): Promise<Config> {
-    const overHood = overHoodClockCases("different-items").find(it => it.name === name);
-    if (overHood) return overHoodClockConfig(overHood);
+    const over_hood = overHoodClockCases("different-items").find(it => it.name === name);
+    if (over_hood) return overHoodClockConfig(over_hood);
     const [, tier, geometry, supply, near] = /^(\w+)-(.+)-(moving|backed)-l([12])$/.exec(name)!;
     const variant = pickupClockSpeedCases("electromagnetic")
         .find(it => it.speed.name === tier && it.geometry === geometry && it.backed === (supply === "backed"))!;

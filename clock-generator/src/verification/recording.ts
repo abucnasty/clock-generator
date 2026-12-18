@@ -94,17 +94,17 @@ const RecordedDrillSchema = z.object({
     }),
 });
 
-const RecordedItemName = z.union([z.string(), ItemRefSchema.transform(item => item.name)]);
+const recorded_item_name = z.union([z.string(), ItemRefSchema.transform(item => item.name)]);
 
 const RecordedConfigSchema = z.object({
     inserters: luaArray(z.object({
         source: TargetRefSchema,
         sink: TargetRefSchema,
-        filters: luaArray(RecordedItemName).optional(),
+        filters: luaArray(recorded_item_name).optional(),
     }).passthrough()),
     belts: luaArray(z.object({
         id: z.number().int(),
-        lanes: luaArray(z.object({ ingredient: RecordedItemName.default("") }).passthrough()),
+        lanes: luaArray(z.object({ ingredient: recorded_item_name.default("") }).passthrough()),
     }).passthrough()),
 }).passthrough();
 

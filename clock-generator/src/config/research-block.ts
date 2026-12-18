@@ -7,7 +7,7 @@ const PROFILE_NAME_MAX = 60;
 
 const percent = z.number().finite().min(0);
 const whole = z.number().int().min(0);
-const entityId = z.number().int().positive();
+const entity_id = z.number().int().positive();
 
 /**
  * The numbers of a game's force that a build was made with: the research of the force, as the final numbers. Productivity is
@@ -26,25 +26,25 @@ const ResearchBonusesSchema = z.object({
 /** What each entity has apart from research, by its number, so that another set of research numbers can be put on it */
 const ResearchBaseSchema = z.object({
     machines: z.array(z.object({
-        id: entityId.describe("The number of the machine."),
+        id: entity_id.describe("The number of the machine."),
         recipe: z.string().describe("The recipe that the machine made when the base was taken."),
         productivity: percent.describe("The productivity of the machine without research, in percent."),
     })).describe("The machines that research gives productivity."),
     drills: z.array(z.object({
-        id: entityId.describe("The number of the drill."),
+        id: entity_id.describe("The number of the drill."),
         productivity: percent.describe("The productivity of the drill without research, in percent."),
     })).describe("The mining drills that research gives productivity."),
     silos: z.array(z.object({
-        id: entityId.describe("The number of the rocket silo."),
+        id: entity_id.describe("The number of the rocket silo."),
         recipe: z.string().describe("The recipe of the rocket silo."),
         productivity: percent.describe("The productivity of the rocket silo without research, in percent."),
     })).describe("The rocket silos that research gives productivity."),
     inserters: z.array(z.object({
-        id: entityId.describe("The number of the inserter."),
+        id: entity_id.describe("The number of the inserter."),
         stack_size: z.number().int().positive().optional().describe("The hand that the blueprint sets for the inserter. Research does not change it."),
     })).describe("The inserters that research gives a hand."),
     belts: z.array(z.object({
-        id: entityId.describe("The number of the belt."),
+        id: entity_id.describe("The number of the belt."),
     })).describe("The belts whose lanes research gives a stack size."),
 });
 

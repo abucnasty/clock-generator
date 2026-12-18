@@ -31,10 +31,10 @@ export type Recipe<Name extends string | ItemRef = string> = {
   results: Ingredient<Name>[]
   allow_productivity: boolean
   /**
-   * The crafting categories the recipe can be made in. Factorio 2.1 gives a recipe several (`categories` in the
-   * data; before 2.1 one `category`, with combined ones such as "organic-or-assembling"); resources/filter-raw.js
-   * writes the list for either, "crafting" when the data names none.
-   */
+ * The crafting categories the recipe can be made in. Factorio gives a recipe several (`categories` in the
+ * data; before 2.1 one `category`, with combined ones such as "organic-or-assembling"); resources/filter-raw.js
+ * writes the list for either, "crafting" when the data names none.
+ */
   categories: string[]
 } & Record<string, any>
 

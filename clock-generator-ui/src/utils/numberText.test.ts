@@ -34,7 +34,7 @@ describe('sentencePercent', () => {
 describe('formatRateText', () => {
     it('localizes decimal rates and keeps fractions intact', () => {
         expect(formatRateText(0.004, { locale: 'de-DE' })).toBe('0,004/s');
-        expect(formatRateText(22.9687, { productKind: 'fluid', locale: 'de-DE' })).toBe('22,97 fluid/s');
+        expect(formatRateText(22.9687, { product_kind: 'fluid', locale: 'de-DE' })).toBe('22,97 fluid/s');
         expect(formatRateText({ numerator: 480, denominator: 11 }, { locale: 'de-DE' })).toBe('480/11 items/s');
     });
 });
@@ -57,15 +57,15 @@ describe('formatNumberText', () => {
             ['gives non-finite values as they are', NaN, undefined, 'NaN'],
             ['gives non-finite values as they are', Infinity, undefined, 'Infinity'],
         ];
-        for (const [, value, maxDecimals, text] of cases) {
-            expect(formatNumberText(value, { locale, ...(maxDecimals !== undefined && { maxDecimals }) })).toBe(text);
+        for (const [, value, max_decimals, text] of cases) {
+            expect(formatNumberText(value, { locale, ...(max_decimals !== undefined && { max_decimals }) })).toBe(text);
         }
     });
 
     it('preserves tiny nonzero rates at default and custom precision', () => {
         const cases: [number, string][] = [[0.0004, '0.0004'], [1e-7, '0.0000001'], [-0.0001, '-0.0001'], [0.004, '0.004']];
         for (const [value, text] of cases) {
-            expect(formatNumberText(value, { maxDecimals: 3, locale }), String(value)).toBe(text);
+            expect(formatNumberText(value, { max_decimals: 3, locale }), String(value)).toBe(text);
             expect(formatNumberText(value, { locale }), String(value)).toBe(text);
         }
     });
@@ -76,15 +76,15 @@ describe('formatNumberText', () => {
 });
 
 describe('shownNumberText', () => {
-    const field = { inputValue: '68.906247615814', value: 68.906247615814, maxDecimals: 3, locale, focused: false };
+    const field = { input_value: '68.906247615814', value: 68.906247615814, max_decimals: 3, locale, focused: false };
 
     it('keeps typed input while focused and formats valid numbers on blur', () => {
         const cases = [
             ['what is typed while focused', { focused: true }, '68.906247615814'],
             ['the rounded value while not focused', {}, '68.906'],
-            ['what is typed when the field is cleared', { value: null, inputValue: '' }, ''],
-            ['what is typed when the field holds no number', { value: NaN, inputValue: 'abc' }, 'abc'],
-            ['what is typed when the field holds no finite number', { value: Infinity, inputValue: '1e400' }, '1e400'],
+            ['what is typed when the field is cleared', { value: null, input_value: '' }, ''],
+            ['what is typed when the field holds no number', { value: NaN, input_value: 'abc' }, 'abc'],
+            ['what is typed when the field holds no finite number', { value: Infinity, input_value: '1e400' }, '1e400'],
         ] satisfies [unknown, unknown, unknown, ...unknown[]][];
         for (const [, change, text] of cases) {
             expect(shownNumberText({ ...field, ...change })).toBe(text);
@@ -92,9 +92,9 @@ describe('shownNumberText', () => {
     });
 
     it('keeps invalid input full when requested, retaining valid blurred rounding by default', () => {
-        const third = { ...field, value: 0.3333333333333333, inputValue: '0.3333333333333333' };
-        expect(shownNumberText({ ...third, preserveInputOnBlur: true })).toBe('0.3333333333333333');
-        expect(shownNumberText({ ...third, preserveInputOnBlur: false })).toBe('0.333');
+        const third = { ...field, value: 0.3333333333333333, input_value: '0.3333333333333333' };
+        expect(shownNumberText({ ...third, preserve_input_on_blur: true })).toBe('0.3333333333333333');
+        expect(shownNumberText({ ...third, preserve_input_on_blur: false })).toBe('0.333');
         expect(shownNumberText(third)).toBe('0.333');
         expect(third.value).toBe(0.3333333333333333);
     });
@@ -129,9 +129,9 @@ describe('durationText', () => {
 describe('secondsText', () => {
     it('includes trailing zeros when the timeline sizes its readout', () => {
         expect(secondsText(84, { locale })).toBe('1.4s');
-        expect(secondsText(84, { locale, fixedDecimals: true })).toBe('1.40s');
-        expect(secondsText(0, { locale, fixedDecimals: true })).toBe('0.00s');
-        expect(secondsText(600, { locale: 'de-DE', fixedDecimals: true })).toBe('10,00s');
+        expect(secondsText(84, { locale, fixed_decimals: true })).toBe('1.40s');
+        expect(secondsText(0, { locale, fixed_decimals: true })).toBe('0.00s');
+        expect(secondsText(600, { locale: 'de-DE', fixed_decimals: true })).toBe('10,00s');
     });
 });
 
@@ -139,7 +139,7 @@ describe('machineNodeCraftLine', () => {
     it('gives the craft ticks, rounded to the decimals Machine Facts shows them with, and the insertion limit', () => {
         expect(machineNodeCraftLine(5.2, 15, locale)).toBe('5.2t craft · insertion limit ×15');
         expect(machineNodeCraftLine(5.25, 15.5, locale)).toBe('5.25t craft · insertion limit ×15.5');
-        expect(machineNodeCraftLine(5.2244897959, 15, locale)).toBe(`${formatNumberText(5.2244897959, { maxDecimals: TICK_DECIMALS, locale })}t craft · insertion limit ×15`);
+        expect(machineNodeCraftLine(5.2244897959, 15, locale)).toBe(`${formatNumberText(5.2244897959, { max_decimals: TICK_DECIMALS, locale })}t craft · insertion limit ×15`);
         expect(machineNodeCraftLine(5.2244897959, 15, locale)).toBe('5.224t craft · insertion limit ×15');
     });
 });
@@ -152,7 +152,7 @@ describe('controlled NumberField precision', () => {
         }
     });
 
-    const blur = { value: 1e-23, nextValue: 0, reason: 'input-blur', edited: false, customFormat: false };
+    const blur = { value: 1e-23, next_value: 0, reason: 'input-blur', edited: false, custom_format: false };
     it('preserves an unedited tiny controlled value on blur', () => {
         expect(isUneditedPrecisionLoss(blur)).toBe(true);
         expect(isUneditedPrecisionLoss({ ...blur, value: Number.MIN_VALUE, min: 0 })).toBe(true);
@@ -161,14 +161,14 @@ describe('controlled NumberField precision', () => {
     it('leaves actual edits, steppers, clearing, normal numbers and supplied formats unchanged', () => {
         for (const change of [
             { edited: true }, { reason: 'input-change' }, { reason: 'increment-press' },
-            { nextValue: null }, { value: 0, nextValue: 0 }, { value: 0.0625, nextValue: 0.0625 },
-            { value: 16, nextValue: 17 }, { customFormat: true },
+            { next_value: null }, { value: 0, next_value: 0 }, { value: 0.0625, next_value: 0.0625 },
+            { value: 16, next_value: 17 }, { custom_format: true },
             { value: undefined }, { value: null }, { value: Infinity }, { value: NaN },
         ]) expect(isUneditedPrecisionLoss({ ...blur, ...change })).toBe(false);
     });
 
     it('does not mistake min/max clamping for precision rounding', () => {
-        for (const change of [{ value: -1e-23, min: 0 }, { max: 0 }, { value: -1, min: 0 }, { value: 17, nextValue: 16, max: 16 }]) {
+        for (const change of [{ value: -1e-23, min: 0 }, { max: 0 }, { value: -1, min: 0 }, { value: 17, next_value: 16, max: 16 }]) {
             expect(isUneditedPrecisionLoss({ ...blur, ...change })).toBe(false);
         }
     });

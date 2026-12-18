@@ -14,8 +14,8 @@ const data = JSON.parse(readFileSync(path.resolve(__dirname, "../../resources/da
 const research = JSON.parse(readFileSync(path.join(__dirname, "fixtures/parts/all-research.json"), "utf8")) as ImportInputs["research"];
 
 function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transport-belt",
-    { turn = "left", side = "open", mirror = false, secondFeed = false, quality = "legendary" }:
-        { turn?: "left" | "right"; side?: "open" | "north" | "terminal"; mirror?: boolean; secondFeed?: boolean; quality?: string } = {}) {
+    { turn = "left", side = "open", mirror = false, second_feed = false, quality = "legendary" }:
+        { turn?: "left" | "right"; side?: "open" | "north" | "terminal"; mirror?: boolean; second_feed?: boolean; quality?: string } = {}) {
     const at = (entity_number: number, name: string, x: number, y: number, direction = 0, fields = {}) => {
         if (turn === "right") {
             x = -x;
@@ -26,8 +26,8 @@ function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transp
     };
     const supply = (lane: 1 | 2) => {
         // Reflecting the feeder swaps its physical line on the belt.
-        const firstLine = turn === "right" ? 2 : 1;
-        const side = lane === firstLine ? -1 : 1;
+        const first_line = turn === "right" ? 2 : 1;
+        const side = lane === first_line ? -1 : 1;
         return [
             at(10 + lane, "infinity-chest", 2, 2 * side, 0, {
                 infinity_settings: { filters: [{ index: 1, name: "iron-plate", count: 100, mode: "at-least" }] },
@@ -43,7 +43,7 @@ function paste(quarters: number, lanes: readonly (1 | 2)[], belt = "turbo-transp
         at(2, belt, 1, 0, 12),
         at(3, belt, 2, 0, 12),
         ...(side !== "terminal" ? [at(4, belt, 0, 1, 8), at(5, belt, 0, 2, 8)] : []),
-        ...(secondFeed ? [at(30, belt, 0, -1, 8)] : []),
+        ...(second_feed ? [at(30, belt, 0, -1, 8)] : []),
         at(6, "stack-inserter", pickup.x, pickup.y, pickup.direction, { quality, mirror }),
         at(7, "steel-chest", pickup.x + pickup.dx, pickup.y + pickup.dy),
         at(8, "steel-chest", 3, 0),
@@ -153,7 +153,7 @@ it("names the bend capture refusal for another inserter quality", () => {
 });
 
 it("refuses the pickup as side-loaded after a second feed straightens the bend", () => {
-    const { arm } = paste(0, [1, 2], undefined, { secondFeed: true });
+    const { arm } = paste(0, [1, 2], undefined, { second_feed: true });
     expect(arm?.source).toMatchObject({ pickup_layout: "side-straight", pickup_capture: { status: "unsupported", reason: "side-loaded" } });
 });
 
@@ -170,7 +170,7 @@ it.skipIf(coreMissing() !== undefined)("takes the witnessed moving line-2 stack 
     const core = openCoreForTests();
     try {
         core.watch();
-        // Full-03, left-west-u/moving-lane2, Factorio 2.1.24. The stack enters the bend at 263/256 tile.
+        // Full-03, left-west-u/moving-lane2, Factorio. The stack enters the bend at 263/256 tile.
         const { build, answers } = askCorePart(config, [
             { seed_fed: { inserter, lane: 1, stacks: [[263, 4]], dead_end: false } },
             { probe_tick: { tick: 1, inserters: false } },

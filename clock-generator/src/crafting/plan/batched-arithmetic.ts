@@ -78,8 +78,8 @@ export interface ArithmeticWindows {
 }
 
 /** Hands an inserter moves in each cycle of the window cycle: a fraction of hands a cycle is spread as evenly as whole hands go */
-function handsPerCycle(hands: { getNumerator: number; getDenominator: number }, cycles: number, id: string, inserters: readonly Inserter[]): number[] {
-    const numerator = hands.getNumerator, denominator = hands.getDenominator;
+function handsPerCycle(hands: { get_numerator: number; get_denominator: number }, cycles: number, id: string, inserters: readonly Inserter[]): number[] {
+    const numerator = hands.get_numerator, denominator = hands.get_denominator;
     if (cycles % denominator !== 0) refuse(`${capitalized(inserterInRefusal(id, inserters))} moves ${numerator}/${denominator} hands each output cycle, not whole in ${cycles} output cycles`);
     return Array.from({ length: cycles }, (_, cycle) => {
         const at = cycle % denominator;
@@ -172,7 +172,7 @@ function cycleOf(tick: number, cycle_starts: readonly number[]): number {
  */
 export function batchedSwingsWindowsByArithmetic(input: ArithmeticWindowsInput): ArithmeticWindows {
     const { entity_registry: registry, output_cycle_plan: plan, window_cycle_ticks, recipe_lcm: cycles } = input;
-    if (plan.production_rate.exact_setpoint ? composedPeriod(plan.total_duration_ticks, cycles, plan.production_rate.exact_setpoint).getDenominator !== 1 : !Number.isInteger(window_cycle_ticks)) refuse(`a window cycle time of ${window_cycle_ticks} ticks is not whole`);
+    if (plan.production_rate.exact_setpoint ? composedPeriod(plan.total_duration_ticks, cycles, plan.production_rate.exact_setpoint).get_denominator !== 1 : !Number.isInteger(window_cycle_ticks)) refuse(`a window cycle time of ${window_cycle_ticks} ticks is not whole`);
     if (plan.fractional_swings_enabled) refuse("fractional swings are planned by their own clock");
     if (plan.exhaust !== undefined) refuse("results that come by chance get enable windows of their own");
     if (plan.production_rate.counts !== "made") refuse("a target that counts an item destroyed is planned by its own arithmetic");

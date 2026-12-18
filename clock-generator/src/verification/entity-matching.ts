@@ -63,10 +63,10 @@ function cartesian<T>(groups: T[][]): T[][] {
  */
 export function matchRecordingToConfig(recording: Recording, config: Config): EntityMatch {
     const config_inserters = config.inserters.map((ins, index) => ({ ...ins, id: ins.id ?? index + 1 }));
-    const configBeltLanes = config.belts.map(belt => [belt.id, belt.lanes.map(lane => ({ ingredient: lane.ingredient?.name ?? "" }))] as const);
-    const config_belt_keys = new Map(configBeltLanes.map(([id, lanes]) => [id, beltKey(lanes)]));
+    const config_belt_lanes = config.belts.map(belt => [belt.id, belt.lanes.map(lane => ({ ingredient: lane.ingredient?.name ?? "" }))] as const);
+    const config_belt_keys = new Map(config_belt_lanes.map(([id, lanes]) => [id, beltKey(lanes)]));
     const recorded_belt_keys = new Map(recording.config.belts.map(b => [b.id, beltKey(b.lanes)]));
-    const config_belt_items = new Map(configBeltLanes.map(([id, lanes]) => [id, beltItems(lanes)]));
+    const config_belt_items = new Map(config_belt_lanes.map(([id, lanes]) => [id, beltItems(lanes)]));
     const recorded_belt_items = new Map(recording.config.belts.map(b => [b.id, beltItems(b.lanes)]));
     // what the build's own inserters drop on each belt, by what they are set to take
     const dropped_on_belt = new Map<number, Set<string>>();

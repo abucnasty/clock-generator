@@ -68,18 +68,18 @@ const CHOOSE = { item: 'Choose an item', fluid: 'Choose an item or fluid', recip
 
 interface FieldProps {
     label: string;
-    inputAriaLabel: string;
+    input_aria_label: string;
     options: readonly string[];
-    readOnly?: boolean;
+    read_only?: boolean;
     /** What the empty field says, in place of the "Choose …" prompt (a read-only lane: "No item") */
     placeholder?: string;
-    inputId?: string;
+    input_id?: string;
     required?: boolean;
-    errorText?: string;
+    error_text?: string;
     sx?: object;
     size?: 'small' | 'medium';
     /** Shows the icon alone, with the name in a tooltip */
-    iconOnly?: boolean;
+    icon_only?: boolean;
     /** The icon at the start of the field, in place of the value's own (a machine's, with its quality) */
     icon?: ReactNode;
     /** A line under the chosen entry's name in the picker */
@@ -92,15 +92,15 @@ interface ItemFieldProps extends FieldProps {
     value: ItemRef | null;
     onChange: (value: ItemRef | null) => void;
     /** Offers the fluids too */
-    allowFluids?: boolean;
+    allow_fluids?: boolean;
     /** A first tab of entries, each at its own quality */
     priority?: { label: string; items: readonly ItemRef[] };
     /** Right-click and Clear item empty the field; true by default */
     clearable?: boolean;
     /** Block markers among the options, which have no quality */
-    lockedNames?: readonly string[];
+    locked_names?: readonly string[];
     /** Why no option has a quality, where none has one */
-    noQuality?: string;
+    no_quality?: string;
 }
 
 /** A machine's recipe with its quality. */
@@ -108,9 +108,9 @@ interface RecipeFieldProps extends FieldProps {
     kind: 'recipe';
     value: RecipeRef | null;
     onChange: (value: RecipeRef | null) => void;
-    allowCustom?: boolean;
-    searchOnlyIds?: readonly string[];
-    lockedNames?: readonly string[];
+    allow_custom?: boolean;
+    search_only_ids?: readonly string[];
+    locked_names?: readonly string[];
 }
 
 /** A research recipe or a machine by its id */
@@ -118,9 +118,9 @@ interface NameFieldProps extends FieldProps {
     kind: 'recipe-name' | 'machine';
     value: string | null;
     onChange: (value: string | null) => void;
-    allowCustom?: boolean;
+    allow_custom?: boolean;
     /** Recipes a typed search finds beyond the options, in place of the page's */
-    searchOnlyIds?: readonly string[];
+    search_only_ids?: readonly string[];
 }
 
 function picksName(props: ItemFieldProps | RecipeFieldProps | NameFieldProps): props is NameFieldProps {
@@ -129,56 +129,56 @@ function picksName(props: ItemFieldProps | RecipeFieldProps | NameFieldProps): p
 
 /** An inline field that opens the shared category picker: an item with its quality, a recipe or a machine. */
 export function ItemPickerField(props: ItemFieldProps | RecipeFieldProps | NameFieldProps) {
-    const { label, inputAriaLabel, options, readOnly = false, placeholder, inputId, required, errorText, sx, size = 'small', iconOnly = false, icon, detailOf } = props;
-    const generatedId = useId();
-    const id = inputId ?? generatedId;
+    const { label, input_aria_label, options, read_only = false, placeholder, input_id, required, error_text, sx, size = 'small', icon_only = false, icon, detailOf } = props;
+    const generated_id = useId();
+    const id = input_id ?? generated_id;
     const { itemLabel, recipeLabel } = useGameNames();
-    const searchOnlyContext = useContext(SearchOnlyRecipesContext);
-    const noQualityRecipes = useContext(NoQualityRecipesContext);
+    const search_only_context = useContext(SearchOnlyRecipesContext);
+    const no_quality_recipes = useContext(NoQualityRecipesContext);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const close = () => setAnchor(null);
     const kind = props.kind ?? 'item';
     const recipe = props.kind === 'recipe' || props.kind === 'recipe-name';
     const named = picksName(props);
-    const itemProps = props.kind === undefined || props.kind === 'item' ? props : undefined;
+    const item_props = props.kind === undefined || props.kind === 'item' ? props : undefined;
     const value: ItemRef | null = named
         ? props.value ? { name: props.value, quality: 'normal' } : null
         : props.value;
-    const choose = CHOOSE[recipe ? 'recipe' : kind === 'machine' ? 'machine' : itemProps?.allowFluids ? 'fluid' : 'item'];
+    const choose = CHOOSE[recipe ? 'recipe' : kind === 'machine' ? 'machine' : item_props?.allow_fluids ? 'fluid' : 'item'];
     // the tooltip and screen reader include the quality that the field shows as a pip
     const shown = value === null ? '' : recipe ? recipeLabel(value) : itemLabel(value);
     const text = value === null ? '' : recipe ? recipeLabel(value.name) : itemLabel(value.name);
     // the whole name with its quality describes the control, in an icon-only field too, whose text is empty
-    const describedBy = [value ? `${id}-value` : null, errorText ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
-    const clearable = kind !== 'machine' && (itemProps?.clearable ?? true);
+    const described_by = [value ? `${id}-value` : null, error_text ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
+    const clearable = kind !== 'machine' && (item_props?.clearable ?? true);
     const offered = kind !== 'item' && value && !options.includes(value.name) ? [value.name, ...options] : options;
     const change = (next: ItemRef | null) => {
         if (picksName(props)) props.onChange(next?.name ?? null);
         else props.onChange(next);
     };
-    const startIcon = value === null ? null : icon ?? (named ? <FactorioIcon name={value.name} recipe={recipe} size={20} alt="" />
-        : <ItemIcon item={value} recipe={recipe} size={20} alt={iconOnly ? shown : ''} />);
-    const field = <FormControl size={size} required={required} error={Boolean(errorText)} sx={{ minWidth: 0, width: '100%', ...sx }}>
+    const start_icon = value === null ? null : icon ?? (named ? <FactorioIcon name={value.name} recipe={recipe} size={20} alt="" />
+        : <ItemIcon item={value} recipe={recipe} size={20} alt={icon_only ? shown : ''} />);
+    const field = <FormControl size={size} required={required} error={Boolean(error_text)} sx={{ minWidth: 0, width: '100%', ...sx }}>
         <InputLabel htmlFor={id} shrink>{label}</InputLabel>
         {/* the field grows to more lines rather than cut the name off */}
-        <OutlinedInput aria-describedby={describedBy} id={id} readOnly notched label={label} multiline value={value && !iconOnly ? text : ''} placeholder={iconOnly ? '' : placeholder ?? choose} title={value && !iconOnly ? shown : undefined}
-            inputProps={{ role: readOnly ? undefined : 'button', 'aria-label': inputAriaLabel, 'aria-haspopup': readOnly ? undefined : 'dialog', 'aria-expanded': readOnly ? undefined : Boolean(anchor) }}
-            onClick={event => { if (!readOnly) setAnchor(event.currentTarget); }}
-            onKeyDown={event => { if (!readOnly && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setAnchor(event.currentTarget); } }}
-            onContextMenu={event => { if (!readOnly && value && clearable) { event.preventDefault(); change(null); } }}
-            startAdornment={startIcon ? <InputAdornment position="start">{startIcon}</InputAdornment> : undefined}
-            endAdornment={!readOnly ? <InputAdornment position="end"><ArrowDropDown fontSize="small" /></InputAdornment> : undefined}
-            sx={{ '& textarea': { cursor: readOnly ? 'default' : 'pointer', resize: 'none' }, cursor: readOnly ? 'default' : 'pointer' }} />
+        <OutlinedInput aria-describedby={described_by} id={id} readOnly notched label={label} multiline value={value && !icon_only ? text : ''} placeholder={icon_only ? '' : placeholder ?? choose} title={value && !icon_only ? shown : undefined}
+            inputProps={{ role: read_only ? undefined : 'button', 'aria-label': input_aria_label, 'aria-haspopup': read_only ? undefined : 'dialog', 'aria-expanded': read_only ? undefined : Boolean(anchor) }}
+            onClick={event => { if (!read_only) setAnchor(event.currentTarget); }}
+            onKeyDown={event => { if (!read_only && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); setAnchor(event.currentTarget); } }}
+            onContextMenu={event => { if (!read_only && value && clearable) { event.preventDefault(); change(null); } }}
+            startAdornment={start_icon ? <InputAdornment position="start">{start_icon}</InputAdornment> : undefined}
+            endAdornment={!read_only ? <InputAdornment position="end"><ArrowDropDown fontSize="small" /></InputAdornment> : undefined}
+            sx={{ '& textarea': { cursor: read_only ? 'default' : 'pointer', resize: 'none' }, cursor: read_only ? 'default' : 'pointer' }} />
         {value && <Box component="span" id={`${id}-value`} sx={VISUALLY_HIDDEN}>{shown}</Box>}
-        {errorText && <FormHelperText id={`${id}-error`}>{errorText}</FormHelperText>}
+        {error_text && <FormHelperText id={`${id}-error`}>{error_text}</FormHelperText>}
     </FormControl>;
     return <>
-        {iconOnly && value ? <Tooltip title={shown} placement="top"><Box sx={{ minWidth: 0 }}>{field}</Box></Tooltip> : field}
-        {anchor && <FilterItemPicker anchor={anchor} label={`${choose} for ${inputAriaLabel}`} kind={kind} allowCustom={recipe ? props.allowCustom : undefined}
-            initialItem={value} itemNames={offered}
-            searchOnlyIds={recipe ? props.searchOnlyIds ?? searchOnlyContext : undefined} detailOf={detailOf}
-            allowFluids={itemProps?.allowFluids} priority={itemProps?.priority} lockedNames={props.kind === 'recipe' ? props.lockedNames ?? noQualityRecipes : itemProps?.lockedNames} noQuality={itemProps?.noQuality}
-            clearLabel={recipe ? 'Clear recipe' : 'Clear item'} onClose={close} onApply={item => { change(item); close(); }}
+        {icon_only && value ? <Tooltip title={shown} placement="top"><Box sx={{ minWidth: 0 }}>{field}</Box></Tooltip> : field}
+        {anchor && <FilterItemPicker anchor={anchor} label={`${choose} for ${input_aria_label}`} kind={kind} allow_custom={recipe ? props.allow_custom : undefined}
+            initial_item={value} item_names={offered}
+            search_only_ids={recipe ? props.search_only_ids ?? search_only_context : undefined} detailOf={detailOf}
+            allow_fluids={item_props?.allow_fluids} priority={item_props?.priority} locked_names={props.kind === 'recipe' ? props.locked_names ?? no_quality_recipes : item_props?.locked_names} no_quality={item_props?.no_quality}
+            clear_label={recipe ? 'Clear recipe' : 'Clear item'} onClose={close} onApply={item => { change(item); close(); }}
             onClear={value && clearable ? () => { change(null); close(); } : undefined} />}
     </>;
 }

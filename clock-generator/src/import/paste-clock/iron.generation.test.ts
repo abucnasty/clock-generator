@@ -25,7 +25,7 @@ const LEFT_OUT: LeftOut = {};
 const DROPPED: Dropped = { chest: [2] };
 
 describe("a pasted blueprint of the iron plate 80 sample", () => {
-    tierSuite({ build: BUILD, record: RECORD, units: UNITS, leftOut: LEFT_OUT, dropped: DROPPED, paired: { moved: false } });
+    tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT, dropped: DROPPED, paired: { moved: false } });
 });
 
 const plate = "iron-plate";
@@ -91,11 +91,11 @@ it("clocks the uncommon gears from a paste with two independently fed gear quali
     expect(build.products?.map(product => product.item).sort(compareItems)).toEqual([itemRef(gear), item]);
     const target = { item, copies: 1, items_per_second: 4 };
     const whole = ConfigSchema.parse(pasteConfigOf(build, target));
-    const normalChest = build.entities.find(entity => entity.entity_number === 11)?.row?.id;
-    const uncommonChest = build.entities.find(entity => entity.entity_number === 31)?.row?.id;
+    const normal_chest = build.entities.find(entity => entity.entity_number === 11)?.row?.id;
+    const uncommon_chest = build.entities.find(entity => entity.entity_number === 31)?.row?.id;
     const steps: PartStep[] = Array.from({ length: 480 }, () => ({ tick: {} }));
-    steps.push({ container: { container: `chest:${normalChest}`, item: itemRef(gear) } },
-        { container: { container: `chest:${uncommonChest}`, item } });
+    steps.push({ container: { container: `chest:${normal_chest}`, item: itemRef(gear) } },
+        { container: { container: `chest:${uncommon_chest}`, item } });
     const free = { ...whole, inserters: whole.inserters.map(inserter => ({
         ...inserter, overrides: { enable_control: { mode: "ALWAYS" as const } },
     })) };

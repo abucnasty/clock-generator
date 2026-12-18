@@ -34,18 +34,18 @@ export function drillBeltProblems(config: Build): { path: Path; message: string 
             return;
         }
         const belt = config.belts[bi];
-        const beltPath = ["belts", bi];
-        if (belt.type !== "turbo-transport-belt") report([...beltPath, "type"], "A drill must feed a turbo-transport-belt.");
-        if (belt.flow_direction !== 4) report([...beltPath, "flow_direction"], "The drill's belt must run east (4).");
+        const belt_path = ["belts", bi];
+        if (belt.type !== "turbo-transport-belt") report([...belt_path, "type"], "A drill must feed a turbo-transport-belt.");
+        if (belt.flow_direction !== 4) report([...belt_path, "flow_direction"], "The drill's belt must run east (4).");
         belt.lanes.forEach((lane, li) => {
-            const lanePath = [...beltPath, "lanes", li];
+            const lane_path = [...belt_path, "lanes", li];
             if (!sameItem(lane.ingredient, li === 0 ? null : itemRef("stone"))) {
-                report([...lanePath, "ingredient"], li === 0 ? "The left lane must be empty." : "The right lane must carry stone.");
+                report([...lane_path, "ingredient"], li === 0 ? "The left lane must be empty." : "The right lane must carry stone.");
             }
-            if (li === 1 && lane.stack_size !== 4) report([...lanePath, "stack_size"], "The stone lane needs a stack size of 4.");
-            if (lane.lane_end?.kind !== "dead_end") report([...lanePath, "lane_end"], "Both lanes need an explicit dead_end.");
-            if (li === 1 && lane.supply_rate !== undefined) report([...lanePath, "supply_rate"], "Omit supply_rate on the drill-fed lane.");
-            if (lane.underground_entrances?.length) report([...lanePath, "underground_entrances"], "The drill's belt has no underground entrances.");
+            if (li === 1 && lane.stack_size !== 4) report([...lane_path, "stack_size"], "The stone lane needs a stack size of 4.");
+            if (lane.lane_end?.kind !== "dead_end") report([...lane_path, "lane_end"], "Both lanes need an explicit dead_end.");
+            if (li === 1 && lane.supply_rate !== undefined) report([...lane_path, "supply_rate"], "Omit supply_rate on the drill-fed lane.");
+            if (lane.underground_entrances?.length) report([...lane_path, "underground_entrances"], "The drill's belt has no underground entrances.");
         });
         const pickups = config.inserters.flatMap((arm, ai) => {
             if (arm.sink.type === "belt" && arm.sink.id === target.id) {
@@ -55,22 +55,22 @@ export function drillBeltProblems(config: Build): { path: Path; message: string 
         });
         if (pickups.length !== 1) report([...at, "target", "id"], "The drill's belt needs one pickup beside its terminal tile.");
         for (const { arm, source, ai } of pickups) {
-            const armPath = ["inserters", ai];
-            const sourcePath = [...armPath, "source"];
+            const arm_path = ["inserters", ai];
+            const source_path = [...arm_path, "source"];
             if (source.pickup_layout !== "side-straight" || source.pickup_capture !== undefined) {
-                report([...sourcePath, "pickup_layout"], "The drill's belt requires a side-straight pickup.");
+                report([...source_path, "pickup_layout"], "The drill's belt requires a side-straight pickup.");
             }
-            if (source.pickup_length !== 1) report([...sourcePath, "pickup_length"], "The pickup must reach 1 tile.");
-            if (source.near_lane !== 2) report([...sourcePath, "near_lane"], "The pickup must have lane 2 nearest.");
-            if (arm.direction !== 0) report([...armPath, "direction"], "The pickup must face north (0).");
-            if (!arm.position) report([...armPath, "position"], "The pickup needs its position beside the terminal tile.");
+            if (source.pickup_length !== 1) report([...source_path, "pickup_length"], "The pickup must reach 1 tile.");
+            if (source.near_lane !== 2) report([...source_path, "near_lane"], "The pickup must have lane 2 nearest.");
+            if (arm.direction !== 0) report([...arm_path, "direction"], "The pickup must face north (0).");
+            if (!arm.position) report([...arm_path, "position"], "The pickup needs its position beside the terminal tile.");
             if (arm.position && drill.position) {
                 const distance = target.drop.front_end_position - target.drop.tile;
                 if (arm.position.x - drill.position.x !== distance || arm.position.y !== drill.position.y - 2
                     || ![arm.position, drill.position].every(pos => Number.isInteger(pos.x - 0.5) && Number.isInteger(pos.y - 0.5))) {
                     const message = "The drill's position must feed tile 2 and the pickup's position must be south of tile 6.";
                     report([...at, "position"], message);
-                    report([...armPath, "position"], message);
+                    report([...arm_path, "position"], message);
                 }
             }
         }

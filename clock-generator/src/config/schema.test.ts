@@ -20,19 +20,19 @@ const gears = (output: unknown[], drops: (Record<string, number> | undefined)[] 
 });
 
 const lane = (name: string) => ({ ingredient: name === '' ? null : itemRef(name), stack_size: 4 });
-const itemBuild = (item: unknown, firstLane: object = { ingredient: null }) => ({
+const itemBuild = (item: unknown, first_lane: object = { ingredient: null }) => ({
     setpoint: { item, items_per_second: 1, copies: 1 },
     machines: [],
     inserters: [],
-    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ stack_size: 4, ...firstLane }, { stack_size: 4, ingredient: null }] }],
+    belts: [{ id: 1, type: 'turbo-transport-belt', lanes: [{ stack_size: 4, ...first_lane }, { stack_size: 4, ingredient: null }] }],
 });
 
 describe('format 2 items', () => {
     it('defaults missing quality to normal and writes it explicitly', () => {
         const build = ConfigSchema.parse(itemBuild({ name: 'iron-plate' }, { ingredient: { name: 'iron-plate' } }));
-        const normalPlate = { name: 'iron-plate', quality: 'normal' };
-        expect(build.setpoint.item).toEqual(normalPlate);
-        expect(JSON.parse(JSON.stringify(build)).belts[0].lanes[0].ingredient).toEqual(normalPlate);
+        const normal_plate = { name: 'iron-plate', quality: 'normal' };
+        expect(build.setpoint.item).toEqual(normal_plate);
+        expect(JSON.parse(JSON.stringify(build)).belts[0].lanes[0].ingredient).toEqual(normal_plate);
     });
 
     it.each(['iron-ore/uncommon', { name: 'iron-ore/uncommon' }])('refuses %j as an item', value => {

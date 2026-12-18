@@ -15,11 +15,11 @@ FactorioDataService.initialize(JSON.parse(factorioData));
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-const transferPlan = { computed_lcm: 2, entities: [{ entity_id: 'inserter-one', entity_type: 'inserter', entity_number: 1,
+const transfer_plan = { computed_lcm: 2, entities: [{ entity_id: 'inserter-one', entity_type: 'inserter', entity_number: 1,
     item_transfers: [{ item_name: { name: "iron-plate", quality: "normal" }, numerator: 3, denominator: 2 }] }] } as SerializableTransferPlan;
 describe('Swing Plan', () => {
     it('shows each swing and the calculated LCM, and offers no way to change them', () => {
-        show(<TransferPlanPanel transferPlan={transferPlan} />);
+        show(<TransferPlanPanel transfer_plan={transfer_plan} />);
         expect(screen.getByText('LCM: 2')).toBeDefined();
         const rows = screen.getAllByRole('row').map(row => within(row).queryAllByRole('cell').map(cell => cell.textContent));
         expect(rows.at(-1)).toEqual(['InserterInserter 1', 'iron-plate', '3/2']);
@@ -37,7 +37,7 @@ it('lists the swing plan of the circuit export build, whose export inserters fil
     ]);
     // React says in the console when two rows of a list have the same key
     const error = vi.spyOn(console, 'error');
-    show(<TransferPlanPanel transferPlan={plan} />);
+    show(<TransferPlanPanel transfer_plan={plan} />);
     expect(error).not.toHaveBeenCalled();
     // a row for each lane, the entity's type and name on its first
     const rows = screen.getAllByRole('row').map(row => within(row).queryAllByRole('cell').map(cell => cell.textContent));
@@ -50,11 +50,11 @@ it('lists the swing plan of the circuit export build, whose export inserters fil
 
 it('shows the quality of each swing with a pip and reads it with the item name', () => {
     const item = fixtureItem('iron-plate', 'rare');
-    const [entity] = transferPlan.entities;
-    const qualifiedPlan = { ...transferPlan, entities: [{
+    const [entity] = transfer_plan.entities;
+    const qualified_plan = { ...transfer_plan, entities: [{
         ...entity, item_transfers: [{ ...entity.item_transfers[0], item_name: item }],
     }] };
-    show(<TransferPlanPanel transferPlan={qualifiedPlan} />,
+    show(<TransferPlanPanel transfer_plan={qualified_plan} />,
         { names: names({ 'iron-plate': 'Iron plate' }) });
     const cell = screen.getByRole('cell', { name: /Rare iron plate/i });
     expect(cell.querySelector('img[src$="/badge-rare.png"]')).not.toBeNull();

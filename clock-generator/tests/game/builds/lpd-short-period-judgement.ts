@@ -1,5 +1,5 @@
-export const watchedInputs = [1, 4, 7] as const;
-export type InputId = typeof watchedInputs[number];
+export const watched_inputs = [1, 4, 7] as const;
+export type InputId = typeof watched_inputs[number];
 
 export interface Position {
     x: number;
@@ -23,33 +23,33 @@ export interface ClockSample {
 }
 
 export interface InputLimits {
-    ingredientLimit: number;
-    outputBlock: number;
+    ingredient_limit: number;
+    output_block: number;
 }
 
 interface InputRule extends InputLimits {
     pickup: Position;
-    heldBackPerRepeat: number;
+    held_back_per_repeat: number;
 }
 
 interface ClockRule {
     period: number;
-    windowsPerRepeat: number;
-    dropsPerWindow: number;
+    windows_per_repeat: number;
+    drops_per_window: number;
     inputs: Record<InputId, InputRule>;
 }
 
-export type HeldBackSample = Omit<InputSample, "position"> & {atPickup: boolean};
+export type HeldBackSample = Omit<InputSample, "position"> & {at_pickup: boolean};
 
 export function gamePickupSample(sample: InputSample, pickup: Position): HeldBackSample {
-    const atPickup = Math.hypot(sample.position.x - pickup.x, sample.position.y - pickup.y) <= 1 / 256;
-    return {...sample, atPickup};
+    const at_pickup = Math.hypot(sample.position.x - pickup.x, sample.position.y - pickup.y) <= 1 / 256;
+    return {...sample, at_pickup};
 }
 
 /** Count the update from its starting state. A returning hand is counted only once it starts an update at the pickup. */
-export function heldBackPickup(before: HeldBackSample, nextHand: number, limits: InputLimits): boolean {
-    return before.enabled && before.atPickup && before.hand === 0 && nextHand === 0 && before.source > 0
-        && before.output < limits.outputBlock && before.ingredient >= limits.ingredientLimit;
+export function heldBackPickup(before: HeldBackSample, next_hand: number, limits: InputLimits): boolean {
+    return before.enabled && before.at_pickup && before.hand === 0 && next_hand === 0 && before.source > 0
+        && before.output < limits.output_block && before.ingredient >= limits.ingredient_limit;
 }
 
 export function judgeShortClock(samples: readonly ClockSample[], rule: ClockRule) {
@@ -57,8 +57,8 @@ export function judgeShortClock(samples: readonly ClockSample[], rule: ClockRule
     if (first?.phase !== 1) throw new Error("Recording must start at the clock wrap to 1");
 
     const windows: { start: number; end: number; drops: number }[] = [];
-    const repeats: { start: number; drops: number[]; heldBack: Record<InputId, number>; matches: boolean }[] = [];
-    let heldBack = {1: 0, 4: 0, 7: 0};
+    const repeats: { start: number; drops: number[]; held_back: Record<InputId, number>; matches: boolean }[] = [];
+    let held_back = {1: 0, 4: 0, 7: 0};
     let drops = 0;
     for (let index = 1; index < samples.length; index++) {
         const before = samples[index - 1];
@@ -68,26 +68,26 @@ export function judgeShortClock(samples: readonly ClockSample[], rule: ClockRule
         }
         // Inserter 8 handles only advanced circuits and puts them into an always-available void chest.
         drops += Math.max(0, before.terminalHand - after.terminalHand);
-        for (const id of watchedInputs) {
+        for (const id of watched_inputs) {
             const input = rule.inputs[id];
-            if (heldBackPickup(gamePickupSample(before.inputs[id], input.pickup), after.inputs[id].hand, input)) heldBack[id]++;
+            if (heldBackPickup(gamePickupSample(before.inputs[id], input.pickup), after.inputs[id].hand, input)) held_back[id]++;
         }
 
         if (after.phase !== 1) continue;
         windows.push({start: after.tick - rule.period, end: after.tick, drops});
         drops = 0;
-        if (windows.length % rule.windowsPerRepeat !== 0) continue;
+        if (windows.length % rule.windows_per_repeat !== 0) continue;
 
-        const span = windows.slice(-rule.windowsPerRepeat);
+        const span = windows.slice(-rule.windows_per_repeat);
         const output = span.map(window => window.drops);
         repeats.push({
             start: span[0].start,
             drops: output,
-            heldBack,
-            matches: output.every(count => count === rule.dropsPerWindow)
-                && watchedInputs.every(id => heldBack[id] === rule.inputs[id].heldBackPerRepeat),
+            held_back,
+            matches: output.every(count => count === rule.drops_per_window)
+                && watched_inputs.every(id => held_back[id] === rule.inputs[id].held_back_per_repeat),
         });
-        heldBack = {1: 0, 4: 0, 7: 0};
+        held_back = {1: 0, 4: 0, 7: 0};
     }
 
     return {windows, repeats, passes: repeats.some(repeat => repeat.matches)};

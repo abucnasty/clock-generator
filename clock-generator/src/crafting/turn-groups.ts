@@ -38,7 +38,7 @@ export function placeByTurns(deciders: readonly (readonly string[])[], turns: re
             named.set(id, { turn, place });
         }
     }));
-    const turn_of = (decider: readonly string[]): { turn: number; place: number } | null => {
+    const turnOf = (decider: readonly string[]): { turn: number; place: number } | null => {
         const first = decider.map(id => named.get(id)).find(it => it !== undefined);
         if (first === undefined) {
             return null;
@@ -46,7 +46,7 @@ export function placeByTurns(deciders: readonly (readonly string[])[], turns: re
         const places = decider.flatMap(id => named.get(id)?.turn === first.turn ? [named.get(id)!.place] : []);
         return { turn: first.turn, place: Math.min(...places) };
     };
-    const placed = deciders.map(turn_of);
+    const placed = deciders.map(turnOf);
     const groups: PlacedGroup[] = turns.map((_, turn) => ({
         turn,
         deciders: deciders.map((_, index) => index)

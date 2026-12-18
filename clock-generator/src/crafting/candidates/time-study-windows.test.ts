@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Duration, OpenRange } from "../../data-types";
 import { InserterStatus } from "../../state";
@@ -17,8 +17,8 @@ import { paddedWindows } from "./transforms";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 const ranges = (...bounds: [start: number, end: number][]) => bounds.map(([start, end]) => OpenRange.from(start, end));
-const beltInserter = "inserter:2";
-const machineInserter = "inserter:1";
+const belt_inserter = "inserter:2";
+const machine_inserter = "inserter:1";
 const cycle = 288;
 
 describe("negative window padding", () => {
@@ -30,8 +30,8 @@ describe("negative window padding", () => {
         ["shortens a single full-cycle window", ranges([0, 287]), -1, cycle, ranges([0, 286])],
         ["drops a subtick window before constructing an inverted range", ranges([14, 14]), -1, 288.5, []],
     ] as const)("%s", (_, before, padding, period, after) => {
-        const windows = new Map([[beltInserter, before]]);
-        expect(paddedWindows(windows, windows.keys(), padding, period).get(beltInserter)).toEqual(after);
+        const windows = new Map([[belt_inserter, before]]);
+        expect(paddedWindows(windows, windows.keys(), padding, period).get(belt_inserter)).toEqual(after);
     });
 });
 
@@ -63,14 +63,14 @@ describe("hand room in derived busy windows", () => {
     afterEach(() => { vi.restoreAllMocks(); });
 
     async function setup(entities: SerializableEntityStateTransitions[], room: number, period: number, holds = true) {
-        const config = await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80);
+        const config = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
         const result = resultOf(period, [], holds, holds ? 32 : 16);
         vi.spyOn(trial, "runClockOnBuild").mockReturnValue(resultOf(period, entities, true, 32));
         const quick = vi.spyOn(windowSearch, "quickTrial").mockReturnValue({
             holds, result, run: { result, check: { holds, actual_output_items: result.stability_check.actual_output_items, start_phases_checked: 1 } },
         });
-        const run = (confirmPick = false) => deriveTimeStudyWindows(config, new Map(), new Map(), new Set(),
-            new Map([[beltInserter, room]]), period, "test", quiet, undefined, confirmPick);
+        const run = (confirm_pick = false) => deriveTimeStudyWindows(config, new Map(), new Map(), new Set(),
+            new Map([[belt_inserter, room]]), period, "test", quiet, undefined, confirm_pick);
         return { run, quick, result };
     }
 
@@ -80,7 +80,7 @@ describe("hand room in derived busy windows", () => {
     }
 
     const { IDLE, PICKUP, SWING } = InserterStatus;
-    const qualifying = inserterHistory(beltInserter, IDLE, [[14, PICKUP], [17, SWING], [22, IDLE]]);
+    const qualifying = inserterHistory(belt_inserter, IDLE, [[14, PICKUP], [17, SWING], [22, IDLE]]);
 
     it("counts the room in the busy tail and picks zero padding when both neighbours hold", async () => {
         const { run, quick, result } = await setup([qualifying], 4, cycle);
@@ -93,69 +93,69 @@ describe("hand room in derived busy windows", () => {
             picked: { row: 1, setting: 0 },
         });
         expect(derived.end_padding_ticks).toBe(0);
-        expect(derived.windows?.get(beltInserter)).toEqual(ranges([14, 21]));
-        expect(quick.mock.calls[0][1].get(beltInserter)).toEqual(ranges([14, 20]));
-        expect(confirm.mock.calls.map(([, windows]) => windows.get(beltInserter))).toEqual([ranges([14, 21])]);
+        expect(derived.windows?.get(belt_inserter)).toEqual(ranges([14, 21]));
+        expect(quick.mock.calls[0][1].get(belt_inserter)).toEqual(ranges([14, 20]));
+        expect(confirm.mock.calls.map(([, windows]) => windows.get(belt_inserter))).toEqual([ranges([14, 21])]);
         expect(derived.as_built).toEqual(check);
     });
 
     it.each(["zero padding", "the left neighbour", "confirmation"])("searches with full room when the tight probe fails at %s", async failure => {
         const { run, quick, result } = await setup([qualifying], 4, cycle);
         const check = { holds: true, actual_output_items: 32, start_phases_checked: 112 };
-        const failedEnd = failure === "zero padding" ? 21 : failure === "the left neighbour" ? 20 : null;
+        const failed_end = failure === "zero padding" ? 21 : failure === "the left neighbour" ? 20 : null;
         quick.mockImplementation((_config, windows) => {
-            const holds = windows.get(beltInserter)![0].end_inclusive !== failedEnd;
+            const holds = windows.get(belt_inserter)![0].end_inclusive !== failed_end;
             return { holds, result, run: { result, check: { ...check, holds, start_phases_checked: 12 } } };
         });
         const confirm = vi.spyOn(windowSearch, "confirm").mockImplementation((_config, windows) =>
-            failure === "confirmation" && windows.get(beltInserter)![0].end_inclusive === 21 ? null : { result, check });
+            failure === "confirmation" && windows.get(belt_inserter)![0].end_inclusive === 21 ? null : { result, check });
 
         const derived = run(true);
 
-        expect(quick.mock.calls.map(([, windows]) => windows.get(beltInserter))).toEqual(
+        expect(quick.mock.calls.map(([, windows]) => windows.get(belt_inserter))).toEqual(
             [20, 21, 22, 25, 26, 27].map(end => ranges([14, end])),
         );
-        expect(confirm.mock.calls.map(([, windows]) => windows.get(beltInserter))).toEqual(
+        expect(confirm.mock.calls.map(([, windows]) => windows.get(belt_inserter))).toEqual(
             (failure === "confirmation" ? [21, 26] : [26]).map(end => ranges([14, end])),
         );
         expect(derived.search).toMatchObject({
             candidates: [0, 1, 2].map(setting => ({ setting, holds: true })),
             picked: { row: 1, setting: 1 },
         });
-        expect(derived.windows?.get(beltInserter)).toEqual(ranges([14, 26]));
+        expect(derived.windows?.get(belt_inserter)).toEqual(ranges([14, 26]));
     });
 
     it.each([
-        ["a pickup after tick zero leaving too short a tail", inserterHistory(beltInserter, SWING, [[0, PICKUP], [2, SWING], [4, IDLE], [280, SWING], [281, PICKUP], [285, SWING]]), ranges([0, 7], [280, 287])],
-        ["only part of the room inside the shortest tail", inserterHistory(beltInserter, IDLE, [[14, PICKUP], [17, SWING], [19, IDLE], [30, PICKUP], [32, SWING], [40, IDLE]]), ranges([14, 22], [30, 43])],
-        ["no deduction for a busy window without a pickup", inserterHistory(beltInserter, IDLE, [[14, SWING], [19, IDLE]]), ranges([14, 22])],
+        ["a pickup after tick zero leaving too short a tail", inserterHistory(belt_inserter, SWING, [[0, PICKUP], [2, SWING], [4, IDLE], [280, SWING], [281, PICKUP], [285, SWING]]), ranges([0, 7], [280, 287])],
+        ["only part of the room inside the shortest tail", inserterHistory(belt_inserter, IDLE, [[14, PICKUP], [17, SWING], [19, IDLE], [30, PICKUP], [32, SWING], [40, IDLE]]), ranges([14, 22], [30, 43])],
+        ["no deduction for a busy window without a pickup", inserterHistory(belt_inserter, IDLE, [[14, SWING], [19, IDLE]]), ranges([14, 22])],
     ] as const)("keeps the full hand room for %s", async (_, history, expected) => {
         const { derived, quick } = await derive([history], 4, cycle);
 
         expect(derived.search.candidates[0]).toMatchObject({ setting: 0 });
-        expect(quick.mock.calls[0][1].get(beltInserter)).toEqual(expected);
+        expect(quick.mock.calls[0][1].get(belt_inserter)).toEqual(expected);
     });
 
     it("rejects an emptied non-belt window without simulating it or reporting it as the best failed trial", async () => {
-        const single = inserterHistory(machineInserter, IDLE, [[8, SWING], [9, IDLE]]);
+        const single = inserterHistory(machine_inserter, IDLE, [[8, SWING], [9, IDLE]]);
         const { derived, quick, result } = await derive([qualifying, single], 4, cycle, false);
 
         expect(derived.search.candidates[0]).toMatchObject({ setting: 0, holds: false });
         expect(derived.search.picked).toBeNull();
         expect(quick).toHaveBeenCalledTimes(derived.search.candidates.length + 2);
-        expect(quick.mock.calls[0][1].get(machineInserter)).toEqual(ranges([8, 8]));
-        expect(quick.mock.calls[2][1].get(beltInserter)).toEqual(ranges([14, 25]));
+        expect(quick.mock.calls[0][1].get(machine_inserter)).toEqual(ranges([8, 8]));
+        expect(quick.mock.calls[2][1].get(belt_inserter)).toEqual(ranges([14, 25]));
         expect(derived.verification).toBe(result);
     });
 
     it("keeps the full room and existing candidates on a subtick cycle", async () => {
         const period = 288.5;
         const { derived, quick } = await derive([qualifying], 4, period);
-        const busy = new Map([[beltInserter, ranges([14, 21])]]);
+        const busy = new Map([[belt_inserter, ranges([14, 21])]]);
 
         expect(derived.search.candidates.map(candidate => candidate.setting)).toEqual([0, 1, 2]);
         expect(derived.end_padding_ticks).toBe(1);
-        expect(quick.mock.calls[0][1]).toEqual(withWindowsLengthened(busy, new Map([[beltInserter, 4]]), period));
+        expect(quick.mock.calls[0][1]).toEqual(withWindowsLengthened(busy, new Map([[belt_inserter, 4]]), period));
     });
 });
 

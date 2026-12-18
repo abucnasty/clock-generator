@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema, type Config } from "../config/schema";
 import { ItemSet, itemRef } from "../data/item-ref";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { fraction } from "../data-types/fraction";
 import { Entity } from "../entities";
 import { RecipeMetadata } from "../entities/machine/recipe/recipe-metadata";
@@ -15,14 +15,14 @@ import { exhaustDecisionOf } from "./planner/exhaust";
 
 describe("a destroyed target whose takers' hands come out whole in a period its container holds", () => {
     it("keeps the plan that simulates its period at a rate whose feed hands last no whole ticks (the overbeaconed ore voider at 639.22)", async () => {
-        const voider = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_OVERBEACONED);
+        const voider = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_OVERBEACONED);
         const odd: Config = { ...voider, setpoint: { ...voider.setpoint, items_per_second: 639.22 } };
         const plan = OutputCyclePlan.create(TargetProductionRate.fromConfig(odd.setpoint), createEntityRegistryFromConfig(odd), odd, fraction(1), {});
         expect(plan.exhaust).toBeUndefined();
     });
 
     it("keeps the plan that simulates its period (the ore voider)", async () => {
-        const voider = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+        const voider = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED);
         const registry = createEntityRegistryFromConfig(voider);
         const plan = OutputCyclePlan.create(TargetProductionRate.fromConfig(voider.setpoint), registry, voider, fraction(1), voider.overrides ?? {});
         expect(plan.exhaust).toBeUndefined();
@@ -40,7 +40,7 @@ describe("the simulator budgets", () => {
 
 describe("an inserter taking several of a placed machine's results", () => {
     const shared = new ItemSet([itemRef("processing-unit"), itemRef("low-density-structure")]);
-    const scrapResults = RecipeMetadata.fromRecipeName("scrap-recycling").outputs.map(output => output.name);
+    const scrap_results = RecipeMetadata.fromRecipeName("scrap-recycling").outputs.map(output => output.name);
     const says = (where: string) => `Inserter 7 takes processing unit and low density structure out of ${where}. `
         + "An inserter that holds part of a hand of one of them takes only more of that one, so the others pile up in "
         + `${where}, and once it is full the one it waits for cannot come in: the build stops for good. Give each result an `
@@ -50,7 +50,7 @@ describe("an inserter taking several of a placed machine's results", () => {
         const supply = { type: "infinity-chest", id: 11, item_filter: [{ item_name: { name: "scrap", quality: "normal" }, request_count: 100 }] };
         const target = { type, id: 14, ...(type === "rocket-silo" && { recipe_quality: "uncommon" }) };
         const sink = { type: "infinity-chest", id: 15, item_filter: [], remove_unfiltered_items: true };
-        const separate = (combined ? scrapResults.filter(item => !shared.has(item)) : scrapResults)
+        const separate = (combined ? scrap_results.filter(item => !shared.has(item)) : scrap_results)
             .map((item, index) => ({ id: 20 + index, source: { type: "chest", id: 14 }, sink: { type: "chest", id: 15 }, filters: [item] }));
         return ConfigSchema.parse({
             setpoint: { item: { name: "scrap", quality: "normal" }, items_per_second: 2, copies: 1, counts: "destroyed" },

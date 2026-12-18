@@ -2,7 +2,7 @@ import { type PlanningOverrides, withPlanningPeriod } from "../../config/plannin
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { CodedError, MAKER_REASON_CODES, reasonOfError } from "../maker-log";
 import { runClockAlternativeTask } from "../alternatives";
 import { meteredTakersClock } from "./metered-takers";
@@ -23,7 +23,7 @@ function refusalOf(make: () => unknown): Error {
 describe("the metered takers maker", () => {
     it("makes nothing where no machine hands an ingredient to two or more of the machines that make the target, and gives a code with numbers", async () => {
         // MILITARY_SCIENCE_240: two machines make the target, and no machine feeds both
-        const configuration = await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240);
+        const configuration = await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240);
         const error = refusalOf(() => meteredTakersClock(configuration, quiet));
         expect(error).toBeInstanceOf(CodedError);
         expect(error.message).toBe("no machine hands an ingredient to two or more of the machines that make the target");
@@ -32,21 +32,21 @@ describe("the metered takers maker", () => {
     });
 
     it("refuses a planner period outside the metered whole-craft plan", async () => {
-        const configuration = withPlanningPeriod(await loadConfigFromFile(ConfigPaths.LDS_240), 3);
+        const configuration = withPlanningPeriod(await loadConfigFromFile(config_paths.LDS_240), 3);
         const error = refusalOf(() => meteredTakersClock(configuration, quiet));
         expect(reasonOfError(error)).toEqual({ code: "metered_plan_override", terminal_swing_count: null, lcm: 3 });
     });
 
     it("refuses a source with another drawer on an uncontrolled route", async () => {
         // The cryogenic plant supplies the same plastic through chests as well as direct arms.
-        const configuration = await loadConfigFromFile(ConfigPaths.LDS_240);
+        const configuration = await loadConfigFromFile(config_paths.LDS_240);
         const error = refusalOf(() => meteredTakersClock(configuration, quiet));
         expect(reasonOfError(error)).toEqual({ code: "metered_window_unproved", inserter: 3, cause: "shared_route" });
     });
 
     it("makes a clock on the first count whose enable windows hold, where the generation would ask it", async () => {
         // ADVANCED_CIRCUIT_240: a job of the record whose clock made before the fallbacks is stable, so the generation never asks it
-        const configuration = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const configuration = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
         const clock = meteredTakersClock(configuration, quiet);
         expect([clock.used_terminal_swing_count, clock.simulation_duration.ticks, clock.stability_check.as_built?.holds]).toEqual([11, 264, true]);
     });
@@ -88,7 +88,7 @@ describe("the metered fallback task with an explicit planning override", () => {
         const configuration = await utility();
         const messages: string[] = [];
         const result = runClockAlternativeTask({ ...configuration, overrides: { ...configuration.overrides, ...overrides } }, context,
-            "metered-takers", { logger: quiet, on_not_made: entry => { messages.push(entry.reason); } });
+            "metered-takers", { logger: quiet, onNotMade: entry => { messages.push(entry.reason); } });
         expect(result === null).toBe(true);
         expect(messages).toHaveLength(1);
         expect(messages[0]).toMatch(reason);

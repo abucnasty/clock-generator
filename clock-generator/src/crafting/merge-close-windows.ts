@@ -49,14 +49,14 @@ function groupsOf(config: Config, result: BlueprintGenerationResult) {
 
 function wiringMatches(before: BlueprintGenerationResult, after: BlueprintGenerationResult, joined: readonly string[]): boolean {
     const groups = after.schedule.inserter_combinators.map(decider => decider.inserter_ids.map(id => `inserter:${id}`));
-    const groupOf = new Map(groups.flatMap(group => group.map(id => [id, group] as const)));
+    const group_of = new Map(groups.flatMap(group => group.map(id => [id, group] as const)));
     const before_groups = before.schedule.inserter_combinators;
-    return groupOf.size === before_groups.reduce((sum, group) => sum + group.inserter_ids.length, 0)
+    return group_of.size === before_groups.reduce((sum, group) => sum + group.inserter_ids.length, 0)
         && before_groups.every(({ inserter_ids }) => {
-            const group = groupOf.get(`inserter:${inserter_ids[0]}`);
-            return group !== undefined && inserter_ids.every(id => groupOf.get(`inserter:${id}`) === group);
+            const group = group_of.get(`inserter:${inserter_ids[0]}`);
+            return group !== undefined && inserter_ids.every(id => group_of.get(`inserter:${id}`) === group);
         })
-        && joined.every(id => groupOf.get(id) === groupOf.get(joined[0]));
+        && joined.every(id => group_of.get(id) === group_of.get(joined[0]));
 }
 
 function checkedMerge(config: Config, result: BlueprintGenerationResult, clock_windows: SerializableClockWindows, joined: readonly string[],

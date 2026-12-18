@@ -22,17 +22,17 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
         return null;
     }
 
-    const stableCount = report.stable_terminal_swing_count;
-    const isSuccess = stableCount !== null;
-    if (isSuccess !== (shows === 'succeeded')) {
+    const stable_count = report.stable_terminal_swing_count;
+    const is_success = stable_count !== null;
+    if (is_success !== (shows === 'succeeded')) {
         return null;
     }
-    const allAttempts: SwingAttemptResult[] = [report.initial_attempt, ...report.attempts];
+    const all_attempts: SwingAttemptResult[] = [report.initial_attempt, ...report.attempts];
 
-    const outputCycle = { kind: 'output cycle' } as const;
-    const initial = swingCountText(report.initial_terminal_swing_count, outputCycle, 'output swing');
-    const stable = stableCount === null ? null : swingCountText(stableCount, outputCycle, 'output swing');
-    const summaryText = stable
+    const output_cycle = { kind: 'output cycle' } as const;
+    const initial = swingCountText(report.initial_terminal_swing_count, output_cycle, 'output swing');
+    const stable = stable_count === null ? null : swingCountText(stable_count, output_cycle, 'output swing');
+    const summary_text = stable
         ? `The rate holds at ${stable}, down from ${report.initial_terminal_swing_count}.`
         : `No swing count held the rate. The clock uses its initial ${initial}.`;
 
@@ -44,25 +44,25 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
 
     return (
         <>
-            {isSuccess ? (
+            {is_success ? (
                 <Box sx={{ mt: 1 }} data-swing-backoff="">
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>Output Swing Backoff Triggered</Typography>
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
-                        <Typography variant="body2">{summaryText}</Typography>
+                        <Typography variant="body2">{summary_text}</Typography>
                         {details}
                     </Box>
                 </Box>
             ) : (
                 <Alert severity="error" sx={{ mt: 2 }} action={details}>
                     <AlertTitle>Output Swing Backoff Failed</AlertTitle>
-                    <Typography variant="body2">{summaryText}</Typography>
+                    <Typography variant="body2">{summary_text}</Typography>
                 </Alert>
             )}
 
-            <AppDialog open={open} onClose={() => setOpen(false)} closeButton dividers
-                title={isSuccess ? 'Output Swing Backoff Report' : 'Output Swing Backoff Failed'}>
+            <AppDialog open={open} onClose={() => setOpen(false)} close_button dividers
+                title={is_success ? 'Output Swing Backoff Report' : 'Output Swing Backoff Failed'}>
                 <Typography variant="body2" sx={{ mb: 2 }}>
-                    {isSuccess ? (
+                    {is_success ? (
                         <>
                             The clock started with <strong>{initial}</strong>.
                             {' '}It holds the rate at <strong>{stable}</strong>.
@@ -76,7 +76,7 @@ export function SwingBackoffReportDisplay({ report, shows }: SwingBackoffReportD
                         </>
                     )}
                 </Typography>
-                <DataTable label="Swing counts tried" rows={allAttempts} rowKey={attempt => attempt.terminal_swing_count}
+                <DataTable label="Swing counts tried" rows={all_attempts} rowKey={attempt => attempt.terminal_swing_count}
                     rowSx={attempt => attempt.holds ? { backgroundColor: 'action.selected' } : undefined} columns={[
                         { header: <span title="Swings per output cycle">Output swings</span>, cell: (attempt, index) => <>
                             {attempt.terminal_swing_count}

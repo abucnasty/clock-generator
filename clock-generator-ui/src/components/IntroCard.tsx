@@ -18,9 +18,9 @@ interface IntroCardProps {
 /** The first-visit actions above Target Output. */
 export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: IntroCardProps) {
     // Move focus before the card unmounts so it does not fall to the page.
-    const rootRef = useRef<HTMLElement>(null);
+    const root_ref = useRef<HTMLElement>(null);
     useLayoutEffect(() => {
-        const root = rootRef.current;
+        const root = root_ref.current;
         return () => {
             if (root?.contains(document.activeElement)) {
                 focusSetpointHeading();
@@ -30,7 +30,7 @@ export function IntroCard({ onPaste, onTryExample, onBuildByHand, onDismiss }: I
 
     return (
         <Paper
-            ref={rootRef}
+            ref={root_ref}
             id="intro-card"
             component="section"
             aria-labelledby="intro-card-title"

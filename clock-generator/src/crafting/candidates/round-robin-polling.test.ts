@@ -1,7 +1,7 @@
 import { type PlanningOverrides } from "../../config/planning-period";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { quiet } from "../generate-blueprint-test-helpers";
 import { unclockedRun } from "../plan/unclocked-run";
@@ -28,7 +28,7 @@ const ranges = (windows: Map<string, { start_inclusive: number; end_inclusive: n
 describe("hands in groups", () => {
     let config: Config;
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+        config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
     });
 
     it("splits the four takers of the foundry into two groups half a period apart, each taker one window for its five hands", () => {
@@ -124,7 +124,7 @@ describe("hands in groups", () => {
     });
 
     it("does not apply to a build of machines that hand products on by several hands a period", async () => {
-        const accumulator = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+        const accumulator = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
         expect(windowsOf(accumulator)).toThrow(RoundRobinPollingNotApplicable);
     });
 });
@@ -135,7 +135,7 @@ describe("hands in groups", () => {
 describe("hands in a chain of machines", () => {
     let config: Config;
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
+        config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
     });
 
     it("asks for one cycle: the hands of the inserters that fill a machine are rounded up, only the output's must be whole", () => {
@@ -188,7 +188,7 @@ describe("hands in a chain of machines", () => {
 describe("hands that fill the cycle", () => {
     let config: Config;
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+        config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
     });
 
     it("asks for one cycle: an export onto a belt of two lanes is one hand, not two halves", () => {
@@ -313,7 +313,7 @@ describe("hands that fill the cycle", () => {
 describe("takers of one machine that it cannot serve together", () => {
     let config: Config;
     beforeAll(async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+        const sample = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
         config = {
             ...sample,
             overrides: { ...sample.overrides, terminal_swing_count: 1, lcm: 1 },
@@ -367,7 +367,7 @@ describe("takers of one machine that it cannot serve together", () => {
         const registry = plan.run.entity_registry;
         const science = registry.getEntityByIdOrThrow(EntityId.forMachine(2)) as Machine;
         // 0.41 packs a tick (89.625 / 600 x 2.75); it takes no ingredients from 12 packs, so a turn needs it under 11
-        expect(science.output.outputBlock?.ingredients_blocked_at).toBe(12);
+        expect(science.output.output_block?.ingredients_blocked_at).toBe(12);
         // a turn of machine 2 that opens at 39 (it opens at 35 in this sample's clock), its hand out (3) started at 20: 19 ticks, 7.80 packs
         expect(heldAtTurn(science, 39, [20], 40)).toBeCloseTo(7.8048, 3);
         expect(roomAtTurn(science, heldAtTurn(science, 39, [20], 40))).toBe(true);
@@ -398,7 +398,7 @@ describe("takers of one machine that it cannot serve together", () => {
 // of 18 ticks a window cycle.
 describe("the takers of a machine into machines of other recipes", () => {
     it("are reported beside the turn decision, which they do not change", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+        const config = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
         const plan = unclockedRun({ ...config, overrides: { ...config.overrides, derive_clock_windows: false } }, { logger: quiet });
         const registry = plan.run.entity_registry;
         const foundry = registry.getEntityByIdOrThrow(EntityId.forMachine(3)) as Machine;

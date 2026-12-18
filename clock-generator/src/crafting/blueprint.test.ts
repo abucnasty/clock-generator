@@ -10,7 +10,7 @@ import { Entity, EntityType, Position } from "../blueprints/components";
 import { ConstantCombinatorEntity } from "../blueprints/entity/constant-combinator";
 
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { ConfigSchema } from "../config/schema";
 import { generateClockForConfig, generateQuietClockAlternatives } from "./generate-blueprint";
 import { CircuitReplay } from "./circuit-replay";
@@ -106,7 +106,7 @@ describe("splitRepeatingRanges", () => {
 });
 
 describe("combinator descriptions of the rocket fuel biochambers", async () => {
-    const result = generateClockForConfig(await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60), { logger: quiet });
+    const result = generateClockForConfig(await loadConfigFromFile(config_paths.ROCKET_FUEL_60), { logger: quiet });
     // each combinator's header and the line of each inserter under it, before the lines of counts and windows
     const identity_lines = (result.blueprint.entities ?? [])
         .map(entity => (entity.player_description ?? "").split("\n"))
@@ -212,7 +212,7 @@ describe("the clock of a blueprint with fuel inserters", () => {
     };
 
     it("enables each fuel inserter for its window of every count of its fuel clock, and the others every period", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const result = generateClockForConfig(config, { logger: quiet, fuel_consumption_view: false });
         const window_cycle_ticks = result.simulation_duration.ticks;
         const fuel_clock = Object.values(result.unplanned_inserter_clocks!).find(clock => clock.own_clock)!;
@@ -230,13 +230,13 @@ describe("the clock of a blueprint with fuel inserters", () => {
         const span = 7040 * 2;
         const bioflux = enabledTicks(blueprint, "bioflux", span);
         // every window cycle has the same ticks enabled
-        const of_window_cycle = (index: number) => bioflux.filter(tick => Math.floor(tick / window_cycle_ticks) === index).map(tick => tick % window_cycle_ticks);
-        expect(of_window_cycle(1).length).toBeGreaterThan(0);
-        expect(of_window_cycle(5)).toEqual(of_window_cycle(1));
-        expect(of_window_cycle(9)).toEqual(of_window_cycle(1));
+        const ofWindowCycle = (index: number) => bioflux.filter(tick => Math.floor(tick / window_cycle_ticks) === index).map(tick => tick % window_cycle_ticks);
+        expect(ofWindowCycle(1).length).toBeGreaterThan(0);
+        expect(ofWindowCycle(5)).toEqual(ofWindowCycle(1));
+        expect(ofWindowCycle(9)).toEqual(ofWindowCycle(1));
 
         // one of the two nutrient combinators is enabled for a window every 176 ticks, the other every 220
-        const fuel_windows = (modulus: number) => {
+        const fuelWindows = (modulus: number) => {
             const decider = nutrient_deciders.find(entity => {
                 const signal = /"first_signal":\{"name":"([^"]+)"/.exec(behavior(entity))![1];
                 const modulo = blueprint.entities.find(other => other.name === "arithmetic-combinator" && behavior(other).includes(`"output_signal":{"name":"${signal}"`))!;
@@ -245,7 +245,7 @@ describe("the clock of a blueprint with fuel inserters", () => {
             return enabledTicks({ ...blueprint, entities: blueprint.entities.filter(entity => !nutrient_deciders.includes(entity) || entity === decider) }, "nutrients", span);
         };
         for (const modulus of fuel_moduli) {
-            const enabled = fuel_windows(modulus);
+            const enabled = fuelWindows(modulus);
             expect(enabled.length).toBe(Math.floor(span / modulus) * window_ticks);
             const starts = enabled.filter((tick, index) => index === 0 || tick !== enabled[index - 1] + 1);
             starts.slice(1).forEach((start, index) => expect(start - starts[index]).toBe(modulus));
@@ -253,7 +253,7 @@ describe("the clock of a blueprint with fuel inserters", () => {
     });
 
     it("keeps a clock per fuel interval, on a network of its own, when the period is not a whole number of ticks", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const slower = { ...config, setpoint: { ...config.setpoint, items_per_second: 54 } };
         const result = generateClockForConfig(slower, { logger: quiet, fuel_consumption_view: false });
 
@@ -271,7 +271,7 @@ describe("the clock of a blueprint with fuel inserters", () => {
 });
 
 describe("the target rate in a blueprint", async () => {
-    const rocket_fuel = generateClockForConfig(await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60), { logger: quiet }).blueprint;
+    const rocket_fuel = generateClockForConfig(await loadConfigFromFile(config_paths.ROCKET_FUEL_60), { logger: quiet }).blueprint;
     const clockDescription = (blueprint: typeof rocket_fuel) =>
         (blueprint.entities ?? []).map(entity => entity.player_description ?? "").find(text => text.startsWith("Clock for"))!;
 
@@ -313,7 +313,7 @@ describe("the target rate in a blueprint", async () => {
     });
 
     it("gives the rate of all copies and of one", async () => {
-        const blueprint = generateClockForConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250), { logger: quiet }).blueprint;
+        const blueprint = generateClockForConfig(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250), { logger: quiet }).blueprint;
         expect(blueprint.description?.split("\n")[0])
             .toBe("Setpoint: 250 [item=agricultural-science-pack] per second over 5 copies (50 each)");
     });
@@ -335,9 +335,9 @@ describe("the count of a clock", async () => {
     const windowDeciders = (blueprint: Blueprint) => deciders(blueprint).filter(entity => !readsLock(entity));
     const numberOf = (entity: Entity) => entity.entity_number;
 
-    const rocket_fuel = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+    const rocket_fuel = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
     const blueprints: [string, Blueprint][] = [
-        ["agricultural science", generateClockForConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250), { logger: quiet }).blueprint],
+        ["agricultural science", generateClockForConfig(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250), { logger: quiet }).blueprint],
         ["rocket fuel, one clock with the fuel clocks", generateClockForConfig(rocket_fuel, { logger: quiet, fuel_consumption_view: false }).blueprint],
         ["rocket fuel, subtick clock and fuel clocks of their own", generateClockForConfig(
             { ...rocket_fuel, setpoint: { ...rocket_fuel.setpoint, items_per_second: 54 } },

@@ -34,22 +34,22 @@ export function applyRepeatedUnitConversion(form: ConfigFormData, plan: Repeated
     const source = formDataToConfig(form);
     if (plan.sourceConfigKey !== configKeyOf(source) || plan.copies !== plan.candidate.setpoint.copies
         || plan.previousCopies !== source.setpoint.copies || !Number.isInteger(plan.multiplicity) || plan.multiplicity <= 1) return null;
-    const sourceRows = rows(source), candidateRows = rows(plan.candidate);
+    const source_rows = rows(source), candidate_rows = rows(plan.candidate);
     const maps = {} as Record<ConversionEntityKind, Map<number, number>>;
     for (const kind of kinds) {
         const retained = plan.retained[kind];
-        if (!Array.isArray(retained) || retained.length !== candidateRows[kind].length) return null;
+        if (!Array.isArray(retained) || retained.length !== candidate_rows[kind].length) return null;
         maps[kind] = new Map();
-        let previousIndex = -1;
+        let previous_index = -1;
         for (const [index, entry] of retained.entries()) {
-            const row = sourceRows[kind][entry.sourceIndex];
-            if (!row || !Number.isInteger(entry.sourceIndex) || entry.sourceIndex <= previousIndex
+            const row = source_rows[kind][entry.sourceIndex];
+            if (!row || !Number.isInteger(entry.sourceIndex) || entry.sourceIndex <= previous_index
                 || entry.sourceId !== row.id || entry.resultId !== index + 1
                 || Object.prototype.hasOwnProperty.call(entry, 'sourceId') !== Object.prototype.hasOwnProperty.call(row, 'id')) return null;
-            const sourceId = row.id ?? entry.sourceIndex + 1;
-            if (maps[kind].has(sourceId)) return null;
-            maps[kind].set(sourceId, entry.resultId);
-            previousIndex = entry.sourceIndex;
+            const source_id = row.id ?? entry.sourceIndex + 1;
+            if (maps[kind].has(source_id)) return null;
+            maps[kind].set(source_id, entry.resultId);
+            previous_index = entry.sourceIndex;
         }
     }
     const idOf = (kind: ConversionEntityKind, id: number): number => {

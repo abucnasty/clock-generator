@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config, ConfigSchema } from "../../config/schema";
 import { itemRef } from "../../data/item-ref";
@@ -75,7 +75,7 @@ describe("the role of a lane", () => {
     });
 
     it("is input for the item a belt gives and output for the item dropped onto it, on one belt (rocket fuel, belt 3)", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60) as Config;
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60) as Config;
         const facts = laneFactsOfConfig(config);
         expect(config.belts.find(it => it.id === 3)?.lanes.map(it => it.ingredient)).toEqual([{ name: "nutrients", quality: "normal" }, { name: "jellynut-seed", quality: "normal" }]);
         expect(facts.lanesOf(3).map(it => it.role)).toEqual(["input", "output"]);
@@ -165,7 +165,7 @@ describe("the end of a lane that states none", () => {
     });
 
     it("is by item on the rocket fuel sample's belt 3 without its stated ends: nutrients a dead end, the seeds dropped onto it an infinite end", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60) as Config;
+        const sample = await loadConfigFromFile(config_paths.ROCKET_FUEL_60) as Config;
         const config = { ...sample, belts: sample.belts.map(it => it.id !== 3 ? it
             : { ...it, lanes: (it.lanes as readonly object[]).map(stated => { const { lane_end: _end, ...rest } = stated as { lane_end?: unknown }; return rest; }) }) } as Config;
         expect(laneFactsOfConfig(config).lanesOf(3).map(it => [it.role, it.lane_end.kind])).toEqual([["input", "dead_end"], ["output", "infinite"]]);
@@ -233,7 +233,7 @@ describe("the roles of the lanes of the samples", () => {
 
     it("are the roles each sample's inserters give its lanes", async () => {
         const counts = new Map<string, number>();
-        for (const [key, file] of Object.entries(ConfigPaths)) {
+        for (const [key, file] of Object.entries(config_paths)) {
             const config = await loadConfigFromFile(file) as Config;
             const facts = laneFactsOfConfig(config);
             const lanes = config.belts.flatMap(it => {

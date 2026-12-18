@@ -2,7 +2,7 @@ import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ClockAlternativesResult, generateClockAlternatives } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { Config } from "../config/schema";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { isNotChecked, SharedLaneLoss } from "./shared-lane-verdict";
@@ -15,7 +15,7 @@ function deadEnded(config: Config, lanes: string[], flow_direction?: 4): Config 
         lanes: belt.lanes.map((lane, index) => named(belt.id, index + 1) ? { ...lane, lane_end: { kind: "dead_end" } } : lane) as typeof belt.lanes })) };
 }
 
-// abucnasty's chemical science build (#725): 5.5 copies on two input belts that run east and end in an underground entrance
+// abucnasty's chemical science build: 5.5 copies on two input belts that run east and end in an underground entrance
 // with no exit, so all four input lanes are dead ends. In the game Takt Batches made 22, 12 and 30 of 32 on the third
 // machine along the circuit lane (copy 2's first); Time-Study Windows and Euclidean Swings held on every machine.
 describe("the copies of a build that share dead-ended lanes", () => {
@@ -53,7 +53,7 @@ describe("the copies of a build that share dead-ended lanes", () => {
 // in every one of 21 window cycles in each row.
 describe("the logistic science build with its feed lanes stated as dead ends", () => {
     it("selects the clock recorded on it, which holds on every copy", async () => {
-        const config = deadEnded(await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240), ["2/1", "2/2"]);
+        const config = deadEnded(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240), ["2/1", "2/2"]);
         const generated = generateClockAlternatives(config, { logger: quiet });
         const selected = generated.alternatives[generated.selected_index];
         expect([selected.id, selected.verdict, selected.result.simulation_duration.ticks, selected.result.used_terminal_swing_count])

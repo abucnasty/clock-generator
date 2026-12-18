@@ -144,7 +144,7 @@ function clockEvery(
     pickup_ticks: number,
     window_cycle_ticks: number | null,
     index: number,
-    cannot_keep_up: () => string,
+    cannotKeepUp: () => string,
 ): InserterClock {
     const swing_ticks = inserter.animation.total.ticks + 1;
     const modulus = window_cycle_ticks === null
@@ -152,7 +152,7 @@ function clockEvery(
         : largestDivisorAtMost(window_cycle_ticks, interval_ticks, swing_ticks);
     if (modulus === null) {
         throw new Error(
-            `Inserter ${inserter.entity_id.number} cannot keep up: ${cannot_keep_up()} lasts ${interval_ticks} ticks `
+            `Inserter ${inserter.entity_id.number} cannot keep up: ${cannotKeepUp()} lasts ${interval_ticks} ticks `
             + `and a swing takes ${swing_ticks}`
             + (interval_ticks >= swing_ticks && window_cycle_ticks !== null ? ` (and no divisor of the ${window_cycle_ticks} tick clock fits between them)` : "")
             + ". Add another inserter or raise its stack size."
@@ -318,7 +318,7 @@ export function byProductClockFor(
     const limits = by_products.map(output => {
         const hand = handSizeFor(inserter, output.item_name);
         const rate = output.production_rate.amount_per_tick.toDecimal();
-        const room_over_a_hand = Math.max(output.outputBlock.max_stack_size - hand, 1);
+        const room_over_a_hand = Math.max(output.output_block.max_stack_size - hand, 1);
         return {
             output,
             hand_ticks: Math.floor(hand / rate),

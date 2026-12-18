@@ -109,12 +109,12 @@ dump, because no test can see them in the filtered data.
 ```typescript
 import './data/factorio-data-file';
 import { loadConfigFromFile } from './config/loader';
-import { ConfigPaths } from './config/config-paths';
+import { config_paths } from './config/config-paths';
 import { generateClockForConfig, blueprintFileFor } from './crafting/generate-blueprint';
 import { encodeBlueprintFile } from './blueprints/serde';
 
 async function main() {
-    const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+    const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
     const result = generateClockForConfig(config);
     console.log(encodeBlueprintFile(blueprintFileFor(result)));
 }

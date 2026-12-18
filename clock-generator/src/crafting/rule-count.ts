@@ -1,6 +1,6 @@
 import { compareItems, sameItem, type ItemRef } from "../data/item-ref";
 /**
- * The count of the inserter cost series' rule (factorio-benchmarks, benchmarks/2026-10-12-inserter-cost-2.1.21,
+ * The count of the inserter cost series' rule (factorio-benchmarks, benchmarks/-inserter-cost-,
  * closing/CLOSING-2.md and CLOSING-2-RESULT.md), and the clock-or-unwired call it gives a group of inserters.
  *
  * This is advice only. It is not goal 2's measure (`wakeUps` in wake-ups.ts), which the selection uses and which is
@@ -238,7 +238,7 @@ export function ruleCount(
     }
     const ticks = Math.max(0, end - first);
     const minutes = ticks / TICKS_PER_MINUTE;
-    const per_minute = (count: number) => minutes === 0 ? 0 : count / minutes;
+    const perMinute = (count: number) => minutes === 0 ? 0 : count / minutes;
 
     const fallback: StartRuleFallback[] = [];
     const unknown: TrueStartUnknown[] = [];
@@ -327,12 +327,12 @@ export function ruleCount(
             inserter_id: inserter.inserter_id,
             wired: inserter.wired,
             source_wake_ups, sink_wake_ups, pickups, wake_ups,
-            source_wake_ups_per_minute: per_minute(source_wake_ups),
-            sink_wake_ups_per_minute: per_minute(sink_wake_ups),
-            pickups_per_minute: per_minute(pickups),
-            wake_ups_per_minute: per_minute(wake_ups),
+            source_wake_ups_per_minute: perMinute(source_wake_ups),
+            sink_wake_ups_per_minute: perMinute(sink_wake_ups),
+            pickups_per_minute: perMinute(pickups),
+            wake_ups_per_minute: perMinute(wake_ups),
             true_sink_wake_ups, true_pickups, true_wake_ups,
-            true_wake_ups_per_minute: per_minute(true_wake_ups),
+            true_wake_ups_per_minute: perMinute(true_wake_ups),
         });
 
         const items = [...inserter.items].sort(compareItems);
@@ -364,8 +364,8 @@ export function ruleCount(
         group.true_start_standing = worseStanding(group.true_start_standing, sink?.standing ?? null);
     }
     for (const group of groups) {
-        group.wake_ups_per_minute = per_minute(group.wake_ups);
-        group.true_wake_ups_per_minute = per_minute(group.true_wake_ups);
+        group.wake_ups_per_minute = perMinute(group.wake_ups);
+        group.true_wake_ups_per_minute = perMinute(group.true_wake_ups);
     }
     return {
         ticks, minutes, inserters: counts, groups: [...groups], start_rule_fallback: fallback,

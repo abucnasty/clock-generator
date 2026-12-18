@@ -39,30 +39,30 @@ const MAX_DENOMINATOR = 2n ** 40n;
 function parseInput(input: unknown): { numerator: number; denominator: number } {
     let value = (input as { toString(): string } | null | undefined)?.toString().trim();
     if (!value) throw new FractionError("Input cannot be empty");
-    let isNegative = false;
+    let is_negative = false;
     if (value.startsWith("-")) {
-        isNegative = true;
+        is_negative = true;
         value = value.slice(1);
     }
     if (value.endsWith("%")) {
-        const percentValue = parseFloat(value.slice(0, -1));
-        if (isNaN(percentValue)) throw new FractionError(`Invalid percentage: ${value}`);
-        return { numerator: isNegative ? -percentValue : percentValue, denominator: 100 };
+        const percent_value = parseFloat(value.slice(0, -1));
+        if (isNaN(percent_value)) throw new FractionError(`Invalid percentage: ${value}`);
+        return { numerator: is_negative ? -percent_value : percent_value, denominator: 100 };
     }
     if (value.includes(":")) {
         const [num, den] = value.split(":").map(Number);
         if (isNaN(num) || isNaN(den) || den === 0) throw new FractionError(`Invalid ratio: ${value}`);
-        return { numerator: isNegative ? -num : num, denominator: den };
+        return { numerator: is_negative ? -num : num, denominator: den };
     }
     if (/^\d+$/.test(value)) {
         const numerator = parseInt(value, 10);
         if (isNaN(numerator)) throw new FractionError(`Invalid whole number: ${value}`);
-        return { numerator: isNegative ? -numerator : numerator, denominator: 1 };
+        return { numerator: is_negative ? -numerator : numerator, denominator: 1 };
     }
     if (/^\d+\/\d+$/.test(value)) {
         const [num, den] = value.split("/").map(Number);
         if (isNaN(num) || isNaN(den) || den === 0) throw new FractionError(`Invalid fraction: ${value}`);
-        return { numerator: isNegative ? -num : num, denominator: den };
+        return { numerator: is_negative ? -num : num, denominator: den };
     }
     if (/^\d+ \d+\/\d+$/.test(value)) {
         const [whole, part] = value.split(" ");
@@ -71,13 +71,13 @@ function parseInput(input: unknown): { numerator: number; denominator: number } 
             throw new FractionError(`Invalid mixed number: ${value}`);
         }
         const numerator = parseInt(whole, 10) * den + num;
-        return { numerator: isNegative ? -numerator : numerator, denominator: den };
+        return { numerator: is_negative ? -numerator : numerator, denominator: den };
     }
     if (/^\d+\.\d+$/.test(value)) {
         const decimal = parseFloat(value);
         if (isNaN(decimal)) throw new FractionError(`Invalid decimal: ${value}`);
         const parsed = decimalToFraction(decimal);
-        return { numerator: isNegative ? -parsed.numerator : parsed.numerator, denominator: parsed.denominator };
+        return { numerator: is_negative ? -parsed.numerator : parsed.numerator, denominator: parsed.denominator };
     }
     if (typeof input === "number" && Number.isFinite(input)) {
         if (Number.isInteger(input)) return { numerator: input, denominator: 1 };
@@ -137,8 +137,8 @@ function absBig(a: bigint): bigint {
 /** The fraction nearest to n/d (d > 0) with denominator <= 2^40 and numerator <= MAX_SAFE_INTEGER, as numbers. */
 function boundedApproximation(n: bigint, d: bigint): { numerator: number; denominator: number } {
     const negative = n < 0n;
-    const absN = absBig(n);
-    let [x, y] = [absN, d];
+    const abs_n = absBig(n);
+    let [x, y] = [abs_n, d];
     let [h2, h1, k2, k1] = [0n, 1n, 1n, 0n];
     while (y !== 0n) {
         const a = x / y;
@@ -148,21 +148,21 @@ function boundedApproximation(n: bigint, d: bigint): { numerator: number; denomi
         if (k > MAX_DENOMINATOR || h > MAX_SAFE) {
             if (k1 === 0n) {
                 // The whole-number part alone does not fit: nearest double over 1.
-                const whole = Number(absN / d);
+                const whole = Number(abs_n / d);
                 return { numerator: negative ? -whole : whole, denominator: 1 };
             }
             // h1 is 0n when the value is under 1 (the first convergent is 0/1): the numerator then bounds nothing
             const bounds = [a, (MAX_DENOMINATOR - k2) / k1, ...(h1 === 0n ? [] : [(MAX_SAFE - h2) / h1])];
             const t = bounds.reduce((m, v) => (v < m ? v : m));
-            let [bestH, bestK] = [h1, k1];
+            let [best_h, best_k] = [h1, k1];
             if (t >= 1n) {
-                const semiH = t * h1 + h2;
-                const semiK = t * k1 + k2;
-                const semiError = absBig(semiH * d - absN * semiK) * bestK;
-                const bestError = absBig(bestH * d - absN * bestK) * semiK;
-                if (semiError < bestError) [bestH, bestK] = [semiH, semiK];
+                const semi_h = t * h1 + h2;
+                const semi_k = t * k1 + k2;
+                const semi_error = absBig(semi_h * d - abs_n * semi_k) * best_k;
+                const best_error = absBig(best_h * d - abs_n * best_k) * semi_k;
+                if (semi_error < best_error) [best_h, best_k] = [semi_h, semi_k];
             }
-            return { numerator: Number(negative ? -bestH : bestH), denominator: Number(bestK) };
+            return { numerator: Number(negative ? -best_h : best_h), denominator: Number(best_k) };
         }
         [h2, h1, k2, k1] = [h1, h, k1, k];
     }
@@ -191,11 +191,11 @@ export default class Fraction {
         this.simplify();
     }
 
-    get getNumerator(): number {
+    get get_numerator(): number {
         return this.numerator;
     }
 
-    get getDenominator(): number {
+    get get_denominator(): number {
         return this.denominator;
     }
 
@@ -217,11 +217,11 @@ export default class Fraction {
         const numerator = this.numerator;
         const denominator = this.denominator;
         const sign = numerator < 0 !== denominator < 0 ? "-" : "";
-        const absNumerator = Math.abs(numerator);
-        const absDenominator = Math.abs(denominator);
-        if (absNumerator === absDenominator) return `${sign}1`;
-        if (absDenominator === 1) return `${sign}${absNumerator}`;
-        return `${sign}${absNumerator}/${absDenominator}`;
+        const abs_numerator = Math.abs(numerator);
+        const abs_denominator = Math.abs(denominator);
+        if (abs_numerator === abs_denominator) return `${sign}1`;
+        if (abs_denominator === 1) return `${sign}${abs_numerator}`;
+        return `${sign}${abs_numerator}/${abs_denominator}`;
     }
 
     toDecimal(): number {

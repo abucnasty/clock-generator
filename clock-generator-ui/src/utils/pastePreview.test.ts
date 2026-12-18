@@ -28,11 +28,11 @@ describe('selective Paste preview', () => {
         const form = current(), incoming = empty();
         form.inserters = [formInserter(3, { sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.5 } } })];
         incoming.belts = [{ id: 1, type: 'fast-transport-belt', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] }];
-        expect(pastePreview(form, incoming, { ...none, belts: true }).geometryProblem).toContain('Inserter 3');
-        expect(pastePreview(form, incoming, none).geometryProblem).toBeNull();
+        expect(pastePreview(form, incoming, { ...none, belts: true }).geometry_problem).toContain('Inserter 3');
+        expect(pastePreview(form, incoming, none).geometry_problem).toBeNull();
         incoming.inserters = [{ id: 3, source: { type: 'machine', id: 1 }, sink: { type: 'belt', id: 1, drop: { lane: 1, position: 0.75 } } }];
         incoming.machines = [machine(1)];
-        expect(pastePreview(form, incoming, { ...none, machines: true, inserters: true, belts: true }).geometryProblem).toBeNull();
+        expect(pastePreview(form, incoming, { ...none, machines: true, inserters: true, belts: true }).geometry_problem).toBeNull();
     });
     it('counts the incomplete raw destination and actual result independently of exportability', () => {
         const form = current(), incoming = empty();
@@ -54,8 +54,8 @@ describe('selective Paste preview', () => {
         for (const [type, category, row] of endpoints) {
             const form = { ...current(), [category]: [row] }, incoming = { ...empty(), inserters: [inserter(2, type, 1, 99)] };
             expect(pastePreview(form, incoming, { ...none, inserters: true }).crossings).toEqual([
-                { ownerType: 'inserter', ownerId: 2, slot: 'source', endpointType: type, endpointId: 1, direction: 'incoming-to-retained', destinationExists: true },
-                { ownerType: 'inserter', ownerId: 2, slot: 'sink', endpointType: type, endpointId: 99, direction: 'incoming-to-retained', destinationExists: false },
+                { owner_type: 'inserter', owner_id: 2, slot: 'source', endpoint_type: type, endpoint_id: 1, direction: 'incoming-to-retained', destination_exists: true },
+                { owner_type: 'inserter', owner_id: 2, slot: 'sink', endpoint_type: type, endpoint_id: 99, direction: 'incoming-to-retained', destination_exists: false },
             ]);
         }
 
@@ -63,26 +63,26 @@ describe('selective Paste preview', () => {
             const form = { ...current(), inserters: [formInserter(1, { source: { type, id: 1 }, sink: { type, id: 99 } })] }, incoming = { ...empty(), [category]: [row] };
             const warnings = pastePreview(form, incoming, { ...none, [category]: true }).crossings;
             expect(warnings.map(warning => warning.direction)).toEqual(['retained-to-replaced', 'retained-to-replaced']);
-            expect(warnings.map(warning => warning.destinationExists)).toEqual([true, false]);
+            expect(warnings.map(warning => warning.destination_exists)).toEqual([true, false]);
         }
 
         const form = current(), incoming = empty(); incoming.drills = [drill(2), drill(1, 0)];
         expect(pastePreview(form, incoming, { ...none, drills: true }).crossings).toEqual([
-            { ownerType: 'drill', ownerId: 2, slot: 'target', endpointType: 'machine', endpointId: 1, direction: 'incoming-to-retained', destinationExists: false },
+            { owner_type: 'drill', owner_id: 2, slot: 'target', endpoint_type: 'machine', endpoint_id: 1, direction: 'incoming-to-retained', destination_exists: false },
         ]);
         form.drills = { configs: [formDrill(1)] }; incoming.machines = [machine(1)];
-        expect(pastePreview(form, incoming, { ...none, machines: true }).crossings[0]).toMatchObject({ ownerType: 'drill', direction: 'retained-to-replaced', destinationExists: true });
+        expect(pastePreview(form, incoming, { ...none, machines: true }).crossings[0]).toMatchObject({ owner_type: 'drill', direction: 'retained-to-replaced', destination_exists: true });
     });
     it('uses the existing import adapter’s index fallback for an incoming inserter without an id', () => {
         const incoming = empty(), form = current();
         incoming.inserters = [{ source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 0 } }];
-        expect(pastePreview(form, incoming, { ...none, inserters: true }).crossings[0]).toMatchObject({ ownerId: 1, slot: 'source' });
+        expect(pastePreview(form, incoming, { ...none, inserters: true }).crossings[0]).toMatchObject({ owner_id: 1, slot: 'source' });
     });
     it('orders by dialog owner category, id and source before sink, without mutating inputs', () => {
         const form = current(), incoming = empty(); incoming.inserters = [inserter(3, 'machine'), inserter(1, 'machine')]; incoming.drills = [drill(2), drill(1)];
         const before = structuredClone({ form, incoming });
         const warnings = pastePreview(form, incoming, { ...none, inserters: true, drills: true }).crossings;
-        expect(warnings.map(warning => `${warning.ownerType}:${warning.ownerId}:${warning.slot}`)).toEqual(['drill:1:target', 'drill:2:target', 'inserter:1:source', 'inserter:1:sink', 'inserter:3:source', 'inserter:3:sink']);
+        expect(warnings.map(warning => `${warning.owner_type}:${warning.owner_id}:${warning.slot}`)).toEqual(['drill:1:target', 'drill:2:target', 'inserter:1:source', 'inserter:1:sink', 'inserter:3:source', 'inserter:3:sink']);
         expect({ form, incoming }).toEqual(before);
     });
     it('has no crossings when all related categories replace or all are retained', () => {
@@ -270,13 +270,13 @@ describe('the output lines on Apply', () => {
         terminal_lanes: [{ line: '1/2', belt: 1, lane: 1, physical: 2 as const }],
         copies: 1, fallbacks: [],
     });
-    const ironBelt: PastedEntities['belts'][number] = { id: 1, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] };
-    const pasted = (): PastedEntities => ({ ...empty(), inserters: [inserter(1, 'chest')], belts: [ironBelt], output_lines: graph(), output_lines_item: fixtureItem("iron-plate") });
+    const iron_belt: PastedEntities['belts'][number] = { id: 1, type: 'turbo-transport-belt', strategy: 'export', lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] };
+    const pasted = (): PastedEntities => ({ ...empty(), inserters: [inserter(1, 'chest')], belts: [iron_belt], output_lines: graph(), output_lines_item: fixtureItem("iron-plate") });
     const iron = { item: fixtureItem("iron-plate"), items_per_second: 15, copies: 1 };
-    const handSection = { side_belts: [] } as unknown as ConfigFormData['output_belt'];
+    const hand_section = { side_belts: [] } as unknown as ConfigFormData['output_belt'];
     const formWith = (lines?: ConfigFormData['output_lines']): ConfigFormData => ({
         ...current(), setpoint: { ...current().setpoint, ...iron }, inserters: [formInserter(1)], belts: [belt(1, { lanes: [{ ingredient: fixtureItem("iron-plate"), stack_size: 4 }, { ingredient: null, stack_size: 4 }] })],
-        ...(lines !== undefined && { output_lines: lines }), output_belt: handSection,
+        ...(lines !== undefined && { output_lines: lines }), output_belt: hand_section,
     });
 
     it('replacing inserters and belts clears both old sections and attaches the incoming graph at its item and copies', () => {
@@ -298,16 +298,16 @@ describe('the output lines on Apply', () => {
 
     it('refuses the incoming graph where Apply keeps the current belts, and attaches none where it keeps the inserters', () => {
         expect(applyPaste(formWith(), pasted(), { ...none, inserters: true }).output_lines).toMatchObject({ fallbacks: [{ rule: 'graph-refused' }] });
-        const beltsOnly = applyPaste(formWith(graph()), pasted(), { ...none, belts: true });
-        expect(beltsOnly.output_lines).toBeUndefined();
-        expect(beltsOnly.output_belt).toBeUndefined();
+        const belts_only = applyPaste(formWith(graph()), pasted(), { ...none, belts: true });
+        expect(belts_only.output_lines).toBeUndefined();
+        expect(belts_only.output_belt).toBeUndefined();
     });
 
     it('keeps the old sections where Apply keeps inserters and belts', () => {
         const next = applyPaste(formWith(graph()), pasted(), { ...none, machines: true });
         expect(next.output_lines).toEqual(graph());
-        expect(next.output_belt).toBe(handSection);
-        expect(applyPaste(formWith(), pasted(), { ...none, machines: true }).output_belt).toBe(handSection);
+        expect(next.output_belt).toBe(hand_section);
+        expect(applyPaste(formWith(), pasted(), { ...none, machines: true }).output_belt).toBe(hand_section);
     });
 
     it('a target-only Apply to another item removes the saved graph with its reason, and to the same item keeps it', () => {
@@ -325,10 +325,10 @@ describe('the output lines on Apply', () => {
     const markedRow = (id: number) => formInserter(id, { sink: markedDrop(id).sink });
 
     const dropWarning = (form: ConfigFormData) => buildValidationIssues({
-        fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [], chestIssues: [], coverageText: () => '',
-        sideLoadedDrops: sideLoadedDrops(formDataToConfig(form)),
+        field_problems: [], coverage: [], chests: [], inserters: [], machines: [], chest_issues: [], coverageText: () => '',
+        side_loaded_drops: sideLoadedDrops(formDataToConfig(form)),
     }).find(issue => issue.id === 'side-loaded-drop');
-    const legacyWarning = { text: 'Drops onto a belt that side-loads', severity: 'warning' };
+    const legacy_warning = { text: 'Drops onto a belt that side-loads', severity: 'warning' };
 
     it.each<['target' | 'machines', string, PastedEntities]>([
         ['target', 'empty', empty()],
@@ -339,30 +339,30 @@ describe('the output lines on Apply', () => {
         const next = applyPaste({ ...formWith(), inserters: [markedRow(1)] },
             incoming, { ...none, [category]: true }, { ...iron, items_per_second: 30 });
         expect({ outputBelt: next.output_belt, outputLines: next.output_lines, warning: dropWarning(next) }).toEqual({
-            outputBelt: handSection, outputLines: undefined, warning: expect.objectContaining(legacyWarning),
+            outputBelt: hand_section, outputLines: undefined, warning: expect.objectContaining(legacy_warning),
         });
-        expect(next.output_belt).toBe(handSection);
+        expect(next.output_belt).toBe(hand_section);
     });
 
     it.each([
         ['a form without output lines', undefined],
         ['a form with a saved graph', graph()],
     ] as const)('keeps the Sidecar side-drop warning when importing into %s', (_name, lines) => {
-        const next = applyPaste(formWith(lines), { ...empty(), inserters: [markedDrop(2)], belts: [ironBelt] }, all);
+        const next = applyPaste(formWith(lines), { ...empty(), inserters: [markedDrop(2)], belts: [iron_belt] }, all);
         expect({ outputLines: next.output_lines, warning: dropWarning(next) }).toEqual({
-            outputLines: undefined, warning: expect.objectContaining(legacyWarning),
+            outputLines: undefined, warning: expect.objectContaining(legacy_warning),
         });
     });
 
     it.each(['side-load first', 'output lines first'])('shows the side-load warning for a blueprint with %s', order => {
         const blueprint = { research, copy_offset: null };
-        const sideLoad = { ...empty(), inserters: [markedDrop(1)], belts: [ironBelt] };
+        const side_load = { ...empty(), inserters: [markedDrop(1)], belts: [iron_belt] };
         const applyBlueprint = (form: ConfigFormData, part: PastedEntities) => applyPaste(form, part, all, iron, blueprint);
         let form = formWith();
         if (order === 'output lines first') form = applyBlueprint(form, pasted());
-        form = applyBlueprint(form, sideLoad);
+        form = applyBlueprint(form, side_load);
         expect(form.output_lines).toBeUndefined();
-        expect(dropWarning(form)).toMatchObject(legacyWarning);
+        expect(dropWarning(form)).toMatchObject(legacy_warning);
         if (order === 'side-load first') {
             form = applyBlueprint(form, pasted());
             expect(form.output_lines).toEqual(graph());
@@ -389,21 +389,21 @@ describe('the output lines on Apply', () => {
     });
 });
 
-const crossing = { ownerType: 'inserter', ownerId: 1, slot: 'source', endpointType: 'machine', endpointId: 1, direction: 'incoming-to-retained', destinationExists: false };
+const crossing = { owner_type: 'inserter', owner_id: 1, slot: 'source', endpoint_type: 'machine', endpoint_id: 1, direction: 'incoming-to-retained', destination_exists: false };
 const state = (more: Partial<PasteState> = {}): PasteState => ({
-    preview: { counts: [{ replacing: true }], crossings: [], geometryProblem: null }, writesSetpoint: false, blueprint: { questions: 0, failed: false, asking: false }, acknowledged: false, ...more,
+    preview: { counts: [{ replacing: true }], crossings: [], geometry_problem: null }, writes_setpoint: false, blueprint: { questions: 0, failed: false, asking: false }, acknowledged: false, ...more,
 });
 
 describe('the causes that keep Import off', () => {
     it('gives the crossing of a split\'s candidate where the paste\'s own preview has none', () => {
-        const candidate = { counts: [{ replacing: true }], crossings: [crossing], geometryProblem: null };
+        const candidate = { counts: [{ replacing: true }], crossings: [crossing], geometry_problem: null };
         expect(pasteBlockers(state()).map(cause => cause.code)).toEqual([]);
         expect(pasteBlockers(state({ preview: candidate })).map(cause => cause.code)).toEqual(['crossings']);
         expect(pasteBlockers(state({ preview: candidate, acknowledged: true }))).toEqual([]);
     });
 
     it('lists every condition in order, the ask still out as progress', () => {
-        const all = state({ preview: { counts: [{ replacing: false }], crossings: [crossing], geometryProblem: 'Inserter 1 has an imported drop position.' },
+        const all = state({ preview: { counts: [{ replacing: false }], crossings: [crossing], geometry_problem: 'Inserter 1 has an imported drop position.' },
             blueprint: { questions: 2, failed: true, asking: true } });
         expect(pasteBlockers(all).map(cause => [cause.code, cause.progress])).toEqual([
             ['failed', false], ['questions', false], ['asking', true], ['geometry', false], ['crossings', false], ['nothing', false],
@@ -412,19 +412,19 @@ describe('the causes that keep Import off', () => {
     });
 
     it('has no blueprint causes for a paste that is not a blueprint, and counts a setpoint as work', () => {
-        expect(pasteBlockers(state({ blueprint: null, preview: { counts: [{ replacing: false }], crossings: [], geometryProblem: null }, writesSetpoint: true }))).toEqual([]);
+        expect(pasteBlockers(state({ blueprint: null, preview: { counts: [{ replacing: false }], crossings: [], geometry_problem: null }, writes_setpoint: true }))).toEqual([]);
     });
 
     it("says the written setpoint's precision problem, only where Import writes the setpoint", () => {
-        const setpointPrecision = 'This rate exceeds the supported precision. Change the rate or Copies.';
-        expect(pasteBlockers(state({ writesSetpoint: true, setpointPrecision })).map(cause => cause.text)).toEqual([setpointPrecision]);
-        expect(pasteBlockers(state({ writesSetpoint: false, setpointPrecision }))).toEqual([]);
+        const setpoint_precision = 'This rate exceeds the supported precision. Change the rate or Copies.';
+        expect(pasteBlockers(state({ writes_setpoint: true, setpoint_precision })).map(cause => cause.text)).toEqual([setpoint_precision]);
+        expect(pasteBlockers(state({ writes_setpoint: false, setpoint_precision }))).toEqual([]);
     });
 
     it('keeps the product choice and open questions even after crossings are acknowledged', () => {
-        const preview = { counts: [{ replacing: true }], crossings: [crossing], geometryProblem: null };
-        const blueprint = { questions: 1, failed: false, asking: false, choosingProduct: 'blueprint' as const };
-        expect(pasteBlockers(state({ preview, blueprint, acknowledged: true, writesSetpoint: true })).map(cause => cause.code))
+        const preview = { counts: [{ replacing: true }], crossings: [crossing], geometry_problem: null };
+        const blueprint = { questions: 1, failed: false, asking: false, choosing_product: 'blueprint' as const };
+        expect(pasteBlockers(state({ preview, blueprint, acknowledged: true, writes_setpoint: true })).map(cause => cause.code))
             .toEqual(['questions', 'product']);
     });
 });

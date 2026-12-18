@@ -52,10 +52,10 @@ function checked(n: bigint, d: bigint, message: string): Fraction {
 export function exactRateUnits(rate: Ratio, copies: number) {
     if (!isRatePair(rate)) throw new RangeError("The rate must be a reduced positive fraction.");
     const c = fraction(copies);
-    if (!(copies > 0) || c.getDenominator > 1000) throw new RangeError(RATE_PRECISION_ERROR);
+    if (!(copies > 0) || c.get_denominator > 1000) throw new RangeError(RATE_PRECISION_ERROR);
     const n = BigInt(rate.numerator), d = BigInt(rate.denominator);
-    const cn = BigInt(c.getNumerator), cd = BigInt(c.getDenominator);
-    const ticks = BigInt(TICKS_PER_SECOND.getNumerator);
+    const cn = BigInt(c.get_numerator), cd = BigInt(c.get_denominator);
+    const ticks = BigInt(TICKS_PER_SECOND.get_numerator);
     return {
         total_second: fractionOf(rate),
         total_tick: checked(n, d * ticks, RATE_PRECISION_ERROR),
@@ -75,18 +75,18 @@ export function exactPeriod(rate: Ratio, numerators: readonly number[], denomina
 }
 
 export function composedPeriod(base: Fraction, cycles: number, rate?: Ratio): Fraction {
-    return rate ? exactPeriod(rate, [base.getNumerator, cycles], [base.getDenominator], "window cycle") : base.multiply(cycles);
+    return rate ? exactPeriod(rate, [base.get_numerator, cycles], [base.get_denominator], "window cycle") : base.multiply(cycles);
 }
 
 export function periodAtLimit(period: Fraction, limit: number, exact: boolean): boolean {
-    return exact ? BigInt(period.getNumerator) >= BigInt(period.getDenominator) * BigInt(limit) : period.toDecimal() >= limit;
+    return exact ? BigInt(period.get_numerator) >= BigInt(period.get_denominator) * BigInt(limit) : period.toDecimal() >= limit;
 }
 
 export function exactCycleLcm(a: number, b: number, rate: Ratio): number {
     const message = `The cycle multiplier at ${rateText(rate)} items/s exceeds exact precision.`;
     if (![a, b].every(value => Number.isSafeInteger(value) && value > 0)) throw new AssertionError(message);
     const x = BigInt(a), y = BigInt(b);
-    return checked(x / gcdBigSigned(x, y) * y, 1n, message).getNumerator;
+    return checked(x / gcdBigSigned(x, y) * y, 1n, message).get_numerator;
 }
 
 /** Compare to the sum of per-copy capacities without narrowing the sum. */

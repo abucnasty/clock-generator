@@ -11,18 +11,18 @@ import type { InserterFormData, MachineFormData } from './configForm/formData';
 
 /** The machines that make the target (or, for a target that counts the item destroyed, destroy it), and the most they make or destroy together in one copy of the build */
 export interface MachinesMax {
-    machineIds: number[];
+    machine_ids: number[];
     /** The sum of their Machine Facts' max rates, in items per second; for a destroyed target, the most they destroy */
-    perCopy: number;
+    per_copy: number;
     /** Present when every machine supplied its exact capacity. */
-    perCopyRatio?: { numerator: number; denominator: number };
+    per_copy_ratio?: { numerator: number; denominator: number };
     /** Kept when the exact sum does not fit a single ratio. */
     per_copy_parts?: readonly Ratio[];
     /**
      * Set when something other than the machines' speed stops the target (a hand, an inserter, a belt): the engine's
      * words for it, empty while they are not yet known for the rate typed in. The most is then the engine's.
      */
-    otherLimit?: string;
+    other_limit?: string;
 }
 
 /** What the engine's feasibility pass says of the build (`targetRateMaxOf`), as the page needs it */
@@ -42,33 +42,33 @@ export function rateMaxOf(machines: MachinesMax | null, feasible: FeasibleMax, r
     const found = feasible.max;
     if (found === null) return machines;
     // the same to within the float noise of the facts' yields, which the pass leaves unrefused too (a billionth)
-    const same = machines !== null && Math.abs(machines.perCopy - found.per_copy_per_second) <= 1e-9 * found.per_copy_per_second;
+    const same = machines !== null && Math.abs(machines.per_copy - found.per_copy_per_second) <= 1e-9 * found.per_copy_per_second;
     const parts = machines && capacityParts(machines);
     if (typeof rate === 'object' && parts) {
         const compared = compareRateToCapacity(found.per_copy, parts, 1);
         if (compared.above || compared.equal) return machines;
     } else if (same && machines) {
         if (typeof rate === 'object') {
-            return { ...machines, perCopy: found.per_copy_per_second, perCopyRatio: found.per_copy };
+            return { ...machines, per_copy: found.per_copy_per_second, per_copy_ratio: found.per_copy };
         }
         return machines;
     }
     return {
-        machineIds: machines?.machineIds ?? [],
-        perCopy: found.per_copy_per_second,
-        perCopyRatio: found.per_copy,
-        otherLimit: feasible.current && found.limit ? found.limit : '',
+        machine_ids: machines?.machine_ids ?? [],
+        per_copy: found.per_copy_per_second,
+        per_copy_ratio: found.per_copy,
+        other_limit: feasible.current && found.limit ? found.limit : '',
     };
 }
 
 function capacityParts(max: MachinesMax): readonly Ratio[] | undefined {
-    return max.per_copy_parts ?? (max.perCopyRatio && [max.perCopyRatio]);
+    return max.per_copy_parts ?? (max.per_copy_ratio && [max.per_copy_ratio]);
 }
 
 function exactSum(parts: Ratio[]) {
     const sum = parts.reduce((sum, part) => sum.add(fraction(part.numerator, part.denominator)), fraction(0));
-    const ratio = { numerator: sum.getNumerator, denominator: sum.getDenominator };
-    return compareRateToCapacity(ratio, parts, 1).equal ? { perCopyRatio: ratio } : { perCopyRatio: ratio, per_copy_parts: parts };
+    const ratio = { numerator: sum.get_numerator, denominator: sum.get_denominator };
+    return compareRateToCapacity(ratio, parts, 1).equal ? { per_copy_ratio: ratio } : { per_copy_ratio: ratio, per_copy_parts: parts };
 }
 
 /** What a machine's facts say of its output; null when they could not be worked out, undefined until they are */
@@ -79,7 +79,7 @@ type OutputFacts = (Pick<SerializableMachineFacts, 'output_item' | 'output_rate_
 interface MachineWithFacts {
     id: number;
     facts: OutputFacts;
-    comesBack?: boolean;
+    comes_back?: boolean;
 }
 
 /**
@@ -88,11 +88,11 @@ interface MachineWithFacts {
  * `targetCapacityPerSecond`). A craft gives back its output per craft, so the crafts times it are the output rate: exact
  * where the facts have the exact output rate. Null when the facts do not say what the machine uses.
  */
-function destroyedCapacity(item: ItemRef, facts: NonNullable<OutputFacts>, comesBack: boolean): { value: number; exact: ReturnType<typeof fraction> | null } | null {
+function destroyedCapacity(item: ItemRef, facts: NonNullable<OutputFacts>, comes_back: boolean): { value: number; exact: ReturnType<typeof fraction> | null } | null {
     const used = facts.inputs?.find((input) => sameItem(input.item_name, item))?.amount_per_craft;
     const per_craft = facts.output_per_craft;
     if (used === undefined || per_craft === undefined || !(per_craft > 0) || !Number.isFinite(facts.output_rate_per_second)) return null;
-    const gives_back = comesBack && sameItem(facts.output_item, item);
+    const gives_back = comes_back && sameItem(facts.output_item, item);
     const value = facts.output_rate_per_second / per_craft * used - (gives_back ? facts.output_rate_per_second : 0);
     try {
         const rate = facts.output_rate_ratio ? fraction(facts.output_rate_ratio.numerator, facts.output_rate_ratio.denominator) : null;
@@ -124,38 +124,38 @@ export function resultComesBack(machine: Pick<MachineFormData, 'id' | 'result_ta
  * and the most each destroys is its crafts a second times what a craft uses of the item, less what it gives back of the
  * item into itself (`comesBack`).
  */
-export function machinesMaxOf(targetItem: ItemRef | null, machines: MachineWithFacts[], counts: TargetCounts = 'made'): MachinesMax | null {
-    if (!targetItem || machines.some((machine) => machine.facts === undefined)) {
+export function machinesMaxOf(target_item: ItemRef | null, machines: MachineWithFacts[], counts: TargetCounts = 'made'): MachinesMax | null {
+    if (!target_item || machines.some((machine) => machine.facts === undefined)) {
         return null;
     }
     if (counts === 'destroyed') {
-        const destroying = machines.filter((machine) => machine.facts?.inputs?.some((input) => sameItem(input.item_name, targetItem)));
-        const capacities = destroying.map((machine) => destroyedCapacity(targetItem, machine.facts!, machine.comesBack === true));
+        const destroying = machines.filter((machine) => machine.facts?.inputs?.some((input) => sameItem(input.item_name, target_item)));
+        const capacities = destroying.map((machine) => destroyedCapacity(target_item, machine.facts!, machine.comes_back === true));
         if (destroying.length === 0 || capacities.some((capacity) => capacity === null)) return null;
-        const perCopy = capacities.reduce((sum, capacity) => sum + capacity!.value, 0);
-        if (!Number.isFinite(perCopy)) return null;
+        const per_copy = capacities.reduce((sum, capacity) => sum + capacity!.value, 0);
+        if (!Number.isFinite(per_copy)) return null;
         const parts = capacities.map(capacity => capacity!.exact);
         const exact = parts.every(part => part !== null)
-            ? exactSum(parts.map(part => ({ numerator: part.getNumerator, denominator: part.getDenominator }))) : {};
+            ? exactSum(parts.map(part => ({ numerator: part.get_numerator, denominator: part.get_denominator }))) : {};
         return {
             ...exact,
-            machineIds: destroying.map((machine) => machine.id),
-            perCopy,
+            machine_ids: destroying.map((machine) => machine.id),
+            per_copy,
         };
     }
-    const making = machines.filter((machine) => sameItem(machine.facts?.output_item, targetItem));
+    const making = machines.filter((machine) => sameItem(machine.facts?.output_item, target_item));
     if (making.length === 0 || making.some((machine) => !Number.isFinite(machine.facts?.output_rate_per_second))) {
         return null;
     }
-    const perCopy = making.reduce((sum, machine) => sum + (machine.facts?.output_rate_per_second ?? 0), 0);
-    if (!Number.isFinite(perCopy)) return null;
+    const rate_per_copy = making.reduce((sum, machine) => sum + (machine.facts?.output_rate_per_second ?? 0), 0);
+    if (!Number.isFinite(rate_per_copy)) return null;
     try {
         const parts = making.map(machine => machine.facts!.output_rate_ratio);
         const exact = parts.every(part => part !== undefined && part !== null) ? exactSum(parts) : {};
         return {
             ...exact,
-            machineIds: making.map((machine) => machine.id),
-            perCopy,
+            machine_ids: making.map((machine) => machine.id),
+            per_copy: rate_per_copy,
         };
     } catch {
         // Unsupported precision/overflow leaves capacity unknown. The worker still validates the retained build.
@@ -166,9 +166,9 @@ export function machinesMaxOf(targetItem: ItemRef | null, machines: MachineWithF
 /** Exact current-worker capacity; legacy numeric-only facts use their approximate sum/product. Null defers unsupported arithmetic to worker validation. */
 export function totalMachineCapacity(max: MachinesMax, copies: number): number | null {
     try {
-        const capacity = max.perCopyRatio
-            ? fraction(max.perCopyRatio.numerator, max.perCopyRatio.denominator).multiply(copies).toDecimal()
-            : max.perCopy * copies;
+        const capacity = max.per_copy_ratio
+            ? fraction(max.per_copy_ratio.numerator, max.per_copy_ratio.denominator).multiply(copies).toDecimal()
+            : max.per_copy * copies;
         return Number.isFinite(capacity) ? capacity : null;
     } catch {
         return null;
@@ -176,17 +176,17 @@ export function totalMachineCapacity(max: MachinesMax, copies: number): number |
 }
 
 /** Same comparison as planOutputCycle for supported values; unsupported arithmetic must not crash the editable form. */
-export function isTargetAboveMax(itemsPerSecond: SetpointRate, copies: number, max: MachinesMax | null): boolean {
-    if (!max || !isPositiveRate(itemsPerSecond) || copiesProblem(copies)) return false;
+export function isTargetAboveMax(items_per_second: SetpointRate, copies: number, max: MachinesMax | null): boolean {
+    if (!max || !isPositiveRate(items_per_second) || copiesProblem(copies)) return false;
     const parts = capacityParts(max);
-    if (typeof itemsPerSecond !== 'number' && parts) {
-        return compareRateToCapacity(itemsPerSecond, parts, copies).above;
+    if (typeof items_per_second !== 'number' && parts) {
+        return compareRateToCapacity(items_per_second, parts, copies).above;
     }
     const capacity = totalMachineCapacity(max, copies);
     if (capacity === null) return false;
-    if (typeof itemsPerSecond !== 'number') return rateDecimal(itemsPerSecond) > capacity;
+    if (typeof items_per_second !== 'number') return rateDecimal(items_per_second) > capacity;
     try {
-        const target = fraction(itemsPerSecond).divide(60).multiply(60).toDecimal();
+        const target = fraction(items_per_second).divide(60).multiply(60).toDecimal();
         return Number.isFinite(target) && target > capacity;
     } catch {
         // The existing Check/Generate worker reports its validation error without losing the imported or saved form.
@@ -227,8 +227,8 @@ function machinesText(ids: number[]): string {
  * or add machines." Null when the target is not more. A target that counts the item destroyed says "destroys".
  */
 export function targetRateLineOf(
-    { itemsPerSecond, copies, max, counts = 'made', locale, fluid = false }: {
-        itemsPerSecond: SetpointRate;
+    { items_per_second, copies, max, counts = 'made', locale, fluid = false }: {
+        items_per_second: SetpointRate;
         copies: number;
         max: MachinesMax | null;
         /** What the rate counts: a target that counts the item destroyed says what the machines destroy */
@@ -237,7 +237,7 @@ export function targetRateLineOf(
         fluid?: boolean;
     },
 ): string | null {
-    if (!max || !isTargetAboveMax(itemsPerSecond, copies, max)) {
+    if (!max || !isTargetAboveMax(items_per_second, copies, max)) {
         return null;
     }
     const capacity = totalMachineCapacity(max, copies);
@@ -245,18 +245,18 @@ export function targetRateLineOf(
     const unit = fluid ? 'fluid/s' : 'items/s';
     const maximum = (rate: number) => maxRateText(rate, locale, fluid);
     const parts = capacityParts(max);
-    if (typeof itemsPerSecond !== 'number' && parts && rateDecimal(itemsPerSecond) === capacity) {
-        const bound = compareRateToCapacity(itemsPerSecond, parts, copies).bound;
-        return `At most ${bound} ${unit}. Lower the rate from ${rateText(itemsPerSecond)} ${unit} or raise Copies.`;
+    if (typeof items_per_second !== 'number' && parts && rateDecimal(items_per_second) === capacity) {
+        const bound = compareRateToCapacity(items_per_second, parts, copies).bound;
+        return `At most ${bound} ${unit}. Lower the rate from ${rateText(items_per_second)} ${unit} or raise Copies.`;
     }
-    if (max.otherLimit !== undefined) {
+    if (max.other_limit !== undefined) {
         const total = maximum(capacity);
-        if (max.otherLimit === '') return `At most ${total}. Lower the rate or raise Copies. Describe only one copy of the build.`;
-        return copies !== 1 ? `At most ${total}. For one copy: ${max.otherLimit}` : `At most ${total}: ${max.otherLimit}`;
+        if (max.other_limit === '') return `At most ${total}. Lower the rate or raise Copies. Describe only one copy of the build.`;
+        return copies !== 1 ? `At most ${total}. For one copy: ${max.other_limit}` : `At most ${total}: ${max.other_limit}`;
     }
-    const one = max.machineIds.length === 1;
+    const one = max.machine_ids.length === 1;
     const verb = counts === 'destroyed' ? (one ? 'destroys' : 'destroy') : (one ? 'makes' : 'make');
-    const machines = `${machinesText(max.machineIds)} ${verb} ${maximum(max.perCopy)}${one ? '' : ' together'}`;
+    const machines = `${machinesText(max.machine_ids)} ${verb} ${maximum(max.per_copy)}${one ? '' : ' together'}`;
     const total = maximum(capacity);
     return copies !== 1
         ? `At most ${total}: ${machines}, times ${copies} copies. Lower the rate or raise Copies. Describe only one copy of the build.`

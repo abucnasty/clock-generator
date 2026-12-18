@@ -7,7 +7,7 @@ import { EndKind, RuleCountInserter, RuleCountMachine } from "../crafting/rule-c
 import { trueStartsOfDump, TrueStartsDiagnostics } from "../crafting/true-starts";
 
 /**
- * Reader of the inserter cost series' extractor dumps (factorio-benchmarks, benchmarks/2026-10-12-inserter-cost-2.1.21,
+ * Reader of the inserter cost series' extractor dumps (factorio-benchmarks, benchmarks/-inserter-cost-,
  * the design-extractor mod): a `<base>.static.ndjson` with every entity of the map and a `<base>.samples.ndjson` with
  * the state of the inserters and machines of a sampled area on every tick, as change lists. It turns them into the input
  * of the rule count (rule-count.ts), reading exactly as the series' recount script does (closing/recount-2a/fuller.py,
@@ -274,7 +274,7 @@ export async function readExtractorDump(base: string, samples_base: string = bas
 
     // the samples first, as they are small and tell which entities of the whole map are wanted
     let length: number | null = null;
-    let statusNames: Record<string, string> = {};
+    let status_names: Record<string, string> = {};
     const inserter_samples = new Map<number, { s: ChangeList; h?: ChangeList; it?: ChangeList }>();
     const machine_samples = new Map<number, { s: ChangeList; pf?: ChangeList }>();
     for await (const line of openLines(`${samples_base}.samples.ndjson`)) {
@@ -284,7 +284,7 @@ export async function readExtractorDump(base: string, samples_base: string = bas
         const record = JSON.parse(line);
         if (record.k === "sh") {
             length = Number(record.ticks);
-            statusNames = record.status ?? {};
+            status_names = record.status ?? {};
         } else if (record.k === "si") {
             inserter_samples.set(record.u, record);
         } else if (record.k === "sm") {
@@ -420,7 +420,7 @@ export async function readExtractorDump(base: string, samples_base: string = bas
             sink_machine_id: sink_unit !== null && with_data.has(sink_unit) ? String(sink_unit) : null,
             items: [...names].sort().map(name => itemRef(name)),
             wired: inserter.wired,
-            states: expandChanges(record.s, length, STATUS_UNKNOWN).map(code => statusName(code, statusNames)),
+            states: expandChanges(record.s, length, STATUS_UNKNOWN).map(code => statusName(code, status_names)),
             held: expandChanges(record.h, length, inserter.hand?.count ?? 0),
             source_recipe: source_entity?.recipe ?? "",
             sink_recipe: sink_entity?.recipe ?? "",

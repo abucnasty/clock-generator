@@ -44,15 +44,15 @@ export function AddRow({ label, onClick, menu, ...data }: AddRowProps) {
  * A section's Add button, in its title bar. The first of a section's is marked `data-row-add`: the focus goes to it once
  * the section's last row is deleted.
  */
-export function AddButton({ label, focusTarget = true, ...button }: { label: string; focusTarget?: boolean } & Omit<ButtonProps, 'children'>) {
-    return <Button startIcon={<Add />} color="inherit" variant="text" size="small" data-row-add={focusTarget ? '' : undefined} {...button}>
+export function AddButton({ label, focus_target = true, ...button }: { label: string; focus_target?: boolean } & Omit<ButtonProps, 'children'>) {
+    return <Button startIcon={<Add />} color="inherit" variant="text" size="small" data-row-add={focus_target ? '' : undefined} {...button}>
         {label}
     </Button>;
 }
 
 /** An `AddButton` that opens a menu of the kinds it adds */
-export function AddMenuButton({ label, items, focusTarget }: { label: string; items: AddMenuItems; focusTarget?: boolean }) {
-    return <AddMenu label={label} items={items} button={<AddButton label={label} focusTarget={focusTarget} />} />;
+export function AddMenuButton({ label, items, focus_target }: { label: string; items: AddMenuItems; focus_target?: boolean }) {
+    return <AddMenu label={label} items={items} button={<AddButton label={label} focus_target={focus_target} />} />;
 }
 
 /** `button`, opening a menu named `label` of `items` */

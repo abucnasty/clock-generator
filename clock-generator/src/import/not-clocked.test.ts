@@ -98,11 +98,11 @@ describe("machines that get no row", () => {
 describe("a machine that two rules leave out", () => {
     // the game data with no crafting machine row for the machine: the world still knows its type and size
     const { "assembling-machine-2": _dropped, ...machines } = DATA.crafting_machine;
-    const noRow = { ...DATA, crafting_machine: machines } as FactorioData;
+    const no_row = { ...DATA, crafting_machine: machines } as FactorioData;
     const build = paste([
         { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 }, recipe: "iron-gear-wheel", control_behavior: { set_recipe: true } },
         { entity_number: 2, name: "constant-combinator", position: { x: 1.5, y: 4.5 } },
-    ], [[1, 1, 2, 1]], {}, noRow);
+    ], [[1, 1, 2, 1]], {}, no_row);
 
     it("gets one note: the missing data comes before the wired recipe", () => {
         expect(notClockedNotes(build, 1)).toHaveLength(1);
@@ -126,12 +126,12 @@ describe("an entity number that two entities of the paste share", () => {
     // the world keeps the first entity of a number and notes the second; the chest stands elsewhere and faces east
     const chest = { entity_number: 1, name: "wooden-chest", position: { x: 20.5, y: 20.5 }, direction: 4 };
     const assembler = { ...MIXED[0], quality: "uncommon", recipe_quality: "rare" };
-    const laterAssembler = {
+    const later_assembler = {
         entity_number: 1, name: "assembling-machine-3", position: { x: 24.5, y: 20.5 },
         recipe: "copper-cable", items: [{ id: { name: "speed-module-3" }, items: { in_inventory: [{ inventory: 4, stack: 0 }] } }],
     };
 
-    it.each([chest, laterAssembler])("gets its row from the kept assembler when a $name is dropped", dropped => {
+    it.each([chest, later_assembler])("gets its row from the kept assembler when a $name is dropped", dropped => {
         const build = paste([assembler, dropped]);
         expect(build.machines).toMatchObject([{
             prototype: "assembling-machine-2", recipe: { name: "iron-gear-wheel", quality: "rare" }, position: { x: 1.5, y: 1.5 },
@@ -150,8 +150,8 @@ describe("an entity number that two entities of the paste share", () => {
     });
 
     it("leaves the kept machine without a recipe or a row even when the dropped machine has one", () => {
-        const noRecipe = { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 } };
-        const build = paste([noRecipe, laterAssembler]);
+        const no_recipe = { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 } };
+        const build = paste([no_recipe, later_assembler]);
         expect(build.machines).toEqual([]);
         expect(build.entities).toEqual([{ entity_number: 1, name: "assembling-machine-2" }]);
         expect(notClockedNotes(build, 1)).toEqual([expect.objectContaining({ code: "machine:no-recipe" })]);
@@ -159,7 +159,7 @@ describe("an entity number that two entities of the paste share", () => {
 
     it("uses the kept entry's circuit setting at a keyed wire endpoint", () => {
         const combinator = { entity_number: 2, name: "constant-combinator", position: { x: 1.5, y: 4.5 } };
-        const dropped = { ...laterAssembler, control_behavior: { set_recipe: true } };
+        const dropped = { ...later_assembler, control_behavior: { set_recipe: true } };
         const build = paste([assembler, dropped, combinator], [[1, 1, 2, 1]]);
         expect(build.machines).toEqual(paste([assembler, combinator], [[1, 1, 2, 1]]).machines);
         expect(notClockedNotes(build, 1)).toEqual([]);
@@ -191,23 +191,23 @@ describe("duplicate identities through a cut", () => {
     const first = { ...kept, name: "steel-chest", position: { x: "non-finite", y: 0.5 } };
     const raw = JSON.stringify({ blueprint: { entities: [first, kept, ...dropped, other] } }).replace('"non-finite"', "1e400");
     const text = "0" + deflateSync(raw).toString("base64");
-    const expectedEntity = { entity_number: 1, name: kept.name, row: { list: "machines", id: 1 } };
+    const expected_entity = { entity_number: 1, name: kept.name, row: { list: "machines", id: 1 } };
 
     it("keeps only the first valid entry in the whole paste and in the section that contains it", () => {
         const whole = readPaste(text);
         const cut = readPaste(text, { selection: [1] });
-        const otherCut = readPaste(text, { selection: [2] });
+        const other_cut = readPaste(text, { selection: [2] });
         expect(whole.parts.map(part => part.key)).toEqual([1, 2]);
         expect(cut.selection?.units).toEqual([1]);
-        expect(otherCut.selection?.units).toEqual([2]);
-        for (const selected of [cut, otherCut]) {
+        expect(other_cut.selection?.units).toEqual([2]);
+        for (const selected of [cut, other_cut]) {
             expect(selected.whole?.machines.map(machine => machine.recipe.name)).toEqual(["iron-gear-wheel", "copper-cable"]);
         }
         for (const build of [whole, cut]) {
-            expect(build.entities.filter(entity => entity.entity_number === 1)).toEqual([expectedEntity]);
+            expect(build.entities.filter(entity => entity.entity_number === 1)).toEqual([expected_entity]);
         }
-        expect(otherCut.entities.filter(entity => entity.entity_number === 1)).toEqual([]);
-        expect(otherCut.machines.map(machine => machine.recipe.name)).toEqual(["copper-cable"]);
+        expect(other_cut.entities.filter(entity => entity.entity_number === 1)).toEqual([]);
+        expect(other_cut.machines.map(machine => machine.recipe.name)).toEqual(["copper-cable"]);
     });
 
     it("groups the kept entry and two drops in paste order, separately from the invalid entry", () => {

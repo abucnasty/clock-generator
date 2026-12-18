@@ -68,10 +68,10 @@ describe('the lists the layout view is given while the import is asked', () => {
 
     it('every inserter\'s belt end names a belt row of the lists', () => {
         const feed = questionLayoutFeed(paste());
-        const beltIds = new Set(ids(feed.belts));
+        const belt_ids = new Set(ids(feed.belts));
         const ends = feed.inserters.flatMap(it => [it.source, it.sink]).filter(end => end.type === 'belt');
         expect(ends.length).toBe(4);
-        for (const end of ends) expect(beltIds.has(end.id)).toBe(true);
+        for (const end of ends) expect(belt_ids.has(end.id)).toBe(true);
         // the kept inserters are on the place of their line, the held-back one on the place it came with
         expect(feed.inserters.map(it => [it.id, it.source.type === 'belt' ? it.source.id : 0, it.sink.type === 'belt' ? it.sink.id : 0]))
             .toEqual([[1, 0, 2], [2, 4, 0], [3, 3, 0], [4, 1, 0]]);
@@ -142,30 +142,30 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
 
     it('keeps non-inferred lanes read-only: drop-fed, empty, or with an unanswered sibling', () => {
         // drop-fed provenance: drop_fed_lanes includes lane 2 even though lane 2 was previously shown and lane 1 answered
-        const dropFedLayout = {
+        const drop_fed_layout = {
             ...paste().layout,
             lines: paste().layout.lines.map(line => line.first === 10 ? { ...line, drop_fed_lanes: [2] as (1 | 2)[] } : line),
         };
-        const dropFed = { ...paste(), layout: dropFedLayout, questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
-        const { belts: dropFedBelts } = questionLanes(dropFed as never, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
-        expect(dropFedBelts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
+        const drop_fed = { ...paste(), layout: drop_fed_layout, questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const { belts: drop_fed_belts } = questionLanes(drop_fed as never, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
+        expect(drop_fed_belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
             [1, fixtureItem('copper-plate'), true],
             [2, fixtureItem('iron-plate'), false],
         ]);
         // empty sibling lane stays read-only even when lane 1 is answered
-        const emptySibling = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', '']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
-        const { belts: emptyBelts } = questionLanes(emptySibling, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
-        expect(emptyBelts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
+        const empty_sibling = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', '']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const { belts: empty_belts } = questionLanes(empty_sibling, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
+        expect(empty_belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
             [1, fixtureItem('copper-plate'), true],
             [2, null, false],
         ]);
         // sibling unanswered: previously shown lane not currently asked stays read-only
-        const { belts: unansweredBelts } = questionLanes(
+        const { belts: unanswered_belts } = questionLanes(
             { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] },
             shownOf(question(10, 1), question(10, 2)),
             {},
         );
-        expect(unansweredBelts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
+        expect(unanswered_belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
             [1, fixtureItem('copper-plate'), false],
             [2, fixtureItem('iron-plate'), false],
         ]);
@@ -173,8 +173,8 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
 
     it('keeps a lane with an item that the import did not fill read-only, as one fed by the other lane', () => {
         // lane 2 of line 10 holds an item, its sibling is answered, and it is neither drop-fed nor filled
-        const otherLane = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
-        const { belts } = questionLanes(otherLane, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
+        const other_lane = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const { belts } = questionLanes(other_lane, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
         expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
             [1, fixtureItem('copper-plate'), true],
             [2, fixtureItem('iron-plate'), false],
@@ -253,8 +253,8 @@ describe('the picture of a selection is the whole paste', () => {
         const questions = new Map(cut.questions.map(question => [question.key, question] as const));
         expect(questions.size).toBeGreaterThan(0);
         const lanes = questionLanes({ ...pictureOf(cut), questions: cut.questions }, questions, {});
-        const wholeLanes = questionLanes({ ...pictureOf(whole), questions: [] }, new Map(), {});
-        expect([...lanes.belts.keys()]).toEqual([...wholeLanes.belts.keys()]);
+        const whole_lanes = questionLanes({ ...pictureOf(whole), questions: [] }, new Map(), {});
+        expect([...lanes.belts.keys()]).toEqual([...whole_lanes.belts.keys()]);
         const asked = cut.questions.find(question => question.kind === 'lane-item')!;
         const place = pictureOf(cut).layout.lines.find(line => line.first === asked.subject.entity_number)!.place;
         expect(lanes.keyOf(place, asked.subject.lane!)).toEqual({ first: asked.subject.entity_number, key: asked.key });

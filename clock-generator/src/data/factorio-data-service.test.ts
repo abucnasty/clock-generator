@@ -5,7 +5,7 @@ import path from "path";
 import "./factorio-data-file";
 import { FactorioDataService } from "./factorio-data-service";
 
-/** The game data in resources/ is the 2.1.24 dump: what 2.1 renamed and reworked reads as the generator expects */
+/** The game data in resources/ is the dump: what 2.1 renamed and reworked reads as the generator expects */
 describe("the game data of Factorio 2.1.24", () => {
     it("names the game it came from", () => {
         const version = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../resources/data-version.json"), "utf-8"));
@@ -14,7 +14,7 @@ describe("the game data of Factorio 2.1.24", () => {
     });
 
     it("loads the ore melting recipes 2.1 renamed, whose only product is a fluid", () => {
-        // 2.1.21 changelog: "molten-iron" into "iron-ore-melting"; "molten-copper" into "copper-ore-melting"
+        // changelog: "molten-iron" into "iron-ore-melting"; "molten-copper" into "copper-ore-melting"
         for (const [name, fluid] of [["iron-ore-melting", "molten-iron"], ["copper-ore-melting", "molten-copper"]] as const) {
             const recipe = FactorioDataService.findRecipeOrThrow(name);
             expect(recipe.results).toEqual([]);
@@ -78,7 +78,7 @@ describe("a result's chance in the 2.1 data", () => {
     });
 
     it("reads a recycling recipe's extra count fraction as the chance of one item, and its variance as a Bernoulli's", async () => {
-        // measured on the recycler (2.1.21): a gear gives an iron plate at 0.4978 over 47,992 crafts; an electronic
+        // measured on the recycler: a gear gives an iron plate at 0.4978 over 47,992 crafts; an electronic
         // circuit an iron plate at 0.2527 and a copper cable at 0.7487 over 19,196; iron ore itself back at 0.2511
         const { RecipeMetadata, expectedAmount, amountVariance } = await import("../entities/machine/recipe/recipe-metadata");
         const gear = RecipeMetadata.fromRecipeName("iron-gear-wheel-recycling");
@@ -133,7 +133,7 @@ describe("a result's chance in the 2.1 data", () => {
     });
 
     it("orders the items as the game sorts an inventory: by group, subgroup and then the item's own order", () => {
-        // an infinity chest in the game (Factorio 2.1.24) held them in its slots in this order whatever its filters: plastic
+        // an infinity chest in the game held them in its slots in this order whatever its filters: plastic
         // first by its subgroup (raw material) though its own order string sorts after cable's
         const rank = (item: string) => FactorioDataService.itemInventoryRankOrThrow(itemRef(item));
         const items = ["processing-unit", "electronic-circuit", "plastic-bar", "advanced-circuit", "copper-cable"];

@@ -1,6 +1,6 @@
 import { rateDecimal } from "../../config/setpoint-rate";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { FeasibilityError } from "../../config/errors";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
@@ -27,7 +27,7 @@ function refused(config: Config): boolean {
 const typedMax = (config: Config, max: number): number => Math.floor(max * config.setpoint.copies * 1000) / 1000;
 
 describe("the most a target can be agrees with the feasibility pass and the shared-lane refusal over the samples", () => {
-    const samples = Object.entries(ConfigPaths);
+    const samples = Object.entries(config_paths);
     it.each(samples)("%s: the pass accepts the maximum and refuses above it", async (_key, file) => {
         const config = await loadConfigFromFile(file) as Config;
         const max = targetRateMaxOf(config);
@@ -44,7 +44,7 @@ describe("the most a target can be agrees with the feasibility pass and the shar
 
 describe("the ore voider", () => {
     let config: Config;
-    beforeAll(async () => { config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_OVERBEACONED) as Config; });
+    beforeAll(async () => { config = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_OVERBEACONED) as Config; });
     it("is refused above 480 a second, by the inserters that bring the ore in", () => {
         const max = targetRateMaxOf(config)!;
         expect(max.per_copy_per_second).toBe(480);

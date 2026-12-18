@@ -4,7 +4,7 @@ import {
     type ClockAlternative, type ClockAlternativeRun,
 } from 'clock-generator';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, replaceAlternativeInRuns, searchesAreNeeded, searchesToRun, stableClockOnOffer, tightenSelectedTaskOf } from 'clock-generator/light';
-import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
+import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { withDeeperSearch } from '../utils/deeperSearch';
 
@@ -58,7 +58,7 @@ async function pageAndEngine(file: string) {
 
 describe('the page\'s generation of a build with repeated groups of machines', () => {
     it('utility science 320: lists one group\'s clock on both groups and recommends it, as the engine\'s own generation does', async () => {
-        const { page, engine, tightenInput } = await pageAndEngine(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const { page, engine, tightenInput } = await pageAndEngine(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
         expect([page.maker, page.verdict]).toEqual(['region-layer', 'stable']);
         expect([page.id, page.assessment.wake_ups_per_minute, page.deciders]).toEqual([engine.id, engine.assessment.wake_ups_per_minute, engine.deciders]);
         expect(page.result.clock_windows).toEqual(engine.result.clock_windows);
@@ -67,7 +67,7 @@ describe('the page\'s generation of a build with repeated groups of machines', (
     }, 600_000);
 
     it('grenade 240: moves the other group by the offset of the clock the page recommends before, as the engine\'s own generation does', async () => {
-        const { page, engine } = await pageAndEngine(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+        const { page, engine } = await pageAndEngine(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
         expect([page.maker, page.verdict, page.result.region_layer?.shift]).toEqual(['region-layer', 'stable', { 'machine:3/region:2': -56 }]);
         expect([page.id, page.assessment.wake_ups_per_minute, page.deciders]).toEqual([engine.id, engine.assessment.wake_ups_per_minute, engine.deciders]);
         expect(page.result.clock_windows).toEqual(engine.result.clock_windows);

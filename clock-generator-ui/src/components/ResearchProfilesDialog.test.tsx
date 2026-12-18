@@ -28,13 +28,13 @@ function counter() {
 }
 
 /** Puts the store as the page keeps it into the storage, without a write that the test counts */
-function seedStore(memory: ReturnType<typeof memoryStorage>, lastUsed: string | null, profiles: unknown[] = []) {
-    memory.items.set(PROFILES_KEY, JSON.stringify({ version: 1, profiles, lastUsed }));
+function seedStore(memory: ReturnType<typeof memoryStorage>, last_used: string | null, profiles: unknown[] = []) {
+    memory.items.set(PROFILES_KEY, JSON.stringify({ version: 1, profiles, lastUsed: last_used }));
 }
 
 function openDialog(storage: StorageLike = memoryStorage().storage) {
     const onClose = vi.fn();
-    const view = show(<ResearchProfilesDialog open onClose={onClose} recipeOptions={RECIPES} storage={storage} newId={counter()} />, { names: NAMES });
+    const view = show(<ResearchProfilesDialog open onClose={onClose} recipe_options={RECIPES} storage={storage} newId={counter()} />, { names: NAMES });
     return { ...view, onClose };
 }
 

@@ -59,7 +59,7 @@ export interface NativeClockSummary {
 }
 
 /**
- * A native run's summary under the game tests' protocol, timed in game ticks (abucnasty, 2026-11-03): helpers/lua/steady.lua records
+ * A native run's summary under the game tests' protocol, timed in game ticks (abucnasty): helpers/lua/steady.lua records
  * the run (what the machines that make the target item finish over the trailing minute steers each step; their products and
  * output stock are recorded for the whole run) and helpers/run-judgement.js judges the record, host-side. Ticks count from the
  * clock's start.
@@ -104,12 +104,12 @@ export interface NativeBaseline {
      * repeats (helpers/run-judgement.js wholeRepeats, decision 988); the field is absent where nothing was cut
      */
     measured?: {ticks: number; items: number; expected: number; stock_start?: number; stock_end?: number; net: number; repeat_cycles?: number};
-    /** The baseline holds (abucnasty, 2026-11-03): the net output of its whole clock cycles makes the target, 100% or more */
+    /** The baseline holds (abucnasty): the net output of its whole clock cycles makes the target, 100% or more */
     meets: boolean;
 }
 
 /**
- * The output stock guard (abucnasty, 2026-11-03): the final machines' output stock at the end of the run (after the last recovery)
+ * The output stock guard (abucnasty): the final machines' output stock at the end of the run (after the last recovery)
  * is no lower than the lowest it was at any tick of the baseline's whole cycles, so a slowly draining stock (underproduction
  * the output inserters would hide) fails the run; for a run with a tail, the stock it has settled to after the last recovery
  */
@@ -118,14 +118,14 @@ export interface NativeStockGuard {
     end: number | null;
     holds: boolean;
     /**
-     * Only in a run that asked for a tail (helpers/lua/steady.lua `tail`, #587): the output stock after the last recovery, at
-     * each whole clock cycle (`t` the tick, `stock` the total, `low` the lowest tick since the cycle before). `holds` is then
-     * judged on what it settles to (`settled`, read in the last half of the tail: never below the baseline's lowest, not
-     * falling), and not on the tick the run ended; null `settled`: the run ended before that half. Where the change of the
-     * stock from cycle to cycle repeats every r > 1 cycles (`repeat_cycles`), falling is judged at the same place of that repeat:
-     * the last whole cycle against the one r cycles before it. The summaries recorded before the tail have none of this and keep
-     * the rule of the end of the run
-     */
+ * Only in a run that asked for a tail (helpers/lua/steady.lua `tail`): the output stock after the last recovery, at
+ * each whole clock cycle (`t` the tick, `stock` the total, `low` the lowest tick since the cycle before). `holds` is then
+ * judged on what it settles to (`settled`, read in the last half of the tail: never below the baseline's lowest, not
+ * falling), and not on the tick the run ended; null `settled`: the run ended before that half. Where the change of the
+ * stock from cycle to cycle repeats every r > 1 cycles (`repeat_cycles`), falling is judged at the same place of that repeat:
+ * the last whole cycle against the one r cycles before it. The summaries recorded before the tail have none of this and keep
+ * the rule of the end of the run
+ */
     after?: {from: number; t: number[]; stock: number[]; low: number[];
         settled: {from: number; lowest: number; last: number; falling: boolean; holds: boolean; repeat_cycles?: number} | null};
 }
@@ -287,10 +287,10 @@ export function pinMismatches(cases: Record<string, ClockControl>, untied: reado
             continue;
         }
         // a run keeps its target to a millionth (34.285714 for 240/7): its output a window cycle is the pin's to a thousandth
-        const perWindowCycle = isRunSummary(control.native) ? Math.round(control.native.target * control.native.period / 60 * 1e3) / 1e3 : control.native.expected;
+        const per_window_cycle = isRunSummary(control.native) ? Math.round(control.native.target * control.native.period / 60 * 1e3) / 1e3 : control.native.expected;
         const pinned = isRunSummary(control.native) ? Math.round(generation.expected * 1e3) / 1e3 : generation.expected;
-        if (perWindowCycle !== pinned || control.native.period !== generation.period) {
-            found.push(`${name}: the native summary (period ${control.native.period}, expected ${perWindowCycle} a period) and the pin (${generation.period}, ${generation.expected}) are of different clocks`);
+        if (per_window_cycle !== pinned || control.native.period !== generation.period) {
+            found.push(`${name}: the native summary (period ${control.native.period}, expected ${per_window_cycle} a period) and the pin (${generation.period}, ${generation.expected}) are of different clocks`);
         }
         if (recorded.clock_sha256 !== generation.clock_sha256) {
             found.push(`${name}: the pin names clock ${generation.clock_sha256.slice(0, 12)} and the native summary was recorded on ${recorded.clock_sha256.slice(0, 12)}: record it again in the game (recorded.clock_sha256)`);
@@ -384,7 +384,7 @@ const REGION_SUFFIX = "_region";
 
 interface SearchPickJob {
     job: string;
-    regionDeferred?: true;
+    region_deferred?: true;
 }
 
 /**
@@ -408,7 +408,7 @@ export function searchPickMismatches(cases: Record<string, ClockControl>, jobs: 
         const id = control.generation!.selection.id;
         const listed = (of: string) => made.alternatives.some(it => it.id === of);
         const lift = id.endsWith(REGION_SUFFIX) && listed(id.slice(0, -REGION_SUFFIX.length))
-            && (job?.regionDeferred === true || made.alternatives.some(it => it.id.endsWith(REGION_SUFFIX)));
+            && (job?.region_deferred === true || made.alternatives.some(it => it.id.endsWith(REGION_SUFFIX)));
         if (!listed(id) && !lift) found.push(`${name}: record job ${made.job} lists no alternative ${id}`);
     }
     return found;
@@ -443,9 +443,9 @@ export function recordMismatches(cases: Record<string, ClockControl>, link: Reco
         }
         const shape = (window_cycle_ticks: number, verdict: string, selection: GenerationPin["selection"]) =>
             ({window_cycle_ticks, verdict, selection: {id: selection.id, holds: selection.holds, rate: selection.rate, supply: selection.supply}});
-        const asPinned = shape(alternative.window_cycle_ticks, alternative.verdict, alternative);
+        const as_pinned = shape(alternative.window_cycle_ticks, alternative.verdict, alternative);
         const pinned = shape(pin.period, pin.verdict, pin.selection);
-        if (JSON.stringify(asPinned) !== JSON.stringify(pinned)) found.push(`${name}: the pin (${JSON.stringify(pinned)}) and ${where} (${JSON.stringify(asPinned)}) differ`);
+        if (JSON.stringify(as_pinned) !== JSON.stringify(pinned)) found.push(`${name}: the pin (${JSON.stringify(pinned)}) and ${where} (${JSON.stringify(as_pinned)}) differ`);
         const offered = link.offered?.includes(name) ?? false;
         if (!offered && made.selected !== pin.selection.id) {
             found.push(`${name}: the pin is of ${pin.selection.id} and ${job} selects ${made.selected}: record the selection in the game, or list the entry as an alternative the generator makes and does not select`);
@@ -460,8 +460,8 @@ export function recordMismatches(cases: Record<string, ClockControl>, link: Reco
             const native = control.native;
             if (native.generationVerdict !== alternative.verdict) found.push(`${name}: the game run was recorded on a ${native.generationVerdict} clock and ${where} is ${alternative.verdict}`);
             if (alternative.verdict === "stable" && !runHolds(native, control.known_differences)) found.push(`${name}: ${where} is stable and the game run does not hold and recover (${native.result})`);
-            const ownSupply = link.runSupply === undefined || link.runSupply(name) === alternative.supply;
-            if (ownSupply && native.baseline?.meets !== true && alternative.holds) found.push(`${name}: the run misses the target over its baseline and ${where} says it holds: the generator has to see that itself`);
+            const own_supply = link.runSupply === undefined || link.runSupply(name) === alternative.supply;
+            if (own_supply && native.baseline?.meets !== true && alternative.holds) found.push(`${name}: the run misses the target over its baseline and ${where} says it holds: the generator has to see that itself`);
         }
     }
     return found;

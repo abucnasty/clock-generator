@@ -17,23 +17,23 @@ import type { LogMessage } from 'clock-generator/browser';
 
 interface DebugPanelProps {
     logs: LogMessage[];
-    streamLogs: boolean;
+    stream_logs: boolean;
     onStreamLogsChange: (enabled: boolean) => void;
     onClearLogs: () => void;
 }
 
 export function DebugPanel({
     logs,
-    streamLogs,
+    stream_logs,
     onStreamLogsChange,
     onClearLogs,
 }: DebugPanelProps) {
     const tokens = themeTokens(useTheme());
-    const logsEndRef = useRef<HTMLDivElement>(null);
+    const logs_end_ref = useRef<HTMLDivElement>(null);
 
     // Auto-scroll to bottom when new logs arrive
     useEffect(() => {
-        logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        logs_end_ref.current?.scrollIntoView({ behavior: 'smooth' });
     }, [logs.length]);
 
     const getLogColor = (level: LogMessage['level']): string => {
@@ -49,11 +49,11 @@ export function DebugPanel({
         }
     };
 
-    const summaryId = useId();
+    const summary_id = useId();
     return (
         // Logging is opt-in through Developer tools; keep its controls open when enabled.
-        <Accordion defaultExpanded slotProps={{ heading: { component: 'h3' }, region: { 'aria-labelledby': summaryId } }}>
-            <AccordionSummary id={summaryId} expandIcon={<ExpandMore />}>
+        <Accordion defaultExpanded slotProps={{ heading: { component: 'h3' }, region: { 'aria-labelledby': summary_id } }}>
+            <AccordionSummary id={summary_id} expandIcon={<ExpandMore />}>
                 <Typography variant="h6" component="span">
                     Debug Output {logs.length > 0 && `(${logs.length} messages)`}
                 </Typography>
@@ -63,7 +63,7 @@ export function DebugPanel({
                     <FormControlLabel
                         control={
                             <Checkbox
-                                checked={streamLogs}
+                                checked={stream_logs}
                                 onChange={(e) => onStreamLogsChange(e.target.checked)}
                             />
                         }
@@ -124,7 +124,7 @@ export function DebugPanel({
                                     {log.message}
                                 </Box>
                             ))}
-                            <div ref={logsEndRef} />
+                            <div ref={logs_end_ref} />
                         </Box>
                     )}
                 </Paper>

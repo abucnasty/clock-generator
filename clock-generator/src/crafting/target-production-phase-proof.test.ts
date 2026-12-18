@@ -21,7 +21,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 // Synthetic phase measurements exercise the actual exhaustive acceptance/orbit paths. These tick counters and
 // state keys deliberately isolate policy; they are not a native trajectory or a simulator-mechanics calibration.
-async function measuredPhases(stride: number, bins: number[], cap: boolean, asBuilt = false) {
+async function measuredPhases(stride: number, bins: number[], cap: boolean, as_built = false) {
     const sample = await parseConfig(JSON.stringify(archivedConfig()));
     const config = {...sample, overrides: {...sample.overrides, lcm: 1, terminal_swing_count: 1}};
     const windows = new Map<string, OpenRange[]>(Object.entries(fixture.clock_windows as Record<string, {start: number; end: number}[]>)
@@ -36,7 +36,7 @@ async function measuredPhases(stride: number, bins: number[], cap: boolean, asBu
             return {tick, key: exhaustiveCrossingKey(state, tick), dropped, exports: exports.map(() => 0)};
         });
     });
-    if (asBuilt) {
+    if (as_built) {
         vi.stubEnv("CLOCK_PROOF_PHASES", "1");
         const build = planning.runBuild;
         vi.spyOn(planning, "runBuild").mockImplementation((prepared, options) => {

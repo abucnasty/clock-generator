@@ -29,8 +29,8 @@ class ConstantCombinatorEntityBuilder {
         return this;
     }
 
-    public setControlBehavior(controlBehavior: ControlBehavior): ConstantCombinatorEntityBuilder {
-        this.control_behavior = controlBehavior;
+    public setControlBehavior(control_behavior: ControlBehavior): ConstantCombinatorEntityBuilder {
+        this.control_behavior = control_behavior;
         return this;
     }
 

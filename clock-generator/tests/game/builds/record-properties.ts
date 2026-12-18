@@ -1,4 +1,4 @@
-// The property module of the record (#600): what must be true of the result of every blast job, whatever the build, run on every
+// The property module of the record: what must be true of the result of every blast job, whatever the build, run on every
 // alternative of every job. blast.blastrun.ts calls it where the generated results are in hand (a job's alternatives hold the
 // simulation's histories, which are far too big to keep) and writes what it finds into the job file as `properties`;
 // `blast.sh record check` fails on any problem, naming the job, the property, the alternative and the values.
@@ -82,7 +82,7 @@ function entityRoutesTotal(config: Config, alternative: Alternative): string[] {
 /**
  * The order the check of a clock gives its deciders is the order the exported blueprint builds them in: of two inserters, the one
  * whose decider has the higher entity number stands later; a fuel inserter on a clock of its own has no window of the window cycle and its
- * decider comes after them all (it decides which of two windows that open together the game updates first, #268).
+ * decider comes after them all (it decides which of two windows that open together the game updates first).
  * Null where the alternative has no schedule of deciders.
  */
 function deciderOrder(registry: ReturnType<typeof createEntityRegistryFromConfig>, alternative: Alternative): string[] | null {

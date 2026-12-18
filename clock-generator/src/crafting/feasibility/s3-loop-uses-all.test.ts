@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
 import type { MachineNode, PlannerFacts } from "../../data-types/planner-facts";
@@ -12,7 +12,7 @@ import { feasibilityOfFacts } from "../../../tests/crafting/feasibility/feasibil
  * yield is set by hand, as no recipe of the game gives back exactly what it takes.
  */
 describe("S3: a loop that uses up all it makes meets no target", async () => {
-    const facts = toPlannerFacts(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250) as Config);
+    const facts = toPlannerFacts(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250) as Config);
     const eggsMade = (per_craft: number): PlannerFacts => {
         const copy = structuredClone(facts) as { -readonly [K in keyof PlannerFacts]: PlannerFacts[K] };
         copy.nodes = copy.nodes.map(node => node.kind === "machine" && node.production.recipe_or_resource === "pentapod-egg"

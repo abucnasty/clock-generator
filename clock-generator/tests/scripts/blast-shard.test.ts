@@ -7,14 +7,14 @@ import { spawnSync } from 'child_process';
 import { afterAll, describe, expect, it } from 'vitest';
 import { moduleSha256 as checksSha256 } from '../game/builds/record-job-checks';
 
-const shardPy = path.resolve(__dirname, '../../scripts/blast/shard.py');
-const recordPy = path.resolve(__dirname, '../../scripts/blast/record.py');
+const shard_py = path.resolve(__dirname, '../../scripts/blast/shard.py');
+const record_py = path.resolve(__dirname, '../../scripts/blast/record.py');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blast-shard-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const sha = (c: string) => c.repeat(64);
 const py = (script: string, ...args: string[]) => spawnSync('python3', [script, ...args], { encoding: 'utf8' });
-const shard = (...args: string[]) => py(shardPy, ...args);
+const shard = (...args: string[]) => py(shard_py, ...args);
 
 let count = 0;
 const fresh = (kind: string) => path.join(tmp, `${kind}${count++}`);
@@ -145,19 +145,19 @@ describe('shard.py merge and the record check on the joined shards', () => {
         const whole = fresh('whole');
         expect(merge(whole, runShards(3)).status).toBe(0);
         const record = fresh('record');
-        expect(py(recordPy, 'write', '--dir', record, whole).status).toBe(0);
-        const same = py(recordPy, 'check', '--dir', record, whole);
+        expect(py(record_py, 'write', '--dir', record, whole).status).toBe(0);
+        const same = py(record_py, 'check', '--dir', record, whole);
         expect(same.status, same.stdout).toBe(0);
         expect(same.stdout).toContain('10 jobs, 10 alternatives: no difference');
         expect(same.stdout).toContain('properties checked on 10 jobs');
         // the same jobs sharded the other way make the same record
         const other = fresh('whole');
         expect(merge(other, runShards(4)).status).toBe(0);
-        expect(py(recordPy, 'check', '--dir', record, other).status).toBe(0);
+        expect(py(record_py, 'check', '--dir', record, other).status).toBe(0);
         // a record that is not what the shards made
         const file = path.join(record, 'config-MID1.json');
         fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"rate": 640', '"rate": 641'));
-        const changed = py(recordPy, 'check', '--dir', record, whole);
+        const changed = py(record_py, 'check', '--dir', record, whole);
         expect(changed.status).toBe(1);
         const row = changed.stdout.split('\n').find(line => line.startsWith('config-MID1'))!;
         expect(row.split(/\s{2,}/)).toEqual(['config-MID1', 'alternatives[even-hands].rate', '641', '640']);

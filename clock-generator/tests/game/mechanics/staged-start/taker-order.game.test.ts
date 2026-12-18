@@ -1,9 +1,9 @@
-import { GameFixturePaths } from "../../helpers/fixture-paths";
+import { game_fixture_paths } from "../../helpers/fixture-paths";
 import fs from "fs";
 import os from "os";
 import path from "path";
 import { afterAll, describe, expect, test } from "vitest";
-import { ConfigPaths } from "../../../../src/config/config-paths";
+import { config_paths } from "../../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { CachedHarnessSession } from "../../../../src/harness/factorio-harness";
 import { servedFirst } from "../../helpers/served-first";
@@ -45,8 +45,8 @@ describe("the order the game serves the takers of one machine in", () => {
         context.skip(WHY_SKIPPED !== null, WHY_SKIPPED ?? undefined);
         scratch ??= KEEP ?? fs.mkdtempSync(path.join(os.tmpdir(), "taker-order-"));
         fs.mkdirSync(scratch, { recursive: true });
-        const scaffold = GameFixturePaths.AGRICULTURAL_SCIENCE_ONE_COPY;
-        const config = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250);
+        const scaffold = game_fixture_paths.AGRICULTURAL_SCIENCE_ONE_COPY;
+        const config = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);
         const log: string[] = [];
         const session = new CachedHarnessSession({ factorio: FACTORIO!, save: SAVE!, work_dir: path.join(scratch, "work"), timeout_seconds: 900, log: message => log.push(message) });
         let failed = true;

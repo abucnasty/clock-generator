@@ -392,7 +392,7 @@ export function shadowOf(warm_up: readonly (readonly number[])[], judged: readon
 export interface WindowCycleWatch {
     window_cycle_ticks: number;
     /** The warm-up has run one more whole window cycle */
-    cycle_ended(): void;
+    cycleEnded(): void;
 }
 
 /**
@@ -445,11 +445,11 @@ export function beginShadow(window_cycle_ticks: number, asked: number, outputs: 
     own.shadows_open.add(finish);
     if (fixed !== undefined) return { warm_up: undefined, judged: () => undefined, finish };
     return {
-        warm_up: { window_cycle_ticks, cycle_ended: () => { warm_up.push(read()); } },
-        judged: ticks_run => {
+        warm_up: { window_cycle_ticks, cycleEnded: () => { warm_up.push(read()); } },
+        judged: ticksRun => {
             judged_start = read();
             return { record: () => {
-                if (judged === undefined && ticks_run() >= window_cycle_ticks) judged = read().map((items, output) => items - judged_start![output]);
+                if (judged === undefined && ticksRun() >= window_cycle_ticks) judged = read().map((items, output) => items - judged_start![output]);
             } };
         },
         finish,

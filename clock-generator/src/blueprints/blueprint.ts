@@ -1,7 +1,7 @@
-import { BlueprintWire, Entity, EntityWithId, Icon, Wire, WireConnection } from "./components";
+import { BlueprintWire, Entity, EntityWithId, Icon, wire, WireConnection } from "./components";
 import { entityWithId } from "./entity/entity-with-id";
 
-/** Factorio 2.1.0: the else outputs of a decider combinator, which clocks need, come with 2.1 */
+/** Factorio: the else outputs of a decider combinator, which clocks need, come with 2.1 */
 const FACTORIO_VERSION: number = 562954248388608;
 
 export type FactorioBlueprint = {
@@ -37,7 +37,7 @@ export type FactorioBlueprintFile = {
 
 export class BlueprintBuilder {
     private blueprint: Partial<FactorioBlueprint> = {};
-    private entityNumbers = new Map<Entity, number>();
+    private entity_numbers = new Map<Entity, number>();
     private wires: WireConnection[] = [];
 
     public setLabel(label: string): BlueprintBuilder {
@@ -51,7 +51,7 @@ export class BlueprintBuilder {
     }
 
     public setEntities(entities: Entity[]): BlueprintBuilder {
-        this.entityNumbers = new Map(entities.map((it, index) => [it, index + 1]));
+        this.entity_numbers = new Map(entities.map((it, index) => [it, index + 1]));
         this.blueprint.entities = entities.map((it, index) => entityWithId(it, index + 1));
         return this;
     }
@@ -64,7 +64,7 @@ export class BlueprintBuilder {
 
     public build(): FactorioBlueprint {
         const entityNumber = (entity: Entity): number => {
-            const number = this.entityNumbers.get(entity);
+            const number = this.entity_numbers.get(entity);
             if (number === undefined) {
                 throw new Error(`Wired entity ${entity.name} at (${entity.position.x}, ${entity.position.y}) is not in the blueprint`);
             }
@@ -76,38 +76,38 @@ export class BlueprintBuilder {
             ...(this.blueprint.description ? { description: this.blueprint.description } : {}),
             entities: this.blueprint.entities || [],
             icons: this.blueprint.icons || [],
-            wires: this.wires.map(wire => Wire.toBlueprintWire(wire, entityNumber)),
+            wires: this.wires.map(connection => wire.toBlueprintWire(connection, entityNumber)),
             version: FACTORIO_VERSION,
         }
     }
 }
 
 export class BlueprintBookBuilder {
-    private blueprintBook: Partial<FactorioBlueprintBook> = {};
+    private blueprint_book: Partial<FactorioBlueprintBook> = {};
 
     public setLabel(label: string): BlueprintBookBuilder {
-        this.blueprintBook.label = label;
+        this.blueprint_book.label = label;
         return this;
     }
 
     public addBlueprint(blueprint: FactorioBlueprint): BlueprintBookBuilder {
-        this.blueprintBook.blueprints ??= [];
-        const index = this.blueprintBook.blueprints.length;
-        this.blueprintBook.blueprints.push({ index, blueprint });
+        this.blueprint_book.blueprints ??= [];
+        const index = this.blueprint_book.blueprints.length;
+        this.blueprint_book.blueprints.push({ index, blueprint });
         return this;
     }
 
     public setActiveIndex(active_index: number): BlueprintBookBuilder {
-        this.blueprintBook.active_index = active_index;
+        this.blueprint_book.active_index = active_index;
         return this;
     }
 
     public build(): FactorioBlueprintBook {
         return {
             item: "blueprint-book",
-            label: this.blueprintBook.label || "Blueprint Book",
-            blueprints: this.blueprintBook.blueprints || [],
-            active_index: this.blueprintBook.active_index || 0,
+            label: this.blueprint_book.label || "Blueprint Book",
+            blueprints: this.blueprint_book.blueprints || [],
+            active_index: this.blueprint_book.active_index || 0,
             version: FACTORIO_VERSION,
         }
     }

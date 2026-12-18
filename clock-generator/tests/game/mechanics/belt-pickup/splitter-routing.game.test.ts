@@ -6,7 +6,7 @@ import zlib from "zlib";
 import {expect, test} from "vitest";
 import {loadConfigFromFile} from "../../../../src/config/loader";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, blueprintAtSpeed, configAtSpeed} from "../../helpers/belt-speed-fixtures";
 import {verifySplitterSpeedReport} from "./splitter-speed-research";
@@ -37,7 +37,7 @@ for (const speed of BELT_SPEEDS) for (const variant of [
     if (!replay && retained && fs.existsSync(scratch) && fs.readdirSync(scratch).length) throw new Error("Choose a new empty SPLITTER_ROUTING_CAPTURE_DIR");
     fs.mkdirSync(scratch, {recursive: true});
     try {
-        const fixture = GameFixturePaths.SPLITTER;
+        const fixture = game_fixture_paths.SPLITTER;
         const config = await loadConfigFromFile(path.join(fixture, "config.json"));
         configAtSpeed(config, speed);
         const original = fs.readFileSync(path.join(fixture, "scaffold.scaffold"), "utf8").trim();
@@ -96,8 +96,8 @@ for (const speed of BELT_SPEEDS) for (const variant of [
         }
         const expectations = readCommittedJson<any>(path.join(fixture, "routing-expectations.json.zst"));
         expect(hands).toEqual(expectations[variant.name].hands);
-        const initialStock = report.initial.lines.map(line => stacks(line).map(s => ({item: s.item, count: s.count, at: s.at})));
-        expect(initialStock).toEqual(expectations[variant.name].initial_stock);
+        const initial_stock = report.initial.lines.map(line => stacks(line).map(s => ({item: s.item, count: s.count, at: s.at})));
+        expect(initial_stock).toEqual(expectations[variant.name].initial_stock);
         if (hands.length) {
             const first = hands[0];
             const trace = first.ticks.map(tick => {

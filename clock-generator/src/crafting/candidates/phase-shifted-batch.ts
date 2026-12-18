@@ -300,7 +300,7 @@ export function phaseShiftedBatchClock(config: Config, options: GenerateClockOpt
     const window_cycle = plan.run.duration.exact_ticks ?? plan.run.duration.ticks;
     const shifted = shiftedCycleWindows(
         { ...config, overrides: { ...config.overrides, derive_clock_windows: false } },
-        withWindowsKeepingLength(clock.windows, window_cycle), plan.entity_ids, plan.run.output_cycle_plan.total_duration.ticks, window_cycle, plan.logger, options.on_progress_detail,
+        withWindowsKeepingLength(clock.windows, window_cycle), plan.entity_ids, plan.run.output_cycle_plan.total_duration.ticks, window_cycle, plan.logger, options.onProgressDetail,
     );
     const report = shifted === null ? undefined : {
         ...shifted.search,

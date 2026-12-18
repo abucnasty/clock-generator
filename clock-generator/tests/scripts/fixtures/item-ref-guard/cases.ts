@@ -46,18 +46,18 @@ itemRefOf(JSON.parse(text).item, "r.item");
 import { sameRecipe, recipeLabel, RecipeSet, type RecipeRef } from "./item-ref";
 declare const recipes: RecipeRef[];
 declare const recipe: RecipeRef;
-declare const optionalRecipe: RecipeRef | null;
+declare const optional_recipe: RecipeRef | null;
 
 void (recipes[0] === recipes[1]); // unsafe: identity
 new Set<RecipeRef>(); // unsafe: collection
 recipes.includes(recipe); // unsafe: search
 void `machine:${recipe}`; // unsafe: text
-void (typeof optionalRecipe === "string"); // unsafe: typeof
+void (typeof optional_recipe === "string"); // unsafe: typeof
 alike(recipes); // unsafe: generic
 JSON.parse(text) as unknown as { recipe: RecipeRef }; // unsafe: cast
 export const config: { recipe: RecipeRef } = JSON.parse(text); // unsafe: any
 
-void (optionalRecipe === null);
+void (optional_recipe === null);
 sameRecipe(recipe, recipes[0]);
 new RecipeSet(recipes);
 recipeLabel(recipe);

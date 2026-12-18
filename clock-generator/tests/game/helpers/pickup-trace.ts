@@ -31,7 +31,7 @@ export function countsUntilFull(config: Config, id: string, start: number, count
 }
 
 /** One pattern per moving lane phase, one for a backed-up belt. */
-export function firstHandPatterns(config: Config, handSize = 16): Set<string> {
+export function firstHandPatterns(config: Config, hand_size = 16): Set<string> {
     const input = config.inserters.find(inserter => inserter.source.type === "belt")!;
     const id = `inserter:${input.id}`;
     const backed = inputLanesAreDeadEnds(config);
@@ -40,7 +40,7 @@ export function firstHandPatterns(config: Config, handSize = 16): Set<string> {
     for (let phase = 0; phase < (backed ? 1 : 8); phase++) {
         const seed: PartStep[] = backed ? [] : Array.from({length: lanes}, (_, lane) => ({seed_phase: {inserter: id, lane, phase}}));
         const hands = pickupHands(config, id, pickupTicks(0, 100), seed);
-        expect(hands.at(-1)!.quantity, "the hand fills").toBe(handSize);
+        expect(hands.at(-1)!.quantity, "the hand fills").toBe(hand_size);
         patterns.add(grabPattern(hands));
     }
     return patterns;
@@ -68,7 +68,7 @@ export function selectedPickupLanes(config: Config, id: string, start: number, c
 
 /** Replay arrivals and drops observed in a probe. Later hand counts and lane positions come from the native pickup. */
 export function recordedPickupFrames(config: Config, samples: {tick: number; held: number}[], item: string,
-    seed: PartStep[], mode: "while-collecting" | "all-ticks", handSize: number) {
+    seed: PartStep[], mode: "while-collecting" | "all-ticks", hand_size: number) {
     const input = config.inserters.find(ins => ins.source.type === "belt")!;
     const inserter = `inserter:${input.id}`;
     const steps: PartStep[] = [...seed];
@@ -79,7 +79,7 @@ export function recordedPickupFrames(config: Config, samples: {tick: number; hel
         if (current.tick !== previous.tick + 1) throw new Error("Pickup comparison needs consecutive samples");
         if (current.held < previous.held || (mode === "while-collecting" && current.held === 0)) {
             let remaining = 0;
-            if (mode === "all-ticks" && previous.held - current.held < handSize) {
+            if (mode === "all-ticks" && previous.held - current.held < hand_size) {
                 // Subtract the observed delivery from the independently predicted hand for a partial drop.
                 const prefix = askCorePart(config, [...steps, {hand: {inserter}}]);
                 const before = prefix.answers.at(-1) as PartHand;

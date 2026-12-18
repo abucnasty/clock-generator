@@ -75,8 +75,8 @@ describe('lane order on the picked stretch', () => {
     it('takes a straight piece of the line before a curve, and a curve alone by its outgoing way with its turn', () => {
         const curved = referenceOf(layout(), 50);
         expect(curved).toMatchObject({ entity_number: 51, direction: 0 });
-        const onlyCurve = referenceOf(layout({ route_pieces: undefined }), 50);
-        expect(onlyCurve).toMatchObject({ entity_number: 50, direction: 0, turn: { from: 4, to: 0 } });
+        const only_curve = referenceOf(layout({ route_pieces: undefined }), 50);
+        expect(only_curve).toMatchObject({ entity_number: 50, direction: 0, turn: { from: 4, to: 0 } });
     });
 
     it('keeps a direct pick on its own piece', () => {
@@ -154,9 +154,9 @@ describe('the unresolved count', () => {
         drafts = withDraft(drafts, context, 'lane-export:10:1', null, { text: 'x', error: 'Enter a number.' });
         drafts = withDraft(drafts, context, 'lane-export:10:2', null, { text: '-3', error: 'Enter a rate above 0.' });
         expect(blockingDraftKeys(drafts, context, rows)).toEqual(['lane-export:10:2']);
-        const blockers = pasteBlockers({ preview: { counts: [{ replacing: true }], crossings: [], geometryProblem: null }, writesSetpoint: false,
+        const blockers = pasteBlockers({ preview: { counts: [{ replacing: true }], crossings: [], geometry_problem: null }, writes_setpoint: false,
             blueprint: { questions: unresolvedCount([asked[0]]), failed: false, asking: false }, acknowledged: false,
-            laneRateDrafts: blockingDraftKeys(drafts, context, rows).length });
+            lane_rate_drafts: blockingDraftKeys(drafts, context, rows).length });
         expect(blockers.map(cause => cause.code)).toEqual(['questions', 'lane-rate']);
         expect(blockers.find(cause => cause.code === 'questions')?.text).toBe('Answer the 1 question below.');
     });
@@ -243,11 +243,11 @@ describe('Back', () => {
         expect(canGoBack(nav)).toBe(false);
         nav = updateVisit(nav, { reference: { x: 0.5, y: 0.5 }, view: { x: 3, y: 4, zoom: 2 } });
         nav = jump(nav, { kind: 'review' });
-        nav = updateVisit(nav, { filter: 'inferred', reviewScroll: 240 });
+        nav = updateVisit(nav, { filter: 'inferred', review_scroll: 240 });
         nav = jump(nav, { kind: 'belt', place: 4, part: 'items' }, { reference: { x: 6.5, y: 0.5 } });
         expect(nav.current).toMatchObject({ stop: { kind: 'belt', place: 4 }, reference: { x: 6.5, y: 0.5 }, filter: 'inferred' });
         nav = goBack(nav);
-        expect(nav.current).toMatchObject({ stop: { kind: 'review' }, filter: 'inferred', reviewScroll: 240 });
+        expect(nav.current).toMatchObject({ stop: { kind: 'review' }, filter: 'inferred', review_scroll: 240 });
         nav = goBack(nav);
         expect(nav.current).toMatchObject({ stop: { kind: 'belt', place: 1, part: 'items' }, reference: { x: 0.5, y: 0.5 }, view: { x: 3, y: 4, zoom: 2 } });
         expect(canGoBack(nav)).toBe(false);

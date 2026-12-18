@@ -5,7 +5,7 @@ import type { FlowPort } from '../utils/flowRouting';
 /** What decides a node's handles (FlowNodeHandles): its route ports and the sides its default handles take */
 function portSignature(node: Node): string {
     const ports = (node.data.routePorts as FlowPort[] | undefined) ?? [];
-    return [String(node.data.vertical), String(node.data.half), String(node.data.verticalHandles),
+    return [String(node.data.vertical), String(node.data.half), String(node.data.vertical_handles),
         ...ports.map(port => `${port.id}@${port.fraction}`)].join('|');
 }
 

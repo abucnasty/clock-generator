@@ -12,6 +12,7 @@ import {
     type Connection,
     type Edge,
     type EdgeChange,
+    type ReactFlowState,
 } from '@xyflow/react';
 import { Alert, Box, Button, IconButton, Menu, MenuItem, ToggleButton, Typography } from '@mui/material';
 import { Add, Fullscreen } from '@mui/icons-material';
@@ -44,7 +45,7 @@ import type { OutputTransferSummary } from 'clock-generator/browser';
  * it measures the nodes, and a hover or selection gives each node a new object with the same data.
  */
 const sameData = (before: NodeProps, after: NodeProps) => before.data === after.data;
-const nodeTypes: NodeTypes = {
+const node_types: NodeTypes = {
     entityNode: memo(EntityFlowNode, sameData),
     inserterNode: memo(InserterFlowNode, sameData),
     drillNode: memo(DrillFlowNode, sameData),
@@ -56,7 +57,7 @@ const nodeTypes: NodeTypes = {
 const canvasSizeSelector = (s: { width: number; height: number }) => `${s.width}x${s.height}`;
 
 /** The drawn size of all the nodes as one value: it changes when the machine facts are shown, hidden or loaded */
-const nodeSizesSelector = (s: { nodeLookup: Map<string, { measured: { width?: number; height?: number } }> }) => {
+const nodeSizesSelector = (s: ReactFlowState) => {
     let total = 0;
     for (const node of s.nodeLookup.values()) total += (node.measured.width ?? 0) + (node.measured.height ?? 0);
     return total;
@@ -110,7 +111,7 @@ type ConfigFlowDiagramProps = EntityDialogProps & {
     onAddDrill?: () => void;
     selection: { kind: EntityClickType; id: number } | null;
     onSelectionChange(selection: { kind: EntityClickType; id: number } | null): void;
-    detailedMode: boolean;
+    detailed_mode: boolean;
     onDetailedModeChange(detailed: boolean): void;
     onRequestFullscreen?: () => void;
     height?: number | string;
@@ -118,14 +119,14 @@ type ConfigFlowDiagramProps = EntityDialogProps & {
 
 interface FlowContentProps {
     selection: { kind: EntityClickType; id: number } | null;
-    detailedMode: boolean;
+    detailed_mode: boolean;
     onDetailedModeChange(detailed: boolean): void;
     machines: MachineFormData[];
     inserters: InserterFormData[];
     belts: BeltFormData[];
     chests: ChestFormData[];
     drills: DrillFormData[];
-    outputTransfers?: readonly OutputTransferSummary[] | null;
+    output_transfers?: readonly OutputTransferSummary[] | null;
     getRecipeInfo?: RecipeLookup;
     onNodeSelect: (type: EntityClickType, id: number) => void;
     onUpdateInserter?: (index: number, updates: Partial<InserterFormData>) => void;
@@ -139,14 +140,14 @@ interface FlowContentProps {
 
 function FlowContent({
     selection,
-    detailedMode,
+    detailed_mode,
     onDetailedModeChange: setDetailedMode,
     machines,
     inserters,
     belts,
     chests,
     drills,
-    outputTransfers,
+    output_transfers,
     getRecipeInfo,
     onNodeSelect,
     onUpdateInserter,
@@ -158,70 +159,70 @@ function FlowContent({
     onRequestFullscreen,
 }: FlowContentProps) {
     const tokens = themeTokens(useTheme());
-    const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLElement | null>(null);
-    const [selectedEdgeIds, setSelectedEdgeIds] = useState<Set<string>>(new Set());
-    const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-    const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
-    const [connectionProblem, setConnectionProblem] = useState<string | null>(null);
+    const [add_menu_anchor, setAddMenuAnchor] = useState<HTMLElement | null>(null);
+    const [selected_edge_ids, setSelectedEdgeIds] = useState<Set<string>>(new Set());
+    const [hovered_node_id, setHoveredNodeId] = useState<string | null>(null);
+    const [focused_node_id, setFocusedNodeId] = useState<string | null>(null);
+    const [connection_problem, setConnectionProblem] = useState<string | null>(null);
     const measured = useFlowMeasurements();
     const { itemLabel, recipeLabel } = useGameNames();
-    const { nodes: graphNodes, edges } = useMemo(
-        () => buildFlowGraph(machines, inserters, belts, chests, drills, getRecipeInfo, detailedMode, { itemLabel, recipeLabel }, 0, outputTransfers, measured.measurements),
-        [machines, inserters, belts, chests, drills, getRecipeInfo, detailedMode, itemLabel, recipeLabel, outputTransfers, measured.measurements],
+    const { nodes: graph_nodes, edges } = useMemo(
+        () => buildFlowGraph(machines, inserters, belts, chests, drills, getRecipeInfo, detailed_mode, { itemLabel, recipeLabel }, 0, output_transfers, measured.measurements),
+        [machines, inserters, belts, chests, drills, getRecipeInfo, detailed_mode, itemLabel, recipeLabel, output_transfers, measured.measurements],
     );
-    const activeNode = graphNodes.find(node => node.id === (hoveredNodeId ?? focusedNodeId));
-    const focusKey = activeNode ? flowEntityKey(activeNode) : selection ? `${selection.kind}:${selection.id}` : null;
-    const focus = useMemo(() => flowFocus(graphNodes, edges, focusKey), [graphNodes, edges, focusKey]);
+    const active_node = graph_nodes.find(node => node.id === (hovered_node_id ?? focused_node_id));
+    const focus_key = active_node ? flowEntityKey(active_node) : selection ? `${selection.kind}:${selection.id}` : null;
+    const focus = useMemo(() => flowFocus(graph_nodes, edges, focus_key), [graph_nodes, edges, focus_key]);
     // Route emphasis must leave node text opaque; dimming the wrapper breaks its theme contrast.
-    const activeNodeId = activeNode?.id;
-    const nodes = useMemo(() => graphNodes.map(node => ({
+    const active_node_id = active_node?.id;
+    const nodes = useMemo(() => graph_nodes.map(node => ({
         ...node,
         selected: flowEntityKey(node) === (selection ? `${selection.kind}:${selection.id}` : null),
-        className: activeNodeId && focus.same.has(node.id) && node.id !== activeNodeId ? TWIN_CLASS : undefined,
-    })), [graphNodes, focus, selection, activeNodeId]);
-    const measuredNodes = useMemo(() => retainFlowMeasurements(nodes, measured.measurements), [nodes, measured.measurements]);
-    const routes = useFlowRoutes(graphNodes, edges, measured.measurements);
-    const fitGraph = useFlowFitBounds(graphNodes, routes, measured.measurements);
-    const fitViewOptions = FIT_VIEW_OPTIONS;
+        className: active_node_id && focus.same.has(node.id) && node.id !== active_node_id ? TWIN_CLASS : undefined,
+    })), [graph_nodes, focus, selection, active_node_id]);
+    const measured_nodes = useMemo(() => retainFlowMeasurements(nodes, measured.measurements), [nodes, measured.measurements]);
+    const routes = useFlowRoutes(graph_nodes, edges, measured.measurements);
+    const fitGraph = useFlowFitBounds(graph_nodes, routes, measured.measurements);
+    const fit_view_options = FIT_VIEW_OPTIONS;
 
     // Fit the graph again when the canvas changes size (the fullscreen dialog opening, a window resize), since the first
     // fit can run before the canvas has its final size. Never on an edit, which would move the map while you work on it.
-    const canvasSize = useStore(canvasSizeSelector);
+    const canvas_size = useStore(canvasSizeSelector);
     const compact = useStore(state => state.transform[2] < 0.65);
-    const fittedSize = useRef<string | null>(null);
+    const fitted_size = useRef<string | null>(null);
     useEffect(() => {
-        const previous = fittedSize.current;
-        fittedSize.current = canvasSize;
-        if (previous !== null && previous !== canvasSize && !canvasSize.startsWith('0x') && !canvasSize.endsWith('x0')) {
+        const previous = fitted_size.current;
+        fitted_size.current = canvas_size;
+        if (previous !== null && previous !== canvas_size && !canvas_size.startsWith('0x') && !canvas_size.endsWith('x0')) {
             void fitGraph();
         }
-    }, [canvasSize, fitGraph, fitViewOptions]);
+    }, [canvas_size, fitGraph, fit_view_options]);
 
     // Fit again when the nodes change size soon after the diagram opens (the machine facts load after the first fit) or
     // after the facts are shown or hidden; an edit later on leaves the view where it is.
-    const nodeSizes = useStore(nodeSizesSelector);
-    const refitUntil = useRef(0);
+    const node_sizes = useStore(nodeSizesSelector);
+    const refit_until = useRef(0);
     const toggleDetailedMode = () => {
-        refitUntil.current = Date.now() + REFIT_WINDOW_MS;
-        setDetailedMode(!detailedMode);
+        refit_until.current = Date.now() + REFIT_WINDOW_MS;
+        setDetailedMode(!detailed_mode);
     };
     // declared before the effect below, so it has run when that one first does
     useEffect(() => {
-        refitUntil.current = Date.now() + REFIT_WINDOW_MS;
+        refit_until.current = Date.now() + REFIT_WINDOW_MS;
     }, []);
     useEffect(() => {
-        if (nodeSizes > 0 && Date.now() < refitUntil.current) {
+        if (node_sizes > 0 && Date.now() < refit_until.current) {
             void fitGraph();
         }
-    }, [nodeSizes, fitGraph, fitViewOptions]);
+    }, [node_sizes, fitGraph, fit_view_options]);
 
-    useFlowPortUpdates(graphNodes);
-    const nodeEntities = useMemo(() => new Map(nodes.map(node => [node.id, flowNodeEntity(node)])), [nodes]);
-    const entityOf = useCallback((id: string | null | undefined) => (id ? nodeEntities.get(id) : undefined) ?? null, [nodeEntities]);
-    const edgesWithSelection = useMemo(() => edges.map(edge => {
-        const highlighted = focus.routes.has(edge.id) || selectedEdgeIds.has(edge.id);
-        return decorateFlowEdge(edge, tokens, highlighted, selectedEdgeIds.has(edge.id), routes.get(edge.id));
-    }), [edges, focus, selectedEdgeIds, tokens, routes]);
+    useFlowPortUpdates(graph_nodes);
+    const node_entities = useMemo(() => new Map(nodes.map(node => [node.id, flowNodeEntity(node)])), [nodes]);
+    const entityOf = useCallback((id: string | null | undefined) => (id ? node_entities.get(id) : undefined) ?? null, [node_entities]);
+    const edges_with_selection = useMemo(() => edges.map(edge => {
+        const highlighted = focus.routes.has(edge.id) || selected_edge_ids.has(edge.id);
+        return decorateFlowEdge(edge, tokens, highlighted, selected_edge_ids.has(edge.id), routes.get(edge.id));
+    }), [edges, focus, selected_edge_ids, tokens, routes]);
 
     const handleEdgesChange = useCallback((changes: EdgeChange<Edge>[]) => {
         setSelectedEdgeIds(prev => {
@@ -263,9 +264,9 @@ function FlowContent({
         } else if (ENTITY_TYPES.has(src.type) && ENTITY_TYPES.has(tgt.type)) {
             if (!onAddInserter || !onUpdateInserter) return;
             setConnectionProblem(null);
-            const newIndex = inserters.length;
+            const new_index = inserters.length;
             onAddInserter();
-            onUpdateInserter(newIndex, {
+            onUpdateInserter(new_index, {
                 source: { type: src.type as 'machine' | 'belt' | 'chest', id: src.id },
                 sink: { type: tgt.type as 'machine' | 'belt' | 'chest', id: tgt.id },
             });
@@ -278,7 +279,7 @@ function FlowContent({
     );
 
     const handleReconnect = useCallback(
-        (_oldEdge: Edge, newConnection: Connection) => applyInserterConnection(newConnection.source, newConnection.target),
+        (_old_edge: Edge, new_connection: Connection) => applyInserterConnection(new_connection.source, new_connection.target),
         [applyInserterConnection],
     );
 
@@ -287,7 +288,7 @@ function FlowContent({
         [entityOf],
     );
 
-    const hasEntities = machines.length > 0 || belts.length > 0 || chests.length > 0 || drills.length > 0;
+    const has_entities = machines.length > 0 || belts.length > 0 || chests.length > 0 || drills.length > 0;
 
     const handleNodeClick: NodeMouseHandler = (_event, node) => {
         const entity = flowNodeEntity(node);
@@ -313,7 +314,7 @@ function FlowContent({
 
     const hasAddCallbacks = onAddMachine || onAddInserter || onAddBelt || onAddChest || onAddDrill;
 
-    if (!hasEntities) {
+    if (!has_entities) {
         return (
             <Box
                 sx={{
@@ -348,10 +349,10 @@ function FlowContent({
     return (
         <ReactFlow
             className={compact ? 'flow-compact' : undefined}
-            nodes={measuredNodes}
+            nodes={measured_nodes}
             onNodesChange={measured.onNodesChange}
-            edges={edgesWithSelection}
-            nodeTypes={nodeTypes}
+            edges={edges_with_selection}
+            nodeTypes={node_types}
             edgeTypes={FLOW_EDGE_TYPES}
             onNodeClick={handleNodeClick}
             onKeyDown={handleKeyDown}
@@ -371,15 +372,15 @@ function FlowContent({
             // no key deletes anything: an edge stands for an inserter, which Backspace used to remove without a word
             deleteKeyCode={null}
             isValidConnection={isValidConnection}
-            fitViewOptions={fitViewOptions}
+            fitViewOptions={fit_view_options}
             proOptions={{ hideAttribution: true }}
         >
             <FlowTileBackground />
             <Controls showInteractive={false} showFitView={false}>
                 <FlowFitButton onFit={fitGraph} />
             </Controls>
-            {connectionProblem && <Panel position="bottom-center" style={{ width: 'max-content', maxWidth: 'calc(100% - 24px)' }}>
-                <Alert role="alert" severity="warning" sx={{ overflowWrap: 'anywhere' }} data-geometry-connection-problem>{connectionProblem}</Alert>
+            {connection_problem && <Panel position="bottom-center" style={{ width: 'max-content', maxWidth: 'calc(100% - 24px)' }}>
+                <Alert role="alert" severity="warning" sx={{ overflowWrap: 'anywhere' }} data-geometry-connection-problem>{connection_problem}</Alert>
             </Panel>}
             <Panel position="top-left">
                 <Box sx={{ display: 'flex', gap: 0.5 }}>
@@ -387,7 +388,7 @@ function FlowContent({
                     <ToggleButton
                         value="rates"
                         size="small"
-                        selected={detailedMode}
+                        selected={detailed_mode}
                         onChange={toggleDetailedMode}
                         sx={{ py: 0.25, bgcolor: (theme: Theme) => themeTokens(theme).surface.panel, textTransform: 'none' }}
                     >
@@ -432,8 +433,8 @@ function FlowContent({
                 </Panel>
             )}
             <Menu
-                anchorEl={addMenuAnchor}
-                open={Boolean(addMenuAnchor)}
+                anchorEl={add_menu_anchor}
+                open={Boolean(add_menu_anchor)}
                 onClose={() => setAddMenuAnchor(null)}
             >
                 {onAddMachine && (
@@ -469,7 +470,7 @@ function FlowContent({
 function ConfigFlowDiagramComponent({
     selection,
     onSelectionChange,
-    detailedMode,
+    detailed_mode,
     onDetailedModeChange,
     onAddMachine,
     onAddInserter,
@@ -478,14 +479,14 @@ function ConfigFlowDiagramComponent({
     onAddDrill,
     onRequestFullscreen,
     height = 520,
-    ...dialogProps
+    ...dialog_props
 }: ConfigFlowDiagramProps) {
     const tokens = themeTokens(useTheme());
     const editing = useEntityEditDialog(onSelectionChange);
 
     return (
         <>
-            {selection && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(dialogProps.chests, selection.kind, selection.id)}. {OPEN_TO_EDIT}</Typography>}
+            {selection && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(dialog_props.chests, selection.kind, selection.id)}. {OPEN_TO_EDIT}</Typography>}
             <Box
                 sx={{
                     height,
@@ -536,17 +537,17 @@ function ConfigFlowDiagramComponent({
                 <ReactFlowProvider>
                     <FlowContent
                         selection={selection}
-                        detailedMode={detailedMode}
+                        detailed_mode={detailed_mode}
                         onDetailedModeChange={onDetailedModeChange}
-                        machines={dialogProps.machines}
-                        inserters={dialogProps.inserters}
-                        belts={dialogProps.belts}
-                        chests={dialogProps.chests}
-                        drills={dialogProps.drills ?? []}
-                        outputTransfers={dialogProps.outputTransfers}
-                        getRecipeInfo={dialogProps.getRecipeInfo}
+                        machines={dialog_props.machines}
+                        inserters={dialog_props.inserters}
+                        belts={dialog_props.belts}
+                        chests={dialog_props.chests}
+                        drills={dialog_props.drills ?? []}
+                        output_transfers={dialog_props.output_transfers}
+                        getRecipeInfo={dialog_props.getRecipeInfo}
                         onNodeSelect={editing.open}
-                        onUpdateInserter={dialogProps.onUpdateInserter}
+                        onUpdateInserter={dialog_props.onUpdateInserter}
                         onAddMachine={onAddMachine}
                         onAddInserter={onAddInserter}
                         onAddBelt={onAddBelt}
@@ -557,7 +558,7 @@ function ConfigFlowDiagramComponent({
                 </ReactFlowProvider>
             </Box>
 
-            {editing.dialog(dialogProps)}
+            {editing.dialog(dialog_props)}
         </>
     );
 }

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { clockOfPlan, unclockedRun, type PlannedClock, type UnclockedRun } from "./plan/unclocked-run";
 import { laneHandRoomTicks } from "./clock";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -14,7 +14,7 @@ describe("the room for one more hand on a subtick clock", () => {
     let clock: PlannedClock;
 
     beforeAll(async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION);
+        const sample = await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION);
         plan = unclockedRun({ ...sample, overrides: { ...sample.overrides, terminal_swing_count: 6 } }, { logger: quiet });
         clock = clockOfPlan(plan, {});
     });

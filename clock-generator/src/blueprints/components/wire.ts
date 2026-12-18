@@ -54,7 +54,7 @@ function toBlueprintWire(connection: WireConnection, entityNumber: (entity: Enti
     ];
 }
 
-export const Wire = {
+export const wire = {
     input,
     output,
     circuit,

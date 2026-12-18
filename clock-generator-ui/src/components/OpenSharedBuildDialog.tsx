@@ -11,7 +11,7 @@ interface OpenSharedBuildDialogProps {
     /** "Logistic science pack at 240/s · 11 copies · 1 machine, 3 inserters" */
     summary: string;
     /** Where it goes: a new build, or the place of the empty one */
-    placeNote: string;
+    place_note: string;
     onOpen: () => void;
     onCancel: () => void;
     /** After it has closed: focus goes to the build switcher, as the dialog had no opener */
@@ -19,9 +19,9 @@ interface OpenSharedBuildDialogProps {
 }
 
 /** Asks before a share link adds its build to Your builds */
-export function OpenSharedBuildDialog({ open, title, summary, placeNote, onOpen, onCancel, onExited }: OpenSharedBuildDialogProps) {
+export function OpenSharedBuildDialog({ open, title, summary, place_note, onOpen, onCancel, onExited }: OpenSharedBuildDialogProps) {
     return (
-        <AppDialog open={open} onClose={onCancel} title="Open a shared build?" describedBy={`${SUMMARY_ID} ${PLACE_ID}`} disableRestoreFocus onExited={onExited}
+        <AppDialog open={open} onClose={onCancel} title="Open a shared build?" described_by={`${SUMMARY_ID} ${PLACE_ID}`} disable_restore_focus onExited={onExited}
             cancel="Cancel" actions={<Button onClick={onOpen} variant="contained" color="secondary" autoFocus>Open build</Button>}>
             <Typography variant="subtitle1" component="p" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
                 {title}
@@ -30,7 +30,7 @@ export function OpenSharedBuildDialog({ open, title, summary, placeNote, onOpen,
                 {summary}
             </Typography>
             <Typography id={PLACE_ID} variant="body2">
-                {placeNote}
+                {place_note}
             </Typography>
         </AppDialog>
     );

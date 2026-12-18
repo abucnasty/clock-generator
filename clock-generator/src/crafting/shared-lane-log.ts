@@ -37,7 +37,7 @@ export const cycleOfTick = (tick: number, window_cycle_ticks: number) => {
 export type AgainstOne = "below" | "exactly" | "above";
 
 const againstOne = (value: Fraction): AgainstOne => {
-    const over = value.subtract(1).getNumerator;
+    const over = value.subtract(1).get_numerator;
     return over > 0 ? "above" : over < 0 ? "below" : "exactly";
 };
 
@@ -74,7 +74,7 @@ export function jobLaneLoadsOf(config: Config): JobLaneLoad[] {
         const supply = sharedLaneSupplyOf(config, load);
         const per_copy = load.lanes.every(lane => facts.lanesOf(load.belt_id)[lane - 1]?.sharing === "per_copy");
         const belt = config.belts.find(it => it.id === load.belt_id)!;
-        const value = supply.getNumerator === 0 ? null : load.items_per_second.multiply(copies).divide(supply);
+        const value = supply.get_numerator === 0 ? null : load.items_per_second.multiply(copies).divide(supply);
         return { belt_id: load.belt_id, lanes: [...load.lanes], items: load.lanes.map(lane => belt.lanes[lane - 1]?.ingredient ?? null), per_copy,
             copies: config.setpoint.copies, items_per_second: load.items_per_second.toDecimal(), supply_per_second: supply.toDecimal(),
             load: value === null ? Number.POSITIVE_INFINITY : value.toDecimal(), against_one: value === null ? "above" as const : againstOne(value) };
@@ -105,13 +105,13 @@ export function clockLaneLoadOf(input: { belt_id: number; item: ItemRef; lanes: 
     taker_pickups: readonly (readonly HandDropped[])[]; window_cycle_ticks: number; first_cycle: number; end_cycle: number }): ClockLaneLoad | null {
     const { window_cycle_ticks: T, first_cycle, end_cycle } = input;
     const cycles = end_cycle - first_cycle;
-    if (!(cycles > 0) || input.supply_per_second.getNumerator === 0) return null;
+    if (!(cycles > 0) || input.supply_per_second.get_numerator === 0) return null;
     const from = cycleStartOf(first_cycle, T), to = cycleStartOf(end_cycle, T);
     const items = input.taker_pickups.reduce((sum, pickups) => sum + pickups.reduce((of, it) => sameItem(it.item, input.item) && it.tick >= from && it.tick < to ? of + it.items : of, 0), 0);
     const supply_per_cycle = input.supply_per_second.toDecimal() * T / 60;
-    const exact_T = exactOf(T), exact_copies = exactOf(input.copies);
-    const value = exact_T === null || exact_copies === null ? null
-        : exact_copies.multiply(items).multiply(60).divide(input.supply_per_second.multiply(exact_T).multiply(cycles));
+    const exact_t = exactOf(T), exact_copies = exactOf(input.copies);
+    const value = exact_t === null || exact_copies === null ? null
+        : exact_copies.multiply(items).multiply(60).divide(input.supply_per_second.multiply(exact_t).multiply(cycles));
     const load = value === null ? input.copies * items / cycles / supply_per_cycle : value.toDecimal();
     return { belt_id: input.belt_id, item: input.item, lanes: input.lanes, copies: input.copies, items_per_window_cycle: items / cycles,
         supply_per_window_cycle: supply_per_cycle, load, window_cycles: cycles,

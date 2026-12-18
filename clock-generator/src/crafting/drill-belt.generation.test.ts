@@ -1,13 +1,13 @@
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { disturbanceTrialOf } from "./trial";
 
 it("finds a recovery repeat with the drill feeding a steady belt", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_HALF_DRILL_BELT);
+    const config = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
     const report = disturbanceTrialOf({ ...config, overrides: { terminal_swing_count: 24 } }, {
         "inserter:1": [{ start: 482, end: 490 }, { start: 1250, end: 1258 }, { start: 2018, end: 2026 }, { start: 2786, end: 2794 }],
         "inserter:2": [{ start: 1, end: 576 }],

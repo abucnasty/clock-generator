@@ -24,14 +24,14 @@ export function refusedOutputLines(section: OutputLines, reason: string, cause: 
  * setpoint's copies (copies other than the import's are refused: repeating the lines by copies is a later piece); else its
  * drops are fallbacks with the words of the refusal. `{ fallbacks }` is taken as it is.
  */
-export function outputLinesAtSetpoint(section: OutputLines, walkedItem: ItemRef | null, setpoint: { item: ItemRef | null; copies: number }): OutputLines | null {
+export function outputLinesAtSetpoint(section: OutputLines, walked_item: ItemRef | null, setpoint: { item: ItemRef | null; copies: number }): OutputLines | null {
     if (!("lines" in section)) return section;
-    const itemMismatch = !sameItem(walkedItem, setpoint.item);
-    const refusal = itemMismatch
-        ? `the output lines carry ${walkedItem === null ? "no item" : itemLabel(walkedItem)}, and the setpoint item is ${setpoint.item === null ? "not set" : itemLabel(setpoint.item)}`
+    const item_mismatch = !sameItem(walked_item, setpoint.item);
+    const refusal = item_mismatch
+        ? `the output lines carry ${walked_item === null ? "no item" : itemLabel(walked_item)}, and the setpoint item is ${setpoint.item === null ? "not set" : itemLabel(setpoint.item)}`
         : section.copies !== setpoint.copies
             ? `the output lines hold ${section.copies} ${section.copies === 1 ? "copy" : "copies"} as the blueprint does, and the setpoint asks for ${setpoint.copies}; the lines are not repeated by copies`
             : null;
     return refusal === null ? section : refusedOutputLines(section, `The output lines are not applied: ${refusal}.`,
-        itemMismatch ? "item-mismatch" : "copies-mismatch");
+        item_mismatch ? "item-mismatch" : "copies-mismatch");
 }

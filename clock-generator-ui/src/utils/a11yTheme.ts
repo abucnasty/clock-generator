@@ -5,13 +5,13 @@ import { themeTokens } from '../theme/runtimeTokens';
  * The theme's accessibility rules, added to the base theme in `App.tsx`: a visible 2px focus ring in the brand colour
  * on every control reached with the keyboard (WCAG 2.4.7). The ring is drawn 2px outside the control, so it sits on the
  * dark surface around it and never on a filled button's own colour. Keeping the sticky header off the focused control
- * (2.4.11) is `useStickyHeaderHeight`'s job, which sets the page's `scroll-padding-top`.
+ * (WCAG 2.4.11) is `useStickyHeaderHeight`'s job, which sets the page's `scroll-padding-top`.
  */
 export function a11yThemeComponents(theme: Theme): ThemeOptions['components'] {
     const CONTROL = themeTokens(theme).control;
     const ring = { outline: `2px solid ${theme.palette.primary.main}`, outlineOffset: 2 };
     // inside the item, so a scroll container or a full-width row does not clip the ring
-    const insetRing = { '&.Mui-focusVisible': { outlineOffset: -2 } };
+    const inset_ring = { '&.Mui-focusVisible': { outlineOffset: -2 } };
     return {
         MuiCssBaseline: {
             styleOverrides: {
@@ -33,12 +33,12 @@ export function a11yThemeComponents(theme: Theme): ThemeOptions['components'] {
         MuiChip: { styleOverrides: { root: { '&:focus-visible': ring } } },
         // an accordion's title keeps the ring outside: some have no side padding, where a ring inside would touch the text
         // the ring marks a tab moved to with the arrow keys; its focus ripple on top would be a second marker
-        MuiTab: { defaultProps: { disableFocusRipple: true }, styleOverrides: { root: insetRing } },
+        MuiTab: { defaultProps: { disableFocusRipple: true }, styleOverrides: { root: inset_ring } },
         // the ring marks a focused button; its focus ripple would lower the contrast of the button's words
         MuiButton: { defaultProps: { disableFocusRipple: true } },
-        MuiMenuItem: { styleOverrides: { root: insetRing } },
+        MuiMenuItem: { styleOverrides: { root: inset_ring } },
         // a Switch clips what is drawn outside its thumb's box (overflow: hidden on its root): the ring goes inside it
-        MuiSwitch: { styleOverrides: { switchBase: insetRing } },
+        MuiSwitch: { styleOverrides: { switchBase: inset_ring } },
         // in a group the next button, drawn after it, would cover the side of the ring that overlaps it
         MuiToggleButton: { styleOverrides: { root: { '&.Mui-focusVisible': { zIndex: 1 } } } },
         MuiTypography: {

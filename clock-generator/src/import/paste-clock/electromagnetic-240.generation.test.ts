@@ -8,5 +8,5 @@ const UNITS = 2;
 const LEFT_OUT: LeftOut = {};
 
 describe("a pasted blueprint of the electromagnetic science 240 sample", () => {
-    tierSuite({ build: BUILD, record: RECORD, units: UNITS, leftOut: LEFT_OUT });
+    tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT });
 });

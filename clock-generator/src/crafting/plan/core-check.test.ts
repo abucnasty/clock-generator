@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfigFromFile } from '../../config/loader';
-import { ConfigPaths } from '../../config/config-paths';
+import { config_paths } from '../../config/config-paths';
 import { ADDON_FILE, loadCore, openCoreJob } from '../../core-node';
 import { installRunBackend } from './run-backend';
 import { prepareOnlyCounts, SimulatorExecutionError } from './core-check';
@@ -23,7 +23,7 @@ describe('simulator preparation in Check', () => {
                 return answer;
             } } });
             try {
-                expect(validateConfig(await loadConfigFromFile(ConfigPaths[sample]))).toEqual(expected[sample]);
+                expect(validateConfig(await loadConfigFromFile(config_paths[sample]))).toEqual(expected[sample]);
                 expect(answers.length).toBeGreaterThan(0);
                 expect(answers.every(answer => expect.objectContaining({ kind: 'prepare_only', ok: true }).asymmetricMatch(answer))).toBe(true);
                 expect(prepareOnlyCounts()).toMatchObject({ asked: answers.length, answered: answers.length });
@@ -35,7 +35,7 @@ describe('simulator preparation in Check', () => {
         const job = openCoreJob(loadCore(ADDON_FILE));
         job.close();
         installRunBackend({ core: job.call });
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         expect(() => validateConfig(config)).toThrow(SimulatorExecutionError);
         expect(prepareOnlyCounts()).toMatchObject({ asked: 1, answered: 0 });
     });
@@ -49,7 +49,7 @@ describe('simulator preparation in Check', () => {
         ['bad craft amount', (): string => '{"kind":"prepare_only","ok":true,"ticks":2,"crafts":[["machine:1",null]]}', SimulatorExecutionError, 'malformed prepare_only'],
         ['call exception', () => { throw new Error('job closed'); }, SimulatorExecutionError, 'job closed'],
     ] as const)('propagates %s', async (_case, run, error, message) => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         installRunBackend({ core: { run } });
         let caught: unknown;
         try { validateConfig(config); } catch (failure) { caught = failure; }

@@ -62,18 +62,18 @@ export class ChestDrillPrediction {
     private progress = 0;
     private readonly bonus = { bar: 0 };
     private powered: boolean;
-    private readonly miningTime: number;
+    private readonly mining_time: number;
     private readonly step: number;
-    private readonly bonusStep: number;
+    private readonly bonus_step: number;
 
     constructor(drill: MiningDrill, chest: Chest) {
         if (Chest.isBufferChest(chest)) {
             assert(sameItem(chest.item_filter, drill.item.name),
                 `Drill ${drill.entity_id.id} mines ${itemLabel(drill.item.name)} into buffer chest ${chest.entity_id.id}, which holds ${itemLabel(chest.item_filter)}`);
         }
-        this.miningTime = drill.resource.minable.mining_time;
-        this.step = drill.crafting_rate.amount_per_tick * this.miningTime;
-        this.bonusStep = this.step * drill.productivity.normalized;
+        this.mining_time = drill.resource.minable.mining_time;
+        this.step = drill.crafting_rate.amount_per_tick * this.mining_time;
+        this.bonus_step = this.step * drill.productivity.normalized;
         this.powered = burnerEnergyPerTick(drillEnergy(FactorioDataService.getMiningDrillSpec(drill.meta.type))) === null;
     }
 
@@ -92,10 +92,10 @@ export class ChestDrillPrediction {
             return;
         }
         this.progress += this.step;
-        if (this.progress >= this.miningTime) {
-            this.progress -= this.miningTime;
+        if (this.progress >= this.mining_time) {
+            this.progress -= this.mining_time;
             this.held++;
         }
-        this.held += moveBonusBar(this.bonus, this.bonusStep, this.miningTime);
+        this.held += moveBonusBar(this.bonus, this.bonus_step, this.mining_time);
     }
 }

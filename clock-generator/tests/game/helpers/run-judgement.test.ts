@@ -5,7 +5,7 @@ import {judgeAfterLoss, judgeBaseline, judgeBaselineOfFinals, runHolds} from "./
 
 // one final machine worth 1 a product, 10 products a 60-tick cycle (10 a second), steady state at tick 3,600, a baseline of
 // 3,600 ticks: 60 whole cycles, then the end of the run at 7,200
-function record(made: (cycle: number) => number, stock: (cycle: number) => number, endStock: number, low = (cycle: number) => stock(cycle)) {
+function record(made: (cycle: number) => number, stock: (cycle: number) => number, end_stock: number, low = (cycle: number) => stock(cycle)) {
     const cycles = Array.from({length: 61}, (_, k) => ({t: 3600 + 60 * k, p: [made(k)], s: [stock(k)], low: low(k)}));
     return {
         window: 3600, expected: 600, steady: 3600, result: "holds", ended: 7200,
@@ -15,7 +15,7 @@ function record(made: (cycle: number) => number, stock: (cycle: number) => numbe
         series: {judged_by: "finals" as const, seconds: [], cycles, marks: [
             {t: 3600, at: "steady", p: [made(0)], s: [stock(0)]},
             {t: 7200, at: "baseline end", p: [made(60)], s: [stock(60)]},
-            {t: 7200, at: "end", p: [made(60)], s: [endStock]},
+            {t: 7200, at: "end", p: [made(60)], s: [end_stock]},
         ]},
     };
 }
@@ -103,8 +103,8 @@ describe("judgeBaseline: the stock after the last recovery (#587)", () => {
     });
 
     it("fails a slow drain, whether it reaches the baseline's lowest in the tail or not", () => {
-        const toBelow = judgeBaseline(tailed(levels(Array.from({length: 60}, (_, k) => 40 - k))), 10);
-        expect(toBelow.stock?.holds).toBe(false);
+        const to_below = judgeBaseline(tailed(levels(Array.from({length: 60}, (_, k) => 40 - k))), 10);
+        expect(to_below.stock?.holds).toBe(false);
         // 100 at the start, 1 less in every cycle: still far above the lowest at the end of the tail, but never settled
         const above = judgeBaseline(tailed(levels(Array.from({length: 60}, (_, k) => 100 - k))), 10);
         expect(above.stock).toMatchObject({holds: false, after: {settled: {falling: true, holds: false}}});
@@ -164,15 +164,15 @@ describe("judgeBaseline: a periodic output stock after the tail", () => {
 
     it("fails a draining sawtooth, though the first cycle read is a trough and the last a peak", () => {
         // 150, 130, 110, 130, 1 less after each repeat: 98 at cycle 50 and 125 at cycle 100
-        const fourCycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 4));
-        expect(fourCycles?.after?.stock[50]).toBe(98);
-        expect(fourCycles?.after?.stock[100]).toBe(125);
-        expect(fourCycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 4}}});
+        const four_cycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 4));
+        expect(four_cycles?.after?.stock[50]).toBe(98);
+        expect(four_cycles?.after?.stock[100]).toBe(125);
+        expect(four_cycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 4}}});
         // the same sawtooth 1 less after every second repeat: 104 at cycle 50 and 138 at cycle 100
-        const eightCycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 8));
-        expect(eightCycles?.after?.stock[50]).toBe(104);
-        expect(eightCycles?.after?.stock[100]).toBe(138);
-        expect(eightCycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 8}}});
+        const eight_cycles = hundred(cycle => [150, 130, 110, 130][cycle % 4] - Math.floor(cycle / 8));
+        expect(eight_cycles?.after?.stock[50]).toBe(104);
+        expect(eight_cycles?.after?.stock[100]).toBe(138);
+        expect(eight_cycles).toMatchObject({holds: false, after: {settled: {falling: true, holds: false, repeat_cycles: 8}}});
     });
 
     it("holds a climbing sawtooth, though the first cycle read is a peak and the last a trough", () => {
@@ -244,7 +244,7 @@ describe("judgeBaselineOfFinals", () => {
     });
 });
 
-// A whole number of the run's repeat (abucnasty, 2026-11-18). The series is the game's own: filled-start search 5, the automation science 240
+// A whole number of the run's repeat (abucnasty). The series is the game's own: filled-start search 5, the automation science 240
 // build (one copy, nine assemblers, window cycle 216) on the windows 89341f604ac4 from the staged backpressure start. Its output inserters drop 96
 // a cycle on average; two of the assemblers' hands run in a 3-cycle repeat (they drop 88, 102 and 98), so the 16 cycles of the
 // baseline hold five repeats and a cycle over, which reads 13,808 of 13,824, and the 15 cycles of five repeats read 12,960 of 12,960
@@ -301,7 +301,7 @@ describe("judgeBaseline: a whole number of the run's repeat (abucnasty, 2026-11-
 
 // What a copy puts out after the last loss, over a whole number of the run's repeat (decision 1057, abucnasty's 988 for the baseline). The
 // series is the game's own: copy 10 (unit 1075) of the electromagnetic science 330 build, 11 copies, ruling 60's start, the supercapacitor lane cut at
-// 9,312 (Factorio 2.1.24), from diag2-capture/electromagnetic-science-330-supercapacitors in 2026-11-judged-start-recordings-2/evidence and its
+// 9,312, from diag2-capture/electromagnetic-science-330-supercapacitors in 2026-11-judged-start-recordings-2/evidence and its
 // work folder 2026-11-em-330-supercapacitor. The copy makes all 1,056 packs of every 2,112-tick cycle, but its two output inserters take 67 and 65
 // hands in turn, so its net output reads 1,040 and 1,072 in turn: a cycle that ends a hand early reads 16 short. The rows are the test's own tail
 // rows (1,740 + k x 2,112); the run's tail began at 24,972 and the copy had settled into the pattern from 12,300

@@ -14,8 +14,8 @@ describe("Recipe Metadata", () => {
     }
 
     test("creates recipe metadata from recipe name", () => {
-        const recipeMetadata = RecipeMetadata.fromRecipeName("iron-gear-wheel")
-        expect(recipeMetadata.name).toBe("iron-gear-wheel")
+        const recipe_metadata = RecipeMetadata.fromRecipeName("iron-gear-wheel")
+        expect(recipe_metadata.name).toBe("iron-gear-wheel")
     })
 
     test("reads the fixed fluid output of iron ore melting", () => {
@@ -30,8 +30,8 @@ describe("Recipe Metadata", () => {
     })
 
     test("retrieves ingredients correctly", () => {
-        const recipeMetadata = RecipeMetadata.fromRecipeName("iron-gear-wheel")
-        const ingredients = [...recipeMetadata.inputsPerCraft.values()]
+        const recipe_metadata = RecipeMetadata.fromRecipeName("iron-gear-wheel")
+        const ingredients = [...recipe_metadata.inputs_per_craft.values()]
         
         expect(ingredients.map(filterToOnlyIngredientProps)).toEqual([
             { type: "item", name: itemRef("iron-plate"), amount: 2 }
@@ -39,8 +39,8 @@ describe("Recipe Metadata", () => {
     })
 
     test("filters out fluid ingredients", () => {
-        const recipeMetadata = RecipeMetadata.fromRecipeName("plastic-bar")
-        const ingredients = [...recipeMetadata.inputsPerCraft.values()]
+        const recipe_metadata = RecipeMetadata.fromRecipeName("plastic-bar")
+        const ingredients = [...recipe_metadata.inputs_per_craft.values()]
         expect(ingredients.map(filterToOnlyIngredientProps)).toEqual([
             { type: "item", name: itemRef("coal"), amount: 1 }
         ])
@@ -48,8 +48,8 @@ describe("Recipe Metadata", () => {
     })
 
     test("uses default energy required if not specified", () => {
-        const recipeMetadata = RecipeMetadata.fromRecipeName("iron-gear-wheel")
-        expect(recipeMetadata.energy_required).toBe(0.5)
+        const recipe_metadata = RecipeMetadata.fromRecipeName("iron-gear-wheel")
+        expect(recipe_metadata.energy_required).toBe(0.5)
     })
 
     describe("amount ignored by productivity", () => {

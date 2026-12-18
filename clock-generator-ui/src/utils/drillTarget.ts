@@ -7,7 +7,7 @@ import { entityOptionsOf, type EntityOption } from './inserterOptions';
 /** A choice of the drill Target picker, and why it cannot be picked now, if it cannot */
 interface DrillTargetOption extends EntityOption {
     type: DrillFormData['target']['type'];
-    disabledReason?: string;
+    disabled_reason?: string;
 }
 
 /**
@@ -17,7 +17,7 @@ interface DrillTargetOption extends EntityOption {
 const NOT_INTO_A_CONTAINER: readonly EnableControlMode[] = [EnableControlMode.CONDITIONAL];
 
 /** Why a container cannot be picked for a drill with this rule */
-const CONTAINER_NEEDS = (mode: EnableControlMode) => `Its rule is ${ENABLE_MODE_LABELS[mode]}; a drill into a container needs ${
+const containerNeeds = (mode: EnableControlMode) => `Its rule is ${ENABLE_MODE_LABELS[mode]}; a drill into a container needs ${
     [EnableControlMode.AUTO, EnableControlMode.CLOCKED, EnableControlMode.ALWAYS].map(m => ENABLE_MODE_LABELS[m]).join(', ')}`;
 
 /** Whether a drill with this rule may drop into a container: Auto (or none), Clocked and Always may */
@@ -48,9 +48,9 @@ export function drillTargetOptions(
     getRecipeInfo?: RecipeLookup,
 ): DrillTargetOption[] {
     const mode = drill.overrides?.enable_control?.mode;
-    const blocked = ruleAllowsContainer(drill) || mode === undefined ? undefined : CONTAINER_NEEDS(mode);
+    const blocked = ruleAllowsContainer(drill) || mode === undefined ? undefined : containerNeeds(mode);
     return entityOptionsOf(build.machines, build.belts, build.chests, recipeLabel, { inserters: build.inserters, getRecipeInfo, drills: build.drills })
         .filter(option => option.type !== 'belt' || (drill.target.type === 'belt' && drill.target.id === option.id))
         .map(option => option.type === 'chest' && blocked && !(drill.target.type === 'chest' && drill.target.id === option.id)
-            ? { ...option, disabledReason: blocked } : option);
+            ? { ...option, disabled_reason: blocked } : option);
 }

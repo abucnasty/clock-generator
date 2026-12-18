@@ -29,8 +29,8 @@ describe('withDeeperSearch', () => {
         expect(withDeeperSearch(plain).overrides).toEqual({ search_for_fewer_wake_ups: true });
         expect(plain.overrides).toBeUndefined();
 
-        const withOthers = formDataToConfig({ ...form(), overrides: { terminal_swing_count: 3, judged_start: 'cold' } });
-        expect(withDeeperSearch(withOthers).overrides).toEqual({
+        const with_others = formDataToConfig({ ...form(), overrides: { terminal_swing_count: 3, judged_start: 'cold' } });
+        expect(withDeeperSearch(with_others).overrides).toEqual({
             terminal_swing_count: 3,
             judged_start: 'cold',
             search_for_fewer_wake_ups: true,
@@ -46,22 +46,22 @@ describe('planGenerationRun', () => {
     it('runs the config as it is for a plain Generate', () => {
         const plain = config();
         const run = planGenerationRun(plain, false);
-        expect(run.engineConfig).toBe(plain);
-        expect(run.searchedDeeper).toBe(false);
+        expect(run.engine_config).toBe(plain);
+        expect(run.searched_deeper).toBe(false);
     });
 
     it('searches deeper for one run and records the form\'s key, so the results do not look out of date', () => {
         const plain = config();
         const run = planGenerationRun(plain, true);
-        expect(run.engineConfig.overrides?.search_for_fewer_wake_ups).toBe(true);
-        expect(run.generatedFor.key).toBe(configKeyOf(plain));
-        expect(isStale(run.generatedFor, configKeyOf(plain))).toBe(false);
-        expect(run.generatedFor.key).not.toBe(configKeyOf(run.engineConfig));
-        expect(run.searchedDeeper).toBe(true);
+        expect(run.engine_config.overrides?.search_for_fewer_wake_ups).toBe(true);
+        expect(run.generated_for.key).toBe(configKeyOf(plain));
+        expect(isStale(run.generated_for, configKeyOf(plain))).toBe(false);
+        expect(run.generated_for.key).not.toBe(configKeyOf(run.engine_config));
+        expect(run.searched_deeper).toBe(true);
     });
 
     it('says the run searched deeper when the form already has the switch on', () => {
-        expect(planGenerationRun(withDeeperSearch(config()), false).searchedDeeper).toBe(true);
+        expect(planGenerationRun(withDeeperSearch(config()), false).searched_deeper).toBe(true);
     });
 
     it('keeps the key aligned with the form when deeper search stays on', () => {
@@ -73,29 +73,29 @@ describe('planGenerationRun', () => {
         for (const [, make] of cases) {
             const before = make();
             const kept = withDeeperSearch(formDataToConfig(before));
-            const formKey = configKeyOf(formDataToConfig(edits.updateOverrides(before, 'search_for_fewer_wake_ups', true)));
-            expect(configKeyOf(kept)).toBe(formKey);
-            expect(isStale(planGenerationRun(kept, false).generatedFor, formKey)).toBe(false);
+            const form_key = configKeyOf(formDataToConfig(edits.updateOverrides(before, 'search_for_fewer_wake_ups', true)));
+            expect(configKeyOf(kept)).toBe(form_key);
+            expect(isStale(planGenerationRun(kept, false).generated_for, form_key)).toBe(false);
         }
     });
 });
 
 describe('deeperSearchNoticeOf', () => {
-    const state = { searchesSkipped: false, searchedDeeper: false, keptOn: false, isRunning: false, stale: false };
+    const state = { searches_skipped: false, searched_deeper: false, kept_on: false, is_running: false, stale: false };
 
     it('handles the supported deeper-search transitions', () => {
         const cases: [string, Partial<typeof state>, DeeperSearchNoticeKind][] = [
-            ['shows nothing while a generation that does not search deeper runs, even when searches were skipped', { searchesSkipped: true, isRunning: true }, 'none'],
-            ['says a deeper search is going while one runs, so the notice and its focus stay', { searchedDeeper: true, isRunning: true }, 'searching'],
-            ['says a deeper search is going while one kept on runs', { searchedDeeper: true, keptOn: true, isRunning: true }, 'searching'],
-            ['shows nothing while the results are out of date, instead of the offer', { searchesSkipped: true, stale: true }, 'none'],
-            ['shows nothing while the results are out of date, after a deeper search', { searchedDeeper: true, stale: true }, 'none'],
-            ['shows nothing while the results are out of date, while a deeper search runs', { searchedDeeper: true, isRunning: true, stale: true }, 'none'],
-            ['offers a deeper search when a search was skipped', { searchesSkipped: true }, 'offer'],
-            ['says the run searched deeper for this run', { searchedDeeper: true }, 'searched-once'],
-            ['says the run searched deeper with it kept on', { searchedDeeper: true, keptOn: true }, 'searched-kept'],
+            ['shows nothing while a generation that does not search deeper runs, even when searches were skipped', { searches_skipped: true, is_running: true }, 'none'],
+            ['says a deeper search is going while one runs, so the notice and its focus stay', { searched_deeper: true, is_running: true }, 'searching'],
+            ['says a deeper search is going while one kept on runs', { searched_deeper: true, kept_on: true, is_running: true }, 'searching'],
+            ['shows nothing while the results are out of date, instead of the offer', { searches_skipped: true, stale: true }, 'none'],
+            ['shows nothing while the results are out of date, after a deeper search', { searched_deeper: true, stale: true }, 'none'],
+            ['shows nothing while the results are out of date, while a deeper search runs', { searched_deeper: true, is_running: true, stale: true }, 'none'],
+            ['offers a deeper search when a search was skipped', { searches_skipped: true }, 'offer'],
+            ['says the run searched deeper for this run', { searched_deeper: true }, 'searched-once'],
+            ['says the run searched deeper with it kept on', { searched_deeper: true, kept_on: true }, 'searched-kept'],
             ['shows nothing when no search was skipped and none was asked for', {}, 'none'],
-            ['says the run searched deeper when it also skipped a search, which should not happen', { searchesSkipped: true, searchedDeeper: true }, 'searched-once'],
+            ['says the run searched deeper when it also skipped a search, which should not happen', { searches_skipped: true, searched_deeper: true }, 'searched-once'],
         ];
         for (const [, change, notice] of cases) {
             expect(deeperSearchNoticeOf({ ...state, ...change })).toBe(notice);

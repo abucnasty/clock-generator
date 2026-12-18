@@ -28,15 +28,15 @@ export function tiled(bars: Bar[], period: number, domain: { start: number; end:
 }
 
 /** The two clocks in compare, by their rank in the rail: "#1", "#7" */
-export interface CompareTags { a: string; b: string; periodA: number; periodB: number }
+export interface CompareTags { a: string; b: string; period_a: number; period_b: number }
 
 const isWhole = (value: number) => Math.abs(value - Math.round(value)) < 1e-9;
 
 export function recordedSwingText(row: TimingRow, compact = false): string {
-    if (row.recordedEnd === undefined) return '';
-    const span = { kind: 'recording', ticks: row.recordedEnd } as const;
-    if (!compact) return swingCountText(row.swingCount, span);
-    const parts = shortSwingCount(row.swingCount, span);
+    if (row.recorded_end === undefined) return '';
+    const span = { kind: 'recording', ticks: row.recorded_end } as const;
+    if (!compact) return swingCountText(row.swing_count, span);
+    const parts = shortSwingCount(row.swing_count, span);
     return parts.count + parts.span;
 }
 
@@ -45,12 +45,12 @@ export function recordedSwingText(row: TimingRow, compact = false): string {
  * counted over each recording. Enable windows are compared over the longer window cycle.
  */
 export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: CompareTags, detailed = false): string {
-    const { a: A, b: B, periodA, periodB } = tags;
-    const span = Math.max(periodA, periodB);
+    const { a: A, b: B, period_a, period_b } = tags;
+    const span = Math.max(period_a, period_b);
     if (view === 'activity') {
         if (a.note || b.note || !a.bars.length || !b.bars.length) return '';
         const share = (row: TimingRow) => {
-            const recorded = Math.max(1, (row.recordedEnd ?? 1));
+            const recorded = Math.max(1, (row.recorded_end ?? 1));
             return Math.round(row.bars.filter(bar => bar.state === 'working').reduce((sum, bar) => sum + bar.end - bar.start, 0) / recorded * 100);
         };
         const sa = share(a), sb = share(b);
@@ -58,34 +58,34 @@ export function compareNote(view: TimingView, a: TimingRow, b: TimingRow, tags: 
         return `${B} works ${sb}% of its recording; ${A} ${sa}%`;
     }
     if (view === 'transfers') {
-        const na = a.swingCount, nb = b.swingCount;
-        if (a.recordedEnd === undefined || b.recordedEnd === undefined || (na === 0 && nb === 0)) return '';
-        if (na === nb && a.recordedEnd === b.recordedEnd) {
+        const na = a.swing_count, nb = b.swing_count;
+        if (a.recorded_end === undefined || b.recorded_end === undefined || (na === 0 && nb === 0)) return '';
+        if (na === nb && a.recorded_end === b.recorded_end) {
             const shift = (b.bars[0]?.start ?? 0) - (a.bars[0]?.start ?? 0);
-            const count = swingCountText(na, { kind: 'recording', ticks: a.recordedEnd, each: true });
+            const count = swingCountText(na, { kind: 'recording', ticks: a.recorded_end, each: true });
             if (timingKey(a) === timingKey(b)) return detailed ? count : 'Same swings';
             const summary = shift ? `${B} starts ${Math.abs(shift)} ticks ${shift > 0 ? 'later' : 'earlier'}` : 'Different spacing';
             return detailed ? `${count}. ${summary}.` : summary;
         }
         const counts = `${B} ${recordedSwingText(b, !detailed)} · ${A} ${recordedSwingText(a, !detailed)}`;
         if (!detailed) return counts;
-        return na * b.recordedEnd === nb * a.recordedEnd ? `${counts}. Same swing rate.` : counts;
+        return na * b.recorded_end === nb * a.recorded_end ? `${counts}. Same swing rate.` : counts;
     }
     // windows and output cycles: programmed enable windows
-    if (a.windowsKey === b.windowsKey && periodA === periodB) return 'Same windows';
-    if (b.windowsKey === 'always') return `${B} leaves it always on`;
-    if (a.windowsKey === 'always') return `${B} opens ${b.windowCount} ${b.windowCount === 1 ? 'window' : 'windows'} per ${periodB} ticks; ${A} leaves it on`;
-    if (b.windowCount === 0) return `${B} never switches it on`;
-    const ca = a.windowCount * span / periodA, cb = b.windowCount * span / periodB;
+    if (a.windows_key === b.windows_key && period_a === period_b) return 'Same windows';
+    if (b.windows_key === 'always') return `${B} leaves it always on`;
+    if (a.windows_key === 'always') return `${B} opens ${b.window_count} ${b.window_count === 1 ? 'window' : 'windows'} per ${period_b} ticks; ${A} leaves it on`;
+    if (b.window_count === 0) return `${B} never switches it on`;
+    const ca = a.window_count * span / period_a, cb = b.window_count * span / period_b;
     const plural = (count: number) => count === 1 ? 'window' : 'windows';
     if (ca !== cb) {
-        if (periodA === periodB) return `${B} opens ${b.windowCount} ${plural(b.windowCount)} per ${periodB} ticks; ${A} opens ${a.windowCount}`;
-        if (isWhole(ca)) return `${B} opens ${b.windowCount} ${plural(b.windowCount)} per ${periodB} ticks; ${A} opens ${n(ca)} in the same span`;
-        return `${B} opens ${b.windowCount} ${plural(b.windowCount)} per ${periodB} ticks; ${A} ${a.windowCount} per ${periodA}`;
+        if (period_a === period_b) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} opens ${a.window_count}`;
+        if (isWhole(ca)) return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} opens ${n(ca)} in the same span`;
+        return `${B} opens ${b.window_count} ${plural(b.window_count)} per ${period_b} ticks; ${A} ${a.window_count} per ${period_a}`;
     }
     // the windows of one window cycle: [window][segment] = [first tick, last tick]
-    const windows = (row: TimingRow) => JSON.parse(row.windowsKey) as [number, number][][];
-    const on = (row: TimingRow) => windows(row).flat().reduce((sum, [start, end]) => sum + end - start + 1, 0) / Math.max(1, row.windowCount);
+    const windows = (row: TimingRow) => JSON.parse(row.windows_key) as [number, number][][];
+    const on = (row: TimingRow) => windows(row).flat().reduce((sum, [start, end]) => sum + end - start + 1, 0) / Math.max(1, row.window_count);
     const first = (row: TimingRow) => windows(row)[0]?.[0]?.[0] ?? 0;
     const shift = first(b) - first(a), longer = Math.round(on(b) - on(a));
     const parts = [

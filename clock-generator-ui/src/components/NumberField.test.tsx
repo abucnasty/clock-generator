@@ -5,7 +5,7 @@ import { show } from '../test/fixtures';
 import { NumberField } from './NumberField';
 
 it('exposes a named spinbutton with its help text, range and current value', async () => {
-    const { user } = show(<NumberField label="Count" helperText="Leave empty for automatic calculation." min={0} max={10} />);
+    const { user } = show(<NumberField label="Count" helper_text="Leave empty for automatic calculation." min={0} max={10} />);
     const input = screen.getByRole<HTMLInputElement>('spinbutton', {
         name: 'Count',
         description: 'Leave empty for automatic calculation.',

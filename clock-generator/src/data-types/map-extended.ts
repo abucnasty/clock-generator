@@ -32,11 +32,11 @@ export class MapExtended<K, V> extends Map<K, V> {
         return result;
     }
 
-    public values_array(): V[] {
+    public valuesArray(): V[] {
         return Array.from(this.values());
     }
 
-    public entries_array(): [K, V][] {
+    public entriesArray(): [K, V][] {
         return Array.from(this.entries());
     }
 }

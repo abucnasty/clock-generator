@@ -3,7 +3,7 @@ import scaffold from '../test/supercapacitor-paste.scaffold?raw';
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, taktWitnessTaskOf } from 'clock-generator/light';
 import type { CheckedGroupedPart, ClockAlternativeTask } from 'clock-generator/browser';
 import { afterEach, expect, it, vi } from 'vitest';
-import { coreModule } from '../test/coreWasm';
+import { core_module } from '../test/coreWasm';
 import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { applyPaste } from '../utils/pastePreview';
@@ -41,15 +41,15 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         expect(error?.message ?? null, `worker ${data.type}`).toBeNull();
         return posted;
     };
-    let requestId = 0;
+    let request_id = 0;
     const query = async <K extends EngineQuery['kind']>(input: Extract<EngineQuery, { kind: K }>) => {
-        const responses = await send({ type: 'query', requestId: ++requestId, query: input });
+        const responses = await send({ type: 'query', requestId: ++request_id, query: input });
         const answer = responses.find(response => response.type === 'answer');
         if (!answer) throw new Error(`No worker answer for ${input.kind}`);
         return answer.answer as EngineAnswers[K];
     };
 
-    expect(await send({ type: 'initialize', factorioData, core: { module: coreModule } })).toEqual([{ type: 'initialized' }]);
+    expect(await send({ type: 'initialize', factorioData, core: { module: core_module } })).toEqual([{ type: 'initialized' }]);
     try {
         const template = templateOf('all-finite-research')!;
         const pasted = await query<'pasted-blueprint'>({ kind: 'pasted-blueprint', text: scaffold.trim(), inputs: {
@@ -117,8 +117,8 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
                 trials: [], planned_trials: 0, recovers: true, recovered_after_bins: 0, stopped_after_ticks: null, ticks: 0,
             }, []));
         const verdictWithCopies = copies.verdictWithCopies;
-        vi.spyOn(copies, 'verdictWithCopies').mockImplementation((clock, oneCopySurvives, trialsOnCopies, label, logger, checks) =>
-            verdictWithCopies(clock, oneCopySurvives, trialsOnCopies, label, logger, checks && {
+        vi.spyOn(copies, 'verdictWithCopies').mockImplementation((clock, oneCopySurvives, trials_on_copies, label, logger, checks) =>
+            verdictWithCopies(clock, oneCopySurvives, trials_on_copies, label, logger, checks && {
                 ...checks,
                 trials: (_config, _windows, _period, expected) => ({
                     survives: true, lanes: [], expected_output_items: expected, recovered_after_window_cycles: 0,

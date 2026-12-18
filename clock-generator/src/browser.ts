@@ -298,7 +298,7 @@ export {
     StreamingLogger,
     CompositeLogger,
     LogMessage,
-    defaultLogger,
+    default_logger as defaultLogger,
 } from './common/logger';
 
 // ============================================================================

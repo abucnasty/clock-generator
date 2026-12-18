@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockForConfig, type BlueprintGenerationResult } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -8,7 +8,7 @@ import { clockInsights } from "./insights";
 let result: BlueprintGenerationResult;
 
 beforeAll(async () => {
-    const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+    const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
     result = generateClockForConfig(config, { logger: quiet, verify_as_built: false });
 });
 

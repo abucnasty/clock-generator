@@ -30,9 +30,9 @@ export interface LaneEditor {
     /** By belt id of the belts list the view is given; a belt that is not here is drawn as it is without the mode */
     belts: ReadonlyMap<number, LaneEditorBelt>;
     /** Every item the user can pick for a lane that has candidates */
-    itemNames: readonly string[];
+    item_names: readonly string[];
     /** The lane to mark in the editor of the selected belt, by the caller's name for it */
-    markedLane?: number | null;
+    marked_lane?: number | null;
     /** An item is picked for a lane; the view changes nothing itself */
     onEdit(beltId: number, lane: number, item: ItemRef): void;
     /** A rate is typed for a lane that has one, and is above 0 */

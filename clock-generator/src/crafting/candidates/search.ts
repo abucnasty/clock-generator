@@ -19,7 +19,7 @@ import { withTickPurpose } from "../tick-ledger";
  * candidate list are neighbours in time or in size, so its timing has room to slip a step either way, which is margin
  * over precision (GOALS.md, Working Rules). Among those, the search's own order decides: the smallest padding, the
  * smallest shift, the fewest waits. The widest neighbourhood is not preferred beyond that: for a padding it would pick
- * the middle of the range that passes and lengthen every window for nothing (tried on the samples on 2026-10-11, the
+ * the middle of the range that passes and lengthen every window for nothing (tried on the samples, the
  * selected clock's wake-ups rose on five of them). The confirmation is the clock-only check from a hundred and twelve
  * start phases with the long run; a search may put a check of its own before it. The first candidate whose
  * confirmation passes is the result, and at most five are confirmed before the search gives up.
@@ -147,7 +147,7 @@ export function search<C, Q extends QuickTrial, R>(it: Search<C, Q, R>): SearchR
 /**
  * The quick trial of every search: the clock-only check from a dozen start phases, without the long run. It stops at
  * the first phase that fails, so a candidate that does not hold costs one run. One unshifted run was tried instead on
- * 2026-10-11: it let paddings and timings through that the dozen phases reject, and two of the picks it led to failed
+ * it let paddings and timings through that the dozen phases reject, and two of the picks it led to failed
  * in the game on automation science; the dozen phases keep every clock the game has confirmed, at more runs on the
  * full-hand search, whose scan had used one run.
  */

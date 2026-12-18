@@ -21,51 +21,51 @@ const SELECTED_CLOCK_PREFIX = 'Selected clock: ';
 
 interface WorkflowBarProps {
     identity?: ReactNode;
-    entryAction?: ReactNode;
+    entry_action?: ReactNode;
     menu?: ReactNode;
-    setpointSummary?: ReactNode;
-    hideStartNote?: boolean;
+    setpoint_summary?: ReactNode;
+    hide_start_note?: boolean;
     view: WorkflowView;
     onViewChange: (view: WorkflowView) => void;
-    isLoading: boolean;
+    is_loading: boolean;
     /** The last generation stopped on an error */
-    generationFailed: boolean;
-    progressStore: GenerationProgressStore;
+    generation_failed: boolean;
+    progress_store: GenerationProgressStore;
     /** Checks the build, then generates; or goes to what stops it */
     onGenerate: () => void;
     /** Checks the build without generating and without moving the page */
     onCheckOnly: () => void;
     invalid_rate?: boolean;
     /** The filled action; null when a current recovery offers the next step outside this toolbar. */
-    primaryAction: NextStep | null;
+    primary_action: NextStep | null;
     /** A check or a generation is running: both buttons are off */
     busy: boolean;
     /** Which button's check is running, for its label; null when none is */
     checking: 'generate' | 'check-only' | null;
     /** Where the check stands for the build as it is now, for the announcements */
-    checkStatus: CheckStatus;
+    check_status: CheckStatus;
     /** The running or last check was started by Generate, which leads on to the clocks or to the reason it failed */
-    checkedForGenerate: boolean;
+    checked_for_generate: boolean;
     /** The result of the last check for this build, as a chip; null when there is none to show */
     chip: { label: string; color: 'success' | 'error' } | null;
     /** Blueprint the workflow bar copies */
-    blueprintString: string | null;
+    blueprint_string: string | null;
     /** Show the current-best action disabled while only a short clock is available */
-    copyDisabled?: boolean;
+    copy_disabled?: boolean;
     /** Name of the selected clock, its strategy and its chips ("Takt Batches · 2 output swings each output cycle") */
-    selectedLabel: string | null;
+    selected_label: string | null;
     /** Where the strategy's name comes from, in a few words; shown when the name is pointed at */
-    selectedLine: string | null;
+    selected_line: string | null;
     /** Id of the selected clock, which tells apart two of the same name */
-    selectedId: string | null;
+    selected_id: string | null;
     /** The selection last changed by the card's Back to recommended, whose focus on the name reads it: not announced */
-    selectionQuiet: boolean;
+    selection_quiet: boolean;
     /** Said when the blueprint is copied: the selected clock does not hold the target rate. Null when it does */
-    rateWarning: string | null;
+    rate_warning: string | null;
     /** What the Copy button says when it has not just been used: "Copy blueprint", "… below target", or "Copy old clock…" */
-    copyLabel: string;
+    copy_label: string;
     /** What the clocks were made for, while the build has changed since; copying then asks first. Null when not */
-    staleFor: GeneratedFor | null;
+    stale_for: GeneratedFor | null;
     /** Every Copy button says "Copied" for a moment after any of them copied */
     copied: boolean;
     /** Copies the blueprint, or asks first for the clock of an earlier build (the copy every Copy button shares) */
@@ -77,7 +77,7 @@ interface WorkflowBarProps {
     /** Guidance for an empty build; validation details stay in the panel. */
     note: Problem | null;
     /** Nothing has been entered yet: the note is the next step, not a problem, and there is no count */
-    startHere: boolean;
+    start_here: boolean;
     /** Shows and focuses where a problem is fixed */
     onGoToProblem: (problem: Problem) => void;
     /** A generation, or the check Generate starts first, is running: the progress row shows Cancel */
@@ -85,11 +85,11 @@ interface WorkflowBarProps {
     /** Stops the generation, or Generate's check, at once */
     onCancel: () => void;
     /** The last Cancel, announced once */
-    lastStop: RunStop | null;
+    last_stop: RunStop | null;
     /** Bumped when kept clocks come back on an empty Results, announced */
-    restoredId: number;
+    restored_id: number;
     /** The name of the picked clock the last run did not make; null when it did, or there was no pick */
-    pickGone: string | null;
+    pick_gone: string | null;
 }
 
 /**
@@ -98,146 +98,146 @@ interface WorkflowBarProps {
  */
 export function WorkflowBar({
     identity,
-    entryAction,
+    entry_action,
     menu,
-    setpointSummary,
-    hideStartNote = false,
+    setpoint_summary,
+    hide_start_note = false,
     view,
     onViewChange,
-    isLoading,
-    generationFailed,
-    progressStore,
+    is_loading,
+    generation_failed,
+    progress_store,
     onGenerate,
     onCheckOnly,
     invalid_rate = false,
-    primaryAction,
+    primary_action,
     busy,
     checking,
-    checkStatus,
-    checkedForGenerate,
+    check_status,
+    checked_for_generate,
     chip,
-    blueprintString,
-    copyDisabled = false,
-    selectedLabel,
-    selectedLine,
-    selectedId,
-    selectionQuiet,
-    rateWarning,
-    copyLabel,
-    staleFor,
+    blueprint_string,
+    copy_disabled = false,
+    selected_label,
+    selected_line,
+    selected_id,
+    selection_quiet,
+    rate_warning,
+    copy_label,
+    stale_for,
     copied,
     onCopy,
     problems,
     refused,
     note,
-    startHere,
+    start_here,
     onGoToProblem,
     running,
     onCancel,
-    lastStop,
-    restoredId,
-    pickGone,
+    last_stop,
+    restored_id,
+    pick_gone,
 }: WorkflowBarProps) {
     const announce = useAnnounce();
     // Check only is off while its check runs, which takes the keyboard focus from it: it gets the focus back after
     // (unless the player has put it somewhere since), only for a check this button started: one from the swing plan in
     // Advanced leaves the focus to the plan
-    const checkOnlyRef = useRef<HTMLButtonElement>(null);
-    const pressedAtRef = useRef<number | null>(null);
-    const startedHereRef = useRef(false);
-    const checkingRef = useRef(checking);
+    const check_only_ref = useRef<HTMLButtonElement>(null);
+    const pressed_at_ref = useRef<number | null>(null);
+    const started_here_ref = useRef(false);
+    const checking_ref = useRef(checking);
     useEffect(() => {
-        const was = checkingRef.current;
-        checkingRef.current = checking;
+        const was = checking_ref.current;
+        checking_ref.current = checking;
         if (was === null && checking === 'check-only') {
             // the check starts in the same update as the click, so a press just before it is this button's
-            const pressedAt = pressedAtRef.current;
-            startedHereRef.current = pressedAt !== null && performance.now() - pressedAt < 1000;
-            pressedAtRef.current = null;
+            const pressed_at = pressed_at_ref.current;
+            started_here_ref.current = pressed_at !== null && performance.now() - pressed_at < 1000;
+            pressed_at_ref.current = null;
         } else if (was === 'check-only' && checking === null) {
             const focused = document.activeElement;
-            if (startedHereRef.current && (focused === null || focused === document.body)) {
-                checkOnlyRef.current?.focus({ preventScroll: true });
+            if (started_here_ref.current && (focused === null || focused === document.body)) {
+                check_only_ref.current?.focus({ preventScroll: true });
             }
-            startedHereRef.current = false;
+            started_here_ref.current = false;
         }
     }, [checking]);
     // A run turns Generate off, which drops the keyboard focus to the page: it goes to Cancel. After Cancel it goes to
     // Generate; when a run ends with it on Cancel (which goes), to the bar's Copy, or Generate when there is none
-    const cancelRef = useRef<HTMLButtonElement>(null);
-    const generateRef = useRef<HTMLButtonElement>(null);
-    const copyRef = useRef<HTMLButtonElement>(null);
-    const cancelledRef = useRef(false);
+    const cancel_ref = useRef<HTMLButtonElement>(null);
+    const generate_ref = useRef<HTMLButtonElement>(null);
+    const copy_ref = useRef<HTMLButtonElement>(null);
+    const cancelled_ref = useRef(false);
     // Copy's warning opens when the player moves the pointer onto Copy or puts the focus on it. It does not open when Copy
     // comes in under a pointer that rests where Generate was, or when the bar moves the focus to it as a run ends: it
     // would then cover the result card until the pointer or the focus left Copy. The line under the bar has the warning too.
-    const [copyTooltipOpen, setCopyTooltipOpen] = useState(false);
-    const movedToCopyRef = useRef(false);
+    const [copy_tooltip_open, setCopyTooltipOpen] = useState(false);
+    const moved_to_copy_ref = useRef(false);
     const copyButtonRef = useCallback((node: HTMLButtonElement | null) => {
-        copyRef.current = node;
+        copy_ref.current = node;
         if (node === null) setCopyTooltipOpen(false);
     }, []);
-    const wasRunningRef = useRef(running);
+    const was_running_ref = useRef(running);
     useEffect(() => {
-        const was = wasRunningRef.current;
-        wasRunningRef.current = running;
+        const was = was_running_ref.current;
+        was_running_ref.current = running;
         const focused = document.activeElement;
         const fell = focused === null || focused === document.body || (focused instanceof HTMLButtonElement && focused.disabled);
         if (!was && running) {
             if (fell) {
-                cancelRef.current?.focus({ preventScroll: true });
+                cancel_ref.current?.focus({ preventScroll: true });
             }
         } else if (was && !running) {
-            const target = cancelledRef.current ? generateRef.current : fell ? copyRef.current ?? generateRef.current : null;
-            cancelledRef.current = false;
-            movedToCopyRef.current = target !== null && target === copyRef.current;
+            const target = cancelled_ref.current ? generate_ref.current : fell ? copy_ref.current ?? generate_ref.current : null;
+            cancelled_ref.current = false;
+            moved_to_copy_ref.current = target !== null && target === copy_ref.current;
             target?.focus({ preventScroll: true });
         }
     }, [running]);
 
     // any warning colours the button and gives it the warning icon. Filled when it is the next step: yellow when the
     // clock warns, green when not; the copy of an old clock is the one to think twice about, never filled
-    const warns = rateWarning !== null || staleFor !== null;
-    const copyFilled = primaryAction === 'copy-bar' && staleFor === null;
-    const copyWarningId = useId();
-    const shortCopyLabel = copyLabel.split(' (')[0];
+    const warns = rate_warning !== null || stale_for !== null;
+    const copy_filled = primary_action === 'copy-bar' && stale_for === null;
+    const copy_warning_id = useId();
+    const short_copy_label = copy_label.split(' (')[0];
     // with problems Generate stays on but goes to the first one instead (2.3): nothing is ready to commit, so nothing is filled
-    const generateFilled = primaryAction === 'generate' && problems.length === 0;
+    const generate_filled = primary_action === 'generate' && problems.length === 0;
 
     // what changed in the workflow is read out in the app's one announcements region (checking, generating)
-    const hasBlueprint = blueprintString !== null;
-    const lastSnapshot = useRef<WorkflowSnapshot | null>(null);
+    const has_blueprint = blueprint_string !== null;
+    const last_snapshot = useRef<WorkflowSnapshot | null>(null);
     useEffect(() => {
         const snapshot: WorkflowSnapshot = {
-            checkStatus, checkedForGenerate, isLoading, failed: generationFailed, hasBlueprint, selectedLabel, selectedId, selectionQuiet,
-            stop: lastStop, restoredId, pickGone,
+            check_status, checked_for_generate, is_loading, failed: generation_failed, has_blueprint, selected_label, selected_id, selection_quiet,
+            stop: last_stop, restored_id, pick_gone,
         };
-        const previous = lastSnapshot.current;
-        lastSnapshot.current = snapshot;
+        const previous = last_snapshot.current;
+        last_snapshot.current = snapshot;
         const text = previous && workflowAnnouncement(previous, snapshot);
         if (text) {
             announce(text);
         }
-    }, [checkStatus, checkedForGenerate, isLoading, generationFailed, hasBlueprint, selectedLabel, selectedId, selectionQuiet, lastStop, restoredId, pickGone, announce]);
+    }, [check_status, checked_for_generate, is_loading, generation_failed, has_blueprint, selected_label, selected_id, selection_quiet, last_stop, restored_id, pick_gone, announce]);
 
     // while a run makes clocks, Copy takes the best so far
-    const copyTooltip = staleFor ? STALE_COPY_TOOLTIP
-        : isLoading ? [COPY_CURRENT_BEST_TOOLTIP, rateWarning].filter(Boolean).join(' ')
-        : rateWarning ?? '';
+    const copy_tooltip = stale_for ? STALE_COPY_TOOLTIP
+        : is_loading ? [COPY_CURRENT_BEST_TOOLTIP, rate_warning].filter(Boolean).join(' ')
+        : rate_warning ?? '';
 
     // from md up the note is in the bar's row, left of the chips, cut with an ellipsis (its words are also the Check only and
     // Generate tooltips and their description); below md it has the line under the bar
     const theme = useTheme();
     const wide = useMediaQuery(theme.breakpoints.up('md'));
-    const noteInBar = false;
-    const noteNode = (inBar: boolean) => note && (
+    const note_in_bar = false;
+    const noteNode = (in_bar: boolean) => note && (
         note.target ? (
                         <Button
                             id={ELEMENT_IDS.blockReason}
                             variant="text"
                             size="small"
-                            title={inBar ? note.text : undefined}
-                            color={startHere ? 'inherit' : 'error'}
+                            title={in_bar ? note.text : undefined}
+                            color={start_here ? 'inherit' : 'error'}
                             onClick={() => onGoToProblem(note)}
                             // the ripple would tint the text's background on focus; an outline marks the focus instead
                             disableRipple
@@ -245,18 +245,18 @@ export function WorkflowBar({
                             // underline on hover, not a tinted background, which would take the contrast under 4.5 again.
                             // The first step on a blank build is not a problem: in the bar's own text colour
                             sx={{
-                                color: startHere ? 'text.primary' : 'error.light',
+                                color: start_here ? 'text.primary' : 'error.light',
                                 textTransform: 'none',
                                 textAlign: 'inherit',
                                 py: 0,
                                 px: 0.5,
                                 ml: -0.5,
                                 minWidth: 0,
-                                ...(inBar && { display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left' }),
+                                ...(in_bar && { display: 'block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left' }),
                                 '&:hover': { bgcolor: 'transparent', textDecoration: 'underline' },
                                 // on any focus, not only the keyboard's: Check only moves the focus here when the build has
                                 // a problem, and a mouse click must show where it went
-                                '&:focus, &.Mui-focusVisible': { outline: '2px solid', outlineColor: startHere ? 'primary.main' : 'error.light', outlineOffset: 2 },
+                                '&:focus, &.Mui-focusVisible': { outline: '2px solid', outlineColor: start_here ? 'primary.main' : 'error.light', outlineOffset: 2 },
                             }}
                         >
                             {note.text}
@@ -267,8 +267,8 @@ export function WorkflowBar({
                             tabIndex={-1}
                             variant="body2"
                             color="text.secondary"
-                            noWrap={inBar}
-                            title={inBar ? note.text : undefined}
+                            noWrap={in_bar}
+                            title={in_bar ? note.text : undefined}
                             sx={{ '&:focus': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}
                         >
                             {note.text}
@@ -276,11 +276,11 @@ export function WorkflowBar({
                     )
     );
 
-    const progressNode = (isLoading || checking === 'generate') ? (
+    const progress_node = (is_loading || checking === 'generate') ? (
         <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2, flex: 1, minWidth: 0 }}>
             <Box sx={{ flex: 1, minWidth: 0 }}>
-                {isLoading ? (
-                    <GenerationProgressStatus store={progressStore} />
+                {is_loading ? (
+                    <GenerationProgressStatus store={progress_store} />
                 ) : (
                     <>
                         <LinearProgress aria-label={CHECK_TEXT.checkingProgress} />
@@ -289,9 +289,9 @@ export function WorkflowBar({
                 )}
             </Box>
             {/* described by its tooltip (describeChild); the progress beside it has a name of its own */}
-            <Tooltip title={isLoading ? CHECK_TEXT.cancelTooltip : CHECK_TEXT.cancelCheckTooltip} arrow describeChild placement="bottom" slotProps={{ popper: { disablePortal: true } }}>
+            <Tooltip title={is_loading ? CHECK_TEXT.cancelTooltip : CHECK_TEXT.cancelCheckTooltip} arrow describeChild placement="bottom" slotProps={{ popper: { disablePortal: true } }}>
                 <Button
-                    ref={cancelRef}
+                    ref={cancel_ref}
                     variant="text"
                     color="inherit"
                     size="small"
@@ -299,7 +299,7 @@ export function WorkflowBar({
                     aria-label={CHECK_TEXT.cancel}
                     sx={{ flexShrink: 0, mt: -0.5 }}
                     onClick={() => {
-                        cancelledRef.current = true;
+                        cancelled_ref.current = true;
                         onCancel();
                     }}
                 >
@@ -321,7 +321,7 @@ export function WorkflowBar({
                 },
             }}>
                 <Box sx={{ gridArea: 'identity', minWidth: 0 }}>{identity}</Box>
-                <Box sx={{ gridArea: 'entry', justifySelf: 'end' }}>{entryAction}</Box>
+                <Box sx={{ gridArea: 'entry', justifySelf: 'end' }}>{entry_action}</Box>
                 <ToggleButtonGroup
                     value={view}
                     exclusive
@@ -336,7 +336,7 @@ export function WorkflowBar({
                     <ToggleButton value="results">Results</ToggleButton>
                 </ToggleButtonGroup>
 
-                {setpointSummary && view === 'results' && (
+                {setpoint_summary && view === 'results' && (
                     <Box sx={{ gridArea: 'spacer', display: { xs: 'none', lg: 'flex' }, alignItems: 'center', minWidth: 0, px: 0.5 }}>
                         <ButtonBase onClick={() => onViewChange('configure')} title="Edit setpoint and build in Configure"
                             data-header-setpoint="" sx={{
@@ -345,12 +345,12 @@ export function WorkflowBar({
                                 whiteSpace: 'nowrap', maxWidth: '100%', overflow: 'hidden',
                                 '&:hover, &:focus-visible': { borderColor: 'var(--studio-accent)', bgcolor: 'var(--studio-badge)' },
                             }}>
-                            {setpointSummary}
+                            {setpoint_summary}
                         </ButtonBase>
                     </Box>
                 )}
 
-                {noteInBar && <Box sx={{ flex: '1 1 0', minWidth: 0 }}>{noteNode(true)}</Box>}
+                {note_in_bar && <Box sx={{ flex: '1 1 0', minWidth: 0 }}>{noteNode(true)}</Box>}
 
                 {/* the actions wrap together and stay on the right, instead of one dropping to a row of its own */}
                 <Box sx={{ gridArea: 'actions', display: 'flex', flexWrap: { xs: 'wrap', sm: 'nowrap' }, alignItems: 'center', justifyContent: 'flex-end', gap: 1,
@@ -361,12 +361,12 @@ export function WorkflowBar({
                         {/* a disabled button fires no events, so the tooltip listens on the wrapper */}
                         <Box component="span" sx={{ display: { xs: 'none', lg: 'inline-flex' } }}>
                             <Button
-                                ref={checkOnlyRef}
+                                ref={check_only_ref}
                                 variant="text"
                                 color="inherit"
                                 size="small"
                                 onClick={() => {
-                                    pressedAtRef.current = performance.now();
+                                    pressed_at_ref.current = performance.now();
                                     onCheckOnly();
                                 }}
                                 disabled={busy || invalid_rate}
@@ -382,59 +382,59 @@ export function WorkflowBar({
                             {/* filled only when it is the next step (generateFilled); a blank build has problems, so there
                                 the next step is the recipe (or the intro card's Paste) and Generate is outlined */}
                             <Button
-                                ref={generateRef}
-                                variant={generateFilled ? 'contained' : 'outlined'}
+                                ref={generate_ref}
+                                variant={generate_filled ? 'contained' : 'outlined'}
                                 size="small"
                                 onClick={onGenerate}
-                                color={generateFilled ? 'secondary' : 'inherit'}
+                                color={generate_filled ? 'secondary' : 'inherit'}
                                 // refused: the count chip beside the buttons says what, and the tooltip why it is off
                                 disabled={busy || refused || invalid_rate}
                                 aria-describedby={note || refused ? ELEMENT_IDS.blockReason : undefined}
-                                startIcon={isLoading || checking === 'generate' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
+                                startIcon={is_loading || checking === 'generate' ? <CircularProgress size={16} color="inherit" aria-hidden /> : undefined}
                             >
-                                {isLoading ? CHECK_TEXT.generating : checking === 'generate' ? CHECK_TEXT.checking : CHECK_TEXT.generate}
+                                {is_loading ? CHECK_TEXT.generating : checking === 'generate' ? CHECK_TEXT.checking : CHECK_TEXT.generate}
                             </Button>
                         </span>
                     </Tooltip>
-                    {(blueprintString || copyDisabled) && (
+                    {(blueprint_string || copy_disabled) && (
                         <>
-                            {selectedLabel && !identity && !noteInBar && (
+                            {selected_label && !identity && !note_in_bar && (
                                 <Typography
                                     variant="body2"
                                     color="text.secondary"
                                     noWrap
-                                    title={selectedLine ?? undefined}
+                                    title={selected_line ?? undefined}
                                     sx={{ maxWidth: 320, minWidth: 0, flex: '1 1 0', display: { xs: 'none', md: 'block' } }}
                                     data-selected-clock
                                 >
-                                    {SELECTED_CLOCK_PREFIX}{selectedLabel}
+                                    {SELECTED_CLOCK_PREFIX}{selected_label}
                                 </Typography>
                             )}
                             {/* describeChild keeps the button's label as its name. Below it when the actions wrap, so
                                 the help leaves Configure/Results reachable; above it when wide, clear of the messages.
                                 It stays open under the pointer (WCAG 1.4.13), inside the banner (disablePortal). */}
-                            <Tooltip title={copyTooltip} arrow describeChild placement={wide ? 'top' : 'bottom'} slotProps={{ popper: { disablePortal: true } }}
-                                open={copyTooltipOpen}
+                            <Tooltip title={copy_tooltip} arrow describeChild placement={wide ? 'top' : 'bottom'} slotProps={{ popper: { disablePortal: true } }}
+                                open={copy_tooltip_open}
                                 onOpen={event => {
-                                    if (copyTooltip && event.type !== 'mouseover' && !(event.type === 'focus' && movedToCopyRef.current)) setCopyTooltipOpen(true);
+                                    if (copy_tooltip && event.type !== 'mouseover' && !(event.type === 'focus' && moved_to_copy_ref.current)) setCopyTooltipOpen(true);
                                 }}
                                 onClose={() => setCopyTooltipOpen(false)}>
                                 <Button
                                     ref={copyButtonRef}
                                     // a pointer move, not a mouse move: a tap gives a mouse move too, and a touch opens it only when held
-                                    onPointerMove={event => { if (event.pointerType !== 'touch' && copyTooltip && !copyTooltipOpen) setCopyTooltipOpen(true); }}
-                                    onMouseLeave={() => { if (!copyTooltip) setCopyTooltipOpen(false); }}
-                                    onBlur={() => { movedToCopyRef.current = false; }}
-                                    variant={copyFilled ? 'contained' : 'outlined'}
+                                    onPointerMove={event => { if (event.pointerType !== 'touch' && copy_tooltip && !copy_tooltip_open) setCopyTooltipOpen(true); }}
+                                    onMouseLeave={() => { if (!copy_tooltip) setCopyTooltipOpen(false); }}
+                                    onBlur={() => { moved_to_copy_ref.current = false; }}
+                                    variant={copy_filled ? 'contained' : 'outlined'}
                                     size="small"
-                                    disabled={copyDisabled}
+                                    disabled={copy_disabled}
                                     onClick={onCopy}
-                                    aria-describedby={warns ? copyWarningId : undefined}
+                                    aria-describedby={warns ? copy_warning_id : undefined}
                                     // "Copied" keeps the colour it had
-                                    color={warns ? 'warning' : copyFilled ? 'secondary' : 'inherit'}
+                                    color={warns ? 'warning' : copy_filled ? 'secondary' : 'inherit'}
                                     startIcon={copied ? <Check /> : warns ? <Warning /> : <ContentCopy />}
                                 >
-                                    {copied ? 'Copied' : shortCopyLabel}
+                                    {copied ? 'Copied' : short_copy_label}
                                 </Button>
                             </Tooltip>
                         </>
@@ -442,9 +442,9 @@ export function WorkflowBar({
                 </Box>
                 <Box sx={{ gridArea: 'menu', justifySelf: 'end' }}>{menu}</Box>
             </Toolbar>
-            {(problems.length > 0 && !startHere || chip || blueprintString && (staleFor || rateWarning)) && (
+            {(problems.length > 0 && !start_here || chip || blueprint_string && (stale_for || rate_warning)) && (
                 <Box sx={{ px: 2, pb: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-                    {problems.length > 0 && !startHere && (
+                    {problems.length > 0 && !start_here && (
                         <Chip
                             size="small"
                             variant="outlined"
@@ -469,13 +469,13 @@ export function WorkflowBar({
                             color={chip.color}
                         />
                     )}
-                    {blueprintString && (staleFor || rateWarning) && <Typography id={copyWarningId} variant="body2" color="warning.main">
-                        {staleFor ? STALE_COPY_TOOLTIP : rateWarning}
+                    {blueprint_string && (stale_for || rate_warning) && <Typography id={copy_warning_id} variant="body2" color="warning.main">
+                        {stale_for ? STALE_COPY_TOOLTIP : rate_warning}
                     </Typography>}
                 </Box>
             )}
             {/* Only empty-build guidance gets a line below the toolbar. Errors are summarized by the count above. */}
-            {note && !(hideStartNote && startHere) && (
+            {note && !(hide_start_note && start_here) && (
                 <Box
                     sx={{
                         px: { xs: 2, sm: 3 },
@@ -491,9 +491,9 @@ export function WorkflowBar({
                     {noteNode(false)}
                 </Box>
             )}
-            {progressNode && (
+            {progress_node && (
                 <Box sx={{ px: { xs: 2, sm: 3 }, pb: 1 }}>
-                    {progressNode}
+                    {progress_node}
                 </Box>
             )}
         </Box>

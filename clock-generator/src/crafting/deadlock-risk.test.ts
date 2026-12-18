@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { deadlockRiskNote, describeSharedItem, sharedItemDeadlockRisks } from "./deadlock-risk";
@@ -8,14 +8,14 @@ import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 const risksOf = (config: Config) => sharedItemDeadlockRisks(createEntityRegistryFromConfig(structuredClone(config)));
 
 // Utility science: inserter 1 brings flying robot frames and low density structures off one belt, inserter 2 low
-// density structures and processing units off another, both into the one machine. Recorded in Factorio 2.1.21 on
-// 2026-10-10 under uneven output swings with backed-up belts: the machine held 16 processing units and 16 low
+// density structures and processing units off another, both into the one machine. Recorded in Factorio on
+// under uneven output swings with backed-up belts: the machine held 16 processing units and 16 low
 // density structures and no frames, inserter 1 held 12 low density structures, and nothing moved in 53 window cycles.
 describe("the deadlock risk of two inserters that bring the same item", () => {
     let utility_science: Config;
 
     beforeAll(async () => {
-        utility_science = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120);
+        utility_science = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120);
     });
 
     it("is a machine with an inserter that brings two items, where another inserter brings one of the same", () => {
@@ -59,7 +59,7 @@ describe("the deadlock risk of two inserters that bring the same item", () => {
 
     it("is on no other sample that generates", async () => {
         const with_risk: string[] = [];
-        for (const [key, path] of Object.entries(ConfigPaths)) {
+        for (const [key, path] of Object.entries(config_paths)) {
             if (risksOf(await loadConfigFromFile(path)).length > 0) {
                 with_risk.push(key);
             }

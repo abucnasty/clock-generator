@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigPaths } from '../config/config-paths';
+import { config_paths } from '../config/config-paths';
 import { dropLanesOf, laneCapacityIssues } from '../config/lane-capacity-validator';
 import { loadConfigFromFile } from '../config/loader';
 import type { Config } from '../config/schema';
@@ -14,7 +14,7 @@ type Belt = Config['belts'][number];
  * the drops onto them at spots that name no lane
  */
 async function utility480(): Promise<Config> {
-    const config = structuredClone(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN)) as Config;
+    const config = structuredClone(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN)) as Config;
     for (const belt of config.belts.filter(it => it.id === 3 || it.id === 4)) {
         const [first] = belt.lanes;
         belt.lanes = [first, { ingredient: null, stack_size: first.stack_size }] as Belt['lanes'];

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { pitchPickupsClock } from "./candidates/pitch-pickups";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { generateClockWithSwingBackoff } from "./generate-clock";
@@ -15,7 +15,7 @@ describe("Pitch Pickups on a subtick clock", () => {
 
     beforeAll(async () => {
         // as the alternative makes it: the room asked for always, backing off the swing count until a clock holds
-        result = generateClockWithSwingBackoff(await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_230), { logger: quiet, lane_hand_room: "always" }, pitchPickupsClock);
+        result = generateClockWithSwingBackoff(await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_230), { logger: quiet, lane_hand_room: "always" }, pitchPickupsClock);
     });
 
     it("holds its rate", () => {

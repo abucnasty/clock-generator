@@ -1,6 +1,6 @@
 import { REPOSITORY_ROOT } from "../../helpers/fixture-paths";
 import { composeProbeSource } from "../../helpers/probe-source";
-import { ConfigPaths } from "../../../../src/config/config-paths";
+import { config_paths } from "../../../../src/config/config-paths";
 import { TargetProductionRateConfigSchema } from "../../../../src/config/schema";
 import fs from "fs";
 import os from "os";
@@ -10,7 +10,7 @@ import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 
 // Factorio permits require only while parsing control.lua. Load the same sources of the recorder's describing Lua into test-local closures.
 const modules = ["types", "helpers", "pickup-supply", "drop-merge", "suggested-target", "extraction", "export"];
-const captureModules = `local capture_modules, require = {}, nil
+const capture_modules = `local capture_modules, require = {}, nil
 require = function(name) return assert(capture_modules[name], name) end
 ` + modules.map(name => {
     const source = fs.readFileSync(path.join(REPOSITORY_ROOT, `clock-generator-recorder/scripts/describe/${name}.lua`), "utf8");
@@ -18,7 +18,7 @@ require = function(name) return assert(capture_modules[name], name) end
 }).join("");
 
 // any scaffold: the builds of copy-spacing-probe.lua stand on their own ground, away from it
-const SCAFFOLD = ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY.replace(/\.json$/, ".scaffold");
+const SCAFFOLD = config_paths.GRENADE_240_FILLS_BELT_EXACTLY.replace(/\.json$/, ".scaffold");
 
 const TICKS = 120;
 
@@ -83,7 +83,7 @@ test("Sidecar exports where the next copy stands and the way the items pass the 
             out: path.join(scratch, "capture.json"), ticks: TICKS + 10, warmup_ticks: 60, settle_ticks: 0,
             seed: [], drill_resource: "coal", unclocked: true, game_speed: 1000, watch: false, timeout_seconds: 300, log() {},
             work_dir: scratch,
-            lua: captureModules + composeProbeSource(path.join(__dirname, "copy-spacing-probe.lua"), { ticks: TICKS, output: "copy-spacing.json" }),
+            lua: capture_modules + composeProbeSource(path.join(__dirname, "copy-spacing-probe.lua"), { ticks: TICKS, output: "copy-spacing.json" }),
         });
         const report = JSON.parse(fs.readFileSync(path.join(scratch, "script-output", "copy-spacing.json"), "utf8")) as { cases: CaseReport[] };
         const read = Object.fromEntries(report.cases.map(found => [found.name, found]));

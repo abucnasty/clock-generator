@@ -1,6 +1,6 @@
 import { itemRef } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { describeFeasibilityIssue } from "../../config/errors";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
@@ -11,8 +11,8 @@ import { belt, feasibilityOfConfig, infinityChest, inserter, lane, withTarget } 
 const fast = { prototype: "fast-inserter", quality: "legendary", stack_size: 4 } as const;
 const bulk = { prototype: "bulk-inserter", quality: "legendary", stack_size: 12 } as const;
 const source = { type: "chest", id: 1 } as const;
-const beltSink = { type: "belt", id: 1 } as const;
-const drop = { ...beltSink, drop: { lane: 1, position: 0 } } as const;
+const belt_sink = { type: "belt", id: 1 } as const;
+const drop = { ...belt_sink, drop: { lane: 1, position: 0 } } as const;
 
 const gears: Config = {
     setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 20, copies: 1 },
@@ -21,7 +21,7 @@ const gears: Config = {
     chests: [infinityChest(1, ["iron-plate"])],
     inserters: [
         inserter(1, source, { type: "machine", id: 1 }),
-        inserter(2, { type: "machine", id: 1 }, beltSink, fast),
+        inserter(2, { type: "machine", id: 1 }, belt_sink, fast),
     ],
 } as Config;
 
@@ -41,7 +41,7 @@ describe("single-item output feasibility", () => {
     });
 
     it("selects a holding fast-inserter clock for Automation 120 below the 20/s per-copy output ceiling", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
         const config: Config = {
             ...sample,
             inserters: sample.inserters.map(entry => entry.source.type === "belt" ? entry : { ...entry, ...fast }),
@@ -53,12 +53,12 @@ describe("single-item output feasibility", () => {
         expect(output.capacity?.toString()).toBe("20");
     });
 
-    const onOneLane = (fixed: boolean, stackFed = false): Config => ({
+    const onOneLane = (fixed: boolean, stack_fed = false): Config => ({
         ...gears,
         inserters: [
             gears.inserters[0],
-            ...[2, 3].map(id => inserter(id, { type: "machine", id: 1 }, fixed ? { ...drop, drop: { lane: 1, position: 4 * id } } : beltSink,
-                stackFed && id === 3 ? { prototype: "stack-inserter", quality: "legendary", stack_size: 16 } : bulk)),
+            ...[2, 3].map(id => inserter(id, { type: "machine", id: 1 }, fixed ? { ...drop, drop: { lane: 1, position: 4 * id } } : belt_sink,
+                stack_fed && id === 3 ? { prototype: "stack-inserter", quality: "legendary", stack_size: 16 } : bulk)),
         ],
     });
 
@@ -88,7 +88,7 @@ describe("single-item output feasibility", () => {
             inserters: [
                 gears.inserters[0],
                 inserter(2, { type: "machine", id: 1 }, { type: "chest", id: 2 }),
-                inserter(3, source, beltSink, { ...fast, filters: [itemRef(circuit), itemRef(plate)] }),
+                inserter(3, source, belt_sink, { ...fast, filters: [itemRef(circuit), itemRef(plate)] }),
             ],
         };
         const { cut, issues } = feasibilityOfConfig(config);

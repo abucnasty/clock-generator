@@ -61,8 +61,8 @@ export function heldOrderOf(held: readonly string[], alternatives: Pick<ClockAlt
     const ranked = rankOrderOf(alternatives).map(index => alternatives[index].id);
     const there = new Set(ranked);
     const kept = held.filter(id => there.has(id));
-    const keptIds = new Set(kept);
-    return [...kept, ...ranked.filter(id => !keptIds.has(id))];
+    const kept_ids = new Set(kept);
+    return [...kept, ...ranked.filter(id => !kept_ids.has(id))];
 }
 
 /**

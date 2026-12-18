@@ -18,7 +18,7 @@ import { chestLabel, settingsSlotId } from '../utils/entityLabel';
 
 interface ChestsFormProps {
     chests: ChestFormData[];
-    itemNames: string[];
+    item_names: string[];
     onAdd: (chestType?: ChestType) => void;
     onUpdate: (index: number, updates: Partial<ChestFormData>) => void;
     onSwitchType: (index: number, newType: ChestType) => void;
@@ -29,7 +29,7 @@ interface ChestsFormProps {
 
 function ChestsFormComponent({
     chests,
-    itemNames,
+    item_names,
     onAdd,
     onUpdate,
     onSwitchType,
@@ -90,28 +90,28 @@ function ChestsFormComponent({
                     actions={(
                         <>
                             <AddButton label="Buffer chest" onClick={() => add(ChestType.BUFFER_CHEST)} />
-                            <AddButton label="Infinity chest" focusTarget={false} onClick={() => add(ChestType.INFINITY_CHEST)} />
-                            <AddMenuButton label="Vehicle or silo" focusTarget={false} items={CONTAINER_CHEST_TYPES.map(type => ({
+                            <AddButton label="Infinity chest" focus_target={false} onClick={() => add(ChestType.INFINITY_CHEST)} />
+                            <AddMenuButton label="Vehicle or silo" focus_target={false} items={CONTAINER_CHEST_TYPES.map(type => ({
                                 label: CHEST_TYPE_LABELS[type], icon: <FactorioIcon name={chestTypeIcon(type)} size={20} alt="" />, onSelect: () => add(type),
                             }))} />
                         </>
                     )}
                 >
-                    <SortableList itemKeys={chests.map((c) => c._uuid)} onReorder={onReorder}>
+                    <SortableList item_keys={chests.map((c) => c._uuid)} onReorder={onReorder}>
                     {chests.map((chest, index) => {
                         const label = chestLabel(chest);
                         return <EntityRow key={chest._uuid} kind="chest" row={chest} label={label} icon={<FactorioIcon name={chestTypeIcon(chest.type)} size={28} alt="" />}>
-                            {dragHandle => <>
-                                <EntityRowTop dragHandle={dragHandle} stackBelow={600} actions={<EntityRowActions kind="chest" id={chest.id} label={label}
+                            {drag_handle => <>
+                                <EntityRowTop drag_handle={drag_handle} stack_below={600} actions={<EntityRowActions kind="chest" id={chest.id} label={label}
                                     details={isContainerChest(chest)} index={index} count={chests.length} onReorder={onReorder} onDuplicate={duplicate} onDelete={remove} />}>
                                     <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-                                        <ChestFields chest={chest} itemNames={itemNames} storageHelp={STORAGE_SIZE_HELP} containerDetails={false}
+                                        <ChestFields chest={chest} item_names={item_names} storage_help={STORAGE_SIZE_HELP} container_details={false}
                                             onChange={updates => onUpdate(index, updates)} onSwitchType={type => onSwitchType(index, type)} />
                                     </Box>
                                 </EntityRowTop>
-                                {isContainerChest(chest) && <EntitySettings actionContainerId={settingsSlotId('chest', chest.id)} label={label}
+                                {isContainerChest(chest) && <EntitySettings action_container_id={settingsSlotId('chest', chest.id)} label={label}
                                     summary={<ContainerChestSummary chest={chest} />}>
-                                    <ContainerChestFields chest={chest} itemNames={itemNames} dialog onChange={updates => onUpdate(index, updates)} />
+                                    <ContainerChestFields chest={chest} item_names={item_names} dialog onChange={updates => onUpdate(index, updates)} />
                                 </EntitySettings>}
                             </>}
                         </EntityRow>;

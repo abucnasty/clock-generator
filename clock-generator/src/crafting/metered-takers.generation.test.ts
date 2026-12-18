@@ -8,7 +8,7 @@ import { buildAsBuiltConfig, runClockOnBuild } from "./trial";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives, planClockAlternatives, type ClockAlternativesResult, type ClockAlternativeRun } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { ConfigSchema, type Config } from "../config/schema";
 import { runClockAlternativeTask } from "./alternatives";
 import { meteredTakersClock } from "./candidates/metered-takers";
@@ -17,7 +17,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, runCoordinatedSourcesTask, type BlueprintGenerationResult } from "./generate-blueprint";
 import { CircuitReplay } from "./circuit-replay";
 
-/** The six science outputs, which #877's output windows clock */
+/** The six science outputs, which 's output windows clock */
 const SCIENCE_OUTPUTS = [1, 4, 11, 13, 18, 19];
 
 /** Replay both exported circuits from the wires of their blueprints and compare what each enable combinator puts out, tick
@@ -269,8 +269,8 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
 
     // The belt-fed inputs of the assemblers the second foundry's takers feed: PU and FRF from turbo belt 2
     const BELT_INPUTS = [12, 20, 21];
-    // The modeled wake-ups of the selected clock on master after #877 (1,620.45 a minute a copy), and the most the screen of the
-    // padded one-window form held at on #877's windows (964.77)
+    // The modeled wake-ups of the selected clock on master (1,620.45 a minute a copy), and the most the screen of the
+    // padded one-window form held at's windows (964.77)
     const BEFORE_WAKE_UPS = 1620.45;
     const SCREENED_WAKE_UPS = 964.77;
     const SERVICE_TICKS = 108;
@@ -384,11 +384,11 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
 // target, and the clock made before the fallbacks is stable, so the metered takers clock is planned and never made
 describe("Round-Robin Polling with metered takers where a clock made before it is stable", () => {
     it("is planned as a fallback and not made", async () => {
-        const configuration = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const configuration = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
         const fallbacks = planClockAlternatives(configuration, { logger: quiet }).tasks.filter(task => task.fallback === true).map(task => task.id);
         expect(fallbacks).toContain("metered-takers");
         const events: MakerLogEvent[] = [];
-        const generated = generateClockAlternatives(configuration, { logger: quiet, maker_log: event => { events.push(event); } });
+        const generated = generateClockAlternatives(configuration, { logger: quiet, makerLog: event => { events.push(event); } });
         expect(generated.alternatives[generated.selected_index].verdict).toBe("stable");
         expect(generated.alternatives.filter(it => it.maker === "metered-takers")).toEqual([]);
         expect(generated.not_made.filter(it => it.id === "metered-takers")).toEqual([]);

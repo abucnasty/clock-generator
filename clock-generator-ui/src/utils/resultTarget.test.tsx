@@ -17,10 +17,10 @@ import type { CraftingMachineData } from '../worker/types';
 
 FactorioDataService.initialize(JSON.parse(data));
 
-const factorioData = JSON.parse(data) as { crafting_machine: Record<string, CraftingMachineData['machines'][number]>; recipe: Record<string, { categories: string[] }> };
-const craftingMachines: CraftingMachineData = {
-    machines: Object.values(factorioData.crafting_machine),
-    recipeCategories: Object.fromEntries(Object.entries(factorioData.recipe).map(([name, recipe]) => [name, recipe.categories])),
+const factorio_data = JSON.parse(data) as { crafting_machine: Record<string, CraftingMachineData['machines'][number]>; recipe: Record<string, { categories: string[] }> };
+const crafting_machines: CraftingMachineData = {
+    machines: Object.values(factorio_data.crafting_machine),
+    recipeCategories: Object.fromEntries(Object.entries(factorio_data.recipe).map(([name, recipe]) => [name, recipe.categories])),
 };
 
 // one recycler voiding iron ore: four infinity-chest inserters in, a car for its results, two inserters from the car back in
@@ -30,28 +30,28 @@ const recipeLabel = ({ name }: import('clock-generator/light').RecipeRef) => `[$
 describe('the machine a row is, and the container it puts its results into', () => {
     it('is a field of the machine the draft dialog saves, and a machine changed to one that places nothing loses it', () => {
         const form = configToFormData(config);
-        expect(machineChoicePatch('assembling-machine-3', form.machines[0], craftingMachines)).toEqual({
+        expect(machineChoicePatch('assembling-machine-3', form.machines[0], crafting_machines)).toEqual({
             prototype: 'assembling-machine-3', _prototype_source: 'hand', result_target: undefined });
-        expect(machineChoicePatch('recycler', form.machines[0], craftingMachines)).toEqual({ prototype: 'recycler', _prototype_source: 'hand' });
-        expect(machineChoicePatch('assembling-machine-3', { }, craftingMachines)).toEqual({ prototype: 'assembling-machine-3', _prototype_source: 'hand' });
-        const next = patchMachine(form, 0, machineChoicePatch('assembling-machine-3', form.machines[0], craftingMachines));
+        expect(machineChoicePatch('recycler', form.machines[0], crafting_machines)).toEqual({ prototype: 'recycler', _prototype_source: 'hand' });
+        expect(machineChoicePatch('assembling-machine-3', { }, crafting_machines)).toEqual({ prototype: 'assembling-machine-3', _prototype_source: 'hand' });
+        const next = patchMachine(form, 0, machineChoicePatch('assembling-machine-3', form.machines[0], crafting_machines));
         expect('result_target' in next.machines[0]).toBe(false);
     });
 
     it('is told from the game data\'s vector_to_place_result, never from a name', () => {
-        expect(placesResults({ prototype: 'recycler' }, craftingMachines)).toBe(true);
+        expect(placesResults({ prototype: 'recycler' }, crafting_machines)).toBe(true);
         for (const prototype of ['assembling-machine-3', 'electric-furnace', 'cryogenic-plant', 'no-such-machine', undefined]) {
-            expect(placesResults({ prototype }, craftingMachines)).toBe(false);
+            expect(placesResults({ prototype }, crafting_machines)).toBe(false);
         }
         // a machine of another name with the field places its results; the recycler without it does not
-        const renamed: CraftingMachineData = { ...craftingMachines, machines: [{ name: 'voider', type: 'furnace', crafting_categories: ['recycling'], burner_fuel_categories: [], crafting_speed: 1, vector_to_place_result: [0, -2] },
+        const renamed: CraftingMachineData = { ...crafting_machines, machines: [{ name: 'voider', type: 'furnace', crafting_categories: ['recycling'], burner_fuel_categories: [], crafting_speed: 1, vector_to_place_result: [0, -2] },
             { name: 'recycler', type: 'furnace', crafting_categories: ['recycling'], burner_fuel_categories: [], crafting_speed: 1 }] };
         expect(placesResults({ prototype: 'voider' }, renamed)).toBe(true);
         expect(placesResults({ prototype: 'recycler' }, renamed)).toBe(false);
     });
 
     it('is carried by the data the page loads', () => {
-        expect(craftingMachines.machines.filter(machine => machine.vector_to_place_result !== undefined).map(machine => machine.name)).toEqual(['recycler']);
+        expect(crafting_machines.machines.filter(machine => machine.vector_to_place_result !== undefined).map(machine => machine.name)).toEqual(['recycler']);
     });
 });
 
@@ -64,20 +64,20 @@ describe('the direct output target picker', () => {
     it('offers the build\'s machines and containers with what they hold', () => {
         const options = resultTargetOptions(build, recipeLabel);
         expect(options.map(option => [option.type, option.id, option.icon])).toEqual([['machine', 1, 'recycler'], ['chest', 1, 'car'], ['chest', 2, 'infinity-chest']]);
-        expect(options[2]).toMatchObject({ label: 'Chest 2', ingredientIcons: [fixtureItem('iron-ore')] });
+        expect(options[2]).toMatchObject({ label: 'Chest 2', ingredient_icons: [fixtureItem('iron-ore')] });
     });
 
     it('names the car by what the recycler puts into it, as the engine counts the container\'s items', () => {
         const getRecipeInfo = ({ name }: import('clock-generator/light').RecipeRef) => name === config.machines[0].recipe.name ? { ingredients: [fixtureItem('iron-ore')], results: [fixtureItem('iron-ore')] } : null;
         const options = resultTargetOptions(build, recipeLabel, getRecipeInfo);
-        expect(options[1]).toMatchObject({ label: 'Car 1', ingredientIcons: [fixtureItem('iron-ore')] });
+        expect(options[1]).toMatchObject({ label: 'Car 1', ingredient_icons: [fixtureItem('iron-ore')] });
         // a machine that puts its results elsewhere does not name this one
         const elsewhere = { ...build, machines: build.machines.map(machine => ({ ...machine, result_target: { type: 'chest' as const, id: 2 } })) };
         expect(resultTargetOptions(elsewhere, recipeLabel, getRecipeInfo)[1].sublabel).toBe('No items inferred');
     });
 
     const showField = (machine: Pick<MachineFormData, 'id' | 'result_target'>, of = build, onChange = vi.fn()) =>
-        ({ ...show(<ResultTargetField machine={machine} machineLabel="Machine 1" build={of} onChange={onChange} />), onChange });
+        ({ ...show(<ResultTargetField machine={machine} machine_label="Machine 1" build={of} onChange={onChange} />), onChange });
     const field = () => screen.getByRole<HTMLInputElement>('combobox', { name: resultTargetName('Machine 1') });
 
     it('can search receivers and has an explicit no-receiver ground choice (14)', async () => {
@@ -118,7 +118,7 @@ describe('the direct output target picker', () => {
         const unset = removeChest(form, 0);
         showField(unset.machines[0], buildOf(unset));
         act(() => {
-            expect(focusProblemTarget({ kind: 'machine-result-target', machineId: 1 })).toBe(true);
+            expect(focusProblemTarget({ kind: 'machine-result-target', machine_id: 1 })).toBe(true);
         });
         expect(document.activeElement).toBe(field());
     });

@@ -133,7 +133,7 @@ function recipeGroupOf(machines: readonly MachineConfiguration[], target?: ItemR
  * 6. Sum the rates of the recipe's machines, or of all recipes making the selected fluid. Copies is 1.
  */
 export function inferSuggestedTarget(
-    machines: readonly MachineConfiguration[], internalItems?: ItemSet, picked?: ItemRef,
+    machines: readonly MachineConfiguration[], internal_items?: ItemSet, picked?: ItemRef,
     fluids = terminalFluidProducts(machines.map(machine => machine.recipe.name)),
 ): O.Option<NumericTarget> {
     const by_recipe = new RecipeMap<MachineConfiguration[]>();
@@ -146,7 +146,7 @@ export function inferSuggestedTarget(
         .map(of_recipe => recipeGroupOf(of_recipe, target))
         .filter((group): group is RecipeGroup => group !== null);
 
-    const terminal = eligibleRecipeGroups(groups, internalItems, fluids);
+    const terminal = eligibleRecipeGroups(groups, internal_items, fluids);
     const selected = terminal.filter(group => group.fluid && sameItem(group.product, picked));
     const items = terminal.filter(group => !group.fluid);
     const final = selected.length > 0 ? selected : items.length > 0 ? items : terminal;
@@ -165,9 +165,9 @@ export function inferSuggestedTarget(
     return O.some({ item: best.product, items_per_second: rate, copies: 1 });
 }
 
-function eligibleRecipeGroups(groups: readonly RecipeGroup[], internalItems: ItemSet | undefined, fluids: readonly ItemRef[]): RecipeGroup[] {
+function eligibleRecipeGroups(groups: readonly RecipeGroup[], internal_items: ItemSet | undefined, fluids: readonly ItemRef[]): RecipeGroup[] {
     return groups.filter(group => group.fluid ? fluids.some(fluid => sameItem(fluid, group.product)) :
-        !internalItems?.has(group.product) && !groups.some(other => !sameRecipe(other.recipe, group.recipe) && other.ingredients.has(group.product)));
+        !internal_items?.has(group.product) && !groups.some(other => !sameRecipe(other.recipe, group.recipe) && other.ingredients.has(group.product)));
 }
 
 /**
@@ -314,19 +314,19 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
 
 /**
  * The setpoint to suggest for a paste from the sidecar mod: the export's own `suggested_target` when it is valid, else
- * the one worked out from the machines (an export from a mod before 0.8.0), else None. With the paste's inserters and
+ * the one worked out from the machines (an export from a mod), else None. With the paste's inserters and
  * belts, it is held to the belt the product is put on; with the rest of the paste too, to the engine's most for the
  * whole build. The lowest of the three is the suggestion, and the one that decides it is named.
  */
 export function suggestedTargetOf(
     raw: unknown, machines: readonly MachineConfiguration[], outputs?: PastedOutputs, rest?: PastedRest,
-    internalItems?: ItemSet, picked?: ItemRef, terminal?: NumericTarget, fluids?: ItemRef[],
+    internal_items?: ItemSet, picked?: ItemRef, terminal?: NumericTarget, fluids?: ItemRef[],
 ): O.Option<SuggestedTarget> {
     return pipe(
         parseSuggestedTarget(raw),
         O.map((target): SuggestedTarget => ({ target, source: "mod" })),
         O.alt(() => pipe(
-            terminal === undefined ? inferSuggestedTarget(machines, internalItems, picked, fluids) : O.some(terminal),
+            terminal === undefined ? inferSuggestedTarget(machines, internal_items, picked, fluids) : O.some(terminal),
             O.map((target): SuggestedTarget => ({
                 target, source: "inferred",
                 ...(machines.some(machine => sameItem(fluidSetpointProductOf(setpointOutputOf(machine.recipe.name)), target.item))

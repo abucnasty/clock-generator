@@ -3,7 +3,7 @@ import fs from "fs";
 import { itemRef, sameItem } from "../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { Config } from "../config/schema";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { SerializableClockWindows } from "./clock";
 import { behindTargetIn, CopyMade, describeSharedLaneLoss, judgedCopiesMade, judgeSharedLanes as judgeSharedLanesOnDefault, RunOfCopies, SharedLaneJudgement, SharedLaneLoss, TargetRates } from "./shared-lane-verdict";
@@ -36,7 +36,7 @@ const dead_end = { lane_end: { kind: "dead_end" } };
 // The scenario's speeds, the inserter build's third copy: the inserter crafting cases below were measured at them, and their hands' timing follows them
 const THIRD_COPY_SPEEDS = { 4: 40.3125, 5: 86.1655 };
 
-// abucnasty's chemical science build (#725): 5.5 copies 18 tiles apart. Its two input belts run east and each ends in an
+// abucnasty's chemical science build: 5.5 copies 18 tiles apart. Its two input belts run east and each ends in an
 // underground entrance with no exit, so all four input lanes are dead ends: the advanced circuits and the sulfur on belt 2,
 // taken by inserters 3 and 6 of each copy, the gears and the steel on belt 1, taken by inserters 7 and 10. The four clocks
 // recorded in the game on it: under Coordinated Sources and Takt Batches the third machine along the lane (copy 2's first)
@@ -93,7 +93,7 @@ describe("the clocks recorded on the chemical science build whose copies share d
     });
 });
 
-// #660: INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK in the game, three copies 9 tiles apart on two ore belts that run east into
+// INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK in the game, three copies 9 tiles apart on two ore belts that run east into
 // loaders, both lanes of each an infinite end that never stands (recorded), and an electronic-circuit belt that ends in a
 // dead end: its last tile faces nothing, and no item leaves it past the last taker (recorded). The game ran the five clocks
 // with these enable windows (read off the recording, a window cycle of 216 ticks): under Takt Batches with 6 swings copy 3
@@ -173,7 +173,7 @@ describe("the clocks recorded on the inserter build whose copies share flowing o
 describe("a clock whose copy is short by more than one hand in the run twice as long", () => {
     it("fails it on that copy", async () => {
         const infinite_end = { lane_end: { kind: "infinite" } };
-        const config = withFacts(withoutSharedLaneFacts(await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240)),
+        const config = withFacts(withoutSharedLaneFacts(await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240)),
             { "1/1": infinite_end, "3/1": infinite_end, "3/2": infinite_end, "4/1": infinite_end });
         const windows = {
             "inserter:1": [{ start: 2, end: 18 }], "inserter:2": [{ start: 0, end: 0 }], "inserter:3": [{ start: 2, end: 19 }],
@@ -191,7 +191,7 @@ describe("a clock whose copy is short by more than one hand in the run twice as 
 
     it("keeps beside each loss what the run shows", async () => {
         const infinite_end = { lane_end: { kind: "infinite" } };
-        const config = withFacts(withoutSharedLaneFacts(await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240)),
+        const config = withFacts(withoutSharedLaneFacts(await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240)),
             { "1/1": infinite_end, "3/1": infinite_end, "3/2": infinite_end, "4/1": infinite_end });
         const windows = {
             "inserter:1": [{ start: 2, end: 18 }], "inserter:2": [{ start: 0, end: 0 }], "inserter:3": [{ start: 2, end: 19 }],
@@ -213,7 +213,7 @@ describe("a clock whose copy is short by more than one hand in the run twice as 
 // infinite end, which the sample stated before it stated the ends the build has; the test keeps those ends.
 describe("the clocks whose third copy puts its last ore hand down a few ticks after one copy alone", async () => {
     const infinite_end = { lane_end: { kind: "infinite" } };
-    const config = withFacts(atSpeeds(await loadConfigFromFile(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), THIRD_COPY_SPEEDS),
+    const config = withFacts(atSpeeds(await loadConfigFromFile(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), THIRD_COPY_SPEEDS),
         { "1/1": infinite_end, "1/2": infinite_end, "4/1": infinite_end, "4/2": infinite_end });
     const clocks: Record<string, { window_cycle_ticks: number; windows: SerializableClockWindows }> =
         JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "inserter-crafting-240-generated-clocks-copy-3-one-hand-late.json"), "utf8"));
@@ -230,7 +230,7 @@ describe("the clocks whose third copy puts its last ore hand down a few ticks af
 // The copy alone is still filling a furnace's plate stock there; copy 3 filled it earlier. The game holds the clock.
 describe("a clock whose copy takes less from a shared lane than one copy alone while every machine keeps its target rate", () => {
     it("holds it, with no other run", async () => {
-        const config = atSpeeds(await loadConfigFromFile(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), THIRD_COPY_SPEEDS);
+        const config = atSpeeds(await loadConfigFromFile(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK), THIRD_COPY_SPEEDS);
         const windows = {
             "inserter:1": [{ start: 0, end: 8 }, { start: 33, end: 44 }, { start: 69, end: 71 }],
             "inserter:2": [{ start: 0, end: 8 }, { start: 33, end: 44 }, { start: 69, end: 71 }],
@@ -313,7 +313,7 @@ describe("the rate of all the copies that a judgement gives, of the runs the ver
 // swings, 4 output swings a window cycle of 176 ticks) moved 704 packs in every one of 21 window cycles in each row.
 describe("the logistic science build of 11 copies on two dead-ended lanes", () => {
     it("holds the clock recorded on it on every copy", async () => {
-        const config = withFacts(await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240), { "2/1": dead_end, "2/2": dead_end });
+        const config = withFacts(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240), { "2/1": dead_end, "2/2": dead_end });
         const windows = { "inserter:1": [{ start: 52, end: 71 }, { start: 76, end: 95 }], "inserter:2": [{ start: 1, end: 49 }] };
         const judged = judgeSharedLanes(config, windows, 176, quiet);
         expect(judged).toMatchObject({ losses: [], simulated: true, lanes: ["2/1", "2/2"] });
@@ -323,10 +323,10 @@ describe("the logistic science build of 11 copies on two dead-ended lanes", () =
 // The automation science 240 build states its output belt. In the game (three recordings of the whole build) the clock
 // takt_batches_observed of the build (4cc378b0763b) leaves copies 4 and 8 short: their side belts fill at their joins onto
 // the output belt, and their output inserters wait. Under Time-Study Windows (b1490c9f2c49) the game's copy 4 makes 96 and
-// 80 packs in turn, for good (two recordings, Factorio 2.1.24): its join is full every other window cycle.
+// 80 packs in turn, for good (two recordings): its join is full every other window cycle.
 describe("a copy short because its side belt is full at its join onto the output belt", async () => {
     // from the cold start, as measured (the backpressure start's fill adds a window cycle the check counts: 85 of 340 hands)
-    const sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+    const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
     const config = { ...sample, overrides: { ...sample.overrides, judged_start: "cold" as const } };
     const output = [{ start: 1, end: 37 }, { start: 109, end: 145 }];
     const clocks: Record<string, SerializableClockWindows> = {
@@ -380,11 +380,11 @@ describe("a copy short because its side belt is full at its join onto the output
 });
 
 // The lithium plate build, one copy: six furnaces whose output inserters put their plates on the two rows' lines of the output
-// belt (tests/configs/lithium-rows.ts); no inserter takes from a belt, so no lane is shared. Two clocks recorded in the game
-// (Factorio 2.1.24): the 4,320-tick clock falls short as built (5,120, 5,664, 5,680 and 5,680 of 5,760 a window cycle) and
+// belt (tests/configs/lithium-rows.ts); no inserter takes from a belt, so no lane is shared. Two clocks recorded in the game:
+// the 4,320-tick clock falls short as built (5,120, 5,664, 5,680 and 5,680 of 5,760 a window cycle) and
 // holds with one furnace a row on the lines; the 2,160-tick clock holds as built at four starts.
 describe("the output belt of a build of one copy that shares no lane, on the lithium plate build", async () => {
-    const sample = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST);
+    const sample = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST);
     const clocks: Record<"short_in_game" | "holds_in_game", { window_cycle_ticks: number; output_swings?: number; windows: SerializableClockWindows }> =
         JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "lithium-plate-80-recorded-clocks.json"), "utf8"));
     const judged = (config: Config, id: keyof typeof clocks) => {
@@ -520,7 +520,7 @@ describe("the facts of the lanes the check keeps for the maker log", async () =>
     });
 
     it("puts a loss down to the join where the copy's side belt is full at its join, else to the lane", async () => {
-        const automation = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const automation = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const takt = { "inserter:2": [{ start: 1, end: 37 }, { start: 109, end: 145 }],
             "inserter:1": [{ start: 13, end: 38 }, { start: 42, end: 65 }, { start: 133, end: 154 }, { start: 181, end: 193 }] };
         const judged = judgeSharedLanes(automation, takt, 216, quiet, { for_log: true });
@@ -551,7 +551,7 @@ const MISSED_SWINGS_SWINGS_2 = ["copper-plate", "iron-gear-wheel"].map(name => (
 // output while the hand held items); the log gives each window cycle the condition the hand waited for when its window closed.
 describe("the missed swings of a clock whose second copy loses swings on both lanes of its belt", () => {
     it("gives the copy, its pickups by window cycle and a condition for each window cycle with a missed swing", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const windows = { "inserter:1": [{ start: 28, end: 51 }], "inserter:2": [{ start: 1, end: 13 }] };
         const judged = judgeSharedLanes({ ...config, overrides: { ...config.overrides, terminal_swing_count: 2 } }, windows, 72, quiet, { for_log: true });
         expect(new Set(judged.losses.map(loss => loss.copy))).toEqual(new Set([2]));

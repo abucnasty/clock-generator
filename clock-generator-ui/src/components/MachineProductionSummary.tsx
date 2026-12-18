@@ -9,12 +9,12 @@ import { productKindOf } from '../utils/fluids';
 import { nameInSentence } from '../utils/entityLabel';
 
 /** Capacity or steady-state demand, always per machine in one copy of the build. */
-export function MachineProductionSummary({ facts, targetRate, atTarget = false }: { facts: SerializableMachineFacts; targetRate?: MachineTargetRate; atTarget?: boolean }) {
+export function MachineProductionSummary({ facts, target_rate, at_target = false }: { facts: SerializableMachineFacts; target_rate?: MachineTargetRate; at_target?: boolean }) {
     const { itemLabel } = useGameNames();
-    const share = targetRate?.crafting_share ?? 1;
-    const inputAtTarget = atTarget && targetRate !== undefined;
-    const mode = inputAtTarget ? 'planned at target' : 'maximum';
-    const fuelTiming = inputAtTarget ? 'averaged at target' : 'while crafting';
+    const share = target_rate?.crafting_share ?? 1;
+    const input_at_target = at_target && target_rate !== undefined;
+    const mode = input_at_target ? 'planned at target' : 'maximum';
+    const fuel_timing = input_at_target ? 'averaged at target' : 'while crafting';
     // Older saved facts have no output vector. Their scalar fields remain the main-product alias.
     const outputs = facts.outputs?.length ? facts.outputs : [{
         item_name: facts.output_item,
@@ -24,8 +24,8 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
         output_block_size: facts.output_block_size,
         stochastic: false,
     }];
-    const targetRatesUnavailable = atTarget && outputs.some(output => !targetRate?.outputs?.some(candidate => sameItem(candidate.item_name, output.item_name)));
-    return <Box role="group" aria-label={`${targetRate ? 'Production per machine at the setpoint' : 'Maximum production per machine'}`} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
+    const target_rates_unavailable = at_target && outputs.some(output => !target_rate?.outputs?.some(candidate => sameItem(candidate.item_name, output.item_name)));
+    return <Box role="group" aria-label={`${target_rate ? 'Production per machine at the setpoint' : 'Maximum production per machine'}`} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
         {facts.inputs.length > 0 && <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%' }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
             {facts.inputs.map((input, index) => {
@@ -33,7 +33,7 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
                 const label = `${itemLabel(input.item_name)}: ${mode} consumption ${formatNumberText(rate)} per second per machine (${formatNumberText(input.amount_per_craft)} per craft)`;
                 return <Tooltip key={index} title={label} arrow>
                     <Box component="span" tabIndex={0} role="img" aria-label={label} sx={{ display: 'inline-flex', borderRadius: 0.5 }}>
-                        <CountedIcon name={input.item_name} quantity={formatRateText(rate, { productKind: productKindOf(input.item_name) })} />
+                        <CountedIcon name={input.item_name} quantity={formatRateText(rate, { product_kind: productKindOf(input.item_name) })} />
                     </Box>
                 </Tooltip>;
             })}
@@ -43,35 +43,35 @@ export function MachineProductionSummary({ facts, targetRate, atTarget = false }
             {facts.inputs.length > 0 && <ArrowForward aria-hidden sx={{ fontSize: 14, color: 'text.secondary' }} />}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
                 {outputs.map((output, index) => {
-                    const plannedRate = atTarget
-                        ? targetRate?.outputs?.find(candidate => sameItem(candidate.item_name, output.item_name))?.rate_per_second
+                    const planned_rate = at_target
+                        ? target_rate?.outputs?.find(candidate => sameItem(candidate.item_name, output.item_name))?.rate_per_second
                         : undefined;
-                    const showingCapacity = !atTarget || plannedRate === undefined;
-                    const outputRate = showingCapacity ? output.rate_per_second : plannedRate;
-                    const quantity = outputRate === undefined ? '—' : formatRateText(outputRate, { productKind: output.product_kind });
-                    const rateLabel = showingCapacity ? `${output.stochastic ? 'expected capacity' : 'capacity'} ${formatNumberText(outputRate)} per second` : `at target ${formatNumberText(outputRate)} per second`;
-                    const label = `${itemLabel(output.item_name)}: ${rateLabel} per machine. ${formatNumberText(output.amount_per_craft)} per craft${output.stochastic ? ', expected' : ''}.`;
+                    const showing_capacity = !at_target || planned_rate === undefined;
+                    const output_rate = showing_capacity ? output.rate_per_second : planned_rate;
+                    const quantity = output_rate === undefined ? '—' : formatRateText(output_rate, { product_kind: output.product_kind });
+                    const rate_label = showing_capacity ? `${output.stochastic ? 'expected capacity' : 'capacity'} ${formatNumberText(output_rate)} per second` : `at target ${formatNumberText(output_rate)} per second`;
+                    const label = `${itemLabel(output.item_name)}: ${rate_label} per machine. ${formatNumberText(output.amount_per_craft)} per craft${output.stochastic ? ', expected' : ''}.`;
                     return <Tooltip key={index} title={label} arrow>
                         <Box component="span" tabIndex={0} role="img" aria-label={`${itemLabel(output.item_name)}: ${quantity} ${output.stochastic ? 'expected' : ''}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, borderRadius: 0.5 }}>
                             <CountedIcon name={output.item_name} quantity={quantity} />
                             {output.stochastic && <Typography component="span" variant="caption" color="text.secondary">Expected</Typography>}
-                            {atTarget && showingCapacity && <Typography component="span" variant="caption" color="text.secondary">Capacity</Typography>}
+                            {at_target && showing_capacity && <Typography component="span" variant="caption" color="text.secondary">Capacity</Typography>}
                         </Box>
                     </Tooltip>;
                 })}
             </Box>
         </Box>
-        {targetRatesUnavailable && <Typography component="span" variant="caption" color="text.secondary">Rate at the setpoint unavailable</Typography>}
-        {facts.fuel && <Tooltip title={`Consumes ${nameInSentence(itemLabel(facts.fuel.item_name))} as fuel: ${formatNumberText(facts.fuel.consumption_rate_per_second * share)}/s ${fuelTiming} (${formatNumberText(facts.fuel.amount_per_craft)} per craft).`} arrow>
-            <Box component="span" tabIndex={0} role="img" aria-label={`Fuel: ${itemLabel(facts.fuel.item_name)}, ${formatNumberText(facts.fuel.consumption_rate_per_second * share)} per second ${fuelTiming}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, borderLeft: 1, borderColor: 'divider', pl: 0.75, borderRadius: 0.5 }}>
+        {target_rates_unavailable && <Typography component="span" variant="caption" color="text.secondary">Rate at the setpoint unavailable</Typography>}
+        {facts.fuel && <Tooltip title={`Consumes ${nameInSentence(itemLabel(facts.fuel.item_name))} as fuel: ${formatNumberText(facts.fuel.consumption_rate_per_second * share)}/s ${fuel_timing} (${formatNumberText(facts.fuel.amount_per_craft)} per craft).`} arrow>
+            <Box component="span" tabIndex={0} role="img" aria-label={`Fuel: ${itemLabel(facts.fuel.item_name)}, ${formatNumberText(facts.fuel.consumption_rate_per_second * share)} per second ${fuel_timing}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, borderLeft: 1, borderColor: 'divider', pl: 0.75, borderRadius: 0.5 }}>
                 <LocalFireDepartmentOutlined aria-hidden sx={{ fontSize: 14 }} />
                 <Typography component="span" variant="caption">Fuel</Typography>
                 <ItemIcon item={facts.fuel.item_name} size={18} alt="" />
             </Box>
         </Tooltip>}
-        {targetRate && <Tooltip title={`Demand for one machine in one copy of the build. ${share > 1 ? 'Above capacity: lower the target or add capacity.' : 'Planned steady-state utilization; generated-clock performance may differ.'}`} arrow>
+        {target_rate && <Tooltip title={`Demand for one machine in one copy of the build. ${share > 1 ? 'Above capacity: lower the target or add capacity.' : 'Planned steady-state utilization; generated-clock performance may differ.'}`} arrow>
             <Typography component="span" tabIndex={0} variant="caption" sx={{ color: share > 1 ? 'warning.main' : 'text.secondary', whiteSpace: 'nowrap', borderRadius: 0.5 }}>
-                {formatNumberText(share * 100, { maxDecimals: 1 })}% capacity{share > 1 ? ' — above max' : ''}
+                {formatNumberText(share * 100, { max_decimals: 1 })}% capacity{share > 1 ? ' — above max' : ''}
             </Typography>
         </Tooltip>}
     </Box>;

@@ -4,7 +4,7 @@ import { assertLaneCapacity, describeOnePerCopyFeed, laneCapacityIssues, onePerC
 import { FeasibilityError, LaneCapacityError, LaneRateError, SharedLaneSupplyError } from './errors';
 import { Config, ConfigSchema } from './schema';
 import { validateConfig } from '../crafting/plan/validate-config';
-import { ConfigPaths } from './config-paths';
+import { config_paths } from './config-paths';
 import { loadConfigFromFile } from './loader';
 import { toPlannerFacts } from '../crafting/facts/to-planner-facts';
 import { plannerGraphOf } from '../crafting/graph/build-graph';
@@ -373,7 +373,7 @@ describe('the side a drop lands on, on an either-lane belt', () => {
     describe('on the utility science 320 sample', () => {
         // belt 3 lists its item on both lanes and its drops name no spot: they are read as both lanes, 160 of 240
         it('warns of the lane of belt 4', async () => {
-            const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+            const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
             expect(warned(config)).toEqual([[4, [1], [1, 4, 13], 53.33, 120]]);
             expect(laneSharedByCopiesWarning(config)).toBe(
                 'If the 3 copies share the utility science pack lane (lane 1 of belt 4), they drop 1.33 times what it carries (3 × 53.33 = 160 a second, of 120). '
@@ -382,7 +382,7 @@ describe('the side a drop lands on, on an either-lane belt', () => {
 
         it('gives the Build check the inserters of belt 4', async () => {
             // the live editor's chips are the inserters of the issues, each once, in order
-            const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+            const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
             expect([...new Set(lanesSharedByCopies(config).flatMap(issue => issue.inserter_ids))].sort((a, b) => a - b)).toEqual([1, 4, 13]);
         });
     });
@@ -448,18 +448,18 @@ describe('where it runs', () => {
     });
 
     it('refuses no sample with a lane over capacity in one unit', async () => {
-        for (const sample of [ConfigPaths.LDS_240, ConfigPaths.MILITARY_SCIENCE_240, ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK]) {
+        for (const sample of [config_paths.LDS_240, config_paths.MILITARY_SCIENCE_240, config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK]) {
             expect(laneCapacityIssues(await loadConfigFromFile(sample))).toEqual([]);
         }
         // agricultural science 250 gives each copy a bioflux lane of its own on each of its two belts: shared, its five copies
         // would take 80 of 120 on belt 1 and 100 of 120 on belt 2, so neither is over its supply
-        const agricultural = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250);
+        const agricultural = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);
         expect(sharedLaneSupplyIssues(agricultural)).toEqual([]);
         const shared = { ...agricultural, belts: agricultural.belts.map(belt => ({ ...belt,
             lanes: belt.lanes.map(({ sharing: _sharing, ...lane }) => lane) as typeof belt.lanes })) } as Config;
         expect(sharedLaneSupplyIssues(shared).map(issue => [issue.belt_id, issue.lanes, issue.items_per_second * issue.copies, issue.supply_per_second]))
             .toEqual([]);
-        expect(laneSharedByCopiesWarning(await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240))).toBeNull();
+        expect(laneSharedByCopiesWarning(await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240))).toBeNull();
     });
 });
 

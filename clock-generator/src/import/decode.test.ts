@@ -79,13 +79,13 @@ function expectSorted(entities: BlueprintEntityRead[]) {
     expect(entities.map(e => e.entity_number)).toStrictEqual(entities.map(e => e.entity_number).sort(compare));
     for (const e of entities) {
         const request = (r: BlueprintEntityRead["requests"][number]) => [r.inventory, r.stack, r.item] as const;
-        const sortedRequests = [...e.requests].sort((a, b) => compare(a.inventory, b.inventory) || compare(a.stack, b.stack) || compareText(a.item, b.item));
-        expect(e.requests.map(request)).toStrictEqual(sortedRequests.map(request));
+        const sorted_requests = [...e.requests].sort((a, b) => compare(a.inventory, b.inventory) || compare(a.stack, b.stack) || compareText(a.item, b.item));
+        expect(e.requests.map(request)).toStrictEqual(sorted_requests.map(request));
         expect(e.filters.map(f => f.index)).toStrictEqual(e.filters.map(f => f.index).sort(compare));
         expect((e.inventory?.filters ?? []).map(f => f.index)).toStrictEqual((e.inventory?.filters ?? []).map(f => f.index).sort(compare));
         const rows = e.infinity?.filters ?? [];
-        const firstUnindexed = rows.findIndex(r => r.index === undefined);
-        if (firstUnindexed >= 0) expect(rows.slice(firstUnindexed).every(r => r.index === undefined)).toBe(true);
+        const first_unindexed = rows.findIndex(r => r.index === undefined);
+        if (first_unindexed >= 0) expect(rows.slice(first_unindexed).every(r => r.index === undefined)).toBe(true);
         const indexed = rows.filter(r => r.index !== undefined).map(r => r.index as number);
         expect(indexed).toStrictEqual([...indexed].sort(compare));
     }
@@ -95,10 +95,10 @@ describe("the scaffolds of the repository", () => {
     it("are the census's scaffolds", () => {
         const dir = path.join(ENGINE, "resources", "config-samples");
         const folders = (parent: string) => fs.readdirSync(parent, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name);
-        const onDisk = folders(dir).flatMap(group => folders(path.join(dir, group)).flatMap(sample =>
+        const on_disk = folders(dir).flatMap(group => folders(path.join(dir, group)).flatMap(sample =>
             fs.readdirSync(path.join(dir, group, sample)).filter(file => file.endsWith(".scaffold")).map(file => path.posix.join("resources", "config-samples", group, sample, file))));
         expect(SCAFFOLDS.length).toBe(40);
-        expect(onDisk.sort()).toStrictEqual(SCAFFOLDS);
+        expect(on_disk.sort()).toStrictEqual(SCAFFOLDS);
     });
 
     it.each(SCAFFOLDS)("%s is read as the census counts it", scaffold => {
@@ -586,9 +586,9 @@ describe("a string that is not a blueprint's one blueprint", () => {
         }
 
         // the strings that start right and fail later fail at the step that is named: they do reach it
-        const badBase64 = "0!!!! not base64";
-        const badDeflate = "0" + btoa("text that is not deflated");
-        for (const text of [badBase64, badDeflate]) {
+        const bad_base64 = "0!!!! not base64";
+        const bad_deflate = "0" + btoa("text that is not deflated");
+        for (const text of [bad_base64, bad_deflate]) {
             expect(text.startsWith("0")).toBe(true);
             expect(() => decodeBlueprintFileBrowser(text)).toThrow();
             expect(problemOf(text)).toBe("not-a-blueprint");

@@ -35,10 +35,10 @@ const CORE_WORKSPACE = path.resolve(__dirname, '../../clock-generator-core');
 export const ADDON_FILE = path.join(CORE_WORKSPACE, 'target/engine-node.node');
 
 /** A job of the core: its handle, bound as the backend calls it */
-export function openCoreJob(binding: CoreBinding, radius?: string, data: string = DATA_FILE, batch = false, dataJson?: string): { handle: number; call: CoreCall; close(): void } {
+export function openCoreJob(binding: CoreBinding, radius?: string, data: string = DATA_FILE, batch = false, data_json?: string): { handle: number; call: CoreCall; close(): void } {
     const runJobBatch = binding.runJobBatch;
     if (batch && runJobBatch === undefined) throw new Error('the native simulator does not provide runJobBatch');
-    const opened = JSON.parse(radius === undefined ? binding.openBuiltinJob(data, dataJson) : binding.openJob(data, radius, dataJson));
+    const opened = JSON.parse(radius === undefined ? binding.openBuiltinJob(data, data_json) : binding.openJob(data, radius, data_json));
     if (opened.ok !== true) throw new Error(`the core refused the job: ${opened.refused}`);
     const handle = opened.handle as number;
     const call: CoreCall = { run: request => binding.runJob(handle, request),
@@ -46,8 +46,8 @@ export function openCoreJob(binding: CoreBinding, radius?: string, data: string 
     return { handle, call, close: () => { binding.closeJob(handle); } };
 }
 
-let suppliedData: FactorioData | undefined;
-const invalidateJobs = new Set<() => void>();
+let supplied_data: FactorioData | undefined;
+const invalidate_jobs = new Set<() => void>();
 
 type NativeSessionOptions = { proof_cache_bytes?: number };
 
@@ -71,7 +71,7 @@ function proofCacheOf(binding: CoreBinding, budget: number, current: () => Retur
     const { beginProofCache, runProofRequest, endProofCache, proofCacheCounts } = binding;
     if (budget === 0 || !beginProofCache || !runProofRequest || !endProofCache || !proofCacheCounts) return undefined;
     // The blast can restore the measured bin floor for a paired comparison.
-    const minimumBin = process.env.CLOCK_PROOF_CACHE_UNFILTERED === "0" ? 10_000 : 0;
+    const minimum_bin = process.env.CLOCK_PROOF_CACHE_UNFILTERED === "0" ? 10_000 : 0;
     let handle: number | undefined;
     let epoch = 0;
     let last: ProofCacheCounts | undefined;
@@ -81,7 +81,7 @@ function proofCacheOf(binding: CoreBinding, budget: number, current: () => Retur
             last = undefined;
             if (!enabled) return;
             handle = current().handle;
-            beginProofCache(handle, epoch, budget, minimumBin);
+            beginProofCache(handle, epoch, budget, minimum_bin);
         },
         end() {
             if (handle === undefined) return undefined;
@@ -105,7 +105,7 @@ export function openNativeSession(options: NativeSessionOptions = {}): () => voi
         throw new RangeError("The proof cache budget must be an unsigned 32-bit byte count.");
     }
     const binding = loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE);
-    const open = () => openCoreJob(binding, undefined, DATA_FILE, true, JSON.stringify(suppliedData));
+    const open = () => openCoreJob(binding, undefined, DATA_FILE, true, JSON.stringify(supplied_data));
     let job: ReturnType<typeof open> | undefined = open();
     let closed = false;
     const current = () => {
@@ -122,13 +122,13 @@ export function openNativeSession(options: NativeSessionOptions = {}): () => voi
         job = undefined;
         replaceOwnedRunBackend(owner, owner);
     }
-    invalidateJobs.add(invalidate);
+    invalidate_jobs.add(invalidate);
     installRunBackend(owner);
     registerOutputLinesPreflight(config => binding.outputLinesPreflight(config));
     return () => {
         if (closed) return;
         closed = true;
-        invalidateJobs.delete(invalidate);
+        invalidate_jobs.delete(invalidate);
         replaceOwnedRunBackend(owner, undefined);
         job?.close();
         job = undefined;
@@ -145,7 +145,7 @@ export function useNativeSimulator(options?: NativeSessionOptions): (data: Facto
         process.once('exit', close);
     });
     return data => {
-        suppliedData = data;
-        for (const invalidate of invalidateJobs) invalidate();
+        supplied_data = data;
+        for (const invalidate of invalidate_jobs) invalidate();
     };
 }

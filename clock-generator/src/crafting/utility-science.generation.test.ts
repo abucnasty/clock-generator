@@ -1,6 +1,6 @@
 import {beforeAll, describe, expect, it} from "vitest";
 import {loadConfigFromFile} from "../config/loader";
-import {ConfigPaths} from "../config/config-paths";
+import {config_paths} from "../config/config-paths";
 import type {Config} from "../config/schema";
 import {generateClockAlternatives, planClockAlternatives, type ClockAlternativesResult} from "./generate-blueprint";
 import {quiet, withSearches, SEARCH_MAKERS} from "./generate-blueprint-test-helpers";
@@ -14,7 +14,7 @@ describe("the searches only run when they are needed", () => {
         let searched: ClockAlternativesResult;
 
         beforeAll(async () => {
-            config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120);
+            config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120);
             searched = generateClockAlternatives(withSearches(config), {logger: quiet});
         });
 

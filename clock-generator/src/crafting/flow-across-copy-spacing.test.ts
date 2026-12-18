@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { FlowAcrossCopySpacingError } from "../config/errors";
 import type { Config } from "../config/schema";
 import { validateConfig } from "./plan/validate-config";
@@ -21,7 +21,7 @@ function withBelt3(config: Config, flow_direction: 0 | 4 | 8 | 12 | undefined, l
 describe("a belt whose stated flow direction is across the copy spacing", () => {
     let config: Config;
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        config = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
     });
 
     it("is refused, naming the belt, the stated direction and the axis of the spacing", () => {

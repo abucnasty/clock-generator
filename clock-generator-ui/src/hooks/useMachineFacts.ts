@@ -87,7 +87,7 @@ export function useMachineFacts(params: DraftMachineFactsParams, enabled = true)
 interface MachineSettings extends DraftMachineFactsParams {
     id: number;
     /** What the machine puts into its result target is taken back into it (see `resultComesBack`) */
-    comesBack?: boolean;
+    comes_back?: boolean;
 }
 
 /**
@@ -96,9 +96,9 @@ interface MachineSettings extends DraftMachineFactsParams {
  * makes it, and while the facts of a machine are still being worked out.
  */
 export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[], counts: TargetCounts = 'made'): MachinesMax | null {
-    const withRecipe = item !== null ? machines.flatMap(machine => machine.recipe === null ? [] : [{ ...machine, recipe: machine.recipe }]) : [];
-    const keys = withRecipe.map(keyOf);
-    const wanted = withRecipe.flatMap((machine, index) => known.has(keys[index]) ? [] : [{ key: keys[index], machine }]);
+    const with_recipe = item !== null ? machines.flatMap(machine => machine.recipe === null ? [] : [{ ...machine, recipe: machine.recipe }]) : [];
+    const keys = with_recipe.map(keyOf);
+    const wanted = with_recipe.flatMap((machine, index) => known.has(keys[index]) ? [] : [{ key: keys[index], machine }]);
     const pending = useKeyedSnapshot(JSON.stringify(wanted.map(request => request.key)), wanted);
     // counts the facts that have come in, so that the page is drawn again with them
     const [, setArrived] = useState(0);
@@ -119,18 +119,18 @@ export function useMachinesMax(item: ItemRef | null, machines: MachineSettings[]
         };
     }, [pending]);
 
-    const max = item === null ? null : machinesMaxOf(item, withRecipe.map((machine, index) => ({ id: machine.id, facts: known.get(keys[index]), comesBack: machine.comesBack })), counts);
+    const max = item === null ? null : machinesMaxOf(item, with_recipe.map((machine, index) => ({ id: machine.id, facts: known.get(keys[index]), comes_back: machine.comes_back })), counts);
     // the same object while the machines and their sum are the same, for what is worked out from it
-    const ids = max?.machineIds.join(',') ?? null;
-    const perCopy = max?.perCopy ?? null;
-    const numerator = max?.perCopyRatio?.numerator ?? null;
-    const denominator = max?.perCopyRatio?.denominator ?? null;
+    const ids = max?.machine_ids.join(',') ?? null;
+    const per_copy = max?.per_copy ?? null;
+    const numerator = max?.per_copy_ratio?.numerator ?? null;
+    const denominator = max?.per_copy_ratio?.denominator ?? null;
     return useMemo(
-        () => (ids === null || perCopy === null ? null : {
-            machineIds: ids.split(',').map(Number),
-            perCopy,
-            ...(numerator !== null && denominator !== null && { perCopyRatio: { numerator, denominator } }),
+        () => (ids === null || per_copy === null ? null : {
+            machine_ids: ids.split(',').map(Number),
+            per_copy,
+            ...(numerator !== null && denominator !== null && { per_copy_ratio: { numerator, denominator } }),
         }),
-        [ids, perCopy, numerator, denominator],
+        [ids, per_copy, numerator, denominator],
     );
 }

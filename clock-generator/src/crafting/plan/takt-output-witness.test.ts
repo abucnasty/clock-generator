@@ -80,7 +80,7 @@ it("keeps the same aligned hands, inputs, start phase and settled grid without a
     expect(witness.settledGrid(full, "inserter:4", period)?.first).toBeGreaterThan(0);
 });
 
-function pipeline(compiledRecovers = true) {
+function pipeline(compiled_recovers = true) {
     const check = plan.checkedClock;
     const checked = vi.spyOn(plan, "checkedClock").mockImplementation((candidate, clock, windows, options, extras) => {
         const result = check(candidate, clock, windows, options, extras);
@@ -123,7 +123,7 @@ function pipeline(compiledRecovers = true) {
     };
     const samples = vi.spyOn(trial, "runClockOnBuild").mockImplementation(original);
     const recoverCompiled = vi.spyOn(trial, "disturbanceTrialOf").mockImplementation((_config, windows, ticks, expected) => {
-        const recovers = Object.keys(windows).length === 1 || compiledRecovers;
+        const recovers = Object.keys(windows).length === 1 || compiled_recovers;
         const undisturbed: LossOutcome = { loss: { kind: "none" }, expected_per_bin: expected, bin_ticks: ticks,
             window_cycles_per_bin: 1, recovers, recovered_after_bins: recovers ? 0 : null, stopped_after_ticks: null,
             planned_trials: 1, ticks, trials: [{ plan_index: 0, cut_at: 0, restore_at: 0, until_stopped: false, loss_ticks: 0,
@@ -182,8 +182,8 @@ it.each(["starvation", "two feeds", "unattributed"])("repairs a drained-screen f
     const { samples, original, run } = pipeline();
     const calls: string[] = [];
     const candidates: Map<string, OpenRange[]>[] = [];
-    const starvedAttempt = kind === "unattributed" ? 0 : 1;
-    const badShiftAttempt = kind === "two feeds" ? 2 : kind === "unattributed" ? 1 : 0;
+    const starved_attempt = kind === "unattributed" ? 0 : 1;
+    const bad_shift_attempt = kind === "two feeds" ? 2 : kind === "unattributed" ? 1 : 0;
     samples.mockImplementation((...args) => {
         const replay = original(...args);
         const [, windows, , , options] = args;
@@ -197,11 +197,11 @@ it.each(["starvation", "two feeds", "unattributed"])("repairs a drained-screen f
             candidates.push(windows);
         } else if (start_stock && cycles === 4) {
             calls.push(stock_detail === "full" ? "drained diagnosis" : "drained screen");
-            if (candidates.length === starvedAttempt) stockSeriesOf(machine!.inputs, itemRef("copper-cable"))!.fill(0);
+            if (candidates.length === starved_attempt) stockSeriesOf(machine!.inputs, itemRef("copper-cable"))!.fill(0);
             if (kind === "unattributed" && candidates.length === 1) output.held_item.fill({ name: "stone", quality: "normal" });
         } else if (shift && cycles === 3) {
             calls.push(stock_detail === "full" ? "shift diagnosis" : "shift");
-            if (candidates.length === badShiftAttempt) {
+            if (candidates.length === bad_shift_attempt) {
                 if (replay.first_cycle_stability !== undefined) replay.first_cycle_stability.holds = false;
                 if (stock_detail === "full") {
                     // Implicate the iron route at the first missed output opening.
@@ -227,10 +227,10 @@ it.each(["starvation", "two feeds", "unattributed"])("repairs a drained-screen f
     expect(calls.slice(0, expected.length)).toEqual(expected);
     const duty = (attempt: number, arm: string) =>
         candidates[attempt].get(arm)?.reduce((sum, range) => sum + range.end_inclusive - range.start_inclusive + 1, 0) ?? period;
-    if (starvedAttempt) expect(duty(1, "inserter:3")).toBeGreaterThan(duty(0, "inserter:3"));
-    if (badShiftAttempt) {
+    if (starved_attempt) expect(duty(1, "inserter:3")).toBeGreaterThan(duty(0, "inserter:3"));
+    if (bad_shift_attempt) {
         expect(calls).toContain("shift diagnosis");
-        expect(duty(badShiftAttempt, "inserter:1")).toBeGreaterThan(duty(badShiftAttempt - 1, "inserter:1"));
+        expect(duty(bad_shift_attempt, "inserter:1")).toBeGreaterThan(duty(bad_shift_attempt - 1, "inserter:1"));
     }
 });
 

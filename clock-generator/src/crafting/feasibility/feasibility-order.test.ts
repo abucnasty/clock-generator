@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
-import { TestConfigPaths } from "../../../tests/configs/paths";
+import { config_paths } from "../../config/config-paths";
+import { test_config_paths } from "../../../tests/configs/paths";
 import { describeFeasibilityIssue, FeasibilityError, InserterCoverageError } from "../../config/errors";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config, ConfigSchema } from "../../config/schema";
@@ -19,9 +19,9 @@ const CALL_SITES: [string, (config: Config) => unknown][] = [
 
 describe("the feasibility pass runs after the coverage check (D10)", async () => {
     // the refusal sample misses an inserter for its iron plates; at 1,000 accumulators a second its machine is far too slow too
-    const uncovered = withTarget(await loadConfigFromFile(TestConfigPaths.BAD_ACCUMULATOR_CONFIG) as Config, 1000);
+    const uncovered = withTarget(await loadConfigFromFile(test_config_paths.BAD_ACCUMULATOR_CONFIG) as Config, 1000);
     // flying robot frames at 1,600 a second: covered, and its machine makes at most 3.44 crafts of 2 frames a second
-    const over = withTarget(await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80) as Config, 1600);
+    const over = withTarget(await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80) as Config, 1600);
 
     it.each(CALL_SITES)("%s: a coverage gap and an over-target rate get the coverage error", (_site, run) => {
         expect(() => run(uncovered)).toThrow(InserterCoverageError);
@@ -33,10 +33,10 @@ describe("the feasibility pass runs after the coverage check (D10)", async () =>
 
     it.each(CALL_SITES)("%s reports the same errors before simulation", (_site, run) => {
         for (const config of [uncovered, over]) {
-            const ordinaryRefusal = (() => { try { run(config); } catch (error) { return error; } })();
+            const ordinary_refusal = (() => { try { run(config); } catch (error) { return error; } })();
             const { error, asked } = capturePreflightRefusal(() => run(config));
-            expect(error).toEqual(ordinaryRefusal);
-            expect((error as Error).constructor).toBe((ordinaryRefusal as Error).constructor);
+            expect(error).toEqual(ordinary_refusal);
+            expect((error as Error).constructor).toBe((ordinary_refusal as Error).constructor);
             expect(asked).toEqual([]);
         }
     });
@@ -51,7 +51,7 @@ describe("the feasibility pass runs after the coverage check (D10)", async () =>
 });
 
 describe("a refusal hands over its opening and each problem as the message is made of them", async () => {
-    const over = withTarget(await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80) as Config, 1600);
+    const over = withTarget(await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80) as Config, 1600);
     const refusal = (() => { try { assertFeasible(over); } catch (error) { return error as FeasibilityError; } })()!;
 
     it("lists one text per issue, each the issue's own description", () => {

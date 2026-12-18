@@ -200,7 +200,7 @@ export function tokenPairsFor(mode: ResolvedColorScheme): readonly TokenPair[] {
         surfaces.map(surface => ({ name: `${name} on ${surface}`, fg, bg: SURFACE[surface], kind, ...(note && { note }) }));
     const ALERT_FILLED_TEXT = mode === 'dark' ? 'rgba(0, 0, 0, 0.87)' : '#ffffff';
     return [
-        // text (1.4.3)
+        // text (WCAG 1.4.3)
         ...on('text.primary', TEXT.primary, SURFACES, 'text'),
         ...on('text.secondary', TEXT.secondary, SURFACES, 'text', 'also placeholders, the help icon and the "+" of an empty slot'),
         ...on('orange text', ROLE.orange.main, SURFACES, 'text', 'not on a selected grey (4.0:1)'),
@@ -225,7 +225,7 @@ export function tokenPairsFor(mode: ResolvedColorScheme): readonly TokenPair[] {
         { name: 'filled warning Alert text', fg: ALERT_FILLED_TEXT, bg: ROLE.yellow.dark, kind: 'text' },
         { name: 'filled error Alert text', fg: ALERT_FILLED_TEXT, bg: ROLE.red.dark, kind: 'text' },
         { name: 'filled success Alert text', fg: ALERT_FILLED_TEXT, bg: ROLE.green.dark, kind: 'text' },
-        // non-text (1.4.11)
+        // non-text (WCAG 1.4.11)
         ...on('control border', CONTROL.border, SURFACES, 'nonText', 'inputs, outlined buttons and chips, slots'),
         ...on('switch track, off', CONTROL.trackOff, SURFACES, 'nonText', 'not on a selected grey (2.4:1)'),
         ...on('focus ring', CONTROL.focus, SURFACES, 'nonText'),

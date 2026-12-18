@@ -7,9 +7,9 @@ import path from 'path';
 import { spawnSync } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const scriptsDir = path.resolve(__dirname, '../../scripts/blast');
-const cachePy = path.join(scriptsDir, 'cache.py');
-const blastSh = path.join(scriptsDir, 'blast.sh');
+const scripts_dir = path.resolve(__dirname, '../../scripts/blast');
+const cache_py = path.join(scripts_dir, 'cache.py');
+const blast_sh = path.join(scripts_dir, 'blast.sh');
 const git = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 
 /** The test's own environment without any CLOCK_*, BLAST_* or CORE_* variable, so that a developer's setting never reaches the scripts */
@@ -33,7 +33,7 @@ describe('cache.py same: what is timing and what is a result', () => {
         fs.writeFileSync(path.join(made, 'config-A.json'), JSON.stringify(body));
         return made;
     };
-    const same = (a: object, b: object) => spawnSync('python3', [cachePy, 'same', folder(a), folder(b)], { encoding: 'utf8' });
+    const same = (a: object, b: object) => spawnSync('python3', [cache_py, 'same', folder(a), folder(b)], { encoding: 'utf8' });
     const checks = (extra: object) => ({ module_sha256: 'm', ran: ['one'], failures: [], ...extra });
 
     it('reads two runs that differ only in the seconds of a job, of its properties or of its checks as the same', () => {
@@ -62,8 +62,8 @@ describe('cache.py same: what is timing and what is a result', () => {
 describe('blast.sh: the lock and the temporary files', () => {
     let repo: string, cache: string, log: string, locked: string;
     const env = (extra: Record<string, string> = {}) => ({ ...clean(), BLAST_CACHE: cache, STUB_LOG: log, TMPDIR: dir, ...extra });
-    const blast = (extra: Record<string, string>, ...args: string[]) => spawnSync('bash', [blastSh, ...args], { encoding: 'utf8', env: env(extra) });
-    const asRoot = process.getuid?.() === 0;
+    const blast = (extra: Record<string, string>, ...args: string[]) => spawnSync('bash', [blast_sh, ...args], { encoding: 'utf8', env: env(extra) });
+    const as_root = process.getuid?.() === 0;
 
     beforeAll(() => {
         repo = path.join(dir, 'repo');
@@ -119,7 +119,7 @@ touch "$BLAST_OUT/.drained"
         expect(fs.existsSync(path.join(out, '.generate.lock'))).toBe(false);
     }, 60000);
 
-    it.skipIf(asRoot)('makes the work folder of the key and of select under the cache, with TMPDIR not writable', () => {
+    it.skipIf(as_root)('makes the work folder of the key and of select under the cache, with TMPDIR not writable', () => {
         fs.writeFileSync(log, '');
         const key = blast({ TMPDIR: locked }, 'key', repo);
         expect(key.status, key.stdout + key.stderr).toBe(0);

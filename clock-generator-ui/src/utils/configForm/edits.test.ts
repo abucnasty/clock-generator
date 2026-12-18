@@ -155,17 +155,17 @@ describe('inserters', () => {
         const updated = (update: Partial<InserterFormData>) => edits.updateInserter(form({ 2: { sink: marked() } }), 2, update).inserters[2].sink;
 
         it('keeps the side-loading mark only while the receiver permits it', () => {
-            const relevantEdits = [{ stack_size: 4 }, { sink: marked() }];
-            for (const update of relevantEdits) {
+            const relevant_edits = [{ stack_size: 4 }, { sink: marked() }];
+            for (const update of relevant_edits) {
                 expect(updated(update)).toEqual(marked());
             }
 
-            const otherSinks: InserterFormData['sink'][] = [
+            const other_sinks: InserterFormData['sink'][] = [
                 { type: 'belt', id: 2 },
                 { type: 'machine', id: 2 },
                 { type: 'chest', id: 1 },
             ];
-            for (const sink of otherSinks) {
+            for (const sink of other_sinks) {
                 expect(updated({ sink })).toEqual(sink);
             }
         });
@@ -346,19 +346,19 @@ describe('duplicateEntity', () => {
             const before = full();
             const original = structuredClone(before);
             const after = edits.duplicateEntity(before, kind, 0);
-            const oldRows = kind === 'drills' ? before.drills!.configs : before[kind];
-            const newRows = kind === 'drills' ? after.drills!.configs : after[kind];
-            const copy = newRows.at(-1)!;
-            expect(newRows).toHaveLength(oldRows.length + 1);
+            const old_rows = kind === 'drills' ? before.drills!.configs : before[kind];
+            const new_rows = kind === 'drills' ? after.drills!.configs : after[kind];
+            const copy = new_rows.at(-1)!;
+            expect(new_rows).toHaveLength(old_rows.length + 1);
             expect(copy.id).toBe(edits.nextId(before, kind));
-            expect(copy._uuid).not.toBe(oldRows[0]._uuid);
+            expect(copy._uuid).not.toBe(old_rows[0]._uuid);
             // strict: no field is added to the copy, not even an undefined one (the inserter gets no stack size)
-            expect({ ...copy, id: oldRows[0].id, _uuid: oldRows[0]._uuid }).toStrictEqual(oldRows[0]);
-            expect(newRows.slice(0, -1)).toEqual(oldRows);
+            expect({ ...copy, id: old_rows[0].id, _uuid: old_rows[0]._uuid }).toStrictEqual(old_rows[0]);
+            expect(new_rows.slice(0, -1)).toEqual(old_rows);
             expect(after.inserters.slice(0, before.inserters.length)).toEqual(before.inserters);
             expect(before).toEqual(original);
             expect(edits.duplicateEntity(before, kind, -1)).toBe(before);
-            expect(edits.duplicateEntity(before, kind, oldRows.length)).toBe(before);
+            expect(edits.duplicateEntity(before, kind, old_rows.length)).toBe(before);
         }
     });
 
@@ -423,13 +423,13 @@ describe('a captured blacklist', () => {
     const blacklisted = () => form({ 0: { filters: [fixtureItem("iron-plate")], filter_mode: 'blacklist' } });
 
     it('preserves captured mode until the last named filter is cleared', () => {
-        const clearingEdits: { how: string; edit: Edit; gone: (keyof InserterFormData)[] }[] = [
+        const clearing_edits: { how: string; edit: Edit; gone: (keyof InserterFormData)[] }[] = [
             { how: 'cleared', edit: (c) => edits.updateInserter(c, 0, { filters: undefined }), gone: ['filter_mode'] },
             { how: 'emptied', edit: (c) => edits.updateInserter(c, 0, { filters: [] }), gone: ['filter_mode'] },
             { how: 'cleared in a bulk edit', edit: (c) => edits.updateInserters(c, [c.inserters[0]._uuid, c.inserters[1]._uuid], { filters: undefined }),
                 gone: ['filter_mode', 'filters'] },
         ];
-        for (const { how, edit, gone } of clearingEdits) {
+        for (const { how, edit, gone } of clearing_edits) {
             const before = blacklisted();
             const after = edit(before);
             for (const key of gone) expect(after.inserters[0], how).not.toHaveProperty(key);
@@ -438,12 +438,12 @@ describe('a captured blacklist', () => {
             expect(before.inserters[0].filter_mode).toBe('blacklist');
         }
 
-        const preservingEdits: { how: string; edit: Edit }[] = [
+        const preserving_edits: { how: string; edit: Edit }[] = [
             { how: 'more items', edit: (c) => edits.updateInserter(c, 0, { filters: [fixtureItem("iron-plate"), fixtureItem("copper-plate")] }) },
             { how: 'other items, in a bulk edit', edit: (c) => edits.updateInserters(c, [c.inserters[0]._uuid], { filters: [fixtureItem("copper-plate")] }) },
             { how: 'its items, as another field changes', edit: (c) => edits.updateInserter(c, 0, { stack_size: 4 }) },
         ];
-        for (const { how, edit } of preservingEdits) {
+        for (const { how, edit } of preserving_edits) {
             expect(edit(blacklisted()).inserters[0].filter_mode, how).toBe('blacklist');
         }
     });

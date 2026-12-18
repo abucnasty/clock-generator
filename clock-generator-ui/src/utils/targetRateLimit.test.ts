@@ -27,10 +27,10 @@ import { configToFormData } from './configForm/configMapping';
  */
 const MACHINE_1_MAX = 22.96874920527133;
 
-const one: MachinesMax = { machineIds: [1], perCopy: MACHINE_1_MAX };
-const two: MachinesMax = { machineIds: [1, 2], perCopy: 30 };
-const line = (itemsPerSecond: number, copies: number, max: MachinesMax | null, counts?: TargetCounts) =>
-    targetRateLineOf({ itemsPerSecond, copies, max, counts, locale: 'en-US' });
+const one: MachinesMax = { machine_ids: [1], per_copy: MACHINE_1_MAX };
+const two: MachinesMax = { machine_ids: [1, 2], per_copy: 30 };
+const line = (items_per_second: number, copies: number, max: MachinesMax | null, counts?: TargetCounts) =>
+    targetRateLineOf({ items_per_second, copies, max, counts, locale: 'en-US' });
 /** The line under the rate, from the most on: what makes it, then what to do */
 const atMost = (most: string) => `At most ${most}. Lower the rate or raise Copies. Describe only one copy of the build.`;
 const facts = (name: string, output_rate_per_second: number) => ({ output_item: itemRef(name), output_rate_per_second });
@@ -44,17 +44,17 @@ describe('machinesMaxOf', () => {
         const item = itemRef('iron-gear-wheel', 'uncommon');
         const target = { ...item };
         const makers: Machines = [{ id: 1, facts: { output_item: item, output_rate_per_second: 5 } }];
-        expect(machinesMaxOf(target, makers)).toEqual({ machineIds: [1], perCopy: 5 });
+        expect(machinesMaxOf(target, makers)).toEqual({ machine_ids: [1], per_copy: 5 });
     });
 
     it('computes a per-copy ceiling from the contributing machines', () => {
         const cases: { why: string; target?: string; machines: Machines; max: MachinesMax | null }[] = [
             { why: 'sums the machines whose output item is the target, as the engine picks them',
-                machines: [gears(1, 10), { id: 2, facts: facts('iron-plate', 99) }, gears(3, 2.5)], max: { machineIds: [1, 3], perCopy: 12.5 } },
+                machines: [gears(1, 10), { id: 2, facts: facts('iron-plate', 99) }, gears(3, 2.5)], max: { machine_ids: [1, 3], per_copy: 12.5 } },
             { why: 'goes by the output item, not the recipe: a recipe named otherwise is made by no machine', target: 'advanced-oil-processing',
                 machines: [{ id: 1, facts: facts('heavy-oil', 10) }], max: null },
             { why: 'is unknown while a machine\'s facts are, whatever it makes', machines: [gears(1, 10), { id: 2, facts: undefined }], max: null },
-            { why: 'leaves out a machine whose facts could not be worked out', machines: [gears(1, 10), { id: 2, facts: null }], max: { machineIds: [1], perCopy: 10 } },
+            { why: 'leaves out a machine whose facts could not be worked out', machines: [gears(1, 10), { id: 2, facts: null }], max: { machine_ids: [1], per_copy: 10 } },
             { why: 'is null when no machine makes the target', machines: [{ id: 2, facts: null }], max: null },
             { why: 'is null without machines', machines: [], max: null },
             { why: 'is null without a target', target: '', machines: [gears(1, 10)], max: null },
@@ -82,26 +82,26 @@ const recycler = (crafts: number, exact?: { numerator: number; denominator: numb
 /** The voider's recycler, with its exact output rate */
 const voider = recycler(540, { numerator: 135, denominator: 1 });
 /** What the voider's recycler destroys, what it gives back taken back into it: 540 x (1 - 1/4) = 405 */
-const voiding: MachinesMax = { machineIds: [1], perCopy: 405, perCopyRatio: { numerator: 405, denominator: 1 } };
-const overbeaconed = { id: 1, facts: recycler(852.3), comesBack: true };
+const voiding: MachinesMax = { machine_ids: [1], per_copy: 405, per_copy_ratio: { numerator: 405, denominator: 1 } };
+const overbeaconed = { id: 1, facts: recycler(852.3), comes_back: true };
 const destroying = (...machines: Machines) => machinesMaxOf(fixtureItem("iron-ore"), machines, 'destroyed');
 
 describe('machinesMaxOf for a target that counts the item destroyed', () => {
     it('computes net ceilings for targets counted as destroyed', () => {
         const cases: { why: string; machines: Machines; max: MachinesMax | null }[] = [
-            { why: 'is the crafts a second times what a craft uses less what it gives back: 540 x (1 - 1/4) = 405', machines: [{ id: 1, facts: voider, comesBack: true }], max: voiding },
-            { why: 'is 639.2 for the overbeaconed recycler, 852.3 x 0.75', machines: [overbeaconed], max: { machineIds: [1], perCopy: expect.closeTo(639.225, 6) } },
+            { why: 'is the crafts a second times what a craft uses less what it gives back: 540 x (1 - 1/4) = 405', machines: [{ id: 1, facts: voider, comes_back: true }], max: voiding },
+            { why: 'is 639.2 for the overbeaconed recycler, 852.3 x 0.75', machines: [overbeaconed], max: { machine_ids: [1], per_copy: expect.closeTo(639.225, 6) } },
             { why: 'takes off nothing when what it gives back is not taken back into it', machines: [{ id: 1, facts: voider }],
-                max: { machineIds: [1], perCopy: 540, perCopyRatio: { numerator: 540, denominator: 1 } } },
-            { why: 'takes off nothing when the machine\'s own output is another item', machines: [{ id: 1, facts: { ...recycler(10), output_item: fixtureItem("copper-ore") }, comesBack: true }],
-                max: { machineIds: [1], perCopy: 10 } },
+                max: { machine_ids: [1], per_copy: 540, per_copy_ratio: { numerator: 540, denominator: 1 } } },
+            { why: 'takes off nothing when the machine\'s own output is another item', machines: [{ id: 1, facts: { ...recycler(10), output_item: fixtureItem("copper-ore") }, comes_back: true }],
+                max: { machine_ids: [1], per_copy: 10 } },
             { why: 'counts the machines that take the item in, not the ones that make it', machines: [
-                { id: 1, facts: recycler(540), comesBack: true },
+                { id: 1, facts: recycler(540), comes_back: true },
                 { id: 2, facts: { output_item: fixtureItem("iron-ore"), output_rate_per_second: 99, output_per_craft: 1, inputs: [] } },
-                { id: 3, facts: recycler(100), comesBack: true },
-            ], max: { machineIds: [1, 3], perCopy: 405 + 75 } },
+                { id: 3, facts: recycler(100), comes_back: true },
+            ], max: { machine_ids: [1, 3], per_copy: 405 + 75 } },
             { why: 'is null when no machine takes the item in', machines: [{ id: 2, facts: { output_item: fixtureItem("iron-ore"), output_rate_per_second: 99 } }], max: null },
-            { why: 'leaves out a machine whose facts could not be worked out', machines: [{ id: 1, facts: recycler(540) }, { id: 2, facts: null }], max: { machineIds: [1], perCopy: 540 } },
+            { why: 'leaves out a machine whose facts could not be worked out', machines: [{ id: 1, facts: recycler(540) }, { id: 2, facts: null }], max: { machine_ids: [1], per_copy: 540 } },
             { why: 'is unknown while a machine\'s facts are', machines: [{ id: 1, facts: recycler(540) }, { id: 2, facts: undefined }], max: null },
             { why: 'is unknown when the facts do not say what a craft gives', machines: [{ id: 1, facts: { ...recycler(540), output_per_craft: undefined } }], max: null },
         ];
@@ -120,7 +120,7 @@ describe('maxRateText', () => {
             { why: 'a whole rate', rate: 30, text: '30/s' },
             { why: 'under 0.01, to 2 significant digits', rate: 0.0047, text: '0.0047/s' },
             { why: 'under 0.01, rounded down', rate: 0.00479, text: '0.0047/s' },
-            { why: 'what the overbeaconed recycler destroys', rate: destroying(overbeaconed)!.perCopy, text: '639.22/s' },
+            { why: 'what the overbeaconed recycler destroys', rate: destroying(overbeaconed)!.per_copy, text: '639.22/s' },
         ];
         for (const { rate, text } of cases) {
             expect(maxRateText(rate, 'en-US')).toBe(text);
@@ -133,7 +133,7 @@ describe('targetRateLineOf', () => {
         const cases: { why: string; rate: number; copies: number; max: MachinesMax | null; counts?: TargetCounts; text: string | null }[] = [
             { why: 'gives the most first, then what makes it, then what to do', rate: 240200, copies: 11, max: one, text: atMost('252.65/s: Machine 1 makes 22.96/s, times 11 copies') },
             { why: 'names several machines, and what they make together', rate: 400, copies: 11, max: two, text: atMost('330/s: Machines 1 and 2 make 30/s together, times 11 copies') },
-            { why: 'names three machines', rate: 50, copies: 1, max: { machineIds: [1, 2, 4], perCopy: 45.5 }, text: atMost('45.5/s: Machines 1, 2 and 4 make 45.5/s together') },
+            { why: 'names three machines', rate: 50, copies: 1, max: { machine_ids: [1, 2, 4], per_copy: 45.5 }, text: atMost('45.5/s: Machines 1, 2 and 4 make 45.5/s together') },
             { why: 'counts every copy: one', rate: 240, copies: 1, max: one, text: atMost('22.96/s: Machine 1 makes 22.96/s') },
             { why: 'counts every copy: a target the copies can make has no line', rate: 240, copies: 11, max: one, text: null },
             { why: 'counts every copy: ten', rate: 240, copies: 10, max: one, text: atMost('229.68/s: Machine 1 makes 22.96/s, times 10 copies') },
@@ -177,13 +177,13 @@ describe('isTargetAboveMax', () => {
 });
 
 describe('unsupported rate arithmetic remains an editable worker-validation concern', () => {
-    const exact: MachinesMax = { machineIds: [1], perCopy: 2, perCopyRatio: { numerator: 2, denominator: 1 } };
+    const exact: MachinesMax = { machine_ids: [1], per_copy: 2, per_copy_ratio: { numerator: 2, denominator: 1 } };
     it('omits limits for unrepresentable capacities', () => {
         const cases: { why: string; rate: number; copies: number; max: MachinesMax; capacity: number | null }[] = [
             { why: 'a target of more precision than is supported', rate: 1e-23, copies: 1, max: exact, capacity: 2 },
             { why: 'an exact capacity whose product with the copies overflows', rate: 1, copies: 1e308, max: exact, capacity: null },
-            { why: 'a legacy capacity whose product with the copies overflows', rate: 1, copies: 1e308, max: { machineIds: [1], perCopy: 2 }, capacity: null },
-            { why: 'an exact ratio that cannot be read, never replaced by a numeric estimate', rate: 3, copies: 1, max: { ...exact, perCopyRatio: { numerator: 1, denominator: 0 } }, capacity: null },
+            { why: 'a legacy capacity whose product with the copies overflows', rate: 1, copies: 1e308, max: { machine_ids: [1], per_copy: 2 }, capacity: null },
+            { why: 'an exact ratio that cannot be read, never replaced by a numeric estimate', rate: 3, copies: 1, max: { ...exact, per_copy_ratio: { numerator: 1, denominator: 0 } }, capacity: null },
         ];
         for (const { rate, copies, max, capacity } of cases) {
             expect(totalMachineCapacity(max, copies)).toBe(capacity);
@@ -197,7 +197,7 @@ describe('rateMaxOf', () => {
     const feasible = (per_copy_per_second: number, limit: string | null, current = true) => ({
         max: { per_copy: { numerator: per_copy_per_second, denominator: 1 }, per_copy_per_second, limit }, current,
     });
-    const exact: MachinesMax = { machineIds: [1], perCopy: 30, perCopyRatio: { numerator: 30, denominator: 1 } };
+    const exact: MachinesMax = { machine_ids: [1], per_copy: 30, per_copy_ratio: { numerator: 30, denominator: 1 } };
 
     it('uses the machine ceiling when the reported engine bound is equal or pending', () => {
         expect(rateMaxOf(exact, feasible(30, null))).toBe(exact);
@@ -228,8 +228,8 @@ describe('rateMaxOf', () => {
 it('distinguishes a higher rational target from an equal displayed capacity', () => {
     const bound = { numerator: 7, denominator: 6 };
     const above = { numerator: 8400000000000300, denominator: 7200000000000257 };
-    const max = { perCopyRatio: bound, perCopy: 7 / 6, machineIds: [1] };
-    expect(above.numerator / above.denominator).toBe(max.perCopy);
+    const max = { per_copy_ratio: bound, per_copy: 7 / 6, machine_ids: [1] };
+    expect(above.numerator / above.denominator).toBe(max.per_copy);
     expect(isTargetAboveMax(bound, 1, max)).toBe(false);
     expect(isTargetAboveMax(above, 1, max)).toBe(true);
 });
@@ -237,12 +237,12 @@ it('distinguishes a higher rational target from an equal displayed capacity', ()
 it('uses the lower exact worker bound even if its displayed value matches the machines', () => {
     const bound = { numerator: 7, denominator: 6 };
     const above = { numerator: 8400000000000300, denominator: 7200000000000257 };
-    const machine = { machineIds: [1], perCopy: 7 / 6, perCopyRatio: above };
+    const machine = { machine_ids: [1], per_copy: 7 / 6, per_copy_ratio: above };
     const worker = { current: true, max: { per_copy: bound, per_copy_per_second: 7 / 6, limit: null } };
     const max = rateMaxOf(machine, worker, above);
     expect(isTargetAboveMax(bound, 1, max)).toBe(false);
     expect(isTargetAboveMax(above, 1, max)).toBe(true);
-    expect(targetRateLineOf({ itemsPerSecond: above, copies: 1, max })).toContain('7/6');
+    expect(targetRateLineOf({ items_per_second: above, copies: 1, max })).toContain('7/6');
 });
 
 it('checks the worker ceiling when the machines report only a matching decimal', () => {
@@ -254,9 +254,9 @@ it('checks the worker ceiling when the machines report only a matching decimal',
     expect(rateMaxOf(machines, worker, 7 / 6)).toBe(machines);
     const max = rateMaxOf(machines, worker, above);
     expect(isTargetAboveMax(bound, 1, max)).toBe(false);
-    expect(targetRateLineOf({ itemsPerSecond: bound, copies: 1, max })).toBeNull();
+    expect(targetRateLineOf({ items_per_second: bound, copies: 1, max })).toBeNull();
     expect(isTargetAboveMax(above, 1, max)).toBe(true);
-    expect(targetRateLineOf({ itemsPerSecond: above, copies: 1, max }))
+    expect(targetRateLineOf({ items_per_second: above, copies: 1, max }))
         .toMatch(/7\/6 items\/s.*8400000000000300\/7200000000000257 items\/s/);
 });
 
@@ -326,14 +326,14 @@ describe('agreement with the engine', () => {
                     for (const rate of [capacity, capacity + Math.max(Number.EPSILON * capacity, Number.EPSILON), capacity + 0.001]) {
                         const candidate = build(copies, rate, crafting_speed);
                         const above = isTargetAboveMax(rate, copies, max);
-                        let engineRejected = false;
+                        let engine_rejected = false;
                         try { validateConfig(candidate); } catch (error) {
                             // the feasibility pass refuses a clear excess first; one a rounding error above the maximum is left to the exact check
                             if (rate === capacity + 0.001) expectNoClockCanHold(error);
                             else expect(String(error)).toMatch(/No clock can hold this build's setpoint|cannot meet the setpoint/);
-                            engineRejected = true;
+                            engine_rejected = true;
                         }
-                        expect(above).toBe(engineRejected);
+                        expect(above).toBe(engine_rejected);
                         if (rate === capacity) expect(above).toBe(false);
                         if (rate === capacity + 0.001) expect(above).toBe(true);
                     }
@@ -385,11 +385,11 @@ describe('agreement with the engine', () => {
         it('sums exact ratios before applying Copies and marks mixed legacy facts as approximate', () => {
             const facts = { output_item: itemRef('iron-gear-wheel'), output_rate_per_second: 1 / 3, output_rate_ratio: { numerator: 1, denominator: 3 } };
             const max = machinesMaxOf(fixtureItem("iron-gear-wheel"), [1, 2, 3].map(id => ({ id, facts })))!;
-            expect(max.perCopyRatio).toEqual({ numerator: 1, denominator: 1 });
+            expect(max.per_copy_ratio).toEqual({ numerator: 1, denominator: 1 });
             expect(totalMachineCapacity(max, 0.5)).toBe(0.5);
             const legacy = machinesMaxOf(fixtureItem("iron-gear-wheel"), [{ id: 1, facts }, { id: 2, facts: { output_item: fixtureItem("iron-gear-wheel"), output_rate_per_second: 1 / 3 } }])!;
-            expect(legacy.perCopyRatio).toBeUndefined();
-            expect(totalMachineCapacity(legacy, 0.5)).toBe(legacy.perCopy * 0.5);
+            expect(legacy.per_copy_ratio).toBeUndefined();
+            expect(totalMachineCapacity(legacy, 0.5)).toBe(legacy.per_copy * 0.5);
         });
     });
 
@@ -401,8 +401,8 @@ describe('agreement with the engine', () => {
             const config = ConfigSchema.parse(sample);
             const form = configToFormData(config);
             const facts = computeMachineFacts(config.machines[0]);
-            const comesBack = resultComesBack(form.machines[0], form.inserters, fixtureItem("iron-ore"));
-            return { config, max: machinesMaxOf(fixtureItem("iron-ore"), [{ id: 1, facts, comesBack }], 'destroyed')! };
+            const comes_back = resultComesBack(form.machines[0], form.inserters, fixtureItem("iron-ore"));
+            return { config, max: machinesMaxOf(fixtureItem("iron-ore"), [{ id: 1, facts, comes_back }], 'destroyed')! };
         };
 
         it('is 405 a second for the exact-speed recycler: 400 passes, and the engine refuses just above it', () => {
@@ -438,12 +438,12 @@ describe('agreement with the engine', () => {
             const { config, max: machines } = maxOf(oreVoiderOverbeaconed);
             const above = withRate(config, 500);
             const max = rateMaxOf(machines, { max: targetRateMaxOf(above), current: true })!;
-            expect(targetRateLineOf({ itemsPerSecond: 500, copies: 1, max, counts: 'destroyed' })).toBe(
+            expect(targetRateLineOf({ items_per_second: 500, copies: 1, max, counts: 'destroyed' })).toBe(
                 'At most 480/s: Inserters 3, 4, 5 and 6 can bring at most 480 a second of iron ore into the build (4 hands of 16 every 8 ticks), and the target is 500 a second. '
                 + 'Lower the target, or give the machines more inserters or bigger hands.');
             // another rate of the same build: the maximum stands, the words wait for the engine
             const waiting = rateMaxOf(machines, { max: targetRateMaxOf(above), current: false })!;
-            expect(targetRateLineOf({ itemsPerSecond: 600, copies: 1, max: waiting, counts: 'destroyed' }))
+            expect(targetRateLineOf({ items_per_second: 600, copies: 1, max: waiting, counts: 'destroyed' }))
                 .toBe('At most 480/s. Lower the rate or raise Copies. Describe only one copy of the build.');
         });
 
@@ -487,10 +487,10 @@ describe('agreement with the engine', () => {
                 const machines = config.machines.map((machine, index) => ({
                     id: machine.id,
                     facts: computeMachineFacts(machine),
-                    comesBack: resultComesBack(form.machines[index], form.inserters, config.setpoint.item),
+                    comes_back: resultComesBack(form.machines[index], form.inserters, config.setpoint.item),
                 }));
-                const machinesMax = machinesMaxOf(config.setpoint.item, machines, counts);
-                const max = rateMaxOf(machinesMax, { max: targetRateMaxOf(config), current: true });
+                const machines_max = machinesMaxOf(config.setpoint.item, machines, counts);
+                const max = rateMaxOf(machines_max, { max: targetRateMaxOf(config), current: true });
                 if (max === null) continue;
                 checked++;
                 const copies = config.setpoint.copies;

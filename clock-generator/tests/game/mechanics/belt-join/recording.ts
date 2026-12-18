@@ -113,7 +113,7 @@ const byLineAndPosition = (a: [string, number], b: [string, number]) => (a[0] < 
 /** The put-on events of a copy: its script inserts that were done, and on the turned shape the inserter's drops (the first row of each stack on the drop belt) */
 /** The explicit drop lanes of Piece 6 and the original turned copy's two candidate lanes. */
 export function dropLinesOf(copy: JoinCopy | PckCopy): string[] {
-    return "inserters" in copy ? copy.inserters.map(arm => arm.dropLine) : copy.hands ? ["8,2/1", "8,2/2"] : [];
+    return "inserters" in copy ? copy.inserters.map(arm => arm.drop_line) : copy.hands ? ["8,2/1", "8,2/2"] : [];
 }
 
 export function putOnsOf(copy: JoinCopy | PckCopy, info: JoinInfo["copies"][number], rows: CopyRows): KeptCopy["put_ons"] {
@@ -121,15 +121,15 @@ export function putOnsOf(copy: JoinCopy | PckCopy, info: JoinInfo["copies"][numb
     const lengths = new Map(info.pieces.flatMap(p => p.lines.map((length, i): [string, number] => [`${p.key}/${i + 1}`, length])));
     const put_ons: KeptCopy["put_ons"] = [];
     for (const s of info.streams) for (const t of s.done) put_ons.push([t, s.line, spots.get(s.line)!.spot ?? lengths.get(s.line)! - 1, 0]);
-    const dropLines = new Set(dropLinesOf(copy));
-    if (dropLines.size) {
+    const drop_lines = new Set(dropLinesOf(copy));
+    if (drop_lines.size) {
         const scripted = new Set(put_ons.map(([t, line]) => `${t}:${line}`));
         const seen = new Set<number>();
         rows.forEach((stacks, t) => {
             for (const [line, id, position] of stacks) {
                 if (seen.has(id)) continue;
                 seen.add(id);
-                if (dropLines.has(line) && !scripted.has(`${t}:${line}`)) put_ons.push([t, line, position, 1]);
+                if (drop_lines.has(line) && !scripted.has(`${t}:${line}`)) put_ons.push([t, line, position, 1]);
             }
         });
     }

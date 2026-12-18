@@ -23,7 +23,7 @@ function recoveryText(recovery: RepeatedUnitsRecovery): string {
 }
 
 function InternalDetails({ error, copied, onCopied }: { error: InternalError; copied: boolean; onCopied: () => void }) {
-    const text = bugReportText(error, __APP_VERSION__);
+    const text = bugReportText(error, APP_VERSION);
     return <Box component="details" sx={{ mt: 1 }}>
         <Box component="summary" sx={{ cursor: 'pointer' }}>{CHECK_TEXT.internalDetails}</Box>
         <Box component="pre" data-testid="internal-error-details" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 12, my: 1 }}>{text}</Box>
@@ -38,32 +38,32 @@ function InternalDetails({ error, copied, onCopied }: { error: InternalError; co
  * Engine refusal details inside Build check, or a standalone operational failure when its worker crashed.
  * Not a live region: focusing the validation panel or the standalone failure reads the message once.
  */
-export function CheckErrorAlert({ message, crashed = false, internal, recovery, machineCount, counts, conversionPending = false, onConvert, embedded = false }: {
+export function CheckErrorAlert({ message, crashed = false, internal, recovery, machine_count, counts, conversion_pending = false, onConvert, embedded = false }: {
     message: string | null; crashed?: boolean;
     /** An unexpected error rather than a refusal: shown as an internal error with details for a bug report */
-    internal?: InternalError; recovery?: RepeatedUnitsRecovery; machineCount?: number;
+    internal?: InternalError; recovery?: RepeatedUnitsRecovery; machine_count?: number;
     /** What the target counts, which the words about the machines' capacity follow */
     counts?: TargetCounts;
-    conversionPending?: boolean; onConvert?: () => void;
+    conversion_pending?: boolean; onConvert?: () => void;
     embedded?: boolean;
 }) {
-    const titleId = useId();
-    const messageId = useId();
+    const title_id = useId();
+    const message_id = useId();
     const [copied, setCopied] = useState(false);
     if (message === null) {
         return null;
     }
     const conversion = !crashed && recovery?.conversion.kind === 'available' ? recovery.conversion : null;
-    const reducedMachines = conversion && machineCount !== undefined && Number.isInteger(machineCount / conversion.multiplicity)
-        ? machineCount / conversion.multiplicity : null;
+    const reduced_machines = conversion && machine_count !== undefined && Number.isInteger(machine_count / conversion.multiplicity)
+        ? machine_count / conversion.multiplicity : null;
     const content = <>
             {/* a check whose worker stopped says it was not the build; the browser's words are in the Log */}
-            <AlertTitle id={titleId}>{internal ? CHECK_TEXT.internalTitle : crashed ? CHECK_TEXT.crashTitle : conversion ? 'Hold up, fellow engineer—trying to melt your CPU?' : CHECK_TEXT.errorTitle}</AlertTitle>
-            <Box id={messageId}>
+            <AlertTitle id={title_id}>{internal ? CHECK_TEXT.internalTitle : crashed ? CHECK_TEXT.crashTitle : conversion ? 'Hold up, fellow engineer—trying to melt your CPU?' : CHECK_TEXT.errorTitle}</AlertTitle>
+            <Box id={message_id}>
                 {conversion && recovery ? <>
                     <Typography variant="body2">Your build contains {conversion.multiplicity} identical groups of connected machines. Configure one group and use Copies for the rest.</Typography>
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, my: 1, fontWeight: 600 }}>
-                        {reducedMachines !== null && <span>Machines shown: {machineCount} → {reducedMachines}</span>}
+                        {reduced_machines !== null && <span>Machines shown: {machine_count} → {reduced_machines}</span>}
                         <span>Copies: {recovery.configuredCopies} → {conversion.copies}</span>
                     </Box>
                     <Typography variant="body2">The total setpoint stays the same. This changes the configuration here; your machines in Factorio are untouched. You can undo it.</Typography>
@@ -75,13 +75,13 @@ export function CheckErrorAlert({ message, crashed = false, internal, recovery, 
             {!crashed && recovery?.conversion.kind === 'available' && onConvert && (
                 <Box sx={{ mt: 1, p: '6px' }}>
                     {/* MUI's message scroll container clips outside focus rings; reserve paint space on every side. */}
-                    <Button variant="contained" color="success" onClick={onConvert} disabled={conversionPending}>
-                        {conversionPending ? 'Checking one copy…' : reducedMachines !== null ? `Use ${reducedMachines} ${reducedMachines === 1 ? 'machine' : 'machines'} × ${recovery.conversion.copies} copies` : `Use 1 group × ${recovery.conversion.copies} copies`}
+                    <Button variant="contained" color="success" onClick={onConvert} disabled={conversion_pending}>
+                        {conversion_pending ? 'Checking one copy…' : reduced_machines !== null ? `Use ${reduced_machines} ${reduced_machines === 1 ? 'machine' : 'machines'} × ${recovery.conversion.copies} copies` : `Use 1 group × ${recovery.conversion.copies} copies`}
                     </Button>
                 </Box>
             )}
     </>;
     return embedded ? <Box>{content}</Box> : <Alert severity="error" role="note" id={ELEMENT_IDS.validationError}
-        aria-labelledby={titleId} aria-describedby={messageId} tabIndex={-1}
+        aria-labelledby={title_id} aria-describedby={message_id} tabIndex={-1}
         sx={{ mb: 2, '&:focus': { outline: '2px solid', outlineColor: 'error.main', outlineOffset: 2 } }}>{content}</Alert>;
 }

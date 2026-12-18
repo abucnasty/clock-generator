@@ -1,7 +1,7 @@
 import { withPlanningPeriod } from "../config/planning-period";
 import { expect, it } from "vitest";
 import { ConfigSchema } from "../config/schema";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { planClockAlternatives, recommendedForRegions, runRegionLayerTask } from "./alternatives";
 import { assertFeasible } from "./feasibility/assert-feasible";
@@ -10,7 +10,7 @@ import { firstOrbitOf } from "./graph/build-regions";
 import { combineClockAlternativeRuns } from "./rank";
 
 it("keeps whole-build candidates when equal arm counts give an infeasible shared-export cut", async () => {
-    const build = structuredClone(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));
+    const build = structuredClone(await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT));
     const high = build.belts.find(belt => belt.id === 2)!;
     const low = structuredClone(high);
     low.id = 6;

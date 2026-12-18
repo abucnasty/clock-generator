@@ -13,13 +13,13 @@ export function timelineRequestFor(config: Config | null | undefined, clock: Clo
     if (!config || !clock || (mode === 'clock' && clock.inserterClocks === undefined && clock.fuelView)) return null;
     // Read former saved-result spellings only at this compatibility boundary.
     const overrides = config.overrides;
-    const legacy = clock as ClockAlternativeView & { nonMovingBelts?: boolean };
-    const backedUp = clock.backedUpBelts ?? legacy.nonMovingBelts ?? ['backed-up', 'non-moving'].includes(clock.beltLabel);
+    const legacy = clock as ClockAlternativeView & { non_moving_belts?: boolean };
+    const backed_up = clock.backedUpBelts ?? legacy.non_moving_belts ?? ['backed-up', 'non-moving'].includes(clock.beltLabel);
     // the clock's replay shows a window cycle the long run judges, not the first after warm-up, where it judges the build later
     const clock_tick = mode === 'clock' ? clock.asBuilt?.clock_tick_at_first_judged : undefined;
     const settle = mode === 'clock' && clock_tick === undefined
         ? Math.floor((clock.asBuilt?.first_judged_tick ?? 0) / clock.simulationDurationTicks) : 0;
-    const replayed = !clock.replayReadsConfig ? withEveryLaneEnd({ ...config, overrides }, backedUp ? 'dead_end' : 'infinite')
+    const replayed = !clock.replayReadsConfig ? withEveryLaneEnd({ ...config, overrides }, backed_up ? 'dead_end' : 'infinite')
         : overrides === config.overrides ? config : { ...config, overrides };
     const wired = mode === 'clock' && clock.install ? new Set(clock.install.wiring.flat()) : null;
     const windows = wired === null ? clock.clockWindows : Object.fromEntries(
@@ -34,5 +34,5 @@ export function timelineRequestFor(config: Config | null | undefined, clock: Clo
 /** Which window cycle a settled replay shows; nothing where the replay is the first window cycle after the warm-up */
 export function settledWindowCycleLabel(request: RecordTimelineRequest | null, recording: Pick<TimelineRecording, 'mode' | 'ticks_before_recording'> | null | undefined): string | null {
     return ((request?.settle_ticks ?? 0) > 0 || (request?.settle_window_cycles ?? 0) > 0) && recording?.mode === 'clock'
-        ? `Window cycle from tick ${formatNumberText(recording.ticks_before_recording, { maxDecimals: 0 })}, at steady state` : null;
+        ? `Window cycle from tick ${formatNumberText(recording.ticks_before_recording, { max_decimals: 0 })}, at steady state` : null;
 }

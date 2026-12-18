@@ -8,7 +8,7 @@ import type { TestSpecification } from 'vitest/node';
  * Seconds each test file took on a CI runner, keyed by path from this package: one file for each project that CI shards
  * (the generation tests and the unit tests)
  */
-const durationsFiles: Record<string, string> = {
+const durations_files: Record<string, string> = {
     generation: path.join(__dirname, 'generation-durations.json'),
     unit: path.join(__dirname, 'unit-durations.json'),
 };
@@ -46,15 +46,15 @@ export function assignShards(items: readonly ShardItem[], count: number, workers
     const ordered = [...items].sort((a, b) => b.seconds - a.seconds || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     for (const item of ordered) {
         let best = 0;
-        let bestCost = Infinity;
-        let bestTotal = Infinity;
+        let best_cost = Infinity;
+        let best_total = Infinity;
         shards.forEach((shard, index) => {
             const cost = estimatedSeconds([...shard, item], workers);
             const total = shard.reduce((sum, it) => sum + it.seconds, 0);
-            if (cost < bestCost - 1e-9 || (Math.abs(cost - bestCost) <= 1e-9 && total < bestTotal)) {
+            if (cost < best_cost - 1e-9 || (Math.abs(cost - best_cost) <= 1e-9 && total < best_total)) {
                 best = index;
-                bestCost = cost;
-                bestTotal = total;
+                best_cost = cost;
+                best_total = total;
             }
         });
         shards[best].push(item);
@@ -95,13 +95,13 @@ export function planShards(
 export interface BatchThreadsContext {
     selected: readonly ShardItem[];
     env?: NodeJS.ProcessEnv;
-    availableParallelism?: number;
+    available_parallelism?: number;
 }
 
 export interface BatchThreadsDecision {
     override: string | undefined;
     effective: string | undefined;
-    logLabel: string;
+    log_label: string;
 }
 
 /**
@@ -112,31 +112,31 @@ export interface BatchThreadsDecision {
 export function resolveCoreBatchThreads({
     selected,
     env = process.env,
-    availableParallelism = os.availableParallelism(),
+    available_parallelism = os.availableParallelism(),
 }: BatchThreadsContext): BatchThreadsDecision {
     if (env.CORE_BATCH_THREADS !== undefined) {
         return {
             override: undefined,
             effective: env.CORE_BATCH_THREADS,
-            logLabel: `CORE_BATCH_THREADS=${env.CORE_BATCH_THREADS} (preset)`,
+            log_label: `CORE_BATCH_THREADS=${env.CORE_BATCH_THREADS} (preset)`,
         };
     }
 
-    const isPrGeneration = env[PR_BATCH_THREADS_ENV] === 'true' && env.GITHUB_EVENT_NAME === 'pull_request';
-    const isTaktSingleton = selected.length === 1 && selected[0].key === TAKT_80_WITNESS_KEY;
-    if (isPrGeneration && isTaktSingleton && availableParallelism >= TAKT_80_BATCH_THREADS) {
+    const is_pr_generation = env[PR_BATCH_THREADS_ENV] === 'true' && env.GITHUB_EVENT_NAME === 'pull_request';
+    const is_takt_singleton = selected.length === 1 && selected[0].key === TAKT_80_WITNESS_KEY;
+    if (is_pr_generation && is_takt_singleton && available_parallelism >= TAKT_80_BATCH_THREADS) {
         const value = String(TAKT_80_BATCH_THREADS);
         return {
             override: value,
             effective: value,
-            logLabel: `CORE_BATCH_THREADS=${value}`,
+            log_label: `CORE_BATCH_THREADS=${value}`,
         };
     }
 
     return {
         override: undefined,
         effective: undefined,
-        logLabel: 'CORE_BATCH_THREADS=unset (default)',
+        log_label: 'CORE_BATCH_THREADS=unset (default)',
     };
 }
 
@@ -144,9 +144,9 @@ export function resolveCoreBatchThreads({
 export function applyCoreBatchThreads(
     selected: readonly ShardItem[],
     env: NodeJS.ProcessEnv = process.env,
-    availableParallelism = os.availableParallelism(),
+    available_parallelism = os.availableParallelism(),
 ): BatchThreadsDecision {
-    const decision = resolveCoreBatchThreads({ selected, env, availableParallelism });
+    const decision = resolveCoreBatchThreads({ selected, env, available_parallelism });
     if (decision.override !== undefined) {
         env.CORE_BATCH_THREADS = decision.override;
     }
@@ -176,24 +176,24 @@ export default class DurationSequencer extends BaseSequencer {
         const keyOf = (spec: TestSpecification) => `${spec.project.name}:${pathOf(spec)}`;
         // the durations of the projects whose files are dealt out: the median of one project must not stand in for another's
         const projects = new Set(files.map(spec => spec.project.name));
-        const byPath: Record<string, number> = Object.assign({}, ...[...projects].map(name =>
-            durationsFiles[name] ? JSON.parse(fs.readFileSync(durationsFiles[name], 'utf8')) : {}));
-        const byKey = new Map(files.map(spec => [keyOf(spec), spec]));
+        const by_path: Record<string, number> = Object.assign({}, ...[...projects].map(name =>
+            durations_files[name] ? JSON.parse(fs.readFileSync(durations_files[name], 'utf8')) : {}));
+        const by_key = new Map(files.map(spec => [keyOf(spec), spec]));
         // the durations files are keyed by path: a file's seconds are its path's, in each project it runs in
-        const pathSeconds = secondsOf([...new Set(files.map(pathOf))], byPath);
-        const seconds = new Map(files.map(spec => [keyOf(spec), pathSeconds.get(pathOf(spec))!]));
-        const shards = planShards([...byKey.keys()].map(key => ({ key, seconds: seconds.get(key)! })), count, projects);
+        const path_seconds = secondsOf([...new Set(files.map(pathOf))], by_path);
+        const seconds = new Map(files.map(spec => [keyOf(spec), path_seconds.get(pathOf(spec))!]));
+        const shards = planShards([...by_key.keys()].map(key => ({ key, seconds: seconds.get(key)! })), count, projects);
         const dealt = shards.reduce((n, shard) => n + shard.length, 0);
-        if (byKey.size !== files.length || dealt !== files.length) {
-            throw new Error(`The shards hold ${dealt} test files of ${files.length} (${byKey.size} distinct): none may be missed or run twice`);
+        if (by_key.size !== files.length || dealt !== files.length) {
+            throw new Error(`The shards hold ${dealt} test files of ${files.length} (${by_key.size} distinct): none may be missed or run twice`);
         }
         const mine = shards[index - 1];
-        const batchThreads = applyCoreBatchThreads(mine);
-        const unknown = [...byKey.keys()].filter(key => byPath[pathOf(byKey.get(key)!)] === undefined);
-        const selectedLabel = mine.length === 1 ? ` (${pathOf(byKey.get(mine[0].key)!)})` : '';
-        console.log(`Shard ${index} of ${count}: ${mine.length} of ${files.length} test files${selectedLabel}, about ${Math.round(estimatedSeconds(mine))} s of tests (the slowest shard: `
-            + `${Math.round(Math.max(...shards.map(shard => estimatedSeconds(shard))))} s); ${batchThreads.logLabel}`
+        const batch_threads = applyCoreBatchThreads(mine);
+        const unknown = [...by_key.keys()].filter(key => by_path[pathOf(by_key.get(key)!)] === undefined);
+        const selected_label = mine.length === 1 ? ` (${pathOf(by_key.get(mine[0].key)!)})` : '';
+        console.log(`Shard ${index} of ${count}: ${mine.length} of ${files.length} test files${selected_label}, about ${Math.round(estimatedSeconds(mine))} s of tests (the slowest shard: `
+            + `${Math.round(Math.max(...shards.map(shard => estimatedSeconds(shard))))} s); ${batch_threads.log_label}`
             + (unknown.length > 0 ? `; not in ci/generation-durations.json, counted as the median: ${unknown.join(', ')}` : ''));
-        return mine.map(item => byKey.get(item.key)!);
+        return mine.map(item => by_key.get(item.key)!);
     }
 }

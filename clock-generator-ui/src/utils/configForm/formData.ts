@@ -83,9 +83,9 @@ export interface InserterFormData {
         drop?: Extract<Config['inserters'][number]['source'], { type: 'belt' }>['drop'] };
     sink: { type: 'machine' | 'belt' | 'chest'; id: number;
         drop?: Extract<Config['inserters'][number]['sink'], { type: 'belt' }>['drop'];
-        /** Sidecar 0.13.0's mark of a drop that side-loads onto another belt: a note, read by nothing that generates */
+        /** Sidecar mark of a drop that side-loads onto another belt: a note, read by nothing that generates */
         drop_capture?: Extract<Config['inserters'][number]['sink'], { type: 'belt' }>['drop_capture'];
-        /** Sidecar 0.14.0's way the belt runs at the drop: it orders the drops along the belt in the check of the copies' drops */
+        /** Sidecar belt direction at the drop: it orders the drops along the belt in the check of the copies' drops */
         belt_direction?: Extract<Config['inserters'][number]['sink'], { type: 'belt' }>['belt_direction'] };
     prototype?: string;
     quality?: Config['inserters'][number]['quality'];
@@ -382,12 +382,12 @@ export const createDefaultConfig = (): ConfigFormData => ({
 /** Keep only pickup path positions that fit the target and the belt's current lanes. */
 export function sanitizePickupPathPositions(form: ConfigFormData): ConfigFormData {
     const repeated = (form.setpoint.copies ?? 1) > 1;
-    const laneCounts = new Map(form.belts.map(belt => [belt.id, belt.lanes.length]));
+    const lane_counts = new Map(form.belts.map(belt => [belt.id, belt.lanes.length]));
     let changed = false;
     const inserters = form.inserters.map(row => {
         const { path_position, ...source } = row.source;
         if (path_position === undefined) return row;
-        const count = row.source.type === 'belt' && !repeated ? laneCounts.get(source.id) ?? 0 : 0;
+        const count = row.source.type === 'belt' && !repeated ? lane_counts.get(source.id) ?? 0 : 0;
         const first = count >= 1 ? path_position['1'] : undefined;
         const second = count >= 2 ? path_position['2'] : undefined;
         if ((first !== undefined || second !== undefined) && first === path_position['1'] && second === path_position['2']) return row;

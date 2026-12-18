@@ -1,7 +1,7 @@
 import { itemLabel, itemRef as fixtureItem, sameItem, type ItemRef } from '../data/item-ref';
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { withoutOutsideSupply } from "../config/outside-supply";
 import type { Config } from "../config/schema";
@@ -54,7 +54,7 @@ it("refuses a shared grouped planning reference that exceeds the target item tot
 });
 
 it("keeps a shared grouped clock that holds as built from an under-target Takt reference", async () => {
-    const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.MILITARY_SCIENCE_240));
+    const sample = withoutOutsideSupply(await loadConfigFromFile(config_paths.MILITARY_SCIENCE_240));
     const forced = atCount(sample, 1);
     const config = { ...forced, overrides: { ...forced.overrides, lcm: 1 } };
     const options = primary({ ...STEP, shared_windows: true, logger: quiet });
@@ -146,14 +146,14 @@ function windowsOfCycle(recording: BuildRun, k: number): Windows {
 }
 
 /** The merged cyclic union of ranges over T, a wrapped run counted once, in ticks */
-function duty(ranges: readonly { start: number; end: number }[], T: number): number {
-    const on = new Uint8Array(T);
-    for (const r of ranges) for (let t = r.start; t <= r.end; t++) on[((t % T) + T) % T] = 1;
+function duty(ranges: readonly { start: number; end: number }[], period: number): number {
+    const on = new Uint8Array(period);
+    for (const r of ranges) for (let t = r.start; t <= r.end; t++) on[((t % period) + period) % period] = 1;
     return on.reduce((sum, x) => sum + x, 0);
 }
 /** Gated: a range list that is not empty, with at least one enabled and one disabled tick a window cycle */
-const gated = (ranges: readonly { start: number; end: number }[] | undefined, T: number) =>
-    ranges !== undefined && ranges.length > 0 && duty(ranges, T) > 0 && duty(ranges, T) < T;
+const gated = (ranges: readonly { start: number; end: number }[] | undefined, t: number) =>
+    ranges !== undefined && ranges.length > 0 && duty(ranges, t) > 0 && duty(ranges, t) < t;
 
 describe("a Takt clock whose output hands fill after their windows", () => {
     let mock: Config;
@@ -193,7 +193,7 @@ describe("a Takt clock whose output hands fill after their windows", () => {
     it("lists the Takt alternative holding as built, with the step's note on the listed result", () => {
         const events: MakerLogEvent[] = [];
         const listing = generateClockAlternatives({ ...mock, overrides: { ...mock.overrides, derive_clock_windows: undefined } },
-            { logger: quiet, maker_log: event => events.push(event) });
+            { logger: quiet, makerLog: event => events.push(event) });
         const takt = listing.alternatives.find(alternative => alternative.id === "takt_batches_observed")!;
         expect(takt.result.stability_check.as_built?.holds).toBe(true);
         const listed = events.filter(event => event.event === "takt_listed" && event.id === "takt_batches_observed");
@@ -233,7 +233,7 @@ describe("a Takt clock whose output hands fill after their windows", () => {
 
 describe("a Takt reference with an aggregate hold and carry across the edge", () => {
     it("accepts the exact physical planning total", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const config = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
         const plan = unclockedRun(atCount(config, 2), { logger: quiet });
         expect(plan.run.duration.ticks).toBe(528);
         expect(plan.run.stability_check).toMatchObject({ holds: true, actual_output_items: 704, expected_output_items: 704 });
@@ -241,7 +241,7 @@ describe("a Takt reference with an aggregate hold and carry across the edge", ()
     }, 300_000);
 
     it("keeps the 704-item settled-reference clock under the existing duty ceiling", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const config = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
         const build = atCount(config, 2);
         const plan = unclockedRun(build, { logger: quiet });
         const result = settledTaktClock(plan, primary({ ...STEP, logger: quiet }))!;
@@ -286,7 +286,7 @@ describe("a Takt reference with an aggregate hold and carry across the edge", ()
     }, 300_000);
 
     it("excludes the grouped clock made from the refused 64-item one-swing reference", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ADVANCED_CIRCUIT_240);
+        const config = await loadConfigFromFile(config_paths.ADVANCED_CIRCUIT_240);
         const listing = planClockAlternatives(atCount(config, 1), { logger: quiet });
         expect(listing.primary?.alternatives ?? []).not.toContainEqual(expect.objectContaining({
             result: expect.objectContaining({
@@ -366,7 +366,7 @@ describe("a backoff count whose planning run does not hold", () => {
     }, 300_000);
 
     it("refuses the over-budget reference when hand rest is inapplicable", async () => {
-        const config = atCount(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250), 2);
+        const config = atCount(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250), 2);
         expect(taktWindowRoomApplies(unclockedRun(config, { logger: quiet }))).toBe(false);
         expect(() => generateClockForConfig(config, primary({ ...STEP, backoff_count: true, logger: quiet })))
             .toThrow(expect.objectContaining({ reason: expect.objectContaining({
@@ -377,7 +377,7 @@ describe("a backoff count whose planning run does not hold", () => {
 
 describe("a Takt clock the window room step checks and does not keep", () => {
     it("leaves the fallback's result as it was made, though the fallback was checked on the same plan", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const sample = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
         const config = { ...sample, overrides: { ...sample.overrides, derive_clock_windows: false } };
         const lines: string[] = [];
         const options = primary({ logger: { ...quiet, log: line => lines.push(line) } });
@@ -435,7 +435,7 @@ describe("the planning verdict of a window cycle, measured at the first window c
     const cases = [
         ["the mock", MOCK, null],
         ["a build whose output chest is full", path.join(__dirname, "../../tests/configs/issue-100-electromagnetic-science-buffer-chest.json"), "full_output_chests"],
-        ["a build whose export is short", ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, "export_shortfalls"],
+        ["a build whose export is short", config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT, "export_shortfalls"],
     ] as const;
     it.each(cases)("equals the plan's own verdict on %s", async (_name, file, not_empty) => {
         const config = atCount(await loadConfigFromFile(file), 1);
@@ -472,7 +472,7 @@ describe("the export amounts of a window cycle", () => {
         return sum;
     };
     it("equal the difference of the final histories of runs one window cycle apart", async () => {
-        const config = atCount(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT), 1);
+        const config = atCount(await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT), 1);
         const plan = unclockedRun(config, { logger: quiet });
         const T = plan.run.duration.ticks;
         const pairs = exportsOf(plan, armSetsOf(plan, discoveryRunOf(plan))).flatMap(it => it.filler_ids.map(filler => ({ filler, item: it.item })));
@@ -560,14 +560,14 @@ describe("the listed Takt step event of a clock a retry replaced", () => {
     };
 
     it("has no note where a remake made without the step replaced the step's kept clock", () => {
-        const { steps, listed } = logOf(definitionOf(() => toRemake(stepped()), { without_loop_windows: () => definitionOf(plain) }));
+        const { steps, listed } = logOf(definitionOf(() => toRemake(stepped()), { withoutLoopWindows: () => definitionOf(plain) }));
         // the held run's step kept a clock, which did not reach the listing
         expect(steps.some(event => event.kept === true)).toBe(true);
         expect(listed).toEqual([{ event: "takt_listed", id: "takt_batches_observed", note: null, cause: "not_noted" }]);
     }, 300_000);
 
     it("has the replacing run's note where the replacing run passed a kept step, through the copy made for a chest-drill fallback", () => {
-        const { listed } = logOf(definitionOf(() => toRemake(plain()), { without_loop_windows: () => definitionOf(() => ({ ...stepped(), chest_drills: [] })) }));
+        const { listed } = logOf(definitionOf(() => toRemake(plain()), { withoutLoopWindows: () => definitionOf(() => ({ ...stepped(), chest_drills: [] })) }));
         expect(listed).toHaveLength(1);
         expect(listed[0]).toMatchObject({ id: "takt_batches_observed", cause: null, note: { attempt: { call: "primary" }, count: COUNT, transform: "hand_rest" } });
     }, 300_000);
@@ -594,7 +594,7 @@ describe("the window room step where a window cycle's exports cannot be measured
     });
 
     it("makes no verdict of the first window cycle where the build exports and has an inserter always enabled", async () => {
-        const config = withFirstArmAlways(atCount(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT), 1));
+        const config = withFirstArmAlways(atCount(await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT), 1));
         const plan = unclockedRun(config, { logger: quiet });
         expect(plan.run.always_enabled_by_config.has("inserter:1")).toBe(true);
         const recording = discoveryRunOf(plan);

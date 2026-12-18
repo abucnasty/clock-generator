@@ -95,7 +95,7 @@ export function simulateMachine(info: ScenarioInfo, spec: FuelCase, ticks: numbe
     if (spec.remaining_mj !== undefined && spec.remaining_mj > 0) first.push({ energy: { machine: MACHINE, remaining: spec.remaining_mj } });
     let taken = 0;
     let in_gap = false;
-    const takenAt: number[] = [];
+    const taken_at: number[] = [];
     const rows = tickWithProbe(fuelMachineConfig(info, spec), ticks, supply.map(([item]) => item), first, (t, seen) => {
         const writes: PartStep[] = [];
         const held = { ...seen.held, [output_item]: seen.machine.output };
@@ -120,12 +120,12 @@ export function simulateMachine(info: ScenarioInfo, spec: FuelCase, ticks: numbe
             }
         }
         if (spec.refuel?.[String(t)]) add(spec.fuel, spec.refuel_count ?? 1);
-        takenAt[t] = taken;
+        taken_at[t] = taken;
         return writes;
     });
     return rows.map(({ machine }, t) => ({
         t, heat: machine.buffer! * 1e6, remaining: machine.remaining! * 1e6, fuel_count: machine.fuel!,
-        progress: machine.progress, status: machine.status, output: takenAt[t] + machine.output, finished: machine.finished,
+        progress: machine.progress, status: machine.status, output: taken_at[t] + machine.output, finished: machine.finished,
     }));
 }
 

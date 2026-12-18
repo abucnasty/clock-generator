@@ -7,19 +7,19 @@ export const ANNOUNCEMENTS = {
     passed: 'Check passed.',
     failed: 'Check failed. The reason is at the top of Configure.',
     generating: 'Generating clocks.',
-    finished: (selectedLabel: string) => `Finished generating. Selected clock: ${selectedLabel}.`,
+    finished: (selected_label: string) => `Finished generating. Selected clock: ${selected_label}.`,
     finishedNoLabel: 'Finished generating.',
     copied: 'Blueprint copied.',
-    showing: (selectedLabel: string) => `Showing the clock: ${selectedLabel}.`,
+    showing: (selected_label: string) => `Showing the clock: ${selected_label}.`,
     stoppedPrevious: 'Stopped. Your earlier clocks are back.',
     stoppedPartial: 'Stopped. The clocks made so far are kept.',
     stoppedNone: 'Stopped. No clocks were made.',
     stoppedCheck: 'Stopped the check.',
-    clocksBack: (selectedLabel: string) => `Your clocks for this build are back. Selected clock: ${selectedLabel}.`,
+    clocksBack: (selected_label: string) => `Your clocks for this build are back. Selected clock: ${selected_label}.`,
     /** After "Opened build: …" when the build's kept clocks come back with it */
     itsClocksBack: 'Its clocks are back.',
     pickGone: pickGoneNote,
-    copiedCurrentBest: (selectedLabel: string) => `Copied the best clock so far: ${selectedLabel}. It stays selected.`,
+    copiedCurrentBest: (selected_label: string) => `Copied the best clock so far: ${selected_label}. It stays selected.`,
     developerToolsOn: 'Developer logs on. They are at the end of Results.',
     developerToolsOff: 'Developer logs off.',
 } as const;
@@ -34,31 +34,31 @@ const STOPPED: Record<RunStop['kept'], string> = {
 
 /** The parts of the workflow bar's state that are announced when they change */
 export interface WorkflowSnapshot {
-    checkStatus: CheckStatus;
+    check_status: CheckStatus;
     /**
      * The running or last check was started by Generate. Generate leads on by itself: to "Generating clocks.", or to the
      * reason it failed, which it moves the focus to (and the focus reads)
      */
-    checkedForGenerate: boolean;
-    isLoading: boolean;
+    checked_for_generate: boolean;
+    is_loading: boolean;
     /** The run stopped on an error; clocks that arrived before it may still be on screen */
     failed: boolean;
-    hasBlueprint: boolean;
+    has_blueprint: boolean;
     /** The selected clock's name, its strategy and chips ("Takt Batches · 2 output swings each output cycle") */
-    selectedLabel: string | null;
+    selected_label: string | null;
     /** The selected clock's id, which tells apart two clocks of the same name */
-    selectedId: string | null;
+    selected_id: string | null;
     /**
      * The selection last changed by a press that moves the focus to the card's name (Back to recommended in the card),
      * which reads the name out itself
      */
-    selectionQuiet: boolean;
+    selection_quiet: boolean;
     /** The last Cancel; a new `id` is news */
     stop: RunStop | null;
     /** Bumped when results come back on an empty Results (an Undo of Import, Paste or Reset; a build switched back) */
-    restoredId: number;
+    restored_id: number;
     /** The name of the picked clock the last run did not make; null when it made it, or there was no pick */
-    pickGone: string | null;
+    pick_gone: string | null;
 }
 
 /**
@@ -72,39 +72,39 @@ export function workflowAnnouncement(prev: WorkflowSnapshot, next: WorkflowSnaps
     if (next.stop !== null && next.stop.id !== prev.stop?.id) {
         return STOPPED[next.stop.kept];
     }
-    if (next.restoredId !== prev.restoredId) {
-        return next.selectedLabel ? ANNOUNCEMENTS.clocksBack(next.selectedLabel) : null;
+    if (next.restored_id !== prev.restored_id) {
+        return next.selected_label ? ANNOUNCEMENTS.clocksBack(next.selected_label) : null;
     }
-    if (!prev.isLoading && next.isLoading) {
+    if (!prev.is_loading && next.is_loading) {
         return ANNOUNCEMENTS.generating;
     }
-    if (prev.isLoading && !next.isLoading) {
+    if (prev.is_loading && !next.is_loading) {
         // a run that failed says so in its error alert, even when some clocks came in first; without a blueprint the run
         // was cleared, which is not news
-        if (next.failed || !next.hasBlueprint) {
+        if (next.failed || !next.has_blueprint) {
             return null;
         }
-        if (next.pickGone !== null) {
-            return ANNOUNCEMENTS.pickGone(next.pickGone);
+        if (next.pick_gone !== null) {
+            return ANNOUNCEMENTS.pickGone(next.pick_gone);
         }
-        return next.selectedLabel ? ANNOUNCEMENTS.finished(next.selectedLabel) : ANNOUNCEMENTS.finishedNoLabel;
+        return next.selected_label ? ANNOUNCEMENTS.finished(next.selected_label) : ANNOUNCEMENTS.finishedNoLabel;
     }
     // another clock chosen in the table changes the card above it, out of sight of the row
-    const otherClock = prev.selectedId !== next.selectedId || prev.selectedLabel !== next.selectedLabel;
-    if (!next.isLoading && prev.hasBlueprint && next.hasBlueprint && otherClock && next.selectedLabel && !next.selectionQuiet) {
-        return ANNOUNCEMENTS.showing(next.selectedLabel);
+    const other_clock = prev.selected_id !== next.selected_id || prev.selected_label !== next.selected_label;
+    if (!next.is_loading && prev.has_blueprint && next.has_blueprint && other_clock && next.selected_label && !next.selection_quiet) {
+        return ANNOUNCEMENTS.showing(next.selected_label);
     }
-    if (prev.checkStatus === next.checkStatus || next.checkedForGenerate) {
+    if (prev.check_status === next.check_status || next.checked_for_generate) {
         return null;
     }
-    if (next.checkStatus === 'running') {
+    if (next.check_status === 'running') {
         return ANNOUNCEMENTS.checking;
     }
     // only the end of a check is news: putting an edit back also makes the last check current again
-    if (prev.checkStatus !== 'running') {
+    if (prev.check_status !== 'running') {
         return null;
     }
-    switch (next.checkStatus) {
+    switch (next.check_status) {
         case 'valid':
             return ANNOUNCEMENTS.passed;
         case 'invalid':

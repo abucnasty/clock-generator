@@ -42,14 +42,14 @@ export function planOfConfig(config: Config): PlannedSample {
         validation = null;
     }
     const memo = new Map<boolean, Fraction>();
-    const max_swings = (fractional: boolean) => {
+    const maxSwings = (fractional: boolean) => {
         if (!memo.has(fractional)) memo.set(fractional, maxSwingsOf(config, fractional));
         return memo.get(fractional)!;
     };
     const cycle = validation === null ? null : {
         config,
         registry: createEntityRegistryFromConfig(config),
-        max_swings: config.setpoint.counts === "destroyed" ? null : max_swings,
+        maxSwings: config.setpoint.counts === "destroyed" ? null : maxSwings,
     };
     return { config, feasibility, plan: planBuild(facts, graph, feasibility, cycle), validation };
 }

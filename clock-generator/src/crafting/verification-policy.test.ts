@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config";
 import { Duration } from "../data-types";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run";
@@ -13,7 +13,7 @@ const quiet = { log() {}, warn() {}, error() {}, debug() {} };
 describe("verification policy compatibility", () => {
     let config: Config, result: BlueprintGenerationResult;
     beforeAll(async () => {
-        const control = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+        const control = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
         config = { ...control, overrides: undefined, inserters: control.inserters.map(inserter => ({ ...inserter, overrides: undefined })) };
         const artifact = constructPrimitiveRoundRobinPolling(config);
         const attempt = artifact.attempts.find(attempt => attempt.result.kind === "constructed" && !attempt.options.share_windows)!;

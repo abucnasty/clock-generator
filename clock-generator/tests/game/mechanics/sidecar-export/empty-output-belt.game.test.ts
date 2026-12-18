@@ -7,7 +7,7 @@ import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 
 // Factorio permits require only while parsing control.lua. Load the same sources of the recorder's describing Lua into test-local closures.
 const modules = ["types", "helpers", "pickup-supply", "drop-merge", "suggested-target", "extraction", "export"];
-const captureModules = `local capture_modules, require = {}, nil
+const capture_modules = `local capture_modules, require = {}, nil
 require = function(name) return assert(capture_modules[name], name) end
 ` + modules.map(name => {
     const source = fs.readFileSync(path.join(REPOSITORY_ROOT, `clock-generator-recorder/scripts/describe/${name}.lua`), "utf8");
@@ -45,7 +45,7 @@ test("Sidecar exports an empty output belt as the same build exports it once ite
             out: path.join(scratch, "capture.json"), ticks: HELD_TICKS + RUN_TICKS, warmup_ticks: 600, settle_ticks: 0,
             seed: [], unclocked: true, game_speed: 1000, watch: false, timeout_seconds: 300, log() {},
             work_dir: scratch,
-            lua: captureModules + `
+            lua: capture_modules + `
 local entities, surface = ...
 local extraction = require("__clock-generator-recorder__.scripts.describe.extraction")
 local export = require("__clock-generator-recorder__.scripts.describe.export")

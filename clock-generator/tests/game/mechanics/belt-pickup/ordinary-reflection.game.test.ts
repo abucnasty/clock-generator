@@ -6,7 +6,7 @@ import {loadConfigFromFile} from "../../../../src/config/loader";
 import {withEveryLaneEnd} from "../../../../src/entities/traits/lane-ends";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {BELT_SPEEDS, configAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {makeInputBeltBackedUp, useAccumulatorsOnBothLanes} from "./belt-pickup-fixtures";
 import {ordinaryAtSpeed} from "./ordinary-speed-fixtures";
@@ -22,10 +22,10 @@ for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "under
         const name = `${speed.name}-${geometry}-${backed ? "backed" : "moving"}-reflected-same-item`;
         test(name, async context => {
             const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
-            const replayRoot = process.env.BELT_SPEED_REFLECTED_REPLAY_DIR;
-            context.skip(!replayRoot && (!factorio || !save || !fs.existsSync(save)), "Factorio harness is not configured");
-            const capture = replayRoot ? {directory: path.resolve(replayRoot, name), cleanup() {}} : speedCapture(name);
-            const fixture = GameFixturePaths.DIFFERENT_ITEMS;
+            const replay_root = process.env.BELT_SPEED_REFLECTED_REPLAY_DIR;
+            context.skip(!replay_root && (!factorio || !save || !fs.existsSync(save)), "Factorio harness is not configured");
+            const capture = replay_root ? {directory: path.resolve(replay_root, name), cleanup() {}} : speedCapture(name);
+            const fixture = game_fixture_paths.DIFFERENT_ITEMS;
             try {
                 const config = withEveryLaneEnd(await loadConfigFromFile(path.join(fixture, "config.json")), backed ? "dead_end" : "infinite");
                 configAtSpeed(config, speed);
@@ -40,7 +40,7 @@ for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "under
                 let blueprint = useAccumulatorsOnBothLanes(fs.readFileSync(path.join(fixture, `${geometry}.scaffold`), "utf8"));
                 if (backed) blueprint = makeInputBeltBackedUp(blueprint);
                 blueprint = reflectOrdinaryPickup(ordinaryAtSpeed(blueprint, speed));
-                if (!replayRoot) {
+                if (!replay_root) {
                     fs.writeFileSync(path.join(capture.directory, "blueprint.txt"), blueprint + "\n");
                     fs.writeFileSync(path.join(capture.directory, "config.json"), JSON.stringify(config, null, 2) + "\n");
                     await recordInFactorio({factorio: factorio!, save: save!, config, blueprint,
@@ -62,8 +62,8 @@ for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "under
                     {config: Config & {pickup_warnings?: unknown[]}};
                 const exported = recording.config.inserters.find(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine")!;
                 expect(exported.source).toMatchObject({near_lane: 2, pickup_length: length,
-                    pickup_capture: {status: "supported", model: "belt", model_version: replayRoot ? 1 : 2, entity_name: prototype}});
-                if (!replayRoot) expect(exported.source).toMatchObject({pickup_layout: input.source.pickup_layout});
+                    pickup_capture: {status: "supported", model: "belt", model_version: replay_root ? 1 : 2, entity_name: prototype}});
+                if (!replay_root) expect(exported.source).toMatchObject({pickup_layout: input.source.pickup_layout});
                 expect(recording.config.pickup_warnings).toBeUndefined();
                 expect(report.samples).toHaveLength(1300);
                 expect(report.samples.slice(0, 64).every(sample => sample.held === 0)).toBe(true);
@@ -87,7 +87,7 @@ for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "under
                 }
                 const moving = backed ? undefined : assessSameItemPickups(report, speed.units, 2, 65);
                 const jammed = backed ? replayJammedPickups(config, report, 64, 2) : undefined;
-                const quantityDifferences = compareContinuousSimulator(config, report, speed, backed);
+                const quantity_differences = compareContinuousSimulator(config, report, speed, backed);
                 const patterns = new Set<string>();
                 let grabs: number[] = [], hands = 0;
                 for (let index = 1; index < report.samples.length; index++) {
@@ -107,8 +107,8 @@ for (const speed of BELT_SPEEDS) for (const geometry of ["straight-belt", "under
                     expect(jammed.samples).toBe(1236);
                     expect(jammed.differences).toEqual([]);
                 }
-                const summary = {patterns: [...patterns].sort(), hands, quantity_difference_count: quantityDifferences.length,
-                    quantity_first_difference: quantityDifferences[0] ?? null,
+                const summary = {patterns: [...patterns].sort(), hands, quantity_difference_count: quantity_differences.length,
+                    quantity_first_difference: quantity_differences[0] ?? null,
                     moving_replay_difference_count: moving?.differences.length ?? 0,
                     moving_replay_first_difference: moving?.differences[0] ?? null,
                     jammed_replay_difference_count: jammed?.differences.length ?? 0,

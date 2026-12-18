@@ -41,18 +41,18 @@ function Bars({ bars, expected, width, label }: { bars: OutputBar[]; expected: n
     const yOf = (items: number) => TOP + PLOT_HEIGHT - items / top * PLOT_HEIGHT;
     const parts: ReactNode[] = [];
     // the window cycles named under the bars: the first, the last and those off, where they do not run into the one before
-    let lastEnd = -Infinity;
+    let last_end = -Infinity;
     bars.forEach((bar, index) => {
         const w = Math.max(0.5, Math.min(MAX_BAR, pitch - gap)), x = index * pitch + (pitch - gap - w) / 2, y = yOf(bar.items);
         // the bar's own words on hover: its window cycles and items
         parts.push(<path key={`b-${bar.place}`} d={barPath(x, y, w, TOP + PLOT_HEIGHT)} fill={bar.off ? colours.off : colours.bar}
-            data-bar={bar.windowCycles} data-off={bar.off ? '' : undefined}><title>{OUTPUT_CHART_COPY.barTip(bar)}</title></path>);
+            data-bar={bar.window_cycles} data-off={bar.off ? '' : undefined}><title>{OUTPUT_CHART_COPY.barTip(bar)}</title></path>);
         if (bar.off) parts.push(<Text key={`v-${bar.place}`} x={x + w / 2} y={y - 4} fill={colours.text}>{formatNumberText(bar.items)}</Text>);
         const named = bar.off || index === 0 || index === bars.length - 1;
-        const half = bar.windowCycles.length * 3.3;
-        if (named && x + w / 2 - half > lastEnd + 3) {
-            parts.push(<Text key={`n-${bar.place}`} x={x + w / 2} y={TOP + PLOT_HEIGHT + 13} fill={colours.muted}>{bar.windowCycles}</Text>);
-            lastEnd = x + w / 2 + half;
+        const half = bar.window_cycles.length * 3.3;
+        if (named && x + w / 2 - half > last_end + 3) {
+            parts.push(<Text key={`n-${bar.place}`} x={x + w / 2} y={TOP + PLOT_HEIGHT + 13} fill={colours.muted}>{bar.window_cycles}</Text>);
+            last_end = x + w / 2 + half;
         }
     });
     const line = yOf(expected);
@@ -73,7 +73,7 @@ function BarsTable({ bars, expected }: { bars: readonly OutputBar[]; expected: n
         </TableRow></TableHead>
         <TableBody>
             {bars.map(bar => <TableRow key={bar.place}>
-                <TableCell>{bar.windowCycles}</TableCell>
+                <TableCell>{bar.window_cycles}</TableCell>
                 <TableCell align="right" sx={{ fontWeight: bar.off ? 700 : 400 }}>{formatNumberText(bar.items)}</TableCell>
                 <TableCell align="right">{offByText(bar, expected)}</TableCell>
             </TableRow>)}
@@ -91,15 +91,15 @@ export function OutputChart({ facts, copies }: { facts: OscillationFacts; copies
     const measured = useElementWidth(ref);
     const width = measured > 0 ? measured : UNMEASURED_WIDTH;
     const chart = outputChartOf(facts);
-    const oneCopy = copies > 1 ? OUTPUT_CHART_COPY.oneCopy : '';
+    const one_copy = copies > 1 ? OUTPUT_CHART_COPY.oneCopy : '';
     return <Box ref={ref} component="figure" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }} data-oscillation="">
         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>{OUTPUT_CHART_COPY.title(facts.proven, facts.window_cycles_per_bin)}</Typography>
         {chart.kind === 'bars' ? <>
             <Bars bars={chart.bars} expected={chart.expected} width={width} label={OUTPUT_CHART_COPY.label(chart.bars.length, chart.expected, chart.bars.filter(bar => bar.off))} />
-            <Typography component="figcaption" variant="caption" color="text.secondary">{OUTPUT_CHART_COPY.caption(chart.tolerance)}{oneCopy}</Typography>
+            <Typography component="figcaption" variant="caption" color="text.secondary">{OUTPUT_CHART_COPY.caption(chart.tolerance)}{one_copy}</Typography>
             <Disclosure summary={OUTPUT_CHART_COPY.readAsText} sx={{ borderTop: 1, borderColor: 'divider', pt: 0.5 }} data-read-as-text="">
                 <BarsTable bars={chart.bars} expected={chart.expected} />
             </Disclosure>
-        </> : <Typography component="figcaption" variant="body2">{OUTPUT_CHART_COPY.cut(chart.windowCycles, chart.highest, chart.lowest)}{oneCopy}</Typography>}
+        </> : <Typography component="figcaption" variant="body2">{OUTPUT_CHART_COPY.cut(chart.window_cycles, chart.highest, chart.lowest)}{one_copy}</Typography>}
     </Box>;
 }

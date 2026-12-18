@@ -1,12 +1,12 @@
 import path from "path";
 import {Config} from "../../../src/config";
 import {withUnstatedLaneEnds} from "../../../src/entities/traits/lane-ends";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {productionScienceSharedPickup} from "../../../src/crafting/generate-blueprint-test-helpers";
 import {withJellyHandsOf15} from "../../configs/rocket-fuel-hands";
 
 /**
- * The record jobs that had no game recording of their selected clock from the staged start (the count of 2026-11-18, the jobs with
+ * The record jobs that had no game recording of their selected clock from the staged start (the count, the jobs with
  * status "none" or "recorded at another clock", in its order of risk), each recorded on the sample's scaffold, from the staged start
  * to steady state, a baseline of whole clock cycles and the losses of the case, and judged by itself on every copy the scaffold holds.
  *
@@ -34,7 +34,7 @@ export interface MissingRecordingCase {
      * record's: the test asserts it is another clock than the record's selection, and its entry is in SEARCH_CONTROLS_FILE
      */
     from_every_start?: true;
-    config: keyof typeof ConfigPaths;
+    config: keyof typeof config_paths;
     /** The scaffold's file name where it is not the config's own with ".scaffold" for ".json" (the advanced circuit samples share one) */
     scaffold?: string;
     /**
@@ -93,8 +93,8 @@ export interface MissingRecordingCase {
 
 export const controlsFileOf = (item: MissingRecordingCase) => item.from_every_start ? SEARCH_CONTROLS_FILE : CONTROLS_FILE;
 
-const scaffoldOf = (key: keyof typeof ConfigPaths) => ConfigPaths[key].replace(/\.json$/, ".scaffold");
-export const scaffoldFile = (item: MissingRecordingCase) => item.scaffold ? path.join(path.dirname(ConfigPaths[item.config]), item.scaffold) : scaffoldOf(item.config);
+const scaffoldOf = (key: keyof typeof config_paths) => config_paths[key].replace(/\.json$/, ".scaffold");
+export const scaffoldFile = (item: MissingRecordingCase) => item.scaffold ? path.join(path.dirname(config_paths[item.config]), item.scaffold) : scaffoldOf(item.config);
 
 export const MISSING_RECORDING_CASES: MissingRecordingCase[] = [
     {

@@ -32,10 +32,10 @@ const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seven
 const ordinal = (n: number) => ORDINALS[n - 1] ?? `${figure(n)}th`;
 
 /** What stopped the missed swings of a window cycle, in the legend, in a mark's label and in its tooltip */
-export const CAUSE_WORDS: Record<MissedSwingCause, { label: string; legend: string; legendOneCopy?: string; tip: (copyBefore: number | null) => string }> = {
-    gap: { label: 'gap', legend: 'gap only: the lane was empty, the gap the copy before left', legendOneCopy: 'gap only: the lane was empty, the gap the inserters upstream left',
+export const CAUSE_WORDS: Record<MissedSwingCause, { label: string; legend: string; legend_one_copy?: string; tip: (copyBefore: number | null) => string }> = {
+    gap: { label: 'gap', legend: 'gap only: the lane was empty, the gap the copy before left', legend_one_copy: 'gap only: the lane was empty, the gap the inserters upstream left',
         // a build of one copy has no copy before: `copyBefore` is null, and the gap is the one the inserters upstream leave
-        tip: copyBefore => `The lane was empty in its reach: the gap that ${copyBefore === null ? 'the inserters upstream' : `copy ${figure(copyBefore)}`} left.` },
+        tip: copy_before => `The lane was empty in its reach: the gap that ${copy_before === null ? 'the inserters upstream' : `copy ${figure(copy_before)}`} left.` },
     full: { label: 'full', legend: "full only: its machine's output was full", tip: () => "Its machine's output was full and took no more items." },
     both: { label: 'both', legend: 'both', tip: () => "The lane was empty in its reach, and its machine's output was full." },
     neither: { label: 'unknown', legend: 'unknown', tip: () => 'Unknown.' },
@@ -55,47 +55,47 @@ export const MISSED_SWINGS_COPY = {
     entry: 'Entry',
     beltFlows: 'belt flows this way',
     entryOfInputLanes: 'In order from the entry of the input lanes',
-    spacing: (travel: number, tiles: number, windowCycle: number) => Math.abs(travel - windowCycle) < 1e-9
+    spacing: (travel: number, tiles: number, window_cycle: number) => Math.abs(travel - window_cycle) < 1e-9
         ? `Travel between copies: ${figure(travel)} ticks (${figure(tiles)} tiles), one window cycle`
-        : `Travel between copies: ${figure(travel)} ticks (${figure(tiles)} tiles); window cycle ${figure(windowCycle)} ticks`,
+        : `Travel between copies: ${figure(travel)} ticks (${figure(tiles)} tiles); window cycle ${figure(window_cycle)} ticks`,
     /** A figure of the page's numbers */
     figureOf: figure,
     unit: (swings: number | null) => swings === null ? 'swings missed' : `swings missed, of ${figure(swings)} each`,
     /** The caption of picture one on a lane loss */
-    laneCaption: (missing: readonly number[], aloneMisses: number) => {
+    laneCaption: (missing: readonly number[], alone_misses: number) => {
         const one = missing.length === 1;
         const who = one ? `Only copy ${figure(missing[0])}, the ${ordinal(missing[0])} copy from the entry, misses swings.`
             : `${capitalized(copiesText(missing))}, the ${listText(missing.map(ordinal))} copies from the entry, miss swings.`;
-        const then = aloneMisses === 0 ? 'With one copy alone, no copy misses one.' : '';
+        const then = alone_misses === 0 ? 'With one copy alone, no copy misses one.' : '';
         return [who, then].filter(Boolean).join(' ');
     },
     /** The caption of picture one at a full join: which copies' output swings are blocked, then the hint for the layout */
-    joinCaption: (missing: readonly number[], sideBelt: boolean) => {
+    joinCaption: (missing: readonly number[], side_belt: boolean) => {
         const one = missing.length === 1;
-        const which = sideBelt
+        const which = side_belt
             ? `The side-loaded ${one ? 'belt' : 'belts'} of ${copiesText(missing)} ${one ? 'is' : 'are'} full where ${one ? 'it joins' : 'they join'} the output belt.`
             : `The output swings of ${copiesText(missing)} are blocked where ${one ? 'it drops' : 'they drop'} onto the output belt.`;
-        const hint = sideBelt ? 'Usually the side-loaded belt is too short, or items from an upstream copy are passing on the output belt.'
+        const hint = side_belt ? 'Usually the side-loaded belt is too short, or items from an upstream copy are passing on the output belt.'
             : 'Usually items from an upstream copy are passing on the output belt.';
         return `${which} ${hint}`;
     },
-    pictureTwo: (windowCycles: number, copies: readonly number[]) => `The ${figure(windowCycles)} window cycles of ${copiesText(copies)}`,
+    pictureTwo: (window_cycles: number, copies: readonly number[]) => `The ${figure(window_cycles)} window cycles of ${copiesText(copies)}`,
     windowCycle: 'Window cycle',
     inserterRow: (copy: number, inserter: number) => `Copy ${figure(copy)} · inserter ${figure(inserter)}`,
     copyRow: (copy: number) => `Copy ${figure(copy)}`,
     rowMissed: (missed: number, swings: number) => `${figure(missed)} of ${figure(swings)} missed`,
     laneCaptionTwo: 'Each cell is one window cycle. A grey cell is a window cycle with every swing made.',
     joinCaptionTwo: (gives: number) => `Each cell is one window cycle of ${swingQuantityText(gives, 'output swing')}. A marked cell is a window cycle with fewer.`,
-    laneTip: (windowCycle: number, missed: number, swings: number, cause: MissedSwingCause, copyBefore: number | null) =>
-        `Window cycle ${figure(windowCycle)}: ${figure(missed)} of its ${swingQuantityText(swings)} missed. ${CAUSE_WORDS[cause].tip(copyBefore)}`,
-    joinTip: (windowCycle: number, made: number, gives: number) => `Window cycle ${figure(windowCycle)}: ${figure(made)} of its ${swingQuantityText(gives)} made.`,
+    laneTip: (window_cycle: number, missed: number, swings: number, cause: MissedSwingCause, copy_before: number | null) =>
+        `Window cycle ${figure(window_cycle)}: ${figure(missed)} of its ${swingQuantityText(swings)} missed. ${CAUSE_WORDS[cause].tip(copy_before)}`,
+    joinTip: (window_cycle: number, made: number, gives: number) => `Window cycle ${figure(window_cycle)}: ${figure(made)} of its ${swingQuantityText(gives)} made.`,
     joinLegend: 'fewer output swings made',
     joinLabel: 'fewer',
     legendCount: (words: string, count: number) => `${words} (${figure(count)})`,
     /** The line that names another clock of the build that holds with all the copies, in two parts around its name */
     otherClock: (kind: SharedLaneCause['kind'], copies: number) => kind === 'join'
         ? 'Another clock of this build has no full join: ' : `Another clock of this build holds with all ${figure(copies)}: `,
-    otherClockAfter: (windowCycleTicks: number) => `, window cycle ${figure(windowCycleTicks)} ticks.`,
+    otherClockAfter: (window_cycle_ticks: number) => `, window cycle ${figure(window_cycle_ticks)} ticks.`,
     readAsText: 'Read this as text',
 };
 
@@ -109,16 +109,16 @@ export const ONE_COPY_WORDS = {
     /** What stands for an output inserter the engine gives no number for (its result gives 0) */
     outputInserter: 'output inserter',
     /** The caption of picture one where the inserters still miss swings with the lane to themselves; none where they make them all */
-    laneCaption: (aloneMisses: number) => aloneMisses === 0 ? '' : `With its lane to itself, the same inserters still miss ${figure(aloneMisses)} swings.`,
-    joinCaption: (sideBelt: boolean) => sideBelt
+    laneCaption: (alone_misses: number) => alone_misses === 0 ? '' : `With its lane to itself, the same inserters still miss ${figure(alone_misses)} swings.`,
+    joinCaption: (side_belt: boolean) => side_belt
         ? 'The side-loaded belt is full where it joins the output belt. Usually the side-loaded belt is too short, or items from upstream are passing on the output belt.'
         : 'The output swings are blocked where they drop onto the output belt. Usually items from upstream are passing on the output belt.',
-    pictureTwo: (windowCycles: number, names: readonly string[]) => `The ${figure(windowCycles)} window cycles of ${names.length === 1 ? nameInText(names[0]) : 'each inserter'}`,
+    pictureTwo: (window_cycles: number, names: readonly string[]) => `The ${figure(window_cycles)} window cycles of ${names.length === 1 ? nameInText(names[0]) : 'each inserter'}`,
     otherClock: (kind: SharedLaneCause['kind']) => kind === 'join' ? 'Another clock of this build has no full join: ' : 'Another clock of this build holds: ',
     /** "Inserter 3 into machine 2 misses 16 of its 130 swings in 65 window cycles: 9 with copper plate and 7 with iron gear wheel." */
-    taker: (name: string, missed: number, swings: number, windowCycles: number | null, byItem: readonly string[]) =>
-        `${capitalized(name)} misses ${figure(missed)} of its ${figure(swings)} swings${windowCycles === null ? '' : ` in ${figure(windowCycles)} window cycles`}`
-        + `${byItem.length < 2 ? '' : `: ${listText(byItem)}`}.`,
+    taker: (name: string, missed: number, swings: number, window_cycles: number | null, by_item: readonly string[]) =>
+        `${capitalized(name)} misses ${figure(missed)} of its ${figure(swings)} swings${window_cycles === null ? '' : ` in ${figure(window_cycles)} window cycles`}`
+        + `${by_item.length < 2 ? '' : `: ${listText(by_item)}`}.`,
     withItem: (missed: number, item: string) => `${figure(missed)} with ${item}`,
     /** The tiles between the inserters along the belt: one figure where every gap is the same, else a figure for each gap */
     tilesBetween: (tiles: number) => `${figure(tiles)} ${tiles === 1 ? 'tile' : 'tiles'} between inserters`,
@@ -153,7 +153,7 @@ type Taker = SharedLaneCause['where']['data']['takers'][number];
 export const takersOf = (cause: SharedLaneCause): Taker[] => [...cause.where.data.takers].sort((a, b) => a.inserter_id - b.inserter_id);
 
 /** What names a taker: its name by its number, or "output inserter" where the engine gives it none */
-const subjectOf = (inserterId: number, named: InserterNamer) => inserterId > 0 ? named(inserterId) : ONE_COPY_WORDS.outputInserter;
+const subjectOf = (inserter_id: number, named: InserterNamer) => inserter_id > 0 ? named(inserter_id) : ONE_COPY_WORDS.outputInserter;
 
 /** "Inserter 3 into machine 2 misses 16 of 130 swings", "Inserters 3 and 5 miss 9 of 65 swings each", "... misses 9 of 65 swings, and inserter 5 ... misses 4 of 65" */
 export function oneCopyHeadlineOf(cause: SharedLaneCause, named: InserterNamer): string {
@@ -177,15 +177,15 @@ export function inserterChipsOf(cause: SharedLaneCause, ids: readonly number[]):
 }
 
 /** The swings each copy of the headline makes in the span, where every copy makes the same; else null */
-export function swingsEachOf(cause: SharedLaneCause, oneCopy = false): number | null {
+export function swingsEachOf(cause: SharedLaneCause, one_copy = false): number | null {
     // a build of one copy has one entry for all its takers: each taker's own swings are the figure
-    const swings = oneCopy ? cause.where.data.takers.map(it => it.swings) : cause.headline.data.copies.map(it => it.swings);
+    const swings = one_copy ? cause.where.data.takers.map(it => it.swings) : cause.headline.data.copies.map(it => it.swings);
     return swings.every(it => it === swings[0]) ? swings[0] : null;
 }
 
 /** One mark of picture two: a window cycle, from 1, with what is drawn and its tooltip */
 export interface StripMark {
-    windowCycle: number;
+    window_cycle: number;
     kind: MissedSwingCause | 'fewer';
     /** The swings missed in the window cycle */
     missed: number;
@@ -197,27 +197,27 @@ export interface StripRow {
     key: string;
     label: string;
     sub: string[];
-    windowCycles: number;
+    window_cycles: number;
     marks: StripMark[];
 }
 
 /** The swings of an inserter row in window cycle `windowCycle` (from 1) of the run of one copy alone */
-const aloneIn = (perWindowCycle: number | number[], windowCycle: number) => typeof perWindowCycle === 'number' ? perWindowCycle : perWindowCycle[windowCycle - 1] ?? 0;
+const aloneIn = (per_window_cycle: number | number[], window_cycle: number) => typeof per_window_cycle === 'number' ? per_window_cycle : per_window_cycle[window_cycle - 1] ?? 0;
 
 /**
  * The rows of picture two: one cell for each window cycle of the span (the cell layout in one place). On a lane loss a row
  * for each inserter of each copy that misses, marked where it made fewer swings than alone, by what stopped them; at a full
  * join a row for each copy that misses, marked where it made fewer output swings than the clock gives it.
  */
-export function stripRowsOf(swings: MissedSwings, itemLabel: (item: ItemRef) => string, named: InserterNamer | null = null, outputInserter = 0): StripRow[] {
+export function stripRowsOf(swings: MissedSwings, itemLabel: (item: ItemRef) => string, named: InserterNamer | null = null, output_inserter = 0): StripRow[] {
     if (swings.kind === 'lane') {
         return swings.rows.map(row => {
             const total = Array.from({ length: row.window_cycles }, (_, i) => aloneIn(row.swings_per_window_cycle, i + 1)).reduce((sum, it) => sum + it, 0);
             const missed = row.missed.reduce((sum, it) => sum + it.missed, 0);
             return {
                 key: `${row.copy}-${row.inserter_id}`, label: named ? capitalized(named(row.inserter_id)) : MISSED_SWINGS_COPY.inserterRow(row.copy, row.inserter_id),
-                sub: [listText(row.items.map(item => nameInText(itemLabel(item)))), MISSED_SWINGS_COPY.rowMissed(missed, total)], windowCycles: row.window_cycles,
-                marks: row.missed.map(it => ({ windowCycle: it.window_cycle, kind: it.cause, missed: it.missed,
+                sub: [listText(row.items.map(item => nameInText(itemLabel(item)))), MISSED_SWINGS_COPY.rowMissed(missed, total)], window_cycles: row.window_cycles,
+                marks: row.missed.map(it => ({ window_cycle: it.window_cycle, kind: it.cause, missed: it.missed,
                     tip: MISSED_SWINGS_COPY.laneTip(it.window_cycle, it.missed, aloneIn(row.swings_per_window_cycle, it.window_cycle), it.cause, named ? null : row.copy - 1) })),
             };
         });
@@ -226,32 +226,32 @@ export function stripRowsOf(swings: MissedSwings, itemLabel: (item: ItemRef) => 
         const given = Math.round(copy.gives * copy.window_cycles);
         const made = copy.made.reduce((sum, it) => sum + it, 0);
         return {
-            key: `${copy.copy}`, label: named ? capitalized(subjectOf(outputInserter, named)) : MISSED_SWINGS_COPY.copyRow(copy.copy), sub: [MISSED_SWINGS_COPY.rowMissed(Math.max(0, given - made), given)],
-            windowCycles: copy.window_cycles,
-            marks: copy.made.flatMap((it, index) => it < copy.gives ? [{ windowCycle: index + 1, kind: 'fewer' as const, missed: copy.gives - it, tip: MISSED_SWINGS_COPY.joinTip(index + 1, it, copy.gives) }] : []),
+            key: `${copy.copy}`, label: named ? capitalized(subjectOf(output_inserter, named)) : MISSED_SWINGS_COPY.copyRow(copy.copy), sub: [MISSED_SWINGS_COPY.rowMissed(Math.max(0, given - made), given)],
+            window_cycles: copy.window_cycles,
+            marks: copy.made.flatMap((it, index) => it < copy.gives ? [{ window_cycle: index + 1, kind: 'fewer' as const, missed: copy.gives - it, tip: MISSED_SWINGS_COPY.joinTip(index + 1, it, copy.gives) }] : []),
         };
     });
 }
 
 /** The legend of picture two: each kind of mark it draws, with the swings it counts */
-export function legendOf(swings: MissedSwings, oneCopy = false): { kind: MissedSwingCause | 'fewer'; text: string }[] {
+export function legendOf(swings: MissedSwings, one_copy = false): { kind: MissedSwingCause | 'fewer'; text: string }[] {
     if (swings.kind === 'join') {
         const missed = swings.copies.reduce((sum, copy) => sum + copy.made.reduce((s, it) => s + Math.max(0, copy.gives - it), 0), 0);
         return [{ kind: 'fewer', text: MISSED_SWINGS_COPY.legendCount(MISSED_SWINGS_COPY.joinLegend, missed) }];
     }
     const counts = new Map<MissedSwingCause, number>();
     for (const row of swings.rows) for (const it of row.missed) counts.set(it.cause, (counts.get(it.cause) ?? 0) + it.missed);
-    return CAUSE_ORDER.filter(kind => (counts.get(kind) ?? 0) > 0).map(kind => ({ kind, text: MISSED_SWINGS_COPY.legendCount((oneCopy && CAUSE_WORDS[kind].legendOneCopy) || CAUSE_WORDS[kind].legend, counts.get(kind)!) }));
+    return CAUSE_ORDER.filter(kind => (counts.get(kind) ?? 0) > 0).map(kind => ({ kind, text: MISSED_SWINGS_COPY.legendCount((one_copy && CAUSE_WORDS[kind].legend_one_copy) || CAUSE_WORDS[kind].legend, counts.get(kind)!) }));
 }
 
 /**
  * What each picture stands for, for a screen reader: the sentences of the cause the page no longer shows as text beside
  * the pictures (the engine's words)
  */
-export function pictureLabelsOf(cause: SharedLaneCause, oneCopy?: { named: InserterNamer; itemLabel: (item: ItemRef) => string }): { one: string; two: string } {
-    if (oneCopy) {
-        const parts = oneCopyTextPartsOf(cause, oneCopy.named, oneCopy.itemLabel);
-        return { one: [`${oneCopyHeadlineOf(cause, oneCopy.named)}.`, oneCopyCaptionOf(cause)].filter(Boolean).join(' '), two: parts.join(' ') };
+export function pictureLabelsOf(cause: SharedLaneCause, one_copy?: { named: InserterNamer; itemLabel: (item: ItemRef) => string }): { one: string; two: string } {
+    if (one_copy) {
+        const parts = oneCopyTextPartsOf(cause, one_copy.named, one_copy.itemLabel);
+        return { one: [`${oneCopyHeadlineOf(cause, one_copy.named)}.`, oneCopyCaptionOf(cause)].filter(Boolean).join(' '), two: parts.join(' ') };
     }
     const headline = `${cause.headline.text}.`;
     const one = cause.kind === 'join'

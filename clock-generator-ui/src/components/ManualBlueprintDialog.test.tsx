@@ -7,7 +7,7 @@ import { ManualBlueprintDialog } from './ManualBlueprintDialog';
 let trigger: HTMLElement, toggle: HTMLElement, heading: HTMLElement;
 /** Opens the dialog from what has focus, spoils what it hands focus back to, closes it and lets its recovery run */
 async function close(spoil: () => void = () => {}) {
-    const { unmount } = render(<ManualBlueprintDialog failure={{ blueprintString: '0actual-snapshot', rateWarning: null, staleFor: null, running: false }} onClose={vi.fn()} />);
+    const { unmount } = render(<ManualBlueprintDialog failure={{ blueprint_string: '0actual-snapshot', rate_warning: null, stale_for: null, running: false }} onClose={vi.fn()} />);
     expect(screen.getByRole('textbox', { name: 'Blueprint string' })).toBe(document.activeElement);
     spoil();
     unmount();

@@ -8,7 +8,7 @@ import path from "path";
 import { itemRef } from "../../../src/data/item-ref";
 import { ConfigSchema } from "../../../src/config/schema";
 import type { Config } from "../../../src/config";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { readCommittedJson } from "../../committed-data.cjs";
 import { askPartsOfConfig, type PartHand, type PartStep } from "../core-part";
 
@@ -49,7 +49,7 @@ const IRON = itemRef("iron-plate");
 const OTHER = itemRef("copper-plate");
 
 export function kindFiles(set: KindSet): string[] {
-    const folder = path.join(GameFixturePaths.KINDS, set);
+    const folder = path.join(game_fixture_paths.KINDS, set);
     return fs.readdirSync(folder).filter(name => name.endsWith(".json.zst")).sort().map(name => path.join(folder, name));
 }
 

@@ -9,9 +9,9 @@ const BASE64_CHUNK_BYTES = 0x8000;
  * Uses pako for compression, compatible with browser environments.
  */
 export function encodeBlueprintFileBrowser(blueprint: FactorioBlueprintFile): string {
-    const jsonString = JSON.stringify(blueprint);
+    const json_string = JSON.stringify(blueprint);
 
-    const deflated = pako.deflate(new TextEncoder().encode(jsonString));
+    const deflated = pako.deflate(new TextEncoder().encode(json_string));
 
     // Convert Uint8Array to base64, in chunks: one argument per byte overflows the stack of a web worker
     let binary = '';
@@ -27,20 +27,20 @@ export function encodeBlueprintFileBrowser(blueprint: FactorioBlueprintFile): st
  * Decode a Factorio blueprint string to a blueprint file (Browser version).
  * Uses pako for decompression, compatible with browser environments.
  */
-export function decodeBlueprintFileBrowser(blueprintString: string): FactorioBlueprintFile {
+export function decodeBlueprintFileBrowser(blueprint_string: string): FactorioBlueprintFile {
     // Remove the version prefix ("0")
-    const base64 = blueprintString.slice(1);
+    const base64 = blueprint_string.slice(1);
 
     // Decode base64 to Uint8Array
-    const binaryString = atob(base64);
-    const bytes = new Uint8Array(binaryString.length);
-    for (let i = 0; i < binaryString.length; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
+    const binary_string = atob(base64);
+    const bytes = new Uint8Array(binary_string.length);
+    for (let i = 0; i < binary_string.length; i++) {
+        bytes[i] = binary_string.charCodeAt(i);
     }
 
     // Inflate and decode
     const inflated = pako.inflate(bytes);
-    const jsonString = new TextDecoder().decode(inflated);
+    const json_string = new TextDecoder().decode(inflated);
 
-    return JSON.parse(jsonString) as FactorioBlueprintFile;
+    return JSON.parse(json_string) as FactorioBlueprintFile;
 }

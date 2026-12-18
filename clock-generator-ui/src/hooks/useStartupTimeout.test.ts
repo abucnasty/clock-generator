@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STARTUP_TIMEOUT_MS, type StartupProgress } from '../utils/startupSteps';
 import { useStartupTimeout } from './useStartupTimeout';
 
-const ALL_DONE: StartupProgress = { dataLoaded: true, engineReady: true, workersReady: true, configLoaded: true, storeOpened: true, resultsRestored: true };
-// the report of 2026-11-07: on WebKit the engine's worker loaded the data and never answered its first question
-const ENGINE_SILENT: StartupProgress = { ...ALL_DONE, engineReady: false, workersReady: false, configLoaded: false, storeOpened: false, resultsRestored: false };
+const ALL_DONE: StartupProgress = { data_loaded: true, engine_ready: true, workers_ready: true, config_loaded: true, store_opened: true, results_restored: true };
+// on WebKit the engine's worker loaded the data and never answered its first question
+const ENGINE_SILENT: StartupProgress = { ...ALL_DONE, engine_ready: false, workers_ready: false, config_loaded: false, store_opened: false, results_restored: false };
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -32,7 +32,7 @@ describe('useStartupTimeout', () => {
     it('names the step pending when the time is up, not the one pending at the start', () => {
         const { result, rerender } = render(ENGINE_SILENT);
         wait(1000);
-        rerender({ progress: { ...ALL_DONE, storeOpened: false, resultsRestored: false } });
+        rerender({ progress: { ...ALL_DONE, store_opened: false, results_restored: false } });
         wait(STARTUP_TIMEOUT_MS);
         expect(result.current).toBe('opening the kept clocks did not finish in 60 seconds');
     });

@@ -29,9 +29,9 @@ interface LayoutRowPictureProps {
 export function LayoutRowPicture({ layout, kind, ids, colour, label }: LayoutRowPictureProps) {
     const bounds = useMemo(() => boundsOf(layout, 0.75), [layout]);
     if (bounds === null) return null;
-    const width = bounds.maxX - bounds.minX, height = bounds.maxY - bounds.minY;
+    const width = bounds.max_x - bounds.min_x, height = bounds.max_y - bounds.min_y;
     const tile = Math.min(MAX_TILE_PX, MAX_WIDTH_PX / width, MAX_HEIGHT_PX / height);
-    const at = (x: number, y: number) => ({ x: (x - bounds.minX) * tile, y: (y - bounds.minY) * tile });
+    const at = (x: number, y: number) => ({ x: (x - bounds.min_x) * tile, y: (y - bounds.min_y) * tile });
     const ringed = new Set(ids);
     const ring = (key: string, x: number, y: number, radius: number) => {
         const centre = at(x, y);
@@ -53,9 +53,9 @@ export function LayoutRowPicture({ layout, kind, ids, colour, label }: LayoutRow
                         fill={drilled ? colour : '#9a9a9a'} fillOpacity={drilled ? 0.8 : DIM} stroke={drilled ? COMBINATOR_INK : 'none'} strokeWidth={1.5} data-row-box={`${box.kind}:${box.id}`} />
                 );
             })}
-            {layout.beltTiles.map(beltTile => {
-                const place = at(beltTile.x - 0.5, beltTile.y - 0.5);
-                return <rect key={`${beltTile.beltId}|${beltTile.x}|${beltTile.y}`} x={place.x} y={place.y} width={tile} height={tile} fill="#c8c8c8" fillOpacity={DIM} />;
+            {layout.belt_tiles.map(belt_tile => {
+                const place = at(belt_tile.x - 0.5, belt_tile.y - 0.5);
+                return <rect key={`${belt_tile.belt_id}|${belt_tile.x}|${belt_tile.y}`} x={place.x} y={place.y} width={tile} height={tile} fill="#c8c8c8" fillOpacity={DIM} />;
             })}
             {layout.inserters.filter(inserter => !(kind === 'inserter' && ringed.has(inserter.number))).map(inserter => {
                 const centre = at(inserter.x, inserter.y);

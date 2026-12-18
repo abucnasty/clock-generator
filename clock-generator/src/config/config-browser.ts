@@ -20,7 +20,7 @@ export type ConfigParseResult =
 /**
  * Parse a JSON object and validate it against the Config schema.
  * 
- * @param jsonObject - The configuration as a plain JavaScript object
+ * @param json_object - The configuration as a plain JavaScript object
  * @returns The validated Config object
  * @throws {ConfigValidationError} If the configuration is invalid
  * 
@@ -38,12 +38,12 @@ export type ConfigParseResult =
  * });
  * ```
  */
-export function parseConfigFromObject(jsonObject: unknown): Config {
+export function parseConfigFromObject(json_object: unknown): Config {
     try {
-        return ConfigSchema.parse(jsonObject);
+        return ConfigSchema.parse(json_object);
     } catch (error) {
         if (error instanceof ZodError) {
-            throw new ConfigValidationError(error, jsonObject);
+            throw new ConfigValidationError(error, json_object);
         }
         throw error;
     }
@@ -52,12 +52,12 @@ export function parseConfigFromObject(jsonObject: unknown): Config {
 /**
  * Parse a JSON object and validate it, returning a result object instead of throwing.
  * 
- * @param jsonObject - The configuration as a plain JavaScript object
+ * @param json_object - The configuration as a plain JavaScript object
  * @returns A result object indicating success or failure
  */
-export function parseConfigFromObjectSafe(jsonObject: unknown): ConfigParseResult {
+export function parseConfigFromObjectSafe(json_object: unknown): ConfigParseResult {
     try {
-        const config = parseConfigFromObject(jsonObject);
+        const config = parseConfigFromObject(json_object);
         return { success: true, config };
     } catch (error) {
         if (error instanceof ConfigValidationError) {
@@ -73,25 +73,25 @@ export function parseConfigFromObjectSafe(jsonObject: unknown): ConfigParseResul
 /**
  * Parse a JSON string and validate it against the Config schema.
  * 
- * @param jsonString - The configuration as a JSON string
+ * @param json_string - The configuration as a JSON string
  * @returns The validated Config object
  * @throws {ConfigValidationError} If the configuration is invalid
  * @throws {SyntaxError} If JSON parsing fails
  */
-export function parseConfigFromJson(jsonString: string): Config {
-    const parsed = JSON.parse(jsonString);
+export function parseConfigFromJson(json_string: string): Config {
+    const parsed = JSON.parse(json_string);
     return parseConfigFromObject(parsed);
 }
 
 /**
  * Parse a JSON string and validate it, returning a result object instead of throwing.
  * 
- * @param jsonString - The configuration as a JSON string
+ * @param json_string - The configuration as a JSON string
  * @returns A result object indicating success or failure
  */
-export function parseConfigFromJsonSafe(jsonString: string): ConfigParseResult {
+export function parseConfigFromJsonSafe(json_string: string): ConfigParseResult {
     try {
-        const config = parseConfigFromJson(jsonString);
+        const config = parseConfigFromJson(json_string);
         return { success: true, config };
     } catch (error) {
         if (error instanceof ConfigValidationError) {

@@ -25,8 +25,8 @@ function build(mixed: boolean, items_per_second = 26) {
     return config;
 }
 
-const sampledScreens = ["loop-placement", "tightening"] as const;
-type CheckMode = typeof sampledScreens[number] | "starts";
+const sampled_screens = ["loop-placement", "tightening"] as const;
+type CheckMode = typeof sampled_screens[number] | "starts";
 
 function check({ batch = false, mixed = true, shiftFails = false, lastFails = false, screen = "loop-placement" as CheckMode, proof = false, preview = false } = {}) {
     vi.stubEnv("CLOCK_ORBIT_JUDGING", "0");
@@ -57,7 +57,7 @@ function check({ batch = false, mixed = true, shiftFails = false, lastFails = fa
             ];
         });
     }
-    vi.spyOn(planning, "runBuild").mockImplementation((asBuilt, options) => {
+    vi.spyOn(planning, "runBuild").mockImplementation((as_built, options) => {
         const order = record(options.competing_takers_order);
         const shifted = order === undefined && options.factorio_states === false && options.without_output_lines === true;
         if (shifted) observed.push("shift");
@@ -73,20 +73,20 @@ function check({ batch = false, mixed = true, shiftFails = false, lastFails = fa
                     { inserter_id: "inserter:3", held, held_item: [], status: [], factorio_state: [] },
                 ],
             } }),
-            ...(proof && { entity_registry: createEntityRegistryFromConfig(asBuilt), inserter_clocks: new Map(), total_expected_output: 16 }),
+            ...(proof && { entity_registry: createEntityRegistryFromConfig(as_built), inserter_clocks: new Map(), total_expected_output: 16 }),
         } as planning.BuildRun;
     });
     vi.spyOn(planning, "trialRunOf").mockImplementation(run => run as unknown as planning.TrialRun);
     try {
         const inputs = [config, windows, period, quiet, 3, undefined, preview ? 3 * period : 1, undefined, false, "hands", {}] as const;
         const runCheck = () => {
-            const run = screen === "tightening" ? runAsBuiltCheck(...inputs, { screen, discard_after_long_run: () => false })
+            const run = screen === "tightening" ? runAsBuiltCheck(...inputs, { screen, discardAfterLongRun: () => false })
                 : runAsBuiltCheck(...inputs, screen);
             if (run === null) throw new Error("the mock never discards on cost");
             return run;
         };
         const events: FindPreviewEvent[] = [];
-        const run = preview ? withFindPreview({ run: "loop-screen", on_preview: event => events.push(event) },
+        const run = preview ? withFindPreview({ run: "loop-screen", onPreview: event => events.push(event) },
             () => inFindMaker("pitch_pickups", () => withFindProductionTrial(runCheck))) : runCheck();
         return { result: run.check, observed, orders, events };
     } finally {
@@ -105,7 +105,7 @@ describe.each([false, true])("dispatch with batch=%s", batch => {
         expect(result.taker_orders_checked).toBe(3);
     });
 
-    it.each(sampledScreens)("%s does no local work after a failed shift", screen => {
+    it.each(sampled_screens)("%s does no local work after a failed shift", screen => {
         const published = check({ batch, shiftFails: true, screen: "starts" });
         const sampled = check({ batch, shiftFails: true, screen });
         expect(published.orders.filter(order => order.startsWith("source orders"))).toHaveLength(3);
@@ -114,7 +114,7 @@ describe.each([false, true])("dispatch with batch=%s", batch => {
         expect(sampled.result).toEqual({ ...published.result, taker_orders_checked: 3 });
     });
 
-    it.each(sampledScreens)("%s finds a failure in the last local order after the shifts pass", screen => {
+    it.each(sampled_screens)("%s finds a failure in the last local order after the shifts pass", screen => {
         const { result, observed, orders } = check({ batch, lastFails: true, screen });
         expect(observed).toEqual([...orders.slice(0, 2), "shift", "shift", ...orders.slice(2)]);
         expect(result).toMatchObject({ holds: false, failed_taker_order: orders.at(-1), failed_start_offset: 0,

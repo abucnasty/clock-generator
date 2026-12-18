@@ -25,9 +25,9 @@ export class FactorioDataService {
     private static factorio_data: FactorioData | null = null;
     private static initialized: boolean = false;
     private static revision = 0;
-    private static default_source: (() => FactorioData) | null = null;
+    private static defaultSource: (() => FactorioData) | null = null;
     private static loaded_from_default: boolean = false;
-    private static on_initialize?: (data: FactorioData) => void;
+    private static onInitialize?: (data: FactorioData) => void;
     /** Each item's place in `item_order`, made from the data on first use */
     private static item_ranks: Map<string, number> | null = null;
     private static fluids: Set<string> | null = null;
@@ -40,7 +40,7 @@ export class FactorioDataService {
         : undefined;
 
     /** Changes on every explicit initialization, including when the same object has been edited. */
-    public static get dataRevision(): number { return this.revision; }
+    public static get data_revision(): number { return this.revision; }
 
     /**
      * Initialize the service with Factorio data.
@@ -54,15 +54,15 @@ export class FactorioDataService {
         this.fluids = null;
         this.initialized = true;
         this.loaded_from_default = false;
-        this.on_initialize?.(data);
+        this.onInitialize?.(data);
     }
 
     /**
      * Where the data comes from when it is used before `initialize`: `factorio-data-file` sets the file in resources/.
      */
     public static setDefaultSource(source: () => FactorioData, onInitialize?: (data: FactorioData) => void): void {
-        this.default_source = source;
-        this.on_initialize = onInitialize;
+        this.defaultSource = source;
+        this.onInitialize = onInitialize;
         if (this.factorio_data && !this.loaded_from_default) onInitialize?.(this.factorio_data);
     }
 
@@ -78,7 +78,7 @@ export class FactorioDataService {
      * `factorio-data-file` is imported. In the browser, where the data is fetched, it is the same as `isInitialized`.
      */
     public static isAvailable(): boolean {
-        return this.initialized || this.default_source !== null;
+        return this.initialized || this.defaultSource !== null;
     }
 
     /** The quiet Node path can inspect its already-loaded bundled data without reading a custom source. */
@@ -91,12 +91,12 @@ export class FactorioDataService {
      */
     private static getData(): FactorioData {
         if (!this.factorio_data) {
-            if (!this.default_source) {
+            if (!this.defaultSource) {
                 throw new Error(
                     "FactorioDataService not initialized. Call FactorioDataService.initialize(data) with fetched data before use."
                 );
             }
-            this.factorio_data = this.default_source();
+            this.factorio_data = this.defaultSource();
             this.initialized = true;
             this.loaded_from_default = true;
         }
@@ -138,9 +138,9 @@ export class FactorioDataService {
      * Search recipes by name (case-insensitive partial match).
      */
     public static searchRecipes(query: string): Recipe[] {
-        const lowerQuery = query.toLowerCase();
+        const lower_query = query.toLowerCase();
         return this.getAllRecipes().filter(recipe =>
-            recipe.name.toLowerCase().includes(lowerQuery)
+            recipe.name.toLowerCase().includes(lower_query)
         );
     }
 
@@ -165,9 +165,9 @@ export class FactorioDataService {
 
     /** The recipe of that name as the data holds it; null when there is none (own keys only) */
     public static findRecipe(recipe: string | RecipeRef): Recipe | null {
-        const recipeName = isRecipeName(recipe) ? recipe : recipe.name;
+        const recipe_name = isRecipeName(recipe) ? recipe : recipe.name;
         const recipes = this.getData().recipe;
-        return Object.prototype.hasOwnProperty.call(recipes, recipeName) ? recipes[recipeName] : null;
+        return Object.prototype.hasOwnProperty.call(recipes, recipe_name) ? recipes[recipe_name] : null;
     }
 
     public static findRecipeOrThrow(ref: string | RecipeRef): EnrichedRecipe {
@@ -215,20 +215,20 @@ export class FactorioDataService {
         }
     }
 
-    public static findItemOrThrow(itemName: ItemName): Item {
+    public static findItemOrThrow(item_name: ItemName): Item {
         const data = this.getData();
-        const item = Object.prototype.hasOwnProperty.call(data.item, itemName.name) ? data.item[itemName.name] : undefined;
+        const item = Object.prototype.hasOwnProperty.call(data.item, item_name.name) ? data.item[item_name.name] : undefined;
 
         if(!item) {
-            throw new Error(this.missingItemText(itemName, "is not in the game data"));
+            throw new Error(this.missingItemText(item_name, "is not in the game data"));
         }
 
-        return { ...item, name: itemName };
+        return { ...item, name: item_name };
     }
 
     /** The ticks an item takes to spoil, as the game data has them; null for an item that does not spoil or that the data does not have */
-    public static itemSpoilTicks(itemName: ItemName): number | null {
-        const spoil_ticks = this.getData().item[itemName.name]?.spoil_ticks;
+    public static itemSpoilTicks(item_name: ItemName): number | null {
+        const spoil_ticks = this.getData().item[item_name.name]?.spoil_ticks;
         return typeof spoil_ticks === "number" && spoil_ticks > 0 ? spoil_ticks : null;
     }
 
@@ -254,9 +254,9 @@ export class FactorioDataService {
 
     /** Every inserter prototype of the data, in its order */
     /** The manifest's other fields of an item (its fuel value and categories, what it spoils into); none for most items */
-    public static itemPrototypeFields(itemName: ItemName): ItemPrototypeFields {
-        this.findItemOrThrow(itemName);
-        return this.getData().item_prototype[itemName.name] ?? {};
+    public static itemPrototypeFields(item_name: ItemName): ItemPrototypeFields {
+        this.findItemOrThrow(item_name);
+        return this.getData().item_prototype[item_name.name] ?? {};
     }
 
     /** The manifest's other fields of every item that has any (a fuel, an item that spoils into another), in the data's order */
@@ -313,9 +313,9 @@ export class FactorioDataService {
     }
 
     /**
-     * The slots of a container of that prototype and quality: its inventory size, times the quality's cargo wagon
-     * multiplier where the prototype lets quality change it (exact at every quality of 2.1.21: 40, 50, 60, 70, 100)
-     */
+ * The slots of a container of that prototype and quality: its inventory size, times the quality's cargo wagon
+ * multiplier where the prototype lets quality change it (exact at every quality: 40, 50, 60, 70, 100)
+ */
     public static containerSlots(name: string, quality: QualityName): number {
         const container = this.findContainerOrThrow(name);
         this.findQualityOrThrow(quality);
@@ -431,9 +431,9 @@ export class FactorioDataService {
         return this.getData().inserter_research;
     }
 
-    public static getResourceOrThrow(itemName: ResourceName): Resource {
-        const resource = this.getData()["resource"][itemName];
-        assert(resource, `Resource ${itemName} was not found`);
+    public static getResourceOrThrow(item_name: ResourceName): Resource {
+        const resource = this.getData()["resource"][item_name];
+        assert(resource, `Resource ${item_name} was not found`);
         return resource;
     }
 

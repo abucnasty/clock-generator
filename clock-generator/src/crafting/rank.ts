@@ -37,12 +37,12 @@ export interface ClockRanking {
      */
     runs_fast?: number;
     /**
-     * Set when the clock does not meet the target rate and is stable above it: it holds its expected output, gets back
-     * from every backpressure loss (on a build with a deadlock risk: holds it) and runs over the target, at its exact
-     * window cycle. Where no clock meets the target rate, these come first, the nearest to it first: a stable clock over the
-     * target is selected before an unstable one nearer to it, and never one under it (decided 2026-10-28, Thaeln's
-     * cell 07: a stable clock 2.3% over before an unstable one 0.2% under).
-     */
+ * Set when the clock does not meet the target rate and is stable above it: it holds its expected output, gets back
+ * from every backpressure loss (on a build with a deadlock risk: holds it) and runs over the target, at its exact
+ * window cycle. Where no clock meets the target rate, these come first, the nearest to it first: a stable clock over the
+ * target is selected before an unstable one nearer to it, and never one under it (Thaeln's
+ * cell 07: a stable clock 2.3% over before an unstable one 0.2% under).
+ */
     stable_above_target?: boolean;
     /**
      * Items per second the clock is above the target rate; negative when it is short of it. Where no clock meets
@@ -58,17 +58,17 @@ export interface ClockRanking {
     /** Null when they were not counted, which ranks after any count */
     wake_ups_per_minute: number | null;
     /**
-     * The signals a minute the clock's window deciders send (`ClockAssessment.signals_per_minute`, the figure the list of
-     * clocks shows for one copy). Of clocks equal on wake-ups the one with fewer comes first (decided 2026-11-13, abucnasty:
-     * "if wakeups per minute are tied, then the one with less signals per minute should win"). Null where they were not
-     * counted, and absent from a ranking kept from before it; either ranks after any count.
-     */
+ * The signals a minute the clock's window deciders send (`ClockAssessment.signals_per_minute`, the figure the list of
+ * clocks shows for one copy). Of clocks equal on wake-ups the one with fewer comes first (abucnasty:
+ * "if wakeups per minute are tied, then the one with less signals per minute should win"). Null where they were not
+ * counted, and absent from a ranking kept from before it; either ranks after any count.
+ */
     signals_per_minute?: number | null;
     /**
-     * The most window cycles the clock took to be back at its expected output over its backpressure loss trials
-     * (`DisturbanceTrialVerdict.recovered_after_window_cycles`); null where it was not tried or does not get back, and absent
-     * from a ranking kept from before 0.26.0. Kept for display and for comparing rankings without elapsed recovery.
-     */
+ * The most window cycles the clock took to be back at its expected output over its backpressure loss trials
+ * (`DisturbanceTrialVerdict.recovered_after_window_cycles`); null where it was not tried or does not get back, and absent
+ * from a ranking kept from. Kept for display and for comparing rankings without elapsed recovery.
+ */
     recovery_window_cycles?: number | null;
     /** Elapsed ticks to recover, null where there is no usable recovery result. Older rankings lack this field. */
     recovery_ticks?: number | null;
@@ -89,8 +89,8 @@ export const TARGET_RATE_TOLERANCE = 1e-6;
 
 /**
  * The share of the target rate a clock rounded down to whole ticks may run above it and still meet goal 1 (decided
- * 2026-10-23: an iron gear wheel build at 9.97 a second: its 2,888-tick clock of a 2,888.666-tick window cycle runs 0.02% fast, and held and recovered in
- * the game, #332)
+ * an iron gear wheel build at 9.97 a second: its 2,888-tick clock of a 2,888.666-tick window cycle runs 0.02% fast, and held and recovered in
+ * the game)
  */
 export const ROUNDED_CLOCK_MAX_FAST = 0.001;
 
@@ -184,7 +184,7 @@ function failedFindLaneRow(rows: CheckedLaneRow[]): FindFailedClause | undefined
 /** The first Find check this candidate fails on its judged configuration, or undefined when it qualifies for Find. */
 export function findFailedClause(
     clock: FindCandidate,
-    topologyOf: FindTopology | (() => FindTopology),
+    topology_of: FindTopology | (() => FindTopology),
     pass?: Pick<OutputSwingPass, "wait">,
 ): FindFailedClause | undefined {
     const { ranking, assessment } = clock;
@@ -197,11 +197,11 @@ export function findFailedClause(
     if (clock.verdict !== "stable" || recovery?.survives !== true
         || recovery.not_tried !== undefined || assessment.disturbance_trial_not_tried !== undefined) return "one_copy_recovery";
     if (pass !== undefined && !qualifiesAtOutputWait(clock, pass.wait)) return "output_wait";
-    const topology = typeof topologyOf === "function" ? topologyOf() : topologyOf;
+    const topology = typeof topology_of === "function" ? topology_of() : topology_of;
     if (topology === "unknown") return "topology_unknown";
     const rows = clock.checked_lanes?.rows ?? [];
-    const laneFailure = failedFindLaneRow(rows);
-    if (laneFailure !== undefined) return laneFailure;
+    const lane_failure = failedFindLaneRow(rows);
+    if (lane_failure !== undefined) return lane_failure;
     if (!topology.shared.every(lane => rows.some(row => row.belt_id === lane.belt_id && row.lane === lane.lane))) {
         return "checked_lane_missing";
     }
@@ -333,9 +333,9 @@ export function stableClockOnOffer<T extends { id: string; label: string }>(
 
 /** Runs an applicable region search when asked, or when the selected clock has no stable, counted cost. */
 export function regionSearchIsNeeded<T extends { id: string; label: string }>(
-    runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking, searchDeeper: boolean,
+    runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking, search_deeper: boolean,
 ): boolean {
-    return searchDeeper || stableClockOnOffer(runs, rankingOf) === undefined;
+    return search_deeper || stableClockOnOffer(runs, rankingOf) === undefined;
 }
 
 /**
@@ -500,11 +500,11 @@ export function windowsKey(ranking: ClockRanking): number {
  * clocks), the signals to a thousandth (`signalsKey`), elapsed recovery, the saved recovery fallback, the period, and the
  * windows. The keys are compared one after the other and never added.
  */
-const afterTier = [distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, legacyRecoveryKey, periodKey, windowsKey];
-export const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, ...afterTier);
+const after_tier = [distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, legacyRecoveryKey, periodKey, windowsKey];
+export const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, ...after_tier);
 
 /** The same order without `windowsFirstKey`: what the selection would be if a clock with no enable windows were not put last */
-const byRankWithoutWindowsFirst = compareBy<ClockRanking>(tierKey, ...afterTier);
+const byRankWithoutWindowsFirst = compareBy<ClockRanking>(tierKey, ...after_tier);
 
 /**
  * Whether the clock at `selected_index` of `rankings` (listed in order, as the selection lists them) has enable windows, is in

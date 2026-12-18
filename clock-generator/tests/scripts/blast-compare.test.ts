@@ -24,11 +24,11 @@ const jobFile = (name: string, clock = sha('a'), text = sha('2')) => {
 
 let count = 0;
 /** A folder of job files named by name, with a _jobs.json listing config hashes (hashes[name]; a name without one has none) */
-const side = (hashes: Record<string, string | null>, withList = true, text = sha('2')) => {
+const side = (hashes: Record<string, string | null>, with_list = true, text = sha('2')) => {
     const dir = path.join(tmp, `side${count++}`);
     fs.mkdirSync(dir);
     for (const name of Object.keys(hashes)) fs.writeFileSync(path.join(dir, `config-${name}.json`), JSON.stringify(jobFile(name, sha('a'), text)));
-    if (withList) {
+    if (with_list) {
         const jobs = Object.entries(hashes).map(([name, h]) => ({ key: `config-${name}`, group: 'config', name, ...(h ? { config_sha256: h } : {}) }));
         fs.writeFileSync(path.join(dir, '_jobs.json'), JSON.stringify({ format: 't1-blast-3', groups: ['config'], count: jobs.length, jobs }));
     }
@@ -65,20 +65,20 @@ it('reports the earliest completed holding clock on each side of a logged blast'
 });
 
 it.each(['native', 'as_built'] as const)('reports a change to the %s fluid verdict with the same clock, selection and holds', judge => {
-    const makeSide = (native: string, asBuilt: string) => {
+    const makeSide = (native: string, as_built: string) => {
         const job = jobFile('iron-recording');
         const alternative = {
             ...job.selected,
             ...digestAlternative({ ...job.selected, result: {
-                stability_check: { holds: true, fluid_balance: { verdict: native }, as_built: { holds: true, fluid_balance: { verdict: asBuilt } } },
+                stability_check: { holds: true, fluid_balance: { verdict: native }, as_built: { holds: true, fluid_balance: { verdict: as_built } } },
             } }, undefined),
         };
-        const jobResults = digestJob({ selected_index: 0, alternatives: [alternative] });
+        const job_results = digestJob({ selected_index: 0, alternatives: [alternative] });
         const dir = path.join(tmp, `side${count++}`);
         fs.mkdirSync(dir);
         fs.writeFileSync(path.join(dir, 'fluid-iron-recording.json'), JSON.stringify({
-            ...job, group: 'fluid', selected: alternative, alternatives: [alternative], job_results: jobResults,
-            results_sha256: shaOf([jobResults.results_sha256, alternative.results_sha256]).sha,
+            ...job, group: 'fluid', selected: alternative, alternatives: [alternative], job_results,
+            results_sha256: shaOf([job_results.results_sha256, alternative.results_sha256]).sha,
         }));
         return dir;
     };
@@ -127,8 +127,8 @@ describe('compare.py --map', () => {
         expect(differs.stdout).toContain('config-OLD -> config-NEW: config hash differs');
         const lacks = run('--map', mapFile('config-OLD config-NEW\n'), before(), side({ NEW: null, SAME: sha('d') }));
         expect(lacks.stdout).toContain('config-OLD -> config-NEW: no config hash (after)');
-        const noList = run('--map', mapFile('config-OLD config-NEW\n'), before(), side({ NEW: sha('c'), SAME: sha('d') }, false));
-        expect(noList.stdout).toContain('config hashes of renamed jobs not compared');
+        const no_list = run('--map', mapFile('config-OLD config-NEW\n'), before(), side({ NEW: sha('c'), SAME: sha('d') }, false));
+        expect(no_list.stdout).toContain('config hashes of renamed jobs not compared');
     });
 
     it('names a map entry that is not in before and does not fail', () => {

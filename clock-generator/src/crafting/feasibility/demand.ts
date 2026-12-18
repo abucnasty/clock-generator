@@ -33,7 +33,7 @@ export const ZERO = fraction(0);
 export const exact = (ratio: FactsRatio): Fraction => fraction(ratio.numerator, ratio.denominator);
 
 /** Whether `a` is strictly above `b` */
-export const above = (a: Fraction, b: Fraction): boolean => a.subtract(b).getNumerator > 0;
+export const above = (a: Fraction, b: Fraction): boolean => a.subtract(b).get_numerator > 0;
 
 export const larger = (a: Fraction, b: Fraction): Fraction => above(b, a) ? b : a;
 
@@ -404,7 +404,7 @@ function groupTakes(view: BuildView, group: ProducerGroup): ItemMap<Fraction> {
     const per_member = group.members.map(member => takesPerCraft(view, member));
     const items = new ItemSet(per_member.flatMap(takes => [...takes.keys()]));
     return new ItemMap([...items].map(item => [item, per_member.map(takes => takes.get(item) ?? ZERO).reduce((a, b) => above(a, b) ? b : a)] as const)
-        .filter(([, amount]) => amount.getNumerator > 0));
+        .filter(([, amount]) => amount.get_numerator > 0));
 }
 
 /**
@@ -417,10 +417,10 @@ function solveWithoutExchanges(matrix: Fraction[][], rhs: Fraction[]): { solutio
     const rows = matrix.map((row, at) => [...row, rhs[at]]);
     for (let column = 0; column < n; column++) {
         const pivot = rows[column][column];
-        if (!(pivot.getNumerator > 0)) return { failed_at: column };
+        if (!(pivot.get_numerator > 0)) return { failed_at: column };
         for (let row = column + 1; row < n; row++) {
             const factor = rows[row][column].divide(pivot);
-            if (factor.getNumerator === 0) continue;
+            if (factor.get_numerator === 0) continue;
             rows[row] = rows[row].map((value, at) => value.subtract(rows[column][at].multiply(factor)));
         }
     }
@@ -449,13 +449,13 @@ function infeasibilityCertificate(matrix: Fraction[][], rhs: Fraction[], at: num
         if (!("solution" in solved)) return null;
         solved.solution.forEach((value, row) => { z[row] = value; });
     }
-    if (z.some(value => value.getNumerator < 0)) return null;
+    if (z.some(value => value.get_numerator < 0)) return null;
     for (let column = 0; column < n; column++) {
         const product = z.reduce((sum, value, row) => sum.add(value.multiply(matrix[row][column])), ZERO);
-        if (product.getNumerator > 0) return null;
+        if (product.get_numerator > 0) return null;
     }
     const asked = z.reduce((sum, value, row) => sum.add(value.multiply(rhs[row])), ZERO);
-    return asked.getNumerator > 0 ? z : null;
+    return asked.get_numerator > 0 ? z : null;
 }
 
 /**
@@ -480,7 +480,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
     const destroying = new Set(destroyers.map(it => view.group_of.get(it.member.key)!.key));
     if (destroying.size === 1) {
         const net = destroyers.map(it => it.uses.subtract(it.gives_back)).reduce(larger);
-        if (net.getNumerator > 0) {
+        if (net.get_numerator > 0) {
             destroyed.set([...destroying][0], { item: facts.target.item, per_second: exact(facts.target.per_copy), per_craft: net, how: "destroyed" });
         }
     }
@@ -521,7 +521,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
             if (!inside.has(charge.group)) continue;
             const consumer = charge.skeleton.consumer;
             if (consumer !== null && inside.has(consumer)) {
-                if (charge.lanes.getNumerator === 0) {
+                if (charge.lanes.get_numerator === 0) {
                     const items = coefficient.get(charge.group) ?? new ItemMap<Map<string, Fraction>>();
                     const consumers = items.get(charge.item) ?? new Map<string, Fraction>();
                     consumers.set(consumer, (consumers.get(consumer) ?? ZERO).add(charge.skeleton.per_craft!));
@@ -548,7 +548,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
             }
             for (const [item, made] of group.yields) {
                 const per_second = outside.get(group.key)?.get(item) ?? ZERO;
-                if (best === null ? per_second.getNumerator > 0 : above(per_second.divide(made), best.per_second.divide(best.per_craft))) {
+                if (best === null ? per_second.get_numerator > 0 : above(per_second.divide(made), best.per_second.divide(best.per_craft))) {
                     best = { item, per_second, per_craft: made, how: "made" };
                 }
             }
@@ -588,7 +588,7 @@ export function demandOf(facts: PlannerFacts, graph: PlannerGraph): DemandResult
         }
         const certificate = infeasibilityCertificate(matrix, rhs, solved.failed_at);
         if (certificate !== null) {
-            const rows = unit.flatMap((group, row) => certificate[row].getNumerator > 0 && looping[row] !== null ? [{
+            const rows = unit.flatMap((group, row) => certificate[row].get_numerator > 0 && looping[row] !== null ? [{
                 group: group.key,
                 item: looping[row]!,
                 gives: group.yields.get(looping[row]!)!,

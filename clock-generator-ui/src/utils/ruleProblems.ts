@@ -12,7 +12,7 @@ import type { RuleTiming } from './ruleTiming';
 
 export interface RuleProblem {
     /** The DOM id of the field it belongs to, which Save moves the focus to */
-    fieldId: string;
+    field_id: string;
     /** The field's visible label and its place: "End tick, wake window 1" */
     field: string;
     text: string;
@@ -35,18 +35,18 @@ const repeatWarning = (repeat: number, window_cycle_ticks: number) =>
     `${repeat} ticks doesn't fit a whole number of times into the ${window_cycle_ticks}-tick window cycle, so the clock can't follow this rule exactly.`;
 
 /** The DOM id of one of the rule form's fields: the form's prefix, then its place ("start", 0) */
-export function ruleFieldId(idPrefix: string, ...place: (string | number)[]): string {
-    return [idPrefix, ...place].join('-');
+export function ruleFieldId(id_prefix: string, ...place: (string | number)[]): string {
+    return [id_prefix, ...place].join('-');
 }
 
 /** The id of a condition's item picker: the condition's path ("rule.0.1") and its side */
-export function itemFieldId(idPrefix: string, conditionPath: string, side: 'left' | 'right'): string {
-    return ruleFieldId(idPrefix, conditionPath, side, 'item');
+export function itemFieldId(id_prefix: string, condition_path: string, side: 'left' | 'right'): string {
+    return ruleFieldId(id_prefix, condition_path, side, 'item');
 }
 
 /** The id of a mode's radio button */
-export function modeFieldId(idPrefix: string, mode: EnableControlMode): string {
-    return ruleFieldId(idPrefix, 'mode', mode);
+export function modeFieldId(id_prefix: string, mode: EnableControlMode): string {
+    return ruleFieldId(id_prefix, 'mode', mode);
 }
 
 export const REPEAT_LABEL = 'Repeat every (ticks)';
@@ -58,10 +58,10 @@ export function blockedSummaryOf(problems: readonly RuleProblem[]): string {
 }
 
 interface ProblemContext {
-    entityType: 'inserter' | 'drill';
+    entity_type: 'inserter' | 'drill';
     timing: RuleTiming;
     /** The prefix of the form's field ids */
-    idPrefix: string;
+    id_prefix: string;
 }
 
 /**
@@ -69,10 +69,10 @@ interface ProblemContext {
  * is known, or the cycle is not a whole number of ticks: the engine places a fractional window cycle's ticks itself
  * (`clockPosition` in `enable-control.ts`), so no window can be said to be past its end
  */
-export function ruleWindowCycleOf(draft: Pick<EnableControlDraft, 'windowCycleDuration'>, timing: RuleTiming): number | null {
-    const repeat = repeatTicksOf(draft.windowCycleDuration);
+export function ruleWindowCycleOf(draft: Pick<EnableControlDraft, 'window_cycle_duration'>, timing: RuleTiming): number | null {
+    const repeat = repeatTicksOf(draft.window_cycle_duration);
     if (repeat !== null) return repeat;
-    const cycle = timing.cycleTicks;
+    const cycle = timing.cycle_ticks;
     return cycle !== null && Number.isInteger(cycle) ? cycle : null;
 }
 
@@ -92,55 +92,55 @@ function needsItem(value: ValueReference): boolean {
  * The name of a condition's item picker, from the condition's path: "Item, condition 2" for "rule.1", "Second item,
  * condition 2.1" for the right side of "rule.1.0", "Item, release condition 1" for "release.0"
  */
-export function itemFieldName(conditionPath: string, side: 'left' | 'right'): string {
-    const [root, ...indexes] = conditionPath.split('.');
+export function itemFieldName(condition_path: string, side: 'left' | 'right'): string {
+    const [root, ...indexes] = condition_path.split('.');
     const number = indexes.map((index) => Number(index) + 1).join('.');
     const where = root === 'release' ? `release condition ${number}` : `condition ${number}`;
     return `${side === 'left' ? 'Item' : 'Second item'}, ${where}`;
 }
 
 /** Conditions depth first, left before right: an item picker left empty in each */
-function itemProblems(ruleSet: RuleSet, path: string, idPrefix: string): RuleProblem[] {
-    return ruleSet.rules.flatMap((rule, index) => {
-        const childPath = `${path}.${index}`;
-        if (!isCondition(rule)) return itemProblems(rule, childPath, idPrefix);
+function itemProblems(rule_set: RuleSet, path: string, id_prefix: string): RuleProblem[] {
+    return rule_set.rules.flatMap((rule, index) => {
+        const child_path = `${path}.${index}`;
+        if (!isCondition(rule)) return itemProblems(rule, child_path, id_prefix);
         return (['left', 'right'] as const)
             .filter((side) => needsItem(rule[side]))
-            .map((side) => ({ fieldId: itemFieldId(idPrefix, childPath, side), field: itemFieldName(childPath, side), text: PROBLEM_TEXT.pickItem }));
+            .map((side) => ({ field_id: itemFieldId(id_prefix, child_path, side), field: itemFieldName(child_path, side), text: PROBLEM_TEXT.pickItem }));
     });
 }
 
 /** Every problem of the picked mode's fields, in reading order */
-export function ruleProblemsOf(draft: EnableControlDraft, { entityType, timing, idPrefix }: ProblemContext): RuleProblem[] {
+export function ruleProblemsOf(draft: EnableControlDraft, { entity_type, timing, id_prefix }: ProblemContext): RuleProblem[] {
     const problems: RuleProblem[] = [];
     if (draft.mode === EnableControlMode.CLOCKED) {
         const window_cycle_ticks = ruleWindowCycleOf(draft, timing);
         draft.ranges.forEach((window, index) => {
             const n = index + 1;
             const add = (side: 'start' | 'end', text: string) =>
-                problems.push({ fieldId: ruleFieldId(idPrefix, side, index), field: windowFieldName(side, n), text });
-            const startProblem = tickProblem(window.start);
+                problems.push({ field_id: ruleFieldId(id_prefix, side, index), field: windowFieldName(side, n), text });
+            const start_problem = tickProblem(window.start);
             const start = wholeTicksOf(window.start);
-            if (startProblem) add('start', startProblem);
+            if (start_problem) add('start', start_problem);
             else if (window_cycle_ticks !== null && start !== null && start > window_cycle_ticks - 1) add('start', PROBLEM_TEXT.pastWindowCycle(window_cycle_ticks));
 
-            const endProblem = tickProblem(window.end);
+            const end_problem = tickProblem(window.end);
             const end = wholeTicksOf(window.end);
-            if (endProblem) add('end', endProblem);
+            if (end_problem) add('end', end_problem);
             else if (end !== null && start !== null && end < start) add('end', PROBLEM_TEXT.endBeforeStart(start));
             else if (end === 0) add('end', PROBLEM_TEXT.endAtZero);
             else if (window_cycle_ticks !== null && end !== null && end > window_cycle_ticks - 1) add('end', PROBLEM_TEXT.pastWindowCycle(window_cycle_ticks));
         });
-        if (draft.windowCycleDuration.trim() !== '' && repeatTicksOf(draft.windowCycleDuration) === null) {
-            problems.push({ fieldId: ruleFieldId(idPrefix, 'repeat'), field: REPEAT_LABEL, text: PROBLEM_TEXT.repeat });
+        if (draft.window_cycle_duration.trim() !== '' && repeatTicksOf(draft.window_cycle_duration) === null) {
+            problems.push({ field_id: ruleFieldId(id_prefix, 'repeat'), field: REPEAT_LABEL, text: PROBLEM_TEXT.repeat });
         }
     } else if (draft.mode === EnableControlMode.CONDITIONAL) {
-        if (entityType === 'drill') {
-            problems.push({ fieldId: modeFieldId(idPrefix, EnableControlMode.CONDITIONAL), field: 'Mode', text: PROBLEM_TEXT.drillConditional });
+        if (entity_type === 'drill') {
+            problems.push({ field_id: modeFieldId(id_prefix, EnableControlMode.CONDITIONAL), field: 'Mode', text: PROBLEM_TEXT.drillConditional });
         }
-        problems.push(...itemProblems(draft.ruleSet, 'rule', idPrefix));
-        if (draft.latchEnabled && draft.releaseCondition) {
-            problems.push(...itemProblems(draft.releaseCondition, 'release', idPrefix));
+        problems.push(...itemProblems(draft.rule_set, 'rule', id_prefix));
+        if (draft.latch_enabled && draft.release_condition) {
+            problems.push(...itemProblems(draft.release_condition, 'release', id_prefix));
         }
     }
     return problems;
@@ -149,8 +149,8 @@ export function ruleProblemsOf(draft: EnableControlDraft, { entityType, timing, 
 /** The warnings that do not stop Save: a "Repeat every" the window cycle is not a whole number of */
 export function ruleWarningsOf(draft: EnableControlDraft, timing: RuleTiming): string[] {
     if (draft.mode !== EnableControlMode.CLOCKED) return [];
-    const repeat = repeatTicksOf(draft.windowCycleDuration);
-    const window_cycle_ticks = timing.windowCycleTicks;
+    const repeat = repeatTicksOf(draft.window_cycle_duration);
+    const window_cycle_ticks = timing.window_cycle_ticks;
     if (repeat === null || window_cycle_ticks === null || !Number.isInteger(window_cycle_ticks) || window_cycle_ticks % repeat === 0) return [];
     return [repeatWarning(repeat, window_cycle_ticks)];
 }

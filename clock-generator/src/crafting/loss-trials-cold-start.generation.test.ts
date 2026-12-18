@@ -29,7 +29,7 @@ describe("the loss trials of a build with moving lane phases", () => {
         const details: string[] = [];
         const compared: string[] = [];
         const logger = { ...quiet, log: (message: string) => { if (/^(Room for one hand inside|Enable windows shaped against ghost wakeups)/.test(message)) compared.push(message); } };
-        generateClockForConfig(row(4), { logger, verify_as_built: true, lane_hand_room: "always", on_progress_detail: detail => details.push(detail) });
+        generateClockForConfig(row(4), { logger, verify_as_built: true, lane_hand_room: "always", onProgressDetail: detail => details.push(detail) });
         expect(compared.length).toBeGreaterThan(0);
         expect(details.some(it => /^Trying loss trial [1-4]\/4$/.test(it))).toBe(true);
         expect(details.some(it => /start/.test(it) && /^Trying loss trial/.test(it))).toBe(false);

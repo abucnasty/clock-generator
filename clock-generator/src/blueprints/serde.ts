@@ -6,9 +6,9 @@ import { FactorioBlueprintFile } from './blueprint';
  * Uses Node.js zlib for compression.
  */
 export function encodeBlueprintFile(blueprint: FactorioBlueprintFile): string {
-    const jsonString = JSON.stringify(blueprint);
+    const json_string = JSON.stringify(blueprint);
 
-    const deflated = zlib.deflateSync(Buffer.from(jsonString, "utf-8"));
+    const deflated = zlib.deflateSync(Buffer.from(json_string, "utf-8"));
 
     const base64 = deflated.toString("base64");
 

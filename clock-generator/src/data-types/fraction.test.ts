@@ -23,7 +23,11 @@ const PARSE_INPUTS: Array<[number | string] | [number, number]> = [
     [6, -4],
 ];
 
-function parts(value: { getNumerator: number; getDenominator: number }) {
+function parts(value: Fraction) {
+    return [value.get_numerator, value.get_denominator];
+}
+
+function libraryParts(value: Library.default) {
     return [value.getNumerator, value.getDenominator];
 }
 
@@ -31,7 +35,7 @@ describe("Fraction parsing", () => {
     it.each(PARSE_INPUTS)("parses %s like the library does", (...args) => {
         const ours = new Fraction(...(args as [number, number?]));
         const theirs = new Library.default(...(args as [number, number?]));
-        expect(parts(ours)).toEqual(parts(theirs));
+        expect(parts(ours)).toEqual(libraryParts(theirs));
     });
 
     it("builds fraction(1, 60) as 1/60", () => {
@@ -43,8 +47,8 @@ describe("Fraction parsing", () => {
     });
 
     it("normalizes negative zero with either denominator sign", () => {
-        expect(Object.is(fraction(-0, -4).getNumerator, 0)).toBe(true);
-        expect(Object.is(fraction(-0, 4).getNumerator, 0)).toBe(true);
+        expect(Object.is(fraction(-0, -4).get_numerator, 0)).toBe(true);
+        expect(Object.is(fraction(-0, 4).get_numerator, 0)).toBe(true);
     });
 
     it("rejects a zero denominator and non-integer parts", () => {
@@ -61,16 +65,16 @@ describe("Fraction arithmetic against the library where the library is exact", (
             for (const b of operands) {
                 const ours = fraction(a as number);
                 const theirs = Library.fraction(a as number);
-                expect(parts(ours.add(fraction(b as number)))).toEqual(parts(theirs.add(Library.fraction(b as number))));
+                expect(parts(ours.add(fraction(b as number)))).toEqual(libraryParts(theirs.add(Library.fraction(b as number))));
                 expect(parts(ours.multiply(fraction(b as number)))).toEqual(
-                    parts(theirs.multiply(Library.fraction(b as number))),
+                    libraryParts(theirs.multiply(Library.fraction(b as number))),
                 );
                 expect(parts(ours.subtract(fraction(b as number)))).toEqual(
-                    parts(theirs.subtract(Library.fraction(b as number))),
+                    libraryParts(theirs.subtract(Library.fraction(b as number))),
                 );
                 if (b !== 0) {
                     expect(parts(ours.divide(fraction(b as number)))).toEqual(
-                        parts(theirs.divide(Library.fraction(b as number))),
+                        libraryParts(theirs.divide(Library.fraction(b as number))),
                     );
                 }
             }
@@ -123,8 +127,8 @@ describe("Fraction on a chain that overflows the library", () => {
             expected /= divisor;
             expect(Math.abs(value.toDecimal() - expected) / expected).toBeLessThan(1e-9);
         }
-        expect(Number.isFinite(value.getNumerator)).toBe(true);
-        expect(value.getDenominator).toBeLessThanOrEqual(2 ** 40);
+        expect(Number.isFinite(value.get_numerator)).toBe(true);
+        expect(value.get_denominator).toBeLessThanOrEqual(2 ** 40);
     });
 
     it("divides the chain back to one with a bounded denominator and a safe numerator", () => {
@@ -132,9 +136,9 @@ describe("Fraction on a chain that overflows the library", () => {
         for (const factor of factors) value = value.multiply(factor);
         for (const factor of factors) value = value.divide(factor);
         expect(Math.abs(value.toDecimal() - 1)).toBeLessThan(1e-9);
-        expect(Number.isSafeInteger(value.getNumerator)).toBe(true);
-        expect(Number.isSafeInteger(value.getDenominator)).toBe(true);
-        expect(value.getDenominator).toBeLessThanOrEqual(2 ** 40);
+        expect(Number.isSafeInteger(value.get_numerator)).toBe(true);
+        expect(Number.isSafeInteger(value.get_denominator)).toBe(true);
+        expect(value.get_denominator).toBeLessThanOrEqual(2 ** 40);
     });
 
     it("adds and subtracts operands whose cross products pass 2^53", () => {
@@ -156,7 +160,7 @@ describe("Fraction on a chain that overflows the library", () => {
         let value = fraction(-1);
         for (const factor of factors) value = value.multiply(factor);
         expect(value.toDecimal()).toBeLessThan(0);
-        expect(Number.isSafeInteger(value.getDenominator)).toBe(true);
+        expect(Number.isSafeInteger(value.get_denominator)).toBe(true);
     });
 });
 
@@ -195,17 +199,17 @@ describe("the review's cases (0.14.0)", () => {
         // bound gives 0: the resolution of the bound, documented in the class comment, not a failure
         const small = new Fraction(1, 2 ** 30).multiply(new Fraction(1, 2 ** 30));
         expect(Math.abs(small.toDecimal() - 2 ** -60)).toBeLessThanOrEqual(2 ** -40);
-        expect(small.getDenominator).toBeLessThanOrEqual(2 ** 40);
+        expect(small.get_denominator).toBeLessThanOrEqual(2 ** 40);
         const negative = new Fraction(-1, 2 ** 30).multiply(new Fraction(1, 2 ** 30));
         expect(Math.abs(negative.toDecimal() + 2 ** -60)).toBeLessThanOrEqual(2 ** -40);
         // a value under 1 whose exact result fits safe integers is exact, with no bound on its denominator
         const held = new Fraction(1, 3).divide(new Fraction(2 ** 30 + 1, 1)).multiply(new Fraction(1, 2 ** 20 + 1));
-        expect(held.getNumerator).toBe(1);
-        expect(held.getDenominator).toBe(3 * (2 ** 30 + 1) * (2 ** 20 + 1));
+        expect(held.get_numerator).toBe(1);
+        expect(held.get_denominator).toBe(3 * (2 ** 30 + 1) * (2 ** 20 + 1));
         // one that does not fit is bounded and kept to the bound's precision
         const bounded = new Fraction(1, 2 ** 30 + 1).multiply(new Fraction(1, 2 ** 30 - 1));
         expect(Math.abs(bounded.toDecimal() - 1 / ((2 ** 30 + 1) * (2 ** 30 - 1)))).toBeLessThanOrEqual(2 ** -40);
-        expect(bounded.getDenominator).toBeLessThanOrEqual(2 ** 40);
+        expect(bounded.get_denominator).toBeLessThanOrEqual(2 ** 40);
     });
 
     it("refuses a number it cannot read as a fraction instead of hanging", () => {

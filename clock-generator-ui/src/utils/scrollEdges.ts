@@ -8,10 +8,10 @@ export interface ScrollEdges {
 const FADE_WIDTH = 48;
 
 /** Is there more content before (`start`) and after (`end`) what the box shows? A pixel of slack absorbs subpixel rounding. */
-export function scrollEdges(scrollLeft: number, clientWidth: number, scrollWidth: number): ScrollEdges {
+export function scrollEdges(scroll_left: number, client_width: number, scroll_width: number): ScrollEdges {
     return {
-        start: scrollLeft > 1,
-        end: scrollLeft + clientWidth < scrollWidth - 1,
+        start: scroll_left > 1,
+        end: scroll_left + client_width < scroll_width - 1,
     };
 }
 

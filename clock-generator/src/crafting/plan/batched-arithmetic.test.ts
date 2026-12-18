@@ -1,7 +1,7 @@
 import { ItemSet, itemRef } from "../../data/item-ref";
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { ConfigSchema } from "../../config/schema";
 import { Duration } from "../../data-types/duration";
 import { fraction } from "../../data-types/fraction";
@@ -14,8 +14,8 @@ import { unclockedRun } from "./unclocked-run";
 import { ArithmeticBatchesFallBehind, ArithmeticWindowsNotApplicable, batchedSwingsWindowsByArithmetic } from "./batched-arithmetic";
 
 /** The windows by arithmetic of a sample's plan, at its planned output swings or the count given */
-async function arithmeticOf(key: keyof typeof ConfigPaths, swings?: number) {
-    const config = await loadConfigFromFile(ConfigPaths[key]);
+async function arithmeticOf(key: keyof typeof config_paths, swings?: number) {
+    const config = await loadConfigFromFile(config_paths[key]);
     const planned = swings === undefined ? config : { ...config, overrides: { ...config.overrides, terminal_swing_count: swings } };
     const { run } = unclockedRun(planned, { logger: quiet });
     return () => batchedSwingsWindowsByArithmetic({ entity_registry: run.entity_registry, output_cycle_plan: run.output_cycle_plan,
@@ -165,15 +165,15 @@ describe("what the batched arithmetic refuses about an entity", () => {
 
     it("names an inserter on a transfer with neither end a machine", () => {
         const { run, registry, filler: input } = gears();
-        const betweenChests: Inserter = { ...input, sink: { ...input.sink, entity_id: EntityId.forChest(2) } };
-        registry.add(betweenChests);
+        const between_chests: Inserter = { ...input, sink: { ...input.sink, entity_id: EntityId.forChest(2) } };
+        registry.add(between_chests);
         expect(refusal(run).message).toBe("The inserter that takes iron plate out of a chest moves between no machines");
     });
 
     it("names both entities when a planned filler brings no item the machine takes", () => {
         const { run, registry, filler: input } = gears();
-        const wrongItem: Inserter = { ...input, filtered_items: new ItemSet([itemRef("plastic-bar")]) };
-        registry.add(wrongItem);
+        const wrong_item: Inserter = { ...input, filtered_items: new ItemSet([itemRef("plastic-bar")]) };
+        registry.add(wrong_item);
         expect(refusal(run).message).toBe(`The inserter that takes plastic bar out of a chest brings nothing ${machine} takes`);
     });
 

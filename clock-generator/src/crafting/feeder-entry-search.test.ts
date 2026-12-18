@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config";
 import * as supply from "../config/outside-supply";
@@ -54,7 +54,7 @@ const lanesOf = (feeders: unknown) => [...(feeders as LaneFeeders | undefined)?.
 describe("the clock search of a build that states its feeders (#737)", () => {
     let sample: Config;
     beforeAll(async () => {
-        sample = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
     });
     beforeEach(() => {
         seen.stripped.length = seen.judged.length = seen.tried.length = 0;

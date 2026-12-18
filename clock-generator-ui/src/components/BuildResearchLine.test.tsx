@@ -41,7 +41,7 @@ const SAVED_RECIPES = [
     'processing-unit', 'scrap-recycling', 'steel-plate', 'casting-steel', 'low-density-structure', 'casting-low-density-structure',
     'plastic-bar', 'bioplastic', 'rocket-fuel', 'rocket-fuel-from-jelly', 'ammonia-rocket-fuel', 'rocket-part',
 ];
-const savedAllResearch = {
+const saved_all_research = {
     profile: 'All research', template: 'all-finite-research' as const,
     bonuses: {
         mining_drill_productivity_bonus: 20, inserter_stack_size_bonus: 3, bulk_inserter_capacity_bonus: 11, belt_stack_size_bonus: 3,
@@ -66,7 +66,7 @@ function pastedBuild(scaffold: string, research: Parameters<typeof importBluepri
     return applyPaste(createDefaultConfig(), incoming, all, undefined, { research: outcome.research, copy_offset: outcome.copy_offset });
 }
 
-function pastedStone(research: Parameters<typeof importBlueprint>[1]['research'] = savedAllResearch): ConfigFormData {
+function pastedStone(research: Parameters<typeof importBlueprint>[1]['research'] = saved_all_research): ConfigFormData {
     const form = pastedBuild(stoneScaffold, research, { 'drill-ore:3': fixtureItem("stone") });
     expect(form.drills?.configs[0].target.type).toBe('machine');
     return { ...form, setpoint: { item: fixtureItem("stone-brick"), items_per_second: 2, copies: 1 } };
@@ -93,7 +93,7 @@ describe('the research line of an open build', () => {
     });
 
     it('R1 carries the picked drill stop margin to the generation worker and clears it at All research', async () => {
-        const { coreAssets } = await import('../test/coreWasm');
+        const { core_assets } = await import('../test/coreWasm');
         const { planCoreRequests } = await import('../test/coreGeneration');
         const form = pastedStone();
         const { storage } = memory();
@@ -105,7 +105,7 @@ describe('the research line of an open build', () => {
         };
         const simulatorTargets = async (picked: ConfigFormData) => {
             try {
-                const requests = await planCoreRequests(formDataToConfig(picked), coreAssets);
+                const requests = await planCoreRequests(formDataToConfig(picked), core_assets);
                 return requests.flatMap(text => {
                     const { config } = JSON.parse(text) as { config?: string };
                     if (config === undefined) return [];
@@ -119,15 +119,15 @@ describe('the research line of an open build', () => {
         expect(form.drills?.configs[0].target).not.toHaveProperty('stop_margin');
         await pick(/^No research/);
         expect(onApply).toHaveBeenCalledOnce();
-        const noResearch = onApply.mock.calls[0][0];
-        const noResearchTargets = await simulatorTargets(noResearch);
-        expect(noResearchTargets[0]).toMatchObject({ type: 'machine', stop_margin: 20 });
-        expect(noResearchTargets.every(target => target.type === 'machine' && target.stop_margin === 20)).toBe(true);
-        view.rerender(<BuildResearchLine form={noResearch} onApply={onApply} storage={storage} />);
+        const no_research = onApply.mock.calls[0][0];
+        const no_research_targets = await simulatorTargets(no_research);
+        expect(no_research_targets[0]).toMatchObject({ type: 'machine', stop_margin: 20 });
+        expect(no_research_targets.every(target => target.type === 'machine' && target.stop_margin === 20)).toBe(true);
+        view.rerender(<BuildResearchLine form={no_research} onApply={onApply} storage={storage} />);
         await pick(/^All research/);
         expect(onApply).toHaveBeenCalledTimes(2);
-        const allResearch = onApply.mock.calls[1][0];
-        const targets = await simulatorTargets(allResearch);
+        const all_research = onApply.mock.calls[1][0];
+        const targets = await simulatorTargets(all_research);
         expect(targets).toContainEqual({ type: 'machine', id: form.drills!.configs[0].target.id });
         expect(targets.every(target => !('stop_margin' in target))).toBe(true);
     });
@@ -147,8 +147,8 @@ describe('the research line of an open build', () => {
         expect(line().querySelector('[data-research-edited]')).toBeNull();
         expect(onApply).not.toHaveBeenCalled();
 
-        const editedDrill = { ...drill, target: { ...drill.target, stop_margin: 37 } };
-        const edited = { ...legacy, drills: { ...legacy.drills, configs: [editedDrill] } };
+        const edited_drill = { ...drill, target: { ...drill.target, stop_margin: 37 } };
+        const edited = { ...legacy, drills: { ...legacy.drills, configs: [edited_drill] } };
         view.rerender(<BuildResearchLine form={edited} onApply={onApply} storage={storage} />);
         await view.user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
         await view.user.click(await screen.findByRole('option', { name: /^All research/ }));
@@ -194,7 +194,7 @@ describe('the research line of an open build', () => {
     });
 
     it('keeps the numbers of a build saved on All research at mining 20 without repeating them under the selector', async () => {
-        const form = pastedIron(savedAllResearch);
+        const form = pastedIron(saved_all_research);
         const view = show(<BuildResearchLine form={form} onApply={onApply} storage={memory().storage} />);
         await settled();
         expect(screen.getByRole('combobox', { name: RESEARCH_LINE.label }).textContent).toBe('All research');
@@ -205,9 +205,9 @@ describe('the research line of an open build', () => {
         await user.click(await screen.findByRole('option', { name: /^No research/ }));
         await settled();
         expect(onApply).toHaveBeenCalledOnce();
-        const withNone = onApply.mock.calls[0][0];
-        expect(withNone.research).toMatchObject({ profile: 'No research', template: 'no-research' });
-        view.rerender(<BuildResearchLine form={withNone} onApply={onApply} storage={memory().storage} />);
+        const with_none = onApply.mock.calls[0][0];
+        expect(with_none.research).toMatchObject({ profile: 'No research', template: 'no-research' });
+        view.rerender(<BuildResearchLine form={with_none} onApply={onApply} storage={memory().storage} />);
         await settled();
         await user.click(screen.getByRole('combobox', { name: RESEARCH_LINE.label }));
         await user.click(await screen.findByRole('option', { name: /^All research/ }));
@@ -215,7 +215,7 @@ describe('the research line of an open build', () => {
         expect(onApply).toHaveBeenCalledTimes(2);
         const next = onApply.mock.calls[1][0];
         expect(next.research).toMatchObject({ profile: 'All research', template: 'all-finite-research', bonuses: { mining_drill_productivity_bonus: 30000 } });
-        withNone.drills!.configs.forEach((drill, index) => expect(next.drills!.configs[index].productivity).toBeCloseTo(drill.productivity + 30000, 6));
+        with_none.drills!.configs.forEach((drill, index) => expect(next.drills!.configs[index].productivity).toBeCloseTo(drill.productivity + 30000, 6));
     });
 
     it.each([

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Config } from '../config';
-import { ConfigPaths } from '../config/config-paths';
+import { config_paths } from '../config/config-paths';
 import { loadConfigFromFile } from '../config/loader';
 import { fraction } from '../data-types/fraction';
 import { generateClockWithSwingBackoff } from './generate-clock';
@@ -67,20 +67,20 @@ describe('fractional swings the insertion limits refuse', () => {
 
     it('are not planned at another count where the config forces one, nor without fractional swings asked for', () => {
         const forced = { ...config, overrides: { terminal_swing_count: 4 } } as Config;
-        const at_forced = refusingAbove(2, count => result(count, true));
-        expect(() => generateClockWithSwingBackoff(forced, { logger: quiet, fractional_swings: true }, at_forced)).toThrow('refused at 4');
-        expect(countsTried(at_forced)).toEqual([4]);
-        const not_asked = refusingAbove(2, count => result(count, true));
-        expect(() => generateClockWithSwingBackoff(config, { logger: quiet }, not_asked)).toThrow('refused at 16/3');
-        expect(countsTried(not_asked)).toEqual([undefined]);
+        const atForced = refusingAbove(2, count => result(count, true));
+        expect(() => generateClockWithSwingBackoff(forced, { logger: quiet, fractional_swings: true }, atForced)).toThrow('refused at 4');
+        expect(countsTried(atForced)).toEqual([4]);
+        const notAsked = refusingAbove(2, count => result(count, true));
+        expect(() => generateClockWithSwingBackoff(config, { logger: quiet }, notAsked)).toThrow('refused at 16/3');
+        expect(countsTried(notAsked)).toEqual([undefined]);
     });
 
     it('electromagnetic science 330/s: refused at 11/2, 5, 4 and 3 output swings, the build plan lists them at 2, with its fractional inputs', async () => {
-        const { plan } = await planOfSample(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330);
+        const { plan } = await planOfSample(config_paths.ELECTROMAGNETIC_SCIENCE_330);
         expect(plan.groups[0].window_cycles.find(choice => choice.listed_as === 'fractional'))
             .toMatchObject({ swings: 2, fractional: true, window_cycle_ticks: 704, kept: true });
         // forced, the count is planned as it is
-        const sample = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330);
+        const sample = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
         const { plan: forced } = planOfConfig({ ...sample, overrides: { ...sample.overrides, terminal_swing_count: 3 } });
         expect(forced.groups[0].window_cycles.find(choice => choice.listed_as === 'fractional'))
             .toMatchObject({ swings: null, fractional: true, pruned: { rule: 'cycle-refused' } });

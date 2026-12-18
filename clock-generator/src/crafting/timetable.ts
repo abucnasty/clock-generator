@@ -111,12 +111,12 @@ export class InserterTimetableRecord {
 }
 
 /** How many recorders were put into runs, for a test that the log off puts none in */
-export const timetableRecorders = { made: 0 };
+export const timetable_recorders = { made: 0 };
 
 /** Decode the optional after-inserter observation in the one-copy run answer. */
 export function timetableRecordsOf(value: unknown): InserterTimetableRecord[] {
     if (!Array.isArray(value)) throw new Error("The simulator returned no timetable for this run.");
-    timetableRecorders.made++;
+    timetable_recorders.made++;
     return value.map(entry => {
         if (typeof entry?.id !== "string" || !Number.isSafeInteger(entry.first_tick)
             || !(entry.window_cycle_ticks === null || Number.isSafeInteger(entry.window_cycle_ticks) && entry.window_cycle_ticks > 0)) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { StockDetail, StockRecording } from "./machine-stock";
 import { runClockOnBuild } from "./trial";
@@ -17,7 +17,7 @@ function seriesOf(recording: StockRecording): (readonly unknown[])[] {
 
 describe("the stock recorder", () => {
     it("hands a run every series at the length of the run, with nothing missing, when it records the whole of its request", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const run = runBuild(config, { logger: quiet, machine_stock: true, factorio_states: false, simulate_window_cycles: 2 });
         const stock = run.machine_stock!;
         expect(stock.ticks).toBe(run.recorded_duration.ticks);
@@ -28,7 +28,7 @@ describe("the stock recorder", () => {
     });
 
     it("records less of a run for a caller that reads less, and the series it keeps equal those of the full recording", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const recorded = (stock_detail: StockDetail) => runClockOnBuild(config, new Map(), 20, quiet,
             {warmup_window_cycles: 0, simulate_window_cycles: 1, machine_stock: true, stock_detail}).machine_stock!;
         const full = recorded("full");

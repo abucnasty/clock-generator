@@ -6,10 +6,10 @@ export function useFilterSlotPicker() {
     const buttons = useRef<(HTMLButtonElement | null)[]>([]);
     const open = (slot: number, anchor: HTMLButtonElement) => setPicker({ slot, anchor });
     const close = () => setPicker(null);
-    const clear = (remove: () => void, restoreIndex?: number) => {
+    const clear = (remove: () => void, restore_index?: number) => {
         remove();
         close();
-        if (restoreIndex !== undefined) requestAnimationFrame(() => buttons.current[restoreIndex]?.focus());
+        if (restore_index !== undefined) requestAnimationFrame(() => buttons.current[restore_index]?.focus());
     };
     return { picker, buttons, open, close, clear };
 }

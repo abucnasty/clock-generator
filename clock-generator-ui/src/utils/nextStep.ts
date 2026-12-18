@@ -6,16 +6,16 @@ export type NextStep = 'generate' | 'copy-bar' | 'copy-page';
 
 export interface NextStepInput {
     /** How many problems keep the build from being clocked (`problemsOf`) */
-    problemCount: number;
+    problem_count: number;
     /** A generation runs */
-    isRunning: boolean;
+    is_running: boolean;
     /** A blueprint has been generated */
-    hasBlueprint: boolean;
+    has_blueprint: boolean;
     /** The build has changed since the clocks on screen were made */
     stale: boolean;
     view: 'configure' | 'results';
     /** The Results summary card, with its own Copy blueprint, is on the page */
-    pageHasCopy: boolean;
+    page_has_copy: boolean;
 }
 
 /**
@@ -23,11 +23,11 @@ export interface NextStepInput {
  * the build has changed since; otherwise the copy of the clock: the card's on Results, the bar's anywhere else
  */
 export function nextStepOf(input: NextStepInput): NextStep {
-    if (input.isRunning || input.problemCount > 0) {
+    if (input.is_running || input.problem_count > 0) {
         return 'generate';
     }
-    if (input.hasBlueprint && !input.stale) {
-        return input.view === 'results' && input.pageHasCopy ? 'copy-page' : 'copy-bar';
+    if (input.has_blueprint && !input.stale) {
+        return input.view === 'results' && input.page_has_copy ? 'copy-page' : 'copy-bar';
     }
     return 'generate';
 }

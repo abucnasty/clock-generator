@@ -10,7 +10,7 @@ import { computeMachineTargetRates } from "../machine-target-rates";
 import { LoopEdge, machineLoopsOf } from "./loop-windows";
 
 /**
- * Hop 1 of #516's bound for one enable window of an inserter of a loop (a window cycle for one that is always on): what the
+ * Hop 1's bound for one enable window of an inserter of a loop (a window cycle for one that is always on): what the
  * machine it takes from has left for it. Over the window and the ticks before it since the inserter's previous window
  * closed, the machine makes `made` of the item at the planned rate, as if it gave all it held at that closing edge; the
  * takers out of the loop of that item from that machine take `taken`: each of their windows that opens in those ticks a
@@ -30,7 +30,7 @@ export interface SourceLeftover {
 }
 
 /**
- * Hop 2 of #516's bound at the machine an inserter of a loop puts into: `stock_at_window_open - draw_rate x longest_gap >=
+ * Hop 2's bound at the machine an inserter of a loop puts into: `stock_at_window_open - draw_rate x longest_gap >=
  * items_per_craft`. The machine holds its insertion limit of the item (`limit`) when the last of its loop feeders' windows
  * closes (else that window would have brought a hand), and draws `draw_per_tick` (its planned crafts a tick times the item a
  * craft) and loses `spoil_per_tick` (the limit over the item's spoil ticks) for the longest stretch of the window cycle no
@@ -58,7 +58,7 @@ export interface LoopInserterBound {
 }
 
 /**
- * #516's two-hop bound (0.26.0 DESIGN section 6) on the windows of a clock of a build with a loop of machines. Hop 2 is a
+ * Two-hop bound on the windows of a clock of a build with a loop of machines. Hop 2 is a
  * gate: the windows of a loop's own inserters are kept only where every machine of the loop has a craft to spare
  * (`margin_crafts` at least 0; trialWithLoopWindows in trial.ts). Hop 1 is a report: it counts a source as giving all it
  * held at a closing edge, and is under 0 on windows that hold. `source_leftover_margin` and `sink_stock_margin_crafts` are
@@ -119,7 +119,7 @@ function longestGapOf(feeders: readonly (CycleWindow[] | null)[], span: number):
 }
 
 /**
- * #516's two-hop bound (`LoopStockBound`) on a clock's windows (`windows`, by entity id: an inserter with none is always on)
+ * Two-hop bound (`LoopStockBound`) on a clock's windows (`windows`, by entity id: an inserter with none is always on)
  * of a window cycle of `period` ticks; null where the build has no loop of machines. Windows and gaps are counted on the
  * positions the cycle's windows can name (every whole tick a window cycle that is not whole reaches), the items over its ticks.
  * The rates are the machines' at the target, a copy (`computeMachineTargetRates`); where several loop feeders bring the
@@ -188,7 +188,7 @@ export function loopStockBound(config: Config, windows: SerializableClockWindows
 }
 
 /**
- * #516's gate on the windows of a loop's own inserters (hop 2 of `loopStockBound`): at each machine of the loop, the
+ * Gate on the windows of a loop's own inserters (hop 2 of `loopStockBound`): at each machine of the loop, the
  * insertion limit of the item its loop feeders bring, less what the machine draws and loses to spoilage over the longest
  * stretch of the window cycle in which none of them is enabled, has to leave at least one craft's worth. Null where it
  * does; else why not. Its premise: a machine holds its insertion limit when the last of its loop feeders' windows closes,

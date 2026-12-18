@@ -46,8 +46,8 @@ it("checks and clocks a pasted bend feeding an iron gear assembler", () => {
         setpoint: { item: itemRef(gears), items_per_second: 4, copies: 1 },
         machines: build.machines, belts: build.belts, inserters: build.inserters, chests: build.chests,
     });
-    const configText = JSON.stringify(config);
-    const reopened = ConfigSchema.parse(JSON.parse(configText));
+    const config_text = JSON.stringify(config);
+    const reopened = ConfigSchema.parse(JSON.parse(config_text));
     expect(() => validateConfig(reopened, { logger: quiet })).not.toThrow();
     const arm = reopened.inserters.find(arm => arm.id === id);
     expect(arm?.source).toMatchObject({ pickup_layout: "bend-left-open-side", pickup_lane_lines: [1, 2] });

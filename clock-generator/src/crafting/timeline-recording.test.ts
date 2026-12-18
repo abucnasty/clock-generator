@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { itemRef, sameItem } from '../data/item-ref';
 import { loadConfigFromFile } from '../config/loader';
-import { ConfigPaths } from '../config/config-paths';
-import { TestConfigPaths } from '../../tests/configs/paths';
+import { config_paths } from '../config/config-paths';
+import { test_config_paths } from '../../tests/configs/paths';
 import type { Config } from '../config';
 import { SIMULATION_BUDGET_TICKS, runBuild, trialRunOf } from './plan/unclocked-run';
 import { recordSimulationTimeline } from './record-timeline';
@@ -11,7 +11,7 @@ import { quiet } from './generate-blueprint-test-helpers';
 import { expandStateTransitionHistory } from './sequence/compact-history';
 
 let config: Config;
-beforeAll(async () => { config = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330); });
+beforeAll(async () => { config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330); });
 
 describe('optional timeline observer', () => {
     it.each([
@@ -83,18 +83,18 @@ describe('optional timeline observer', () => {
 });
 
 it('records real burner inventory and energy while replaying the saved independent fuel clock', async () => {
-    const fuelConfig = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
-    const planned = runBuild(fuelConfig, { logger: quiet });
+    const fuel_config = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
+    const planned = runBuild(fuel_config, { logger: quiet });
     const clocks = Object.fromEntries([...planned.inserter_clocks].map(([id, clock]) => [id, {
         ...clock, window: { start: clock.window.start_inclusive, end: clock.window.end_inclusive },
     }]));
-    const recording = recordSimulationTimeline({ config: fuelConfig, mode: 'clock', window_cycle_ticks: planned.duration.ticks,
+    const recording = recordSimulationTimeline({ config: fuel_config, mode: 'clock', window_cycle_ticks: planned.duration.ticks,
         terminal_swing_count: planned.used_terminal_swing_count, windows: {}, inserter_clocks: clocks });
     const machine = recording.entities.find(entity => entity.type === 'machine' && entity.signals.some(signal => signal.id === 'fuel'))!;
     expect(machine.signals.find(signal => signal.id === 'fuel')?.unit).toBe('items');
     expect(machine.signals.find(signal => signal.id === 'burning')?.values.some(value => Number(value) > 0)).toBe(true);
-    const fuelId = [...planned.inserter_clocks].find(([, clock]) => clock.own_clock)![0];
-    const enabled = recording.entities.find(entity => entity.id === fuelId)!.signals.find(signal => signal.id === 'enabled')!;
+    const fuel_id = [...planned.inserter_clocks].find(([, clock]) => clock.own_clock)![0];
+    const enabled = recording.entities.find(entity => entity.id === fuel_id)!.signals.find(signal => signal.id === 'enabled')!;
     expect(enabled.ticks[0]).toBe(0);
     expect(enabled.values).toContain(0);
     expect(enabled.values).toContain(1);

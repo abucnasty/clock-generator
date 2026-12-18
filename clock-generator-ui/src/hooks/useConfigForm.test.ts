@@ -13,8 +13,8 @@ describe('shared engine config', () => {
         const form = createDefaultConfig(), unchecked = { ...form, setpoint: { ...form.setpoint, copies: 7 } };
         persistence.mockReturnValue({ config: form, unchecked, setConfig: vi.fn() });
         const value = renderHook(() => useConfigForm()).result.current;
-        expect(value.engineConfig.setpoint.copies).toBe(form.setpoint.copies);
-        expect(value.exportableConfig?.setpoint.copies).toBe(7);
-        expect(value.exportableConfig).not.toBe(value.engineConfig);
+        expect(value.engine_config.setpoint.copies).toBe(form.setpoint.copies);
+        expect(value.exportable_config?.setpoint.copies).toBe(7);
+        expect(value.exportable_config).not.toBe(value.engine_config);
     });
 });

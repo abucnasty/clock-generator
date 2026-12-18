@@ -32,7 +32,7 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
         if (commit) onCommit?.(rate);
     };
     const label = fluid ? 'Fluid per Second' : 'Items per Second';
-    const problemId = `${id}-problem`;
+    const problem_id = `${id}-problem`;
     const example = 'e.g. 2, 2.5 or 16/7';
     return <>
         <TextField id={id} label={label} size="small" value={text} required
@@ -40,13 +40,13 @@ export function SetpointRateField({ value, copies, onChange, onCommit, capacity_
             slotProps={{
                 formHelperText: { sx: VISUALLY_HIDDEN },
                 htmlInput: { inputMode: 'text', autoComplete: 'off', spellCheck: false, 'aria-label': label,
-                    ...(problem && { 'aria-describedby': problemId }) },
+                    ...(problem && { 'aria-describedby': problem_id }) },
             }}
             onChange={event => update(event.target.value, false)} onBlur={() => { if (current) update(text, true); }}
             onKeyDown={event => {
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); update(text, true); }
             }} />
-        {problem && <Typography id={problemId} variant="caption" color="error.main" sx={{ gridColumn: '1 / -1', order: 1 }}>
+        {problem && <Typography id={problem_id} variant="caption" color="error.main" sx={{ gridColumn: '1 / -1', order: 1 }}>
             {problem}
         </Typography>}
     </>;

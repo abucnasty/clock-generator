@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import type { Config } from "../../../src/config/schema";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { decodeBlueprint } from "../../../src/import/decode";
@@ -18,7 +18,7 @@ const anchor = {x: -496, y: -982};
 const key = ({x, y}: {x: number; y: number}) => `${x},${y}`;
 
 export async function em480Fixture() {
-    const sample = ConfigPaths.ELECTROMAGNETIC_SCIENCE_480;
+    const sample = config_paths.ELECTROMAGNETIC_SCIENCE_480;
     const scaffold = fs.readFileSync(sample.replace(/\.json$/, ".scaffold"), "utf8").trim();
     const decoded = decodeBlueprint(scaffold);
     if (decoded.kind !== "blueprint") throw new Error("Could not decode the EM 480 scaffold");
@@ -26,29 +26,29 @@ export async function em480Fixture() {
     if (!config.chests) throw new Error("EM 480 has no supply chests");
     if (!config.output_lines) throw new Error("EM 480 has no output belt");
     const graph = decodeOutputLines(config.output_lines);
-    const entityByNumber = new Map(decoded.entities.map(entity => [entity.entity_number, entity]));
-    const entityByPosition = new Map(decoded.entities.map(entity => [key(entity.position), entity]));
+    const entity_by_number = new Map(decoded.entities.map(entity => [entity.entity_number, entity]));
+    const entity_by_position = new Map(decoded.entities.map(entity => [key(entity.position), entity]));
     const at = (entity: BlueprintEntityRead) => ({
         entity: entity.entity_number, name: entity.name,
         x: entity.position.x - anchor.x, y: entity.position.y - anchor.y,
     });
     const positioned = (position: {x: number; y: number} | undefined, name: string) => {
-        const entity = position && entityByPosition.get(key(position));
+        const entity = position && entity_by_position.get(key(position));
         if (!entity || entity.name !== name) throw new Error(`Missing ${name} at ${position && key(position)}`);
         return at(entity);
     };
     const numbered = (number: number) => {
-        const entity = entityByNumber.get(number);
+        const entity = entity_by_number.get(number);
         if (!entity) throw new Error(`EM 480 scaffold has no entity ${number}`);
         return at(entity);
     };
 
-    const dropByInserter = new Map(graph.drops.map(drop => [drop.inserter, drop]));
+    const drop_by_inserter = new Map(graph.drops.map(drop => [drop.inserter, drop]));
     const inserters = config.inserters.map((inserter, index) => {
         const id = inserter.id ?? index + 1;
         const spec = positioned(inserter.position, "stack-inserter");
         const role = inserter.source.type === "chest" ? "feeder" : inserter.sink.type === "machine" ? "input" : "output";
-        const drop = dropByInserter.get(id);
+        const drop = drop_by_inserter.get(id);
         if (role === "output" ? drop?.entity !== spec.entity : drop !== undefined) throw new Error(`Wrong drop for inserter ${id}`);
         return {...spec, id, role, line: drop?.line, spot: drop?.spot};
     });

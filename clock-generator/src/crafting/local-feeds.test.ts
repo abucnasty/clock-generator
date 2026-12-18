@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { checkedLanesOf, localFeedsOf } from "./checked-lanes";
@@ -20,7 +20,7 @@ const NOT_MODELLED = { evidence_status: "unknown", reason: "local_delivery_not_m
 // 2) and gears (inserter 1), and which its assembler's inserter 3 takes both from
 describe("the feeds of each copy", () => {
     it("are the two lanes of the feed belt of automation science 120, with the items, the inserters and the sentence", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
         const taker = "the inserter that takes copper plate and iron gear wheel";
         expect(localFeedsOf(config)).toEqual([
             { belt_id: 1, lane: 1, item: { name: "copper-plate", quality: "normal" }, copies: 9, taker_ids: [3], possible_dropper_ids: [2], ...NOT_MODELLED,
@@ -29,29 +29,29 @@ describe("the feeds of each copy", () => {
                 sentence: `Each copy has its own feed of iron gear wheel to ${taker}; the check does not test whether it arrives in time.` },
         ]);
         // the config is read, never changed
-        expect(config).toEqual(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER));
+        expect(config).toEqual(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER));
     });
 
     it("are none on that build with its feed belt shared by the copies, or stating no sharing", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
         expect(localFeedsOf(sharing(config, { "1/1": "shared", "1/2": "shared" }))).toEqual([]);
         expect(localFeedsOf(sharing(config, { "1/1": undefined, "1/2": undefined }))).toEqual([]);
     });
 
     it("are the copper lane only where no inserter drops gears onto the belt", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
         const without_gears = { ...config, inserters: config.inserters.filter(inserter => inserter.id !== 1) };
         expect(localFeedsOf(without_gears).map(feed => [feed.belt_id, feed.lane, feed.item.name, feed.possible_dropper_ids])).toEqual([[1, 1, "copper-plate", [2]]]);
     });
 
     it("are none on lanes of each copy that a supply from outside the build fills (automation science 240)", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const all = Object.fromEntries(config.belts.flatMap(belt => belt.lanes.map((_, index) => [`${belt.id}/${index + 1}`, "per_copy" as const])));
         expect(localFeedsOf(sharing(config, all))).toEqual([]);
     });
 
     it("name the drills of a lane a drill fills, with the sentence that does not name a delivery", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.STONE_BRICK_HALF_DRILL_BELT);
+        const sample = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
         const copies = { ...sample, setpoint: { ...sample.setpoint, copies: 3, items_per_second: 1.5 },
             inserters: [...sample.inserters, { ...sample.inserters[0], id: 3, source: { ...sample.inserters[0].source }, sink: { type: "machine" as const, id: 1 } }] };
         const feeds = localFeedsOf(sharing(copies as Config, { "1/2": "per_copy" }));
@@ -60,7 +60,7 @@ describe("the feeds of each copy", () => {
     });
 
     it("change neither the rows of the checked lanes nor their sentences", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
         const lanes = () => checkedLanesOf({ config, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) },
             judged: { losses: [], loss_facts: [], fast_check_passes: true, simulated: false, longer_run: false, lanes: [] }, window_cycle_ticks: 60, copies_trial: null });
         const before = lanes();

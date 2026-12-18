@@ -30,13 +30,13 @@ export function isBlankBuild(config: Pick<ConfigFormData, 'setpoint' | 'machines
  * The card shows on a blank build until it is closed (remembered) or the player chose to build by hand (this visit
  * only); "Getting started" in the ⋮ menu shows it whatever the rest says.
  */
-export function shouldShowIntro({ dismissed, builtByHand, forced, blank }: {
+export function shouldShowIntro({ dismissed, built_by_hand, forced, blank }: {
     dismissed: boolean;
-    builtByHand: boolean;
+    built_by_hand: boolean;
     forced: boolean;
     blank: boolean;
 }): boolean {
-    return forced || (!dismissed && !builtByHand && blank);
+    return forced || (!dismissed && !built_by_hand && blank);
 }
 
 /** Whether the card was closed in this browser; a storage that throws reads as not closed */

@@ -45,8 +45,8 @@ export function setpointOutputOfRecipe(recipe: Recipe<ItemRef>): SetpointOutput 
         return { kind: "output", item: results[0].name, choices: [results[0].name] };
     }
     const ingredients = new ItemSet(inputs.map(ingredient => ingredient.name));
-    const givesBackIngredient = results.some(result => result.shared_probability !== undefined && ingredients.has(result.name));
-    const choosable = givesBackIngredient ? [] : results.filter(result => !((result.ignored_by_stats ?? 0) > 0) && !ingredients.has(result.name));
+    const gives_back_ingredient = results.some(result => result.shared_probability !== undefined && ingredients.has(result.name));
+    const choosable = gives_back_ingredient ? [] : results.filter(result => !((result.ignored_by_stats ?? 0) > 0) && !ingredients.has(result.name));
     if (choosable.length === 0) {
         return { kind: "output", item: largestOf(results).name, choices: [] };
     }

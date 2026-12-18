@@ -80,9 +80,9 @@ export class EntityRouteError extends Error {
 /** What tells the Rights apart: the same facts in exportClock and, read back, in a result */
 interface WindowFacts {
     /** Its windows are on the clock of the window cycle (an empty list included) */
-    has_windows: (entity_id: string) => boolean;
+    hasWindows: (entity_id: string) => boolean;
     /** Its clock outside the plan (fuel, by-product), where it has one */
-    inserter_clock: (entity_id: string) => Pick<InserterClock, "kind" | "own_clock"> | undefined;
+    inserterClock: (entity_id: string) => Pick<InserterClock, "kind" | "own_clock"> | undefined;
     chest_drills: readonly ChestDrillClock[];
     /** The ids the build sets to Clocked */
     clocked_by_config: ReadonlySet<string>;
@@ -90,7 +90,7 @@ interface WindowFacts {
 
 /** Always on: no windows on the clock of the window cycle and no clock of its own */
 const alwaysOn = (facts: WindowFacts, entity_id: string): boolean =>
-    !facts.has_windows(entity_id) && facts.inserter_clock(entity_id)?.own_clock !== true;
+    !facts.hasWindows(entity_id) && facts.inserterClock(entity_id)?.own_clock !== true;
 
 /** The rule of an entity with windows, in the order of the router's table */
 function windowRuleOf(facts: WindowFacts, entity_id: string): Exclude<EnableControlStrategy, CatalogStrategy> | WindowedByTheClock {
@@ -100,7 +100,7 @@ function windowRuleOf(facts: WindowFacts, entity_id: string): Exclude<EnableCont
     if (facts.clocked_by_config.has(entity_id)) {
         return { kind: "override_clocked" };
     }
-    const clock = facts.inserter_clock(entity_id);
+    const clock = facts.inserterClock(entity_id);
     if (clock !== undefined) {
         switch (clock.kind) {
             case "fuel": return { kind: "own_fuel_clock" };
@@ -188,8 +188,8 @@ export function routesOfResult(
     clocked_by_config: ReadonlySet<string>,
 ): { routes: ReadonlyMap<string, ClassifiedRoute>; problems: string[] } {
     const facts: WindowFacts = {
-        has_windows: id => result.clock_windows[id] !== undefined,
-        inserter_clock: id => result.unplanned_inserter_clocks?.[id],
+        hasWindows: id => result.clock_windows[id] !== undefined,
+        inserterClock: id => result.unplanned_inserter_clocks?.[id],
         chest_drills: result.chest_drills ?? [],
         clocked_by_config,
     };

@@ -60,7 +60,7 @@ function warnOnce(message: string, error?: unknown): void {
     }
 }
 
-function createStore(backend: StoreBackend, initial: KeptEntry[], appVersion: string): ResultsStore {
+function createStore(backend: StoreBackend, initial: KeptEntry[], app_version: string): ResultsStore {
     const mirror = new Map(initial.map((entry) => [entry.key, entry]));
     // one write at a time, in the order they were asked for
     let queue: Promise<unknown> = Promise.resolve();
@@ -94,7 +94,7 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], appVersion: st
                 return null;
             }
         },
-        put: (results, pick, shownAt) => serial(async () => {
+        put: (results, pick, shown_at) => serial(async () => {
             const key = results.generatedFor.key;
             if (!shouldReplace(mirror.get(key), results)) return;
             let record = results;
@@ -107,18 +107,18 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], appVersion: st
                 // too big even without the timelines: it stays on screen for this visit only
                 return;
             }
-            const entry: KeptEntry = { key, schema: RESULTS_SCHEMA_VERSION, appVersion, savedAt: Date.now(), shownAt, bytes, stopped: record.stopped, pick };
+            const entry: KeptEntry = { key, schema: RESULTS_SCHEMA_VERSION, appVersion: app_version, savedAt: Date.now(), shownAt: shown_at, bytes, stopped: record.stopped, pick };
             mirror.set(key, entry);
             // the generation being kept is the one on screen: room is never made by removing it
             const keep = [key];
-            await removeKeys(evictionOrder([...mirror.values()], { keep, maxKept: MAX_KEPT, totalBytes: TOTAL_BYTES_CAP }));
+            await removeKeys(evictionOrder([...mirror.values()], { keep, max_kept: MAX_KEPT, total_bytes: TOTAL_BYTES_CAP }));
             for (;;) {
                 try {
                     await backend.write(entry, record);
                     return;
                 } catch (error) {
                     // no room: the least recently shown other one goes, until only this one would be left
-                    const [oldest] = isQuotaError(error) ? evictionOrder([...mirror.values()], { keep, maxKept: mirror.size - 1, totalBytes: Infinity }) : [];
+                    const [oldest] = isQuotaError(error) ? evictionOrder([...mirror.values()], { keep, max_kept: mirror.size - 1, total_bytes: Infinity }) : [];
                     if (oldest === undefined) {
                         mirror.delete(key);
                         warnOnce('Could not keep the clocks', error);
@@ -129,12 +129,12 @@ function createStore(backend: StoreBackend, initial: KeptEntry[], appVersion: st
             }
         }),
         setPick: (key, pick) => updateEntry(key, { pick }),
-        touch: (key, shownAt) => updateEntry(key, { shownAt }),
+        touch: (key, shown_at) => updateEntry(key, { shownAt: shown_at }),
     };
 }
 
 /** A store in memory: for a browser without IndexedDB, and for the tests. Nothing outlives the page */
-export function createMemoryResultsStore(appVersion: string = __APP_VERSION__): ResultsStore {
+export function createMemoryResultsStore(app_version: string = APP_VERSION): ResultsStore {
     const records = new Map<string, KeptResults>();
     return createStore({
         persistent: false,
@@ -146,7 +146,7 @@ export function createMemoryResultsStore(appVersion: string = __APP_VERSION__): 
         remove: async (keys) => {
             keys.forEach((key) => records.delete(key));
         },
-    }, [], appVersion);
+    }, [], app_version);
 }
 
 /** Per tab, kept over a reload: the key of the results on screen, so a reload shows them and nothing else */
@@ -278,23 +278,23 @@ function indexedDbBackend(db: IDBDatabase): StoreBackend {
  */
 export async function openResultsStore(
     env: { indexedDB?: IDBFactory } = globalThis,
-    appVersion: string = __APP_VERSION__,
+    app_version: string = APP_VERSION,
 ): Promise<ResultsStore> {
     const factory = env.indexedDB;
     if (!factory) {
-        return createMemoryResultsStore(appVersion);
+        return createMemoryResultsStore(app_version);
     }
     try {
         const db = await openDatabase(factory);
         const all = await requestResult(db.transaction(ENTRIES).objectStore(ENTRIES).getAll()) as KeptEntry[];
         const backend = indexedDbBackend(db);
-        const unusable = all.filter((entry) => !usableEntry(entry, appVersion)).map((entry) => entry.key);
+        const unusable = all.filter((entry) => !usableEntry(entry, app_version)).map((entry) => entry.key);
         if (unusable.length > 0) {
             await backend.remove(unusable).catch(() => {});
         }
-        return createStore(backend, all.filter((entry) => usableEntry(entry, appVersion)), appVersion);
+        return createStore(backend, all.filter((entry) => usableEntry(entry, app_version)), app_version);
     } catch (error) {
         warnOnce('Clocks are kept for this visit only', error);
-        return createMemoryResultsStore(appVersion);
+        return createMemoryResultsStore(app_version);
     }
 }

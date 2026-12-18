@@ -22,22 +22,22 @@ const FOCUS_FALLBACK = '[data-focus-fallback] [aria-pressed="true"]';
 /** Where focus goes when the player leaves an Undo message from inside it */
 interface ReturnFocus {
     /** What had focus when the action was taken (a delete button is gone after its delete) */
-    offeredFrom: HTMLElement | null;
+    offered_from: HTMLElement | null;
     /** What last had focus outside the message: the next row's delete button, the menu button the menu went back to */
     next: HTMLElement | null;
     /** After an Undo of a delete, the name of the deleted entity's delete button, which is back */
-    restoredLabel: string | null;
+    restored_label: string | null;
     undone: boolean;
 }
 
 const usable = (element: HTMLElement | null) => (element?.isConnected && element !== document.body ? element : null);
 
 function returnTarget(record: ReturnFocus): HTMLElement | null {
-    if (record.undone && record.restoredLabel) {
-        const restored = document.querySelector<HTMLElement>(`[data-row-delete][aria-label="${CSS.escape(record.restoredLabel)}"]`);
+    if (record.undone && record.restored_label) {
+        const restored = document.querySelector<HTMLElement>(`[data-row-delete][aria-label="${CSS.escape(record.restored_label)}"]`);
         if (restored) return restored;
     }
-    return usable(record.offeredFrom) ?? usable(record.next) ?? document.querySelector<HTMLElement>(FOCUS_FALLBACK);
+    return usable(record.offered_from) ?? usable(record.next) ?? document.querySelector<HTMLElement>(FOCUS_FALLBACK);
 }
 
 /**
@@ -50,8 +50,8 @@ function returnTarget(record: ReturnFocus): HTMLElement | null {
 export function useUndo(
     config: ConfigFormData,
     setConfig: React.Dispatch<React.SetStateAction<ConfigFormData>>,
-    isLoaded: boolean,
-    buildId = 'active-build',
+    is_loaded: boolean,
+    build_id = 'active-build',
 ) {
     const notify = useNotify();
     const dismiss = useDismissMessage();
@@ -60,70 +60,70 @@ export function useUndo(
     const [entry, setEntry] = useState<UndoEntry | null>(null);
 
     // read by the handlers, which may run after an await, so they see the form as it is then
-    const configRef = useRef(config);
-    const isLoadedRef = useRef(isLoaded);
-    const entryRef = useRef(entry);
-    const counterRef = useRef(0);
-    const observedRef = useRef({ config, isLoaded, buildId });
-    const undoneFormRef = useRef<ConfigFormData | null>(null);
-    const typingRef = useRef<{ id: number; field: Element; key: string; at: number } | null>(null);
+    const config_ref = useRef(config);
+    const is_loaded_ref = useRef(is_loaded);
+    const entry_ref = useRef(entry);
+    const counter_ref = useRef(0);
+    const observed_ref = useRef({ config, isLoaded: is_loaded, buildId: build_id });
+    const undone_form_ref = useRef<ConfigFormData | null>(null);
+    const typing_ref = useRef<{ id: number; field: Element; key: string; at: number } | null>(null);
     // the message showing the entry, and where focus goes from it
-    const messageIdRef = useRef<number | null>(null);
-    const returnRef = useRef<ReturnFocus | null>(null);
+    const message_id_ref = useRef<number | null>(null);
+    const return_ref = useRef<ReturnFocus | null>(null);
     // what an Undo of the entry with this id does instead of putting the form back, when its action opened another build
-    const revertRef = useRef<{ id: number; revert: (snapshot: ConfigFormData) => void } | null>(null);
+    const revert_ref = useRef<{ id: number; revert: (snapshot: ConfigFormData) => void } | null>(null);
     useEffect(() => {
-        configRef.current = config;
-        isLoadedRef.current = isLoaded;
-    }, [config, isLoaded]);
+        config_ref.current = config;
+        is_loaded_ref.current = is_loaded;
+    }, [config, is_loaded]);
 
     useEffect(() => {
-        entryRef.current = entry;
-        if (entry === null) revertRef.current = null;
+        entry_ref.current = entry;
+        if (entry === null) revert_ref.current = null;
         // withdrawn: its message goes too
-        if (entry === null && messageIdRef.current !== null) {
-            dismiss(messageIdRef.current);
-            messageIdRef.current = null;
+        if (entry === null && message_id_ref.current !== null) {
+            dismiss(message_id_ref.current);
+            message_id_ref.current = null;
         }
     }, [entry, dismiss]);
 
     const { offerUndo, withdrawUndo, undo } = useMemo(() => {
-        const show = (next: UndoEntry | null, record: ReturnFocus | null, deferAnnouncement = false) => {
-            entryRef.current = next;
+        const show = (next: UndoEntry | null, record: ReturnFocus | null, defer_announcement = false) => {
+            entry_ref.current = next;
             setEntry(next);
             if (next === null) {
-                if (messageIdRef.current !== null) dismiss(messageIdRef.current);
-                messageIdRef.current = null;
+                if (message_id_ref.current !== null) dismiss(message_id_ref.current);
+                message_id_ref.current = null;
                 return;
             }
-            const forThis = record ?? returnRef.current;
-            const messageId = notify({
+            const for_this = record ?? return_ref.current;
+            const message_id = notify({
                 ...undoMessageInput(next, {
                     hint: UNDO_HINT,
                     onUndo: () => undo(next.id),
                     // closed, or replaced by another message: the offer goes with it
                     onClose: () => {
-                        if (entryRef.current?.id === next.id) entryRef.current = null;
+                        if (entry_ref.current?.id === next.id) entry_ref.current = null;
                         setEntry((current) => (current?.id === next.id ? null : current));
                     },
-                    returnFocus: () => (forThis ? returnTarget(forThis) : null),
+                    returnFocus: () => (for_this ? returnTarget(for_this) : null),
                 }),
-                ...(deferAnnouncement ? { deferAnnouncement: true } : {}),
+                ...(defer_announcement ? { defer_announcement: true } : {}),
             });
-            messageIdRef.current = messageId;
-            return (suffix?: string) => announceMessage(messageId, suffix);
+            message_id_ref.current = message_id;
+            return (suffix?: string) => announceMessage(message_id, suffix);
         };
 
         /** Puts back the form from before the entry's action, if that entry is still the one offered */
         const undo = (id: number) => {
-            const current = entryRef.current;
+            const current = entry_ref.current;
             if (current?.id !== id) return;
             const outcome = undoOutcome(current);
             if (!outcome) return;
-            if (returnRef.current) returnRef.current.undone = true;
-            const revert = revertRef.current?.id === id ? revertRef.current.revert : null;
-            undoneFormRef.current = outcome.form;
-            typingRef.current = null;
+            if (return_ref.current) return_ref.current.undone = true;
+            const revert = revert_ref.current?.id === id ? revert_ref.current.revert : null;
+            undone_form_ref.current = outcome.form;
+            typing_ref.current = null;
             if (revert) {
                 revert(outcome.form);
             } else {
@@ -145,35 +145,35 @@ export function useUndo(
                 restoredLabel?: (form: ConfigFormData) => string | null;
                 revert?: (snapshot: ConfigFormData) => void;
                 /** Keep Undo immediate, but announce it together with the replacement's asynchronous outcome */
-                deferAnnouncement?: boolean;
+                defer_announcement?: boolean;
                 /** An already guarded whole-build snapshot supplied by its authoritative owner. */
                 snapshot?: ConfigFormData;
             },
         ) => {
-            const form = options?.snapshot ?? configRef.current;
+            const form = options?.snapshot ?? config_ref.current;
             const text = typeof message === 'function' ? message(form) : message;
             if (text === null) return;
             const record: ReturnFocus = {
-                offeredFrom: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+                offered_from: document.activeElement instanceof HTMLElement ? document.activeElement : null,
                 next: null,
-                restoredLabel: options?.restoredLabel?.(form) ?? null,
+                restored_label: options?.restoredLabel?.(form) ?? null,
                 undone: false,
             };
-            returnRef.current = record;
+            return_ref.current = record;
             // before the saved build is loaded, the form is the default one, which is not the player's to go back to
-            const entry = createUndoEntry(++counterRef.current, text, form, isLoadedRef.current);
-            revertRef.current = options?.revert ? { id: entry.id, revert: options.revert } : null;
-            return show(entry, record, options?.deferAnnouncement);
+            const entry = createUndoEntry(++counter_ref.current, text, form, is_loaded_ref.current);
+            revert_ref.current = options?.revert ? { id: entry.id, revert: options.revert } : null;
+            return show(entry, record, options?.defer_announcement);
         };
 
         /**
-         * Ends the offer without a word: for the player's own press of Generate or Check, which accepts the build (decided
-         * 2026-10-14), and for opening another build, which replaces the form. The message goes with it, and
+         * Ends the offer without a word: for the user's own press of Generate or Check, which accepts the build,
+         * and for opening another build, which replaces the form. The message goes with it, and
          * Ctrl/Cmd+Z is the browser's again.
          */
         const withdrawUndo = () => {
-            entryRef.current = null;
-            typingRef.current = null;
+            entry_ref.current = null;
+            typing_ref.current = null;
             setEntry(null);
         };
 
@@ -183,30 +183,30 @@ export function useUndo(
     // One owner catches every persisted configuration edit, including new inline controls and both diagram views.
     // Explicit offers made just before an action retain their detailed messages and whole-build restore callbacks.
     useEffect(() => {
-        const previous = observedRef.current;
-        observedRef.current = { config, isLoaded, buildId };
-        if (config === previous.config && buildId === previous.buildId) return;
-        const current = entryRef.current;
+        const previous = observed_ref.current;
+        observed_ref.current = { config, isLoaded: is_loaded, buildId: build_id };
+        if (config === previous.config && build_id === previous.buildId) return;
+        const current = entry_ref.current;
         // A guarded replacement may capture edits newer than the last React commit. Its explicit
         // snapshot is authoritative even when it differs from the previously observed form.
-        const explicitlyOffered = current !== null && current.after === undefined;
-        if (undoneFormRef.current === config) {
-            undoneFormRef.current = null;
+        const explicitly_offered = current !== null && current.after === undefined;
+        if (undone_form_ref.current === config) {
+            undone_form_ref.current = null;
             return;
         }
-        undoneFormRef.current = null;
-        if (explicitlyOffered) {
-            if (buildId === previous.buildId && sameForm(config, current.before)) {
+        undone_form_ref.current = null;
+        if (explicitly_offered) {
+            if (build_id === previous.buildId && sameForm(config, current.before)) {
                 withdrawUndo();
                 return;
             }
             const settled = settleUndoEntry(current, config);
-            entryRef.current = settled;
+            entry_ref.current = settled;
             setEntry(settled);
-            typingRef.current = null;
+            typing_ref.current = null;
             return;
         }
-        if (buildId !== previous.buildId || !previous.isLoaded || !isLoaded) {
+        if (build_id !== previous.buildId || !previous.isLoaded || !is_loaded) {
             withdrawUndo();
             return;
         }
@@ -215,28 +215,28 @@ export function useUndo(
         const description = describeConfigEdit(previous.config, config);
         const field = document.activeElement;
         const at = Date.now();
-        const typing = typingRef.current;
+        const typing = typing_ref.current;
         if (current && typing?.id === current.id && typing.field === field && typing.key === description.key && at - typing.at < 900 && isTextField(field)) {
             const grouped = { ...current, after: config };
-            entryRef.current = grouped;
+            entry_ref.current = grouped;
             setEntry(grouped);
             typing.at = at;
             return;
         }
         offerUndo(description.message, { snapshot: previous.config });
-        const offered = entryRef.current;
+        const offered = entry_ref.current;
         if (offered) {
             const settled = { ...offered, after: config };
-            entryRef.current = settled;
+            entry_ref.current = settled;
             setEntry(settled);
-            typingRef.current = field && isTextField(field) ? { id: offered.id, field, key: description.key, at } : null;
+            typing_ref.current = field && isTextField(field) ? { id: offered.id, field, key: description.key, at } : null;
         }
-    }, [config, isLoaded, buildId, offerUndo, withdrawUndo]);
+    }, [config, is_loaded, build_id, offerUndo, withdrawUndo]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
             if (!isUndoShortcut(event)) return;
-            const current = entryRef.current;
+            const current = entry_ref.current;
             const target = event.target instanceof Element ? event.target : null;
             if (!current?.snapshot || isTextField(target) || isInOtherDialog(target)) return;
             event.preventDefault();
@@ -248,16 +248,16 @@ export function useUndo(
             // an editing dialog opening withdraws the offer, as an Undo would change the entity it shows; a screen reader
             // user is told, since the message goes without anything they did to it
             if (entersEditingDialog(target, event.relatedTarget)) {
-                if (entryRef.current?.snapshot) {
+                if (entry_ref.current?.snapshot) {
                     announce(UNDO_WITHDRAWN_MESSAGE);
                 }
                 setEntry(null);
-                entryRef.current = null;
-                typingRef.current = null;
+                entry_ref.current = null;
+                typing_ref.current = null;
                 return;
             }
-            const record = returnRef.current;
-            if (record && target !== record.offeredFrom && !target.closest('[data-message]')) {
+            const record = return_ref.current;
+            if (record && target !== record.offered_from && !target.closest('[data-message]')) {
                 record.next = target;
             }
         };

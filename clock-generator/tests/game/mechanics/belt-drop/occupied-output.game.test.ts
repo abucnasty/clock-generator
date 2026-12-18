@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {expect, test} from "vitest";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {BELT_SPEEDS, blueprintAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
 
@@ -24,7 +24,7 @@ for (const speed of BELT_SPEEDS) {
         context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
         const capture = speedCapture(`drop-window-${speed.name}-${key}`);
         try {
-            const fixture = GameFixturePaths.TURBO_BELT_DROP;
+            const fixture = game_fixture_paths.TURBO_BELT_DROP;
             const blueprint = blueprintAtSpeed(fs.readFileSync(path.join(fixture, "scaffold.scaffold"), "utf8"), speed);
             fs.writeFileSync(path.join(capture.directory, "scaffold.txt"), blueprint);
             await recordInFactorio({factorio: factorio!, save: save!, blueprint,

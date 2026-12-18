@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, drawWindowTicks, planClockAlternatives, type BlueprintGenerationResult } from "./generate-blueprint";
 import { clockIdentity } from "./clock-identity";
 import { loadConfigFromFile } from "../config/loader";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import type { Config } from "../config/schema";
 import { Entity } from "../entities";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
@@ -20,14 +20,14 @@ describe("generateClockForConfig", () => {
     describe("agricultural science: windows for the inserters of the egg loop and those that take out of it", async () => {
         // the sample's config before it stated its build of five copies: on the five-copy config the 5-swing clock holds without
         // windows on the loop, so the windows of the loop do not show there
-        const sample = await loadConfigFromFile(TestConfigPaths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE);
-        const five_swings = (config: Config): Config => ({ ...config, overrides: { ...config.overrides, terminal_swing_count: 5 } });
+        const sample = await loadConfigFromFile(test_config_paths.AGRICULTURAL_SCIENCE_250_BIOFLUX_ON_NEAR_LANE);
+        const fiveSwings = (config: Config): Config => ({ ...config, overrides: { ...config.overrides, terminal_swing_count: 5 } });
         const out_of_the_loop = ["inserter:10", "inserter:9"];
         const of_the_loop = ["inserter:5", "inserter:8"];
         let looped: BlueprintGenerationResult;
 
         beforeAll(() => {
-            looped = generateClockForConfig(five_swings(sample), { verify_as_built: true, logger: quiet });
+            looped = generateClockForConfig(fiveSwings(sample), { verify_as_built: true, logger: quiet });
         });
 
         it("generates a build with a dedicated fuel inserter in bounded time (under 150 seconds), and stable", () => {
@@ -40,8 +40,8 @@ describe("generateClockForConfig", () => {
                 ],
             };
             const started = Date.now();
-            const result = generateClockForConfig(five_swings(config), { verify_as_built: true, logger: quiet });
-            // 60 s before the enable windows were shaped against ghost wakeups; 64.7 s and 101.8 s on CI since, 35.6 s on a quiet machine (#695)
+            const result = generateClockForConfig(fiveSwings(config), { verify_as_built: true, logger: quiet });
+            // 60 s before the enable windows were shaped against ghost wakeups; 64.7 s and 101.8 s on CI since, 35.6 s on a quiet machine
             expect(Date.now() - started).toBeLessThan(150_000);
             expect(result.stability_check.as_built?.holds).toBe(true);
         }, 200_000);
@@ -115,14 +115,14 @@ describe("generateClockForConfig", () => {
         });
 
         it("does not clock them when the as-built check is off: nothing would have run them", () => {
-            const result = generateClockForConfig(five_swings(sample), { verify_as_built: false, logger: quiet });
+            const result = generateClockForConfig(fiveSwings(sample), { verify_as_built: false, logger: quiet });
             for (const id of out_of_the_loop) {
                 expect(Object.keys(result.clock_windows)).not.toContain(id);
             }
         });
 
         it("does not clock them when the windows of the loop are turned off", () => {
-            const result = generateClockForConfig(five_swings(sample), { verify_as_built: true, loop_windows: false, logger: quiet });
+            const result = generateClockForConfig(fiveSwings(sample), { verify_as_built: true, loop_windows: false, logger: quiet });
             expect(result.loop_windows).toBeUndefined();
             for (const id of [...out_of_the_loop, ...of_the_loop]) {
                 expect(Object.keys(result.clock_windows)).not.toContain(id);
@@ -131,7 +131,7 @@ describe("generateClockForConfig", () => {
 
         // the clock a loss trial that fails with the loop's own windows is made again as
         it("clocks only 9 and 10 when only the windows out of the loop are asked for", () => {
-            const result = generateClockForConfig(five_swings(sample), { verify_as_built: true, loop_windows: "out-of-loop", logger: quiet });
+            const result = generateClockForConfig(fiveSwings(sample), { verify_as_built: true, loop_windows: "out-of-loop", logger: quiet });
             expect(result.loop_windows?.inserter_ids.slice().sort()).toEqual(out_of_the_loop);
             expect(result.loop_windows?.in_loop_ids).toBeUndefined();
             for (const id of of_the_loop) {

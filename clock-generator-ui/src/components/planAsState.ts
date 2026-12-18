@@ -63,7 +63,7 @@ export function planUnitOutline(answer: CheckedRepeatedUnitConversion | null, se
         return { unit: unit.number, kept: null, label: `Group ${unit.number}: ${why}` };
     });
     return { of, twins: new Map(), count: frames.length, frames, ...(belts.length > 0 && {
-        namedBelts: new Set(belts),
-        beltLabel: `${belts.length === 1 ? 'Belt' : 'Belts'} ${belts.join(' and ')}: filled from chests, no group takes from ${belts.length === 1 ? 'it' : 'them'}`,
+        named_belts: new Set(belts),
+        belt_label: `${belts.length === 1 ? 'Belt' : 'Belts'} ${belts.join(' and ')}: filled from chests, no group takes from ${belts.length === 1 ? 'it' : 'them'}`,
     }) };
 }

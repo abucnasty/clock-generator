@@ -7,13 +7,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withoutOutsideSupply, type Config } from 'clock-generator/browser';
 import { generationReference, versionFree } from '../test/generationReference';
 import { generate, planThroughWorker } from '../test/coreGeneration';
-import { coreModule } from '../test/coreWasm';
+import { core_module } from '../test/coreWasm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { withDeeperSearch } from '../utils/deeperSearch';
 import type { CoreTaskCounts } from './coreTally';
-import type { CoreAssets, WorkerRequest } from './types';
+import type { CoreAssets, WorkerRequest, WorkerResponse } from './types';
 
-const module = coreModule;
+const module = core_module;
 const core: CoreAssets = { module };
 
 // Resolve the regional cut from the same compiled package as the worker.
@@ -63,7 +63,7 @@ describe('generation through the WebAssembly simulator', () => {
     it('sends checked grouped windows from a refused task to the composition worker in order', async () => {
         const requests: Extract<WorkerRequest, { type: 'task' }>[] = [];
         const { results } = await generate(JSON.parse(utilityFoundrySample) as Config, core, 1, undefined, request => requests.push(request));
-        const step = results[0].find(response => (response as { taskId?: string }).taskId === 'swings-1');
+        const step = (results[0] as WorkerResponse[]).find(response => response.type === 'task-completed' && response.taskId === 'swings-1');
         const staged = { name: 'staged', window_cycle_ticks: 56, windows: expect.objectContaining({ 'inserter:11': [{ start: 6, end: 18 }] }) };
         const compact = { name: 'compact', window_cycle_ticks: 56, windows: expect.objectContaining({ 'inserter:11': [{ start: 32, end: 44 }] }) };
         expect(step).toMatchObject({ type: 'task-completed', run: null,
@@ -87,16 +87,16 @@ describe('generation through the WebAssembly simulator', () => {
         expect(region).not.toBeNull();
         const requests: Extract<WorkerRequest, { type: 'task' }>[] = [];
         const { results } = await generate(region!.cut, core, 1, undefined, request => requests.push(request));
-        const step = results[0].find(response => (response as { taskId?: string }).taskId === 'swings-1');
+        const step = (results[0] as WorkerResponse[]).find(response => response.type === 'task-completed' && response.taskId === 'swings-1');
         expect(step).toMatchObject({ type: 'task-completed', run: null,
             notMade: expect.arrayContaining([expect.objectContaining({ id: 'swings-1',
                 reason: expect.stringContaining('planning cycle 0 (2688 ticks): Utility science pack output dropped 3152 against 3072 items') })]),
         });
-        const compositionIndex = requests.findIndex(it => it.coordinatedSources !== undefined);
-        const parentIndex = requests.findIndex(it => it.taskId === 'swings-1');
-        expect(parentIndex).toBeGreaterThanOrEqual(0);
-        expect(compositionIndex).toBeGreaterThan(parentIndex);
-        const ways = requests[compositionIndex].coordinatedSources!.parts
+        const composition_index = requests.findIndex(it => it.coordinatedSources !== undefined);
+        const parent_index = requests.findIndex(it => it.taskId === 'swings-1');
+        expect(parent_index).toBeGreaterThanOrEqual(0);
+        expect(composition_index).toBeGreaterThan(parent_index);
+        const ways = requests[composition_index].coordinatedSources!.parts
             .filter(part => part.window_cycle_ticks === 56 && part.alternative_id === undefined);
         const checked = ['compact', 'compact with the surplus guard'].map(name => expect.objectContaining({
             name, window_cycle_ticks: 56,
@@ -109,10 +109,10 @@ describe('generation through the WebAssembly simulator', () => {
 
     it('utility science 120: the preserved worker results, with runs the core answered, and its job opened again after the generation ends', async () => {
         const expected = versionFree(generationReference('utility'));
-        const withCore = await generate(utility, core, 2);
-        expect(versionFree(withCore.results[0])).toEqual(expected);
-        expect(versionFree(withCore.results[1])).toEqual(expected);
-        for (const counts of withCore.counts) {
+        const with_core = await generate(utility, core, 2);
+        expect(versionFree(with_core.results[0])).toEqual(expected);
+        expect(versionFree(with_core.results[1])).toEqual(expected);
+        for (const counts of with_core.counts) {
             expect(counts.every(it => it.session && it.error === undefined && it.panics === 0)).toBe(true);
             expect(sum(counts, it => it.answered), JSON.stringify(counts.map(it => it.answered_by))).toBeGreaterThan(0);
             // the job is opened by the generation's first plan or task on this worker, and by none after it
@@ -129,9 +129,9 @@ describe('generation through the WebAssembly simulator', () => {
     ] as const)('%s: the preserved worker results, with runs the core answered at the seam and at the hooks', async (name, sample) => {
         const config = example(sample);
         const requests: string[] = [];
-        const withCore = await generate(config, core, 1, request => requests.push(request));
-        expect(versionFree(withCore.results[0])).toEqual(versionFree(generationReference(name)));
-        const counts = withCore.counts[0];
+        const with_core = await generate(config, core, 1, request => requests.push(request));
+        expect(versionFree(with_core.results[0])).toEqual(versionFree(generationReference(name)));
+        const counts = with_core.counts[0];
         const answered_by: Record<string, number> = {};
         for (const it of counts) for (const [where, n] of Object.entries(it.answered_by)) answered_by[where] = (answered_by[where] ?? 0) + n;
         const told = JSON.stringify({ answered_by, forms: formsOf(requests) });

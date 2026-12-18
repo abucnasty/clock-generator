@@ -23,7 +23,7 @@ export interface DeciderCombinatorOutput {
 
 export class DeciderCombinatorOutputBuilder {
 
-    private copyCountFromInput: boolean = true;
+    private copy_count_from_input: boolean = true;
     private constant: number = 1;
     private networks: CircuitNetworkSelection | undefined = undefined;
 
@@ -32,7 +32,7 @@ export class DeciderCombinatorOutputBuilder {
     ) { }
 
     public setCopyCountFromInput(copy: boolean): DeciderCombinatorOutputBuilder {
-        this.copyCountFromInput = copy;
+        this.copy_count_from_input = copy;
         return this;
     }
 
@@ -49,7 +49,7 @@ export class DeciderCombinatorOutputBuilder {
     public build(): DeciderCombinatorOutput {
         return {
             signal: this.signal,
-            copy_count_from_input: this.copyCountFromInput,
+            copy_count_from_input: this.copy_count_from_input,
             constant: this.constant,
             networks: this.networks,
         };
@@ -64,5 +64,5 @@ function constant(signal: SignalId, constant: number): DeciderCombinatorOutput {
 }
 
 export const DeciderCombinatorOutput = {
-    constant: constant,
+    constant,
 }

@@ -2,7 +2,7 @@ import path from "path";
 import fs from "fs";
 import { describe, expect, it } from "vitest";
 import { Config } from "../config/schema";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { SerializableClockWindows } from "./clock";
 import { copiesSpanOf, CopiesSpan, judgeSharedLanes, ladderInputsOf, ladderRunOf, runAlone, sharedLaneRunsOf, shortfallsSpanOf } from "./shared-lane-verdict";
@@ -63,7 +63,7 @@ describe("the rate judge's one run of the copies, read at each end as a run made
         if (id === "takt_batches_swings_6") continue;
         clocks.push({ name: `inserter build, ore lanes into loaders: ${id}`, config: d1, ...clock, for_log: false });
     }
-    const sample = await loadConfigFromFile(ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
+    const sample = await loadConfigFromFile(config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK);
     const third_copy_speeds: Record<number, number> = { 4: 40.3125, 5: 86.1655 };
     for (const [id, { terminal_swing_count, ...clock }] of Object.entries(clocksOf("inserter-crafting-240-ends-stated-recorded-clocks.json"))) {
         const at_speeds = id === "time_study_windows"
@@ -78,9 +78,9 @@ describe("the rate judge's one run of the copies, read at each end as a run made
         }
     }
     clocks.push({ name: "logistic science build of 11 copies: batched swings", for_log: false,
-        config: withFacts(await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240), { "2/1": dead_end, "2/2": dead_end }), window_cycle_ticks: 176,
+        config: withFacts(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240), { "2/1": dead_end, "2/2": dead_end }), window_cycle_ticks: 176,
         windows: { "inserter:1": [{ start: 52, end: 71 }, { start: 76, end: 95 }], "inserter:2": [{ start: 1, end: 49 }] } });
-    const electromagnetic = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+    const electromagnetic = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
     const { terminal_swing_count, ...electromagnetic_clock } = clocksOf("electromagnetic-science-240-recycler-coordinated-sources.json").coordinated_sources;
     for (const for_log of [false, true]) {
         clocks.push({ name: `electromagnetic science build, 175 % productivity: coordinated_sources${for_log ? ", with the log" : ""}`, for_log,

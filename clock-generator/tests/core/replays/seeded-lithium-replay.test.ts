@@ -4,7 +4,7 @@ import path from "path";
 import zlib from "zlib";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Config } from "../../../src/config";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import type { SerializableClockWindows } from "../../../src/crafting/generate-blueprint";
 import { runClockOnBuild, type ClockTrialOptions } from "../../../src/crafting/trial";
@@ -12,7 +12,7 @@ import { OpenRange } from "../../../src/data-types";
 
 /**
  * The seeded replay of src/crafting/output-belt-run.test.ts ("lays the seeded run on the game's audit minute"): the audit
- * minute of the game's recording of the lithium plate build under the pick 660fda31 (Factorio 2.1.24), the run seeded from
+ * minute of the game's recording of the lithium plate build under the pick 660fda31, the run seeded from
  * its first sample. Run here with `factorio_states: false`: the test reads no game state, and the core does not give the game
  * states of a run that starts from a named start with no warm-up tick (its trackers would remember the prepare). The run is
  * otherwise `simulateClockOnly`'s.
@@ -29,7 +29,7 @@ const quiet = { log: () => { }, warn: () => { }, error: () => { }, debug: () => 
 
 describe("the output belt in the run of one copy, on the lithium plate build's pick 660fda31", () => {
     let sample: Config;
-    beforeAll(async () => { sample = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST); });
+    beforeAll(async () => { sample = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST); });
     const P = REPLAY.window_cycle_ticks;
 
     it("lays the seeded run on the game's audit minute: every hand, and furnace 7's plates, at every sample", () => {

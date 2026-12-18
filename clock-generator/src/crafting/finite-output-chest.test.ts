@@ -5,11 +5,11 @@ import { expect, it } from 'vitest';
 import { withoutOutsideSupply } from '../config/outside-supply';
 import { ChestType } from '../common/entity-types';
 import { loadConfigFromFile } from '../config/loader';
-import { ConfigPaths } from '../config/config-paths';
+import { config_paths } from '../config/config-paths';
 import { itemRef } from '../data/item-ref';
 
 it('fills a finite terminal chest and stops production, while an infinity chest keeps accepting output', async () => {
-    const sample = withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
+    const sample = withoutOutsideSupply(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
     const item = itemRef('automation-science-pack');
     for (const infinity of [false, true]) {
         const config = ConfigSchema.parse({ ...sample,

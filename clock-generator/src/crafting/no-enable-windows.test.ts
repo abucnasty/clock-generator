@@ -3,7 +3,7 @@
 // enable windows, and no clock with windows is marked so.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../config/schema";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import { loadConfigFromFile } from "../config/loader";
 import { generateClockAlternatives, planClockAlternatives } from "./alternatives";
 import { switchesNothing } from "./enable-control-router";
@@ -48,7 +48,7 @@ function emptied(result: BlueprintGenerationResult): BlueprintGenerationResult {
 const PRIMARY = "planned-belt-slack";
 
 const military = async () => {
-    const sample = await loadConfigFromFile(TestConfigPaths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
+    const sample = await loadConfigFromFile(test_config_paths.MILITARY_SCIENCE_120_COAL_LANE_PER_COPY);
     return { ...sample, overrides: { ...sample.overrides, judged_start: "cold" as const } };
 };
 

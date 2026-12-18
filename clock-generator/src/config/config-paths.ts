@@ -17,7 +17,7 @@ const CONFIG_SAMPLES_DIR = path.resolve(__dirname, '../../resources/config-sampl
  * const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
  * ```
  */
-export const ConfigPaths = {
+export const config_paths = {
     ADVANCED_CIRCUIT_240: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'advanced-circuit', 'advanced-circuit-240.json'),
     ADVANCED_CIRCUIT_230: path.join(CONFIG_SAMPLES_DIR, 'intermediates', 'advanced-circuit', 'advanced-circuit-230.json'),
     /** One block of four chemical science assemblers, four engine assemblers and one foundry casting the pipes for all four engines; 5.5 copies make 240 a second */

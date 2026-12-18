@@ -18,7 +18,7 @@ import { fuelEventsOfRecordedMachine, ingredientStartsOfRecordedMachine, trueSta
  * Each machine's true starts, which alarm its sink list, come from the simulator's own count in a simulated recording
  * and from the series' method in a recording of the game (recording-true-starts.ts); `machine_standings` says which,
  * and how far the method is checked on that machine (true-start-standing.ts). A machine whose starts cannot be read
- * alarms its sink list with its finishes and payouts, as every machine did before 0.13.0. A recording of the game's
+ * alarms its sink list with its finishes and payouts, as every machine did. A recording of the game's
  * starts are read off the machine's ingredients instead ("ingredients"), and its burner's fuel takes and the fuel put
  * in are read too, as the rule "kept-lists" reads them (crafting/wake-ups.ts, `countKeptLists`).
  *
@@ -37,7 +37,7 @@ export function wakeUpsOfRecording(
     from_sample: number = 0,
     to_sample: number = recording.sample_count,
     config?: Config,
-    on_wake?: WakeListener,
+    onWake?: WakeListener,
 ): RecordingWakeUps {
     const registry = match === undefined || config === undefined ? null : createEntityRegistryFromConfig(structuredClone(config));
     const configured = registry === null ? [] : registry.getAll().filter(Entity.isInserter);
@@ -80,7 +80,7 @@ export function wakeUpsOfRecording(
             ...(return_ticks.has(inserter_id) && { held: inserter.samples.held_count, return_ticks: return_ticks.get(inserter_id) }),
             held: inserter.samples.held_count,
             held_item: expandChangeList(inserter.samples.held_item, recording.sample_count, "").map(name => name === "" ? null : itemRef(name)),
-            hand_size_of: hand_sizes.get(inserter_id) ?? (() => inserter.stack_size),
+            handSizeOf: hand_sizes.get(inserter_id) ?? (() => inserter.stack_size),
             ...(belt_lines.has(inserter_id) && { belt_lines: belt_lines.get(inserter_id)! }),
             // the room at its drop spot after the tick before, when it was updated
             ...(inserter.samples.drop_lane_room !== undefined && {
@@ -88,5 +88,5 @@ export function wakeUpsOfRecording(
             }),
         }];
     });
-    return { ...wakeUps(inserters, machines, from_sample, Math.min(to_sample, recording.sample_count), on_wake), machine_standings };
+    return { ...wakeUps(inserters, machines, from_sample, Math.min(to_sample, recording.sample_count), onWake), machine_standings };
 }

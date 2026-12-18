@@ -233,7 +233,7 @@ describe("component fallbacks", () => {
 });
 
 describe("marked drops that no component holds", () => {
-    const copperA = edited(fixture("a"), "a's buffer drops copper", (es) => es.map((e) => e.entity_number === 9 ? { ...e, ...ironChest(0.5, 3.5, "copper-plate") } : e));
+    const copper_a = edited(fixture("a"), "a's buffer drops copper", (es) => es.map((e) => e.entity_number === 9 ? { ...e, ...ironChest(0.5, 3.5, "copper-plate") } : e));
     /** A buffer onto a paired exit from the south, its drop on the lane the hood shuts */
     const shut = (): Entity[] => [
         { entity_number: 1, name: "turbo-underground-belt", position: { x: 1.5, y: 0.5 }, direction: 4, type: "input" },
@@ -248,7 +248,7 @@ describe("marked drops that no component holds", () => {
     const version = fixture("a").blueprint.version;
 
     it("writes { fallbacks } for a paste whose only marked drop is of another item, its words naming the item", () => {
-        const b = build(copperA);
+        const b = build(copper_a);
         expect(Object.keys(section(b) ?? {})).toEqual(["fallbacks"]);
         expectFallback(b, "drop-no-rule", [1], "It drops copper plate onto a belt that side-loads, and the site read only the output lines of iron plate.");
     });
@@ -262,12 +262,12 @@ describe("marked drops that no component holds", () => {
     });
 
     it("writes each beside a triggered component", () => {
-        const copperBeside = build(edited(copperA, "copper beside fixture d", (es) => [...es, ...shiftedD(es.length, 10)]));
-        const s1 = section(copperBeside) as OutputLinesGraph;
+        const copper_beside = build(edited(copper_a, "copper beside fixture d", (es) => [...es, ...shiftedD(es.length, 10)]));
+        const s1 = section(copper_beside) as OutputLinesGraph;
         expect(s1.drops.map((d) => d.line)).toEqual(["15/2"]);
         expect(s1.fallbacks.map((f) => [f.inserter, f.rule])).toEqual([[1, "drop-no-rule"]]);
-        const shutBeside = build({ blueprint: { item: "blueprint", label: "a shut drop beside fixture d", version, entities: [...shut(), ...shiftedD(8, 10)] } });
-        const s2 = section(shutBeside) as OutputLinesGraph;
+        const shut_beside = build({ blueprint: { item: "blueprint", label: "a shut drop beside fixture d", version, entities: [...shut(), ...shiftedD(8, 10)] } });
+        const s2 = section(shut_beside) as OutputLinesGraph;
         expect(s2.drops.map((d) => d.line)).toEqual(["14/2"]);
         expect(s2.fallbacks.map((f) => [f.inserter, f.rule])).toEqual([[1, "drop-no-rule"]]);
         expect(s2.fallbacks[0].reason).toBe(HOOD_SHUT);
@@ -307,12 +307,12 @@ describe("the ends", () => {
         expect(g.questions).toEqual([]);
         expect((section(build(fixture("a"))) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "loader" });
 
-        const g2Default = build(fixture("g2"));
-        expect((section(g2Default) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ feeds: "drain/4/2" });
-        expect((section(g2Default) as OutputLinesGraph).lines.find((l) => l.id === "drain/4/2")).toEqual({ id: "drain/4/2", length: 128, end: "loader" });
-        expect(g2Default.belts.length).toBeGreaterThan(0);
-        expect(g2Default.inserters.length).toBeGreaterThan(0);
-        expect(g2Default.questions).toEqual([{
+        const g2_default = build(fixture("g2"));
+        expect((section(g2_default) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ feeds: "drain/4/2" });
+        expect((section(g2_default) as OutputLinesGraph).lines.find((l) => l.id === "drain/4/2")).toEqual({ id: "drain/4/2", length: 128, end: "loader" });
+        expect(g2_default.belts.length).toBeGreaterThan(0);
+        expect(g2_default.inserters.length).toBeGreaterThan(0);
+        expect(g2_default.questions).toEqual([{
             key: "output-end:4",
             kind: "output-end",
             subject: { label: "Belt 1", entity_number: 4 },
@@ -320,13 +320,13 @@ describe("the ends", () => {
             default_answer: "drain",
         }]);
 
-        const g2Shut = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "shut" } });
-        expect((section(g2Shut) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "shut" });
-        expect(g2Shut.questions).toEqual([]);
+        const g2_shut = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "shut" } });
+        expect((section(g2_shut) as OutputLinesGraph).lines.find((l) => l.id === "4/2")).toMatchObject({ end: "shut" });
+        expect(g2_shut.questions).toEqual([]);
 
-        const g2Drain = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "drain" } });
-        expect((section(g2Drain) as OutputLinesGraph).lines.find((l) => l.id === "drain/4/2")).toEqual({ id: "drain/4/2", length: 128, end: "loader" });
-        expect(g2Drain.questions).toEqual([]);
+        const g2_drain = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "drain" } });
+        expect((section(g2_drain) as OutputLinesGraph).lines.find((l) => l.id === "drain/4/2")).toEqual({ id: "drain/4/2", length: 128, end: "loader" });
+        expect(g2_drain.questions).toEqual([]);
     });
 
     it("stops a line at an entity in front that takes nothing from it (a dead end) with no question", () => {
@@ -343,7 +343,7 @@ describe("the ends", () => {
         // - takes from an unfed turbo input belt (entities 1..2, ending in an unpaired underground entrance at 2)
         // - also has an infinity chest (entity 11) supplying uncommon iron plate so setting both belt lanes to uncommon coal is viable
         // - drops onto a side-loaded output belt (entity 6 -> 7 -> 8 -> 9) ending in an unpaired underground entrance (entity 9)
-        const mockEntities = (endPiece: Entity, obstruction?: Entity): Entity[] => [
+        const mockEntities = (end_piece: Entity, obstruction?: Entity): Entity[] => [
             { entity_number: 1, name: "turbo-transport-belt", position: { x: 0.5, y: 0.5 }, direction: 8 },
             { entity_number: 2, name: "turbo-underground-belt", position: { x: 0.5, y: 1.5 }, direction: 8, type: "input" },
             { entity_number: 3, name: "stack-inserter", quality: "legendary", position: { x: 1.5, y: 0.5 }, direction: 12 },
@@ -352,7 +352,7 @@ describe("the ends", () => {
             { entity_number: 6, name: "turbo-transport-belt", position: { x: 6.5, y: 0.5 }, direction: 8 },
             { entity_number: 7, name: "turbo-transport-belt", position: { x: 5.5, y: 1.5 }, direction: 4 },
             { entity_number: 8, name: "turbo-transport-belt", position: { x: 6.5, y: 1.5 }, direction: 4 },
-            endPiece,
+            end_piece,
             { entity_number: 10, name: "stack-inserter", quality: "legendary", position: { x: 3.5, y: 2.5 }, direction: 8 },
             {
                 entity_number: 11,
@@ -365,16 +365,16 @@ describe("the ends", () => {
             },
             ...(obstruction ? [obstruction] : []),
         ];
-        const bpOf = (endPiece: Entity, obstruction?: Entity): Blueprint => ({
-            blueprint: { item: "blueprint", label: "minimal output underground end mock", version: fixture("g2").blueprint.version, entities: mockEntities(endPiece, obstruction) },
+        const bpOf = (end_piece: Entity, obstruction?: Entity): Blueprint => ({
+            blueprint: { item: "blueprint", label: "minimal output underground end mock", version: fixture("g2").blueprint.version, entities: mockEntities(end_piece, obstruction) },
         });
-        const undergroundEnd: Entity = { entity_number: 9, name: "turbo-underground-belt", position: { x: 7.5, y: 1.5 }, direction: 4, type: "input" };
-        const plainEnd: Entity = { entity_number: 9, name: "turbo-transport-belt", position: { x: 7.5, y: 1.5 }, direction: 4 };
+        const underground_end: Entity = { entity_number: 9, name: "turbo-underground-belt", position: { x: 7.5, y: 1.5 }, direction: 4, type: "input" };
+        const plain_end: Entity = { entity_number: 9, name: "turbo-transport-belt", position: { x: 7.5, y: 1.5 }, direction: 4 };
         const blocker: Entity = { entity_number: 12, name: "wooden-chest", position: { x: 8.5, y: 1.5 } };
         const toConfig = (b: ImportBuild): Config => ConfigSchema.parse(pasteConfigOf(b, { item: UNCOMMON_GRENADE, items_per_second: 0.1, copies: 1 }));
 
         // 1. Default (no answer to output-end:9) with split input lanes -> drains, passes validateConfig, input entrance stays dead_end with no question
-        const split = build(bpOf(undergroundEnd), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL } });
+        const split = build(bpOf(underground_end), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL } });
         expect(split.questions).toEqual([expect.objectContaining({ key: "output-end:9", kind: "output-end", default_answer: "drain" })]);
         // Input belt's unpaired underground entrance (entity 2) keeps dead_end default and asks no output-end question
         expect(split.questions.some((q) => q.subject.entity_number === 2)).toBe(false);
@@ -383,18 +383,18 @@ describe("the ends", () => {
         expect(() => validateConfig(toConfig(split))).not.toThrow();
 
         // 2. Both input lanes set to uncommon coal -> still drains and passes validateConfig
-        const bothCoal = build(bpOf(undergroundEnd), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL, "lane-item:1:2": UNCOMMON_COAL } });
-        expect(bothCoal.belts[0].lanes.map((l) => l.ingredient)).toEqual([UNCOMMON_COAL, UNCOMMON_COAL]);
-        expect(() => validateConfig(toConfig(bothCoal))).not.toThrow();
+        const both_coal = build(bpOf(underground_end), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL, "lane-item:1:2": UNCOMMON_COAL } });
+        expect(both_coal.belts[0].lanes.map((l) => l.ingredient)).toEqual([UNCOMMON_COAL, UNCOMMON_COAL]);
+        expect(() => validateConfig(toConfig(both_coal))).not.toThrow();
 
         // 3. Answering "shut" on output-end:9 -> end: "shut", capacity 0, validateConfig fails with "The output can carry 0 a second"
-        const shut = build(bpOf(undergroundEnd), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL, "lane-item:1:2": UNCOMMON_IRON, "output-end:9": "shut" } });
+        const shut = build(bpOf(underground_end), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL, "lane-item:1:2": UNCOMMON_IRON, "output-end:9": "shut" } });
         expect(shut.questions).toEqual([]);
         expect((section(shut) as OutputLinesGraph).lines.find((l) => l.id === "9/2")).toMatchObject({ end: "shut" });
         expect(() => validateConfig(toConfig(shut))).toThrow(/The output can carry 0 a second/);
 
         // 4. Real in-blueprint obstruction ahead of plain end -> end: "shut", capacity 0, no output-end question
-        const obstructed = build(bpOf(plainEnd, blocker), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL, "lane-item:1:2": UNCOMMON_IRON } });
+        const obstructed = build(bpOf(plain_end, blocker), { research: RESEARCH_STACKS_OF_4, answers: { "lane-item:1:1": UNCOMMON_COAL, "lane-item:1:2": UNCOMMON_IRON } });
         expect(obstructed.questions).toEqual([]);
         expect((section(obstructed) as OutputLinesGraph).lines.find((l) => l.id === "9/2")).toMatchObject({ end: "shut" });
         expect(() => validateConfig(toConfig(obstructed))).toThrow(/The output can carry 0 a second/);
@@ -428,10 +428,10 @@ describe("the cut and the whole paste each walk their own lines", () => {
 
         const cut = build(paste, { ...gears, selection: [10] });
         expect(cut.selection?.units).toEqual([10]);
-        const cutSection = section(cut) as OutputLinesGraph;
-        expect(cutSection.drops.map((d) => d.entity)).toEqual([9]);
-        expect(cutSection.lines.filter((l) => l.end !== undefined).map((l) => l.id)).toEqual(["6/1", "6/2"].filter((id) => cutSection.lines.some((l) => l.id === id)));
-        expect(cutSection.lines.some((l) => l.entity !== undefined && l.entity > 13)).toBe(false);
+        const cut_section = section(cut) as OutputLinesGraph;
+        expect(cut_section.drops.map((d) => d.entity)).toEqual([9]);
+        expect(cut_section.lines.filter((l) => l.end !== undefined).map((l) => l.id)).toEqual(["6/1", "6/2"].filter((id) => cut_section.lines.some((l) => l.id === id)));
+        expect(cut_section.lines.some((l) => l.entity !== undefined && l.entity > 13)).toBe(false);
         // the whole view keeps its own section and item
         expect((cut.whole as unknown as { output_lines: OutputLinesGraph }).output_lines.drops.map((d) => d.entity)).toEqual([9, 22]);
         expect(cut.whole?.output_lines_item).toEqual(itemRef("iron-gear-wheel"));
@@ -451,13 +451,13 @@ describe("the cut and the whole paste each walk their own lines", () => {
     it("ends a cut's line as the whole paste does where the cut leaves out the entity in front of it: a dead end, not a drain", () => {
         const whole = build(facing, gears);
         const endsOf = (s: OutputLines | null) => s === null || !("lines" in s) ? [] : s.lines.filter((l) => l.end !== undefined || l.id.startsWith("drain/")).map((l) => [l.id, l.end]);
-        const wholeEnds = endsOf(section(whole));
-        expect(wholeEnds.length).toBeGreaterThan(0);
-        expect(wholeEnds.every(([, end]) => end === "shut")).toBe(true);
+        const whole_ends = endsOf(section(whole));
+        expect(whole_ends.length).toBeGreaterThan(0);
+        expect(whole_ends.every(([, end]) => end === "shut")).toBe(true);
         const cut = build(facing, { ...gears, selection: [10] });
         expect(cut.selection?.units).toEqual([10]);
         expect(cut.entities.some((e) => e.entity_number === 18)).toBe(false);
-        expect(endsOf(section(cut))).toEqual(wholeEnds);
+        expect(endsOf(section(cut))).toEqual(whole_ends);
     });
 });
 
@@ -539,11 +539,11 @@ describe("the flying robot frame's two output lines", () => {
 
 describe("unpaired_output_entrances and route_pieces for output ends", () => {
     it("lists g2's unpaired output underground entrance in unpaired_output_entrances and route_pieces before and after answering shut or drain", () => {
-        const g2Default = build(fixture("g2"));
-        const g2Shut = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "shut" } });
-        const g2Drain = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "drain" } });
+        const g2_default = build(fixture("g2"));
+        const g2_shut = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "shut" } });
+        const g2_drain = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "drain" } });
 
-        for (const outcome of [g2Default, g2Shut, g2Drain]) {
+        for (const outcome of [g2_default, g2_shut, g2_drain]) {
             expect(outcome.layout.unpaired_output_entrances).toEqual([4]);
             const piece = outcome.layout.route_pieces?.find((p) => p.entity_number === 4);
             expect(piece).toEqual({
@@ -562,13 +562,13 @@ describe("unpaired_output_entrances and route_pieces for output ends", () => {
             expect("partner" in piece!).toBe(false);
             expect(outcome.layout.lines.find((l) => l.first === piece!.line)?.place).toBe(1);
         }
-        expect(g2Default.questions.map((q) => q.key)).toEqual(["output-end:4"]);
-        expect(g2Shut.questions).toEqual([]);
-        expect(g2Drain.questions).toEqual([]);
+        expect(g2_default.questions.map((q) => q.key)).toEqual(["output-end:4"]);
+        expect(g2_shut.questions).toEqual([]);
+        expect(g2_drain.questions).toEqual([]);
     });
 
     it("resolves unpaired output underground entrances downstream of a splitter and a side-load via route_pieces and keeps them in unpaired_output_entrances after answering", () => {
-        const splitterWithUnpairedEnds = edited(fixture("j"), "splitter outputs ending in unpaired underground entrances", (es) =>
+        const splitter_with_unpaired_ends = edited(fixture("j"), "splitter outputs ending in unpaired underground entrances", (es) =>
             es.filter((e) => ![8, 10].includes(e.entity_number)).map((e) => {
                 if (e.entity_number === 4) return { ...e, input_priority: "left", output_priority: "left" };
                 if (e.entity_number === 7) return { entity_number: 7, name: "turbo-underground-belt", position: { x: 5.5, y: 0.5 }, direction: 4, type: "input" };
@@ -576,8 +576,8 @@ describe("unpaired_output_entrances and route_pieces for output ends", () => {
                 return e;
             }));
 
-        const open = build(splitterWithUnpairedEnds);
-        const answered = build(splitterWithUnpairedEnds, { ...IRON, answers: { "output-end:7": "shut", "output-end:9": "drain" } });
+        const open = build(splitter_with_unpaired_ends);
+        const answered = build(splitter_with_unpaired_ends, { ...IRON, answers: { "output-end:7": "shut", "output-end:9": "drain" } });
 
         expect(open.questions.map((q) => q.key)).toEqual(["output-end:7", "output-end:9"]);
         expect(answered.questions).toEqual([]);
@@ -586,35 +586,35 @@ describe("unpaired_output_entrances and route_pieces for output ends", () => {
             expect(outcome.layout.unpaired_output_entrances).toEqual([7, 9]);
             const splitter = outcome.layout.route_pieces?.find((p) => p.entity_number === 4);
             expect(splitter).toMatchObject({ kind: "splitter", line: 4, width: 1, height: 2, inputs: [3], outputs: [5, 6] });
-            for (const [entrance, expectedLine] of [[7, 5], [9, 6]] as const) {
+            for (const [entrance, expected_line] of [[7, 5], [9, 6]] as const) {
                 const piece = outcome.layout.route_pieces?.find((p) => p.entity_number === entrance);
-                expect(piece).toMatchObject({ entity_number: entrance, kind: "underground", end: "input", line: expectedLine });
+                expect(piece).toMatchObject({ entity_number: entrance, kind: "underground", end: "input", line: expected_line });
                 expect("partner" in piece!).toBe(false);
                 // Unreached entrance is absent from LayoutLine.pieces but resolvable via route_pieces
-                const layoutLine = outcome.layout.lines.find((l) => l.first === piece!.line);
-                expect(layoutLine).toBeDefined();
-                expect(layoutLine!.pieces.some((p) => p.entity_number === entrance)).toBe(false);
+                const layout_line = outcome.layout.lines.find((l) => l.first === piece!.line);
+                expect(layout_line).toBeDefined();
+                expect(layout_line!.pieces.some((p) => p.entity_number === entrance)).toBe(false);
                 const question = open.questions.find((q) => q.key === `output-end:${entrance}`);
-                expect(question?.subject.label).toBe(`Belt ${layoutLine!.place}`);
+                expect(question?.subject.label).toBe(`Belt ${layout_line!.place}`);
             }
         }
 
         // Side-load lane change (fixture e) ending in an unpaired underground entrance
-        const sideLoadWithUnpairedEnd = edited(fixture("e"), "lane change ending in an unpaired underground entrance", (es) =>
+        const side_load_with_unpaired_end = edited(fixture("e"), "lane change ending in an unpaired underground entrance", (es) =>
             es.filter((e) => e.entity_number !== 14).map((e) =>
                 e.entity_number === 13 ? { entity_number: 13, name: "turbo-underground-belt", position: { x: 5.5, y: -2.5 }, direction: 0, type: "input" } : e));
-        const eOpen = build(sideLoadWithUnpairedEnd);
-        const eShut = build(sideLoadWithUnpairedEnd, { ...IRON, answers: { "output-end:13": "shut" } });
-        expect(eOpen.questions.map((q) => q.key)).toEqual(["output-end:13"]);
-        expect(eShut.questions).toEqual([]);
-        for (const outcome of [eOpen, eShut]) {
+        const e_open = build(side_load_with_unpaired_end);
+        const e_shut = build(side_load_with_unpaired_end, { ...IRON, answers: { "output-end:13": "shut" } });
+        expect(e_open.questions.map((q) => q.key)).toEqual(["output-end:13"]);
+        expect(e_shut.questions).toEqual([]);
+        for (const outcome of [e_open, e_shut]) {
             expect(outcome.layout.unpaired_output_entrances).toEqual([13]);
             const piece = outcome.layout.route_pieces?.find((p) => p.entity_number === 13);
             expect(piece).toMatchObject({ entity_number: 13, kind: "underground", end: "input", direction: 0, line: 1 });
             expect("partner" in piece!).toBe(false);
-            const layoutLine = outcome.layout.lines.find((l) => l.first === piece!.line);
-            expect(layoutLine!.place).toBe(1);
-            expect(layoutLine!.pieces.some((p) => p.entity_number === 13)).toBe(false);
+            const layout_line = outcome.layout.lines.find((l) => l.first === piece!.line);
+            expect(layout_line!.place).toBe(1);
+            expect(layout_line!.pieces.some((p) => p.entity_number === 13)).toBe(false);
         }
     });
 });

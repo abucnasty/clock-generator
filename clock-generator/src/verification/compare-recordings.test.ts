@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { withoutOutsideSupply } from "../config/outside-supply";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives, COORDINATED_SOURCES_MAKER, simulateClockOnly, type BlueprintGenerationResult } from "../crafting/generate-blueprint";
@@ -31,7 +31,7 @@ beforeAll(async () => {
     // The sample states that both lanes of its input belt end in a dead end. On such a lane the full-hand clock gives the input
     // inserter no room for one more hand, so the inserter never waits with a part hand on its machine's list. These tests count
     // the wake-ups of that wait, so this copy keeps a lane that flows on, as the sample had before it stated its ends.
-    const sample = withoutSharedLaneFacts(withoutOutsideSupply(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240)));
+    const sample = withoutSharedLaneFacts(withoutOutsideSupply(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240)));
     config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 1 } };
     // the full-hand clock, which these tests count wake-ups and states on: the per-branch clock composed from today's makers wakes
     // none of these inserters, and Euclidean Swings, which holds without the room for one more hand, wakes none either
@@ -128,8 +128,8 @@ describe("a simulated run in the format of the recorder", () => {
         const { machine_standings, ...of_recording } = wakeUpsOfRecording(simulated, matchOfSimulatedRecording(simulated), from,
             simulated.sample_count, config);
         expect(machine_standings).toEqual([{ machine_id: "machine:1", standing: "simulator" }]);
-        const by_id = (a: { inserter_id: string }, b: { inserter_id: string }) => a.inserter_id.localeCompare(b.inserter_id);
-        expect({ ...of_recording, inserters: [...of_recording.inserters].sort(by_id) }).toEqual({ ...of_stock, inserters: [...of_stock.inserters].sort(by_id) });
+        const byId = (a: { inserter_id: string }, b: { inserter_id: string }) => a.inserter_id.localeCompare(b.inserter_id);
+        expect({ ...of_recording, inserters: [...of_recording.inserters].sort(byId) }).toEqual({ ...of_stock, inserters: [...of_stock.inserters].sort(byId) });
         // the trimmed input window alarms the build 75 times a minute while it shows a wait; 25 of them find the arm swinging back
         // from its drop, not on the list
         expect(of_recording.wake_ups_per_minute).toBeCloseTo(50, 1);

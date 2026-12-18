@@ -26,39 +26,39 @@ export interface InserterMetadata {
 function create(
     source: EntityType, 
     sink: EntityType, 
-    stackSize: number, 
+    stack_size: number, 
     filters: ItemName[],
     overrides: InserterAnimationOverrideConfig,
-    beltDropMetadata?: BeltDropMetadata,
+    belt_drop_metadata?: BeltDropMetadata,
     kind: InserterKind = {}
 ): InserterMetadata {
     
     // assert(Object.values<number>(InserterStackSize).includes(stackSize), `Inserter has an invalid stack size of ${stackSize}`)
 
     // a config that names no prototype or quality runs the legendary stack inserter, as before
-    const qualityIdType: QualityIdType = kind.quality ?? DEFAULT_INSERTER_QUALITY;
-    const inserterType: InserterType = kind.prototype ?? InserterType.STACK_INSERTER;
+    const quality_id_type: QualityIdType = kind.quality ?? DEFAULT_INSERTER_QUALITY;
+    const inserter_type: InserterType = kind.prototype ?? InserterType.STACK_INSERTER;
 
-    const definition = inserterSpecFor(inserterType, qualityIdType);
+    const definition = inserterSpecFor(inserter_type, quality_id_type);
 
-    const animationMetadata = InserterAnimationMetadata.create(
+    const animation_metadata = InserterAnimationMetadata.create(
         definition,
         source,
         sink,
         overrides,
-        beltDropMetadata
+        belt_drop_metadata
     )
 
     return {
-        animation: animationMetadata,
-        quality: qualityIdType,
-        type: inserterType,
-        stack_size: stackSize as InserterStackSize,
+        animation: animation_metadata,
+        quality: quality_id_type,
+        type: inserter_type,
+        stack_size: stack_size as InserterStackSize,
         filters: new ItemSet(filters)
     }
 }
 
 
 export const InserterMetadata = {
-    create: create
+    create
 }

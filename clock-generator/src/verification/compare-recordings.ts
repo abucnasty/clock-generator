@@ -357,7 +357,7 @@ export function compareRecordings(
         issues.push("The recording does not hold one complete clock period.");
     }
 
-    const by_config_id = <T extends { id: number }>(side: Side, entities: T[], matched: Map<number, number>) =>
+    const byConfigId = <T extends { id: number }>(side: Side, entities: T[], matched: Map<number, number>) =>
         new Map(entities.flatMap(entity => matched.has(entity.id) ? [[matched.get(entity.id)!, entity] as const] : []));
     const statesOf = (side: Side, changes: [number, string][]) => expandChangeList(changes, side.recording.sample_count, "none");
     const wakeUpsBy = (side: Side) => {
@@ -369,8 +369,8 @@ export function compareRecordings(
     const wakeUpsOfInserter = (wake_ups: typeof game_wake_ups, config_id: number) =>
         wake_ups.inserters.find(it => it.inserter_id === EntityId.forInserter(config_id).id)?.wake_ups_per_minute ?? 0;
 
-    const game_inserters = by_config_id(game, game.recording.inserters, game.match.inserters);
-    const sim_inserters = by_config_id(sim, sim.recording.inserters, sim.match.inserters);
+    const game_inserters = byConfigId(game, game.recording.inserters, game.match.inserters);
+    const sim_inserters = byConfigId(sim, sim.recording.inserters, sim.match.inserters);
     const inserters: InserterComparison[] = [];
     for (const [config_id, sim_inserter] of Array.from(sim_inserters).sort(([a], [b]) => a - b)) {
         const game_inserter = game_inserters.get(config_id);
@@ -403,8 +403,8 @@ export function compareRecordings(
         }
     }
 
-    const game_machines = by_config_id(game, game.recording.machines, game.match.machines);
-    const sim_machines = by_config_id(sim, sim.recording.machines, sim.match.machines);
+    const game_machines = byConfigId(game, game.recording.machines, game.match.machines);
+    const sim_machines = byConfigId(sim, sim.recording.machines, sim.match.machines);
     const machines: MachineComparison[] = [];
     for (const [config_id, sim_machine] of Array.from(sim_machines).sort(([a], [b]) => a - b)) {
         const game_machine = game_machines.get(config_id);
@@ -438,9 +438,9 @@ export function compareRecordings(
     }
 
     const recipes = recipesMaking(config, config.setpoint.item);
-    const window_cycles_from = (side: Side) => new Set(side.window_cycles.map(window_cycle => window_cycle.start));
+    const windowCyclesFrom = (side: Side) => new Set(side.window_cycles.map(window_cycle => window_cycle.start));
     const outputOf = (side: Side) => {
-        const kept = window_cycles_from(side);
+        const kept = windowCyclesFrom(side);
         return outputPerWindowCycle(side.recording, recipes).filter(window_cycle => kept.has(window_cycle.start)).map(window_cycle => window_cycle.items);
     };
     const output: OutputComparison = { expected_per_window_cycle: expected_output_per_window_cycle ?? null, game: outputOf(game), sim: outputOf(sim) };

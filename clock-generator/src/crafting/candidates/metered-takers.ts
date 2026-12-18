@@ -52,8 +52,8 @@ function takersOf(plan: UnclockedRun): { takers: Taker[]; target_machines: numbe
 function wholeHands(plan: UnclockedRun, taker: Taker): number | null {
     const transfer = plan.run.swing_counts.get(taker.inserter.entity_id)!;
     const count = transfer.total_transfer_count;
-    if (count.getDenominator !== 1) return null;
-    const hands = count.getNumerator;
+    if (count.get_denominator !== 1) return null;
+    const hands = count.get_numerator;
     const per_craft = taker.sink.inputs.get(taker.item)?.consumption_rate.amount_per_craft;
     if (per_craft === undefined || (hands * transfer.stack_size) % per_craft !== 0) return null;
     return hands;

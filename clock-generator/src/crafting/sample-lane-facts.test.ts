@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { buildTraits } from "../entities/traits/build-traits";
 import { laneKey } from "../entities/traits/lane";
 import { modelLanesOf } from "./shared-lane-lanes";
 
-const SAMPLES = Object.entries(ConfigPaths);
+const SAMPLES = Object.entries(config_paths);
 
 describe("the lane facts of the samples", () => {
     // taken from by item and per lane: an inserter takes from the lanes of its belt that carry an item it carries, by

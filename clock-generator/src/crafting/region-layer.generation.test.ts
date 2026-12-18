@@ -3,7 +3,7 @@ import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives, planClockAlternatives, type ClockAlternativeContext, type ClockAlternativesResult } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import type { MakerLogEvent } from "./maker-log";
 import { quiet, withSearches } from "./generate-blueprint-test-helpers";
@@ -51,7 +51,7 @@ describe("the repeated groups of machines of a build", () => {
     // the calls of the finder with the whole build (a cut group has fewer machines)
     const wholeCalls = () => finder.mock.calls.filter(([config]: [Config]) => config.machines.length === utility.machines.length).length;
     beforeAll(async () => {
-        utility = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        utility = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
         finder = vi.spyOn(regions, "regionOrbitsOfConfig");
         planClockAlternatives(utility, { logger: quiet }, given => { found_at_tasks = wholeCalls(); context = given; });
         finder.mockClear();
@@ -61,7 +61,7 @@ describe("the repeated groups of machines of a build", () => {
             const clock = args[0] as ClockOnCopies;
             const hash = hashing.judgedConfigHashOf({ config: clock.config, windows: clock.windows, window_cycle: clock.window_cycle_ticks, feeders: copies.buildFeeders() });
             const made = verdict(...args);
-            sites.push({ label: args[3] as string, clock_id: windowKey(clock.windows, clock.window_cycle_ticks), windows: clock.windows, hash, published: made.judged_config() });
+            sites.push({ label: args[3] as string, clock_id: windowKey(clock.windows, clock.window_cycle_ticks), windows: clock.windows, hash, published: made.judgedConfig() });
             return made;
         });
         const memo_check = RunMemo.prototype.sharedLaneCheck;
@@ -71,8 +71,8 @@ describe("the repeated groups of machines of a build", () => {
         });
         try {
             ({ result: generated, input: tighten_input } = captureTightenSelectedInput(() =>
-                generateClockAlternatives(withSearches(utility), { logger: quiet, maker_log: event => { events.push(event); },
-                    on_lane_check: event => { lane_checks.push(event); } })));
+                generateClockAlternatives(withSearches(utility), { logger: quiet, makerLog: event => { events.push(event); },
+                    onLaneCheck: event => { lane_checks.push(event); } })));
         } finally {
             checks.mockRestore();
             memo.mockRestore();
@@ -94,9 +94,9 @@ describe("the repeated groups of machines of a build", () => {
         const clock = selected.result;
         expect([selected.id, selected.assessment.items_per_second.toFixed(2), clock.simulation_duration.ticks])
             .toEqual(["coordinated_sources_region", "320.00", 324]);
-        const wakeUps = clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-        expect(wakeUps).toBeDefined();
-        expect(Number(wakeUps!.toFixed(2))).toBeLessThanOrEqual(500);
+        const wake_ups = clock.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
+        expect(wake_ups).toBeDefined();
+        expect(Number(wake_ups!.toFixed(2))).toBeLessThanOrEqual(500);
         expect(selected.deciders).toBe(clock.schedule.inserter_combinators.length);
         expect(decidersOf(clock.clock_windows, clock.simulation_duration.ticks)).toBe(selected.deciders);
         expect(selected.deciders).toBeLessThanOrEqual(11);

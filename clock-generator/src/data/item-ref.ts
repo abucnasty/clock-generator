@@ -56,7 +56,7 @@ export function itemLabelInError(item: ItemRef, prototypeName: (name: string) =>
 
 /** Value-keyed items, held in memory only. Convert entries to arrays before serialization. */
 export class ItemMap<V> {
-    private readonly byName = new Map<string, Map<ItemQuality, V>>();
+    private readonly by_name = new Map<string, Map<ItemQuality, V>>();
     private count = 0;
 
     constructor(entries?: Iterable<readonly [ItemRef, V]>) {
@@ -68,18 +68,18 @@ export class ItemMap<V> {
     }
 
     get(item: ItemRef): V | undefined {
-        return this.byName.get(item.name)?.get(item.quality);
+        return this.by_name.get(item.name)?.get(item.quality);
     }
 
     has(item: ItemRef): boolean {
-        return this.byName.get(item.name)?.has(item.quality) ?? false;
+        return this.by_name.get(item.name)?.has(item.quality) ?? false;
     }
 
     set(item: ItemRef, value: V): this {
-        let qualities = this.byName.get(item.name);
+        let qualities = this.by_name.get(item.name);
         if (qualities === undefined) {
             qualities = new Map();
-            this.byName.set(item.name, qualities);
+            this.by_name.set(item.name, qualities);
         }
         if (!qualities.has(item.quality)) this.count++;
         qualities.set(item.quality, value);
@@ -87,15 +87,15 @@ export class ItemMap<V> {
     }
 
     delete(item: ItemRef): boolean {
-        const qualities = this.byName.get(item.name);
+        const qualities = this.by_name.get(item.name);
         if (qualities === undefined || !qualities.delete(item.quality)) return false;
-        if (qualities.size === 0) this.byName.delete(item.name);
+        if (qualities.size === 0) this.by_name.delete(item.name);
         this.count--;
         return true;
     }
 
     *entries(): IterableIterator<[ItemRef, V]> {
-        for (const [name, qualities] of this.byName) {
+        for (const [name, qualities] of this.by_name) {
             for (const [quality, value] of qualities) yield [{ name, quality }, value];
         }
     }
@@ -105,7 +105,7 @@ export class ItemMap<V> {
     }
 
     *values(): IterableIterator<V> {
-        for (const qualities of this.byName.values()) yield* qualities.values();
+        for (const qualities of this.by_name.values()) yield* qualities.values();
     }
 
     forEach(visit: (value: V, item: ItemRef) => void): void {

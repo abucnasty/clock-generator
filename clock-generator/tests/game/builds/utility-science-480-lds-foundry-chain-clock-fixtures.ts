@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {recipeLabel} from "../../../src/data/item-ref";
 import {Recording} from "../../../src/verification/recording";
@@ -16,7 +16,7 @@ import {PickupClockScenario} from "./pickup-clock-capture";
  * each take, a cryogenic plant makes the plastic and has its coal from a belt, and the units and the frames come off two belts.
  * The generator's selected clock for the config is recorded on the scaffold, wired to the inserters of the cell by the harness.
  */
-const FOLDER = path.dirname(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
+const FOLDER = path.dirname(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
 
 /** The id of the alternative the generated clock is: the per-branch clock of 168 ticks, which takes the coal inserter's windows from a part one source at a time */
 export const GENERATED_ALTERNATIVE = "coordinated_sources";
@@ -45,7 +45,7 @@ export function assertUtilityScienceLdsFoundryChainHardware(recording: Recording
 }
 
 export async function utilityScienceLdsFoundryChainClockScenario(): Promise<PickupClockScenario> {
-    const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
+    const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
     return {
         name: UTILITY_SCIENCE_480_CASES[0].name, speed: CLOCK_TEST_SPEEDS[0], backed: false,
         staged: UTILITY_SCIENCE_480_CASES[0].staged, backpressure: UTILITY_SCIENCE_480_CASES[0].backpressure,
@@ -53,7 +53,7 @@ export async function utilityScienceLdsFoundryChainClockScenario(): Promise<Pick
         scaffold: () => fs.readFileSync(path.join(FOLDER, "utility-480-lds-foundry-chain.scaffold"), "utf8").trim(),
         share: 2 / 7,
         alternative: GENERATED_ALTERNATIVE,
-        probeFile: path.join(__dirname, "utility-science-480-lds-foundry-chain-clock-probe.lua"),
+        probe_file: path.join(__dirname, "utility-science-480-lds-foundry-chain-clock-probe.lua"),
         probe: {family: "utility-science-480-lds-foundry-chain", stackSize: 4},
         controls: path.join(__dirname, "utility-science-480-lds-foundry-chain-clock-controls.json"),
         assertHardware: recording => assertUtilityScienceLdsFoundryChainHardware(recording, config),

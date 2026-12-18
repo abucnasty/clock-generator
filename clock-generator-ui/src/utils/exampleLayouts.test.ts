@@ -45,10 +45,10 @@ it('opens each shipped example in Layout with its entities placed and inserter e
         const lists: LayoutLists = { machines: form.machines, drills: form.drills?.configs ?? [], inserters: form.inserters, belts: form.belts, chests: form.chests };
         const layout = layoutOf(lists, tileSizeOf);
 
-        expect(layout.leftOut, `${id}: entities with no position`).toEqual([]);
+        expect(layout.left_out, `${id}: entities with no position`).toEqual([]);
         expect(layout.inserters, `${id}: inserters drawn`).toHaveLength(lists.inserters.length);
-        const withoutDirection = layout.inserters.filter(inserter => inserter.direction === null).map(inserter => inserter.number);
-        expect(withoutDirection, `${id}: inserters with no cardinal direction`).toEqual([]);
+        const without_direction = layout.inserters.filter(inserter => inserter.direction === null).map(inserter => inserter.number);
+        expect(without_direction, `${id}: inserters with no cardinal direction`).toEqual([]);
         const ends = layout.inserters.flatMap(inserter => inserter.ends.map(end => ({ inserter: inserter.number, role: end.role, check: end.check })));
         const known = KNOWN_MISMATCHES.filter(mismatch => mismatch.example === id);
         const isKnown = (end: { inserter: number; role: string }) => known.some(mismatch => mismatch.inserter === end.inserter && mismatch.role === end.role);

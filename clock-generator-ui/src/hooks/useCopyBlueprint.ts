@@ -5,19 +5,19 @@ import type { GeneratedFor } from '../utils/resultsStaleness';
 const COPIED_MS = 2000;
 
 export interface BlueprintCopyFailure {
-    blueprintString: string;
-    rateWarning: string | null;
-    staleFor: GeneratedFor | null;
+    blueprint_string: string;
+    rate_warning: string | null;
+    stale_for: GeneratedFor | null;
     running: boolean;
 }
 
 interface CopyBlueprintOptions {
-    blueprintString: string | null;
-    rateWarning: string | null;
-    staleFor: GeneratedFor | null;
+    blueprint_string: string | null;
+    rate_warning: string | null;
+    stale_for: GeneratedFor | null;
     running: boolean;
     /** Opaque identity of the build, run and selected output; stable while that output is unchanged */
-    copyIdentity: object | null;
+    copy_identity: object | null;
     onCopied: (rateWarning: string | null, whileRunning: boolean) => void;
     /** Called only after a successful write of the current best clock */
     onPinned?: () => void;
@@ -29,7 +29,7 @@ interface CopyBlueprintOptions {
 interface CopyBlueprint {
     copied: boolean;
     request: () => void;
-    confirmingStale: boolean;
+    confirming_stale: boolean;
     confirm: () => void;
     cancel: () => void;
 }
@@ -47,16 +47,16 @@ export function useCopyBlueprint(options: CopyBlueprintOptions): CopyBlueprint {
     const sequence = useRef(0);
     const confirmation = useRef<Attempt | null>(null);
     const mounted = useRef(true);
-    const [copiedFor, setCopiedFor] = useState<Attempt | null>(null);
-    const [confirmingFor, setConfirmingFor] = useState<Attempt | null>(null);
-    if (confirmingFor && confirmingFor.identity !== options.copyIdentity) setConfirmingFor(null);
+    const [copied_for, setCopiedFor] = useState<Attempt | null>(null);
+    const [confirming_for, setConfirmingFor] = useState<Attempt | null>(null);
+    if (confirming_for && confirming_for.identity !== options.copy_identity) setConfirmingFor(null);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     useEffect(() => {
         mounted.current = true;
-        const pendingRequests = sequence;
+        const pending_requests = sequence;
         return () => {
             mounted.current = false;
-            pendingRequests.current++;
+            pending_requests.current++;
             clearTimeout(timer.current);
         };
     }, []);
@@ -64,30 +64,30 @@ export function useCopyBlueprint(options: CopyBlueprintOptions): CopyBlueprint {
     const copy = useCallback(async (attempt: Attempt) => {
         try {
             // A synchronous API throw or missing clipboard is the same recoverable failure as a rejected write.
-            await navigator.clipboard.writeText(attempt.snapshot.blueprintString);
+            await navigator.clipboard.writeText(attempt.snapshot.blueprint_string);
         } catch {
             if (mounted.current && sequence.current === attempt.sequence) {
                 latest.current.onCopyFailed(attempt.snapshot);
             }
             return;
         }
-        if (!mounted.current || sequence.current !== attempt.sequence || latest.current.copyIdentity !== attempt.identity) return;
+        if (!mounted.current || sequence.current !== attempt.sequence || latest.current.copy_identity !== attempt.identity) return;
         setCopiedFor(attempt);
         if (attempt.snapshot.running) latest.current.onPinned?.();
-        latest.current.onCopied(attempt.snapshot.rateWarning, attempt.snapshot.running);
+        latest.current.onCopied(attempt.snapshot.rate_warning, attempt.snapshot.running);
         timer.current = setTimeout(() => setCopiedFor(null), COPIED_MS);
     }, []);
 
     const request = useCallback(() => {
         const current = latest.current;
-        if (!current.blueprintString) return;
+        if (!current.blueprint_string) return;
         const attempt: Attempt = {
             sequence: ++sequence.current,
-            identity: current.copyIdentity,
+            identity: current.copy_identity,
             snapshot: {
-                blueprintString: current.blueprintString,
-                rateWarning: current.rateWarning,
-                staleFor: current.staleFor,
+                blueprint_string: current.blueprint_string,
+                rate_warning: current.rate_warning,
+                stale_for: current.stale_for,
                 running: current.running,
             },
         };
@@ -96,7 +96,7 @@ export function useCopyBlueprint(options: CopyBlueprintOptions): CopyBlueprint {
         setConfirmingFor(null);
         confirmation.current = null;
         current.onCopyAttempt?.();
-        if (attempt.snapshot.staleFor) {
+        if (attempt.snapshot.stale_for) {
             confirmation.current = attempt;
             setConfirmingFor(attempt);
         }
@@ -106,7 +106,7 @@ export function useCopyBlueprint(options: CopyBlueprintOptions): CopyBlueprint {
         const attempt = confirmation.current;
         confirmation.current = null;
         setConfirmingFor(null);
-        if (attempt && attempt.sequence === sequence.current && attempt.identity === latest.current.copyIdentity) {
+        if (attempt && attempt.sequence === sequence.current && attempt.identity === latest.current.copy_identity) {
             void copy(attempt);
         }
     }, [copy]);
@@ -116,9 +116,9 @@ export function useCopyBlueprint(options: CopyBlueprintOptions): CopyBlueprint {
     }, []);
 
     return {
-        copied: copiedFor !== null && copiedFor.identity === options.copyIdentity,
+        copied: copied_for !== null && copied_for.identity === options.copy_identity,
         request,
-        confirmingStale: confirmingFor !== null && confirmingFor.identity === options.copyIdentity,
+        confirming_stale: confirming_for !== null && confirming_for.identity === options.copy_identity,
         confirm,
         cancel,
     };

@@ -9,9 +9,9 @@ import path from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const scriptsDir = path.resolve(__dirname, '../../scripts/blast');
-const cachePy = path.join(scriptsDir, 'cache.py');
-const blastSh = path.join(scriptsDir, 'blast.sh');
+const scripts_dir = path.resolve(__dirname, '../../scripts/blast');
+const cache_py = path.join(scripts_dir, 'cache.py');
+const blast_sh = path.join(scripts_dir, 'blast.sh');
 const git = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 
 /** The test's own environment without any CLOCK_*, BLAST_* or CORE_* variable, so that a developer's setting never reaches the scripts */
@@ -24,7 +24,7 @@ let dir: string, repo: string, cache: string, log: string;
 let count = 0;
 const fresh = (name: string) => path.join(dir, `${name}${count++}`);
 const env = (extra: Record<string, string> = {}) => ({ ...clean(), BLAST_CACHE: cache, STUB_LOG: log, TMPDIR: dir, ...extra });
-const blast = (extra: Record<string, string>, ...args: string[]) => spawnSync('bash', [blastSh, ...args], { encoding: 'utf8', env: env(extra) });
+const blast = (extra: Record<string, string>, ...args: string[]) => spawnSync('bash', [blast_sh, ...args], { encoding: 'utf8', env: env(extra) });
 const run = (out: string, extra: Record<string, string> = {}) => blast(extra, 'run', repo, out, '-n', String(PROCESSES), '--no-store', '--no-build');
 const ledgerOf = (out: string) => fs.readFileSync(path.join(out, '.logs', 'claims.log'), 'utf8').trim().split('\n').map(line => line.split(' '));
 const durations = (mode: string) => path.join(cache, 'durations', `${mode}.json`);
@@ -151,7 +151,7 @@ describe("the lock of a run's folder: one taker wins", () => {
         child.on('close', status => resolve({ status, stdout, stderr }));
     });
     /** PROCESSES takers of the lock of out at once, each for this test's process (alive while they run) */
-    const takers = (out: string) => Promise.all(Array.from({ length: PROCESSES }, () => started('python3', [cachePy, 'lock', out, String(process.pid)])));
+    const takers = (out: string) => Promise.all(Array.from({ length: PROCESSES }, () => started('python3', [cache_py, 'lock', out, String(process.pid)])));
     const holder = (out: string) => fs.readFileSync(path.join(out, '.lock', 'pid'), 'utf8').trim();
     /** The pid of a process that has ended */
     const gone = () => String(spawnSync('true').pid);
@@ -181,7 +181,7 @@ describe("the lock of a run's folder: one taker wins", () => {
 
     it('of two blasts of one folder started together, one generates every job and the other stops, naming it', async () => {
         const out = fresh('out');
-        const args = [blastSh, 'run', repo, out, '-n', String(PROCESSES), '--no-store', '--no-build'];
+        const args = [blast_sh, 'run', repo, out, '-n', String(PROCESSES), '--no-store', '--no-build'];
         const done = await Promise.all([started('bash', args, { STUB_WAIT: '1000' }), started('bash', args, { STUB_WAIT: '1000' })]);
         const won = done.filter(it => it.status === 0), lost = done.filter(it => it.status !== 0);
         expect(won.length, done.map(it => it.stdout + it.stderr).join('\n----\n')).toBe(1);
@@ -242,7 +242,7 @@ describe('cache.py claims', () => {
             fs.appendFileSync(path.join(out, '.logs', 'claims.log'), `${key} ${pid}\n`);
         }
         change(out);
-        return spawnSync('python3', [cachePy, 'claims', out], { encoding: 'utf8' });
+        return spawnSync('python3', [cache_py, 'claims', out], { encoding: 'utf8' });
     };
 
     it('passes every job claimed and written once, and a job carried with its claim and no ledger line', () => {

@@ -13,7 +13,7 @@ export const DEFAULT_KICK_START_ITEMS = 200;
 /**
  * The seed a machine holds when `asked` of its looping ingredient, whose input has this automated insertion limit, is
  * put into it: what the game takes, at most the larger of the item's stack and the input's automated insertion limit, + 64 (`directMachineStop`;
- * Factorio 2.1.24, staged starts asking for 200: 84 pentapod eggs, stack 20 and limit 7, and 114 iron bacteria, stack
+ * Factorio, staged starts asking for 200: 84 pentapod eggs, stack 20 and limit 7, and 114 iron bacteria, stack
  * 50 and limit 28).
  */
 export function kickStartTaken(item_name: ItemRef, automated_insertion_limit: number, asked: number): number {

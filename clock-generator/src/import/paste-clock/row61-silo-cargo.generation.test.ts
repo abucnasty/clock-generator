@@ -19,7 +19,7 @@ const chain = {
     ],
     chests: [{ id: 1, type: "buffer-chest", storage_size: 48, prototype: "steel-chest", item_filter: gears }],
 };
-const withSilo = ConfigSchema.parse({
+const with_silo = ConfigSchema.parse({
     ...chain,
     inserters: [...chain.inserters, { ...hand, id: 7, source, sink: { type: "chest", id: 3 } }],
     chests: [...chain.chests, { id: 3, type: "rocket-silo", recipe_quality: "normal" }],
@@ -33,8 +33,8 @@ it("checks and clocks the gear chain alone", () => {
 });
 
 it("checks and clocks the gear chain with cargo, and scores cargo separately from gears", () => {
-    expect(() => validateConfig(withSilo, { logger: quiet })).not.toThrow();
-    const clock = generateClockForConfig(withSilo, { logger: quiet, verify_as_built: true });
+    expect(() => validateConfig(with_silo, { logger: quiet })).not.toThrow();
+    const clock = generateClockForConfig(with_silo, { logger: quiet, verify_as_built: true });
     expect(clock.stability_check.actual_output_items).toBeGreaterThan(0);
     expect(clock.clock_windows).toHaveProperty("inserter:7", expect.arrayContaining([expect.objectContaining({
         start: expect.any(Number), end: expect.any(Number),
@@ -43,8 +43,8 @@ it("checks and clocks the gear chain with cargo, and scores cargo separately fro
     expect(clock.clock_windows["inserter:7"]).toEqual([{ start: 0, end: 7 }]);
     expect(cycle).toBeGreaterThan(8);
     const controlled = {
-        ...withSilo,
-        inserters: withSilo.inserters.map(arm => {
+        ...with_silo,
+        inserters: with_silo.inserters.map(arm => {
             const ranges = clock.clock_windows[`inserter:${arm.id}`];
             return ranges ? { ...arm, overrides: { enable_control: { mode: "CLOCKED", ranges, window_cycle_ticks: cycle } } } : arm;
         }),

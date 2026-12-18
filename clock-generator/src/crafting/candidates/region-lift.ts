@@ -310,7 +310,7 @@ export function regionJudgeOf(region: RegionScope, cut_plan: UnclockedRun, left_
         const map = new Map(Object.entries(lifted.windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
         let check: Trial["check"];
         const result = withLaneFeeders(region.feeders, () => finishedClock(made, map, [], lean, lifted.left_open, undefined,
-            { through: "long-run", on_as_built: run => { check = { result: run.result, check: run.check }; } }));
+            { through: "long-run", onAsBuilt: run => { check = { result: run.result, check: run.check }; } }));
         const as_built = result.stability_check.as_built;
         const trial: Trial = { map, result, long_run: as_built?.holds === true, wake_ups: as_built?.wake_ups?.wake_ups_per_minute ?? null, check };
         trials.set(key, trial);

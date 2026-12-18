@@ -15,9 +15,9 @@ const FULL = OFFSETS.map(() => 12);
 const SHORT = OFFSETS.map((_, k) => k === 2 ? 11 : 12);
 
 function made(sizes: number[], t: number) {
-    const perCycle = sizes.reduce((sum, size) => sum + size, 0);
+    const per_cycle = sizes.reduce((sum, size) => sum + size, 0);
     const within = OFFSETS.reduce((sum, offset, k) => offset <= t % PERIOD ? sum + sizes[k] : sum, 0);
-    return Math.floor(t / PERIOD) * perCycle + within;
+    return Math.floor(t / PERIOD) * per_cycle + within;
 }
 
 // helpers/lua/steady.lua run tick by tick in Lua against a stub of the game: one final machine with a constant output stock of

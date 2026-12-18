@@ -37,16 +37,16 @@ function normalizeLocaleDigits(text: string, locale?: Intl.LocalesArgument): str
     return [...text].map(digit => digits.get(digit) ?? digit).join('');
 }
 
-const decimalDigits = new Map<string, string>([['〇', '0']]);
+const decimal_digits = new Map<string, string>([['〇', '0']]);
 for (const system of ['０１２３４５６７８９', '٠١٢٣٤٥٦٧٨٩', '۰۱۲۳۴۵۶۷۸۹', '零一二三四五六七八九']) {
-    [...system].forEach((digit, index) => decimalDigits.set(digit, String(index)));
+    [...system].forEach((digit, index) => decimal_digits.set(digit, String(index)));
 }
 
 /** Normalize decimal numerals and punctuation. The caller checks the complete token against its grammar. */
 export function decimalInputToken(text: string, locale?: Intl.LocalesArgument): string {
     const format = new Intl.NumberFormat(locale, NUMBER_FIELD_INPUT_FORMAT);
     const decimal = format.formatToParts(0.5).find(part => part.type === 'decimal')?.value ?? '.';
-    const token = [...normalizeLocaleDigits(text, locale)].map(digit => decimalDigits.get(digit) ?? digit).join('')
+    const token = [...normalizeLocaleDigits(text, locale)].map(digit => decimal_digits.get(digit) ?? digit).join('')
         .replace(/\p{Cf}/gu, '').replace(/[−－‒–—﹣]/g, '-').replace(/[＋﹢]/g, '+')
         .replace(/[٫．]/g, '.').replace(decimal, '.');
     // Arabic and fullwidth separators need complete groups of three digits.
@@ -74,7 +74,7 @@ export function readRate(text: string): ReadRate {
         if (typeof n === 'string') return { error: n };
         if (typeof d === 'string') return { error: d };
         const reduced = fraction(n, d);
-        return { value: { numerator: reduced.getNumerator, denominator: reduced.getDenominator } };
+        return { value: { numerator: reduced.get_numerator, denominator: reduced.get_denominator } };
     }
     const token = decimalInputToken(parts[0]);
     if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(token)) return { error: 'Enter a whole number, decimal or fraction.' };
@@ -86,25 +86,25 @@ export function readRate(text: string): ReadRate {
 /** Do not commit Base UI's blur-only precision rounding when the user has not edited a controlled value. */
 export function isUneditedPrecisionLoss(args: {
     value: number | null | undefined;
-    nextValue: number | null;
+    next_value: number | null;
     reason: string;
     edited: boolean;
-    customFormat: boolean;
+    custom_format: boolean;
     min?: number;
     max?: number;
 }): boolean {
-    const { value, nextValue, reason, edited, customFormat, min, max } = args;
-    return !customFormat && reason === 'input-blur' && !edited
+    const { value, next_value, reason, edited, custom_format, min, max } = args;
+    return !custom_format && reason === 'input-blur' && !edited
         && typeof value === 'number' && Number.isFinite(value)
         && (min === undefined || value >= min) && (max === undefined || value <= max)
-        && nextValue !== value && nextValue === Number(value.toFixed(20));
+        && next_value !== value && next_value === Number(value.toFixed(20));
 }
 
 interface NumberTextOptions {
     /** At most this many decimals; trailing zeros are dropped. Defaults to the decimals of a rate */
-    maxDecimals?: number;
+    max_decimals?: number;
     /** Always show all decimals, including trailing zeros. */
-    fixedDecimals?: boolean;
+    fixed_decimals?: boolean;
     /** Defaults to the browser's, as the number fields use */
     locale?: Intl.LocalesArgument;
     useGrouping?: boolean;
@@ -118,15 +118,15 @@ export function formatNumberText(value: number, options: NumberTextOptions = {})
     if (!Number.isFinite(value)) {
         return String(value);
     }
-    if (value === 0 && !options.fixedDecimals) {
+    if (value === 0 && !options.fixed_decimals) {
         return '0';
     }
-    const maxDecimals = options.maxDecimals ?? RATE_DECIMALS;
-    const useGrouping = options.useGrouping ?? false;
-    const tooSmall = !options.fixedDecimals && Math.abs(value) < 0.5 * 10 ** -maxDecimals;
-    const format: Intl.NumberFormatOptions = tooSmall
-        ? { maximumSignificantDigits: 2, useGrouping }
-        : { maximumFractionDigits: maxDecimals, minimumFractionDigits: options.fixedDecimals ? maxDecimals : 0, useGrouping };
+    const max_decimals = options.max_decimals ?? RATE_DECIMALS;
+    const use_grouping = options.useGrouping ?? false;
+    const too_small = !options.fixed_decimals && Math.abs(value) < 0.5 * 10 ** -max_decimals;
+    const format: Intl.NumberFormatOptions = too_small
+        ? { maximumSignificantDigits: 2, useGrouping: use_grouping }
+        : { maximumFractionDigits: max_decimals, minimumFractionDigits: options.fixed_decimals ? max_decimals : 0, useGrouping: use_grouping };
     return new Intl.NumberFormat(options.locale, format).format(value);
 }
 
@@ -136,16 +136,16 @@ export function formatRateValue(rate: SetpointRate, options: NumberTextOptions =
 }
 
 /** A displayed rate with its product unit when known. */
-export function formatRateText(rate: SetpointRate, options: NumberTextOptions & { productKind?: 'fluid' } = {}): string {
+export function formatRateText(rate: SetpointRate, options: NumberTextOptions & { product_kind?: 'fluid' } = {}): string {
     const exact = typeof rate !== 'number';
     const value = formatRateValue(rate, options);
-    const unit = options.productKind === 'fluid' ? ' fluid/s' : exact ? ' items/s' : '/s';
+    const unit = options.product_kind === 'fluid' ? ' fluid/s' : exact ? ' items/s' : '/s';
     return value + unit;
 }
 
 /** Preserve the precision of supported copies, including fractions like 1/512. */
 export function formatCopies(copies: number, locale?: Intl.LocalesArgument): string {
-    return formatNumberText(copies, { maxDecimals: 9, locale });
+    return formatNumberText(copies, { max_decimals: 9, locale });
 }
 
 export function copiesText(copies: number, locale?: Intl.LocalesArgument): string {
@@ -158,57 +158,57 @@ export function copiesText(copies: number, locale?: Intl.LocalesArgument): strin
  */
 export function shownNumberText(args: {
     focused: boolean;
-    preserveInputOnBlur?: boolean;
+    preserve_input_on_blur?: boolean;
     value: number | null;
-    inputValue: string;
-    maxDecimals: number;
+    input_value: string;
+    max_decimals: number;
     locale?: Intl.LocalesArgument;
 }): string {
-    const { focused, preserveInputOnBlur = false, value, inputValue, maxDecimals, locale } = args;
-    if (focused || preserveInputOnBlur || value === null || !Number.isFinite(value)) {
-        return inputValue;
+    const { focused, preserve_input_on_blur = false, value, input_value, max_decimals, locale } = args;
+    if (focused || preserve_input_on_blur || value === null || !Number.isFinite(value)) {
+        return input_value;
     }
-    return formatNumberText(value, { maxDecimals, locale });
+    return formatNumberText(value, { max_decimals, locale });
 }
 
 /** The most a machine can make: "max 22.97/s" */
-export function maxRateLabel(rate: number, locale?: Intl.LocalesArgument, productKind?: 'fluid'): string {
-    return `max ${formatRateText(rate, { locale, productKind })}`;
+export function maxRateLabel(rate: number, locale?: Intl.LocalesArgument, product_kind?: 'fluid'): string {
+    return `max ${formatRateText(rate, { locale, product_kind })}`;
 }
 
 /** Under Items per Second: the target is the total for every copy, and what one copy makes of it */
-export function itemsPerSecondHelper(itemsPerSecond: SetpointRate, copies: number, locale?: Intl.LocalesArgument): string {
-    if (typeof itemsPerSecond !== 'number') {
+export function itemsPerSecondHelper(items_per_second: SetpointRate, copies: number, locale?: Intl.LocalesArgument): string {
+    if (typeof items_per_second !== 'number') {
         if (copiesProblem(copies)) return '';
         try {
-            const per_copy = exactRateUnits(itemsPerSecond, copies).copy_second;
+            const per_copy = exactRateUnits(items_per_second, copies).copy_second;
             if (copies === 1) return 'Total for the build';
-            const value = rateText({ numerator: per_copy.getNumerator, denominator: per_copy.getDenominator }, { whole: true });
+            const value = rateText({ numerator: per_copy.get_numerator, denominator: per_copy.get_denominator }, { whole: true });
             return `${value} items/s per copy`;
         } catch { return ''; }
     }
-    const shared = copies !== 1 && !copiesProblem(copies) && itemsPerSecond > 0 && Number.isFinite(itemsPerSecond);
+    const shared = copies !== 1 && !copiesProblem(copies) && items_per_second > 0 && Number.isFinite(items_per_second);
     if (!shared) {
         return 'Total for the build';
     }
-    return `Total for all ${copiesText(copies, locale)} (${formatNumberText(itemsPerSecond / copies, { locale })}/s each)`;
+    return `Total for all ${copiesText(copies, locale)} (${formatNumberText(items_per_second / copies, { locale })}/s each)`;
 }
 
-export function secondsText(ticks: number, { locale, space = false, fixedDecimals }: {
+export function secondsText(ticks: number, { locale, space = false, fixed_decimals }: {
     locale?: Intl.LocalesArgument;
     space?: boolean;
-    fixedDecimals?: boolean;
+    fixed_decimals?: boolean;
 } = {}): string {
-    return `${formatNumberText(ticks / 60, { locale, fixedDecimals })}${space ? '\u00a0' : ''}s`;
+    return `${formatNumberText(ticks / 60, { locale, fixed_decimals })}${space ? '\u00a0' : ''}s`;
 }
 
 /** A stretch of time as Results prints every one: "240 ticks (4 s)", "1.5 ticks (0.03 s)" */
 export function durationText(ticks: number, locale?: Intl.LocalesArgument): string {
-    return `${formatNumberText(ticks, { maxDecimals: TICK_DECIMALS, locale })} ticks (${secondsText(ticks, { locale, space: true })})`;
+    return `${formatNumberText(ticks, { max_decimals: TICK_DECIMALS, locale })} ticks (${secondsText(ticks, { locale, space: true })})`;
 }
 
 /** The diagram machine node's last line: "5.224t craft · insertion limit ×15", the ticks at the precision Machine Facts uses */
-export function machineNodeCraftLine(ticksPerCraft: number, overloadMultiplier: number, locale?: Intl.LocalesArgument): string {
-    const ticks = formatNumberText(ticksPerCraft, { maxDecimals: TICK_DECIMALS, locale });
-    return `${ticks}t craft · insertion limit ×${formatNumberText(overloadMultiplier, { locale })}`;
+export function machineNodeCraftLine(ticks_per_craft: number, overload_multiplier: number, locale?: Intl.LocalesArgument): string {
+    const ticks = formatNumberText(ticks_per_craft, { max_decimals: TICK_DECIMALS, locale });
+    return `${ticks}t craft · insertion limit ×${formatNumberText(overload_multiplier, { locale })}`;
 }

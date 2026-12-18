@@ -33,8 +33,8 @@ function entity(id: string, extra: Partial<CompactEntityStateTransitions> = {}):
     };
 }
 
-function asBuilt(wakeUps: Record<string, number> | null): AsBuiltStabilityCheck {
-    const inserters = Object.entries(wakeUps ?? {}).map(([inserter_id, wake_ups_per_minute]) => ({
+function asBuilt(wake_ups: Record<string, number> | null): AsBuiltStabilityCheck {
+    const inserters = Object.entries(wake_ups ?? {}).map(([inserter_id, wake_ups_per_minute]) => ({
         inserter_id,
         wake_ups_per_minute,
         alarms_per_minute: wake_ups_per_minute,
@@ -48,7 +48,7 @@ function asBuilt(wakeUps: Record<string, number> | null): AsBuiltStabilityCheck 
         holds: true,
         actual_output_items: 10,
         start_phases_checked: 3,
-        ...(wakeUps === null ? {} : {
+        ...(wake_ups === null ? {} : {
             wake_ups: {
                 ticks: 36000,
                 true_starts_unknown: [],
@@ -60,9 +60,9 @@ function asBuilt(wakeUps: Record<string, number> | null): AsBuiltStabilityCheck 
     };
 }
 
-function fuelView(inserterId: string): FuelViewData {
+function fuelView(inserter_id: string): FuelViewData {
     const inserter: Partial<FuelInserterPlan> = {
-        inserter_id: inserterId,
+        inserter_id,
         modulus: 400,
         window: { start: 10, end: 15 },
         enables_per_minute: 9,
@@ -194,15 +194,15 @@ describe('buildWakeWindowRows', () => {
             entities: ['inserter:1', 'inserter:2', 'inserter:3', 'inserter:4', 'drill:1'],
             fuelView: fuelView('inserter:4'),
         });
-        expect(rows.map(row => [row.id, row.mode, row.onShare])).toEqual([
+        expect(rows.map(row => [row.id, row.mode, row.on_share])).toEqual([
             ['inserter:1', 'windows', 10 / 600],
             ['inserter:2', 'never', 0],
             ['inserter:3', 'always-on', 1],
             ['inserter:4', 'own-clock', 6 / 400],
             ['drill:1', 'always-on', 1],
         ]);
-        expect(rows[3].ownClock).toEqual({ windowTicks: 6, everyTicks: 400, perMinute: 9, item: { name: "coal", quality: "normal" } });
-        expect(rows[0].onTicks).toBe(10);
+        expect(rows[3].own_clock).toEqual({ window_ticks: 6, every_ticks: 400, per_minute: 9, item: { name: "coal", quality: "normal" } });
+        expect(rows[0].on_ticks).toBe(10);
     });
 
     it('carries the engine\'s reason on a row the clock leaves always on, and on no other', () => {
@@ -211,7 +211,7 @@ describe('buildWakeWindowRows', () => {
             alwaysOnReasons: { 'inserter:2': { kind: 'full-duty-cycle', window_cycle_ticks: 24 }, 'inserter:1': { kind: 'loop' } },
             entities: ['inserter:1', 'inserter:2', 'inserter:3'],
         });
-        expect(rows.map(row => [row.id, row.mode, row.alwaysOnReason])).toEqual([
+        expect(rows.map(row => [row.id, row.mode, row.always_on_reason])).toEqual([
             ['inserter:1', 'windows', undefined],
             ['inserter:2', 'always-on', { kind: 'full-duty-cycle', window_cycle_ticks: 24 }],
             ['inserter:3', 'always-on', undefined],
@@ -229,7 +229,7 @@ describe('buildWakeWindowRows', () => {
     it('keeps a fuel inserter on the period clock when it has windows', () => {
         const [row] = rowsOf({ clockWindows: { 'inserter:4': spans([0, 5]) }, fuelView: fuelView('inserter:4') });
         expect(row.mode).toBe('windows');
-        expect(row.ownClock).toBeUndefined();
+        expect(row.own_clock).toBeUndefined();
     });
 
     it('reads window and wakeup evidence independently by entity ID', () => {
@@ -237,8 +237,8 @@ describe('buildWakeWindowRows', () => {
         expect(rows.map(row => row.id)).toEqual(['inserter:5', 'inserter:6', 'drill:2']);
         expect(rows[0]).toMatchObject({ items: [], route: '' });
 
-        const clockWindows = { 'inserter:1': spans([0, 9]), 'inserter:2': spans([20, 29]), 'drill:1': spans([0, 9]) };
-        const wakeUps = (check: AsBuiltStabilityCheck | null) => rowsOf({ clockWindows, asBuilt: check }).map(row => row.wakeUpsPerMinute);
+        const clock_windows = { 'inserter:1': spans([0, 9]), 'inserter:2': spans([20, 29]), 'drill:1': spans([0, 9]) };
+        const wakeUps = (check: AsBuiltStabilityCheck | null) => rowsOf({ clockWindows: clock_windows, asBuilt: check }).map(row => row.wake_ups_per_minute);
         expect(wakeUps(asBuilt({ 'inserter:1': 12.5, 'inserter:2': 3, 'drill:1': 99 }))).toEqual([12.5, 3, null]);
         expect(wakeUps(null)).toEqual([null, null, null]);
         expect(wakeUps(asBuilt(null))).toEqual([null, null, null]);

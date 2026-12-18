@@ -62,8 +62,8 @@ describe('refreshedReference', () => {
         expect(reference.refreshedReference(old, fresh)).toStrictEqual(
             [{ type: 'planned', run: { blueprintString: blueprint('0.33.0'), wake_ups: 4, drops: { $type: 'undefined' } } }, { selected: 'a', order: ['a'] }]);
         const changed = blueprint('0.34.0', 'another clock');
-        const newBlueprint = [{ type: 'planned', run: { blueprintString: changed, wake_ups: 4 } }, { selected: 'a', order: ['a'] }];
-        expect(reference.refreshedReference(old, newBlueprint)).toStrictEqual(
+        const new_blueprint = [{ type: 'planned', run: { blueprintString: changed, wake_ups: 4 } }, { selected: 'a', order: ['a'] }];
+        expect(reference.refreshedReference(old, new_blueprint)).toStrictEqual(
             [{ type: 'planned', run: { blueprintString: changed, wake_ups: 4 } }, { selected: 'a', order: ['a'] }]);
     });
 });

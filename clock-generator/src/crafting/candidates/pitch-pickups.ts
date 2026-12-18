@@ -286,7 +286,7 @@ export function pitchPickupsTransferWindows(
         }
         const source = entity_registry.getEntityByIdOrThrow(entity.source.entity_id);
         const stack_size = Entity.isMachine(source) ? handSizeFor(entity, source.output.item_name) : entity.metadata.stack_size;
-        if (!Entity.isMachine(source) || source.output.outputBlock === null || stack_size >= source.output.outputBlock.ingredients_blocked_at
+        if (!Entity.isMachine(source) || source.output.output_block === null || stack_size >= source.output.output_block.ingredients_blocked_at
             || transfers.length === 0 || transfers.some(t => t.amount !== stack_size)) {
             continue;
         }
@@ -314,7 +314,7 @@ export function pitchPickupsClock(config: Config, options: GenerateClockOptions 
     // waiting for a full hand past the output block would refuse input drops every cycle
     const full_hand_fits = output_inserters.length > 0 && output_inserters.every((inserter, index) => {
         const output = output_machine_state_machines[index].output;
-        return output.outputBlock !== null && handSizeFor(inserter, output.item_name) < output.outputBlock.ingredients_blocked_at;
+        return output.output_block !== null && handSizeFor(inserter, output.item_name) < output.output_block.ingredients_blocked_at;
     });
     const output_swings = new Map<string, number>();
     for (const [entity_id, etc] of swing_counts.entries()) {
@@ -326,7 +326,7 @@ export function pitchPickupsClock(config: Config, options: GenerateClockOptions 
         { ...config, overrides: { ...config.overrides, derive_clock_windows: false } },
         base.windows, output_swings,
         new Set(output_inserters.map(inserter => inserter.source.entity_id.id)),
-        duration.exact_ticks ?? duration.ticks, plan.logger, options.on_progress_detail,
+        duration.exact_ticks ?? duration.ticks, plan.logger, options.onProgressDetail,
     );
     // On a p/q-tick window cycle the room for one more hand is decided on this clock's own windows, not on the planned
     // clock's it builds on: where the planned windows took the room, the timing is searched first on them without it,
@@ -347,7 +347,7 @@ export function pitchPickupsClock(config: Config, options: GenerateClockOptions 
         search: full_hand?.search,
         verified: full_hand === null ? undefined
             : { windows: full_hand.windows, run: { result: full_hand.result, check: full_hand.check, stock: full_hand.stock } },
-        validate_windows: full_hand === null || !check_planned_hands ? undefined : (final, clocks) => {
+        validateWindows: full_hand === null || !check_planned_hands ? undefined : (final, clocks) => {
             const reference = { ...plan, run: { ...plan.run, stability_check: planned_check } };
             const exported = checkedClock(reference, clock, clock.windows, { ...options, modulo_blueprint: false, fuel_consumption_view: false });
             if (final.size !== Object.keys(exported.clock_windows).length) return;

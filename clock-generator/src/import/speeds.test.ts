@@ -55,13 +55,13 @@ const times = <T>(count: number, value: T): T[] => Array.from({ length: count },
 const SPEED3: [string, string] = ["speed-module-3", "legendary"];
 const LEGENDARY_BEACON = { quality: "legendary", requests: modulesIn(1, times(2, SPEED3)) };
 
-function solve(entities: BlueprintEntityRead[], data: SpeedData = DATA, worldData: WorldData = WORLD_DATA): SpeedResult {
-    return speedsOf(entities, worldOf(entities, worldData), data);
+function solve(entities: BlueprintEntityRead[], data: SpeedData = DATA, world_data: WorldData = WORLD_DATA): SpeedResult {
+    return speedsOf(entities, worldOf(entities, world_data), data);
 }
 
-function rowOf(result: SpeedResult, entityNumber: number): SpeedRow {
-    const row = result.rows.find(candidate => candidate.entity_number === entityNumber);
-    if (!row) throw new Error(`no row for entity ${entityNumber}`);
+function rowOf(result: SpeedResult, entity_number: number): SpeedRow {
+    const row = result.rows.find(candidate => candidate.entity_number === entity_number);
+    if (!row) throw new Error(`no row for entity ${entity_number}`);
     return row;
 }
 
@@ -253,8 +253,8 @@ describe("rounding-tie", () => {
 
 describe("beacon-mix", () => {
     const standing = (extra: BlueprintEntityRead[]) => solve([entity(1, "assembling-machine-3", AT_MACHINE.x, AT_MACHINE.y), ...extra]);
-    const pair = (speed = "speed-module-3", efficiencyQuality = "normal") =>
-        modulesIn(1, [[speed], ["efficiency-module-3", efficiencyQuality]]);
+    const pair = (speed = "speed-module-3", efficiency_quality = "normal") =>
+        modulesIn(1, [[speed], ["efficiency-module-3", efficiency_quality]]);
 
     it.each([
         ["speed-module-3", 2.1875],
@@ -280,10 +280,10 @@ describe("beacon-mix", () => {
     it.each([
         ["electric-furnace", 1.5, 6.5, 3.5],
         ["rocket-silo", 4.5, 12.5, 1.75],
-    ] as const)("reads a %s with the pair", (name, center, beaconX, expected) => {
+    ] as const)("reads a %s with the pair", (name, center, beacon_x, expected) => {
         const row = rowOf(solve([
             entity(1, name, center, center),
-            beaconAt(2, beaconX, center, { requests: pair() }),
+            beaconAt(2, beacon_x, center, { requests: pair() }),
         ]), 1);
         expect(row.beacons).toEqual([2]);
         expect(row.crafting_speed?.toDecimal()).toBe(expected);
@@ -334,16 +334,16 @@ describe("beacon-mix", () => {
         expect(marks(rowOf(two({ ...speed3 }, { ...speed3, quality: "rare" }), 1), "crafting_speed")).toContain("crafting_speed:beacon-mix");
         expect(marks(rowOf(two(speed3, { requests: modulesIn(1, times(2, ["speed-module-2"] as [string])) }), 1), "crafting_speed")).toContain("crafting_speed:beacon-mix");
         expect(marks(rowOf(two(speed3, { requests: pair("speed-module-2") }), 1), "crafting_speed")).toContain("crafting_speed:beacon-mix");
-        const legendarySpeed = { requests: modulesIn(1, [SPEED3, ["efficiency-module-3"]]) };
-        expect(marks(rowOf(two(speed3, legendarySpeed), 1), "crafting_speed")).toContain("crafting_speed:beacon-mix");
+        const legendary_speed = { requests: modulesIn(1, [SPEED3, ["efficiency-module-3"]]) };
+        expect(marks(rowOf(two(speed3, legendary_speed), 1), "crafting_speed")).toContain("crafting_speed:beacon-mix");
     });
 
     it("does not mark an empty slot, an empty beacon or an efficiency-only beacon, which all count in the one number of beacons", () => {
         const speed3 = { requests: modulesIn(1, times(2, ["speed-module-3"] as [string])) };
-        const withEmptySlot = standing([beaconAt(2, 6.5, 0.5, speed3), beaconAt(3, 6.5, 3.5, { requests: modulesIn(1, [["speed-module-3"]]) })]);
-        const withEmpty = standing([beaconAt(2, 6.5, 0.5, speed3), beaconAt(3, 6.5, 3.5)]);
-        const withEfficiency = standing([beaconAt(2, 6.5, 0.5, speed3), beaconAt(3, 6.5, 3.5, { requests: modulesIn(1, times(2, ["efficiency-module-3"] as [string])) })]);
-        for (const result of [withEmptySlot, withEmpty, withEfficiency]) {
+        const with_empty_slot = standing([beaconAt(2, 6.5, 0.5, speed3), beaconAt(3, 6.5, 3.5, { requests: modulesIn(1, [["speed-module-3"]]) })]);
+        const with_empty = standing([beaconAt(2, 6.5, 0.5, speed3), beaconAt(3, 6.5, 3.5)]);
+        const with_efficiency = standing([beaconAt(2, 6.5, 0.5, speed3), beaconAt(3, 6.5, 3.5, { requests: modulesIn(1, times(2, ["efficiency-module-3"] as [string])) })]);
+        for (const result of [with_empty_slot, with_empty, with_efficiency]) {
             expect(rowOf(result, 1).beacons).toEqual([2, 3]);
             expect(marks(rowOf(result, 1), "crafting_speed")).not.toContain("crafting_speed:beacon-mix");
         }
@@ -358,8 +358,8 @@ describe("beacon-mix", () => {
         expect(rowOf(full, 1).unread).toEqual([]);
         // 1 + 2 modules x 1.25 x 2.5 = 7.25, so the bonus is 6.25
         expect(text(rowOf(full, 1).speed_bonus)).toBe(fraction(25, 4));
-        const oneModule = drill([beaconAt(2, 6.5, 1.5, { quality: "legendary", requests: modulesIn(1, [SPEED3]) })]);
-        expect(marks(rowOf(oneModule, 1))).toEqual(["speed_bonus:beacon-mix"]);
+        const one_module = drill([beaconAt(2, 6.5, 1.5, { quality: "legendary", requests: modulesIn(1, [SPEED3]) })]);
+        expect(marks(rowOf(one_module, 1))).toEqual(["speed_bonus:beacon-mix"]);
         const efficiency = drill([beaconAt(2, 6.5, 1.5, { quality: "legendary", requests: modulesIn(1, times(2, ["efficiency-module-3", "legendary"] as [string, string])) })]);
         expect(marks(rowOf(efficiency, 1))).toContain("speed_bonus:beacon-mix");
         const empty = drill([beaconAt(2, 6.5, 1.5, { quality: "legendary" })]);
@@ -398,10 +398,10 @@ describe("quality", () => {
     });
 
     it("on a drill marks a beacon or a module of any quality but legendary", () => {
-        const normalOwn = solve([entity(1, "electric-mining-drill", 1.5, 1.5, { requests: modulesIn(2, [["speed-module-3"]]) })]);
-        expect(marks(rowOf(normalOwn, 1))).toEqual(["speed_bonus:quality"]);
-        const epicBeacon = solve([entity(1, "electric-mining-drill", 1.5, 1.5), beaconAt(2, 6.5, 1.5, { quality: "epic", requests: modulesIn(1, times(2, ["speed-module-3", "epic"] as [string, string])) })]);
-        expect(marks(rowOf(epicBeacon, 1))).toEqual(["speed_bonus:quality"]);
+        const normal_own = solve([entity(1, "electric-mining-drill", 1.5, 1.5, { requests: modulesIn(2, [["speed-module-3"]]) })]);
+        expect(marks(rowOf(normal_own, 1))).toEqual(["speed_bonus:quality"]);
+        const epic_beacon = solve([entity(1, "electric-mining-drill", 1.5, 1.5), beaconAt(2, 6.5, 1.5, { quality: "epic", requests: modulesIn(1, times(2, ["speed-module-3", "epic"] as [string, string])) })]);
+        expect(marks(rowOf(epic_beacon, 1))).toEqual(["speed_bonus:quality"]);
     });
 
     it("lists a quality the game data does not hold, and marks the row", () => {
@@ -655,18 +655,18 @@ describe("the beacon profile", () => {
     });
 
     it("reads a profile that the data leaves out as one entry of 1", () => {
-        const noProfile = structuredClone(DATA);
-        delete noProfile.beacon.beacon.profile;
-        const row = rowOf(solve([entity(1, "assembling-machine-3", 1.5, 1.5), beaconAt(2, 6.5, 0.5, { requests: modulesIn(1, [["speed-module"], ["speed-module"]]) }), beaconAt(3, 6.5, 3.5, { requests: modulesIn(1, [["speed-module"], ["speed-module"]]) })], noProfile), 1);
+        const no_profile = structuredClone(DATA);
+        delete no_profile.beacon.beacon.profile;
+        const row = rowOf(solve([entity(1, "assembling-machine-3", 1.5, 1.5), beaconAt(2, 6.5, 0.5, { requests: modulesIn(1, [["speed-module"], ["speed-module"]]) }), beaconAt(3, 6.5, 3.5, { requests: modulesIn(1, [["speed-module"], ["speed-module"]]) })], no_profile), 1);
         // 2 beacons x 2 modules x 0.2 x 1.5 = 1.2, so the multiplier is 2.2 and the speed 1.25 x 2.2
         expect(text(row.crafting_speed)).toBe(fraction(11, 4));
     });
 
     it("passes no effect through a beacon whose data leaves out allowed_effects, and marks the speed", () => {
         // BeaconPrototype's allowed_effects defaults to "No effects are allowed" (api-015-005)
-        const noAllowed = structuredClone(DATA);
-        delete noAllowed.beacon.beacon.allowed_effects;
-        const row = rowOf(solve([entity(1, "assembling-machine-3", 1.5, 1.5), beaconAt(2, 6.5, 0.5, { requests: modulesIn(1, [["speed-module"], ["speed-module"]]) }), beaconAt(3, 6.5, 3.5, { requests: modulesIn(1, [["speed-module"], ["speed-module"]]) })], noAllowed), 1);
+        const no_allowed = structuredClone(DATA);
+        delete no_allowed.beacon.beacon.allowed_effects;
+        const row = rowOf(solve([entity(1, "assembling-machine-3", 1.5, 1.5), beaconAt(2, 6.5, 0.5, { requests: modulesIn(1, [["speed-module"], ["speed-module"]]) }), beaconAt(3, 6.5, 3.5, { requests: modulesIn(1, [["speed-module"], ["speed-module"]]) })], no_allowed), 1);
         expect(text(row.crafting_speed)).toBe(fraction(5, 4));
         expect(row.unread).toContainEqual({ field: "crafting_speed", reason: "allowed-effects" });
     });

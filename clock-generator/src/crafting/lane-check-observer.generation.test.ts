@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { generateClockAlternatives, type ClockAlternativesResult } from "./generate-blueprint";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { readFileSync } from "fs";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import type { MakerLogEvent } from "./maker-log";
 import type { LaneCheckEvent } from "./lane-check-observer";
@@ -44,22 +44,22 @@ interface SiteCall { label: string; clock_id: string; windows: unknown; hash: Ju
 interface HashCall { input: JudgedConfigInput; hash: JudgedConfigHash }
 
 /** A generation of `config` with an observer, every check of the copies and every hash made without one recorded, and the maker log's ticks */
-function observed(config: Config, on_lane_check?: (event: LaneCheckEvent) => void, logger = quiet) {
+function observed(config: Config, onLaneCheck?: (event: LaneCheckEvent) => void, logger = quiet) {
     const events: LaneCheckEvent[] = [];
     const sites: SiteCall[] = [];
     const hashes: HashCall[] = [];
     const log: MakerLogEvent[] = [];
     const verdict = copies.verdictWithCopies;
-    const hashOf = hashing.judgedConfigHashOf;
+    const hash_of = hashing.judgedConfigHashOf;
     const checks = vi.spyOn(copies, "verdictWithCopies").mockImplementation((...args: unknown[]) => {
         const clock = args[0] as ClockOnCopies;
-        const hash = hashOf({ config: clock.config, windows: clock.windows, window_cycle: clock.window_cycle_ticks, feeders: copies.buildFeeders() });
+        const hash = hash_of({ config: clock.config, windows: clock.windows, window_cycle: clock.window_cycle_ticks, feeders: copies.buildFeeders() });
         const made = verdict(...args);
-        sites.push({ label: args[3] as string, clock_id: windowKey(clock.windows, clock.window_cycle_ticks), windows: clock.windows, hash, published: made.judged_config() });
+        sites.push({ label: args[3] as string, clock_id: windowKey(clock.windows, clock.window_cycle_ticks), windows: clock.windows, hash, published: made.judgedConfig() });
         return made;
     });
     const made_hashes = vi.spyOn(hashing, "judgedConfigHashOf").mockImplementation((input: unknown) => {
-        const hash = hashOf(input);
+        const hash = hash_of(input);
         hashes.push({ input: input as JudgedConfigInput, hash });
         return hash;
     });
@@ -73,8 +73,8 @@ function observed(config: Config, on_lane_check?: (event: LaneCheckEvent) => voi
     });
     let run: { value: ClockAlternativesResult; native_ticks: number };
     try {
-        run = fresh(() => generateClockAlternatives(config, { logger, maker_log: event => { log.push(event); },
-            on_lane_check: on_lane_check ?? (event => { events.push(event); }) }));
+        run = fresh(() => generateClockAlternatives(config, { logger, makerLog: event => { log.push(event); },
+            onLaneCheck: onLaneCheck ?? (event => { events.push(event); }) }));
     } finally {
         checks.mockRestore();
         made_hashes.mockRestore();
@@ -88,7 +88,7 @@ function observed(config: Config, on_lane_check?: (event: LaneCheckEvent) => voi
 /** A generation with no observer: the result and the maker log's ticks */
 function plain(config: Config) {
     const log: MakerLogEvent[] = [];
-    const run = fresh(() => generateClockAlternatives(config, { logger: quiet, maker_log: event => { log.push(event); } }));
+    const run = fresh(() => generateClockAlternatives(config, { logger: quiet, makerLog: event => { log.push(event); } }));
     return { generated: run.value, native_ticks: run.native_ticks, ticks: log.filter(event => event.event === "ticks") };
 }
 
@@ -102,7 +102,7 @@ describe("the checks of the lanes the copies share, watched on automation scienc
     let without: ReturnType<typeof plain>;
     let watched: ReturnType<typeof observed>;
     beforeAll(async () => {
-        config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
         without = plain(config);
         watched = observed(config);
     });
@@ -182,7 +182,7 @@ describe("the checks of the lanes the copies share, watched on automation scienc
 // iron gear wheels, one copy: no lane is shared, so every listing's checked lanes are none
 describe("the checks of a build of one copy, watched", () => {
     it("give each listing an event that it has no row, with the hash of what the check was given", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.IRON_GEAR_WHEEL_BULK);
+        const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
         const watched = observed(config);
         const main = watched.events.filter(event => event.scope === "main");
         expect(main.length).toBeGreaterThan(0);
@@ -204,7 +204,7 @@ describe("the checks of a build of one copy, watched", () => {
 // output lines are not judged and it has no checked lanes (alternatives.ts, `judged_listing`)
 describe("a rounded clock whose output lines are not judged, watched", () => {
     it("gives an event that it has no row, for that reason, with the hash of what its check would have been given", async () => {
-        const sample = JSON.parse(readFileSync(ConfigPaths.IRON_PLATE_80_CAR_CHEST, "utf8"));
+        const sample = JSON.parse(readFileSync(config_paths.IRON_PLATE_80_CAR_CHEST, "utf8"));
         const lines = JSON.parse(readFileSync(path.join(__dirname, "..", "entities", "belt", "join", "fixtures", "converted-output-lines", "iron-plate-80-car-chest.json"), "utf8"));
         const { output_belt: _output_belt, ...without } = sample;
         const config = await parseConfig(JSON.stringify({ ...without, setpoint: { ...sample.setpoint, items_per_second: 80.78 }, output_lines: lines }));

@@ -42,11 +42,11 @@ function form(counts: { machines: number; belts?: number; chests?: number; drill
 const recycler = (result_target: MachineFormData['result_target'], inserters = [inserter(1, chest(1), machine(1))]) =>
     ({ ...form({ machines: 1, chests: 2 }, inserters), machines: [machineRow(1, { prototype: 'recycler', result_target })] });
 
-interface Drawing { detail?: boolean; labels?: Parameters<typeof buildFlowGraph>[7]; nodeHeight?: number; transfers?: Summary[] }
+interface Drawing { detail?: boolean; labels?: Parameters<typeof buildFlowGraph>[7]; node_height?: number; transfers?: Summary[] }
 
 /** The graph of a build, in detail unless told otherwise */
-function graph(config: ConfigFormData, { detail = true, labels, nodeHeight, transfers }: Drawing = {}) {
-    return buildFlowGraph(config.machines, config.inserters, config.belts, config.chests, config.drills?.configs ?? [], undefined, detail, labels, nodeHeight, transfers);
+function graph(config: ConfigFormData, { detail = true, labels, node_height, transfers }: Drawing = {}) {
+    return buildFlowGraph(config.machines, config.inserters, config.belts, config.chests, config.drills?.configs ?? [], undefined, detail, labels, node_height, transfers);
 }
 
 const x = (nodes: Node[], id: string) => {
@@ -69,7 +69,7 @@ const dropped = (status: Summary['status'], direct: Result['direct'], coverage: 
 const drillIntoChest = () => ({ ...form({ machines: 1, chests: 1 }, []), drills: { configs: [drillRow(1, { target: chest(1) })] } });
 
 const FIXTURES: Record<string, () => ConfigFormData> = {
-    // as the three-inserter logistic science example was before 0.27.1
+    // three-inserter logistic science example layout
     'belt in and out': () => form({ machines: 1, belts: 1 }, [
         inserter(1, belt(1), machine(1)), inserter(2, belt(1), machine(1)), inserter(3, machine(1), belt(1)),
     ]),
@@ -112,7 +112,7 @@ describe('buildFlowGraph', () => {
 
         const { nodes } = buildFlowGraph([configured], [], [], [], [], getRecipeInfo, true, { itemLabel, recipeLabel: id => id.name });
         expect(itemLabel.mock.calls.map(([item]) => item)).toEqual(['jelly', 'jellynut-seed']);
-        expect(nodes[0].data.machineParams).toMatchObject({ recipe: configured.recipe });
+        expect(nodes[0].data.machine_params).toMatchObject({ recipe: configured.recipe });
     });
 
     it('shows the carried item and names it in the label for a belt pickup with a blacklist', () => {
@@ -122,7 +122,7 @@ describe('buildFlowGraph', () => {
         config.machines[0] = machineRow(1, { recipe: { name: 'iron-gear-wheel', quality: 'normal' as const } });
         const { nodes } = graph(config);
         const node = nodes.find(candidate => candidate.id === 'inserter-1');
-        expect(node?.data.filterIcons).toEqual([fixtureItem('iron-plate')]);
+        expect(node?.data.filter_icons).toEqual([fixtureItem('iron-plate')]);
         expect(node?.ariaLabel).toContain('takes iron-plate');
     });
     it('says the game names in the nodes\' aria-labels while the data keeps the ids', () => {
@@ -159,7 +159,7 @@ describe('buildFlowGraph', () => {
         const { edges } = graph(drillIntoChest(), { detail: false, transfers: [dropped('known', 'accepted', 'covered')] });
         const edge = edges.find(candidate => candidate.id.startsWith('output-transfer-drill-1-'))!;
         expect((edge.markerEnd as { type: MarkerType }).type).toBe(MarkerType.ArrowClosed);
-        expect(edge.data?.outputItems).toEqual([{ name: { name: "iron-ore", quality: "normal" }, label: 'iron-ore' }]);
+        expect(edge.data?.output_items).toEqual([{ name: { name: "iron-ore", quality: "normal" }, label: 'iron-ore' }]);
     });
 
     it('shows non-transfer routes as dashed references without arrows', () => {
@@ -172,11 +172,11 @@ describe('buildFlowGraph', () => {
             ['a drill\'s unavailable result, visibly unknown', drillIntoChest(), dropped('unavailable', 'unknown', 'unknown'),
                 'output-transfer-drill-unknown-1-', 'Output routes unavailable'],
         ] satisfies [unknown, unknown, unknown, unknown, unknown, ...unknown[]][];
-        for (const [, config, summary, id, labelText] of cases) {
+        for (const [, config, summary, id, label_text] of cases) {
             const edge = graph(config, { detail: false, transfers: [summary] }).edges.find(candidate => candidate.id.startsWith(id))!;
             expect(edge.markerEnd).toBeUndefined();
             expect(edge.style?.strokeDasharray).toBe('5 4');
-            expect(edge.data?.labelText).toBe(labelText);
+            expect(edge.data?.label_text).toBe(label_text);
         }
     });
 
@@ -215,10 +215,10 @@ describe('buildFlowGraph', () => {
                     result('electronic-circuit', 'accepted', 'covered'), result('advanced-circuit', 'accepted', 'covered', [{ inserter_id: 9, target: belt(1) }]),
                 ])],
             });
-            expect(edges.filter(edge => edge.id.startsWith('output-transfer-machine-1-')).map(edge => edge.data?.outputItems)).toEqual([[
+            expect(edges.filter(edge => edge.id.startsWith('output-transfer-machine-1-')).map(edge => edge.data?.output_items)).toEqual([[
                 { name: { name: "advanced-circuit", quality: "normal" }, label: 'Advanced circuit' }, { name: { name: "electronic-circuit", quality: "normal" }, label: 'Electronic circuit' },
             ]]);
-            expect(nodes.find(node => node.id === 'inserter-9')?.data.filterIcons).toEqual([fixtureItem('advanced-circuit')]);
+            expect(nodes.find(node => node.id === 'inserter-9')?.data.filter_icons).toEqual([fixtureItem('advanced-circuit')]);
             expect(nodes.filter(node => node.id === 'machine-1')).toHaveLength(1);
         });
 
@@ -259,10 +259,10 @@ describe('buildFlowGraph', () => {
 
     it('keeps its edges between nodes it has, with unique ids and none into the in half or out of the out half', () => {
         for (const { name, nodes, edges } of graphs()) {
-            const nodeIds = nodes.map(it => it.id);
-            expect(new Set(nodeIds).size, name).toBe(nodeIds.length);
+            const node_ids = nodes.map(it => it.id);
+            expect(new Set(node_ids).size, name).toBe(node_ids.length);
             expect(new Set(edges.map(it => it.id)).size, name).toBe(edges.length);
-            for (const edge of edges) expect(nodeIds, `${name}: ${edge.id}`).toEqual(expect.arrayContaining([edge.source, edge.target]));
+            for (const edge of edges) expect(node_ids, `${name}: ${edge.id}`).toEqual(expect.arrayContaining([edge.source, edge.target]));
             expect(edges.filter(it => it.target.endsWith('-in') && !it.target.startsWith('inserter')), name).toEqual([]);
             expect(edges.filter(it => it.source.endsWith('-out')), name).toEqual([]);
         }
@@ -283,9 +283,9 @@ describe('buildFlowGraph', () => {
             inserter(3, machine(1), belt(1)),
         ]));
         const data = (id: string) => nodes.find(it => it.id === id)!.data as InserterNodeData;
-        expect(data('inserter-1')).toMatchObject({ enableChip: describeEnableRule(clocked).chip, enableSummary: describeEnableRule(clocked).summary });
-        expect(data('inserter-2').enableChip).toBeUndefined();
-        expect([data('inserter-3').enableChip, data('inserter-3').enableSummary]).toEqual([undefined, undefined]);
+        expect(data('inserter-1')).toMatchObject({ enable_chip: describeEnableRule(clocked).chip, enable_summary: describeEnableRule(clocked).summary });
+        expect(data('inserter-2').enable_chip).toBeUndefined();
+        expect([data('inserter-3').enable_chip, data('inserter-3').enable_summary]).toEqual([undefined, undefined]);
     });
 
     it('lists the nodes left to right, then top to bottom, which is the order Tab takes', () => {
@@ -302,8 +302,8 @@ describe('buildFlowGraph', () => {
         const half = (id: string) => nodes.find(it => it.id === id)!;
         expect(half('belt-1-in').ariaLabel).toBe('Belt 1 (in), the side inserters take from, carries iron-plate and copper-plate');
         expect(half('belt-1-out').ariaLabel).toBe('Belt 1 (out), the side inserters put items onto, carries iron-plate and copper-plate');
-        expect(half('belt-1-in').data.halfTitle).toBe('Belt 1 is drawn twice: inserters take from this side');
-        expect(half('belt-1-out').data.halfTitle).toBe('Belt 1 is drawn twice: inserters put items onto this side');
+        expect(half('belt-1-in').data.half_title).toBe('Belt 1 is drawn twice: inserters take from this side');
+        expect(half('belt-1-out').data.half_title).toBe('Belt 1 is drawn twice: inserters put items onto this side');
     });
 
     it('names every node for assistive technology, starting with its label', () => {
@@ -318,7 +318,7 @@ describe('buildFlowGraph', () => {
     });
 
     it('reserves stable replay node geometry for chains and machine loops', () => {
-        for (const { name, nodes, edges } of graphs({ detail: false, nodeHeight: 210 })) {
+        for (const { name, nodes, edges } of graphs({ detail: false, node_height: 210 })) {
             expect(nodes.length, name).toBeGreaterThan(0);
             for (const node of nodes) expect([node.position.x, node.position.y].every(Number.isFinite), `${name}: ${node.id}`).toBe(true);
             for (const edge of edges) expect(nodes.map(node => node.id), `${name}: ${edge.id}`).toEqual(expect.arrayContaining([edge.source, edge.target]));
@@ -330,8 +330,8 @@ describe('buildFlowGraph', () => {
     });
 
     it('maintains clear routes at supported node heights', () => {
-        for (const nodeHeight of [0, 168, 210]) {
-            for (const { name, nodes, edges } of graphs({ nodeHeight })) {
+        for (const node_height of [0, 168, 210]) {
+            for (const { name, nodes, edges } of graphs({ node_height })) {
                 const rectangles = nodes.map(node => ({ ...flowNodeRect(node), id: node.id }));
                 for (const [a, b] of pairs(rectangles)) {
                     expect(a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height, `${name}: ${a.id} overlaps ${b.id}`).toBe(true);
@@ -382,7 +382,7 @@ describe('decorateFlowEdge', () => {
             const decorated = decorateFlowEdge(original, tokensFor('dark'), false, selected);
             expect(decorated.selected).toBe(selected);
             expect(decorated.data).toMatchObject({
-                outputItems: [
+                output_items: [
                     { name: fixtureItem('copper-cable'), label: 'copper cable' },
                     { name: fixtureItem('iron-gear-wheel'), label: 'iron gear wheel' },
                 ],
@@ -398,24 +398,24 @@ describe('decorateFlowEdge', () => {
             ['known zero transfer', summary('known', [{ item_name: { name: "iron-gear-wheel", quality: "normal" }, direct: 'rejected', inserters: [], coverage: 'missing' }]), 'No direct transfer'],
             ['unknown transfer', summary('unavailable', [{ item_name: { name: "iron-gear-wheel", quality: "normal" }, direct: 'unknown', inserters: [], coverage: 'unknown' }]), 'Output routes unavailable'],
         ] as const;
-        for (const [, dto, labelText] of cases) {
+        for (const [, dto, label_text] of cases) {
             const original = getEdge(dto);
             expect(original.markerEnd).toBeUndefined();
             const decorated = decorateFlowEdge(original, tokensFor('dark'), true, true);
             expect(decorated.selected).toBe(true);
             expect(decorated.markerEnd).toBeUndefined();
             expect(decorated.style?.strokeDasharray).toBe('5 4');
-            expect(decorated.data).toMatchObject({ labelText, description: labelText });
+            expect(decorated.data).toMatchObject({ label_text, description: label_text });
         }
     });
 });
 
 const nodes = [
-    { id: 'belt-in', data: { entityType: 'belt', entityId: 1 } },
-    { id: 'belt-out', data: { entityType: 'belt', entityId: 1 } },
-    { id: 'ins1', data: { inserterId: 1 } }, { id: 'ins2', data: { inserterId: 2 } },
-    { id: 'machine', data: { entityType: 'machine', entityId: 1 } },
-    { id: 'other', data: { entityType: 'machine', entityId: 2 } },
+    { id: 'belt-in', data: { entity_type: 'belt', entity_id: 1 } },
+    { id: 'belt-out', data: { entity_type: 'belt', entity_id: 1 } },
+    { id: 'ins1', data: { inserter_id: 1 } }, { id: 'ins2', data: { inserter_id: 2 } },
+    { id: 'machine', data: { entity_type: 'machine', entity_id: 1 } },
+    { id: 'other', data: { entity_type: 'machine', entity_id: 2 } },
 ].map(node => ({ ...node, position: { x: 0, y: 0 } })) as Node[];
 const edges = [ ['belt-in', 'ins1'], ['ins1', 'machine'], ['machine', 'ins2'], ['ins2', 'belt-out'], ['other', 'machine'] ].map(([source, target], id) => ({ id: String(id), source, target }));
 describe('flow focus', () => {
@@ -432,13 +432,13 @@ describe('flow focus', () => {
 
 it('keeps every supplying branch highlighted when selecting a belt with two output inserters', () => {
     const nodes: Node[] = [
-        { id: 'belt-3', data: { entityType: 'belt', entityId: 3 }, position: { x: 0, y: 0 } },
-        ...[7, 8].map(inserterId => ({ id: `ins-${inserterId}`, data: { inserterId }, position: { x: 0, y: 0 } })),
-        ...[3, 4].map(entityId => ({ id: `machine-${entityId}`, data: { entityType: 'machine', entityId }, position: { x: 0, y: 0 } })),
+        { id: 'belt-3', data: { entity_type: 'belt', entity_id: 3 }, position: { x: 0, y: 0 } },
+        ...[7, 8].map(inserter_id => ({ id: `ins-${inserter_id}`, data: { inserter_id }, position: { x: 0, y: 0 } })),
+        ...[3, 4].map(entity_id => ({ id: `machine-${entity_id}`, data: { entity_type: 'machine', entity_id }, position: { x: 0, y: 0 } })),
     ];
     const edges = [['machine-3', 'ins-7'], ['ins-7', 'belt-3'], ['machine-4', 'ins-8'], ['ins-8', 'belt-3']].map(([source, target], i) => ({ id: String(i), source, target }));
-    const beltFocus = flowFocus(nodes, edges, 'belt:3');
-    expect([...beltFocus.same]).toEqual(['belt-3']);
-    expect([...beltFocus.routes]).toEqual(['0', '1', '2', '3']);
-    expect([...beltFocus.related].sort()).toEqual(nodes.map(node => node.id).sort());
+    const belt_focus = flowFocus(nodes, edges, 'belt:3');
+    expect([...belt_focus.same]).toEqual(['belt-3']);
+    expect([...belt_focus.routes]).toEqual(['0', '1', '2', '3']);
+    expect([...belt_focus.related].sort()).toEqual(nodes.map(node => node.id).sort());
 });

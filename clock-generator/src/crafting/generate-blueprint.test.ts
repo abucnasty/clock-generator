@@ -4,8 +4,8 @@ import { ItemSet, itemRef, sameItem } from "../data/item-ref";
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, generateClockAlternatives, validateConfig, type BlueprintGenerationResult, type ClockAlternative } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import { config_paths } from "../config/config-paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import { EntityId } from "../entities";
 import { FeasibilityError } from "../config/errors";
 import { plannedOutputCycleOf } from "./plan/unclocked-run";
@@ -30,18 +30,18 @@ describe("generateClockForConfig", () => {
     // so a run of one test by name would generate every build in the file first.
 
     describe("STONE_BRICK_120_DRILL_DIRECT_INSERT config", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+        const config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
         let result: BlueprintGenerationResult;
-        let inserterId: EntityId;
-        let drillId: EntityId;
+        let inserter_id: EntityId;
+        let drill_id: EntityId;
 
         beforeAll(() => {
             result = generateClockForConfig(config);
 
             // Get the actual EntityId instances from the map keys
             const keys = Array.from(result.output_cycle_plan.entity_transfer_map.keys());
-            inserterId = keys.find(k => k.id === "inserter:1")!;
-            drillId = keys.find(k => k.id === "drill:1")!;
+            inserter_id = keys.find(k => k.id === "inserter:1")!;
+            drill_id = keys.find(k => k.id === "drill:1")!;
         });
 
         it("names why every inserter and drill the clock leaves always on is", () => {
@@ -56,36 +56,36 @@ describe("generateClockForConfig", () => {
         });
 
         it("plans 6 transfers of stone bricks, in hands of 16, for the output inserter (inserter:1)", () => {
-            const transferCounts = result.output_cycle_plan.entity_transfer_map.getOrThrow(inserterId);
-            expect(transferCounts.total_transfer_count.toDecimal()).toBe(6);
-            expect(transferCounts.item_transfers.length).toBe(1);
-            expect(transferCounts.item_transfers[0].item_name).toEqual({ name: "stone-brick", quality: "normal" });
-            expect(transferCounts.item_transfers[0].transfer_count.toDecimal()).toBe(6);
-            expect(transferCounts.stack_size).toBe(16);
+            const transfer_counts = result.output_cycle_plan.entity_transfer_map.getOrThrow(inserter_id);
+            expect(transfer_counts.total_transfer_count.toDecimal()).toBe(6);
+            expect(transfer_counts.item_transfers.length).toBe(1);
+            expect(transfer_counts.item_transfers[0].item_name).toEqual({ name: "stone-brick", quality: "normal" });
+            expect(transfer_counts.item_transfers[0].transfer_count.toDecimal()).toBe(6);
+            expect(transfer_counts.stack_size).toBe(16);
         });
 
         it("plans transfers of stone for the drill (drill:1)", () => {
-            const transferCounts = result.output_cycle_plan.entity_transfer_map.getOrThrow(drillId);
-            expect(transferCounts.total_transfer_count.toDecimal()).toBeGreaterThan(0);
-            expect(transferCounts.item_transfers.length).toBe(1);
-            expect(transferCounts.item_transfers[0].item_name).toEqual({ name: "stone", quality: "normal" });
+            const transfer_counts = result.output_cycle_plan.entity_transfer_map.getOrThrow(drill_id);
+            expect(transfer_counts.total_transfer_count.toDecimal()).toBeGreaterThan(0);
+            expect(transfer_counts.item_transfers.length).toBe(1);
+            expect(transfer_counts.item_transfers[0].item_name).toEqual({ name: "stone", quality: "normal" });
         });
 
         it("records the transfers of the output inserter and the drill, the inserter's from tick 1 to between 61 and 71", () => {
             expect(result.transfer_history.size).toBeGreaterThan(0);
-            expect(result.transfer_history.getOrThrow(drillId).length).toBeGreaterThan(0);
+            expect(result.transfer_history.getOrThrow(drill_id).length).toBeGreaterThan(0);
             // the output inserter swings 6 times, so the end range can be anywhere between 61 and 71
             // if 72 or more, the inserter will cause instability due to swinging a 7th time
-            const inserterTransfers = result.transfer_history.getOrThrow(inserterId);
-            expect(inserterTransfers.length).toBe(1);
-            expect(inserterTransfers[0].tick_range.start_inclusive).toBe(1);
-            expect(inserterTransfers[0].tick_range.end_inclusive).toBeGreaterThanOrEqual(61);
-            expect(inserterTransfers[0].tick_range.end_inclusive).toBeLessThanOrEqual(71);
+            const inserter_transfers = result.transfer_history.getOrThrow(inserter_id);
+            expect(inserter_transfers.length).toBe(1);
+            expect(inserter_transfers[0].tick_range.start_inclusive).toBe(1);
+            expect(inserter_transfers[0].tick_range.end_inclusive).toBeGreaterThanOrEqual(61);
+            expect(inserter_transfers[0].tick_range.end_inclusive).toBeLessThanOrEqual(71);
         });
     });
 
     describe("LOGISTIC_SCIENCE_240 config", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         let result: BlueprintGenerationResult;
 
         beforeAll(() => {
@@ -119,7 +119,7 @@ describe("generateClockForConfig", () => {
             });
 
             // inserter 1's two windows close a rotation before their last return swing, 5 ticks after their last pickup:
-            // the 4 ticks of belt pickup slack are inside them, and none are added, which would join them (#595)
+            // the 4 ticks of belt pickup slack are inside them, and none are added, which would join them
             it("batched swings for a moving belt keep the belt input inserter's two windows, the slack inside them", () => {
                 expect(windowsOf("planned-belt-slack")).toEqual({
                     "inserter:2": [{ start: 1, end: 49 }],
@@ -142,7 +142,7 @@ describe("generateClockForConfig", () => {
     });
 
     describe("LOGISTIC_SCIENCE_240_DIRECT_INSERT config (two machines making the output)", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240_DIRECT_INSERT);
+        const config = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240_DIRECT_INSERT);
         let result: BlueprintGenerationResult;
 
         beforeAll(() => {
@@ -158,39 +158,39 @@ describe("generateClockForConfig", () => {
             expect(result.output_cycle_plan.total_duration.ticks).toBe(192);
             const keys = Array.from(result.output_cycle_plan.entity_transfer_map.keys());
             for (const inserter of [1, 7]) {
-                const transferCounts = result.output_cycle_plan.entity_transfer_map.getOrThrow(keys.find(k => k.id === EntityId.forInserter(inserter).id)!);
-                expect(transferCounts.total_transfer_count.toDecimal()).toBe(4);
+                const transfer_counts = result.output_cycle_plan.entity_transfer_map.getOrThrow(keys.find(k => k.id === EntityId.forInserter(inserter).id)!);
+                expect(transfer_counts.total_transfer_count.toDecimal()).toBe(4);
             }
         });
 
         it("plans the same cycle duration for a doubled target rate over doubled copies", () => {
             // - Original: 240 items/sec, 6 copies → per-machine rate = 240/6/60/2 = 1/3 items/tick
             // - Modified: 480 items/sec, 12 copies → per-machine rate = 480/12/60/2 = 1/3 items/tick
-            const modifiedResult = generateClockForConfig({
+            const modified_result = generateClockForConfig({
                 ...config,
                 setpoint: { ...config.setpoint, items_per_second: rateDecimal(config.setpoint.items_per_second) * 2, copies: config.setpoint.copies * 2 },
             });
-            expect(modifiedResult.output_cycle_plan.total_duration.ticks).toBe(result.output_cycle_plan.total_duration.ticks);
+            expect(modified_result.output_cycle_plan.total_duration.ticks).toBe(result.output_cycle_plan.total_duration.ticks);
         });
     });
 
     describe("PROCESSING_UNIT_15_CHEST_FED config (multi-ingredient chest input)", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_15_CHEST_FED);
+        const config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_15_CHEST_FED);
 
         it("records the input inserter transferring both required ingredient types", () => {
             const result = generateClockForConfig(config);
             expect(entityRouteProblems(config, result, "planned")).toEqual([]);
             const keys = Array.from(result.output_cycle_plan.entity_transfer_map.keys());
-            const inserterTransfers = result.transfer_history.getOrThrow(keys.find(k => k.id === EntityId.forInserter(1).id)!);
-            expect(inserterTransfers.length).toBeGreaterThan(0);
-            const transferredItems = new ItemSet(inserterTransfers.map(t => t.item_name));
-            expect(transferredItems.has({ name: "electronic-circuit", quality: "normal" })).toBe(true);
-            expect(transferredItems.has({ name: "advanced-circuit", quality: "normal" })).toBe(true);
+            const inserter_transfers = result.transfer_history.getOrThrow(keys.find(k => k.id === EntityId.forInserter(1).id)!);
+            expect(inserter_transfers.length).toBeGreaterThan(0);
+            const transferred_items = new ItemSet(inserter_transfers.map(t => t.item_name));
+            expect(transferred_items.has({ name: "electronic-circuit", quality: "normal" })).toBe(true);
+            expect(transferred_items.has({ name: "advanced-circuit", quality: "normal" })).toBe(true);
         });
     });
 
     describe("belt used as a buffer between machines", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
 
         it("is stable, and clocks the inserters filling the belt for what is taken off it", () => {
             const result = generateClockForConfig(config);
@@ -201,10 +201,10 @@ describe("generateClockForConfig", () => {
     });
 
     // Three furnaces fed by mining drills that drop straight into them, 40 bricks a second each. A furnace makes 43 a
-    // second, so the window of its output inserter is all that holds it to 40. Recorded in Factorio 2.1.21: the clocks
+    // second, so the window of its output inserter is all that holds it to 40. Recorded in Factorio: the clocks
     // with 1, 3 and 6 output swings each moved exactly their hands every window cycle for 10 window cycles, from every furnace.
     describe("stone bricks from mining drills that drop into the furnaces", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+        const config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
         let alternatives: ClockAlternative[];
         const alternative = (id: string) => alternatives.find(a => a.maker === id)!;
         const outputWindows = (id: string) => alternative(id).result.clock_windows["inserter:1"].map(w => [w.start, w.end]);
@@ -244,7 +244,7 @@ describe("generateClockForConfig", () => {
 
     describe("validateConfig", () => {
         it("returns the transfer plan a generation uses, without generating", async () => {
-            const config = await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80);
+            const config = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
             const validation = validateConfig(config);
             const generated = generateClockForConfig(config);
 
@@ -255,7 +255,7 @@ describe("generateClockForConfig", () => {
 
         it("does not plan the inserter taking away a by-product nothing in the config uses", async () => {
             // jellynut-processing makes jellynut-seed at 2%; its inserter just clears it onto an export belt
-            const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+            const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
             const validation = validateConfig(config);
             const seed_inserters = validation.transfer_plan.entities
                 .filter(entity => entity.item_transfers.some(transfer => sameItem(transfer.item_name, itemRef("jellynut-seed"))));
@@ -268,18 +268,18 @@ describe("generateClockForConfig", () => {
         });
 
         it("uses the forced output swings and LCM of the config", async () => {
-            const config = await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80);
+            const config = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
             const validation = validateConfig({ ...config, overrides: { ...config.overrides, terminal_swing_count: 2 } });
             expect(validation).toMatchObject({ output_swings_per_cycle: 2, cycle_ticks: 288 });
         });
 
         it("throws for a machine without inserters", async () => {
-            const config = await loadConfigFromFile(TestConfigPaths.BAD_ACCUMULATOR_CONFIG);
+            const config = await loadConfigFromFile(test_config_paths.BAD_ACCUMULATOR_CONFIG);
             expect(() => validateConfig(config)).toThrow("Missing inserter coverage");
         });
 
         it("throws when the machines cannot reach the target rate: the feasibility pass first, the planner's assert behind it", async () => {
-            const config = await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80);
+            const config = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
             const over = { ...config, setpoint: { ...config.setpoint, items_per_second: 800 } };
             expect(() => validateConfig(over)).toThrow(FeasibilityError);
             // the figures are for one of the 12 copies, and the message says so: 800 / 12 = 66.67 frames a second a copy
@@ -293,7 +293,7 @@ describe("generateClockForConfig", () => {
 
     describe("config validation", () => {
         it("throw error if the current configuration cannot meet the setpoint", async () => {
-            const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+            const config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
             expect(config.setpoint.items_per_second).toBe(120)
             expect(() => generateClockForConfig(config)).not.toThrowError();
             config.setpoint.items_per_second = 240;
@@ -301,29 +301,29 @@ describe("generateClockForConfig", () => {
         })
 
         it("reports the same error before simulation", async () => {
-            const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+            const config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
             const over = { ...config, setpoint: { ...config.setpoint, items_per_second: 240 } };
-            const ordinaryRefusal = (() => { try { generateClockForConfig(over); } catch (error) { return error; } })();
-            expect(ordinaryRefusal).toBeInstanceOf(FeasibilityError);
+            const ordinary_refusal = (() => { try { generateClockForConfig(over); } catch (error) { return error; } })();
+            expect(ordinary_refusal).toBeInstanceOf(FeasibilityError);
             const { error, asked } = capturePreflightRefusal(() => generateClockForConfig(over));
-            expect(error).toEqual(ordinaryRefusal);
+            expect(error).toEqual(ordinary_refusal);
             expect(asked).toEqual([]);
         })
 
         it("rechecks the setpoint of a config changed in place before simulation", async () => {
             // the feasibility pass checks a config object once; the planner's own check of the setpoint is what refuses it
-            const config = await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
+            const config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
             validateConfig(config);
             config.setpoint.items_per_second = 240;
-            const ordinaryRefusal = (() => { try { generateClockForConfig(config); } catch (error) { return error; } })();
-            expect(String(ordinaryRefusal)).toContain("cannot meet the setpoint");
+            const ordinary_refusal = (() => { try { generateClockForConfig(config); } catch (error) { return error; } })();
+            expect(String(ordinary_refusal)).toContain("cannot meet the setpoint");
             const { error, asked } = capturePreflightRefusal(() => generateClockForConfig(config));
-            expect(error).toEqual(ordinaryRefusal);
+            expect(error).toEqual(ordinary_refusal);
             expect(asked).toEqual([]);
         })
     })
 
-    // Regression test for issue #47:
+    // Regression test:
     // A multi-filter belt→machine inserter (copper-plate + iron-gear-wheel) with terminal_swing_count=1
     // causes per-item fractional swing counts (copper=0.5, gear=0.5, total=1.0).
     // The total is an integer so fractional_swings_enabled stays false, but the clocked timing
@@ -333,7 +333,7 @@ describe("generateClockForConfig", () => {
     // disturbance-trial.test.ts.
     describe("AUTOMATION_SCIENCE_240: issue #47 regression (multi-filter fractional per-item transfers)", async () => {
         // The sample is fully automatic; the regression needs the forced single swing, so it is set on this copy
-        const config = structuredClone(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240));
+        const config = structuredClone(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240));
         config.overrides = { ...config.overrides, terminal_swing_count: 1 };
 
         it("generates a blueprint whose input inserter (1) transfers both copper-plate and iron-gear-wheel (not just one), and whose output inserter (2) transfers", () => {

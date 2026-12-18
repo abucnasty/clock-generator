@@ -52,13 +52,13 @@ describe('the drill Target picker', () => {
             ['chest', 5, 'rocket-silo'], ['chest', 6, 'infinity-chest'],
         ]);
         expect(options[0]).toMatchObject({ label: 'Machine 1', sublabel: '[iron-plate]' });
-        expect(options.every(option => option.disabledReason === undefined)).toBe(true);
+        expect(options.every(option => option.disabled_reason === undefined)).toBe(true);
     });
 
     it('names what the drills put into a container, as its items', () => {
         const form = configToFormData(config);
         const car = optionsFor(form, form.drills!.configs[0]).find(option => option.type === 'chest' && option.id === 2);
-        expect(car).toMatchObject({ ingredientIcons: [itemRef('iron-ore')] });
+        expect(car).toMatchObject({ ingredient_icons: [itemRef('iron-ore')] });
     });
 
     it('does not offer a container to a drill whose rule is CONDITIONAL, but keeps its own target', () => {
@@ -66,9 +66,9 @@ describe('the drill Target picker', () => {
         const drill: DrillFormData = { ...form.drills!.configs[0], overrides: { enable_control: { mode: 'CONDITIONAL', rule_set: { operator: 'AND', rules: [] } } } as DrillFormData['overrides'] };
         expect(ruleAllowsContainer(drill)).toBe(false);
         const options = optionsFor(form, drill);
-        expect(options.filter(option => option.disabledReason).map(option => option.id)).toEqual([1, 3, 4, 5, 6]);
-        expect(options.find(option => option.type === 'machine')?.disabledReason).toBeUndefined();
-        expect(options.find(option => option.type === 'chest' && option.id === 3)?.disabledReason)
+        expect(options.filter(option => option.disabled_reason).map(option => option.id)).toEqual([1, 3, 4, 5, 6]);
+        expect(options.find(option => option.type === 'machine')?.disabled_reason).toBeUndefined();
+        expect(options.find(option => option.type === 'chest' && option.id === 3)?.disabled_reason)
             .toBe('Its rule is Conditional; a drill into a container needs Auto, Clocked, Always on');
     });
 
@@ -77,7 +77,7 @@ describe('the drill Target picker', () => {
             const form = configToFormData(config);
             const drill = { ...form.drills!.configs[0], target: { type: 'machine' as const, id: 1 }, ...(mode && { overrides: { enable_control: { mode } } as DrillFormData['overrides'] }) };
             expect(ruleAllowsContainer(drill)).toBe(true);
-            expect(optionsFor(form, drill).some(option => option.disabledReason)).toBe(false);
+            expect(optionsFor(form, drill).some(option => option.disabled_reason)).toBe(false);
         }
     });
 

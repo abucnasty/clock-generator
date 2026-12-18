@@ -59,7 +59,7 @@ class BackpressurePickupLane {
  * The ticks one hand grabs its stacks in from lanes under backpressure at rest (a full queue of full stacks at the endpoint), from
  * the first grab: a stack a tick while reachable stock lasts, the first lane that has one in the order given (the
  * preferred lane, then the other lane with the same item), and then as fast as the belt brings stacks into reach. The
- * same queue as the simulator's. Recorded in Factorio 2.1.21 with 16-item hands on four-item belt stacks: `0,1,2,3` at
+ * same queue as the simulator's. Recorded in Factorio with 16-item hands on four-item belt stacks: `0,1,2,3` at
  * every tier on a straight belt and at turbo and express on an underground end, `0,1,2,5` fast and `0,1,2,9` normal on
  * an underground end with the item on one lane (docs/belt-pickup/experiments.md, tick-pattern matrix).
  */

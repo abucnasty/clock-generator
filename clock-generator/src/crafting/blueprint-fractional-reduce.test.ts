@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { FactorioBlueprint } from "../blueprints/blueprint";
 import type { EntityWithId } from "../blueprints/components";
 import { wholeBounds } from "../common/subtick-window-cycle";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { ConfigSchema, type Config } from "../config/schema";
 import { itemRef } from "../data/item-ref";
@@ -28,7 +28,7 @@ let config: Config;
 let registry: EntityRegistry;
 beforeAll(async () => {
     config = ConfigSchema.parse({
-        ...await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60),
+        ...await loadConfigFromFile(config_paths.ROCKET_FUEL_60),
         chests: [{ id: 1, type: "car" }],
         drills: { configs: [{
             id: 1, type: "big-mining-drill", mined_item_name: { name: "iron-ore", quality: "normal" },

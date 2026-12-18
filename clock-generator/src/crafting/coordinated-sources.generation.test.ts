@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { planClockAlternatives, runClockAlternativeTask, runCoordinatedSourcesTask, type ClockAlternativeRun } from "./alternatives";
 import { combineClockAlternativeRuns } from "./rank";
@@ -20,8 +20,8 @@ const WAY = { id: "round_robin_polling", tuning_method: "calculated" } as const;
  * The input of the per-branch clock as a generation makes it, from the clocks made before it (the searches and the clocks for
  * another belt left out), and the signatures of those clocks
  */
-async function inputOf(key: keyof typeof ConfigPaths): Promise<{ config: Config; input: CoordinatedSourcesInput; signatures: string[] }> {
-    const config = await loadConfigFromFile(ConfigPaths[key]);
+async function inputOf(key: keyof typeof config_paths): Promise<{ config: Config; input: CoordinatedSourcesInput; signatures: string[] }> {
+    const config = await loadConfigFromFile(config_paths[key]);
     let primary = "";
     const plan = planClockAlternatives(config, options, (_context, _tasks, signature) => { primary = signature ?? ""; });
     const runs = [plan.primary, ...plan.tasks.filter(task => !task.only_when_needed && task.coordinated_sources !== true && task.explored !== true)
@@ -36,7 +36,7 @@ async function inputOf(key: keyof typeof ConfigPaths): Promise<{ config: Config;
 /** The per-branch clock made from an input, and what it wrote to not_made */
 function composed(config: Config, input: CoordinatedSourcesInput, signatures: readonly string[]) {
     const not_made: NotMadeClock[] = [];
-    const run = runCoordinatedSourcesTask(config, input, { ...options, on_not_made: clock => { not_made.push(clock); } }, signatures);
+    const run = runCoordinatedSourcesTask(config, input, { ...options, onNotMade: clock => { not_made.push(clock); } }, signatures);
     return { run, not_made };
 }
 
@@ -68,8 +68,8 @@ describe("the per-branch clock of a build with inserters outside the shared plan
 describe("the per-branch clock of the automation science build", () => {
     it("is never the clock of 0 wakeups that loses swings with the copies, but the one that holds with them", async () => {
         const events: MakerLogEvent[] = [];
-        const generated = generateClockAlternatives(await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240),
-            { logger: quiet, maker_log: event => { events.push(event); } });
+        const generated = generateClockAlternatives(await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240),
+            { logger: quiet, makerLog: event => { events.push(event); } });
         const compositions = events.filter(event => event.event === "composition");
         // the local choice on one copy ends on the clock of 0 wakeups; with the copies it is dropped, and never made
         const zero = compositions.filter(event => event.wake_ups === 0);
@@ -77,7 +77,7 @@ describe("the per-branch clock of the automation science build", () => {
         expect(zero.filter(event => event.outcome === "listed")).toEqual([]);
         const selected = generated.alternatives[generated.selected_index];
         expect([selected.id, selected.verdict]).toEqual(["coordinated_sources", "stable"]);
-        // 72 ticks with the waits at the lanes' underground entrances (#737); 70.065 on a 216-tick clock before them
+        // 72 ticks with the waits at the lanes' underground entrances; 70.065 on a 216-tick clock before them
         expect(selected.ranking.wake_ups_per_minute).toBeCloseTo(70, 3);
         expect(selected.result.coordinated_sources!.parts).toEqual({ "belt:1": "takt_batches_observed_swings_2", "machine:1": "euclidean_swings" });
     });
@@ -89,7 +89,7 @@ describe("the per-branch clock of the automation science build", () => {
 // ELECTROMAGNETIC_SCIENCE_330: the local choice keeps the recommended clock, which the maker judges with the copies before it refuses
 describe("the per-branch clock of a build where the local choice keeps the recommended clock", () => {
     it("judges the recommended clock with the copies under the listing's keys: the listing's judgement is a hit", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330);
+        const config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
         const hits = withRunMemo(() => {
             generateClockAlternatives(config, { logger: quiet });
             const memo = currentRunMemo()!;

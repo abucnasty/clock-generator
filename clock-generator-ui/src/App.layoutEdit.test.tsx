@@ -112,7 +112,7 @@ describe('the page\'s Layout view opens the edit dialog with the page\'s changes
         expect(savedSpeeds()).toEqual([1]);
         const { panel, page } = await editSpeedFrom('Layout view', panel => fireEvent.click(layoutMachine(panel)));
         expect(savedSpeeds()).toEqual([2]);
-        const fromLayout = savedMachines();
+        const from_layout = savedMachines();
         // the build itself changed: opened again from the Layout view, the dialog shows the new speed
         fireEvent.click(layoutMachine(panel));
         expect(within(editDialog()!).getByRole('spinbutton', { name: 'Crafting Speed' })).toHaveProperty('value', '2');
@@ -128,7 +128,7 @@ describe('the page\'s Layout view opens the edit dialog with the page\'s changes
             fireEvent.click(node!);
         });
         expect(savedSpeeds()).toEqual([2]);
-        expect(savedMachines()).toEqual(fromLayout);
+        expect(savedMachines()).toEqual(from_layout);
     });
 });
 

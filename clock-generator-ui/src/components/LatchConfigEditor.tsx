@@ -19,34 +19,34 @@ type SourceSinkType = typeof TargetType[keyof typeof TargetType];
 
 interface LatchConfigEditorProps {
     enabled: boolean;
-    releaseCondition: RuleSet | undefined;
+    release_condition: RuleSet | undefined;
     onToggle: (enabled: boolean) => void;
     onReleaseChange: (release: RuleSet) => void;
-    availableItems: ItemRef[];
-    sourceType: SourceSinkType;
-    sinkType: SourceSinkType;
-    entityType: 'inserter' | 'drill';
-    idPrefix: string;
+    available_items: ItemRef[];
+    source_type: SourceSinkType;
+    sink_type: SourceSinkType;
+    entity_type: 'inserter' | 'drill';
+    id_prefix: string;
     /** The form's problems by field id */
     problems: ReadonlyMap<string, RuleProblem>;
 }
 
 export function LatchConfigEditor({
     enabled,
-    releaseCondition,
+    release_condition,
     onToggle,
     onReleaseChange,
-    availableItems,
-    sourceType,
-    sinkType,
-    entityType,
-    idPrefix,
+    available_items,
+    source_type,
+    sink_type,
+    entity_type,
+    id_prefix,
     problems,
 }: LatchConfigEditorProps) {
     const handleToggle = (checked: boolean) => {
         onToggle(checked);
         // Initialize release condition when enabling
-        if (checked && !releaseCondition) {
+        if (checked && !release_condition) {
             onReleaseChange(createDefaultRuleSet());
         }
     };
@@ -73,23 +73,23 @@ export function LatchConfigEditor({
                 />
             </Box>
 
-            {enabled && releaseCondition && (
+            {enabled && release_condition && (
                 <>
                     <Divider sx={{ my: 2 }} />
                     <Typography variant="subtitle2" sx={{ mb: 1 }}>
                         Release conditions
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                        When these are true, the {entityNoun(entityType)} is switched off again.
+                        When these are true, the {entityNoun(entity_type)} is switched off again.
                     </Typography>
                     <RuleSetEditor
-                        ruleSet={releaseCondition}
+                        rule_set={release_condition}
                         onChange={onReleaseChange}
-                        availableItems={availableItems}
-                        sourceType={sourceType}
-                        sinkType={sinkType}
+                        available_items={available_items}
+                        source_type={source_type}
+                        sink_type={sink_type}
                         path="release"
-                        idPrefix={idPrefix}
+                        id_prefix={id_prefix}
                         problems={problems}
                     />
                 </>

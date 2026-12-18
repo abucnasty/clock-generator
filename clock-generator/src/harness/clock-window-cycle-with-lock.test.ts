@@ -1,6 +1,6 @@
 import zlib from "zlib";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { encodeBlueprintFile } from "../blueprints/serde";
 import { generateClockForConfig } from "../crafting/generate-blueprint";
@@ -18,7 +18,7 @@ describe("clockWindowCycleTicks on the clocks the generator makes, with the lock
     const entitiesOf = (blueprint: string) => JSON.parse(zlib.inflateSync(Buffer.from(blueprint.slice(1), "base64")).toString()).blueprint.entities as any[];
 
     it("reads a plain clock: the window cycle of the plan", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const result = generateClockForConfig(config, { logger: quiet });
         const blueprint = encodeBlueprintFile({ blueprint: result.blueprint });
         const clock = entitiesOf(blueprint).find(entity => /^Clock for/.test(entity.player_description ?? ""));
@@ -28,14 +28,14 @@ describe("clockWindowCycleTicks on the clocks the generator makes, with the lock
 
     it("reads a subtick clock: the whole ticks after which the fractional window cycle repeats", async () => {
         // iron bacteria: a window cycle of 1728/19 ticks, so the subtick clock of every clock of the build counts 1728
-        const config = await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION);
+        const config = await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION);
         const subtick = generateClockForConfig(config, { logger: quiet }).subtick!;
         expect(subtick.clock.window_cycle_ticks).toBe(1728);
         expect(clockWindowCycleTicks(encodeBlueprintFile({ blueprint: subtick.blueprint }))).toBe(1728);
     });
 
     it("reads a clock merged with its modulos and fuel clocks on signal-T: the count of the merged clock", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const result = generateClockForConfig(config, { logger: quiet });
         const blueprint = encodeBlueprintFile({ blueprint: result.blueprint });
         const clock = entitiesOf(blueprint).find(entity => /^Clock for/.test(entity.player_description ?? ""));
@@ -47,7 +47,7 @@ describe("clockWindowCycleTicks on the clocks the generator makes, with the lock
     });
 
     it("reads a subtick clock with fuel clocks of their own: the subtick count, not a fuel clock", async () => {
-        const rocket_fuel = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const rocket_fuel = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const result = generateClockForConfig(
             { ...rocket_fuel, setpoint: { ...rocket_fuel.setpoint, items_per_second: 54 } },
             { logger: quiet, fuel_consumption_view: false },
@@ -75,10 +75,10 @@ describe("the schedule of a generated clock", () => {
     ];
 
     it("is what the tags of its combinators say", async () => {
-        const rocket_fuel = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const rocket_fuel = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const configs = [
-            await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240),
-            await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION),
+            await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240),
+            await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION),
             rocket_fuel,
             { ...rocket_fuel, setpoint: { ...rocket_fuel.setpoint, items_per_second: 54 } },
         ];

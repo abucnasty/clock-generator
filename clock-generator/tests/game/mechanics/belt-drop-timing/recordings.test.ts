@@ -21,8 +21,8 @@ const recording = (run: string): TrimmedRecording => {
     return loaded;
 };
 const run = (name: string): DropRun => ALL_RUNS.find(it => it.name === name)!;
-const hands = (runName: string, scenario: string): Hand[] => summarise(recording(runName), scenario).hands;
-const first = (runName: string, scenario: string): Hand => hands(runName, scenario)[0];
+const hands = (run_name: string, scenario: string): Hand[] => summarise(recording(run_name), scenario).hands;
+const first = (run_name: string, scenario: string): Hand => hands(run_name, scenario)[0];
 const offsetsOf = (hand: Hand): number[] => hand.drops.map(drop => drop.tick - hand.drops[0].tick);
 const delayOf = (hand: Hand): number => hand.drops[0].tick - hand.pickup;
 const rounded = (values: number[]): number[] => values.map(value => Math.round(value * 1000) / 1000);
@@ -30,17 +30,17 @@ const LEGENDARY = "legendary-stack";
 const name = (approach: string, state: string, kind = LEGENDARY, direction = "east") => `${approach}-${direction}-${kind}-${state}`;
 
 describe("the runs are what cases.ts says", () => {
-    test.each(ALL_RUNS.map(it => it.name))("%s: every scenario was recorded for its whole window, with the research unchanged", runName => {
-        const loaded = recording(runName);
+    test.each(ALL_RUNS.map(it => it.name))("%s: every scenario was recorded for its whole window, with the research unchanged", run_name => {
+        const loaded = recording(run_name);
         expect(loaded.info.research_unchanged).toBe(true);
         expect(loaded.info.factorio).toMatch(/^2\.1\./);
-        expect(loaded.info.scenarios.map(scenario => scenario.name)).toEqual(run(runName).scenarios.map(scenario => scenario.name));
-        for (const scenario of run(runName).scenarios) expect(loaded.scenarios[scenario.name].rows, scenario.name).toBe(run(runName).ticks + 3);
-        expect(loaded.info.force.belt_stack_size_bonus).toBe(run(runName).force!.belt_stack_size_bonus);
+        expect(loaded.info.scenarios.map(scenario => scenario.name)).toEqual(run(run_name).scenarios.map(scenario => scenario.name));
+        for (const scenario of run(run_name).scenarios) expect(loaded.scenarios[scenario.name].rows, scenario.name).toBe(run(run_name).ticks + 3);
+        expect(loaded.info.force.belt_stack_size_bonus).toBe(run(run_name).force!.belt_stack_size_bonus);
     });
 
     test("every inserter took from its chest and dropped on a turbo belt piece, and no drop position can be named", () => {
-        for (const runName of ALL_RUNS.map(it => it.name)) for (const scenario of recording(runName).info.scenarios) {
+        for (const run_name of ALL_RUNS.map(it => it.name)) for (const scenario of recording(run_name).info.scenarios) {
             expect(scenario.pickup, scenario.name).toBe("steel-chest");
             expect(scenario.drop_target, scenario.name).toMatch(/^turbo-(transport-belt|underground-belt)$/);
             expect(scenario.allow_custom_vectors, scenario.name).toBe(false);
@@ -48,12 +48,12 @@ describe("the runs are what cases.ts says", () => {
     });
 
     test("no hand drops more than it was picked up with, and a hand that is followed by another has dropped all of it", () => {
-        for (const runName of ALL_RUNS.map(it => it.name)) for (const scenario of recording(runName).info.scenarios) {
-            const list = hands(runName, scenario.name);
+        for (const run_name of ALL_RUNS.map(it => it.name)) for (const scenario of recording(run_name).info.scenarios) {
+            const list = hands(run_name, scenario.name);
             list.forEach((hand, index) => {
                 const dropped = hand.drops.reduce((sum, drop) => sum + drop.count, 0);
-                expect(dropped, `${runName} ${scenario.name} hand ${index}`).toBeLessThanOrEqual(hand.held);
-                if (scenario.flows && index < list.length - 1) expect(dropped, `${runName} ${scenario.name} hand ${index}`).toBe(hand.held);
+                expect(dropped, `${run_name} ${scenario.name} hand ${index}`).toBeLessThanOrEqual(hand.held);
+                if (scenario.flows && index < list.length - 1) expect(dropped, `${run_name} ${scenario.name} hand ${index}`).toBe(hand.held);
             });
         }
     });
@@ -66,9 +66,9 @@ describe("the probe reproduces the calibrated case (turbo, a side drop, an empty
 
     test.each([1, 2, 3, 4])("belt stack %i: the ticks are Belt.amountToDropAtTick's and the earlier calibration's, the stacks land at 3/8, 1/2, then 5/8 of a tile from the end", size => {
         const effective = size === 3 ? 15 : 16;
-        for (const runName of [`validation-${size}`, `stack-${size}`]) {
-            const list = hands(runName, SCENARIO);
-            expect(list.length, runName).toBeGreaterThanOrEqual(2);
+        for (const run_name of [`validation-${size}`, `stack-${size}`]) {
+            const list = hands(run_name, SCENARIO);
+            expect(list.length, run_name).toBeGreaterThanOrEqual(2);
             // the function: from the first drop, a stack at each tick it names until the hand is empty
             const expected: number[] = [];
             for (let tick = 0, remaining = effective; remaining > 0; tick++) {
@@ -77,17 +77,17 @@ describe("the probe reproduces the calibrated case (turbo, a side drop, an empty
             }
             const calibrated = expectations[`turbo/${size}`];
             for (const [index, hand] of list.slice(0, 2).entries()) {
-                expect(hand.held, `${runName} hand ${index}`).toBe(effective);
-                expect(offsetsOf(hand), `${runName} hand ${index}`).toEqual(expected);
-                expect(offsetsOf(hand), `${runName} hand ${index}`).toEqual(calibrated[index].offsets);
-                expect(hand.drops.map(drop => drop.count), `${runName} hand ${index}`).toEqual(calibrated[index].amounts);
-                expect(delayOf(hand), `${runName} hand ${index}`).toBe(4);
-                expect(new Set(hand.drops.map(drop => drop.lane)), `${runName} hand ${index}`).toEqual(new Set([2]));
-                expect(hand.drops.map(drop => drop.position), `${runName} hand ${index}`)
+                expect(hand.held, `${run_name} hand ${index}`).toBe(effective);
+                expect(offsetsOf(hand), `${run_name} hand ${index}`).toEqual(expected);
+                expect(offsetsOf(hand), `${run_name} hand ${index}`).toEqual(calibrated[index].offsets);
+                expect(hand.drops.map(drop => drop.count), `${run_name} hand ${index}`).toEqual(calibrated[index].amounts);
+                expect(delayOf(hand), `${run_name} hand ${index}`).toBe(4);
+                expect(new Set(hand.drops.map(drop => drop.lane)), `${run_name} hand ${index}`).toEqual(new Set([2]));
+                expect(hand.drops.map(drop => drop.position), `${run_name} hand ${index}`)
                     .toEqual(hand.drops.map((_, at) => Math.min(5 / 8, 3 / 8 + at / 8)));
             }
             // a hand is picked up as the earlier calibration's next hand starts to drop, less the four ticks to the drop
-            expect(list[1].pickup - list[0].pickup, runName).toBe(calibrated[1].start - calibrated[0].start);
+            expect(list[1].pickup - list[0].pickup, run_name).toBe(calibrated[1].start - calibrated[0].start);
         }
     });
 
@@ -296,12 +296,12 @@ describe("the other inserter kinds", () => {
 describe("the same scenario built in another run", () => {
     test("gives the same figures, except one landing: the first stack behind the line, beside a stream stack, is read 0.07 tile apart (the ticks agree)", () => {
         const different: string[] = [];
-        for (const [stackRun, kindsRun] of [["stack-1", "kinds-1"], ["stack-4", "kinds-4"]]) {
-            const a = runFigures(recording(stackRun)), b = runFigures(recording(kindsRun));
+        for (const [stack_run, kinds_run] of [["stack-1", "kinds-1"], ["stack-4", "kinds-4"]]) {
+            const a = runFigures(recording(stack_run)), b = runFigures(recording(kinds_run));
             for (const approach of ["left", "right", "back"]) for (const state of ["empty", "d50-p0", "d50-p2", "full"]) {
                 const mine = a[name(approach, state)].hands[0]!, other = b[name(approach, state, "stack-inserter-legendary")].hands[0]!;
                 if (JSON.stringify(mine) === JSON.stringify(other)) continue;
-                different.push(`${stackRun} ${approach}-${state}`);
+                different.push(`${stack_run} ${approach}-${state}`);
                 expect(other.offsets).toEqual(mine.offsets);
                 expect(rounded([mine.landings[0], other.landings[0]])).toEqual([0.246, 0.176]);
                 expect(other.landings.slice(1)).toEqual(mine.landings.slice(1));
@@ -312,10 +312,10 @@ describe("the same scenario built in another run", () => {
 });
 
 describe("the runs keep the figures a fresh run is compared with", () => {
-    test.each(ALL_RUNS.map(it => it.name))("%s: figures of every scenario", runName => {
-        const figures = runFigures(recording(runName));
-        expect(Object.keys(figures)).toHaveLength(run(runName).scenarios.length);
-        for (const scenario of run(runName).scenarios) expect(figures[scenario.name].hands[0], scenario.name).not.toBeUndefined();
+    test.each(ALL_RUNS.map(it => it.name))("%s: figures of every scenario", run_name => {
+        const figures = runFigures(recording(run_name));
+        expect(Object.keys(figures)).toHaveLength(run(run_name).scenarios.length);
+        for (const scenario of run(run_name).scenarios) expect(figures[scenario.name].hands[0], scenario.name).not.toBeUndefined();
     });
     test("the validation, stack and kind runs are all of them", () => {
         expect(ALL_RUNS).toEqual([...VALIDATION_RUNS, ...STACK_RUNS, ...KIND_RUNS]);

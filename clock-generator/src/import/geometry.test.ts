@@ -156,7 +156,7 @@ describe("the pickup rules against the game's reads of 218 cells (measured, game
     it("gives the expected values, with the later recording replacing the terminal bend capture refusals", () => {
         const expectedValue = (row: Row): string => {
             if (!["left-bend-front", "right-bend-front"].includes(row.layout)) return row.expected;
-            // The earlier Sidecar fixture checked its capture policy. The 2.1.24 terminal trials
+            // The earlier Sidecar fixture checked its capture policy. The terminal trials
             // established pickups on both turns, with both mirror settings.
             switch (row.field) {
                 case "near_lane": return "1";
@@ -174,19 +174,19 @@ describe("the pickup rules against the game's reads of 218 cells (measured, game
     });
 
     it("holds each cell to its inputs: the arm's mirroring, the piece's end and the pieces that feed it", () => {
-        const heldOnly = ["supply_problem_raw", "first_lane_vs_fact"];
-        const held = inputs.filter((row) => heldOnly.includes(row.field));
-        const checked = inputs.filter((row) => !heldOnly.includes(row.field));
+        const held_only = ["supply_problem_raw", "first_lane_vs_fact"];
+        const held = inputs.filter((row) => held_only.includes(row.field));
+        const checked = inputs.filter((row) => !held_only.includes(row.field));
         expect(inputs).toHaveLength(427);
         expect(countBy(held, (row) => row.field)).toEqual({ supply_problem_raw: 32, first_lane_vs_fact: 3 });
         expect(checked).toHaveLength(392);
-        const decodedOf = new Map(entities.map((e) => [e.entity_number, e]));
+        const decoded_of = new Map(entities.map((e) => [e.entity_number, e]));
         const differ = checked.flatMap((row) => {
             const inserter = Number(row.inserter);
             const target = sourceOf(inserter);
             const piece = target === undefined ? undefined : world.piece(target);
             let port: string;
-            if (row.field === "mirroring") port = decodedOf.get(inserter)?.mirror ? "True" : "False";
+            if (row.field === "mirroring") port = decoded_of.get(inserter)?.mirror ? "True" : "False";
             else if (row.field === "piece_end") port = nil(piece?.end);
             else port = JSON.stringify(piece ? world.inputsOf(piece).map((p) => [p.entity_number, p.direction]) : null);
             return port === row.game ? [] : [`${row.cell} inserter ${row.inserter} ${row.field}: game ${row.game}, port ${port}`];
@@ -196,8 +196,8 @@ describe("the pickup rules against the game's reads of 218 cells (measured, game
     });
 
     it("puts each arm's pickup and drop points where the game read them, after the one shift from the blueprint's frame", () => {
-        const byNumber = new Map(entities.map((e) => [e.entity_number, e]));
-        const shifts = new Set(Object.entries(points.entities).map(([n, [x, y]]) => `${x - byNumber.get(Number(n))!.position.x},${y - byNumber.get(Number(n))!.position.y}`));
+        const by_number = new Map(entities.map((e) => [e.entity_number, e]));
+        const shifts = new Set(Object.entries(points.entities).map(([n, [x, y]]) => `${x - by_number.get(Number(n))!.position.x},${y - by_number.get(Number(n))!.position.y}`));
         expect([...shifts]).toHaveLength(1);
         const [sx, sy] = [...shifts][0].split(",").map(Number);
         expect(Object.keys(points.entities)).toHaveLength(1142);
@@ -297,7 +297,7 @@ class Sketch {
 
 describe("lane sharing proof without a copy offset", () => {
     const shared = { value: "shared", basis: "blueprint" };
-    const perCopy = { value: "per_copy", basis: "blueprint" };
+    const per_copy = { value: "per_copy", basis: "blueprint" };
 
     it("proves three unevenly spaced takers share both lanes on one belt", () => {
         const s = new Sketch();
@@ -318,7 +318,7 @@ describe("lane sharing proof without a copy offset", () => {
         const { world, geometry } = s.build();
         expect(geometry.copy_offset.value).toBeNull();
         for (const first of starts) {
-            expect(pathSharingOf(world, geometry, lineOf(geometry, first)!)).toEqual([perCopy, perCopy]);
+            expect(pathSharingOf(world, geometry, lineOf(geometry, first)!)).toEqual([per_copy, per_copy]);
         }
     });
 
@@ -336,7 +336,7 @@ describe("lane sharing proof without a copy offset", () => {
         expect(geometry.drops.map(d => d.inserter)).toEqual(feeders);
         expect(geometry.drops[0].line.value).not.toBeNull();
         expect(geometry.drops[1].line).toEqual(geometry.drops[0].line);
-        expect(pathSharingOf(world, geometry, lineOf(geometry, belt[0])!)).toEqual([perCopy, perCopy]);
+        expect(pathSharingOf(world, geometry, lineOf(geometry, belt[0])!)).toEqual([per_copy, per_copy]);
     });
 
     it("excludes two identified throttle inserters from the count on both lanes", () => {
@@ -353,7 +353,7 @@ describe("lane sharing proof without a copy offset", () => {
         expect(geometry.copy_offset.value).toBeNull();
         expect(geometry.pickups).toHaveLength(3);
         expect(pathSharingOf(world, geometry, line)).toEqual([shared, shared]);
-        expect(pathSharingOf(world, geometry, line, new Set(throttles))).toEqual([perCopy, perCopy]);
+        expect(pathSharingOf(world, geometry, line, new Set(throttles))).toEqual([per_copy, per_copy]);
     });
 });
 
@@ -424,7 +424,7 @@ type CopiesBuild = {
     belts: { id: number; flow_direction: number | null; sharing: (string | null)[] }[];
 };
 const samples = JSON.parse(read(path.join(FIXTURES, "sample-reads.json"))) as { builds: SampleBuild[]; lane_end_builds: SampleBuild[]; copies: CopiesBuild[] };
-const sampleBuilt = new Map(samples.builds.map((b) => [b.name, built(path.join(SAMPLES, b.scaffold))]));
+const sample_built = new Map(samples.builds.map((b) => [b.name, built(path.join(SAMPLES, b.scaffold))]));
 const version = (v: string | null) => (v === null ? null : v.split(".").map(Number));
 const before = (v: string | null, since: string) => {
     const a = version(v), b = version(since)!;
@@ -443,7 +443,7 @@ function joinedEnds(lines: readonly BuildGeometry["lines"][number][]): [string, 
 describe("inserter ends against the Sidecar reads of seven sample builds (derived rule, measured reads)", () => {
     for (const b of samples.builds) {
         it(`${b.name}: every inserter's source and sink type`, () => {
-            const { geometry } = sampleBuilt.get(b.name)!;
+            const { geometry } = sample_built.get(b.name)!;
             for (const ins of b.inserters) {
                 const end = geometry.ends.find((e) => e.inserter === ins.entity_number);
                 const got = { source: end?.source?.target ?? null, sink: end?.sink?.target ?? null };
@@ -460,14 +460,14 @@ describe("inserter ends against the Sidecar reads of seven sample builds (derive
         });
     });
 
-    const endOf = (name: string, n: number) => sampleBuilt.get(name)!.geometry.ends.find((e) => e.inserter === n)!;
+    const endOf = (name: string, n: number) => sample_built.get(name)!.geometry.ends.find((e) => e.inserter === n)!;
     it("iron's takers 7 and 8 take from the car, by the tile overlap of its turned collision box (derived)", () => {
-        const { geometry } = sampleBuilt.get("iron")!;
+        const { geometry } = sample_built.get("iron")!;
         expect(geometry.vehicles).toHaveLength(1);
         for (const n of [7, 8]) expect(endOf("iron", n).source).toMatchObject({ entity_number: geometry.vehicles[0].entity_number, target: "chest", vehicle: true });
     });
     it("lithium's eight arms at the rocket silo end there (inserters 18, 19, 25, 26, 29, 31, 42, 43; derived)", () => {
-        const { world } = sampleBuilt.get("lithium")!;
+        const { world } = sample_built.get("lithium")!;
         for (const n of [18, 19, 25, 26, 29, 31, 42, 43]) {
             const end = endOf("lithium", n);
             const silo = [end.source, end.sink].find((x) => x && world.entity(x.entity_number)?.prototype === "rocket-silo");
@@ -475,7 +475,7 @@ describe("inserter ends against the Sidecar reads of seven sample builds (derive
         }
     });
     it("steel's arms 8 to 12 end at the cargo wagon, the outer takers 8 and 12 among them (derived)", () => {
-        const { geometry } = sampleBuilt.get("steel")!;
+        const { geometry } = sample_built.get("steel")!;
         expect(geometry.vehicles).toHaveLength(1);
         const wagon = geometry.vehicles[0].entity_number;
         for (const n of [8, 9, 10, 11, 12]) {
@@ -497,7 +497,7 @@ const closeTo = (a: readonly Point[] | null, b: readonly Point[]) => a !== null 
 describe("vehicles, the box their ends are found by (derived)", () => {
     for (const [name, arms] of [["iron", [7, 8]], ["steel", [8, 9, 10, 11, 12]]] as const) {
         it(`${name}: the vehicle's box is its collision box turned by its orientation, and it is the box its arms reach`, () => {
-            const { geometry, entities } = sampleBuilt.get(name)!;
+            const { geometry, entities } = sample_built.get(name)!;
             const [v] = geometry.vehicles;
             const e = entities.find((it) => it.entity_number === v.entity_number)!;
             expect(closeTo(v.box, expectedBox(e))).toBe(true);
@@ -535,9 +535,9 @@ describe("a bulk inserter beside a parked car and a biochamber", () => {
         "bulk-inserter": { type: "inserter", tile_width: 1, tile_height: 1, pickup_position: [0, -1], insert_position: [0, 1.2] } satisfies PrototypeRow & GeometryRow,
         biochamber: { type: "assembling-machine", tile_width: 3, tile_height: 3, collision_box: [[-1.2, -1.2], [1.2, 1.2]] } satisfies PrototypeRow & GeometryRow,
     };
-    const bookCar = { name: "car", x: -191.50390625, y: 5.15625, orientation: 0 };
-    const bookMachine = { name: "biochamber", x: -190.5, y: 7.5 };
-    const bookArm = { name: "bulk-inserter", x: -190.5, y: 5.5, direction: S };
+    const book_car = { name: "car", x: -191.50390625, y: 5.15625, orientation: 0 };
+    const book_machine = { name: "biochamber", x: -190.5, y: 7.5 };
+    const book_arm = { name: "bulk-inserter", x: -190.5, y: 5.5, direction: S };
 
     function endOf(specs: Spec[]) {
         const entities = blueprintOf(specs);
@@ -545,10 +545,10 @@ describe("a bulk inserter beside a parked car and a biochamber", () => {
     }
 
     it.each([
-        { order: "car first", vehiclesAndMachines: [bookCar, bookMachine], car: 1, machine: 2 },
-        { order: "machine first", vehiclesAndMachines: [bookMachine, bookCar], car: 2, machine: 1 },
+        { order: "car first", vehiclesAndMachines: [book_car, book_machine], car: 1, machine: 2 },
+        { order: "machine first", vehiclesAndMachines: [book_machine, book_car], car: 2, machine: 1 },
     ])("picks up from the biochamber and drops into the car at the book offsets ($order)", ({ vehiclesAndMachines, car, machine }) => {
-        const end = endOf([...vehiclesAndMachines, bookArm]);
+        const end = endOf([...vehiclesAndMachines, book_arm]);
         expect(end.pickup).toEqual({ x: -190.5, y: 6.5 });
         expect(end.source_candidates).toEqual([1, 2]);
         expect(end.sink_candidates).toEqual([car]);
@@ -573,14 +573,14 @@ describe("a bulk inserter beside a parked car and a biochamber", () => {
     });
 
     it("leaves the drop unresolved when the drop tile has both candidates", () => {
-        const end = endOf([bookCar, bookMachine, { ...bookArm, direction: N }]);
+        const end = endOf([book_car, book_machine, { ...book_arm, direction: N }]);
         expect(end.sink_candidates).toEqual([1, 2]);
         expect(end.sink).toBeNull();
     });
 });
 
 const reporting = built(path.join(FIXTURES, "drop-and-lane-reads.scaffold"));
-const reportingRows = table(path.join(FIXTURES, "drop-and-lane-reads-expected.tsv"));
+const reporting_rows = table(path.join(FIXTURES, "drop-and-lane-reads-expected.tsv"));
 
 describe("drop lanes, side loads, lane ends and flow against the game's reads of 88 cells (measured, game 2.1.24)", () => {
     const { world, geometry } = reporting;
@@ -613,9 +613,9 @@ describe("drop lanes, side loads, lane ends and flow against the game's reads of
         throw new Error(`no port value for ${row.field}`);
     }
     it("gives the expected value on all 278 rows that the reads give", () => {
-        expect(reportingRows).toHaveLength(278);
+        expect(reporting_rows).toHaveLength(278);
         const differ: string[] = [];
-        for (const row of reportingRows) {
+        for (const row of reporting_rows) {
             const port = portValue(row);
             const numeric = (row.field.startsWith("line_length") || row.field === "pickup_length") && row.expected !== "nil" && port !== "nil";
             const ok = numeric ? Number(row.expected) === Number(port) : row.expected === port;
@@ -625,10 +625,10 @@ describe("drop lanes, side loads, lane ends and flow against the game's reads of
         expect(differ).toEqual([]);
     });
     it("marks every measured drop lane and both lanes feeding a voiding loader game", () => {
-        const dropRows = reportingRows.filter((r) => r.field === "drop_line_index");
-        expect(dropRows).toHaveLength(72);
-        for (const r of dropRows) expect(geometry.drops.find((d) => d.inserter === Number(r.entity))!.line.basis, `${r.cell} ${r.layout}`).toBe("game");
-        const r085 = reportingRows.find((r) => r.cell === "R085" && r.field === "lane_ends")!;
+        const drop_rows = reporting_rows.filter((r) => r.field === "drop_line_index");
+        expect(drop_rows).toHaveLength(72);
+        for (const r of drop_rows) expect(geometry.drops.find((d) => d.inserter === Number(r.entity))!.line.basis, `${r.cell} ${r.layout}`).toBe("game");
+        const r085 = reporting_rows.find((r) => r.cell === "R085" && r.field === "lane_ends")!;
         const target = end(Number(r085.entity))!.source!.entity_number;
         expect(lineOf(geometry, target)!.pickups.find((p) => p.piece === target)!.lane_ends.map((e) => e.basis)).toEqual(["game", "game"]);
         expect(r085.read).toBe("game");
@@ -636,7 +636,7 @@ describe("drop lanes, side loads, lane ends and flow against the game's reads of
 });
 
 const facings = built(path.join(FIXTURES, "side-load-facings.scaffold"));
-const facingRows = table(path.join(FIXTURES, "side-load-facings-expected.tsv"));
+const facing_rows = table(path.join(FIXTURES, "side-load-facings-expected.tsv"));
 
 describe("side loads in four facings against the game's reads (measured, game 2.1.24): rows R001 to R006 and F001 to F024", () => {
     /** The side load of a sender row's belt, with the receiver's direction and the side the sender comes from, seen from the receiver */
@@ -649,8 +649,8 @@ describe("side loads in four facings against the game's reads (measured, game 2.
     }
     const laneOf = (row: Row): 1 | 2 => (row.field === "sender_lane_1_landing" ? 1 : 2);
     const kept = [
-        ...reportingRows.filter((r) => r.row === "side-loads").map((row) => ({ row, world: reporting.world })),
-        ...facingRows.map((row) => ({ row, world: facings.world })),
+        ...reporting_rows.filter((r) => r.row === "side-loads").map((row) => ({ row, world: reporting.world })),
+        ...facing_rows.map((row) => ({ row, world: facings.world })),
     ];
 
     it("keeps rows R001 to R006 and F001 to F024, every one read in the game and agreeing", () => {
@@ -683,7 +683,7 @@ describe("side loads in four facings against the game's reads (measured, game 2.
 
     it("holds exactly one row for each receiver layout, side, facing and sender lane: all 48", () => {
         const count = new Map<string, number>();
-        for (const row of facingRows) {
+        for (const row of facing_rows) {
             const { receiver, side } = sideLoadOf(facings.world, row);
             expect(receiver?.direction, `${row.cell}: the receiver turns with the facing`).toBe(Number(row.facing));
             const key = `${row.layout} ${side} ${row.facing} ${laneOf(row)}`;
@@ -702,7 +702,7 @@ describe("drops, belt direction, lane ends and physical lines against the Sideca
     it("gives each drop's belt direction and side-load tiles as the read does, where the read has the field", () => {
         const registered: [string, number, number][] = [];
         for (const b of samples.builds) {
-            const { geometry } = sampleBuilt.get(b.name)!;
+            const { geometry } = sample_built.get(b.name)!;
             for (const ins of b.inserters) {
                 if (ins.sink.type !== "belt") continue;
                 const drop = geometry.drops.find((d) => d.inserter === ins.entity_number)!;
@@ -735,7 +735,7 @@ describe("drops, belt direction, lane ends and physical lines against the Sideca
     it("makes each read belt one physical line, and gives its lane ends where the read has them (hand values listed)", () => {
         let lines = 0;
         for (const b of samples.builds) {
-            const { geometry } = sampleBuilt.get(b.name)!;
+            const { geometry } = sample_built.get(b.name)!;
             for (const belt of b.belts) {
                 const pieces = b.inserters.flatMap((ins) => {
                     const end = geometry.ends.find((e) => e.inserter === ins.entity_number)!;
@@ -750,10 +750,10 @@ describe("drops, belt direction, lane ends and physical lines against the Sideca
                 expect(type, `${b.name} belt ${belt.id} type`).toBe(belt.type);
                 lines += 1;
                 const ends = joinedEnds(physical.map((first) => geometry.lines.find((l) => l.first === first)!));
-                const laneLines = belt.lanes.length === 2 ? [1, 2] : [2];
+                const lane_lines = belt.lanes.length === 2 ? [1, 2] : [2];
                 belt.lanes.forEach((kind, i) => {
-                    const derived = ends ? ends[laneLines[i] - 1] : null;
-                    const item = `belt ${belt.id} line ${laneLines[i]}`;
+                    const derived = ends ? ends[lane_lines[i] - 1] : null;
+                    const item = `belt ${belt.id} line ${lane_lines[i]}`;
                     if (kind === null) note("fixture-b.tsv", `${b.name} lane_end`, item, derived, null, "not in the read");
                     else if (b.hand.includes("lane_end")) {
                         note("fixture-b.tsv", `${b.name} lane_end`, item, derived, kind, `hand value (${derived === kind ? "fits" : "differs"})`);
@@ -770,7 +770,7 @@ describe("drops, belt direction, lane ends and physical lines against the Sideca
     it("gives each belt pickup's near lane, pickup length and layout as the read does (underground lengths: the 0.5 was fitted from these reads)", () => {
         let pickups = 0;
         for (const b of samples.builds) {
-            const { geometry } = sampleBuilt.get(b.name)!;
+            const { geometry } = sample_built.get(b.name)!;
             for (const ins of b.inserters) {
                 if (ins.source.type !== "belt") continue;
                 const p = geometry.pickups.find((it) => it.inserter === ins.entity_number)!;
@@ -902,13 +902,13 @@ describe("the physical lines at a splitter and an underground pair", () => {
         const upper = s.line(0, 0, E, 3);
         const lower = s.line(0, 1, E, 3);
         const splitter = s.put("turbo-splitter", 3.5, 1, E);
-        const outUpper = s.line(4, 0, E, 2);
-        const outLower = s.line(4, 1, E, 2);
+        const out_upper = s.line(4, 0, E, 2);
+        const out_lower = s.line(4, 1, E, 2);
         const { world, geometry } = s.build();
         // the world joins them: the splitter takes from both belts and gives to both
         expect([...world.piece(splitter)!.inputs].sort((a, b) => a - b)).toEqual([upper[2], lower[2]]);
-        expect([...world.piece(splitter)!.outputs].sort((a, b) => a - b)).toEqual([outUpper[0], outLower[0]]);
-        expect(geometry.lines.map((l) => l.pieces)).toEqual([upper, lower, [splitter], outUpper, outLower]);
+        expect([...world.piece(splitter)!.outputs].sort((a, b) => a - b)).toEqual([out_upper[0], out_lower[0]]);
+        expect(geometry.lines.map((l) => l.pieces)).toEqual([upper, lower, [splitter], out_upper, out_lower]);
     });
 
     it("keeps an underground pair and the belts on either side one line", () => {
@@ -1158,28 +1158,28 @@ describe("copies, flow and sharing of sample builds", () => {
     for (const c of samples.copies) {
         const { geometry, entities } = built(path.join(SAMPLES, c.blueprint));
         const why = SPACING_DIFFERS[c.name];
-        const noSpacing = why !== undefined;
-        it(noSpacing
+        const no_spacing = why !== undefined;
+        it(no_spacing
             ? `${c.name}: no copy spacing (${why}); the config's is a hand value`
             : `${c.name}: the copy spacing the blueprint shows is the config's (hand value)`, () => {
-            const want = noSpacing ? null : c.copy_offset;
+            const want = no_spacing ? null : c.copy_offset;
             note("fixture-c.tsv", `${c.name} copy_offset`, "setpoint", geometry.copy_offset.value, c.copy_offset,
-                noSpacing ? `hand value (differs: ${why})` : verdictOf(geometry.copy_offset.value, c.copy_offset));
+                no_spacing ? `hand value (differs: ${why})` : verdictOf(geometry.copy_offset.value, c.copy_offset));
             expect(geometry.copy_offset.value).toEqual(want);
             if (c.name === "military-240") expect(geometry.copy_offset).toEqual({ value: { x: 9, y: 0 }, basis: "unread" });
         });
         it(`${c.name}: every lane's sharing against the config's hand values (an unstated one reads shared)`, () => {
-            const byBelt = linesOfBelts(geometry, c.inserters);
+            const by_belt = linesOfBelts(geometry, c.inserters);
             const differ: string[] = [];
             for (const belt of c.belts) {
-                const firsts = byBelt.get(belt.id) ?? [];
+                const firsts = by_belt.get(belt.id) ?? [];
                 expect(firsts, `${c.name} belt ${belt.id}`).toHaveLength(1);
                 const line = geometry.lines.find((l) => l.first === firsts[0])!;
                 // a belt of one lane in the config: the line its first copy's arm drops onto
                 const dropper = c.inserters.find((ins) => ins.sink.type === "belt" && ins.sink.id === belt.id);
-                const dropLine = dropper ? geometry.drops.find((d) => d.inserter === dropper.entity_number)?.line.value ?? null : null;
+                const drop_line = dropper ? geometry.drops.find((d) => d.inserter === dropper.entity_number)?.line.value ?? null : null;
                 belt.sharing.forEach((hand, i) => {
-                    const lane = belt.sharing.length === 2 ? i : dropLine === null ? 0 : (dropLine - 1) % 2;
+                    const lane = belt.sharing.length === 2 ? i : drop_line === null ? 0 : (drop_line - 1) % 2;
                     const derived = line.sharing[lane].value;
                     const want = hand ?? "shared";
                     const cause = SHARING_DIFFERS[`${c.name} belt ${belt.id} lane ${lane + 1}`];
@@ -1197,7 +1197,7 @@ describe("copies, flow and sharing of sample builds", () => {
             }
             expect(differ.map((d) => `${c.name} ${d}`).sort()).toEqual(Object.keys(SHARING_DIFFERS).filter((k) => k.startsWith(`${c.name} `)).sort());
         });
-        if (!noSpacing) it(`${c.name}: on every drop line a lane is shared exactly where the copy step has no part across the line and not every lane of the belt is per copy; a line no copy touches is shared by default`, () => {
+        if (!no_spacing) it(`${c.name}: on every drop line a lane is shared exactly where the copy step has no part across the line and not every lane of the belt is per copy; a line no copy touches is shared by default`, () => {
             const offset = geometry.copy_offset.value!;
             // an arm with no arm of its kind one copy step before or after it is of no copy
             const arms = new Set(entities.map((e) => `${e.name}|${e.direction}|${e.mirror}|${e.position.x}|${e.position.y}`));
@@ -1216,8 +1216,8 @@ describe("copies, flow and sharing of sample builds", () => {
                     drops += 1;
                     continue;
                 }
-                const perCopy = line.sharing.every((s) => s.value === "per_copy");
-                const shared = Math.abs(across) < 1e-9 && !perCopy;
+                const per_copy = line.sharing.every((s) => s.value === "per_copy");
+                const shared = Math.abs(across) < 1e-9 && !per_copy;
                 const lane = d.line.value === null ? null : ((d.line.value - 1) % 2);
                 expect(lane === null ? null : line.sharing[lane].value === "shared", `inserter ${d.inserter}`).toBe(lane === null ? null : shared);
                 drops += 1;
@@ -1227,7 +1227,7 @@ describe("copies, flow and sharing of sample builds", () => {
     }
 
     it("productivity module 80 shows one copy: every lane is shared with basis default, where the ruled coal lane is per copy (from the lane-sharing answer)", () => {
-        const { geometry } = sampleBuilt.get("productivity-module-80")!;
+        const { geometry } = sample_built.get("productivity-module-80")!;
         expect(geometry.copy_offset).toEqual({ value: null, basis: "default" });
         for (const line of geometry.lines) expect(line.sharing).toEqual([{ value: "shared", basis: "default" }, { value: "shared", basis: "default" }]);
         const b = samples.builds.find((it) => it.name === "productivity-module-80")!;
@@ -1249,8 +1249,8 @@ describe("copies, flow and sharing of sample builds", () => {
         }
         const { geometry } = s.build();
         expect(geometry.copy_offset.value).toEqual({ x: 0, y: 6 });
-        const inputLine = lineOf(geometry, input[0])!;
-        expect(inputLine.sharing.map((x) => x.value)).toEqual(["shared", "shared"]);
+        const input_line = lineOf(geometry, input[0])!;
+        expect(input_line.sharing.map((x) => x.value)).toEqual(["shared", "shared"]);
         const outputs = geometry.drops.map((d) => lineOf(geometry, d.piece)!);
         expect(outputs).toHaveLength(2);
         // the lane each arm drops onto is per copy; the other lane no arm touches, so the blueprint does not show it
@@ -1259,8 +1259,8 @@ describe("copies, flow and sharing of sample builds", () => {
             expect(line.sharing[dropped[i]]).toEqual({ value: "per_copy", basis: "blueprint" });
             expect(line.sharing[1 - dropped[i]]).toEqual({ value: "shared", basis: "default" });
         });
-        for (const x of inputLine.sharing) expect(x.basis).toBe("blueprint");
-        note("fixture-c.tsv", "sharing table", "copies found: the input line", inputLine.sharing.map((x) => x.value), ["shared", "shared"], "agree");
+        for (const x of input_line.sharing) expect(x.basis).toBe("blueprint");
+        note("fixture-c.tsv", "sharing table", "copies found: the input line", input_line.sharing.map((x) => x.value), ["shared", "shared"], "agree");
         note("fixture-c.tsv", "sharing table", "copies found: each output line's dropped lane", outputs.map((l, i) => l.sharing[dropped[i]].value), ["per_copy", "per_copy"], "agree");
         note("fixture-c.tsv", "sharing table", "copies found: a lane no arm touches", outputs.map((l, i) => l.sharing[1 - dropped[i]]), outputs.map(() => ({ value: "shared", basis: "default" })), "agree");
     });
@@ -1275,16 +1275,16 @@ describe("copies, flow and sharing of sample builds", () => {
 });
 
 /** The direction of an inserter of a copies build, from its blueprint */
-const copiesEntities = new Map(samples.copies.map((c) => [c.name, decoded(read(path.join(SAMPLES, c.blueprint)).trim())]));
+const copies_entities = new Map(samples.copies.map((c) => [c.name, decoded(read(path.join(SAMPLES, c.blueprint)).trim())]));
 function sampleDirection(c: CopiesBuild, inserter: number): number {
-    return copiesEntities.get(c.name)!.find((e) => e.entity_number === inserter)!.direction;
+    return copies_entities.get(c.name)!.find((e) => e.entity_number === inserter)!.direction;
 }
 
 describe("flow direction against the hand values of the samples, and the Sidecar's sample-flow game test (measured)", () => {
     it("fits each of the 6 hand values of flow direction (the export's rule over the takers' ways, with the copy spacing's way first)", () => {
         let values = 0;
         for (const b of samples.builds) {
-            const { geometry } = sampleBuilt.get(b.name)!;
+            const { geometry } = sample_built.get(b.name)!;
             for (const belt of b.belts) {
                 if (belt.flow_direction === undefined || !b.hand.includes("flow_direction")) continue;
                 const pieces = b.inserters.flatMap((ins) => {
@@ -1314,7 +1314,7 @@ describe("flow direction against the hand values of the samples, and the Sidecar
         });
     }
     it("the game check's two flow cells give the way the plates passed the pickups", () => {
-        const rows = reportingRows.filter((r) => r.field === "flow_direction");
+        const rows = reporting_rows.filter((r) => r.field === "flow_direction");
         expect(rows).toHaveLength(2);
         for (const r of rows) {
             const target = reporting.geometry.ends.find((e) => e.inserter === Number(r.entity))!.source!.entity_number;
@@ -1352,7 +1352,7 @@ describe("the basis of every value the geometry gives (derived)", () => {
             built(path.join(FIXTURES, "pickup-rules.scaffold")),
             reporting,
             facings,
-            ...sampleBuilt.values(),
+            ...sample_built.values(),
             ...samples.copies.map((c) => built(path.join(SAMPLES, c.blueprint))),
         ];
         const seen = new Map<string, Set<Basis>>(Object.keys(BASIS).map((k) => [k, new Set<Basis>()]));

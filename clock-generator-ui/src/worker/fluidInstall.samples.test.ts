@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { FactorioDataService, generateClockAlternatives, installRunBackend, parseConfigFromJson } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { decompressed } from '../../../clock-generator/tests/committed-data.cjs';
-import { coreModule } from '../test/coreWasm';
+import { core_module } from '../test/coreWasm';
 import { layoutCombinatorsOf } from '../utils/layoutCombinators';
 import { openCoreJob } from './coreSession';
 import { installFactsOf } from './installFacts';
@@ -13,8 +13,8 @@ it.each(['iron', 'copper'] as const)('reads the scheduled arms in both %s record
     const fixture = new URL(`../../../clock-generator/tests/game/builds/fluid-clock-configs/${metal}.json.zst`, import.meta.url);
     const config = parseConfigFromJson(decompressed(fixture));
     FactorioDataService.initialize(JSON.parse(factorioData));
-    const core = openCoreJob(coreModule, factorioData);
-    installRunBackend({ core, periodicStock: true });
+    const core = openCoreJob(core_module, factorioData);
+    installRunBackend({ core, periodic_stock: true });
     try {
         const generated = generateClockAlternatives(config, { logger });
         const { result: clock } = generated.alternatives[generated.selected_index];

@@ -2,6 +2,7 @@ import { catalogRowOf, routerRowOf, settingChipsOf, SHORT_PERIOD_CLOCK_ID, strat
 import type {
     ClockAssessment, ClockStrategy, Selection, SettingChip, StrategyCatalogRow, StrategyRef, TuningMethod,
 } from 'clock-generator/browser';
+import type { ClockModelAssumptions } from '../worker/types';
 import { swingCountText } from './swingCounts';
 
 /**
@@ -18,7 +19,7 @@ export interface NamedClock {
     strategy?: ClockStrategy;
     assessment?: Pick<ClockAssessment, 'product_kind'>;
     /** The names a sentence gives the build's belts, inserters, chests and drills (the engine's entityNamesInSentence) */
-    assumptions?: { entityNames?: Record<string, string> };
+    assumptions?: Pick<ClockModelAssumptions, 'entityNames'>;
 }
 
 /** A chip after the name: the tuning method and the selection of the strategy, then the settings of the clock */

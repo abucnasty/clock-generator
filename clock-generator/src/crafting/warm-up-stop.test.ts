@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Config } from "../config";
 import type { EnableControlOverrideConfig } from "../config/schema";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -28,7 +28,7 @@ async function metallurgic(): Promise<{ built: Config; window_cycle_ticks: numbe
     const controls = JSON.parse(readFileSync(path.join(__dirname, "fixtures/metallurgic-subtick-controls.json"), "utf8")) as {
         lcm: number; terminal_swing_count: number; window_cycle_ticks: number; clock_windows: Record<string, { start: number; end: number }[]>;
     };
-    const sample = await loadConfigFromFile(ConfigPaths.METALLURGIC_SCIENCE_45);
+    const sample = await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45);
     const config = { ...sample, overrides: { ...sample.overrides, lcm: controls.lcm, terminal_swing_count: controls.terminal_swing_count } };
     const windows = new Map(Object.entries(controls.clock_windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))]));
     return { built: buildAsBuiltConfig(config, windows, controls.window_cycle_ticks), window_cycle_ticks: controls.window_cycle_ticks };
@@ -114,15 +114,15 @@ describe("the warm-up's stop on a repeated state", () => {
         const {built, window_cycle_ticks} = await metallurgic();
         const config = withOutputOn(built, structuredClone(control) as EnableControlOverrideConfig);
         if (reference) {
-            const historicalInput = historical.projections[reference];
-            expect([config, window_cycle_ticks, warmup]).toEqual([historicalInput.built, historicalInput.window_cycle_ticks, historicalInput.warmup]);
+            const historical_input = historical.projections[reference];
+            expect([config, window_cycle_ticks, warmup]).toEqual([historical_input.built, historical_input.window_cycle_ticks, historical_input.warmup]);
         }
         // In the original forty-cycle run the start tick was 8534. Its stock series was never captured.
         expect(() => run(config, window_cycle_ticks, warmup)).toThrow(/inserter:\d+: an explicit CONDITIONAL rule_set is unsupported/);
     });
 
     it("stops a planning run where its state and its controls' counts and latches repeat, with the plan the full warm-up gives", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const stopped = planning(config);
         expect(historical.source).toBe("35a53566ed59862627622ba24fae5f9d9e3e568c");
         expect(historical.projections.planning.config).toEqual(config);
@@ -134,7 +134,7 @@ describe("the warm-up's stop on a repeated state", () => {
 
     it("stops a build clocked throughout on a whole-tick window cycle where it stopped before", async () => {
         // automation science 240's recommended clock of 216 ticks (the record at c507b0f1)
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const windows = new Map(Object.entries({ "inserter:1": "28-51 100-123 172-195", "inserter:2": "1-12 37-48 73-84 109-120 145-156 181-192" })
             .map(([id, text]) => [id, text.split(" ").map(range => range.split("-").map(Number)).map(([start, end]) => OpenRange.from(start, end))]));
         // the state repeats every 5 window cycles: 8,640 ticks are 6 repeats after 2,160

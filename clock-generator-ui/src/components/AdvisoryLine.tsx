@@ -28,14 +28,14 @@ export function AdvisoryLine({ advisory, severity, inserters, machines, onReview
     onReviewInserter?: (id: number) => void;
     onReviewMachine?: (id: number) => void;
 }) {
-    const inserterIds = advisoryInserters(advisory);
-    const machineIds = advisoryMachines(advisory);
-    return <NoteLine mark={severity} markLabel={severity === 'info' ? ADVISORY_COPY.marks.info : ADVISORY_COPY.marks.warning}
+    const inserter_ids = advisoryInserters(advisory);
+    const machine_ids = advisoryMachines(advisory);
+    return <NoteLine mark={severity} mark_label={severity === 'info' ? ADVISORY_COPY.marks.info : ADVISORY_COPY.marks.warning}
         title={advisoryLine(advisory)} details={ADVISORY_COPY.details}
         chips={<>
-            {inserterIds.length > 0 && <NoteChips label={ADVISORY_COPY.chips.inserters} kind="inserter" ids={inserterIds} onClick={onReviewInserter}
+            {inserter_ids.length > 0 && <NoteChips label={ADVISORY_COPY.chips.inserters} kind="inserter" ids={inserter_ids} onClick={onReviewInserter}
                 icon={id => <InserterChipIcon value={inserters.find(row => row.id === id)} />} />}
-            {machineIds.length > 0 && <NoteChips label={ADVISORY_COPY.chips.machines} kind="machine" ids={machineIds} onClick={onReviewMachine}
+            {machine_ids.length > 0 && <NoteChips label={ADVISORY_COPY.chips.machines} kind="machine" ids={machine_ids} onClick={onReviewMachine}
                 icon={id => <MachineIcon machine={machines.find(row => row.id === id) ?? {}} size={20} />} />}
         </>}>
         <AdvisoryDetail advisory={advisory} inserters={inserters} />
@@ -166,22 +166,22 @@ function SideLoadDrawing({ tiles, inserters, kinds }: { tiles: number; inserters
     const shown = Math.max(Math.min(tiles, 4), 1);
     // room for the inserters' numbers beside the short belt, a line each
     const top = 18 + Math.max(0, (lines.length - 1) * 16 - (shown - 1) * T);
-    const beltY = top + shown * T;
-    const shortX = 20 + 7 * T;
-    const otherX = 20 + 11 * T;
+    const belt_y = top + shown * T;
+    const short_x = 20 + 7 * T;
+    const other_x = 20 + 11 * T;
     const width = 460;
-    const height = beltY + T + 30;
+    const height = belt_y + T + 30;
     const c = {
         text: theme.palette.text.primary, muted: theme.palette.text.secondary, edge: alpha(theme.palette.text.primary, 0.35),
         belt: alpha(theme.palette.text.primary, 0.08), chevron: alpha(theme.palette.text.primary, 0.55), warn: theme.palette.warning.main,
     };
     // the group's own kinds, side by side and right-aligned at the arrow, each with its quality pip; the drawing widens
     // to the left to keep room for the numbers before them
-    const kindX = (index: number) => shortX - T - 26 - (kinds.length - 1 - index) * (T + 4);
-    const textX = kindX(0) - 6;
-    const left = Math.min(0, textX - 120);
+    const kindX = (index: number) => short_x - T - 26 - (kinds.length - 1 - index) * (T + 4);
+    const text_x = kindX(0) - 6;
+    const left = Math.min(0, text_x - 120);
     // on a narrow window it scrolls sideways rather than shrink its words below reading size
-    return <ScrollX label={words.drawingRegion} minWidth={DRAWING_MIN_WIDTH} sx={{ m: 0 }}>
+    return <ScrollX label={words.drawingRegion} min_width={DRAWING_MIN_WIDTH} sx={{ m: 0 }}>
         <svg viewBox={`${left} 0 ${width - left} ${height}`} width="100%" style={{ maxWidth: 540, display: 'block' }} role="img" aria-label={words.drawing(inserters, tiles)}>
             <defs>
                 <marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -190,29 +190,29 @@ function SideLoadDrawing({ tiles, inserters, kinds }: { tiles: number; inserters
             </defs>
             <g aria-hidden>
                 {/* the other belt, fed from behind */}
-                <BeltTiles x={20} y={beltY} count={14} direction="right" size={T} fill={c.belt} edge={c.edge} chevron={c.chevron} />
-                <text x={20} y={beltY + T + 18} fontSize={12} fill={c.muted}>{words.otherBelt}</text>
+                <BeltTiles x={20} y={belt_y} count={14} direction="right" size={T} fill={c.belt} edge={c.edge} chevron={c.chevron} />
+                <text x={20} y={belt_y + T + 18} fontSize={12} fill={c.muted}>{words.otherBelt}</text>
                 {/* the short belt and the side-load */}
-                <BeltTiles x={shortX} y={top} count={shown} direction="down" size={T} fill={alpha(c.warn, 0.12)} edge={c.warn} chevron={c.warn} />
-                <rect x={shortX - 1} y={beltY} width={T + 2} height={T} fill="none" stroke={c.warn} strokeWidth={2} strokeDasharray="4 3" />
-                <path d={`M ${shortX + T + 8} ${top} h 6 V ${beltY} h -6`} fill="none" stroke={c.muted} />
-                <text x={shortX + T + 20} y={top + (beltY - top) / 2 + 4} fontSize={12} fill={c.muted}>{words.tiles(tiles)}</text>
+                <BeltTiles x={short_x} y={top} count={shown} direction="down" size={T} fill={alpha(c.warn, 0.12)} edge={c.warn} chevron={c.warn} />
+                <rect x={short_x - 1} y={belt_y} width={T + 2} height={T} fill="none" stroke={c.warn} strokeWidth={2} strokeDasharray="4 3" />
+                <path d={`M ${short_x + T + 8} ${top} h 6 V ${belt_y} h -6`} fill="none" stroke={c.muted} />
+                <text x={short_x + T + 20} y={top + (belt_y - top) / 2 + 4} fontSize={12} fill={c.muted}>{words.tiles(tiles)}</text>
                 {/* the inserters of the advisory, dropping onto the short belt's first tile */}
                 {kinds.map((kind, index) => <g key={`${kind.prototype}|${kind.quality}`} data-kind={kind.prototype} data-quality={kind.quality}>
-                    <InserterIcon value={kind} size={T} svgPosition={{ x: kindX(index), y: top }} />
+                    <InserterIcon value={kind} size={T} svg_position={{ x: kindX(index), y: top }} />
                 </g>)}
-                <line x1={shortX - 24} y1={top + T / 2} x2={shortX - 2} y2={top + T / 2} stroke={c.text} strokeWidth={1.5} markerEnd={`url(#${arrow})`} />
-                <text x={textX} y={top + T / 2 + 4} fontSize={13} fontWeight={700} fill={c.text} textAnchor="end">
-                    {lines.map((text, index) => <tspan key={index} x={textX} dy={index === 0 ? 0 : 16}>{text}</tspan>)}
+                <line x1={short_x - 24} y1={top + T / 2} x2={short_x - 2} y2={top + T / 2} stroke={c.text} strokeWidth={1.5} markerEnd={`url(#${arrow})`} />
+                <text x={text_x} y={top + T / 2 + 4} fontSize={13} fontWeight={700} fill={c.text} textAnchor="end">
+                    {lines.map((text, index) => <tspan key={index} x={text_x} dy={index === 0 ? 0 : 16}>{text}</tspan>)}
                 </text>
                 {/* other inserters dropping onto the other belt further on */}
                 {/* a schematic inserter: the drawing does not know which inserters these are */}
                 <g data-kind="schematic" fill="none" stroke={c.muted} strokeWidth={1.5}>
-                    <rect x={otherX + 6} y={beltY - T - 2} width={T - 12} height={T - 12} rx={2} />
-                    <line x1={otherX + T / 2} y1={beltY - T - 2} x2={otherX + T / 2} y2={beltY - T - 8} />
+                    <rect x={other_x + 6} y={belt_y - T - 2} width={T - 12} height={T - 12} rx={2} />
+                    <line x1={other_x + T / 2} y1={belt_y - T - 2} x2={other_x + T / 2} y2={belt_y - T - 8} />
                 </g>
-                <line x1={otherX + T / 2} y1={beltY - 12} x2={otherX + T / 2} y2={beltY + 6} stroke={c.muted} strokeWidth={1.5} markerEnd={`url(#${arrow})`} />
-                <text x={otherX + T + 6} y={beltY - 14} fontSize={12} fill={c.muted}>{words.others}</text>
+                <line x1={other_x + T / 2} y1={belt_y - 12} x2={other_x + T / 2} y2={belt_y + 6} stroke={c.muted} strokeWidth={1.5} markerEnd={`url(#${arrow})`} />
+                <text x={other_x + T + 6} y={belt_y - 14} fontSize={12} fill={c.muted}>{words.others}</text>
             </g>
         </svg>
     </ScrollX>;

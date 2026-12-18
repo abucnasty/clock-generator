@@ -121,8 +121,8 @@ describe('derived output transfers', () => {
         const missing = () => validate(config).filter(issue => issue.machine_id === 1 && issue.kind === 'missing_output_inserter').map(issue => issue.item_name);
         expect(missing()).toEqual([]);
         // Exercise the bounds check with an unchecked drop one lane past the belt.
-        const beyondBelt = (config.belts[0].lanes.length + 1) as 1 | 2;
-        config.inserters[0].sink = { ...sink, drop: { lane: beyondBelt, position: 0 } };
+        const beyond_belt = (config.belts[0].lanes.length + 1) as 1 | 2;
+        config.inserters[0].sink = { ...sink, drop: { lane: beyond_belt, position: 0 } };
         expect(missing()).toEqual([{ name: "advanced-circuit", quality: "normal" }]);
     });
     it('invalidates cached coverage when wagon quality changes acceptance', () => {

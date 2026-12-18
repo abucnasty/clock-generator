@@ -2,7 +2,7 @@ import { rateDecimal } from "../config/setpoint-rate";
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, generateClockAlternatives, type BlueprintGenerationResult, type ClockAlternative } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { EntityId } from "../entities";
 import { OpenRange } from "../data-types";
 import { entityRouteProblems, productionScienceSharedPickup, quiet, withSearches } from "./generate-blueprint-test-helpers";
@@ -20,7 +20,7 @@ describe("generateClockForConfig", () => {
         // the production science sample with the pickups of its input belt made one inserter with two filters, and the packs put onto that belt, so
         // that the input inserter has 3/2 hands a cycle
         describe("PRODUCTION_SCIENCE_120_TWO_BELTS with one pickup for its two input items: whole swings, the primary clock", async () => {
-            const config = productionScienceSharedPickup(await loadConfigFromFile(ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS));
+            const config = productionScienceSharedPickup(await loadConfigFromFile(config_paths.PRODUCTION_SCIENCE_120_TWO_BELTS));
             let result: BlueprintGenerationResult;
 
             beforeAll(() => {
@@ -41,7 +41,7 @@ describe("generateClockForConfig", () => {
         });
 
         describe("Utility Science Belted with Combined Blue and LDS", async () => {
-            const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT);
+            const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT);
             let result: BlueprintGenerationResult;
 
             beforeAll(() => {
@@ -100,8 +100,8 @@ describe("generateClockForConfig", () => {
 
                 // inserter 1 and 3 windows end 3 ticks earlier since belt windows close before their last return swing,
                 // and inserter 3's last one more since its last hand after a craft start comes a tick sooner; they stay
-                // open the 4 ticks of belt pickup slack after their last pickup already, and none are added (#595); inserter 2's
-                // close a tick earlier, before the hand that left it asleep on its machine's list at the switch-off (#641)
+                // open the 4 ticks of belt pickup slack after their last pickup already, and none are added; inserter 2's
+                // close a tick earlier, before the hand that left it asleep on its machine's list at the switch-off
                 it("batched swings for a moving belt keep the belt pickup slack inside the belt input inserters' windows", () => {
                     expect(windowsOf("planned-belt-slack")).toEqual({
                         "inserter:2": [{ start: 1, end: 48 }, { start: 169, end: 208 }],
@@ -128,7 +128,7 @@ describe("generateClockForConfig", () => {
         // One copy of the sample at its rate per copy. Every lane has an infinite end and the belt inserters have no near lane.
         // The output belt's lanes carry the processing unit and the frame. The checks below test the window cycle of one
         // machine, not lanes that copies share. They need a stable planned clock to shift and to cut.
-        const sample = await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80);
+        const sample = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
         const config = structuredClone(sample);
         config.setpoint.items_per_second = rateDecimal(sample.setpoint.items_per_second) / sample.setpoint.copies;
         config.setpoint.copies = 1;

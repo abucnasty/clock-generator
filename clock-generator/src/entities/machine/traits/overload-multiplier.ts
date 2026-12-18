@@ -11,22 +11,22 @@ export interface OverloadMultiplier {
     readonly overload_multiplier: number
 }
 
-function fromCraftingSpeed(craftingSpeed: number, energyRequired: number): OverloadMultiplier {
+function fromCraftingSpeed(crafting_speed: number, energy_required: number): OverloadMultiplier {
 
-    assert(craftingSpeed > 0, "Crafting speed must be greater than zero");
+    assert(crafting_speed > 0, "Crafting speed must be greater than zero");
 
-    const overloadMultiplier = Math.ceil(dynamic_recipe_overload_factor / (energyRequired / craftingSpeed)) + 1;
+    const overload_multiplier = Math.ceil(dynamic_recipe_overload_factor / (energy_required / crafting_speed)) + 1;
 
-    if (overloadMultiplier < minimum_recipe_overload_multiplier) {
+    if (overload_multiplier < minimum_recipe_overload_multiplier) {
         return { overload_multiplier: minimum_recipe_overload_multiplier };
     }
-    if (overloadMultiplier > maximum_recipe_overload_multiplier) {
+    if (overload_multiplier > maximum_recipe_overload_multiplier) {
         return { overload_multiplier: maximum_recipe_overload_multiplier };
     }
-    return { overload_multiplier: overloadMultiplier };
+    return { overload_multiplier };
 }
 
 
 export const OverloadMultiplier = {
-    fromCraftingSpeed: fromCraftingSpeed,
+    fromCraftingSpeed,
 }

@@ -7,7 +7,7 @@ import {loadConfigFromFile} from "../../../../src/config/loader";
 import {withEveryLaneEnd} from "../../../../src/entities/traits/lane-ends";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
 import {BELT_SPEEDS, configAtSpeed, speedCapture} from "../../helpers/belt-speed-fixtures";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 import {assessSameItemPickups} from "./same-item-pickup-probe";
 import {replayJammedPickups} from "./jammed-pickup-replay";
@@ -28,25 +28,25 @@ interface Report {
 }
 const stock = (line: Line) => Object.values(line.stacks);
 const phase = (line: Line) => ((Math.round(stock(line)[0].at * 256) % 64) + 64) % 64;
-const laneOf = (sample: Sample, beltY: number): 1 | 2 => sample.hand.y < beltY ? 1 : 2;
+const laneOf = (sample: Sample, belt_y: number): 1 | 2 => sample.hand.y < belt_y ? 1 : 2;
 
 for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const mirrored of [false, true])
     for (const backed of [false, true]) for (const content of ["original", "swapped", "same-item"] as const)
-        for (const releaseDelay of overTheHoodReleaseDelays(speed, compact, backed, process.env.OVER_HOOD_PHASES === "1")) {
-        const baseName = `${speed.name}-${compact ? "compact" : "plant"}-${mirrored ? "mirrored" : "unmirrored"}-${backed ? "backed" : "moving"}-${content}`;
-        const name = baseName + (releaseDelay ? `-release-${releaseDelay}` : "");
-        const gateTick = 64 + releaseDelay;
+        for (const release_delay of overTheHoodReleaseDelays(speed, compact, backed, process.env.OVER_HOOD_PHASES === "1")) {
+        const base_name = `${speed.name}-${compact ? "compact" : "plant"}-${mirrored ? "mirrored" : "unmirrored"}-${backed ? "backed" : "moving"}-${content}`;
+        const name = base_name + (release_delay ? `-release-${release_delay}` : "");
+        const gate_tick = 64 + release_delay;
         test(name, async context => {
             context.skip(!compact && speed.name === "normal", "Original seven-tile source tunnel exceeds normal range; use matched compact controls");
             const factorio = process.env.FACTORIO_PATH, save = process.env.FACTORIO_HARNESS_SAVE;
-            const replayRoot = overTheHoodReplayRoot(releaseDelay, process.env.OVER_HOOD_REPLAY_DIR, process.env.OVER_HOOD_PHASE_REPLAY_DIR);
-            context.skip(!replayRoot && (!factorio || !save || !fs.existsSync(save)), "Factorio harness is not configured");
-            const fixture = GameFixturePaths.OVER_THE_HOOD_UNDERGROUND_EXIT;
-            const capture = replayRoot ? {directory: path.resolve(replayRoot, name), cleanup() {}} : speedCapture(name);
+            const replay_root = overTheHoodReplayRoot(release_delay, process.env.OVER_HOOD_REPLAY_DIR, process.env.OVER_HOOD_PHASE_REPLAY_DIR);
+            context.skip(!replay_root && (!factorio || !save || !fs.existsSync(save)), "Factorio harness is not configured");
+            const fixture = game_fixture_paths.OVER_THE_HOOD_UNDERGROUND_EXIT;
+            const capture = replay_root ? {directory: path.resolve(replay_root, name), cleanup() {}} : speedCapture(name);
             try {
                 const source = fs.readFileSync(path.join(fixture, "scaffold.scaffold"), "utf8");
-                const blueprint = overTheHoodExitAtSpeed(source, speed, {compactDestination: compact, mirrored, backedUp: backed, content, gated: true});
-                const config = withEveryLaneEnd(await loadConfigFromFile(path.join(GameFixturePaths.FRONT_UNDERGROUND_EXIT, "config.json")), backed ? "dead_end" : "infinite");
+                const blueprint = overTheHoodExitAtSpeed(source, speed, {compact_destination: compact, mirrored, backed_up: backed, content, gated: true});
+                const config = withEveryLaneEnd(await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_EXIT, "config.json")), backed ? "dead_end" : "infinite");
                 configAtSpeed(config, speed);
                 const lanes = config.belts.find(belt => belt.id === 2)!.lanes;
                 if (content === "swapped") lanes.reverse();
@@ -61,13 +61,13 @@ for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const
                 if (configured.type !== "belt") throw Error("Expected belt");
                 configured.pickup_layout = "over-hood-exit";
                 configured.near_lane = mirrored ? 2 : 1;
-                if (replayRoot) expect(fs.readFileSync(path.join(capture.directory, "scaffold.txt"), "utf8")).toBe(blueprint);
+                if (replay_root) expect(fs.readFileSync(path.join(capture.directory, "scaffold.txt"), "utf8")).toBe(blueprint);
                 else {
                     fs.writeFileSync(path.join(capture.directory, "scaffold.txt"), blueprint);
                     await recordInFactorio({factorio: factorio!, save: save!, config, blueprint,
-                        lua: composeProbeSource(path.join(fixture, "probe.lua"), {compact, mirrored, backed, speed: speed.units / 32, prefix: speed.prefix, release_delay: releaseDelay}),
+                        lua: composeProbeSource(path.join(fixture, "probe.lua"), {compact, mirrored, backed, speed: speed.units / 32, prefix: speed.prefix, release_delay}),
                         out: path.join(capture.directory, "recording.json"), work_dir: path.join(capture.directory, "game"),
-                        ticks: 150 + releaseDelay, warmup_ticks: 0, staged_start: {build_order: "ascending", saturation_ticks: 1600},
+                        ticks: 150 + release_delay, warmup_ticks: 0, staged_start: {build_order: "ascending", saturation_ticks: 1600},
                         settle_ticks: 0, seed: [], unclocked: true, game_speed: 1000, watch: false, timeout_seconds: 180, log() {}});
                 }
                 const report = JSON.parse(fs.readFileSync(path.join(capture.directory, "game/script-output/over-the-hood-exit.json"), "utf8")) as Report;
@@ -83,14 +83,14 @@ for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const
                 expect(report.neighbour).toMatchObject({name: `${speed.prefix}underground-belt`, direction: 4, endpoint: "input"});
                 expect(report.neighbour.position).toEqual({x: report.belt.position.x - (compact ? 5 : 7), y: report.belt.position.y});
                 expect(report.ingredient_pairs).toHaveLength(6);
-                const maxDistance = speed.name === "normal" ? 5 : speed.name === "fast" ? 7 : speed.name === "express" ? 9 : 11;
+                const max_distance = speed.name === "normal" ? 5 : speed.name === "fast" ? 7 : speed.name === "express" ? 9 : 11;
                 expect(report.ingredient_pairs.every(pair => pair.position.y === pair.partner.y
-                    && Math.abs(pair.position.x - pair.partner.x) <= maxDistance)).toBe(true);
-                expect(report.release_delay ?? 0).toBe(releaseDelay);
-                expect(report.samples).toHaveLength(128 + releaseDelay);
+                    && Math.abs(pair.position.x - pair.partner.x) <= max_distance)).toBe(true);
+                expect(report.release_delay ?? 0).toBe(release_delay);
+                expect(report.samples).toHaveLength(128 + release_delay);
                 expect(report.samples.every(sample => JSON.stringify(sample.lines.map(line => line.length)) === "[0.5,0.5,1,1]")).toBe(true);
-                expect(report.samples.slice(0, gateTick).every(sample => sample.held === 0 && !sample.enabled && sample.circuit_disabled)).toBe(true);
-                const seed = report.samples[gateTick - 1];
+                expect(report.samples.slice(0, gate_tick).every(sample => sample.held === 0 && !sample.enabled && sample.circuit_disabled)).toBe(true);
+                const seed = report.samples[gate_tick - 1];
                 const ingredients = content === "same-item" ? ["accumulator", "accumulator"]
                     : content === "swapped" ? ["supercapacitor", "accumulator"] : ["accumulator", "supercapacitor"];
                 const items = ingredients.map(item => compact ? item === "accumulator" ? "iron-plate" : "copper-cable" : item);
@@ -100,7 +100,7 @@ for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const
                     expect(stock(seed.lines[lane]).every(stack => stack.count === 4 && stack.item === items[lane])).toBe(true);
                     if (backed) expect(stock(seed.lines[lane]).map(stack => Math.round(stack.at * 256))).toEqual([0, 64]);
                     expect(phase(seed.lines[lane])).toBe(backed ? 0
-                        : (phase(report.samples[63].lines[lane]) - releaseDelay * speed.units * 8 + 512) % 64);
+                        : (phase(report.samples[63].lines[lane]) - release_delay * speed.units * 8 + 512) % 64);
                     for (let index = 57; index < 64; index++) {
                         const previous = phase(report.samples[index - 1].lines[lane]);
                         expect(phase(report.samples[index].lines[lane])).toBe(backed ? previous : (previous - speed.units * 8 + 64) % 64);
@@ -133,16 +133,16 @@ for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const
                     expect(withdrawn(previous, grab, lane)).toHaveLength(1);
                     expect(withdrawn(previous, grab, 1 - lane)).toHaveLength(0);
                 }
-                const previousFirst = report.samples[grabs[0].tick - 2];
-                for (let lane = 0; lane < 2; lane++) expect(stock(previousFirst.lines[lane])).toHaveLength(2);
+                const previous_first = report.samples[grabs[0].tick - 2];
+                for (let lane = 0; lane < 2; lane++) expect(stock(previous_first.lines[lane])).toHaveLength(2);
                 const samples = hand.map(sample => ({...sample, lanes: sample.lines.slice(0, 2)}));
                 const moving = backed ? undefined : assessSameItemPickups({endpoint: "output", stack_size: 16, samples},
-                    speed.units, preferred, gateTick + 1, content === "same-item" ? undefined : preferred);
-                const jammed = backed ? replayJammedPickups(config, {item, belt_speed: speed.units / 32, stack_size: 16, samples}, gateTick, preferred) : undefined;
+                    speed.units, preferred, gate_tick + 1, content === "same-item" ? undefined : preferred);
+                const jammed = backed ? replayJammedPickups(config, {item, belt_speed: speed.units / 32, stack_size: 16, samples}, gate_tick, preferred) : undefined;
                 if (moving) expect(moving.hands).toBe(1);
                 const recording = JSON.parse(fs.readFileSync(path.join(capture.directory, "recording.json"), "utf8")) as {config: Config & {pickup_warnings?: unknown[]}};
                 const exported = recording.config.inserters.find(inserter => inserter.source.type === "belt" && inserter.sink.type === "machine")!;
-                if (replayRoot) {
+                if (replay_root) {
                     // Original captures remain historical unsupported evidence; updating the mod cannot upgrade them.
                     expect(exported.source).toMatchObject({pickup_capture: {status: "unsupported", reason: "inline",
                         entity_type: "underground-belt", entity_name: `${speed.prefix}underground-belt`}});
@@ -162,7 +162,7 @@ for (const compact of [false, true]) for (const speed of BELT_SPEEDS) for (const
                     moving_differences: moving?.differences ?? [], jammed_differences: jammed?.differences ?? []};
                 fs.writeFileSync(path.join(capture.directory, "findings.json"), JSON.stringify(summary, null, 2) + "\n");
                 if (process.env.OVER_HOOD_DISCOVERY !== "1") {
-                    const expected = readCommittedJson<any>(path.join(fixture, releaseDelay ? "phase-expectations.json.zst" : "expectations.json.zst"));
+                    const expected = readCommittedJson<any>(path.join(fixture, release_delay ? "phase-expectations.json.zst" : "expectations.json.zst"));
                     expect(summary).toEqual(expected[name]);
                 }
             } finally {capture.cleanup();}

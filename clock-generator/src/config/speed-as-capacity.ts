@@ -53,7 +53,7 @@ export function unitsMakeTheirShare(config: Config, units: readonly (readonly st
         const share = use.needed.divide(units.length);
         units.forEach((unit, i) => {
             const made = use.keys.filter(key => unit.includes(key)).reduce((sum, key) => sum.add(facts.capacity.get(key) ?? fraction(0)), fraction(0));
-            if (made.subtract(share).getNumerator < 0) ok[i] = false;
+            if (made.subtract(share).get_numerator < 0) ok[i] = false;
         });
     }
     return ok;

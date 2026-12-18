@@ -63,7 +63,7 @@ describe('the blueprint paste\'s words', () => {
             inserters: [], chests: [], copy_offset: null,
             layout: { lines: [{ first: 9, place: 2, belt: 2, lane_lines: [2], pieces: [] }] },
         };
-        const context = { pasted, row, entityNumber: 9, copies: 2 };
+        const context = { pasted, row, entity_number: 9, copies: 2 };
         expect(noteText({ code: 'unread:lane-end', lane: 2 }, context)).toBe('the end of lane 1 is unknown. Set Lane end in the Layout view.');
         expect(noteText({ code: 'unread:sharing', lane: 2 }, context)).toBe('each copy has its own lane 1. Check Sharing in the Layout view.');
         expect(noteText({ code: 'unread:sharing', lane: 1 }, context)).toBe('');
@@ -79,7 +79,7 @@ describe('the blueprint paste\'s words', () => {
             layout: { lines: [{ first: 9, place: 2, belt: 2, lane_lines: [1], pieces: [] }] },
         };
         expect(noteText({ code: 'unread:lane-end', lane: 1 }, {
-            pasted, row: { list: 'belts', id: 2 }, entityNumber: 9, copies: 1,
+            pasted, row: { list: 'belts', id: 2 }, entity_number: 9, copies: 1,
         })).toBe(words);
     });
 
@@ -190,10 +190,10 @@ describe('the blueprint paste\'s words', () => {
         const note = (code: ImportNote['code'], entity_number: number): ImportNote => ({ code, entity_number, please_check: false });
         const notes = [note('chest:untouched', 5), note('world:off-grid', 6), note('chest:untouched', 15)];
         const entities = [{ entity_number: 5, name: 'infinity-chest' }, { entity_number: 6, name: 'beacon' }, { entity_number: 15, name: 'infinity-chest' }];
-        const leftOut = leftOutRows(notes, entities);
-        expect(leftOut).toEqual([{ name: 'infinity-chest', count: 2, reason: 'no inserter takes from it or drops into it' }]);
-        expect(notReadText([{ name: 'constant-combinator', count: 2 }], name, leftOut)).toBe('Not read: 2 × Constant combinator, 2 × infinity-chest (no inserter takes from it or drops into it).');
-        expect(notReadText([], name, leftOut)).toBe('Not read: 2 × infinity-chest (no inserter takes from it or drops into it).');
+        const left_out = leftOutRows(notes, entities);
+        expect(left_out).toEqual([{ name: 'infinity-chest', count: 2, reason: 'no inserter takes from it or drops into it' }]);
+        expect(notReadText([{ name: 'constant-combinator', count: 2 }], name, left_out)).toBe('Not read: 2 × Constant combinator, 2 × infinity-chest (no inserter takes from it or drops into it).');
+        expect(notReadText([], name, left_out)).toBe('Not read: 2 × infinity-chest (no inserter takes from it or drops into it).');
         expect(notReadText([], name, leftOutRows([note('world:off-grid', 6)], entities))).toBeNull();
         expect(noteText({ code: 'chest:untouched' })).toBe('left out: no inserter takes from it or drops into it.');
     });

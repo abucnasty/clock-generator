@@ -54,8 +54,8 @@ export const INSERTER_TIMING_ASSUMPTION = 'When missing, type defaults to Stack 
 export const DROP_ROUTE_READ_ONLY = 'Imported geometry: route read-only. Edit and reopen the configuration file to change it.';
 export const DROP_BELT_READ_ONLY = 'Imported drop positions: belt type and lane layout are read-only. Edit and reopen the configuration file to change them.';
 
-export function hasImportedBeltDrops(inserters: readonly Pick<InserterFormData, 'sink'>[], beltId: number): boolean {
-    return inserters.some(inserter => inserter.sink.type === 'belt' && inserter.sink.id === beltId && inserter.sink.drop !== undefined);
+export function hasImportedBeltDrops(inserters: readonly Pick<InserterFormData, 'sink'>[], belt_id: number): boolean {
+    return inserters.some(inserter => inserter.sink.type === 'belt' && inserter.sink.id === belt_id && inserter.sink.drop !== undefined);
 }
 
 /** Strategy and consumption-only changes do not alter the imported belt geometry. */

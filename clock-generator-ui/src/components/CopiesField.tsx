@@ -15,5 +15,5 @@ export function CopiesField({ id, value, onChange, onCommit, sx, disabled }: {
     return <NumberField id={id} label="Copies" value={value} onValueChange={val => onChange(val ?? 0)}
         onValueCommitted={onCommit && (val => onCommit(val ?? 0))}
         min={0} step={0.5} sx={sx ?? { minWidth: 0 }} size="small" required disabled={disabled}
-        error={Boolean(problem)} problem={problem} preserveInputOnBlur={Boolean(problem)} />;
+        error={Boolean(problem)} problem={problem} preserve_input_on_blur={Boolean(problem)} />;
 }

@@ -22,23 +22,23 @@ function show(changes: Partial<Props> = {}) {
     return screen.queryByRole('table', { name: 'Swing Plan' }) !== null;
 }
 beforeEach(() => {
-    props = { validation: valid(), checkStatus: 'valid', busy: false, onCheckOnly: vi.fn(), note: null };
+    props = { validation: valid(), check_status: 'valid', busy: false, onCheckOnly: vi.fn(), note: null };
     ({ rerender } = render(<CheckPlanSection {...props} />));
 });
 describe('the swing plan of the last check', () => {
     it('is shown after a check, and stays while the next check runs', () => {
         expect(show()).toBe(true);
-        expect(show({ validation: { status: 'running', config }, checkStatus: 'running', busy: true })).toBe(true);
+        expect(show({ validation: { status: 'running', config }, check_status: 'running', busy: true })).toBe(true);
         expect(screen.getByText(CHECK_TEXT.checking)).toBeDefined();
-        expect(show({ validation: valid(), checkStatus: 'valid', busy: false })).toBe(true);
+        expect(show({ validation: valid(), check_status: 'valid', busy: false })).toBe(true);
     });
     it('is marked out of date after an edit', () => {
-        expect(show({ checkStatus: 'out-of-date' })).toBe(true);
+        expect(show({ check_status: 'out-of-date' })).toBe(true);
         expect(screen.getByText(CHECK_TEXT.planOutOfDate)).toBeDefined();
     });
     it('is gone when the build is replaced, and when the check fails', () => {
-        expect(show({ validation: { status: 'none' }, checkStatus: 'none' })).toBe(false);
-        expect(show({ validation: { status: 'invalid', config, message: 'Cannot check' }, checkStatus: 'invalid' })).toBe(false);
+        expect(show({ validation: { status: 'none' }, check_status: 'none' })).toBe(false);
+        expect(show({ validation: { status: 'invalid', config, message: 'Cannot check' }, check_status: 'invalid' })).toBe(false);
         expect(screen.getByText(CHECK_TEXT.planFailed)).toBeDefined();
     });
 });

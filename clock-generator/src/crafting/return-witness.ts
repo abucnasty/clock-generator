@@ -105,21 +105,21 @@ interface StoredRowWitness {
     scope: ReturnWitnessScope;
 }
 
-export const wireWitnesses = new WeakMap<object, StoredWireWitness>();
-const rowWitnesses = new WeakMap<ProofLedgerRow, StoredRowWitness>();
-export const rowLayouts = new WeakMap<RecoveryProof, { reading: number; layout_index: number }>();
+export const wire_witnesses = new WeakMap<object, StoredWireWitness>();
+const row_witnesses = new WeakMap<ProofLedgerRow, StoredRowWitness>();
+export const row_layouts = new WeakMap<RecoveryProof, { reading: number; layout_index: number }>();
 
 export const SINGLE_COPY_SCOPE: ReturnWitnessScope = { kind: "single_copy", copy: 1 };
 
 const MAX_INTERN_ENTRIES = 4096;
-let internedItems = new ItemMap<ItemRef>();
-const internedIds = new Map<string, string>();
-const internedStates = new Map<string, StoredWitnessState>();
-const internedItemCounts = new Map<string, ReturnWitnessItemCount>();
-const internedHands = new Map<string, ReturnWitnessHand>();
-const internedLanes = new Map<string, ReturnWitnessLane>();
-const internedMachines = new Map<string, ReturnWitnessMachine>();
-const internedCovered = new Map<string, ReturnWitnessKind[]>();
+let interned_items = new ItemMap<ItemRef>();
+const interned_ids = new Map<string, string>();
+const interned_states = new Map<string, StoredWitnessState>();
+const interned_item_counts = new Map<string, ReturnWitnessItemCount>();
+const interned_hands = new Map<string, ReturnWitnessHand>();
+const interned_lanes = new Map<string, ReturnWitnessLane>();
+const interned_machines = new Map<string, ReturnWitnessMachine>();
+const interned_covered = new Map<string, ReturnWitnessKind[]>();
 
 /**
  * Ends the sharing of the witnesses made so far: each cache above is emptied, so that no state, string or object is held
@@ -127,29 +127,29 @@ const internedCovered = new Map<string, ReturnWitnessKind[]>();
  * its proof object while that lives (`wireWitnesses` is weak).
  */
 export function releaseReturnWitnessInterning(): void {
-    internedItems = new ItemMap<ItemRef>();
-    internedIds.clear();
-    internedStates.clear();
-    internedItemCounts.clear();
-    internedHands.clear();
-    internedLanes.clear();
-    internedMachines.clear();
-    internedCovered.clear();
+    interned_items = new ItemMap<ItemRef>();
+    interned_ids.clear();
+    interned_states.clear();
+    interned_item_counts.clear();
+    interned_hands.clear();
+    interned_lanes.clear();
+    interned_machines.clear();
+    interned_covered.clear();
 }
 
 function internItem(item: ItemRef): ItemRef {
-    const existing = internedItems.get(item);
+    const existing = interned_items.get(item);
     if (existing !== undefined) return existing;
     const canonical: ItemRef = { name: item.name, quality: item.quality };
-    internedItems.set(canonical, canonical);
+    interned_items.set(canonical, canonical);
     return canonical;
 }
 
 function internId(id: string): string {
-    const existing = internedIds.get(id);
+    const existing = interned_ids.get(id);
     if (existing !== undefined) return existing;
-    if (internedIds.size >= MAX_INTERN_ENTRIES) internedIds.clear();
-    internedIds.set(id, id);
+    if (interned_ids.size >= MAX_INTERN_ENTRIES) interned_ids.clear();
+    interned_ids.set(id, id);
     return id;
 }
 
@@ -163,11 +163,11 @@ function internIn<T>(cache: Map<string, T>, key: string, make: () => T): T {
 }
 
 function internStateBox(json: string, copies: number[]): StoredWitnessState {
-    const existing = internedStates.get(json);
+    const existing = interned_states.get(json);
     if (existing !== undefined) return existing;
-    if (internedStates.size >= MAX_INTERN_ENTRIES) internedStates.clear();
+    if (interned_states.size >= MAX_INTERN_ENTRIES) interned_states.clear();
     const created: StoredWitnessState = { json, copies };
-    internedStates.set(json, created);
+    interned_states.set(json, created);
     return created;
 }
 
@@ -251,7 +251,7 @@ function internItemCounts(items: readonly ReturnWitnessItemCount[]): { list: Ret
         const k = itemCountKey(ic);
         if (i > 0) key += ";";
         key += k;
-        list[i] = internIn(internedItemCounts, k, () => ({ item: internItem(ic.item), count: ic.count }));
+        list[i] = internIn(interned_item_counts, k, () => ({ item: internItem(ic.item), count: ic.count }));
     }
     return { list, key };
 }
@@ -267,7 +267,7 @@ function parseAndIntern(state: StoredWitnessState): CoreWitnessState | undefined
         const inputs = internItemCounts(m.inputs);
         const outputs = internItemCounts(m.outputs);
         const key = `${m.entity_id}\0${m.copy}\0${m.crafting_progress}\0${m.productivity_progress}\0${inputs.key}\0${outputs.key}`;
-        machines[i] = internIn(internedMachines, key, () => ({
+        machines[i] = internIn(interned_machines, key, () => ({
             entity_id: internId(m.entity_id),
             copy: m.copy,
             inputs: inputs.list,
@@ -284,7 +284,7 @@ function parseAndIntern(state: StoredWitnessState): CoreWitnessState | undefined
         const key = item === undefined
             ? `${h.inserter_id}\0${h.copy}\0\0${h.count}`
             : `${h.inserter_id}\0${h.copy}\0${item.name}\0${item.quality}\0${h.count}`;
-        hands[i] = internIn(internedHands, key, () => (item === undefined
+        hands[i] = internIn(interned_hands, key, () => (item === undefined
             ? { inserter_id: internId(h.inserter_id), copy: h.copy, count: h.count }
             : { inserter_id: internId(h.inserter_id), copy: h.copy, item: internItem(item), count: h.count }));
     }
@@ -294,15 +294,15 @@ function parseAndIntern(state: StoredWitnessState): CoreWitnessState | undefined
         const l = raw.lanes[i];
         const items = internItemCounts(l.items);
         const key = `${l.belt_id}\0${l.lane}\0${items.key}`;
-        lanes[i] = internIn(internedLanes, key, () => ({
+        lanes[i] = internIn(interned_lanes, key, () => ({
             belt_id: l.belt_id,
             lane: l.lane,
             items: items.list,
         }));
     }
 
-    const coveredKey = raw.covered.join(",");
-    const covered = internIn(internedCovered, coveredKey, () => [...raw.covered]);
+    const covered_key = raw.covered.join(",");
+    const covered = internIn(interned_covered, covered_key, () => [...raw.covered]);
     const parsed: CoreWitnessState = { machines, hands, lanes, covered };
     state.parsed = parsed;
     state.json = "";
@@ -312,14 +312,14 @@ function parseAndIntern(state: StoredWitnessState): CoreWitnessState | undefined
 export function rememberWireWitness(target: object | undefined, raw: unknown): void {
     if (target === undefined || raw === undefined || raw === null) return;
     if (!isRawCoreReturnWitness(raw)) return;
-    const stateJson = JSON.stringify({
+    const state_json = JSON.stringify({
         machines: raw.machines,
         hands: raw.hands,
         lanes: raw.lanes,
         covered: raw.covered,
     });
-    const state = internStateBox(stateJson, distinctCopiesOf(raw));
-    wireWitnesses.set(target, {
+    const state = internStateBox(state_json, distinctCopiesOf(raw));
+    wire_witnesses.set(target, {
         bins: {
             from: raw.bins.from,
             to: raw.bins.to,
@@ -346,10 +346,10 @@ export function copiesScopeOf(
     witness: StoredWireWitness,
     copies_run: number,
     at: { reading: number; layout_index: number },
-    copyEntries: readonly CopyShareInput[],
+    copy_entries: readonly CopyShareInput[],
     copies_not_judged?: readonly number[],
 ): ReturnWitnessScope {
-    const partial_copies: ReturnWitnessPartialCopy[] = copyEntries
+    const partial_copies: ReturnWitnessPartialCopy[] = copy_entries
         .filter((entry): entry is CopyShareInput & { part: NonNullable<CopyShareInput["part"]> } => entry.part !== undefined)
         .map(entry => ({
             copy: entry.copy,
@@ -361,7 +361,7 @@ export function copiesScopeOf(
         reading: at.reading,
         layout_index: at.layout_index,
         copies: witness.state.copies,
-        judged_copies: copyEntries.map(entry => entry.copy),
+        judged_copies: copy_entries.map(entry => entry.copy),
         ...(copies_not_judged !== undefined && copies_not_judged.length > 0 && { copies_not_judged: [...copies_not_judged] }),
         ...(partial_copies.length > 0 && { partial_copies }),
     };
@@ -369,9 +369,9 @@ export function copiesScopeOf(
 
 export function attachRowWitness(row: ProofLedgerRow, source: object | undefined, scope: ReturnWitnessScope): void {
     if (row.status !== "proved" || row.part === "first_span" || source === undefined) return;
-    const box = wireWitnesses.get(source);
+    const box = wire_witnesses.get(source);
     if (box === undefined) return;
-    rowWitnesses.set(row, { box, scope });
+    row_witnesses.set(row, { box, scope });
 }
 
 export function materializeReturnWitnesses(
@@ -379,12 +379,12 @@ export function materializeReturnWitnesses(
     ledger: readonly ProofLedgerRow[],
     prior?: readonly ReturnWitness[],
 ): ReturnWitness[] | undefined {
-    const priorByIndex = prior === undefined ? undefined : new Map(prior.map(entry => [entry.ledger_index, entry]));
+    const prior_by_index = prior === undefined ? undefined : new Map(prior.map(entry => [entry.ledger_index, entry]));
     const witnesses: ReturnWitness[] = [];
     for (let ledger_index = 0; ledger_index < ledger.length; ledger_index++) {
         const row = ledger[ledger_index];
         if (row.status !== "proved" || row.part === "first_span") continue;
-        const stored = rowWitnesses.get(row);
+        const stored = row_witnesses.get(row);
         if (stored !== undefined) {
             const state = parseAndIntern(stored.box.state);
             if (state === undefined) continue;
@@ -407,7 +407,7 @@ export function materializeReturnWitnesses(
             });
             continue;
         }
-        const fallback = priorByIndex?.get(ledger_index);
+        const fallback = prior_by_index?.get(ledger_index);
         if (fallback === undefined) continue;
         witnesses.push({
             clock,

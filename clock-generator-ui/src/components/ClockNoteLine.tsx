@@ -16,7 +16,7 @@ export function ClockNoteFrame({ mark, title, chips, insight, children }: {
     const color = mark === 'caution' ? 'warning' : 'info';
     return <Box role="group" aria-label={title} data-insight={insight}
         sx={{ p: 1, mb: 1, border: 1, borderColor: 'divider', borderLeft: 3, borderLeftColor: `${color}.main` }}>
-        <NoteLine mark={color} markLabel={CLOCK_NOTE_COPY.marks[mark]} title={title} chips={chips} details={CLOCK_NOTE_COPY.details} maxWidth="md">
+        <NoteLine mark={color} mark_label={CLOCK_NOTE_COPY.marks[mark]} title={title} chips={chips} details={CLOCK_NOTE_COPY.details} max_width="md">
             {children}
         </NoteLine>
     </Box>;

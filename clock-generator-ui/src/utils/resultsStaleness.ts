@@ -51,8 +51,8 @@ export function generatedForOf(config: Config, at: number = Date.now()): Generat
 }
 
 /** Whether the clocks on screen are for a build other than the one with `currentKey`. False when nothing is generated */
-export function isStale(generatedFor: GeneratedFor | null, currentKey: string): boolean {
-    return generatedFor !== null && generatedFor.key !== currentKey;
+export function isStale(generated_for: GeneratedFor | null, current_key: string): boolean {
+    return generated_for !== null && generated_for.key !== current_key;
 }
 
 /**
@@ -61,7 +61,7 @@ export function isStale(generatedFor: GeneratedFor | null, currentKey: string): 
  * letter lower case
  */
 export function generatedForText({ item, itemsPerSecond, counts }: GeneratedFor, label: (item: ItemRef) => string = itemLabel, locale?: Intl.LocalesArgument): string {
-    return `${nameInSentence(label(item))} at ${formatRateText(itemsPerSecond, { productKind: productKindOf(item), locale })}${counts === 'destroyed' ? ' destroyed' : ''}`;
+    return `${nameInSentence(label(item))} at ${formatRateText(itemsPerSecond, { product_kind: productKindOf(item), locale })}${counts === 'destroyed' ? ' destroyed' : ''}`;
 }
 
 /** "made at 14:02" for clocks made today, "made on 12 Oct" for clocks made before, in the player's own format */
@@ -94,22 +94,22 @@ interface StaleTextOptions {
 }
 
 /** "{recipe} at {rate}/s, made at 14:02" */
-function madeForText(generatedFor: GeneratedFor, { now = Date.now(), itemLabel: label = itemLabel, locale }: StaleTextOptions): string {
-    return `${generatedForText(generatedFor, label, locale)}, ${madeAtText(generatedFor.generatedAt, now, locale)}`;
+function madeForText(generated_for: GeneratedFor, { now = Date.now(), itemLabel: label = itemLabel, locale }: StaleTextOptions): string {
+    return `${generatedForText(generated_for, label, locale)}, ${madeAtText(generated_for.generatedAt, now, locale)}`;
 }
 
 /**
  * The banner over Results while the clocks are for an earlier build: what they are for, when they were made, and up to
  * three of the changes since (`buildChangesText`). The banner's own button says to generate again.
  */
-export function staleResultsMessage(generatedFor: GeneratedFor, changes: string[], options: StaleTextOptions = {}): string {
+export function staleResultsMessage(generated_for: GeneratedFor, changes: string[], options: StaleTextOptions = {}): string {
     const since = changes.length > 0 ? `Since then you changed ${changesList(changes)}.` : 'Your build has changed since.';
-    return `These clocks are for ${madeForText(generatedFor, options)}. ${since}`;
+    return `These clocks are for ${madeForText(generated_for, options)}. ${since}`;
 }
 
 /** The question before the clock of an earlier build is copied, with the same changes as the banner */
-export function staleCopyMessage(generatedFor: GeneratedFor, changes: string[], options: StaleTextOptions = {}): string {
+export function staleCopyMessage(generated_for: GeneratedFor, changes: string[], options: StaleTextOptions = {}): string {
     const since = changes.length > 0 ? `Since then you changed ${changesList(changes)}, so` : 'Your build has changed since, so';
-    return `This blueprint is for ${madeForText(generatedFor, options)}. ${since} this clock may not work in your build. `
+    return `This blueprint is for ${madeForText(generated_for, options)}. ${since} this clock may not work in your build. `
         + 'Generate again to get a clock for the build you have now.';
 }

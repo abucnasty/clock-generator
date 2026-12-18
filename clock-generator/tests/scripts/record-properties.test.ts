@@ -2,7 +2,7 @@
 // The results are made by hand here: a clean one passes, and one field broken in it fails the property that reads the field,
 // naming the property, the alternative and the values. No generation.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ConfigPaths } from '../../src/config/config-paths';
+import { config_paths } from '../../src/config/config-paths';
 import { loadConfigFromFile } from '../../src/config/loader';
 import type { Config } from '../../src/config/schema';
 import { withoutOutsideSupply } from '../../src/config/outside-supply';
@@ -15,7 +15,7 @@ let always_on: string[];
 let inserter_numbers: number[];
 
 beforeAll(async () => {
-    config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+    config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
     const registry = createEntityRegistryFromConfig(withoutOutsideSupply(config));
     always_on = registry.getAll().filter(it => Entity.isInserter(it) || Entity.isDrill(it)).map(it => it.entity_id.id);
     inserter_numbers = always_on.filter(id => id.startsWith('inserter:')).map(id => Number(id.slice('inserter:'.length)));

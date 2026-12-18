@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { expect, it, vi } from "vitest";
 import { askingMembers } from "../../tests/core/core-backend";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config";
 import { generateClockAlternatives } from "./alternatives";
@@ -13,13 +13,13 @@ function recordOrder(config: Config) {
     const steps: Step[] = [];
     const generated = askingMembers({}, () => {}, () => generateClockAlternatives(config, {
         logger: quiet,
-        on_clock_arrival: run => {
+        onClockArrival: run => {
             for (const clock of run.alternatives) {
                 if (clock.id === "short_period" || clock.ranking.no_enable_windows) continue;
                 steps.push(clock.assessment.holds && clock.verdict !== "unstable" ? "holding ordinary" : "ordinary");
             }
         },
-        on_progress: progress => {
+        onProgress: progress => {
             if (progress.step === "Done") steps.push("ordinary search done");
         },
     }), request => {
@@ -33,7 +33,7 @@ function recordOrder(config: Config) {
 }
 
 it("tries the short plan after the first ordinary clock even when that clock does not hold", async () => {
-    const config = await loadConfigFromFile(ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS);
+    const config = await loadConfigFromFile(config_paths.PRODUCTION_SCIENCE_120_TWO_BELTS);
     const { steps } = recordOrder(config);
 
     expect(steps[0]).toBe("ordinary");
@@ -45,7 +45,7 @@ it("tries the short plan after the first ordinary clock even when that clock doe
 });
 
 it("tries the short plan once after the ordinary search when no ordinary clock has enable windows", async () => {
-    const sample = await loadConfigFromFile(ConfigPaths.ACCUMULATOR_320);
+    const sample = await loadConfigFromFile(config_paths.ACCUMULATOR_320);
     // One swing leaves a single prepare request per short attempt.
     const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 1 } };
     const requireBuilt = createRequire(__filename);

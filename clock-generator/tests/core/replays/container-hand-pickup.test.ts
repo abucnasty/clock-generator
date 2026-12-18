@@ -1,7 +1,7 @@
 import { itemRef as fixtureItem, type ItemRef } from '../../../src/data/item-ref';
 import path from "node:path";
 import { expect, test } from "vitest";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartStep } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";
 
@@ -16,7 +16,7 @@ import { readCommittedJson } from "../../committed-data.cjs";
 interface Slot { slot: number; name: string; count: number }
 interface Cell { cell: number; state: string; many: boolean; destination_input: Slot[]; destination_output: Slot[] }
 interface Event { tick: number; role: string; event: string; stage: string; result?: boolean }
-const fixture = readCommittedJson(path.join(GameFixturePaths.SOURCE_SEARCH, "observations.json.zst")) as {
+const fixture = readCommittedJson(path.join(game_fixture_paths.SOURCE_SEARCH, "observations.json.zst")) as {
     initial: Cell[]; interventions: { stocks?: { cell: number; slots: Slot[] }[] }[]; events: Event[]; observation_target_full_checks_excluded_each: number;
 };
 const INSERTER = "inserter:3", CAR = "chest:1", MACHINE = "machine:2";
@@ -46,9 +46,9 @@ test.each(fixture.initial)("Mechanics: the core's pickup from supplied inventori
     expect(source).toBe(accepted ? 32 : 48);
     if (accepted && cell.many) expect(slots.slice(32).every(([, count]) => count === 0)).toBe(true);
     const owned = fixture.events.filter(e => e.tick === 4 && e.role === `hand_${cell.cell}`);
-    const slotEvents = owned.filter(e => e.event === "pickup" && e.stage === "source-slot");
+    const slot_events = owned.filter(e => e.event === "pickup" && e.stage === "source-slot");
     const checks = owned.filter(e => e.event === "pickup" && e.stage === "accept");
-    expect(slotEvents).toHaveLength(cell.state === "output-overloaded" ? 0 : cell.many ? accepted ? 16 : 48 : 1);
+    expect(slot_events).toHaveLength(cell.state === "output-overloaded" ? 0 : cell.many ? accepted ? 16 : 48 : 1);
     expect(checks).toHaveLength(cell.state === "output-overloaded" ? 0 : cell.many && accepted ? 16 : 1);
     expect(checks.every(e => e.result === accepted)).toBe(true);
     expect(fixture.observation_target_full_checks_excluded_each).toBe(106);

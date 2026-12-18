@@ -1,7 +1,7 @@
 import * as E from "fp-ts/Either";
 import { beforeAll, describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import { config_paths } from "../config/config-paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { ReadableEntityRegistry } from "../entities";
 import type { ChestDrillClock } from "./chest-drill-windows";
@@ -36,13 +36,13 @@ describe("chestDrillReasons", () => {
 describe("phase 1: the route of each inserter and drill", () => {
     let registry: ReadableEntityRegistry;
     beforeAll(async () => {
-        registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST));
+        registry = createEntityRegistryFromConfig(await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST));
     });
     const everything = ["inserter:1", "inserter:2", "inserter:3", "inserter:4", "drill:1"];
     type Facts = Parameters<typeof classifyEntities>[1];
     /** Every entity has windows and swung; `without` have no windows */
     const classify = (without: string[], facts: Partial<Facts> = {}) => classifyEntities(registry, {
-        has_windows: id => !without.includes(id), inserter_clock: () => undefined, chest_drills: [], clocked_by_config: new Set(),
+        hasWindows: id => !without.includes(id), inserterClock: () => undefined, chest_drills: [], clocked_by_config: new Set(),
         override: new Set(), left_open: new Map(), swung: new Set(everything), ...facts,
     });
 
@@ -86,29 +86,29 @@ describe("phase 1: the route of each inserter and drill", () => {
     });
 
     it("a fuel inserter on a clock of its own, with no windows on the window cycle: Right own_fuel_clock", () => {
-        const routes = classify(["inserter:1"], { inserter_clock: id => id === "inserter:1" ? { kind: "fuel", own_clock: true } : undefined });
+        const routes = classify(["inserter:1"], { inserterClock: id => id === "inserter:1" ? { kind: "fuel", own_clock: true } : undefined });
         expect(routes.get("inserter:1")).toEqual(E.right({ kind: "own_fuel_clock" }));
     });
 
     it("a by-product inserter on its modulus windows: Right by_product", () => {
-        const routes = classify([], { inserter_clock: id => id === "inserter:4" ? { kind: "by-product", own_clock: false } : undefined });
+        const routes = classify([], { inserterClock: id => id === "inserter:4" ? { kind: "by-product", own_clock: false } : undefined });
         expect(routes.get("inserter:4")).toEqual(E.right({ kind: "by_product" }));
     });
 
     it("in a loop, or from a loop: Left loop, Left from-loop", async () => {
         // the pentapod egg biochambers feed each other; the science biochamber takes their eggs
-        const agricultural = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250));
+        const agricultural = createEntityRegistryFromConfig(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250));
         const loop = loopInserters(agricultural).map(it => it.entity_id.id);
         const from_loop = alwaysEnabledInserters(agricultural).map(it => it.entity_id.id).filter(id => !loop.includes(id));
         expect(loop.length).toBeGreaterThan(0);
         expect(from_loop.length).toBeGreaterThan(0);
         const ids = agricultural.getAll().map(it => it.entity_id.id);
-        const routes = classifyEntities(agricultural, { has_windows: id => ![...loop, ...from_loop].includes(id), inserter_clock: () => undefined,
+        const routes = classifyEntities(agricultural, { hasWindows: id => ![...loop, ...from_loop].includes(id), inserterClock: () => undefined,
             chest_drills: [], clocked_by_config: new Set(), override: new Set(), left_open: new Map(), swung: new Set(ids) });
         expect(loop.map(id => routes.get(id))).toEqual(loop.map(() => E.left({ kind: "loop" })));
         expect(from_loop.map(id => routes.get(id))).toEqual(from_loop.map(() => E.left({ kind: "from-loop" })));
         // a loop inserter with windows from the clock is windowed, as every entity with windows is
-        expect(classifyEntities(agricultural, { has_windows: () => true, inserter_clock: () => undefined, chest_drills: [], clocked_by_config: new Set(),
+        expect(classifyEntities(agricultural, { hasWindows: () => true, inserterClock: () => undefined, chest_drills: [], clocked_by_config: new Set(),
             override: new Set(), left_open: new Map(), swung: new Set(ids) }).get(loop[0])).toEqual(E.right({ kind: "windowed" }));
     });
 
@@ -140,7 +140,7 @@ describe("phase 1: the route of each inserter and drill", () => {
 describe("phase 2: the routes of an alternative's clock, read back from its result", () => {
     let registry: ReadableEntityRegistry;
     beforeAll(async () => {
-        registry = createEntityRegistryFromConfig(await loadConfigFromFile(ConfigPaths.IRON_PLATE_80_CAR_CHEST));
+        registry = createEntityRegistryFromConfig(await loadConfigFromFile(config_paths.IRON_PLATE_80_CAR_CHEST));
     });
     const window = [{ start: 0, end: 4 }];
     const result = {
@@ -196,7 +196,7 @@ describe("phase 2: the routes of an alternative's clock, read back from its resu
 describe("the reasons a clock exports", () => {
     it("say that the build's enable rule keeps an inserter on", async () => {
         // a cryogenic plant fills a rocket silo that six furnaces empty: its input from an infinity chest (inserter 1) and its output into the silo (4) are set to always enabled
-        const loaded = await loadConfigFromFile(ConfigPaths.LITHIUM_PLATE_80_SILO_CHEST);
+        const loaded = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST);
         const sample = { ...loaded, inserters: loaded.inserters.map((it, index) => [0, 3].includes(index)
             ? { ...it, overrides: { ...it.overrides, enable_control: { mode: "ALWAYS" as const } } } : it) };
         const result = generateClockForConfig(sample, { logger: quiet });
@@ -205,13 +205,13 @@ describe("the reasons a clock exports", () => {
     });
 
     it("say that an inserter of a loop of machines is on to keep the loop running", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION);
+        const sample = await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION);
         const result = generateClockForConfig(sample, { logger: quiet });
         expect(result.always_on_reasons).toEqual({ "inserter:7": { kind: "loop" }, "inserter:8": { kind: "loop" } });
     });
 
     it("say that an inserter the run never swung has no window to read", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80);
+        const sample = await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80);
         const result = generateClockForConfig({ ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } }, { logger: quiet });
         expect(result.always_on_reasons).toEqual({ "inserter:2": { kind: "no-swing" } });
         // a clock whose windows come from a run that moved everything leaves nothing on
@@ -221,7 +221,7 @@ describe("the reasons a clock exports", () => {
 
 describe("a fuel inserter on a clock of its own", () => {
     it("is in the fuel plan, which the clock's inserter list reads it from, so it is listed with its own clock and never as always on", async () => {
-        const sample = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
+        const sample = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
         const result = generateClockForConfig(sample, { logger: quiet });
         const own = Object.entries(result.unplanned_inserter_clocks ?? {}).filter(([, clock]) => clock.own_clock).map(([id]) => id);
         expect(own.length).toBeGreaterThan(0);

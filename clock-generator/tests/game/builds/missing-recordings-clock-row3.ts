@@ -38,7 +38,7 @@ export async function captureRow3(
 ) {
     expect(scheduled).toContain(1);
     expect(TRIAL + SATURATION_CAP + FILL_CAP + RECORD_TICKS).toBeLessThan(TOTAL_CAP);
-    const captureOptions = {
+    const capture_options = {
         ...options,
         ticks: RECORD_TICKS,
         staged_start: {
@@ -50,9 +50,9 @@ export async function captureRow3(
         }),
     };
     // Both captures are live. The harness cache only restores a recording and cannot recreate a played server save.
-    const session = await HarnessSession.start(captureOptions);
+    const session = await HarnessSession.start(capture_options);
     try {
-        const { build, start, recording } = await session.record(captureOptions);
+        const { build, start, recording } = await session.record(capture_options);
         const read = path.join(options.work_dir!, "script-output", "row3-clock.json");
         const report = JSON.parse(fs.readFileSync(read, "utf8")) as Row3Run;
         const staged = start.staged as {
@@ -64,7 +64,7 @@ export async function captureRow3(
         const wiring = start.clock as {wired: Record<string, {inserter: number; unit_number: number}>};
         const opening = staged.backpressure;
         const total = TRIAL + (opening.tick - saturation.started_tick) + recording.sample_count;
-        const lossNames = ["block", "cut copper-cable"];
+        const loss_names = ["block", "cut copper-cable"];
         const stages = report.stages.map(({offset, protocol}, index) => {
             const summary = runSummary(protocol, identity);
             const finals = Array.isArray(protocol.finals) ? protocol.finals : [];
@@ -74,7 +74,7 @@ export async function captureRow3(
             const recovery = judgeAfterLoss(finals, rows.filter(row => row.t >= (protocol.tail?.from ?? Infinity)), [0], 2, MINUTE);
             const loss = summary.disturbances[0];
             const holds = runHolds(summary) && !protocol.error && finals.length === 1 && summary.steady !== null
-                && summary.steady <= 36_000 && summary.baseline?.ticks === MINUTE && loss?.kind === lossNames[index]
+                && summary.steady <= 36_000 && summary.baseline?.ticks === MINUTE && loss?.kind === loss_names[index]
                 && loss.drop !== undefined && loss.release !== undefined && loss.recovered !== undefined
                 && loss.start < loss.drop && loss.drop <= loss.release && loss.release < loss.recovered
                 && baseline.cycles.length > 0 && baseline.short.length === 0

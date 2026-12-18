@@ -10,7 +10,7 @@ import type { Hover } from './TimingChart';
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 /** The build shows the enabled inserters at the playhead and outlines the entities under inspection. */
-export const LayoutDock = memo(function LayoutDock({ config, install, on, hover, onHover, pinned, onPin, title, foldLegend = false }: {
+export const LayoutDock = memo(function LayoutDock({ config, install, on, hover, onHover, pinned, onPin, title, fold_legend = false }: {
     config: Config;
     install: ClockInstallFacts | null;
     on: number[];
@@ -21,11 +21,11 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
     onPin(entity: { kind: EntityClickType; id: number } | null): void;
     title: string;
     /** Narrow screens: the legend folds behind a button, so the picture gets the height and its numbers stay readable */
-    foldLegend?: boolean;
+    fold_legend?: boolean;
 }) {
-    const [zoomSlot, setZoomSlot] = useState<HTMLDivElement | null>(null);
-    const [legendOpen, setLegendOpen] = useState(false);
-    const legendHidden = foldLegend && !legendOpen;
+    const [zoom_slot, setZoomSlot] = useState<HTMLDivElement | null>(null);
+    const [legend_open, setLegendOpen] = useState(false);
+    const legend_hidden = fold_legend && !legend_open;
     const form = useMemo(() => configToFormData(config), [config]);
     const frame = useRef<HTMLDivElement>(null);
     const [height, setHeight] = useState(0);
@@ -53,20 +53,20 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
     const measured = height > 0;
     const [extra, setExtra] = useState(64);
     const picture = Math.max(160, Math.floor(height - extra));
-    const shownPicture = useRef(picture);
-    useEffect(() => { shownPicture.current = picture; }, [picture]);
+    const shown_picture = useRef(picture);
+    useEffect(() => { shown_picture.current = picture; }, [picture]);
     useEffect(() => {
         const element = content.current;
         if (!element) return;
         const observer = new ResizeObserver(() => {
             const svg = element.querySelector('svg[aria-label="The layout of the build"]');
-            const drawn = svg ? svg.getBoundingClientRect().height : shownPicture.current;
+            const drawn = svg ? svg.getBoundingClientRect().height : shown_picture.current;
             const next = Math.ceil(element.getBoundingClientRect().height - drawn) + 2;
             setExtra(previous => Math.abs(previous - next) > 1 ? next : previous);
         });
         observer.observe(element);
         return () => observer.disconnect();
-    }, [measured, legendHidden]);
+    }, [measured, legend_hidden]);
 
     return <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-edge)', borderRadius: '6px', overflow: 'hidden' }} data-build-dock="">
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', px: 1.25, py: 0.6, bgcolor: 'var(--studio-bar)', borderBottom: '1px solid var(--studio-edge)' }}>
@@ -80,26 +80,26 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
                 }}>{on.length} on</Box>
             </Box>
             <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-                <Box sx={{ display: foldLegend && !legendOpen ? 'none' : 'inline-flex', alignItems: 'center', gap: 0.45 }}>
+                <Box sx={{ display: fold_legend && !legend_open ? 'none' : 'inline-flex', alignItems: 'center', gap: 0.45 }}>
                     <Box sx={{ width: 13, height: 9, background: 'radial-gradient(circle at 2px 2px, #111 2px, var(--studio-badge-on) 2.5px)', border: '1px solid var(--studio-shadow)', borderRadius: '3px' }} />
                     <Typography variant="caption" sx={{ color: 'var(--studio-secondary)', fontSize: 11 }}>on now</Typography>
                 </Box>
-                <Box sx={{ display: foldLegend && !legendOpen ? 'none' : 'inline-flex', alignItems: 'center', gap: 0.45 }}>
+                <Box sx={{ display: fold_legend && !legend_open ? 'none' : 'inline-flex', alignItems: 'center', gap: 0.45 }}>
                     <Box sx={{ width: 13, height: 9, border: '2px solid #ffa600', bgcolor: '#191919', borderRadius: '2px' }} />
                     <Typography variant="caption" sx={{ color: 'var(--studio-secondary)', fontSize: 11 }}>hovered</Typography>
                 </Box>
                 <div ref={setZoomSlot} />
-                {foldLegend && (
-                    <Button size="small" variant="outlined" color="inherit" onClick={() => setLegendOpen(!legendOpen)} aria-expanded={legendOpen} data-dock-legend-toggle=""
+                {fold_legend && (
+                    <Button size="small" variant="outlined" color="inherit" onClick={() => setLegendOpen(!legend_open)} aria-expanded={legend_open} data-dock-legend-toggle=""
                         sx={{ py: 0, px: 0.75, minWidth: 0, fontSize: 11, borderColor: 'var(--studio-control)', color: 'var(--studio-detail)' }}>
-                        {legendOpen ? 'Hide legend' : 'Legend'}
+                        {legend_open ? 'Hide legend' : 'Legend'}
                     </Button>
                 )}
             </Box>
         </Box>
-        <Box ref={frame} sx={{ flex: 1, minHeight: 0, p: foldLegend ? 0.25 : 0.75, overflowY: 'auto', '& [data-layout-legend]': { mt: 0.65, display: legendHidden ? 'none' : undefined } }}>
+        <Box ref={frame} sx={{ flex: 1, minHeight: 0, p: fold_legend ? 0.25 : 0.75, overflowY: 'auto', '& [data-layout-legend]': { mt: 0.65, display: legend_hidden ? 'none' : undefined } }}>
             {height > 0 && <Box ref={content}><LayoutView machines={form.machines} inserters={form.inserters} belts={form.belts} chests={form.chests} drills={form.drills?.configs ?? []} orbits={null}
-                selection={pinned} onSelectionChange={entity => onPin(entity)} install={install} height={picture} zoomSlot={zoomSlot} playback={playback} /></Box>}
+                selection={pinned} onSelectionChange={entity => onPin(entity)} install={install} height={picture} zoom_slot={zoom_slot} playback={playback} /></Box>}
         </Box>
     </Box>;
 });

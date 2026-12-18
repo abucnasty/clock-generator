@@ -8,7 +8,7 @@ import {loadConfigFromFile} from "../../../src/config/loader";
 import {withEveryLaneEnd} from "../../../src/entities/traits/lane-ends";
 import {FactorioBlueprintFile} from "../../../src/blueprints/blueprint";
 import {encodeBlueprintFile} from "../../../src/blueprints/serde";
-import {GameFixturePaths} from "../helpers/fixture-paths";
+import {game_fixture_paths} from "../helpers/fixture-paths";
 import {blueprintAtSpeed, CLOCK_TEST_SPEEDS, configAtSpeed, FixtureBeltSpeed} from "../helpers/belt-speed-fixtures";
 import {flipFrontUndergroundInput} from "../mechanics/belt-pickup/belt-pickup-fixtures";
 import {compactFrontEntranceAtSpeed, compactFrontUndergroundRouting} from "../mechanics/belt-pickup/front-speed-fixtures";
@@ -65,7 +65,7 @@ function frontEntranceClockConfig(variant: FrontClockCase): Config {
 }
 
 async function frontExitClockConfig(variant: FrontClockCase): Promise<Config> {
-    const config = withEveryLaneEnd(await loadConfigFromFile(path.join(GameFixturePaths.FRONT_UNDERGROUND_EXIT, "config.json")),
+    const config = withEveryLaneEnd(await loadConfigFromFile(path.join(game_fixture_paths.FRONT_UNDERGROUND_EXIT, "config.json")),
         variant.backed ? "dead_end" : "infinite");
     configAtSpeed(config, variant.speed);
     config.setpoint.items_per_second = 30 * variant.speed.units / 4;
@@ -81,9 +81,9 @@ export function frontClockConfig(variant: FrontClockCase): Config | Promise<Conf
 
 function frontEntranceClockScaffold(variant: FrontClockCase): string {
     interface Entity {entity_number: number; name: string; recipe?: string}
-    const text = fs.readFileSync(path.join(GameFixturePaths.FRONT_UNDERGROUND_ENTRANCE, "compact-normal.scaffold"), "utf8");
+    const text = fs.readFileSync(path.join(game_fixture_paths.FRONT_UNDERGROUND_ENTRANCE, "compact-normal.scaffold"), "utf8");
     const routed = compactFrontEntranceAtSpeed(text, variant.speed,
-        {mirrored: variant.mirrored, backedUp: variant.backed, sameItem: variant.family === "same-item"});
+        {mirrored: variant.mirrored, backed_up: variant.backed, same_item: variant.family === "same-item"});
     if (variant.family === "different-items") return routed;
     const decoded = JSON.parse(zlib.inflateSync(Buffer.from(routed.trim().slice(1), "base64")).toString()) as {blueprint: {entities: Entity[]}};
     const machine = decoded.blueprint.entities.find(entity => entity.entity_number === 17)!;
@@ -93,7 +93,7 @@ function frontEntranceClockScaffold(variant: FrontClockCase): string {
 }
 
 function frontExitClockScaffold(variant: FrontClockCase): string {
-    let blueprint = fs.readFileSync(path.join(GameFixturePaths.FRONT_UNDERGROUND_EXIT, "scaffold.scaffold"), "utf8");
+    let blueprint = fs.readFileSync(path.join(game_fixture_paths.FRONT_UNDERGROUND_EXIT, "scaffold.scaffold"), "utf8");
     if (!variant.mirrored) blueprint = flipFrontUndergroundInput(blueprint);
     return blueprintAtSpeed(compactFrontUndergroundRouting(blueprint, "exit", variant.speed), variant.speed);
 }

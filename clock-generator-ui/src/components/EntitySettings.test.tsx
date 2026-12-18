@@ -6,7 +6,7 @@ import { EntitySettings } from './EntitySettings';
 
 type Props = Parameters<typeof EntitySettings>[0];
 const props: Props = {
-    label: 'Machine 1', actionContainerId: 'machine-actions', children: 'general-content',
+    label: 'Machine 1', action_container_id: 'machine-actions', children: 'general-content',
     summary: openTab => <button onClick={() => openTab('Output Routes')}>machine-summary</button>,
     tabs: [{ label: 'Input Routes', content: 'input-content' }, { label: 'Output Routes', content: 'output-content' }, { label: 'Machine Facts', content: 'facts-content' }],
 };

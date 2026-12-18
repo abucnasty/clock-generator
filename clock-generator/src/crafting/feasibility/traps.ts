@@ -137,7 +137,7 @@ export function sharedHandIssues(demand: DemandResult): FeasibilityIssue[] {
     for (const node of view.facts.nodes) {
         if ((node.kind !== "machine" && node.kind !== "drill") || node.placement === null || node.placement.target === null) continue;
         const group = view.group_of.get(node.key)!;
-        if (!(crafts.get(group.key)!.getNumerator > 0)) continue;
+        if (!(crafts.get(group.key)!.get_numerator > 0)) continue;
         const target = node.placement.target;
         const results = node.yield.results.map(result => result.item);
         const takers = view.facts.edges.filter((edge): edge is InserterEdge => edge.via === "inserter" && edge.from === target);

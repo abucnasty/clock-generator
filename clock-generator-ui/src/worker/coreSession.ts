@@ -31,19 +31,19 @@ interface CoreExports {
 
 /** The module's memory now, the largest it was, and the counts of instances, traps, calls and answer bytes */
 export interface CoreStats {
-    memoryBytes: number;
+    memory_bytes: number;
     instances: number;
     traps: number;
     panics: number;
     reopened: number;
-    peakMemory: number;
+    peak_memory: number;
     calls: number;
-    largestAnswer: number;
-    answerBytes: number;
+    largest_answer: number;
+    answer_bytes: number;
     /** ms inside `run_job` alone */
-    exportMs: number;
+    export_ms: number;
     /** ms of the whole runJob: encoding and writing the request, reading the answer */
-    runMs: number;
+    run_ms: number;
 }
 
 /** The Node add-on's exports (scripts/blast/blast.core.ts CoreBinding), with the texts in place of the paths */
@@ -64,8 +64,8 @@ const decoder = new TextDecoder();
 export function coreOf(module: WebAssembly.Module): CoreSession {
     let x!: CoreExports;
     let generation = 0;
-    const jobs = new Map<number, { bytes: Uint8Array; dataLen: number | undefined; generation: number }>();
-    const stats = { instances: 0, traps: 0, panics: 0, reopened: 0, peakMemory: 0, calls: 0, largestAnswer: 0, answerBytes: 0, exportMs: 0, runMs: 0 };
+    const jobs = new Map<number, { bytes: Uint8Array; data_len: number | undefined; generation: number }>();
+    const stats = { instances: 0, traps: 0, panics: 0, reopened: 0, peak_memory: 0, calls: 0, largest_answer: 0, answer_bytes: 0, export_ms: 0, run_ms: 0 };
     const clock = typeof performance === 'undefined' ? Date.now : () => performance.now();
 
     function fresh() {
@@ -86,10 +86,10 @@ export function coreOf(module: WebAssembly.Module): CoreSession {
         const text = decoder.decode(new Uint8Array(x.memory.buffer, at, len));
         x.out_free();
         const bytes = x.memory.buffer.byteLength;
-        if (bytes > stats.peakMemory) stats.peakMemory = bytes;
+        if (bytes > stats.peak_memory) stats.peak_memory = bytes;
         stats.calls++;
-        stats.answerBytes += len;
-        if (len > stats.largestAnswer) stats.largestAnswer = len;
+        stats.answer_bytes += len;
+        if (len > stats.largest_answer) stats.largest_answer = len;
         return text;
     }
 
@@ -120,36 +120,36 @@ export function coreOf(module: WebAssembly.Module): CoreSession {
         return take(n);
     }
 
-    function openIn(bytes: Uint8Array, dataLen: number | undefined, handle: number): string {
+    function openIn(bytes: Uint8Array, data_len: number | undefined, handle: number): string {
         put(bytes);
-        return guarded(() => dataLen === undefined ? x.open_builtin_job(handle) : x.open_job(dataLen, handle));
+        return guarded(() => data_len === undefined ? x.open_builtin_job(handle) : x.open_job(data_len, handle));
     }
 
     /** The job's session in this instance (opened again after a trap) */
     function ready(handle: number) {
         const job = jobs.get(handle);
         if (job === undefined || job.generation === generation) return;
-        const answer = JSON.parse(openIn(job.bytes, job.dataLen, handle));
+        const answer = JSON.parse(openIn(job.bytes, job.data_len, handle));
         if (answer.ok !== true) throw new Error(`the core refused to open job ${handle} again: ${answer.refused}`);
         job.generation = generation;
         stats.reopened++;
     }
 
     return {
-        openJobText(dataText, radiusText) {
-            const data = encoder.encode(dataText);
+        openJobText(data_text, radius_text) {
+            const data = encoder.encode(data_text);
             let bytes = data;
-            let dataLen: number | undefined;
-            if (radiusText !== undefined) {
-                const radius = encoder.encode(radiusText);
-                dataLen = data.length;
+            let data_len: number | undefined;
+            if (radius_text !== undefined) {
+                const radius = encoder.encode(radius_text);
+                data_len = data.length;
                 bytes = new Uint8Array(data.length + radius.length);
                 bytes.set(data);
                 bytes.set(radius, data.length);
             }
-            const text = openIn(bytes, dataLen, 0);
+            const text = openIn(bytes, data_len, 0);
             const answer = JSON.parse(text);
-            if (answer.ok === true) jobs.set(answer.handle, { bytes, dataLen, generation });
+            if (answer.ok === true) jobs.set(answer.handle, { bytes, data_len, generation });
             return text;
         },
         runJob(handle, request) {
@@ -159,10 +159,10 @@ export function coreOf(module: WebAssembly.Module): CoreSession {
             const t1 = clock();
             const text = guarded(() => {
                 const n = x.run_job(handle);
-                stats.exportMs += clock() - t1;
+                stats.export_ms += clock() - t1;
                 return n;
             });
-            stats.runMs += clock() - t0;
+            stats.run_ms += clock() - t0;
             return text;
         },
         closeJob(handle) {
@@ -184,8 +184,8 @@ export function coreOf(module: WebAssembly.Module): CoreSession {
         },
         wasmStats() {
             const bytes = x.memory.buffer.byteLength;
-            if (bytes > stats.peakMemory) stats.peakMemory = bytes;
-            return { memoryBytes: bytes, ...stats };
+            if (bytes > stats.peak_memory) stats.peak_memory = bytes;
+            return { memory_bytes: bytes, ...stats };
         },
     };
 }
@@ -204,9 +204,9 @@ export function preflightOf(module: WebAssembly.Module): (config: string) => str
 }
 
 /** Opens a job in a new instance of the module; throws where the core refuses the data */
-export function openCoreJob(module: WebAssembly.Module, dataText: string, radiusText?: string): CoreJob {
+export function openCoreJob(module: WebAssembly.Module, data_text: string, radius_text?: string): CoreJob {
     const session = coreOf(module);
-    const opened = JSON.parse(session.openJobText(dataText, radiusText));
+    const opened = JSON.parse(session.openJobText(data_text, radius_text));
     if (opened.ok !== true) throw new Error(`the core refused the job: ${opened.refused}`);
     const handle = opened.handle as number;
     return {

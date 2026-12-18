@@ -81,14 +81,14 @@ export function ShiftRangePanel({ options }: ShiftRangePanelProps) {
     const percent = (ticks: number) => `${((ticks - min) / (max - min)) * 100}%`;
     const width = `${(cell / (max - min)) * 100}%`;
 
-    const usedRow = options.rows.find(row => row.index === options.chosenIndex);
-    const range = usedRow ? workingRangeAround(usedRow.shifts, options.chosenShiftTicks) : null;
-    const plannedChecked = options.rows.some(row => row.shifts.some(shift => shift.shift_ticks === 0));
+    const used_row = options.rows.find(row => row.index === options.chosenIndex);
+    const range = used_row ? workingRangeAround(used_row.shifts, options.chosenShiftTicks) : null;
+    const planned_checked = options.rows.some(row => row.shifts.some(shift => shift.shift_ticks === 0));
 
     return (
         <ClockNoteFrame mark="info" title={title}>
             <Box data-shift-chart="">
-            <ScrollX label={SCROLL_REGION_NAMES.shiftRange} minWidth={SHIFT_CHART_MIN_WIDTH} tickRoom sx={{ py: '3px' /* room for the planned-start line, which sticks out 3px above and below a row */ }}>
+            <ScrollX label={SCROLL_REGION_NAMES.shiftRange} min_width={SHIFT_CHART_MIN_WIDTH} tick_room sx={{ py: '3px' /* room for the planned-start line, which sticks out 3px above and below a row */ }}>
             {options.rows.map(row => (
                 <Box key={row.index} sx={{ display: 'flex', alignItems: 'center', mb: 0.5 }}>
                     <Typography variant="caption" sx={{ width: 150, flexShrink: 0 }}>
@@ -131,7 +131,7 @@ export function ShiftRangePanel({ options }: ShiftRangePanelProps) {
             <Box sx={{ display: 'flex' }}>
                 <Box sx={{ width: 150, flexShrink: 0 }} />
                 <Box sx={{ flex: 1, position: 'relative', height: 18 }}>
-                    {[Math.min(...all), 0, Math.max(...all)].filter((ticks, index, ticksShown) => ticksShown.indexOf(ticks) === index).map(ticks => (
+                    {[Math.min(...all), 0, Math.max(...all)].filter((ticks, index, ticks_shown) => ticks_shown.indexOf(ticks) === index).map(ticks => (
                         <Typography
                             key={ticks}
                             variant="caption"
@@ -159,7 +159,7 @@ export function ShiftRangePanel({ options }: ShiftRangePanelProps) {
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <Box sx={{ height: 12, borderLeft: `2px dashed ${USED_COLOR}` }} />
                     <Typography variant="caption">
-                        Planned start{plannedChecked ? '' : ' (offered as its own clock, not checked here)'}
+                        Planned start{planned_checked ? '' : ' (offered as its own clock, not checked here)'}
                     </Typography>
                 </Box>
             </Box>

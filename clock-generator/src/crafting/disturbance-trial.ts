@@ -32,8 +32,8 @@ import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import { textWords } from "./entity-name";
 import type { RecoveryProof, RepeatProof } from "./proof-ledger";
-import { lossProofRecipes, proofRequests } from "./proof-ledger";
-import { attachRowWitness, copiesScopeOf, rowLayouts, SINGLE_COPY_SCOPE, wireWitnesses } from "./return-witness";
+import { loss_proof_recipes, proof_requests } from "./proof-ledger";
+import { attachRowWitness, copiesScopeOf, row_layouts, SINGLE_COPY_SCOPE, wire_witnesses } from "./return-witness";
 import type { RepeatCertificate } from "./plan/unclocked-run";
 
 export type DisturbanceTrial =
@@ -144,7 +144,7 @@ export function trialCountOf(outcome: Pick<LossOutcome, "loss" | "trials" | "pla
  * verdict names), with `every_trial` and the ticks of the runs added. A loss it recovers from is given back as it is, and
  * `rerun` is not called.
  */
-const countedTrials = new WeakMap<LossOutcome, readonly LossTrial[]>();
+const counted_trials = new WeakMap<LossOutcome, readonly LossTrial[]>();
 
 export function withEveryTrialCounted(outcome: LossOutcome, rerun: (skipped: readonly SkippedTrial[]) => LossOutcome): LossOutcome {
     if (outcome.recovers || outcome.loss.kind === "none") return outcome;
@@ -164,7 +164,7 @@ export function withEveryTrialCounted(outcome: LossOutcome, rerun: (skipped: rea
         }
     }
     const counted = { ...outcome, ticks, every_trial: { run: last.trials.length + skipped.length, recovered: last.trials.length } };
-    countedTrials.set(counted, [...observed.values()]);
+    counted_trials.set(counted, [...observed.values()]);
     return counted;
 }
 
@@ -348,10 +348,10 @@ export interface LossTrial {
     /** The trial's place in the plan of the loss, from 0 */
     plan_index: number;
     /**
-     * Where in the window cycle the item went: ticks from the start of the trials, in their bin. The trials start at a
-     * tick the clock counts 1 (clock_counts_one_at of execution/loss.rs; so on every run of four samples, 2026-11-14), so
-     * this is the tick of the window cycle from 0. The item is gone from the tick after.
-     */
+ * Where in the window cycle the item went: ticks from the start of the trials, in their bin. The trials start at a
+ * tick the clock counts 1 (clock_counts_one_at of execution/loss.rs; so on every run of four samples), so
+ * this is the tick of the window cycle from 0. The item is gone from the tick after.
+ */
     cut_at: number;
     /** Where in the window cycle it came back */
     restore_at: number;
@@ -575,44 +575,44 @@ export function recoveryProofRows(
     witness = false,
     at?: { reading: number; layout_index: number },
 ): RecoveryProof[] {
-    return (countedTrials.get(outcome) ?? outcome.trials).map(trial => {
+    return (counted_trials.get(outcome) ?? outcome.trials).map(trial => {
         const row: RecoveryProof = {
             part: "recovery", loss: lossId(outcome.loss), plan_index: trial.plan_index,
             ...(copies_run !== undefined && { copies_run }),
             ...(trial.repeat_proof ?? { status: "sampled", window_cycles: trial.output_per_bin.length * outcome.window_cycles_per_bin }),
         };
-        if (at !== undefined) rowLayouts.set(row, at);
+        if (at !== undefined) row_layouts.set(row, at);
         if (row.status === "proved") {
             if (copies_run === undefined) {
                 attachRowWitness(row, trial, SINGLE_COPY_SCOPE);
             } else if (at !== undefined) {
-                const rawWitness = wireWitnesses.get(trial);
-                if (rawWitness !== undefined) {
-                    attachRowWitness(row, trial, copiesScopeOf(rawWitness, copies_run, at, trial.copies ?? [], trial.copies_not_judged));
+                const raw_witness = wire_witnesses.get(trial);
+                if (raw_witness !== undefined) {
+                    attachRowWitness(row, trial, copiesScopeOf(raw_witness, copies_run, at, trial.copies ?? [], trial.copies_not_judged));
                 }
             }
         }
-        const request = proofRequests.get(trial);
+        const request = proof_requests.get(trial);
         if (request !== undefined) {
             const exact = witness && outcome.loss.kind !== "none";
             const baseline = (!exact || exactWitnessTrial(trial, trial.copies, outcome.expected_per_bin))
                 && trial.recovers && !trial.copies_not_judged?.length;
-            lossProofRecipes.set(row, { request, witness: exact, baseline, no_stride: outcome.no_proof_stride });
+            loss_proof_recipes.set(row, { request, witness: exact, baseline, no_stride: outcome.no_proof_stride });
         }
         return row;
     });
 }
 
 /** Copies verdicts are reused by object identity, as in the sampled-counter mark. */
-const copiesRecoveryRows = new WeakMap<CopiesTrialVerdict, readonly RecoveryProof[]>();
+const copies_recovery_rows = new WeakMap<CopiesTrialVerdict, readonly RecoveryProof[]>();
 
 export function rememberCopiesRecovery<T extends CopiesTrialVerdict>(verdict: T, rows: readonly RecoveryProof[]): T {
-    copiesRecoveryRows.set(verdict, rows);
+    copies_recovery_rows.set(verdict, rows);
     return verdict;
 }
 
 export function copiesRecoveryProofRows(verdict: CopiesTrialVerdict | null): readonly RecoveryProof[] {
-    return verdict === null ? [] : copiesRecoveryRows.get(verdict) ?? [];
+    return verdict === null ? [] : copies_recovery_rows.get(verdict) ?? [];
 }
 
 /**
@@ -626,15 +626,15 @@ export function recoveredOnSampledCounter(outcome: LossOutcome): boolean {
 }
 
 // Keep this with the verdict object so memoized assessments can use it without exporting it with the clock.
-const verdictsNeedingSampledRecovery = new WeakSet<object>();
+const verdicts_needing_sampled_recovery = new WeakSet<object>();
 
 export function withSampledCounterRecovery<T extends { survives: boolean }>(verdict: T, needed: boolean): T {
-    if (verdict.survives && needed) verdictsNeedingSampledRecovery.add(verdict);
+    if (verdict.survives && needed) verdicts_needing_sampled_recovery.add(verdict);
     return verdict;
 }
 
 export function needsSampledCounterRecovery(verdict: object | null | undefined): boolean {
-    return verdict != null && verdictsNeedingSampledRecovery.has(verdict);
+    return verdict != null && verdicts_needing_sampled_recovery.has(verdict);
 }
 
 export function verdictOf(report: DisturbanceTrialReport): DisturbanceTrialVerdict {

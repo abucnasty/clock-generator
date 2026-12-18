@@ -69,12 +69,12 @@ function validateBuildViewContext(value: unknown): BuildViewContext {
         if (ANCHORS.includes(p.anchor as BuildAnchor) && typeof p.offset === 'number' && Number.isFinite(p.offset)) position[view] = { anchor: p.anchor as BuildAnchor, offset: Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, p.offset)) };
     }
     // Installation now opens on demand; old Install/blueprint destinations return to Timeline.
-    const resultDetail = v.resultDetail === 'wake' || v.resultDetail === 'install' ? 'timeline'
+    const result_detail = v.resultDetail === 'wake' || v.resultDetail === 'install' ? 'timeline'
         : v.resultDetail === 'why' && v.detailsTab === 'blueprint' ? 'timeline'
         : v.resultDetail === 'why' ? 'overview'
         : oneOf(v.resultDetail, ['overview', 'diagnostics', 'timeline'], d.resultDetail);
     return { ...d, view: oneOf(v.view, ['configure', 'results'], d.view), configView: oneOf(v.configView, ['list', 'diagram', 'layout'], d.configView),
-        resultDetail, detailsTab: oneOf(v.detailsTab, ['insights', 'fuel', 'blueprint'], d.detailsTab), sections,
+        resultDetail: result_detail, detailsTab: oneOf(v.detailsTab, ['insights', 'fuel', 'blueprint'], d.detailsTab), sections,
         wakeAsTable: bool(v.wakeAsTable, false), diagramDetailed: bool(v.diagramDetailed, true),
         timeline: { ...d.timeline, ...(timeline.inspection ? { inspection: validInspection(timeline.inspection) } : {}), viewMode: oneOf(timeline.viewMode, ['simplified', 'detailed'], 'simplified'), sortMode: oneOf(timeline.sortMode, ['byType', 'byRelationship'], 'byType'),
             filters: { machine: bool(filters.machine, true), inserter: bool(filters.inserter, true), drill: bool(filters.drill, true) } },
@@ -82,16 +82,16 @@ function validateBuildViewContext(value: unknown): BuildViewContext {
             ? { kind: entity.kind as EntityClickType, id: entity.id as number, signature: entity.signature } : null,
         entityConfigKey: text(v.entityConfigKey) ? v.entityConfigKey : null, position };
 }
-export const contextKeyOf = (buildId: string) => `clock-generator-view-context:${buildId}`;
-export function readBuildViewContext(storage: Pick<Storage, 'getItem'> | null, buildId: string): BuildViewContext {
-    try { const saved = storage?.getItem(contextKeyOf(buildId)); return saved && saved.length <= MAX_TEXT ? validateBuildViewContext(JSON.parse(saved)) : defaultBuildViewContext(); }
+export const contextKeyOf = (build_id: string) => `clock-generator-view-context:${build_id}`;
+export function readBuildViewContext(storage: Pick<Storage, 'getItem'> | null, build_id: string): BuildViewContext {
+    try { const saved = storage?.getItem(contextKeyOf(build_id)); return saved && saved.length <= MAX_TEXT ? validateBuildViewContext(JSON.parse(saved)) : defaultBuildViewContext(); }
     catch { return defaultBuildViewContext(); }
 }
-export function writeBuildViewContext(storage: Pick<Storage, 'setItem'> | null, buildId: string, value: BuildViewContext): void {
-    try { storage?.setItem(contextKeyOf(buildId), JSON.stringify(validateBuildViewContext(value))); } catch { /* Navigation still works when storage is blocked/full. */ }
+export function writeBuildViewContext(storage: Pick<Storage, 'setItem'> | null, build_id: string, value: BuildViewContext): void {
+    try { storage?.setItem(contextKeyOf(build_id), JSON.stringify(validateBuildViewContext(value))); } catch { /* Navigation still works when storage is blocked/full. */ }
 }
-export function removeBuildViewContext(storage: Pick<Storage, 'removeItem'> | null, buildId: string): void {
-    try { storage?.removeItem(contextKeyOf(buildId)); } catch { /* Storage is optional. */ }
+export function removeBuildViewContext(storage: Pick<Storage, 'removeItem'> | null, build_id: string): void {
+    try { storage?.removeItem(contextKeyOf(build_id)); } catch { /* Storage is optional. */ }
 }
 function entityOf(form: ConfigFormData, kind: EntityClickType, id: number) {
     const entities = kind === 'machine' ? form.machines : kind === 'inserter' ? form.inserters : kind === 'belt' ? form.belts : kind === 'chest' ? form.chests : form.drills?.configs ?? [];
@@ -107,11 +107,11 @@ export function selectBuildEntity(form: ConfigFormData, selection: { kind: Entit
     const entity = selection && entityOf(form, selection.kind, selection.id);
     return entity && selection ? { ...selection, signature: JSON.stringify(canonical(entity)) } : null;
 }
-export function restoreBuildViewContext(value: BuildViewContext, form: ConfigFormData, hasResults: boolean, hasFuel: boolean, insightIds: readonly string[] = []): BuildViewContext {
-    const identityMatches = value.entityConfigKey === serializeConfig(form);
+export function restoreBuildViewContext(value: BuildViewContext, form: ConfigFormData, has_results: boolean, has_fuel: boolean, insight_ids: readonly string[] = []): BuildViewContext {
+    const identity_matches = value.entityConfigKey === serializeConfig(form);
     const current = value.entity && selectBuildEntity(form, value.entity);
-    return { ...value, view: value.view === 'results' && hasResults ? 'results' : 'configure', detailsTab: value.detailsTab === 'fuel' && !hasFuel ? 'insights' : value.detailsTab,
-        entity: identityMatches && current?.signature === value.entity?.signature ? current : null,
-        position: identityMatches ? value.position : {},
-        sections: Object.fromEntries(Object.entries(value.sections).filter(([key]) => key.startsWith('machine-facts:') ? identityMatches && form.machines.some(machine => key === `machine-facts:${machine.id}`) : !key.startsWith('insight:') || insightIds.includes(key.slice('insight:'.length)))) };
+    return { ...value, view: value.view === 'results' && has_results ? 'results' : 'configure', detailsTab: value.detailsTab === 'fuel' && !has_fuel ? 'insights' : value.detailsTab,
+        entity: identity_matches && current?.signature === value.entity?.signature ? current : null,
+        position: identity_matches ? value.position : {},
+        sections: Object.fromEntries(Object.entries(value.sections).filter(([key]) => key.startsWith('machine-facts:') ? identity_matches && form.machines.some(machine => key === `machine-facts:${machine.id}`) : !key.startsWith('insight:') || insight_ids.includes(key.slice('insight:'.length)))) };
 }

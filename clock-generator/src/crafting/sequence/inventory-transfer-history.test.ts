@@ -2,7 +2,7 @@ import { createEntityRegistryFromConfig } from "./config-registry";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ItemMap, itemRef } from "../../data/item-ref";
 import { fraction } from "../../data-types/fraction";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { FactorioDataService } from "../../data";
 import { OpenRange } from "../../data-types";
@@ -18,7 +18,7 @@ beforeAll(() => {
 describe("trimEndsToAvoidBackSwingWakeLists", () => {
     // a jelly inserter of the rocket fuel build, between two machines: a window ends when its hand is dropped
     const jellyInserter = async () => {
-        const config = await loadConfigFromFile(ConfigPaths.ROCKET_FUEL_60);
+        const config = await loadConfigFromFile(config_paths.ROCKET_FUEL_60);
         const registry = createEntityRegistryFromConfig(config);
         const inserter = registry.getAll().filter(Entity.isInserter)
             .find(it => EntityId.isMachine(it.source.entity_id) && EntityId.isMachine(it.sink.entity_id))!;

@@ -179,8 +179,8 @@ export function idsOf(
     }
 }
 
-type Record_ = Record<string, unknown>;
-const isRecord = (value: unknown): value is Record_ => typeof value === "object" && value !== null && !Array.isArray(value);
+type PlainRecord = Record<string, unknown>;
+const isRecord = (value: unknown): value is PlainRecord => typeof value === "object" && value !== null && !Array.isArray(value);
 const isLane = (value: unknown): value is 1 | 2 => value === 1 || value === 2;
 const areNumbers = (value: unknown): boolean => Array.isArray(value) && value.every(isNumber);
 const areItems = (value: unknown): boolean => Array.isArray(value) && value.every(isItemRef);
@@ -206,13 +206,13 @@ function soundOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], ge
     if (missing.length > 0) return { problems: missing };
 
     const skipped: IdsProblem[] = [];
-    const keep = <T>(list: readonly T[], name: string, ok: (entry: Record_) => boolean): T[] =>
+    const keep = <T>(list: readonly T[], name: string, ok: (entry: PlainRecord) => boolean): T[] =>
         list.filter((entry) => {
             if (isRecord(entry) && ok(entry)) return true;
             skipped.push({ code: "bad-entry", name, ...(isRecord(entry) && isNumber(entry.entity_number) ? { entity_number: entry.entity_number } : {}) });
             return false;
         });
-    const cleanFlows: BuildFlows = {
+    const clean_flows: BuildFlows = {
         ...flows,
         lanes: keep(flows.lanes, "flows.lanes", (l) => isNumber(l.line) && isLane(l.lane) && areItems(l.items)),
         pieces: keep(flows.pieces, "flows.pieces", (p) => isNumber(p.piece) && isLane(p.lane) && areItems(p.items)),
@@ -223,16 +223,16 @@ function soundOf(world: BuildWorld, entities: readonly BlueprintEntityRead[], ge
         circuit_set: keep(flows.circuit_set, "flows.circuit_set", (c) => isNumber(c.entity_number)),
         questions: keep(flows.questions, "flows.questions", (q) => typeof q.key === "string"),
     };
-    const cleanGeometry: BuildGeometry = {
+    const clean_geometry: BuildGeometry = {
         ...geometry,
         ends: keep(geometry.ends, "geometry.ends", (e) => isNumber(e.inserter) && isEnd(e.source) && isEnd(e.sink)),
         lines: keep(geometry.lines, "geometry.lines", (l) => isNumber(l.first) && areNumbers(l.pieces)),
     };
-    const cleanWorld: BuildWorld = { ...world, entities: keep(world.entities, "world.entities", (e) => isNumber(e.entity_number) && typeof e.name === "string") };
-    const cleanEntities = keep(entities, "entities", (e) => isNumber(e.entity_number));
-    const cleanData: IdsData = { crafting_machines: isRecord(data.crafting_machines) ? data.crafting_machines : {} };
+    const clean_world: BuildWorld = { ...world, entities: keep(world.entities, "world.entities", (e) => isNumber(e.entity_number) && typeof e.name === "string") };
+    const clean_entities = keep(entities, "entities", (e) => isNumber(e.entity_number));
+    const clean_data: IdsData = { crafting_machines: isRecord(data.crafting_machines) ? data.crafting_machines : {} };
     if (!isRecord(data.crafting_machines)) skipped.push({ code: "bad-input", name: "data.crafting_machines" });
-    return { world: cleanWorld, entities: cleanEntities, geometry: cleanGeometry, flows: cleanFlows, data: cleanData, skipped };
+    return { world: clean_world, entities: clean_entities, geometry: clean_geometry, flows: clean_flows, data: clean_data, skipped };
 }
 
 function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], geometry: BuildGeometry, flows: BuildFlows, data: IdsData): BuildIds {
@@ -240,17 +240,17 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
     const differences: IdsDifference[] = [];
     const placed: PlacedEntity[] = [...world.entities].sort((a, b) => a.entity_number - b.entity_number);
 
-    const recipeOf = new Map<number, string>();
+    const recipe_of = new Map<number, string>();
     for (const e of entities) {
-        if (e !== null && typeof e === "object" && isNumber(e.entity_number) && typeof e.recipe === "string" && e.recipe !== "" && !recipeOf.has(e.entity_number)) recipeOf.set(e.entity_number, e.recipe);
+        if (e !== null && typeof e === "object" && isNumber(e.entity_number) && typeof e.recipe === "string" && e.recipe !== "" && !recipe_of.has(e.entity_number)) recipe_of.set(e.entity_number, e.recipe);
     }
     // a machine whose recipe a wired circuit sets gets no row; with no wire, the blueprint's recipe holds
-    const circuitRecipe = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired === true).map((c) => c.entity_number));
-    const furnaceRecipe = new Map<number, string>();
-    for (const m of flows.machines) if (typeof m.recipe === "string" && m.recipe !== "") furnaceRecipe.set(m.entity_number, m.recipe);
+    const circuit_recipe = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired === true).map((c) => c.entity_number));
+    const furnace_recipe = new Map<number, string>();
+    for (const m of flows.machines) if (typeof m.recipe === "string" && m.recipe !== "") furnace_recipe.set(m.entity_number, m.recipe);
 
     // ------------------------------------------------------------ machines
-    const machineIds = new Map<number, number>();
+    const machine_ids = new Map<number, number>();
     const machines: MachineId[] = [];
     for (const e of placed) {
         if (e.kind !== "machine") continue;
@@ -260,8 +260,8 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
             problems.push({ code: "no-machine-data", entity_number: e.entity_number, name: e.name });
             continue;
         }
-        const hasRecipe = !circuitRecipe.has(e.entity_number) && (e.prototype === "furnace" ? furnaceRecipe.has(e.entity_number) : recipeOf.has(e.entity_number));
-        if (!hasRecipe) continue;
+        const has_recipe = !circuit_recipe.has(e.entity_number) && (e.prototype === "furnace" ? furnace_recipe.has(e.entity_number) : recipe_of.has(e.entity_number));
+        if (!has_recipe) continue;
         if (!numbersMachine({ ...row, type: e.prototype })) {
             // an electric machine that a rule by type and burner alone would number, and the export leaves out by its subgroup
             const burner = listOf(row.burner_fuel_categories);
@@ -269,153 +269,153 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
             continue;
         }
         const id = machines.length + 1;
-        machineIds.set(e.entity_number, id);
+        machine_ids.set(e.entity_number, id);
         machines.push({ id, entity_number: e.entity_number, name: e.name, result_target: null });
     }
 
     // ------------------------------------------------------------ chests
-    const chestItems = new Map<number, ItemRef[]>();
-    for (const c of flows.chests) chestItems.set(c.entity_number, [...listOf(c.items)].sort(compareItems));
+    const chest_items = new Map<number, ItemRef[]>();
+    for (const c of flows.chests) chest_items.set(c.entity_number, [...listOf(c.items)].sort(compareItems));
     const requesters = new Set(flows.chests.filter(c => c.requester).map(c => c.entity_number));
-    const chestIds = new Map<number, number>();
+    const chest_ids = new Map<number, number>();
     const chests: ChestId[] = [];
     for (const e of placed) {
         if (e.kind !== "chest" || e.prototype === null) continue;
-        let chestType: string | null = null;
+        let chest_type: string | null = null;
         let items: ItemRef[] = [];
         if (requesters.has(e.entity_number)) {
-            chestType = "infinity-chest";
-            items = chestItems.get(e.entity_number)!;
-        } else if (e.prototype === "infinity-container") chestType = "infinity-chest";
-        else if (e.prototype === "car") chestType = e.name;
-        else if (e.prototype === "cargo-wagon") chestType = "cargo-wagon";
-        else if (e.prototype === "rocket-silo") chestType = "rocket-silo";
+            chest_type = "infinity-chest";
+            items = chest_items.get(e.entity_number)!;
+        } else if (e.prototype === "infinity-container") chest_type = "infinity-chest";
+        else if (e.prototype === "car") chest_type = e.name;
+        else if (e.prototype === "cargo-wagon") chest_type = "cargo-wagon";
+        else if (e.prototype === "rocket-silo") chest_type = "rocket-silo";
         else if (BUFFER_CHEST_TYPES.includes(e.prototype)) {
-            items = chestItems.get(e.entity_number) ?? [];
+            items = chest_items.get(e.entity_number) ?? [];
             // the export's chest has one item: with two or more the item is not known, as where its inserters leave a chest unresolved
-            if (items.length === 1) chestType = "buffer-chest";
+            if (items.length === 1) chest_type = "buffer-chest";
         }
-        if (chestType === null) continue;
+        if (chest_type === null) continue;
         const id = chests.length + 1;
-        chestIds.set(e.entity_number, id);
-        chests.push({ id, entity_number: e.entity_number, name: e.name, chest_type: chestType, items });
+        chest_ids.set(e.entity_number, id);
+        chests.push({ id, entity_number: e.entity_number, name: e.name, chest_type, items });
     }
 
     // a machine that places its results itself: a machine id, else a chest id, else none
-    const targetOf = (entityNumber: number): TargetId | null => {
-        const machine = machineIds.get(entityNumber);
+    const targetOf = (entity_number: number): TargetId | null => {
+        const machine = machine_ids.get(entity_number);
         if (machine !== undefined) return { type: "machine", id: machine };
-        const chest = chestIds.get(entityNumber);
+        const chest = chest_ids.get(entity_number);
         return chest !== undefined ? { type: "chest", id: chest } : null;
     };
-    const resultOf = new Map<number, number>();
-    for (const r of flows.recyclers) if (r.target !== null && r.target !== undefined) resultOf.set(r.entity_number, r.target.entity_number);
+    const result_of = new Map<number, number>();
+    for (const r of flows.recyclers) if (r.target !== null && r.target !== undefined) result_of.set(r.entity_number, r.target.entity_number);
     for (const m of machines) {
-        const target = resultOf.get(m.entity_number);
+        const target = result_of.get(m.entity_number);
         m.result_target = target === undefined ? null : targetOf(target);
     }
 
     // ------------------------------------------------------------ belts
-    const laneOf = new Map<string, LaneFlow>();
-    for (const l of flows.lanes) laneOf.set(`${l.line}:${l.lane}`, l);
-    const pieceItems = new Map<string, ItemSet>();
+    const lane_of = new Map<string, LaneFlow>();
+    for (const l of flows.lanes) lane_of.set(`${l.line}:${l.lane}`, l);
+    const piece_items = new Map<string, ItemSet>();
     for (const p of flows.pieces) {
         const key = `${p.piece}:${p.lane}`;
-        let set = pieceItems.get(key);
-        if (!set) pieceItems.set(key, (set = new ItemSet()));
+        let set = piece_items.get(key);
+        if (!set) piece_items.set(key, (set = new ItemSet()));
         for (const x of listOf(p.items)) set.add(x);
     }
-    const questionKeys = new Set(flows.questions.map((q) => q.key));
+    const question_keys = new Set(flows.questions.map((q) => q.key));
     const pieceType = (n: number): string | null => world.entity(n)?.prototype ?? null;
 
     const lines: BeltLine[] = [...geometry.lines].sort((a, b) => a.first - b.first);
     // the belt pieces an inserter picks up from
-    const pickedPieces = new Set(geometry.ends.flatMap((end) => end.source?.target === "belt" ? [end.source.entity_number] : []));
+    const picked_pieces = new Set(geometry.ends.flatMap((end) => end.source?.target === "belt" ? [end.source.entity_number] : []));
     const belts: BeltId[] = [];
-    const lineIds: LineId[] = [];
+    const line_ids: LineId[] = [];
     for (const line of lines) {
-        const laneFlows = ([1, 2] as const).map((lane) => laneOf.get(`${line.first}:${lane}`));
-        if (laneFlows.every((l) => l === undefined)) {
-            lineIds.push({ line: line.first, belt: null, why: "no-value" });
+        const lane_flows = ([1, 2] as const).map((lane) => lane_of.get(`${line.first}:${lane}`));
+        if (lane_flows.every((l) => l === undefined)) {
+            line_ids.push({ line: line.first, belt: null, why: "no-value" });
             continue;
         }
         // a lane waits on a question, or is one
         const open = ([1, 2] as const).some((lane, i) => {
-            const flow = laneFlows[i];
-            if (questionKeys.has(`lane-item:${line.first}:${lane}`)) return true;
+            const flow = lane_flows[i];
+            if (question_keys.has(`lane-item:${line.first}:${lane}`)) return true;
             if (flow === undefined) return false;
             return flow.waiting || (flow.source !== "answered" && flow.source !== "other-lane" && listOf(flow.items).length !== 1);
         });
         if (open) {
-            lineIds.push({ line: line.first, belt: null, why: "open" });
+            line_ids.push({ line: line.first, belt: null, why: "open" });
             continue;
         }
 
         // An unsettled lane can have provisional piece items. They cannot name an ingredient of the belt.
         const set = new ItemSet();
         ([1, 2] as const).forEach((lane, i) => {
-            if (laneFlows[i]?.unsettled) return;
-            for (const piece of line.pieces) for (const x of pieceItems.get(`${piece}:${lane}`) ?? []) set.add(x);
+            if (lane_flows[i]?.unsettled) return;
+            for (const piece of line.pieces) for (const x of piece_items.get(`${piece}:${lane}`) ?? []) set.add(x);
         });
-        const laneItem: (ItemRef | null)[] = [null, null];
+        const lane_item: (ItemRef | null)[] = [null, null];
         ([1, 2] as const).forEach((lane, i) => {
-            const flow = laneFlows[i];
+            const flow = lane_flows[i];
             const items = flow === undefined ? [] : listOf(flow.items);
             if (items.length !== 1) return;
             const item = items[0];
             set.add(item);
             // the export reads lane 1 and 2 on belts and underground belts only: an item seen on splitter or loader pieces alone names no lane
-            let atBelt = false;
-            let atOther = false;
+            let at_belt = false;
+            let at_other = false;
             for (const piece of line.pieces) {
-                if (!pieceItems.get(`${piece}:${lane}`)?.has(item)) continue;
-                if (LANE_PIECE_TYPES.includes(pieceType(piece) ?? "")) atBelt = true;
-                else atOther = true;
+                if (!piece_items.get(`${piece}:${lane}`)?.has(item)) continue;
+                if (LANE_PIECE_TYPES.includes(pieceType(piece) ?? "")) at_belt = true;
+                else at_other = true;
             }
-            if (atOther && !atBelt) differences.push({ code: "splitter-or-loader-lane", entity_number: line.first, lane });
-            else laneItem[i] = item;
+            if (at_other && !at_belt) differences.push({ code: "splitter-or-loader-lane", entity_number: line.first, lane });
+            else lane_item[i] = item;
         });
         if (set.size === 0) {
-            lineIds.push({ line: line.first, belt: null, why: "no-item" });
+            line_ids.push({ line: line.first, belt: null, why: "no-item" });
             continue;
         }
         const items = [...set].sort(compareItems);
-        const [lane1, lane2] = laneItem;
+        const [lane1, lane2] = lane_item;
         // each line its own id, also where another line carries the same items on the same lanes
         let lanes: BeltLane[];
-        let laneLines: (1 | 2)[] | null;
+        let lane_lines: (1 | 2)[] | null;
         if (lane1 === null && lane2 === null) {
             // the lanes are not known (items seen on splitter or loader pieces only): two items one a lane; one item on
             // both lanes, or on lane 1 beside an empty lane 2 where an inserter picks up from the line (it would pick it
             // up from both lanes otherwise); three or more items one a lane, which the schema refuses
-            const picked = line.pieces.some((piece) => pickedPieces.has(piece));
+            const picked = line.pieces.some((piece) => picked_pieces.has(piece));
             lanes = items.length === 1 ? [{ ingredient: items[0] }, { ingredient: picked ? null : items[0] }] : items.map((ingredient) => ({ ingredient }));
-            laneLines = null;
+            lane_lines = null;
         } else {
             lanes = [{ ingredient: lane1 }, { ingredient: lane2 }];
-            laneLines = [1, 2];
+            lane_lines = [1, 2];
         }
-        const belt: BeltId = { id: belts.length + 1, lines: [line.first], first_line: line.first, items, lanes, lane_lines: laneLines };
+        const belt: BeltId = { id: belts.length + 1, lines: [line.first], first_line: line.first, items, lanes, lane_lines };
         belts.push(belt);
-        lineIds.push({ line: line.first, belt: belt.id, why: null });
+        line_ids.push({ line: line.first, belt: belt.id, why: null });
     }
-    const beltOfPiece = new Map<number, number>();
+    const belt_of_piece = new Map<number, number>();
     for (const line of lines) {
-        const id = lineIds.find((l) => l.line === line.first)?.belt;
-        if (id !== null && id !== undefined) for (const piece of line.pieces) beltOfPiece.set(piece, id);
+        const id = line_ids.find((l) => l.line === line.first)?.belt;
+        if (id !== null && id !== undefined) for (const piece of line.pieces) belt_of_piece.set(piece, id);
     }
 
     // ------------------------------------------------------------ drills
     const drills: DrillId[] = [];
-    const leftOutDrills: LeftOutDrillId[] = [];
+    const left_out_drills: LeftOutDrillId[] = [];
     for (const d of [...flows.drills].sort((a, b) => a.entity_number - b.entity_number)) {
         if (d.ore === null || d.ore === undefined) {
-            leftOutDrills.push({ entity_number: d.entity_number, name: d.name, reason: "no-ore" });
+            left_out_drills.push({ entity_number: d.entity_number, name: d.name, reason: "no-ore" });
             continue;
         }
         const target = targetOf(d.target.entity_number);
         if (target === null) {
-            leftOutDrills.push({ entity_number: d.entity_number, name: d.name, reason: "target-has-no-id" });
+            left_out_drills.push({ entity_number: d.entity_number, name: d.name, reason: "target-has-no-id" });
             continue;
         }
         drills.push({ id: drills.length + 1, entity_number: d.entity_number, name: d.name, target });
@@ -425,25 +425,25 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
     const endId = (end: BuildGeometry["ends"][number]["source"]): EndId | null => {
         if (end === null || end === undefined) return null;
         if (end.target === "belt") {
-            const belt = beltOfPiece.get(end.entity_number);
+            const belt = belt_of_piece.get(end.entity_number);
             return belt === undefined ? null : { type: "belt", id: belt };
         }
         if (end.target === "chest") {
-            const chest = chestIds.get(end.entity_number);
+            const chest = chest_ids.get(end.entity_number);
             return chest === undefined ? null : { type: "chest", id: chest };
         }
-        const machine = machineIds.get(end.entity_number);
+        const machine = machine_ids.get(end.entity_number);
         return machine === undefined ? null : { type: "machine", id: machine };
     };
     const inserters: InserterId[] = [];
-    const leftOut: LeftOutInserter[] = [];
+    const left_out: LeftOutInserter[] = [];
     for (const end of [...geometry.ends].sort((a, b) => a.inserter - b.inserter)) {
         const source = end.source?.target === "chest" && requesters.has(end.source.entity_number) && !flows.requester_arms?.has(end.inserter)
             ? null : endId(end.source);
         const sink = endId(end.sink);
         if (end.sink?.target === "belt" && world.piece(end.sink.entity_number)?.kind === "splitter") differences.push({ code: "splitter-drop", entity_number: end.inserter });
-        if (source === null) leftOut.push({ entity_number: end.inserter, end: "pickup" });
-        else if (sink === null) leftOut.push({ entity_number: end.inserter, end: "drop" });
+        if (source === null) left_out.push({ entity_number: end.inserter, end: "pickup" });
+        else if (sink === null) left_out.push({ entity_number: end.inserter, end: "drop" });
         else inserters.push({ id: inserters.length + 1, entity_number: end.inserter, source, sink });
     }
 
@@ -455,9 +455,9 @@ function numbered(world: BuildWorld, entities: readonly BlueprintEntityRead[], g
         chests,
         drills,
         inserters,
-        left_out_inserters: leftOut,
-        left_out_drills: leftOutDrills,
-        lines: lineIds,
+        left_out_inserters: left_out,
+        left_out_drills,
+        lines: line_ids,
         differences,
         problems,
         final: flows.questions.length === 0,

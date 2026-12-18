@@ -34,7 +34,7 @@ describe('computeMaxSwingsPerSubCycle', () => {
         expect(result).toBe(4);
     });
 
-    // Factorio 2.1.21 (factorio-benchmarks docs/mechanics, machines.md rules 1 and 3 and section 5, "A swung hand is
+    // Factorio (factorio-benchmarks docs/mechanics, machines.md rules 1 and 3 and section 5, "A swung hand is
     // inserted whole"): a machine takes an ingredient while it is under its insertion limit, and a hand goes in whole.
     // The accumulator plant of the ACCUMULATOR_320 sample: iron limit 32, 24.925 iron a second, hands of 16 in a cycle
     // of 8 ticks. The third hand finds 2 * (16 - 3.32) = 25.4 under the limit and goes in; the fourth would find 38.

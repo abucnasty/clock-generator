@@ -1,268 +1,11 @@
-import { ItemMap, type ItemRef } from "../data/item-ref";
-import { FactorioInserterState } from "../state/factorio-state-names";
-import { stockSeriesOf, type ItemStockSeries, type StockRecording } from "./machine-stock";
+import { ItemMap, type ItemRef } from '../data/item-ref';
+import { FactorioInserterState } from '../state/factorio-state-names';
+import { stockSeriesOf, type StockRecording } from './machine-stock';
+import { ON_OTHER, ON_SINK, ON_SOURCE, TICKS_PER_MINUTE, WATCHED_NONE, WATCHED_SINK, WATCHED_SOURCE, watchedClassOf } from './wake-ups-types';
+import type { BeltLineTakers, KeptListsAlarms, PreparedInserter, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';
 
-/**
- * The wake-up lists of the game, and what they cost a build (GOALS.md, goal 2).
- *
- * An inserter with nothing to move goes to sleep on the wake-up list of the machine it waits on. A machine wakes the
- * inserters that put into it when it starts a craft, and the inserters that take from it when it finishes a craft or
- * pays out a productivity bar (`wakeUps` below). A woken inserter looks for something to move, finds nothing or a
- * little, and goes back to sleep: with the debug option `show-wakeup-lists` the yellow line from the
- * inserter to the machine flickers. An inserter that the game updates while the clock has switched it off goes on no
- * list (once a full hand is dropped and its arm is back), and no alarm reaches it until the clock switches it on. But a
- * switch-off sends no alarm: an inserter that the clock switches off while it is in sleep stays on its wakeup list, and
- * the next alarm still gives it a wakeup, in which it finds that it is disabled (a ghost wakeup, which the rule
- * "kept-lists" counts: `countKeptLists`). A wake-up
- * is one such waking, and what a clock is there to spare a build.
- *
- * The game does not let a mod read its wake-up lists, so they are worked out here from what it does show: the state
- * of each inserter, which names what it waits for, and the products each machine has finished. The same working out
- * serves a simulated run and a recording of the game.
- */
-
-/** The end of an inserter whose machine wakes it */
-export type WatchedEnd = "source" | "sink";
-
-/**
- * The list an inserter sleeps on, by the state the game shows for it while it waits: on the machine it takes from
- * while it waits for items, on the machine it puts into while it waits for space. Any other state is on no list.
- *
- * The rule "kept-lists" (`countKeptLists`) also counts the input list of a machine an inserter waiting for items puts
- * into, which wakes it in the game (agricultural science, Factorio 2.1.24).
- */
-export const WATCHED_END: Readonly<Record<string, WatchedEnd | undefined>> = {
-    [FactorioInserterState.WAITING_FOR_SOURCE_ITEMS]: "source",
-    [FactorioInserterState.WAITING_FOR_MORE_ITEMS]: "source",
-    [FactorioInserterState.WAITING_FOR_SPACE_IN_DESTINATION]: "sink",
-};
-
-/** An inserter of a run, with the machines at its ends */
-export interface WatchingInserter {
-    inserter_id: string;
-    /** The machine it takes from; null when it takes from a belt or a chest */
-    source_machine_id: string | null;
-    /** The machine it puts into; null when it puts onto a belt or into a chest */
-    sink_machine_id: string | null;
-    /**
-     * The machine that places its results itself into the chest it takes from (that chest is the machine's result
-     * target): its placings wake it while it waits there for items. Null or absent for any other source.
-     */
-    source_placer_id?: string | null;
-    /** The state the game shows for it after each tick (`defines.entity_status`) */
-    states: readonly string[];
-    /**
-     * Items in its hand after each tick, and the ticks its arm is away swinging back after a drop that empties the hand
-     * (`returnTicksOf`): with both, it is not on a list in those ticks, whatever state the game shows (see `armAway`).
-     * Without them every waiting state counts, as before 0.26.0.
-     */
-    held?: readonly number[];
-    return_ticks?: number;
-    /**
-     * The item in its hand after each tick, "" while empty, and the most its hand holds of an item: with `held` and the
-     * outputs of the machine it takes from (`WatchedMachine.outputs`), what the rule "kept-lists" reads a sleep inside a
-     * tick from (`countKeptLists`).
-     */
-    held_item?: readonly (ItemRef | null)[];
-    hand_size_of?: (item_name: ItemRef) => number;
-    /**
-     * For an inserter that drops on a belt: per tick, whether the lane had room for a stack at its drop spot when it was
-     * updated in the tick. A part hand goes to sleep only with room there, and stays on the update list without (Factorio
-     * 2.1.24: 80 of 80 such takes of a stack inserter with room, none of 50 without). Absent: room.
-     */
-    drop_room?: readonly boolean[];
-    /**
-     * For an inserter that takes from the side of a straight belt: the belt lines it takes from, with the inserters whose
-     * takes move each (`BeltLineTakers`). Under the rule "kept-lists" an empty hand shown waiting for items that its
-     * machine refuses goes to sleep only while every one of them is still. Absent: as before, on a list nothing wakes.
-     */
-    belt_lines?: readonly BeltLineTakers[];
-}
-
-/**
- * A belt line an inserter takes from, and the inserters whose takes move it. A take that empties a stack leaves a gap of
- * one stack (64 units of 1/256 tile) that the line closes at its speed: the line is moving from the take on, and stops in
- * the first tick after the gap is closed (simulation `BeltLineMotion`; 9,658 of 9,658 ticks of line movement on a
- * backed-up turbo belt in Factorio 2.1.24). Worked out from the takers' recorded hands: a rise of the hand by a whole
- * stack or more in a tick is that many stacks emptied (a rise of less than a stack is taken as none).
- */
-export interface BeltLineTakers {
-    line_id: string;
-    /** Units of 1/256 tile the line moves a tick: 8, 16, 24 or 32 */
-    speed: number;
-    /** Items in a stack on the line */
-    stack_size: number;
-    /** The inserters that take from this line */
-    takers: readonly string[];
-}
-
-export interface WatchedMachine {
-    machine_id: string;
-    /** Crafts finished and productivity bars paid out so far, after each tick: what alarms the inserters that take from it */
-    products_finished: readonly number[];
-    /**
-     * The machine truly started a craft in the tick (consumed its ingredients), per tick: what alarms the inserters that
-     * put into it (docs/mechanics D7 a1: a payout wakes no input). From the simulator's own count, or worked out from a
-     * recording. Absent when it cannot be known: the rises of `products_finished` then stand in, as they did before
-     * 0.13.0, and the machine is named in `true_starts_unknown`.
-     */
-    true_starts?: readonly boolean[];
-    /**
-     * Results placed so far where inserters take them, after each tick, for a machine that places its results itself
-     * (rule 18): into its result target, else into its own output. What alarms the inserters that take them, in place of
-     * `products_finished`: a craft that gives no result wakes none of them (recorded on a recycler on scrap). Absent for
-     * any other machine.
-     */
-    results_placed?: readonly number[];
-    /** Items of each result in its output after each tick: read by the rule "kept-lists" (see `countKeptLists`) */
-    outputs?: readonly ItemStockSeries[];
-    /**
-     * Per tick, whether its burner took a fuel item from its fuel slot: alarms the inserters that put into it, under the
-     * rule "kept-lists" (`countKeptLists`). Absent for a machine that burns no fuel, or where it is not known.
-     */
-    fuel_taken?: readonly boolean[];
-    /**
-     * Per tick, whether an inserter put fuel into its fuel slot: alarms the inserters that take from it, under the rule
-     * "kept-lists". Absent where it is not known.
-     */
-    fuel_put_in?: readonly boolean[];
-}
-
-/**
- * Why a machine's alarm, in a tick the game shows the inserter waiting on its list, is not counted as a wake-up: the
- * arm is still swinging back from a drop that emptied its hand ("arm away"), so it is not asleep on the list
- */
-export type UncountedWake = "arm away";
-
-export interface InserterWakeUps {
-    inserter_id: string;
-    /** Times a machine it slept on woke it, a minute: `input_wake_ups_per_minute` and `output_wake_ups_per_minute` */
-    wake_ups_per_minute: number;
-    /** The wake-ups from the list of the machine it puts into (it was woken as an input of that machine), a minute */
-    input_wake_ups_per_minute: number;
-    /** The wake-ups from the list of the machine it takes from, or of the machine that places into the chest it takes from, a minute */
-    output_wake_ups_per_minute: number;
-    /** Alarms in ticks it showed a waiting state that are not counted as wake-ups, a minute, by why (see UncountedWake) */
-    uncounted_per_minute: Record<UncountedWake, number>;
-    /** Times the machines at its ends woke their lists, a minute: the most it could be woken */
-    alarms_per_minute: number;
-    /** Share of the ticks the game shows it as enabled */
-    enabled_share: number;
-    /** Share of the ticks it was enabled and asleep on a list */
-    waiting_share: number;
-}
-
-export interface WakeUps {
-    /** Ticks the count covers */
-    ticks: number;
-    /** Sum over the inserters, a minute */
-    wake_ups_per_minute: number;
-    /** Sum over the inserters of the alarms not counted, a minute, by why */
-    uncounted_per_minute: Record<UncountedWake, number>;
-    inserters: InserterWakeUps[];
-    /** Machines without `true_starts`, whose finishes and payouts alarmed their sink lists instead */
-    true_starts_unknown: string[];
-}
-
-const TICKS_PER_MINUTE = 3600;
-
-/**
- * The ticks, from the one in which a drop empties its hand, after which an inserter's arm is still away: the drop tick
- * and the turn back, `rotation_ticks` (the simulator's ticks a turn, inserter-spec.ts) and one, which is
- * ceil(0.5 / rotation speed) - 1 of the game data: 4 for the legendary stack inserter, which drops in tick d, turns
- * back in d + 1 to d + 3 and picks up again from d + 4. The game shows "waiting for space" on such an arm when the
- * machine it dropped into is full, and it is on no list (the circuit export build's takers in the game read W W W W F F F W).
- */
-export function returnTicksOf(rotation_ticks: number): number {
-    return rotation_ticks + 1;
-}
-
-/**
- * Whether the arm is away after `tick`: within `return_ticks` of the latest tick at or before it in which the hand fell
- * to empty. A hand that falls but stays above empty (a part hand dropped) waits where it is, and is not away.
- */
-export function armAwayOf(held: readonly number[] | undefined, return_ticks: number | undefined): (tick: number) => boolean {
-    if (held === undefined || held.length === 0 || return_ticks === undefined || return_ticks <= 0) {
-        return () => false;
-    }
-    let emptied = -Infinity;
-    let scanned = 0;
-    // called with ticks in rising order
-    return tick => {
-        for (; scanned <= tick && scanned < held.length; scanned++) {
-            if (scanned > 0 && held[scanned] === 0 && held[scanned - 1] > 0) {
-                emptied = scanned;
-            }
-        }
-        return tick - emptied < return_ticks;
-    };
-}
-
-/** The lists an inserter sleeps on under the rule "kept-lists", as bits */
-const ON_SOURCE = 1;
-const ON_SINK = 2;
-/** A list nothing here alarms: a belt's or a chest's (the inserter is asleep, and no machine wakes it) */
-const ON_OTHER = 4;
-
-/** What `WATCHED_END` names for a state, as a class: no list, the source's, the sink's, or another value it holds */
-const WATCHED_NONE = 0;
-const WATCHED_SOURCE = 1;
-const WATCHED_SINK = 2;
-const WATCHED_OTHER = 3;
-
-function watchedClassOf(state: string): number {
-    const end = WATCHED_END[state];
-    return end === undefined ? WATCHED_NONE : end === "source" ? WATCHED_SOURCE : end === "sink" ? WATCHED_SINK : WATCHED_OTHER;
-}
-
-/**
- * What the rule "kept-lists" reads of one inserter tick by tick, worked out once a call (`preparedOf`) for both passes:
- * each tick from 0 to the end of the count
- */
-interface PreparedInserter {
-    /** 1 where its state is the clock's switch-off */
-    readonly off: Uint8Array;
-    /** The class of its state (`watchedClassOf`) */
-    readonly watched: Uint8Array;
-    /** 1 where another inserter that takes from the machine it puts into took (that one's hand rose) */
-    readonly taken_by: Uint8Array;
-    /**
-     * Each tick of its hand: the latest tick at or before it in which the hand fell to empty, -1 where none (what
-     * `armAwayOf` reads); null where its arm is never away (no hand or no turn back)
-     */
-    readonly emptied: Int32Array | null;
-    /** The most its hand holds of each item, as `hand_size_of` gave it */
-    readonly hand_sizes: ItemMap<number>;
-}
-
-/** What alarms each machine's two lists in a tick, under the rule "kept-lists" (`keptListsAlarms`) */
-interface KeptListsAlarms {
-    /** The ticks the alarms below are worked out for: 0 to this one, less one */
-    readonly to_tick: number;
-    /** Alarms of the machine's input list in the machine's part of the tick, 1 a tick: a craft start, a fuel item taken */
-    readonly input: ReadonlyMap<string, Uint8Array>;
-    /** Alarms of the machine's input list by an inserter's take from its output, the inserter that took it apart */
-    readonly taken: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[] }[]>;
-    /** Alarms of the machine's output list in the machine's part of the tick, 1 a tick: a result placed (a finish or a payout) */
-    readonly output: ReadonlyMap<string, Uint8Array>;
-    /** Alarms of the machine's output list by an inserter putting fuel in */
-    readonly fuel_put_in: ReadonlyMap<string, readonly boolean[]>;
-    /** The inserters that put into each machine: a fall of a hand in a tick fuel was put in is the one that put it */
-    readonly feeders: ReadonlyMap<string, readonly { inserter_id: string; held: readonly number[] }[]>;
-    /** Items in each machine's output after each tick */
-    readonly outputs: ReadonlyMap<string, readonly ItemStockSeries[]>;
-    /**
-     * Per inserter, the tick it last joined the update list, after each tick (a first pass of the rule): the game updates
-     * the latest joined first, so a take by an inserter that joined before another is made after that one's update
-     */
-    joined?: ReadonlyMap<string, Int32Array>;
-    /** Every inserter's hand after each tick: the takes that move the belt lines (`BeltLineTakers`) */
-    readonly hands: ReadonlyMap<string, readonly number[]>;
-    /** Per belt line, whether it is moving in each tick after the belt's part of it (`lineMovingOf`), worked out once */
-    readonly line_moving: Map<string, Uint8Array>;
-    /** Per inserter, what the rule reads of it (`preparedOf`), worked out once */
-    readonly prepared: Map<WatchingInserter, PreparedInserter>;
-}
+export { WATCHED_END, armAwayOf, returnTicksOf } from './wake-ups-types';
+export type { BeltLineTakers, InserterWakeUps, UncountedWake, WakeUps, WatchedEnd, WatchedMachine, WatchingInserter } from './wake-ups-types';
 
 /** What the rule reads of an inserter tick by tick (`PreparedInserter`), worked out at its first count of the call */
 function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): PreparedInserter {
@@ -309,6 +52,7 @@ function preparedOf(inserter: WatchingInserter, alarms: KeptListsAlarms): Prepar
     return prepared;
 }
 
+
 /**
  * Whether a belt line is moving in each tick after the belt's part of it, before the inserters: a moving line closes its
  * gap by its speed, and stops in the first tick no gap is left; the takes of a tick then add a stack of gap each
@@ -333,6 +77,7 @@ function lineMovingOf(line: BeltLineTakers, hands: ReadonlyMap<string, readonly 
     }
     return moving;
 }
+
 
 function keptListsAlarms(inserters: readonly WatchingInserter[], machines: readonly WatchedMachine[], to_tick: number): KeptListsAlarms {
     const input = new Map<string, Uint8Array>();
@@ -380,14 +125,19 @@ function keptListsAlarms(inserters: readonly WatchingInserter[], machines: reado
     return { to_tick, input, taken, output, fuel_put_in, feeders, outputs, hands, line_moving: new Map(), prepared: new Map() };
 }
 
+
 /** The part of a tick an inserter joins the update list in: by another inserter's alarm, a machine's, its clock's switch-on */
 const JOIN_INSERTERS = 0;
+
 const JOIN_MACHINES = 1;
+
 const JOIN_SWITCH_ON = 2;
+
 /** When an inserter joined the update list, ordered: a later key is updated earlier in the next ticks */
 function joinKey(tick: number, part: number): number {
     return tick * 4 + part;
 }
+
 
 /** `keptListsAlarms` with the ticks each inserter joined the update list, from a first pass that has every take after */
 function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines: readonly WatchedMachine[], to_tick: number): KeptListsAlarms {
@@ -400,36 +150,37 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
     return { ...first_pass, joined };
 }
 
+
 /**
  * The rule "kept-lists" for one inserter: the lists it is on, worked out tick by tick from the start of the run, from
- * what was read in the running game (Factorio 2.1.24, three builds:
+ * what was read in the running game (three builds:
  * a stack inserter taking from an electromagnetic plant onto a belt, the sample electromagnetic science build, the
  * sample agricultural science build; it gives the game's wake-ups by a machine tick for tick on the first two, and on
  * the third all of them and 7 more in ten window cycles, `wake-ups.test.ts`):
  * - **A sleep.** An inserter on the update list goes to sleep in its own update when it finds nothing to do: waiting
- *   for room in a machine, on that machine's input list; waiting for items, on the list of the machine it takes from,
- *   and, from a machine into a machine, also on the input list of the one it puts into when its hand took part of a
- *   hand in that update, or is empty while there were items to take (the machine it puts into refused them). What it waits for is read off the state
- *   it shows after the tick before, where that was a wait and its hand has not changed, else after the tick (that is
- *   read after the machines' part of the tick). A taker that shows working read off its hand (on the update list when
- *   the tick began, its arm at home, its hand not fallen and not full, room at a belt it drops on: `drop_room`). An
- *   arm still away from a drop, or a hand waiting for room on a belt or in a chest, stays on the update list.
+ * for room in a machine, on that machine's input list; waiting for items, on the list of the machine it takes from,
+ * and, from a machine into a machine, also on the input list of the one it puts into when its hand took part of a
+ * hand in that update, or is empty while there were items to take (the machine it puts into refused them). What it waits for is read off the state
+ * it shows after the tick before, where that was a wait and its hand has not changed, else after the tick (that is
+ * read after the machines' part of the tick). A taker that shows working read off its hand (on the update list when
+ * the tick began, its arm at home, its hand not fallen and not full, room at a belt it drops on: `drop_room`). An
+ * arm still away from a drop, or a hand waiting for room on a belt or in a chest, stays on the update list.
  * - **What wakes a list.** A machine's input list: a craft start, its burner taking a fuel item, another inserter
- *   taking from its output. Its output list: a result (a finish or a payout; a placing for a machine that places its
- *   results itself), an inserter putting fuel in. The first alarm on any of its lists wakes it, also later in the tick
- *   it went to sleep in: always by a machine, and by another inserter's take or fuel when that one is updated after it.
- *   The game updates first the inserter that joined the update list last (`joinKey`): by an inserter's alarm, then by
- *   a machine's, then by its clock's switch-on; of two switched on in one tick the other first, of two woken in one
- *   part of a tick this one first (the 7 above are of this kind: the game updates its machines in an order a
- *   recording does not hold).
+ * taking from its output. Its output list: a result (a finish or a payout; a placing for a machine that places its
+ * results itself), an inserter putting fuel in. The first alarm on any of its lists wakes it, also later in the tick
+ * it went to sleep in: always by a machine, and by another inserter's take or fuel when that one is updated after it.
+ * The game updates first the inserter that joined the update list last (`joinKey`): by an inserter's alarm, then by
+ * a machine's, then by its clock's switch-on; of two switched on in one tick the other first, of two woken in one
+ * part of a tick this one first (the 7 above are of this kind: the game updates its machines in an order a
+ * recording does not hold).
  * - **A switch-off sends no alarm.** An inserter switched off while asleep keeps its lists, input or output side,
- *   until an alarm wakes it; the update that brings finds it disabled and leaves it on no list, once a full hand is
- *   dropped and its arm is back.
+ * until an alarm wakes it; the update that brings finds it disabled and leaves it on no list, once a full hand is
+ * dropped and its arm is back.
  * A clock's switch-on wakes an inserter too, and is left out here by design (the clock is there to make it).
  *
  * Run from the first tick of the run, so that a list kept from before `first` counts; counted from `first`.
  */
-function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, first: number, to_tick: number, on_wake?: WakeListener,
+function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, first: number, to_tick: number, onWake?: WakeListener,
     trace?: (tick: number, lists: number, awake: boolean, last_join: number) => void):
     { woken_at_sink: number; woken_at_source: number; woken: number; away: number; alarms: number; enabled: number; waiting: number } {
     const { source_machine_id: source, sink_machine_id: sink } = inserter;
@@ -437,10 +188,10 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const { off, watched, taken_by, emptied, hand_sizes } = preparedOf(inserter, alarms);
     const held = inserter.held ?? [];
     const held_item = inserter.held_item;
-    const hand_size = inserter.hand_size_of;
+    const handSize = inserter.handSizeOf;
     const handSizeOf = (item: ItemRef): number => {
         let size = hand_sizes.get(item);
-        if (size === undefined) hand_sizes.set(item, size = hand_size!(item));
+        if (size === undefined) hand_sizes.set(item, size = handSize!(item));
         return size;
     };
     // as `armAwayOf`, whose closure remembers the furthest tick it scanned: asked for the tick before after this tick,
@@ -497,7 +248,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     const sourceHadItems = (tick: number) => source_items.reduce((sum, series) => sum + series[tick - 1], 0) > takenBefore(tick);
     const full = (tick: number) => {
         const item = held_item?.[tick];
-        return item != null && hand_size !== undefined && held[tick] >= handSizeOf(item);
+        return item != null && handSize !== undefined && held[tick] >= handSizeOf(item);
     };
 
     // the belt lines it takes from, each moving after the belt's part of a tick, and their takers updated before it
@@ -540,7 +291,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             ? watched[tick - 1] : watched[tick];
         if (end === WATCHED_SINK) {
             // waiting for room on a belt or in a chest: it stays on the update list (a hand that drops on a belt goes on
-            // dropping as the belt makes room; front-exit build, 2.1.24)
+            // dropping as the belt makes room; front-exit build)
             return sink !== null ? ON_SINK : 0;
         }
         if (end === WATCHED_SOURCE) {
@@ -551,7 +302,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     };
     /** The lists of a sleep in its own update read off its hand, for an inserter that takes from a machine (or 0) */
     const takerSleep = (tick: number): number =>
-        source === null || inserter.held === undefined || held_item === undefined || hand_size === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
+        source === null || inserter.held === undefined || held_item === undefined || handSize === undefined || held[tick] < held[tick - 1] || full(tick) || inserter.drop_room?.[tick] === false || armAway(tick) ? 0 : waitingForItems(tick);
     /** The list alarmed after its own update in the tick, of those it went to sleep on in it, and the part of the tick */
     let woke_in = JOIN_MACHINES;
     const alarmedAfter = (slept: number, tick: number): WatchedEnd | null => {
@@ -647,7 +398,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             if (shown_end !== WATCHED_NONE && armAway(tick - 1) && (shown_end === WATCHED_SINK ? sinkAlarmed(tick) : sourceAlarmed(tick))) away++;
             if (woke === "sink") woken_at_sink++;
             if (woke === "source") woken_at_source++;
-            if (woke !== null) on_wake?.(inserter.inserter_id, tick, woke, woke_in === JOIN_INSERTERS ? "inserter" : "machine");
+            if (woke !== null) onWake?.(inserter.inserter_id, tick, woke, woke_in === JOIN_INSERTERS ? "inserter" : "machine");
             alarm_count += (sourceAlarmed(tick) ? 1 : 0) + (sinkAlarmed(tick) ? 1 : 0);
             if (off[tick] !== 1) {
                 enabled++;
@@ -658,14 +409,17 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
     return { woken_at_sink, woken_at_source, woken: woken_at_sink + woken_at_source, away, alarms: alarm_count, enabled, waiting };
 }
 
+
 /**
  * What alarmed the list of a wake-up: the machine (a craft start or a fuel item taken on its input list, a result on its
  * output list), or another inserter (a take from the machine's output on its input list, fuel put in on its output list)
  */
 export type WakeCause = "machine" | "inserter";
 
+
 /** Called once for each wake-up counted, with the tick it happens in, the end whose machine woke the inserter, and what alarmed that list */
 export type WakeListener = (inserter_id: string, tick: number, end: WatchedEnd, by: WakeCause) => void;
+
 
 /**
  * Wake-ups of every inserter over the ticks `from_tick` (inclusive) to `to_tick` (exclusive) of a run.
@@ -675,13 +429,13 @@ export type WakeListener = (inserter_id: string, tick: number, end: WatchedEnd, 
  * docs/mechanics, machines.md D7): the inserters that take from a machine are woken when it finishes a craft or pays
  * out a productivity bar (D7 b, part hands); the inserters that put into a machine are woken when it starts a craft,
  * consuming its ingredients, and not by a payout (D7 a1, confirmed on two designs of one machine type, the advanced
- * circuit electromagnetic plant; other machine types untested). Before 0.13.0 both lists were woken by finishes and
+ * circuit electromagnetic plant; other machine types untested). both lists were woken by finishes and
  * payouts. A machine that places its results itself wakes the inserters that take them when it places one, into its own
  * output or into its result target (a chest), and not when a craft gives none (rule 18; recorded on a recycler on scrap,
- * 2.1.21: a stack inserter waiting with a part hand showed working in each of 1,708 ticks a result of another item came,
+ * a stack inserter waiting with a part hand showed working in each of 1,708 ticks a result of another item came,
  * and in none of 1,198 in which a craft gave nothing). Any other belt and chest finishes no crafts and wakes no one here.
  * An inserter whose arm is away, swinging back from a drop that emptied its hand, is on no list whatever state it shows
- * (since 0.26.0, where the hand and the turn are given): those alarms are kept apart (`uncounted_per_minute`).
+ * (where the hand and the turn are given): those alarms are kept apart (`uncounted_per_minute`).
  * The rule "kept-lists" (`countKeptLists`) works out the lists each inserter is on.
  */
 export function wakeUps(
@@ -689,35 +443,36 @@ export function wakeUps(
     machines: readonly WatchedMachine[],
     from_tick: number,
     to_tick: number,
-    on_wake?: WakeListener,
+    onWake?: WakeListener,
 ): WakeUps {
     const first = Math.max(1, from_tick);
     const ticks = Math.max(0, to_tick - first);
     const true_starts_unknown = machines.filter(machine => machine.true_starts === undefined).map(machine => machine.machine_id);
-    const per_minute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
+    const perMinute = (count: number) => ticks === 0 ? 0 : count * TICKS_PER_MINUTE / ticks;
     const share = (count: number) => ticks === 0 ? 0 : count / ticks;
 
     const kept_alarms = keptListsAlarmsInOrder(inserters, machines, to_tick);
     const counted = inserters.map(inserter =>
-        ({ inserter_id: inserter.inserter_id, ...countKeptLists(inserter, kept_alarms, first, to_tick, on_wake) }));
+        ({ inserter_id: inserter.inserter_id, ...countKeptLists(inserter, kept_alarms, first, to_tick, onWake) }));
 
     return {
         ticks,
-        wake_ups_per_minute: per_minute(counted.reduce((sum, it) => sum + it.woken, 0)),
-        uncounted_per_minute: { "arm away": per_minute(counted.reduce((sum, it) => sum + it.away, 0)) },
+        wake_ups_per_minute: perMinute(counted.reduce((sum, it) => sum + it.woken, 0)),
+        uncounted_per_minute: { "arm away": perMinute(counted.reduce((sum, it) => sum + it.away, 0)) },
         inserters: counted.map(it => ({
             inserter_id: it.inserter_id,
-            wake_ups_per_minute: per_minute(it.woken),
-            input_wake_ups_per_minute: per_minute(it.woken_at_sink),
-            output_wake_ups_per_minute: per_minute(it.woken_at_source),
-            uncounted_per_minute: { "arm away": per_minute(it.away) },
-            alarms_per_minute: per_minute(it.alarms),
+            wake_ups_per_minute: perMinute(it.woken),
+            input_wake_ups_per_minute: perMinute(it.woken_at_sink),
+            output_wake_ups_per_minute: perMinute(it.woken_at_source),
+            uncounted_per_minute: { "arm away": perMinute(it.away) },
+            alarms_per_minute: perMinute(it.alarms),
             enabled_share: share(it.enabled),
             waiting_share: share(it.waiting),
         })),
         true_starts_unknown,
     };
 }
+
 
 /** Per tick, whether a running total rose in it (a place the totals leave empty, none: read as no rise) */
 function rises(totals: readonly number[]): boolean[] {
@@ -726,6 +481,7 @@ function rises(totals: readonly number[]): boolean[] {
     for (let tick = 1; tick < totals.length; tick++) rose[tick] = totals[tick] > totals[tick - 1];
     return rose;
 }
+
 
 /** The machine ids at the ends of an inserter, as the stock of a run names its machines */
 export interface InserterEnds {
@@ -737,19 +493,21 @@ export interface InserterEnds {
     /** The ticks its arm is away after a drop that empties its hand (see WatchingInserter, returnTicksOf) */
     return_ticks?: number;
     /** The most its hand holds of an item (see WatchingInserter) */
-    hand_size_of?: (item_name: ItemRef) => number;
+    handSizeOf?: (item_name: ItemRef) => number;
     /** The belt lines it takes from (see WatchingInserter) */
     belt_lines?: readonly BeltLineTakers[];
 }
+
 
 /**
  * Wake-ups of a simulated run, from the tick `from_tick` to its end. The rule "kept-lists" reads the items in the hands
  * and in the machines' outputs where the stock recorded them (`StockRecorder`, "wake-ups").
  */
-export function wakeUpsOfStock(stock: StockRecording, ends: readonly InserterEnds[], from_tick: number, on_wake?: WakeListener): WakeUps {
+export function wakeUpsOfStock(stock: StockRecording, ends: readonly InserterEnds[], from_tick: number, onWake?: WakeListener): WakeUps {
     const { inserters, machines } = watchedOfStock(stock, ends);
-    return wakeUps(inserters, machines, from_tick, stock.ticks, on_wake);
+    return wakeUps(inserters, machines, from_tick, stock.ticks, onWake);
 }
+
 
 /** The inserters and machines of a simulated run as the rule "kept-lists" reads them */
 function watchedOfStock(stock: StockRecording, ends: readonly InserterEnds[]): { inserters: WatchingInserter[]; machines: WatchedMachine[] } {
@@ -774,6 +532,7 @@ function watchedOfStock(stock: StockRecording, ends: readonly InserterEnds[]): {
     return { inserters, machines };
 }
 
+
 /**
  * A ghost wakeup of a run: an alarm that woke an inserter the clock had switched off while it was asleep on a machine's
  * list (a switch-off sends no alarm, so it kept the list; see `countKeptLists`). The update the alarm brings finds the
@@ -791,6 +550,7 @@ export interface GhostWakeUp {
     asleep_from: number;
 }
 
+
 /**
  * The ghost wakeups of a simulated run, from the tick `from_tick` to its end (`ghostWakeUps`)
  */
@@ -798,6 +558,7 @@ export function ghostWakeUpsOfStock(stock: StockRecording, ends: readonly Insert
     const { inserters, machines } = watchedOfStock(stock, ends);
     return ghostWakeUps(inserters, machines, from_tick, stock.ticks);
 }
+
 
 /**
  * The ghost wakeups of a run over the ticks `from_tick` (inclusive) to `to_tick` (exclusive): the wake-ups of the rule

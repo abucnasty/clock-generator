@@ -25,9 +25,9 @@ export type TierSuite = {
     build: string;
     record: string;
     units: number;
-    leftOut: LeftOut;
+    left_out: LeftOut;
     dropped?: Dropped;
-    searchDeeper?: boolean;
+    search_deeper?: boolean;
     /**
      * Pairs the paste with the sample one to one and holds its clock to the record's (moved: false, equal) or to another clock
      * (moved: true). Without it, the suite asks only for a clock for the whole build.
@@ -41,34 +41,34 @@ export function tierSuite(suite: TierSuite): () => PasteClockRun {
     let run: PasteClockRun;
 
     beforeAll(async () => {
-        const sampleFile = path.join(ENGINE, build.blueprint.replace(/\.scaffold$/, ".json"));
+        const sample_file = path.join(ENGINE, build.blueprint.replace(/\.scaffold$/, ".json"));
         const positioned = JSON.parse(read(path.join(FIXTURES, build.read))) as ReadFile;
         run = await pasteClock({
             name: suite.build,
             text: read(path.join(ENGINE, build.blueprint)).trim(),
             data: data(),
-            source: build.read_kind === "config" ? (JSON.parse(read(sampleFile)) as ReadFile) : positioned,
+            source: build.read_kind === "config" ? (JSON.parse(read(sample_file)) as ReadFile) : positioned,
             positioned,
             translation: build.frame.translation,
             research: build.research,
-            sample: JSON.parse(read(sampleFile)) as SampleFile,
+            sample: JSON.parse(read(sample_file)) as SampleFile,
             units: suite.units,
-            leftOut: suite.leftOut,
-            searchDeeper: suite.searchDeeper,
+            left_out: suite.left_out,
+            search_deeper: suite.search_deeper,
             ...(suite.dropped !== undefined && { dropped: suite.dropped }),
             record: recordOf(suite.record),
         });
     });
 
     it("holds the units of the sample and has every question answered by the file", () => {
-        expect(run.unitsFound).toBe(suite.units);
+        expect(run.units_found).toBe(suite.units);
         expect(run.settled.unanswered).toEqual([]);
     });
 
     if (suite.paired !== undefined) {
         it("pairs every entity with the sample's, one to one, but those it leaves out", () => {
             expect(run.pairing.failures).toEqual([]);
-            expect(run.pairing.leftOut).toEqual({ machine: [], drill: [], inserter: [], chest: [], ...suite.leftOut });
+            expect(run.pairing.left_out).toEqual({ machine: [], drill: [], inserter: [], chest: [], ...suite.left_out });
         });
     }
 
@@ -100,35 +100,35 @@ type Case = { scaffold: string; sample: string; record: string; translation: Poi
  * have an entry in moves.json and move the way it says; a build that is not moved must have none.
  */
 export function mappedSuite(build: string, moved: boolean): void {
-    const sampleCase = JSON.parse(read(path.join(PASTE_CLOCK, "cases", `${build}.json`))) as Case;
+    const sample_case = JSON.parse(read(path.join(PASTE_CLOCK, "cases", `${build}.json`))) as Case;
     const MOVES = JSON.parse(read(path.join(PASTE_CLOCK, "moves.json"))) as Record<string, { direction: string; cause: string }>;
     let run: PasteClockRun;
 
     beforeAll(async () => {
         run = await pasteClock({
             name: build,
-            text: read(path.join(ENGINE, sampleCase.scaffold)).trim(),
+            text: read(path.join(ENGINE, sample_case.scaffold)).trim(),
             data: data(),
-            source: sampleCase.read,
-            positioned: sampleCase.read,
-            translation: sampleCase.translation,
-            research: sampleCase.research,
-            sample: JSON.parse(read(path.join(ENGINE, sampleCase.sample))) as SampleFile,
+            source: sample_case.read,
+            positioned: sample_case.read,
+            translation: sample_case.translation,
+            research: sample_case.research,
+            sample: JSON.parse(read(path.join(ENGINE, sample_case.sample))) as SampleFile,
             units: 1,
-            leftOut: sampleCase.left_out,
-            idMap: sampleCase.id_map,
-            record: recordOf(sampleCase.record),
+            left_out: sample_case.left_out,
+            id_map: sample_case.id_map,
+            record: recordOf(sample_case.record),
         });
     });
 
     it("holds one unit of the sample and has every question answered by the file", () => {
-        expect(run.unitsFound).toBe(1);
+        expect(run.units_found).toBe(1);
         expect(run.settled.unanswered).toEqual([]);
     });
 
     it("pairs every entity with the sample's by the id map, but those it leaves out", () => {
         expect(run.pairing.failures).toEqual([]);
-        expect(run.pairing.leftOut).toEqual({ machine: [], drill: [], inserter: [], chest: [], ...sampleCase.left_out });
+        expect(run.pairing.left_out).toEqual({ machine: [], drill: [], inserter: [], chest: [], ...sample_case.left_out });
     });
 
     it("generates a clock", () => {

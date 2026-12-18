@@ -4,7 +4,7 @@ import { ConfigSchema, importBlueprint, type Config, type FactorioData } from 'c
 import { expect, it, vi } from 'vitest';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import stoneScaffold from '../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.scaffold?raw';
-import { coreModule } from '../test/coreWasm';
+import { core_module } from '../test/coreWasm';
 import { show } from '../test/fixtures';
 import { openCoreJob } from '../worker/coreSession';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';
@@ -32,7 +32,7 @@ it("keeps a drill's chest target through the form and a saved build", () => {
     expect(ConfigSchema.parse(formDataToConfig(saved))).toEqual(config);
 });
 
-const showDrills = (form: ConfigFormData, onUpdate: Parameters<typeof DrillsForm>[0]['onUpdate'] = vi.fn()) => show(<DrillsForm drills={form.drills!.configs} minedItemNames={['iron-ore', 'stone']}
+const showDrills = (form: ConfigFormData, onUpdate: Parameters<typeof DrillsForm>[0]['onUpdate'] = vi.fn()) => show(<DrillsForm drills={form.drills!.configs} mined_item_names={['iron-ore', 'stone']}
     machines={form.machines} belts={form.belts} chests={form.chests} inserters={form.inserters}
     onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
 const target = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Drop target, Drill 1' });
@@ -71,7 +71,7 @@ function pastedStoneBuild(): ConfigFormData {
 function stoneInMachine(form: ConfigFormData, id: number): number {
     const edited: Record<string, unknown> = { ...formDataToConfig(form) };
     delete edited.research;
-    const job = openCoreJob(coreModule, factorioData);
+    const job = openCoreJob(core_module, factorioData);
     try {
         // Let the drill fill the assembler. With no steel or sticks supplied, the rail recipe cannot use the stone.
         const steps = [...Array.from({ length: 1200 }, () => ({ tick: {} })), { input: { machine: `machine:${id}`, item: { name: 'stone', quality: 'normal' } } }];
@@ -113,8 +113,8 @@ it('R4 keeps the pasted No research stop after deleting the drill’s machine an
 it.each([
     ['no-research', { type: 'machine', id: 1, stop_margin: 20 }],
     ['all-finite-research', { type: 'machine', id: 1 }],
-] as const)('uses the build’s %s margin when a drill moves from a chest to a machine', (templateId, expected) => {
-    const template = TEMPLATES.find(candidate => candidate.id === templateId)!;
+] as const)('uses the build’s %s margin when a drill moves from a chest to a machine', (template_id, expected) => {
+    const template = TEMPLATES.find(candidate => candidate.id === template_id)!;
     const form = configToFormData({ ...config, research: {
         profile: template.name, template: template.id, bonuses: template.bonuses,
         base: { machines: [], drills: [], silos: [], inserters: [], belts: [] },

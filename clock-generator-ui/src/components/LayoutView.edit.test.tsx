@@ -35,7 +35,7 @@ const form = build({
 /** What the page gives the Diagram's dialog, each change a mock to check */
 const dialogProps = (): EntityDialogProps => ({
     machines: form.machines, inserters: form.inserters, belts: form.belts, chests: form.chests, drills: form.drills!.configs,
-    recipeNames: ['iron-gear-wheel'], itemNames: ['iron-plate'], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('iron-gear-wheel')] }),
+    recipe_names: ['iron-gear-wheel'], item_names: ['iron-plate'], mined_item_names: [], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('iron-gear-wheel')] }),
     onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(), onUpdateDrill: vi.fn(),
     onDeleteMachine: vi.fn(), onDeleteInserter: vi.fn(), onDeleteBelt: vi.fn(), onDeleteChest: vi.fn(), onDeleteDrill: vi.fn(),
 });

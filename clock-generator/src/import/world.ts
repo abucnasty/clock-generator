@@ -253,9 +253,9 @@ type Work = {
     partner: Work | null;
     inputs: Set<Work>;
     outputs: Set<Work>;
-    sideLoads: { receiver: Work; lane: 1 | 2; passing: (1 | 2)[] }[];
-    inputPriority: string;
-    outputPriority: string;
+    side_loads: { receiver: Work; lane: 1 | 2; passing: (1 | 2)[] }[];
+    input_priority: string;
+    output_priority: string;
     halves: { left: Tile; right: Tile } | null;
     ends: { back: Tile; front: Tile } | null;
 };
@@ -373,7 +373,7 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
 
     // the belt pieces
     const works: Work[] = [];
-    const workOf = new Map<PlacedEntity, Work>();
+    const work_of = new Map<PlacedEntity, Work>();
     for (const entity of placed) {
         const kind = entity.prototype === null ? undefined : PIECE_KINDS[entity.prototype];
         if (!kind || !entity.placed) continue;
@@ -398,9 +398,9 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
             partner: null,
             inputs: new Set(),
             outputs: new Set(),
-            sideLoads: [],
-            inputPriority: raw?.input_priority ?? "none",
-            outputPriority: raw?.output_priority ?? "none",
+            side_loads: [],
+            input_priority: raw?.input_priority ?? "none",
+            output_priority: raw?.output_priority ?? "none",
             halves: null,
             ends: null,
         };
@@ -421,11 +421,11 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
             };
         }
         works.push(work);
-        workOf.set(entity, work);
+        work_of.set(entity, work);
     }
     const workAt = (tile: Tile): Work | undefined => {
         const entity = entityAt(tile);
-        return entity ? workOf.get(entity) : undefined;
+        return entity ? work_of.get(entity) : undefined;
     };
 
     // an underground entrance pairs with the first underground belt of its name on its line, if that is an exit facing the same way
@@ -438,7 +438,7 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
         for (let k = 1; k <= p.reach; k += 1) {
             const q = entityAt(step(p.entity.tiles[0], p.direction, k));
             if (q && q.name === p.entity.name) {
-                const other = workOf.get(q);
+                const other = work_of.get(q);
                 if (other && (other.direction === p.direction || other.direction === behind(p.direction))) {
                     if (other.end === "output" && other.direction === p.direction) {
                         p.partner = other;
@@ -479,11 +479,11 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
     for (const r of works) {
         if (r.kind !== "belt") continue;
         const mine = feeds.filter((f) => f.receiver === r);
-        const fromBehind = mine.filter((f) => f.how === "behind");
-        const fromSide = mine.filter((f) => f.how === "side");
-        if (fromBehind.length === 0 && fromSide.length === 1) {
-            r.shape = r.direction === turnRight(fromSide[0].direction) ? "right" : "left";
-            fromSide[0].how = "curve";
+        const from_behind = mine.filter((f) => f.how === "behind");
+        const from_side = mine.filter((f) => f.how === "side");
+        if (from_behind.length === 0 && from_side.length === 1) {
+            r.shape = r.direction === turnRight(from_side[0].direction) ? "right" : "left";
+            from_side[0].how = "curve";
         } else {
             r.shape = "straight";
         }
@@ -501,7 +501,7 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
             else if (r.kind === "underground" && r.end === "output" && s === r.direction) passing.push(line);
             else if (r.kind === "underground" && r.end === "input" && s === behind(r.direction)) passing.push(line);
         }
-        p.sideLoads.push({ receiver: r, lane, passing });
+        p.side_loads.push({ receiver: r, lane, passing });
     }
 
     // the finished pieces
@@ -516,8 +516,8 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
             splitter = {
                 left: halves.left,
                 right: halves.right,
-                input_priority: p.inputPriority,
-                output_priority: p.outputPriority,
+                input_priority: p.input_priority,
+                output_priority: p.output_priority,
                 inputs: [fed(halves.left), fed(halves.right)],
                 outputs: [feeding("left"), feeding("right")],
             };
@@ -533,17 +533,17 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
             partner: p.partner ? p.partner.entity.entity_number : null,
             inputs: numbers(p.inputs),
             outputs: numbers(p.outputs),
-            side_loads: p.sideLoads
+            side_loads: p.side_loads
                 .map((s) => ({ receiver: s.receiver.entity.entity_number, lane: s.lane, passing: s.passing, mark: null }))
                 .sort((a, b) => a.receiver - b.receiver || a.lane - b.lane),
             splitter,
             loader,
         };
     });
-    const entityByNumber = new Map(placed.map((e) => [e.entity_number, e]));
-    const pieceByNumber = new Map(pieces.map((p) => [p.entity_number, p]));
-    const piece = (entityNumber: number) => pieceByNumber.get(entityNumber);
-    const pieceList = (numbersOf: number[]) => numbersOf.flatMap((n) => piece(n) ?? []);
+    const entity_by_number = new Map(placed.map((e) => [e.entity_number, e]));
+    const piece_by_number = new Map(pieces.map((p) => [p.entity_number, p]));
+    const piece = (entity_number: number) => piece_by_number.get(entity_number);
+    const pieceList = (numbers_of: number[]) => numbers_of.flatMap((n) => piece(n) ?? []);
 
     problems.sort(
         (a, b) =>
@@ -556,7 +556,7 @@ export function worldOf(entities: readonly WorldEntity[], data: WorldData): Buil
         entities: placed,
         pieces,
         problems,
-        entity: (entityNumber) => entityByNumber.get(entityNumber),
+        entity: (entity_number) => entity_by_number.get(entity_number),
         piece,
         entityAt,
         lineAfter: (p) => (p.kind === "underground" && p.end === "input" ? pieceList(p.partner === null ? [] : [p.partner]) : pieceList(p.outputs)),

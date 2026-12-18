@@ -64,19 +64,19 @@ function Part({ label, children }: { label: string; children: ReactNode }) {
 export function InsightCard({ insight, level = 4 }: { insight: ClockInsight; level?: 3 | 4 }) {
     const { nameIdsIn } = useGameNames();
     const [open, setOpen] = useBuildSection(`insight:${insight.id}`);
-    const reasonsId = useId();
-    const hasWhy = insight.why !== '';
-    const hasWhat = insight.what !== '';
+    const reasons_id = useId();
+    const has_why = insight.why !== '';
+    const has_what = insight.what !== '';
     // a note with no explanation shows no Explanation label
     const explanation = insight.explanation !== '' && <Part label={INSIGHTS_COPY.explanation}><Typography variant="body2">{nameIdsIn(insight.explanation)}</Typography></Part>;
     return (
         <Panel title={nameIdsIn(insight.title)} level={level} data-insight={insight.id}>
-            <Part label={hasWhat ? INSIGHTS_COPY.what : ''}>
-                {hasWhat && <Typography variant="body2">{nameIdsIn(insight.what)}</Typography>}
-                {hasWhy && <Button
+            <Part label={has_what ? INSIGHTS_COPY.what : ''}>
+                {has_what && <Typography variant="body2">{nameIdsIn(insight.what)}</Typography>}
+                {has_why && <Button
                     size="small"
                     aria-expanded={open}
-                    aria-controls={reasonsId}
+                    aria-controls={reasons_id}
                     onClick={() => setOpen(!open)}
                     endIcon={<ExpandMoreIcon sx={{ transform: open ? 'rotate(180deg)' : 'none' }} />}
                     // the label lines up with the sentence above it
@@ -85,7 +85,7 @@ export function InsightCard({ insight, level = 4 }: { insight: ClockInsight; lev
                     {INSIGHTS_COPY.whyButton}
                 </Button>}
             </Part>
-            {hasWhy ? <Collapse in={open} id={reasonsId}>
+            {has_why ? <Collapse in={open} id={reasons_id}>
                 <Part label={INSIGHTS_COPY.why}><Typography variant="body2">{nameIdsIn(insight.why)}</Typography></Part>
                 {explanation}
             </Collapse> : explanation}
@@ -100,12 +100,12 @@ export function InsightCard({ insight, level = 4 }: { insight: ClockInsight; lev
  * then, folded away, what holds for the build whichever clock is picked, each finding with its reasons behind "Why?".
  */
 export function InsightsPanel({ insights, children, nothing = CLOCK_NOTE_COPY.nothing, inserters, onReviewInserter }: InsightsPanelProps) {
-    const [buildOpen, setBuildOpen] = useBuildSection('insights-build');
+    const [build_open, setBuildOpen] = useBuildSection('insights-build');
     const grouped = groupClockInsights(insights);
     const build = grouped.filter(insight => insight.scope === 'build');
     const clock = grouped.filter(insight => insight.scope === 'clock');
     const noteLine = (insight: ClockInsight) => <ClockNoteLine key={insight.id} insight={insight} inserters={inserters} onReviewInserter={onReviewInserter} />;
-    const buildSummaryId = useId();
+    const build_summary_id = useId();
 
     return (
         <Box>
@@ -121,8 +121,8 @@ export function InsightsPanel({ insights, children, nothing = CLOCK_NOTE_COPY.no
             </Panel>
 
             {build.length > 0 && (
-                <Accordion expanded={buildOpen} onChange={(_, open) => setBuildOpen(open)} disableGutters variant="outlined" slotProps={{ heading: { component: 'h3' }, region: { 'aria-labelledby': buildSummaryId } }}>
-                    <AccordionSummary id={buildSummaryId} expandIcon={<ExpandMoreIcon />}>
+                <Accordion expanded={build_open} onChange={(_, open) => setBuildOpen(open)} disableGutters variant="outlined" slotProps={{ heading: { component: 'h3' }, region: { 'aria-labelledby': build_summary_id } }}>
+                    <AccordionSummary id={build_summary_id} expandIcon={<ExpandMoreIcon />}>
                         <Typography variant="subtitle1" component="span" sx={{ fontWeight: 600 }}>{INSIGHTS_COPY.buildHeading}</Typography>
                     </AccordionSummary>
                     <AccordionDetails>

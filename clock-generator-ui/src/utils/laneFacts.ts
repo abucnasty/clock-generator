@@ -71,10 +71,10 @@ export function draftLaneFactsOf(draft: { id: number; type: Config['belts'][numb
     lanes: readonly { ingredient: ItemRef | null }[] }, saved: readonly { id: number; lanes: readonly { ingredient: ItemRef | null }[] }[],
     roles: readonly LaneRoleOfLane[] | null, overrides: Config['overrides']): FormLaneFacts | null {
     const before = saved.find(belt => belt.id === draft.id);
-    const sameItems = before !== undefined && JSON.stringify(before.lanes.map(lane => lane.ingredient)) === JSON.stringify(draft.lanes.map(lane => lane.ingredient));
+    const same_items = before !== undefined && JSON.stringify(before.lanes.map(lane => lane.ingredient)) === JSON.stringify(draft.lanes.map(lane => lane.ingredient));
     const belt = { id: draft.id, type: draft.type, ...(draft.flow_direction !== undefined && { flow_direction: draft.flow_direction }), lanes: draft.lanes };
     return formLaneFactsOf({ belts: [belt] as unknown as Config['belts'], overrides },
-        roles !== null && sameItems ? roles.filter(lane => lane.belt_id === draft.id) : null);
+        roles !== null && same_items ? roles.filter(lane => lane.belt_id === draft.id) : null);
 }
 
 /** Whether an inserter takes from the lane: an input or a buffer lane */
@@ -123,10 +123,10 @@ export function inputLanesText(ends: { dead_end: number; infinite: number; unkno
 }
 
 /** What a stated output belt holds: "5 stretches, 1 splitter, 1 infinite end." */
-export function outputBeltSummary(outputBelt: NonNullable<Config['output_belt']>): string {
-    const ends = outputBelt.stretches.flatMap(stretch => stretch.points).filter(point => point.lane_end !== undefined).length;
-    const parts = [plural(outputBelt.stretches.length, 'stretch', 'stretches'),
-        ...(outputBelt.splitter !== undefined ? ['1 splitter'] : []),
+export function outputBeltSummary(output_belt: NonNullable<Config['output_belt']>): string {
+    const ends = output_belt.stretches.flatMap(stretch => stretch.points).filter(point => point.lane_end !== undefined).length;
+    const parts = [plural(output_belt.stretches.length, 'stretch', 'stretches'),
+        ...(output_belt.splitter !== undefined ? ['1 splitter'] : []),
         ...(ends > 0 ? [plural(ends, 'infinite end', 'infinite ends')] : [])];
     return `${parts.join(', ')}.`;
 }

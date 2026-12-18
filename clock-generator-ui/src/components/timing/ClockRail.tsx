@@ -20,12 +20,12 @@ interface RankedClock { alternative: ClockAlternativeView; index: number; rank: 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 /** A clock's own enable windows, one thin strip per inserter, over its window cycle */
-function Preview({ rows, period, height, labels = false, fixedWidth }: { rows: TimingRow[]; period: number; height: number; labels?: boolean; fixedWidth?: number }) {
+function Preview({ rows, period, height, labels = false, fixed_width }: { rows: TimingRow[]; period: number; height: number; labels?: boolean; fixed_width?: number }) {
     const hatch = useId();
     const pitch = height / Math.max(1, rows.length);
     const left = labels ? 26 : 0;
-    const width = fixedWidth ? fixedWidth - left : 300;
-    return <svg viewBox={`0 0 ${width + left} ${height}`} preserveAspectRatio="none" width={fixedWidth ?? '100%'} height={height} aria-hidden style={{ display: 'block', background: 'var(--studio-track)' }}>
+    const width = fixed_width ? fixed_width - left : 300;
+    return <svg viewBox={`0 0 ${width + left} ${height}`} preserveAspectRatio="none" width={fixed_width ?? '100%'} height={height} aria-hidden style={{ display: 'block', background: 'var(--studio-track)' }}>
         <defs><pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
             <rect width="2" height="6" fill="var(--studio-track)" />
         </pattern></defs>
@@ -57,16 +57,16 @@ function anchorFor(card: HTMLElement) {
     };
 }
 
-export const ClockRail = memo(function ClockRail({ search, pending, generationStats, findPreviews, compact = false, ranked, selectedIndex, compareIndex, recommendedIndex, onSelect, onCompare, config, styles, itemLabel, known }: {
+export const ClockRail = memo(function ClockRail({ search, pending, generation_stats, find_previews, compact = false, ranked, selected_index, compare_index, recommended_index, onSelect, onCompare, config, styles, itemLabel, known }: {
     ranked: { stable: RankedClock[]; unstable: RankedClock[] };
     search: ReactNode;
     pending: string[];
-    generationStats?: string | null;
-    findPreviews?: import('clock-generator/browser').FindPreviewEntry[];
+    generation_stats?: string | null;
+    find_previews?: import('clock-generator/browser').FindPreviewEntry[];
     compact?: boolean;
-    selectedIndex: number;
-    compareIndex: number | null;
-    recommendedIndex: number | null;
+    selected_index: number;
+    compare_index: number | null;
+    recommended_index: number | null;
     onSelect(index: number): void;
     onCompare?(index: number | null): void;
     config: Config | null;
@@ -77,59 +77,59 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
     const down = useTheme().breakpoints.down('md');
     const groups = useMemo(() => {
         const holds: RankedClock[] = [], off: RankedClock[] = [];
-        let recoveryOnly = true;
+        let recovery_only = true;
         for (const clock of ranked.unstable) {
             const { kind } = statusOf(clock.alternative);
             if (kind === 'no-recovery' || kind === 'start-dependent' || kind === 'no-lane-check') {
                 holds.push(clock);
-                if (kind !== 'no-recovery') recoveryOnly = false;
+                if (kind !== 'no-recovery') recovery_only = false;
             } else off.push(clock);
         }
         return [
             { label: 'Stable', clocks: ranked.stable },
-            { label: recoveryOnly ? 'Holds rate · no recovery' : 'Holds rate · caveats', clocks: holds },
+            { label: recovery_only ? 'Holds rate · no recovery' : 'Holds rate · caveats', clocks: holds },
             { label: 'Does not hold rate', clocks: off },
         ].filter(group => group.clocks.length);
     }, [ranked]);
     const all = useMemo(() => groups.flatMap(group => group.clocks), [groups]);
     const previews = useMemo(() => new Map(all.map(({ alternative }) => [alternative.id, rowsOf('windows', config, alternative, styles, null, itemLabel, known)])), [all, config, styles, itemLabel, known]);
     const [big, setBig] = useState<{ anchor: ReturnType<typeof anchorFor>; clock: RankedClock } | null>(null);
-    const [swingTooltip, setSwingTooltip] = useState<string | null>(null);
-    const listRef = useRef<HTMLDivElement>(null);
+    const [swing_tooltip, setSwingTooltip] = useState<string | null>(null);
+    const list_ref = useRef<HTMLDivElement>(null);
     const onKeys = (event: KeyboardEvent) => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
         event.preventDefault();
         setBig(null);
-        const at = all.findIndex(clock => clock.index === selectedIndex);
+        const at = all.findIndex(clock => clock.index === selected_index);
         const next = all[Math.max(0, Math.min(all.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)))];
         if (!next) return;
         onSelect(next.index);
-        requestAnimationFrame(() => (listRef.current?.querySelector(`[data-rail-clock="${next.alternative.id}"]`) as HTMLElement | null)?.focus());
+        requestAnimationFrame(() => (list_ref.current?.querySelector(`[data-rail-clock="${next.alternative.id}"]`) as HTMLElement | null)?.focus());
     };
 
     const card = (clock: RankedClock) => {
         const { alternative, index, rank } = clock;
         const status = statusOf(alternative);
-        const selected = index === selectedIndex;
-        const other = index === compareIndex;
+        const selected = index === selected_index;
+        const other = index === compare_index;
         const rate = makesText(alternative, alternative.copies).value.replace(/^Makes /, '');
         const swings = outputSwingText(alternative);
-        const swingDetail = outputSwingDetail(alternative);
-        const showWakeups = showsWakeUps(alternative);
+        const swing_detail = outputSwingDetail(alternative);
+        const show_wakeups = showsWakeUps(alternative);
         const wakeups = perMinute(alternative.assessment.wake_ups_per_minute);
         const signals = perMinute(alternative.assessment.signals_per_minute);
         const rows = previews.get(alternative.id) ?? [];
         const closeSwingTooltip = () => setSwingTooltip(open => open === alternative.id ? null : open);
         return <Box key={alternative.id} role="option" aria-selected={selected} tabIndex={selected ? 0 : -1} data-rail-clock={alternative.id}
-            aria-label={`Rank ${rank}: ${[strategyNameOf(alternative), swingDetail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${showWakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
-            onClick={event => { setBig(null); if (event.shiftKey && onCompare) onCompare(index === selectedIndex ? null : index); else onSelect(index); }}
+            aria-label={`Rank ${rank}: ${[strategyNameOf(alternative), swing_detail].filter(Boolean).join(', ')}; ${status.text}; makes ${rate}; ${show_wakeups ? `${wakeups} wakeups and ` : ''}${signals} signals a minute${other ? '; shown as the other clock' : ''}`}
+            onClick={event => { setBig(null); if (event.shiftKey && onCompare) onCompare(index === selected_index ? null : index); else onSelect(index); }}
             onPointerMove={event => {
                 // Keyboard scrolling can move a card under the mouse without moving the pointer.
                 if (event.pointerType === 'mouse' && big?.clock !== clock) setBig({ anchor: anchorFor(event.currentTarget), clock });
             }}
             onPointerLeave={() => setBig(null)}
             onFocus={event => {
-                if (swingDetail && event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) setSwingTooltip(alternative.id);
+                if (swing_detail && event.target === event.currentTarget && event.currentTarget.matches(':focus-visible')) setSwingTooltip(alternative.id);
             }}
             onBlur={() => { setBig(null); closeSwingTooltip(); }}
             sx={{
@@ -157,8 +157,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
                 <Typography component="span" sx={{ fontWeight: selected ? 700 : 600, fontSize: compact ? 13 : 15, lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: selected ? 'var(--studio-overlay)' : 'var(--studio-text)' }} data-rail-name="">
                     {strategyNameOf(alternative)}
                 </Typography>
-                {index === recommendedIndex && <Typography component="span" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
-                {swings ? <Tooltip title={swingDetail} describeChild open={swingTooltip === alternative.id}
+                {index === recommended_index && <Typography component="span" sx={{ color: HOVER, fontSize: 12, lineHeight: 1, flexShrink: 0 }} title="Recommended">★</Typography>}
+                {swings ? <Tooltip title={swing_detail} describeChild open={swing_tooltip === alternative.id}
                     onOpen={() => setSwingTooltip(alternative.id)} onClose={closeSwingTooltip}>
                     <Typography component="span" sx={{ ml: 'auto', fontSize: 11, fontFamily: MONO, color: 'var(--studio-quiet)', whiteSpace: 'nowrap', flexShrink: 0 }} data-rail-swings="">
                         {swings}<Box component="span" sx={{ fontFamily: (theme) => theme.typography.fontFamily }}>{outputSwingSpanText(alternative)}</Box>
@@ -185,8 +185,8 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
                     <Typography component="span" sx={{ fontWeight: 600, fontSize: 11, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-text)' }} data-rail-status="">{status.text}</Typography>
                     <Typography component="span" sx={{ fontFamily: MONO, fontWeight: 600, fontSize: 11.5, lineHeight: 1.2, whiteSpace: 'nowrap', color: 'var(--studio-label)' }} data-rail-rate="">{rate}</Typography>
                 </Box>
-                <Typography component="span" sx={{ fontFamily: MONO, fontSize: compact ? 11 : 12, letterSpacing: '-0.025em', color: 'var(--studio-quiet)', whiteSpace: 'nowrap', lineHeight: 1.2, flexShrink: 0 }} title={showWakeups ? 'Wakeups and signals per minute (one copy)' : 'Signals per minute (one copy)'} data-rail-counts="">
-                    {showWakeups && <><span data-rail-wakeups="">{wakeups}</span> wk · </>}{signals} sig/m
+                <Typography component="span" sx={{ fontFamily: MONO, fontSize: compact ? 11 : 12, letterSpacing: '-0.025em', color: 'var(--studio-quiet)', whiteSpace: 'nowrap', lineHeight: 1.2, flexShrink: 0 }} title={show_wakeups ? 'Wakeups and signals per minute (one copy)' : 'Signals per minute (one copy)'} data-rail-counts="">
+                    {show_wakeups && <><span data-rail-wakeups="">{wakeups}</span> wk · </>}{signals} sig/m
                 </Typography>
             </Box>
 
@@ -197,7 +197,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
         </Box>;
     };
 
-    const bigRows = big ? previews.get(big.clock.alternative.id) ?? [] : [];
+    const big_rows = big ? previews.get(big.clock.alternative.id) ?? [] : [];
     const total = all.length;
 
     // below md the list stands above the selected clock, at most 45% of the screen tall, and scrolls inside
@@ -210,7 +210,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
             <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 11, display: 'none', '@media (pointer: fine)': { display: 'inline' } }}>↑↓ browse · Shift-click compare</Typography>
         </Box>
         <Box sx={{ overflowY: 'auto', minHeight: 0, flex: 1 }}>
-            {findPreviews?.map(preview => <Box key={findPreviewKey(preview.id)} role="status" data-find-preview={preview.reason === undefined ? 'pending' : 'withdrawn'}
+            {find_previews?.map(preview => <Box key={findPreviewKey(preview.id)} role="status" data-find-preview={preview.reason === undefined ? 'pending' : 'withdrawn'}
                 sx={{ px: 1.25, py: 0.75, borderBottom: '1px solid var(--studio-rule)', color: 'var(--studio-text)' }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {preview.reason === undefined ? 'On rate from one start · other starts and recovery pending' : `Preview withdrawn · ${preview.reason}`}
@@ -220,7 +220,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
                     {preview.copies > 1 && preview.reason === undefined ? ' · other copies pending' : ''}
                 </Typography>
             </Box>)}
-            <Box ref={listRef} role="listbox" aria-label="Clocks" onKeyDown={onKeys} data-clock-rail="">
+            <Box ref={list_ref} role="listbox" aria-label="Clocks" onKeyDown={onKeys} data-clock-rail="">
                 {groups.map(({ label, clocks }) => <Box key={label} role="group" aria-label={label}>
                     <Box aria-hidden sx={{
                         px: 1.25, py: 0.45, bgcolor: 'var(--studio-head)', color: 'var(--studio-title)', fontSize: 11, fontWeight: 700,
@@ -230,9 +230,9 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
                 </Box>)}
                 {pending.map(name => <Box key={name} sx={{ p: 1, fontSize: 13 }}>{name} · Computing…</Box>)}
             </Box>
-            {generationStats && <Typography variant="caption" component="p" data-generation-stats=""
+            {generation_stats && <Typography variant="caption" component="p" data-generation-stats=""
                 sx={{ m: 0, px: 1.25, py: 0.75, color: 'var(--studio-label)', fontVariantNumeric: 'tabular-nums' }}>
-                Generation · {generationStats}
+                Generation · {generation_stats}
             </Typography>}
         </Box>
         {search && <Box component="details" sx={{ borderTop: '1px solid var(--studio-frame)', maxHeight: '42%', overflowY: 'auto', flexShrink: 0 }}>
@@ -240,7 +240,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
             {search}
         </Box>}
         <Popper open={big !== null} anchorEl={big?.anchor} placement="right-start" sx={{ zIndex: 1300, pointerEvents: 'none', [down]: { display: 'none' } }} modifiers={[{ name: 'offset', options: { offset: [0, 10] } }]}>
-            {big && <Box sx={{ width: 392, p: 1.25, bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-strong-edge)', borderTop: `2px solid ${big.clock.index === compareIndex ? OTHER : HOVER}`, borderRadius: '6px', boxShadow: '0 14px 36px color-mix(in srgb, var(--studio-shadow) 72%, transparent)' }} data-rail-preview="">
+            {big && <Box sx={{ width: 392, p: 1.25, bgcolor: 'var(--studio-rail)', border: '1px solid var(--studio-strong-edge)', borderTop: `2px solid ${big.clock.index === compare_index ? OTHER : HOVER}`, borderRadius: '6px', boxShadow: '0 14px 36px color-mix(in srgb, var(--studio-shadow) 72%, transparent)' }} data-rail-preview="">
                 <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1 }}>
                     <Typography variant="body2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>#{big.clock.rank} · {strategyNameOf(big.clock.alternative)}</Typography>
                     <Typography variant="caption" sx={{ fontFamily: MONO, color: 'var(--studio-quiet)' }}>
@@ -251,7 +251,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generationSt
                     Enable windows over one window cycle · one row per inserter
                 </Typography>
                 <Box sx={{ border: '1px solid var(--studio-rule)', borderRadius: '4px', overflow: 'hidden' }}>
-                    <Preview rows={bigRows} period={big.clock.alternative.simulationDurationTicks} height={Math.min(200, Math.max(64, bigRows.length * 9.5))} labels fixedWidth={370} />
+                    <Preview rows={big_rows} period={big.clock.alternative.simulationDurationTicks} height={Math.min(200, Math.max(64, big_rows.length * 9.5))} labels fixed_width={370} />
                 </Box>
             </Box>}
         </Popper>

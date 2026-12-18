@@ -75,14 +75,14 @@ describe('repeated-unit conversion with whole-build output belts', () => {
     it('refuses separate routes that end on the same belt lane', () => {
         const source = gearCopies();
         const output = graph(source);
-        const secondLine = '11/1';
-        const secondTerminal = { ...output.terminal_lanes[0], line: secondLine };
-        output.lines.push({ ...output.lines[0], id: secondLine });
-        output.drops[1].line = secondLine;
-        output.terminal_lanes.push(secondTerminal);
+        const second_line = '11/1';
+        const second_terminal = { ...output.terminal_lanes[0], line: second_line };
+        output.lines.push({ ...output.lines[0], id: second_line });
+        output.drops[1].line = second_line;
+        output.terminal_lanes.push(second_terminal);
         expect(planRepeatedUnitConversion({ ...source, output_lines: output })).toEqual(refusal);
         expect(planRepeatedUnitConversion({
-            ...source, output_lines: { ...output, terminal_lanes: [output.terminal_lanes[0], { ...secondTerminal, lane: 2, physical: 2 }] },
+            ...source, output_lines: { ...output, terminal_lanes: [output.terminal_lanes[0], { ...second_terminal, lane: 2, physical: 2 }] },
         })).toMatchObject({ kind: 'available', copies: 2 });
     });
 
@@ -332,9 +332,9 @@ describe('complete repeated-unit conversion', () => {
         source.belts.push({ ...structuredClone(source.belts[1]), id: 3 });
         source.inserters[1].sink = { type: 'belt', id: 2, drop: { lane: 1, position: -0.5 } };
         source.inserters[3].sink = { type: 'belt', id: 3, drop: { lane: 1, position: -0.5 } };
-        const privatePlan = planRepeatedUnitConversion(source);
-        expect(privatePlan.kind).toBe('available');
-        if (privatePlan.kind === 'available') expect(privatePlan.candidate.inserters[1].sink).toEqual(source.inserters[1].sink);
+        const private_plan = planRepeatedUnitConversion(source);
+        expect(private_plan.kind).toBe('available');
+        if (private_plan.kind === 'available') expect(private_plan.candidate.inserters[1].sink).toEqual(source.inserters[1].sink);
         source.belts.pop();
         source.inserters[3].sink.id = 2;
         expect(ConfigSchema.safeParse(source).success).toBe(true);
@@ -389,14 +389,14 @@ describe('complete repeated-unit conversion', () => {
         if (plan.kind !== 'available') return;
         expect(plan.multiplicity).toBe(8);
         // one copy written by hand: its machine, its three inserters and its coal chest; the belt counts as supplied
-        const byHand: Config = {
+        const by_hand: Config = {
             ...source,
             setpoint: { ...source.setpoint, copies: 4 },
             machines: [source.machines[0]],
             inserters: [{ ...source.inserters[0], id: 1 }, { ...source.inserters[1], id: 2 }, { ...source.inserters[19], id: 3, source: { type: 'chest', id: 1 } }],
             chests: [{ ...source.chests![3], id: 1 }],
         };
-        expect(plan.candidate).toEqual(byHand);
+        expect(plan.candidate).toEqual(by_hand);
         expect(plan.retained.inserters.map(it => it.sourceIndex)).toEqual([0, 1, 19]);
         expect(plan.retained.chests.map(it => it.sourceIndex)).toEqual([3]);
     });
@@ -430,32 +430,32 @@ describe('complete repeated-unit conversion', () => {
     it('keeps the refusal when something drops into the chest an inserter fills the belt from', () => {
         const unassigned = { kind: 'unavailable', reason: { code: 'unassigned-entities', message: 'An inserter belongs to a subsystem without a machine.' } };
         // an inserter from the gear belt into the infinity chest
-        const intoInfinity = infinityFedUnits();
-        intoInfinity.inserters.push({ id: 20, source: { type: 'belt', id: 2 }, sink: { type: 'chest', id: 1 } });
-        expect(planRepeatedUnitConversion(intoInfinity)).toEqual(unassigned);
+        const into_infinity = infinityFedUnits();
+        into_infinity.inserters.push({ id: 20, source: { type: 'belt', id: 2 }, sink: { type: 'chest', id: 1 } });
+        expect(planRepeatedUnitConversion(into_infinity)).toEqual(unassigned);
         // an inserter of a copy into the infinity chest that also fills the belt from outside: the chest is part of the build's flow
-        const fromCopy = infinityFedUnits();
-        fromCopy.inserters.splice(1, 1, { ...fromCopy.inserters[1], sink: { type: 'chest', id: 1 } });
-        expect(planRepeatedUnitConversion(fromCopy)).toEqual({ kind: 'unavailable', reason: { code: 'unsupported-boundary',
+        const from_copy = infinityFedUnits();
+        from_copy.inserters.splice(1, 1, { ...from_copy.inserters[1], sink: { type: 'chest', id: 1 } });
+        expect(planRepeatedUnitConversion(from_copy)).toEqual({ kind: 'unavailable', reason: { code: 'unsupported-boundary',
             message: 'Infinity chests are supported only as external sources.' } });
         // an inserter into the buffer chest
-        const intoBuffer = fedUnits();
-        intoBuffer.inserters.push({ id: 20, source: { type: 'belt', id: 2 }, sink: { type: 'chest', id: 2 } });
-        expect(planRepeatedUnitConversion(intoBuffer)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
+        const into_buffer = fedUnits();
+        into_buffer.inserters.push({ id: 20, source: { type: 'belt', id: 2 }, sink: { type: 'chest', id: 2 } });
+        expect(planRepeatedUnitConversion(into_buffer)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
             message: 'A buffer chest or drill belongs to a subsystem without a machine.' } });
     });
 
     it('does not set aside an inserter from a chest that drops into anything but a belt', () => {
         const unassigned = { kind: 'unavailable', reason: { code: 'unassigned-entities', message: 'An inserter belongs to a subsystem without a machine.' } };
         // from the infinity chest into a car
-        const intoCar = infinityFedUnits();
-        intoCar.chests!.push({ id: 4, type: 'car' });
-        intoCar.inserters.push({ id: 20, source: { type: 'chest', id: 3 }, sink: { type: 'chest', id: 4 } });
-        expect(planRepeatedUnitConversion(intoCar)).toEqual(unassigned);
+        const into_car = infinityFedUnits();
+        into_car.chests!.push({ id: 4, type: 'car' });
+        into_car.inserters.push({ id: 20, source: { type: 'chest', id: 3 }, sink: { type: 'chest', id: 4 } });
+        expect(planRepeatedUnitConversion(into_car)).toEqual(unassigned);
         // from the infinity chest into the buffer chest
-        const intoChest = fedUnits();
-        intoChest.inserters.push({ id: 20, source: { type: 'chest', id: 3 }, sink: { type: 'chest', id: 2 } });
-        expect(planRepeatedUnitConversion(intoChest)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
+        const into_chest = fedUnits();
+        into_chest.inserters.push({ id: 20, source: { type: 'chest', id: 3 }, sink: { type: 'chest', id: 2 } });
+        expect(planRepeatedUnitConversion(into_chest)).toEqual({ kind: 'unavailable', reason: { code: 'unassigned-entities',
             message: 'A buffer chest or drill belongs to a subsystem without a machine.' } });
     });
 
@@ -558,10 +558,10 @@ describe('a split of the copies: the build as fewer units times more copies', ()
     });
 
     /** Four gear units; units 1 to `onA` take plates from belt 1, the others from belt 3, a belt like it; all drop onto belt 2 */
-    function twoBelts(onA: number): Config {
+    function twoBelts(on_a: number): Config {
         const source = byHand(4, 1);
         source.belts.push({ ...structuredClone(source.belts[0]), id: 3 });
-        source.inserters.forEach((inserter, index) => { if (index % 2 === 0 && index / 2 >= onA) inserter.source = { type: 'belt', id: 3, near_lane: 1 }; });
+        source.inserters.forEach((inserter, index) => { if (index % 2 === 0 && index / 2 >= on_a) inserter.source = { type: 'belt', id: 3, near_lane: 1 }; });
         return source;
     }
 
@@ -650,10 +650,10 @@ describe('a split of the copies: the build as fewer units times more copies', ()
         const shared = sinkUnits();
         shared.inserters[3].sink = { type: 'chest', id: 1 };
         expect(planRepeatedUnitConversion(shared)).toEqual(refusal);
-        const takenFrom = sinkUnits();
-        takenFrom.belts.push({ id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] });
-        takenFrom.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 2 } });
-        expect(planRepeatedUnitConversion(takenFrom)).toEqual(refusal);
+        const taken_from = sinkUnits();
+        taken_from.belts.push({ id: 2, type: 'transport-belt', lanes: [{ ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }, { ingredient: { name: "iron-gear-wheel", quality: "normal" }, stack_size: 1 }] });
+        taken_from.inserters.push({ id: 17, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 2 } });
+        expect(planRepeatedUnitConversion(taken_from)).toEqual(refusal);
     });
 
     it('keeps the refusals of a machine that places its results, an export belt and coupled drops, for a split too', () => {

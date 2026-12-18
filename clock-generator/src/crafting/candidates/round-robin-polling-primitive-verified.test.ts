@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config";
 import { Duration } from "../../data-types";
 import { fraction } from "../../data-types/fraction";
@@ -22,7 +22,7 @@ describe("verified primitive adapter orchestration (verification outcomes are ex
     let config: Config;
     let made: planning.UnclockedRun;
     beforeAll(async () => {
-        const control = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+        const control = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
         config = { ...control, overrides: undefined, inserters: control.inserters.map(inserter => ({ ...inserter, overrides: undefined })) };
     });
     afterEach(() => vi.restoreAllMocks());

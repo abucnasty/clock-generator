@@ -28,7 +28,7 @@ const byMaker = (generated: ClockAlternativesResult, maker: string): ClockAltern
 // for their biochambers, and the nutrients the biochambers burn, with the nutrients on their near lane. The one-swing batched clock
 // holds the expected output on the backed-up belts without extra window time for a hand of fuel, so its description names none.
 // The words of the room on a clock that keeps it: fuel-on-near-lane.generation.test.ts.
-export const agriculturalBackedUp: JobCheck[] = [{
+export const agricultural_backed_up: JobCheck[] = [{
     name: 'offers the batched swings for a backed-up belt with no room for fuel, and their description names none',
     run: ({ generated }) => {
         const batched = byMaker(generated, 'planned-belt-slack');
@@ -42,7 +42,7 @@ export const agriculturalBackedUp: JobCheck[] = [{
 // From the backpressure start the explicit plan is made on two output cycles and the per-hand clock comes from the one-swing maker (see
 // samples.ts, the config's job); from the cold start the checks read as they did before.
 const coldStart = (config: Config) => judgedStartOf(config.overrides) === 'cold';
-const circuitExportBackedUp: JobCheck[] = [
+const circuit_export_backed_up: JobCheck[] = [
     {
         name: 'Behavior: the explicit plan is offered for a backed-up belt, in 24 ticks with 32 items from the cold start, 48 with 64 from the backpressure start',
         run: ({ config, generated }) => {
@@ -67,7 +67,7 @@ const circuitExportBackedUp: JobCheck[] = [
 ];
 
 // The inserter crafting build with its belts backed up (INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP): the one copy of the sample's scaffold, whose belts end closed
-const inserterCraftingBackedUp: JobCheck[] = [{
+const inserter_crafting_backed_up: JobCheck[] = [{
     // the game's cuts (the ore, the circuits, the output) are the losses the simulator tries, and it recovers from each
     name: 'the simulator tries the loss of the ore, the circuits and the output not taken away, and gets back from each',
     run: ({ config, generated }) => {
@@ -94,7 +94,7 @@ const reportOf = (config: Config, alternative: ClockAlternative): DisturbanceTri
 };
 /**
  * The fractional swings clock of AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING as it was made before its enable windows were shaped against
- * ghost wakeups (#641): it has no recovery after any of the build's three losses. The recommended clock today has recovery after every
+ * ghost wakeups: it has no recovery after any of the build's three losses. The recommended clock today has recovery after every
  * disturbance trial on one copy, and none after the trials on the copies that share a lane.
  */
 const BROKEN_AUTOMATION_WINDOWS = { "inserter:1": [{ start: 1, end: 20 }], "inserter:2": [{ start: 1, end: 21 }, { start: 37, end: 56 }, { start: 73, end: 73 }] };
@@ -114,7 +114,7 @@ const automation: JobCheck[] = [
     },
     {
         // the trials of disturbanceTrialOf are of one copy; the clock's verdict also has the trials on the copies that share a lane
-        // with the entrance waits on the lanes (#737), Coordinated Sources recovers on the copies too and is the recommended clock;
+        // with the entrance waits on the lanes, Coordinated Sources recovers on the copies too and is the recommended clock;
         // Euclidean Swings still has no recovery on the copies
         name: 'a clock that gets the disturbance trials is run once with nothing cut on one copy, where it recovers and makes what the generator\'s own check found; the recommended clock recovers on the copies that share a lane, and Euclidean Swings does not',
         run: ({ config, generated }) => {
@@ -224,7 +224,7 @@ const automation: JobCheck[] = [
 
 // The logistic science build with direct insertion and a forced output swing count (LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS):
 // the planner alone reaches 4 output swings on this build; the override asks for 2
-const forcedSwings: JobCheck[] = [{
+const forced_swings: JobCheck[] = [{
     name: 'uses the terminal_swing_count override as-is instead of backing off, for every clock alternative',
     run: ({ config, generated }) => {
         expect(config.overrides?.terminal_swing_count).toBe(2);
@@ -236,7 +236,7 @@ const forcedSwings: JobCheck[] = [{
 
 // The production science sample with the pickups of its input belt made one inserter with two filters, and the packs put onto that belt, so that
 // the input inserter has 3/2 hands a cycle (PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP): the fractional swings alternative
-const fractionalSwings: JobCheck[] = [{
+const fractional_swings: JobCheck[] = [{
     name: 'the fractional swings alternative: a cycle multiplier, a swing distribution that sums to the totals and alternates, a duration extended by the multiplier',
     run: ({ generated }) => {
         const result = byMaker(generated, 'fractional').result;
@@ -247,10 +247,10 @@ const fractionalSwings: JobCheck[] = [{
         expect(result.output_cycle_plan.swing_distribution!.size).toBeGreaterThan(0);
         const distribution = result.output_cycle_plan.swing_distribution!;
         const cycle_multiplier = result.output_cycle_plan.cycle_multiplier!;
-        for (const swingDist of distribution.values()) {
-            const sum = swingDist.swings_per_subcycle.reduce((a, b) => a + b, 0);
-            expect(sum).toBe(swingDist.total_swings);
-            expect(swingDist.swings_per_subcycle.length).toBe(cycle_multiplier);
+        for (const swing_dist of distribution.values()) {
+            const sum = swing_dist.swings_per_subcycle.reduce((a, b) => a + b, 0);
+            expect(sum).toBe(swing_dist.total_swings);
+            expect(swing_dist.swings_per_subcycle.length).toBe(cycle_multiplier);
         }
         // Should have alternating distribution (values differ by at most 1)
         const swings = distribution.get('inserter:1')!.swings_per_subcycle;
@@ -262,7 +262,7 @@ const fractionalSwings: JobCheck[] = [{
 // The inserter crafting build on 2.75 copies with its ore lanes an infinite end (INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS): copy 3 is a part
 // copy, which the rate judge leaves to the run of one copy alone (`open_case`), and a clock with a taker short by at most one hand in the
 // judged window cycles is judged again on a run twice as long
-const partCopyLongerRun: JobCheck[] = [{
+const part_copy_longer_run: JobCheck[] = [{
     name: 'the rate judge leaves the part copy to the run of one copy alone, and a clock of it is judged on the run twice as long',
     run: ({ config, generated }) => {
         // as the generator judges them: only a clock that holds, on the wiring its blueprint exports and its exact window cycle
@@ -296,7 +296,7 @@ export const PART_COPY_220_ON_COPIES: Record<string, object> = {
 
 // The Super Capacitor build at 960/11 items a second (SUPERCAPACITOR_960_11_WITNESS, takt-output-witness.generation.test.ts): the selected clock
 // is the takt output witness, which times the 20 inserters inside the build (inserter:6 to inserter:25) through its feed gates and holds
-const superCapacitorWitness: JobCheck[] = [{
+const super_capacitor_witness: JobCheck[] = [{
     name: 'the takt output witness is selected, gates the 20 inside inserters through its feed gates and holds',
     run: ({ generated }) => {
         const selected = selectedOf(generated);
@@ -311,7 +311,7 @@ const superCapacitorWitness: JobCheck[] = [{
 // The copper cable sample with the proof of every start phase asked for (COPPER_CABLE_FAST_PROOF_PHASES, `prove_start_phases`), which the
 // blast's cleared CLOCK_PROOF_PHASES leaves off on every other job: the selected clock's check proves every phase of its window cycle
 // (exhaustiveStartPhases) in place of the sampled start offsets
-const proofPhases: JobCheck[] = [{
+const proof_phases: JobCheck[] = [{
     name: 'the selected clock proves every start phase of its window cycle',
     run: ({ generated }) => {
         const check = selectedOf(generated).result.stability_check.as_built;
@@ -345,7 +345,7 @@ const cutWithFeeds = (config: Config, alternative: ClockAlternative, loss: Extra
     return { outcome: lossOutcomeOf(answer), feeds: answer.loss_feeds as { cut_tick: number; restore_tick: number; bin_ticks: number;
         picked_up: Record<string, number>; crafts_in_last_bin: number }[] };
 };
-const fullPeriodCutWorksOn: JobCheck[] = [{
+const full_period_cut_works_on: JobCheck[] = [{
     name: 'a full-period clock that holds has a supply cut that runs to the cap: the hands on the cut item take nothing, and a machine finishes a craft in the cut\'s last window cycle',
     run: ({ config, generated }) => {
         expect(config.setpoint.items_per_second, 'the setpoint').toBe(240);
@@ -383,13 +383,13 @@ const fullPeriodCutWorksOn: JobCheck[] = [{
 }];
 
 export const VARIANT_CHECKS: Record<string, JobCheck[]> = {
-    'variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP': circuitExportBackedUp,
-    'variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP': inserterCraftingBackedUp,
+    'variants-PROCESSING_UNIT_80_CIRCUIT_EXPORT_BACKED_UP': circuit_export_backed_up,
+    'variants-INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK_BACKED_UP': inserter_crafting_backed_up,
     'variants-AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING': automation,
-    'variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS': forcedSwings,
-    'variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP': fractionalSwings,
-    'variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS': partCopyLongerRun,
-    'variants-COPPER_CABLE_FAST_PROOF_PHASES': proofPhases,
-    'variants-SUPERCAPACITOR_960_11_WITNESS': superCapacitorWitness,
-    'variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN': fullPeriodCutWorksOn,
+    'variants-LOGISTIC_SCIENCE_240_DIRECT_INSERT_TWO_OUTPUT_SWINGS': forced_swings,
+    'variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP': fractional_swings,
+    'variants-INSERTER_CRAFTING_220_PART_COPY_INFINITE_ENDS': part_copy_longer_run,
+    'variants-COPPER_CABLE_FAST_PROOF_PHASES': proof_phases,
+    'variants-SUPERCAPACITOR_960_11_WITNESS': super_capacitor_witness,
+    'variants-ADVANCED_CIRCUIT_240_CIRCUIT_PLANT_CHAIN': full_period_cut_works_on,
 };

@@ -29,13 +29,13 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
     const snapshot = useConfigSnapshot(config);
     const key = snapshot?.key ?? null;
     const [result, setResult] = useState<{ key: string; checked: CheckedRepeatedUnitConversion | null } | null>(null);
-    const reportedKey = useRef<string | null>(null);
-    const simplifyButton = useRef<HTMLButtonElement>(null);
-    const wasApplied = useRef(false);
+    const reported_key = useRef<string | null>(null);
+    const simplify_button = useRef<HTMLButtonElement>(null);
+    const was_applied = useRef(false);
     useEffect(() => {
         if (applied) document.getElementById('confirm-factorio-import')?.focus();
-        else if (wasApplied.current) simplifyButton.current?.focus();
-        wasApplied.current = Boolean(applied);
+        else if (was_applied.current) simplify_button.current?.focus();
+        was_applied.current = Boolean(applied);
     }, [applied]);
     useEffect(() => {
         if (snapshot === null || applied || result?.key === snapshot.key) return;
@@ -50,15 +50,15 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
         return () => { current = false; clearTimeout(timer); };
     }, [snapshot, applied, result]);
     useEffect(() => {
-        if (key && !applied && result?.key === key && result.checked?.kind === 'available' && reportedKey.current !== key) {
-            reportedKey.current = key;
+        if (key && !applied && result?.key === key && result.checked?.kind === 'available' && reported_key.current !== key) {
+            reported_key.current = key;
             onRepeated(key);
         }
     }, [key, applied, result, onRepeated]);
     if (applied) return <Alert severity="success" sx={{ mb: 2 }}>
         <AlertTitle>Simpler build ready to import</AlertTitle>
         <Changes reduction={applied} />
-        <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { productKind: productKindOf(applied.target.item) })} <GameName id={applied.target.item} iconSize={16} inSentence /> across {copiesText(applied.copies)}.</Typography>
+        <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { product_kind: productKindOf(applied.target.item) })} <GameName id={applied.target.item} icon_size={16} in_sentence /> across {copiesText(applied.copies)}.</Typography>
         <Button size="small" color="inherit" onClick={onRestore} sx={{ mt: 0.5 }}>Review full pasted build</Button>
     </Alert>;
     const checked = result?.key === key ? result.checked : null;
@@ -79,7 +79,7 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
         <Typography variant="body2">We found {checked.plan.multiplicity} identical groups. Keep one complete group and use Copies for the rest: fewer entities to calculate, the same total output.</Typography>
         <Changes reduction={importReduction(config, checked.plan.candidate)} />
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, p: 0.5 }}>
-            <Button ref={simplifyButton} size="small" variant="contained" color="success" onClick={() => onSimplify(checked.plan)}>Use simpler version</Button>
+            <Button ref={simplify_button} size="small" variant="contained" color="success" onClick={() => onSimplify(checked.plan)}>Use simpler version</Button>
         </Box>
         <Typography variant="caption" component="p" sx={{ mt: 0.75, mb: 0 }}>Force importing keeps every pasted entity, and the clock is made for all of them.</Typography>
     </Alert>;

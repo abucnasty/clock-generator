@@ -24,8 +24,8 @@ FactorioDataService.initialize(JSON.parse(data));
 type PatchMachine = ComponentProps<typeof MachinesForm>['onPatch'];
 
 function rowsOf(form: ConfigFormData, onPatch: PatchMachine) {
-    return <MachinesForm engineConfig={formDataToConfig(form)} machines={form.machines} belts={form.belts}
-        chests={form.chests} inserters={form.inserters} drills={[]} recipeNames={['iron-plate']}
+    return <MachinesForm engine_config={formDataToConfig(form)} machines={form.machines} belts={form.belts}
+        chests={form.chests} inserters={form.inserters} drills={[]} recipe_names={['iron-plate']}
         onAdd={vi.fn()} onUpdate={vi.fn()} onPatch={onPatch} onRemove={vi.fn()} onDuplicate={vi.fn()} onReorder={vi.fn()} />;
 }
 
@@ -57,8 +57,8 @@ it('displays the current supplied fuel through stock and filter edits on the sam
         ],
     });
     const initial = configToFormData(both);
-    const withWood = { ...initial, chests: configToFormData(stock).chests };
-    const filtered = { ...withWood, inserters: withWood.inserters.map(inserter => inserter.id === 1
+    const with_wood = { ...initial, chests: configToFormData(stock).chests };
+    const filtered = { ...with_wood, inserters: with_wood.inserters.map(inserter => inserter.id === 1
         ? { ...inserter, filters: [fixtureItem('iron-ore'), fixtureItem('coal')] } : inserter) };
     const onPatch = vi.fn<PatchMachine>();
     const { rerender } = show(rowsOf(initial, onPatch), { names: names({ coal: 'Coal', wood: 'Wood' }) });
@@ -66,9 +66,9 @@ it('displays the current supplied fuel through stock and filter edits on the sam
 
     const [inferred, explicit] = [1, 2].map(id => screen.getByRole('group', { name: `Machine ${id}` }));
     const summary = (row: HTMLElement, fuel: string) => within(row).getByLabelText(new RegExp(`^Fuel: ${fuel}, `), { selector: '[role="img"]' });
-    const explicitCoal = summary(explicit, 'Coal');
+    const explicit_coal = summary(explicit, 'Coal');
     const coal = summary(inferred, 'Coal');
-    expect(coal.getAttribute('aria-label')).toBe(explicitCoal.getAttribute('aria-label'));
+    expect(coal.getAttribute('aria-label')).toBe(explicit_coal.getAttribute('aria-label'));
     expect(projected).toHaveBeenLastCalledWith(formDataToConfig(initial));
 
     for (const [row, id] of [[inferred, 1], [explicit, 2]] as const) {
@@ -77,30 +77,30 @@ it('displays the current supplied fuel through stock and filter edits on the sam
     expect(within(inferred).queryByText(/Imported fuel/)).toBeNull();
     expect(within(explicit).getByText(/^Imported fuel/).textContent).toBe('Imported fuel (read-only): Coal.');
     for (const row of [inferred, explicit]) fireEvent.click(within(row).getByRole('tab', { name: 'Machine Facts' }));
-    const coalAmount = amountPerCraft(explicit);
-    expect(coalAmount).toBeTruthy();
-    expect(amountPerCraft(inferred)).toBe(coalAmount);
+    const coal_amount = amountPerCraft(explicit);
+    expect(coal_amount).toBeTruthy();
+    expect(amountPerCraft(inferred)).toBe(coal_amount);
 
-    await act(async () => { rerender(rowsOf(withWood, onPatch)); });
+    await act(async () => { rerender(rowsOf(with_wood, onPatch)); });
     const wood = summary(inferred, 'Wood');
     expect(wood.getAttribute('aria-label')).not.toBe(coal.getAttribute('aria-label'));
-    expect(projected).toHaveBeenLastCalledWith(formDataToConfig(withWood));
-    const woodAmount = amountPerCraft(inferred);
-    expect(woodAmount).toBeTruthy();
-    expect(woodAmount).not.toBe(coalAmount);
-    expect(summary(explicit, 'Coal')).toBe(explicitCoal);
-    expect(amountPerCraft(explicit)).toBe(coalAmount);
+    expect(projected).toHaveBeenLastCalledWith(formDataToConfig(with_wood));
+    const wood_amount = amountPerCraft(inferred);
+    expect(wood_amount).toBeTruthy();
+    expect(wood_amount).not.toBe(coal_amount);
+    expect(summary(explicit, 'Coal')).toBe(explicit_coal);
+    expect(amountPerCraft(explicit)).toBe(coal_amount);
 
     await act(async () => { rerender(rowsOf(filtered, onPatch)); });
     expect(summary(inferred, 'Coal')).toBeDefined();
     expect(projected).toHaveBeenLastCalledWith(formDataToConfig(filtered));
-    expect(amountPerCraft(inferred)).toBe(coalAmount);
-    expect(summary(explicit, 'Coal')).toBe(explicitCoal);
-    expect(amountPerCraft(explicit)).toBe(coalAmount);
+    expect(amountPerCraft(inferred)).toBe(coal_amount);
+    expect(summary(explicit, 'Coal')).toBe(explicit_coal);
+    expect(amountPerCraft(explicit)).toBe(coal_amount);
 
     let deliverOld!: (answer: EngineAnswers['machine-row-fuels']) => void;
     projected.mockImplementationOnce(() => new Promise(resolve => { deliverOld = resolve; })).mockResolvedValueOnce({ 1: fixtureItem('coal') });
-    await act(async () => { rerender(rowsOf(withWood, onPatch)); });
+    await act(async () => { rerender(rowsOf(with_wood, onPatch)); });
     expect(projected).toHaveBeenCalledTimes(4);
     expect(within(inferred).getAllByText('Updating production…').length).toBeGreaterThan(0);
     await act(async () => { rerender(rowsOf(filtered, onPatch)); });
@@ -108,7 +108,7 @@ it('displays the current supplied fuel through stock and filter edits on the sam
     expect(summary(inferred, 'Coal')).toBeDefined();
     await act(async () => deliverOld({ 1: fixtureItem('wood') }));
     expect(within(inferred).getByRole('img', { name: /^Fuel: Coal, / })).toBeDefined();
-    expect(amountPerCraft(inferred)).toBe(coalAmount);
+    expect(amountPerCraft(inferred)).toBe(coal_amount);
     expect(screen.getByRole('group', { name: 'Machine 1' })).toBe(inferred);
 
     expect(filtered.machines[0]).not.toHaveProperty('fuel');
@@ -126,8 +126,8 @@ it('lists the configured quality variant as a pending row\'s inputs and outputs'
     const getRecipeInfo = vi.fn<RecipeLookup>(({ name, quality }) => ({
         ingredients: [fixtureItem('iron-ore', quality)], results: [fixtureItem(name, quality)],
     }));
-    show(<MachinesForm engineConfig={formDataToConfig(uncommon)} machines={uncommon.machines} belts={uncommon.belts}
-        chests={uncommon.chests} inserters={uncommon.inserters} drills={[]} recipeNames={['iron-plate']} getRecipeInfo={getRecipeInfo}
+    show(<MachinesForm engine_config={formDataToConfig(uncommon)} machines={uncommon.machines} belts={uncommon.belts}
+        chests={uncommon.chests} inserters={uncommon.inserters} drills={[]} recipe_names={['iron-plate']} getRecipeInfo={getRecipeInfo}
         onAdd={vi.fn()} onUpdate={vi.fn()} onPatch={vi.fn()} onRemove={vi.fn()} onDuplicate={vi.fn()} onReorder={vi.fn()} />,
         { names: names({ 'iron-plate': 'Iron plate', 'iron-ore': 'Iron ore' }) });
     await act(async () => {});
@@ -140,7 +140,7 @@ it('lists the configured quality variant as a pending row\'s inputs and outputs'
 });
 
 describe("Machine fields", () => {
-    const craftingMachines: CraftingMachineData = {
+    const crafting_machines: CraftingMachineData = {
         machines: Object.values(factorioData.crafting_machine),
         recipeCategories: Object.fromEntries(Object.values(factorioData.recipe).map(recipe => [recipe.name, recipe.categories])),
     };
@@ -150,18 +150,18 @@ describe("Machine fields", () => {
     it.each([
         { where: 'row', speed: '40', ui: <MachineSettingsFields machine={cryogenic} onChange={vi.fn()} onPatch={vi.fn()} /> },
     ])('hints the Crafting Speed field with the machine at its quality ($where)', ({ speed, ui }) => {
-        show(ui, { craftingMachines });
+        show(ui, { crafting_machines });
         expect(screen.getByText('cryogenic-plant (Legendary): 5× before modules and beacons, which change it. The clock uses the speed in this field.')).toBeDefined();
         expect(screen.queryByRole<HTMLInputElement>('spinbutton', { name: 'Crafting Speed' })?.value).toBe(speed);
     });
 
     it.each([
         { what: 'the Machine field', button: 'Machine, Machine 2', picker: 'Choose a machine for Machine, Machine 2',
-            ui: <MachinePrototypeField machine={machine({ prototype: 'electric-furnace', quality: 'rare' })} onPatch={vi.fn()} inputAriaLabel="Machine, Machine 2" /> },
+            ui: <MachinePrototypeField machine={machine({ prototype: 'electric-furnace', quality: 'rare' })} onPatch={vi.fn()} input_aria_label="Machine, Machine 2" /> },
         { what: "a row's machine icon", button: 'Change machine, Machine 2', picker: 'Choose a machine for Machine 2',
-            ui: <MachineIconPicker machine={machine({ prototype: 'electric-furnace' })} onPatch={vi.fn()} buttonName="Change machine, Machine 2" rowName="Machine 2"><span>icon</span></MachineIconPicker> },
+            ui: <MachineIconPicker machine={machine({ prototype: 'electric-furnace' })} onPatch={vi.fn()} button_name="Change machine, Machine 2" row_name="Machine 2"><span>icon</span></MachineIconPicker> },
     ])('shows $what as a button that opens the Machine picker, closed until pressed', async ({ button, picker, ui }) => {
-        const { user } = show(ui, { craftingMachines });
+        const { user } = show(ui, { crafting_machines });
         const opener = screen.getByRole('button', { name: button });
         expect([opener.getAttribute('aria-haspopup'), opener.getAttribute('aria-expanded')]).toEqual(['dialog', 'false']);
         expect(screen.queryByRole('combobox')).toBeNull();
@@ -172,7 +172,7 @@ describe("Machine fields", () => {
     });
 
     it("says on the row that a machine cannot make the row's recipe", () => {
-        show(<RecipeNotMadeNote machine={machine({ prototype: 'assembling-machine-1' })} />, { craftingMachines });
+        show(<RecipeNotMadeNote machine={machine({ prototype: 'assembling-machine-1' })} />, { crafting_machines });
         expect(screen.getByText("assembling-machine-1 can't craft lithium. Machines that can: chemical-plant, cryogenic-plant.")).toBeDefined();
     });
 });

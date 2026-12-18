@@ -26,7 +26,7 @@ export const CHECKED_LANES_COPY = {
     },
     laneCapacity: 'lane capacity',
     endFromRole: 'assumed from its role',
-    carries: (perSecond: number) => `carries ${formatRateText(perSecond)}`,
+    carries: (per_second: number) => `carries ${formatRateText(per_second)}`,
     onLanes: (lanes: number[]) => `on lanes ${lanes.join(' and ')}`,
     /** A row whose check ran the copies at a step the configuration does not give (`copy_spacing_assumed`) */
     /** The heading of the lanes where each copy has a feed of its own, which the check does not run (`local_feeds`) */
@@ -66,16 +66,16 @@ export function supplyText(row: CheckedLaneRow, lane: BuildLane | undefined): { 
  * entry for every code, so that a code with no words fails the build
  */
 const LANE_REASON_WORDS: { [C in LaneNotCheckedReason['code']]: (reason: Extract<LaneNotCheckedReason, { code: C }>, oneCopy: boolean) => string } = {
-    one_copy_does_not_hold: (_, oneCopy) => oneCopy ? 'The clock does not hold its output with the inserters alone, so they are not run together.'
+    one_copy_does_not_hold: (_, one_copy) => one_copy ? 'The clock does not hold its output with the inserters alone, so they are not run together.'
         : 'The clock does not hold its output on one copy, so the copies are not run.',
     drop_rate_unknown: () => "The build's drop rate onto this lane is not known.",
-    drops_more_than_lane_carries: (reason, oneCopy) => oneCopy ? 'The inserters together drop more than this lane carries.'
+    drops_more_than_lane_carries: (reason, one_copy) => one_copy ? 'The inserters together drop more than this lane carries.'
         : `The ${copiesText(reason.data.copies)} together drop more than this lane carries.`,
     build_drops_onto_belt: () => 'The build drops items onto this belt, and the check of a shared lane does not run those drops yet.',
-    check_stopped: (reason, oneCopy) => `The lanes ${oneCopy ? 'several inserters take from' : 'its copies share'} could not be checked: ${reason.data.message}${/[.!?]$/.test(reason.data.message) ? '' : '.'}`,
-    missing_feature: (reason, oneCopy) => `The generator cannot do a check of the lanes ${oneCopy ? 'several inserters take from' : 'its copies share'} at this time: `
+    check_stopped: (reason, one_copy) => `The lanes ${one_copy ? 'several inserters take from' : 'its copies share'} could not be checked: ${reason.data.message}${/[.!?]$/.test(reason.data.message) ? '' : '.'}`,
+    missing_feature: (reason, one_copy) => `The generator cannot do a check of the lanes ${one_copy ? 'several inserters take from' : 'its copies share'} at this time: `
         + `${reason.data.message}${/[.!?]$/.test(reason.data.message) ? '' : '.'}`,
-    output_belt_not_run: (_, oneCopy) => oneCopy ? 'The output belt is run only together with a lane the inserters take from, and no such lane is run.'
+    output_belt_not_run: (_, one_copy) => one_copy ? 'The output belt is run only together with a lane the inserters take from, and no such lane is run.'
         : 'The output belt is run with the copies only together with a lane they take from, and no such lane is run.',
     lane_not_in_model: () => 'The check of the shared lanes does not run this lane.',
     taker_spacing_unknown: () => 'Not every inserter on this lane has a position, so the distance between them is not known.',
@@ -85,12 +85,12 @@ const LANE_REASON_WORDS: { [C in LaneNotCheckedReason['code']]: (reason: Extract
  * The sentence of a row's state: for a lane not checked or not run with the copies, the words for its reason's code; else,
  * and for a result of an older engine whose reason is a sentence, the engine's
  */
-export function stateSentence(row: Pick<CheckedLaneRow, 'state' | 'sentence'>, oneCopy?: OneCopyRow): string {
+export function stateSentence(row: Pick<CheckedLaneRow, 'state' | 'sentence'>, one_copy?: OneCopyRow): string {
     const { state } = row;
-    if (oneCopy && state.kind !== 'not_checked' && state.kind !== 'not_run') return oneCopySentence(state, oneCopy);
+    if (one_copy && state.kind !== 'not_checked' && state.kind !== 'not_run') return oneCopySentence(state, one_copy);
     if ((state.kind !== 'not_checked' && state.kind !== 'not_run') || typeof state.reason !== 'object' || state.reason === null) return row.sentence;
     const words = LANE_REASON_WORDS[state.reason.code] as ((reason: LaneNotCheckedReason, oneCopy: boolean) => string) | undefined;
-    return words === undefined ? row.sentence : words(state.reason, oneCopy !== undefined);
+    return words === undefined ? row.sentence : words(state.reason, one_copy !== undefined);
 }
 
 /** What a row of a build of one copy is worded with: the inserters' names, the cause's takers, and the item of the row's lane */
@@ -134,8 +134,8 @@ function oneCopySentence(state: Exclude<CheckedLaneState, { kind: 'not_checked' 
 }
 
 /** The label of a row's state: the engine's, and for a build of one copy the page's, as the engine's name copies */
-export function stateLabelOf(row: Pick<CheckedLaneRow, 'state' | 'label'>, oneCopy: boolean): string {
-    if (!oneCopy) return row.label;
+export function stateLabelOf(row: Pick<CheckedLaneRow, 'state' | 'label'>, one_copy: boolean): string {
+    if (!one_copy) return row.label;
     switch (row.state.kind) {
         case 'short': return 'Swings missed';
         case 'join_full': return 'Join full';
@@ -151,18 +151,18 @@ export function stateLabelOf(row: Pick<CheckedLaneRow, 'state' | 'label'>, oneCo
  * where every copy misses the same count says it in the tab's headline, and keeps its sentence where the copies differ; a lane
  * not run with the copies says it in its label, and the tests of the clock say why
  */
-export function rowSentenceShown(row: Pick<CheckedLaneRow, 'state' | 'sentence'>, oneCopy?: OneCopyRow): string | null {
+export function rowSentenceShown(row: Pick<CheckedLaneRow, 'state' | 'sentence'>, one_copy?: OneCopyRow): string | null {
     const { state } = row;
     switch (state.kind) {
         case 'holds':
-            return state.join_waits === undefined ? null : stateSentence(row, oneCopy);
+            return state.join_waits === undefined ? null : stateSentence(row, one_copy);
         case 'join_full':
-            return state.copies.every(it => it.missed === state.copies[0].missed && it.swings === state.copies[0].swings) ? null : stateSentence(row, oneCopy);
+            return state.copies.every(it => it.missed === state.copies[0].missed && it.swings === state.copies[0].swings) ? null : stateSentence(row, one_copy);
         case 'not_run':
             // the label says it, and the tests above the table say why: one copy alone does not hold its rate
             return null;
         default:
-            return stateSentence(row, oneCopy);
+            return stateSentence(row, one_copy);
     }
 }
 
@@ -203,7 +203,7 @@ export function stateTone(state: CheckedLaneState): StateTone {
 }
 
 /** A state in the heading's count */
-function countWord(state: CheckedLaneState, oneCopy: boolean): string {
+function countWord(state: CheckedLaneState, one_copy: boolean): string {
     switch (state.kind) {
         case 'holds': return state.not_the_cause ? 'not the cause' : 'hold';
         case 'short': return 'with missed swings';
@@ -211,14 +211,14 @@ function countWord(state: CheckedLaneState, oneCopy: boolean): string {
         case 'takes_less': return 'take less';
         case 'rate_fits': return 'by rate only';
         case 'not_checked': return 'not checked';
-        case 'not_run': return oneCopy ? 'not run together' : 'not run with the copies';
+        case 'not_run': return one_copy ? 'not run together' : 'not run with the copies';
     }
 }
 
 /** The heading's count: "3 lanes · all hold", "6 lanes · 4 hold · 2 by rate only", "3 lanes · 1 join full · 2 take less" */
-export function lanesCountText(rows: readonly CheckedLaneRow[], oneCopy = false): string {
+export function lanesCountText(rows: readonly CheckedLaneRow[], one_copy = false): string {
     const counts = new Map<string, number>();
-    for (const row of rows) counts.set(countWord(row.state, oneCopy), (counts.get(countWord(row.state, oneCopy)) ?? 0) + 1);
+    for (const row of rows) counts.set(countWord(row.state, one_copy), (counts.get(countWord(row.state, one_copy)) ?? 0) + 1);
     const lanes = `${rows.length} ${rows.length === 1 ? 'lane' : 'lanes'}`;
     if (counts.size === 1) {
         const [word] = counts.keys();
@@ -235,12 +235,12 @@ export const givesLanes = (clock: Pick<ClockAlternativeView, 'assumptions'>) => 
  * copies, as the engine's own result does (`withOtherClocks`): the page puts the clocks of a generation together itself.
  * `selectedIndex` is the clock the rule picks. A clock with no cause is the same object.
  */
-export function withOtherClocksOf(alternatives: ClockAlternativeView[], selectedIndex: number): ClockAlternativeView[] {
+export function withOtherClocksOf(alternatives: ClockAlternativeView[], selected_index: number): ClockAlternativeView[] {
     if (!alternatives.some(clock => clock.checkedLanes?.cause)) return alternatives;
     const shaped = alternatives.map(view => ({ id: view.id, label: view.label, verdict: view.verdict, checked_lanes: view.checkedLanes,
         result: { simulation_duration: { ticks: view.simulationDurationTicks } }, view }));
     const copies = alternatives[0]?.copies ?? 1;
-    return withOtherClocks(shaped, selectedIndex, copies)
+    return withOtherClocks(shaped, selected_index, copies)
         .map(it => it.checked_lanes === it.view.checkedLanes ? it.view : { ...it.view, checkedLanes: it.checked_lanes as CheckedLanes });
 }
 
@@ -261,8 +261,8 @@ function withoutCopyGap(insight: ClockInsight): ClockInsight {
  * for a build of one copy, with no column on the gap between copies in a table that has none to give
  */
 export function insightsShown(clock: Pick<ClockAlternativeView, 'insights' | 'checkedLanes'> & Partial<Pick<ClockAlternativeView, 'copies'>>): ClockInsight[] {
-    const notChecked = new Set((clock.checkedLanes?.rows ?? []).filter(row => row.state.kind === 'not_checked')
+    const not_checked = new Set((clock.checkedLanes?.rows ?? []).filter(row => row.state.kind === 'not_checked')
         .map(row => `shared-lane-not-checked-${row.belt_id}-${row.lane}`));
-    const kept = notChecked.size === 0 ? clock.insights : clock.insights.filter(insight => !notChecked.has(insight.id));
+    const kept = not_checked.size === 0 ? clock.insights : clock.insights.filter(insight => !not_checked.has(insight.id));
     return clock.copies === 1 ? kept.map(withoutCopyGap) : kept;
 }

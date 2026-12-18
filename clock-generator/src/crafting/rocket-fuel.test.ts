@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, type BlueprintGenerationResult } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
-import { TestConfigPaths } from "../../tests/configs/paths";
+import { config_paths } from "../config/config-paths";
+import { test_config_paths } from "../../tests/configs/paths";
 import { quiet } from "./generate-blueprint-test-helpers";
 
 // The clock alternatives of the rocket fuel samples, which take a minute to generate, are in rocket-fuel.generation.test.ts
@@ -17,9 +17,9 @@ describe("generateClockForConfig", () => {
 
     beforeAll(async () => {
         const verified = async (path: string) => generateClockForConfig(await loadConfigFromFile(path), { verify_as_built: true, logger: quiet });
-        rocket_fuel = await verified(ConfigPaths.ROCKET_FUEL_60);
-        fuel_inserter = await verified(TestConfigPaths.BIOCHAMBER_FUEL);
-        flying_robot_frame = generateClockForConfig(await loadConfigFromFile(ConfigPaths.FLYING_ROBOT_FRAME_80), { logger: quiet });
+        rocket_fuel = await verified(config_paths.ROCKET_FUEL_60);
+        fuel_inserter = await verified(test_config_paths.BIOCHAMBER_FUEL);
+        flying_robot_frame = generateClockForConfig(await loadConfigFromFile(config_paths.FLYING_ROBOT_FRAME_80), { logger: quiet });
     });
 
     describe("a machine with a by-product", () => {
@@ -63,7 +63,7 @@ describe("generateClockForConfig", () => {
         });
 
         it("does not change the LCM", async () => {
-            const config = await loadConfigFromFile(TestConfigPaths.BIOCHAMBER_FUEL);
+            const config = await loadConfigFromFile(test_config_paths.BIOCHAMBER_FUEL);
             const plain = generateClockForConfig({
                 ...config,
                 machines: config.machines.map(machine => ({ ...machine, prototype: undefined })),

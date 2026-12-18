@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -18,7 +18,7 @@ type Windows = Map<string, OpenRange[]>;
 const windowsOf = (clock: Record<string, string>): Windows => new Map(Object.entries(clock).map(([id, ranges]) => [`inserter:${id}`,
     ranges.split(" ").map(range => { const [start, end] = range.split("-").map(Number); return OpenRange.from(start, end); })]));
 async function processingUnit() {
-    const loaded = await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
+    const loaded = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
     return { ...loaded, overrides: { ...loaded.overrides, derive_clock_windows: false, terminal_swing_count: 1, lcm: 1 } };
 }
 type Configuration = Awaited<ReturnType<typeof processingUnit>>;
@@ -36,7 +36,7 @@ function confirmation(config: Configuration, windows: Windows, start_phases = FU
 }
 
 const context = (wake_ups_per_minute: number, cuts: ConfirmationCutEvent[]): ConfirmationCutContext =>
-    ({ maker: "derived", incumbent: { id: "takt_batches", label: "Batched Swings", wake_ups_per_minute }, on_cut: cut => cuts.push(cut) });
+    ({ maker: "derived", incumbent: { id: "takt_batches", label: "Batched Swings", wake_ups_per_minute }, onCut: cut => cuts.push(cut) });
 
 describe("the confirmation cut", () => {
     it.each([["stable", SELECTED], ["failing at a start phase", COMPOSED]])("confirms a clock (%s) that costs more than the stable clock made before it as the strict dozen does",
@@ -128,7 +128,7 @@ describe("a maker run under the cut", () => {
         for (const not_stable of ["no recovery", "unstable"]) {
             const { calls, make } = maker(cut => cut ? not_stable : "stable");
             const events: ConfirmationCutEvent[] = [];
-            const run = madeUnderConfirmationCut({ maker: "derived", incumbent, on_cut: event => events.push(event) }, make);
+            const run = madeUnderConfirmationCut({ maker: "derived", incumbent, onCut: event => events.push(event) }, make);
             expect(calls).toEqual([{ cut: true, kept: false }, { cut: false, kept: true }]);
             expect(run.alternatives[0].verdict).toBe("stable");
             expect(events).toEqual([expect.objectContaining({ maker: "derived", check: "confirm", wake_ups_per_minute: 200, redone: true })]);
@@ -155,7 +155,7 @@ describe("a maker run under the cut", () => {
     it("keeps the run made with the cut where every clock it lists is stable, or where no check was cut", () => {
         const stable = maker(() => "stable");
         const events: ConfirmationCutEvent[] = [];
-        madeUnderConfirmationCut({ maker: "derived", incumbent, on_cut: event => events.push(event) }, stable.make);
+        madeUnderConfirmationCut({ maker: "derived", incumbent, onCut: event => events.push(event) }, stable.make);
         expect(stable.calls).toEqual([{ cut: true, kept: true }]);
         expect(events.map(it => it.redone)).toEqual([undefined]);
         const uncut = maker(() => "no recovery");
@@ -221,7 +221,7 @@ describe("the stable clock a cut compares with", () => {
 
 describe("a generation that may cut", () => {
     it("is one not switched off, outside a region group, on a build ranked by its long-run figure", async () => {
-        const plain = await loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20);
+        const plain = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
         // on by default
         expect(confirmationCutApplies(plain, undefined, false)).toBe(true);
         // the off switch
@@ -229,7 +229,7 @@ describe("a generation that may cut", () => {
         // a region group's own generation
         expect(confirmationCutApplies(plain, undefined, true)).toBe(false);
         // a loop of machines, and a machine that makes its own ingredient: ranked by the mean over starts
-        expect(confirmationCutApplies(await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250), undefined, false)).toBe(false);
-        expect(confirmationCutApplies(await loadConfigFromFile(ConfigPaths.IRON_BACTERIA_380_CULTIVATION), undefined, false)).toBe(false);
+        expect(confirmationCutApplies(await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250), undefined, false)).toBe(false);
+        expect(confirmationCutApplies(await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION), undefined, false)).toBe(false);
     });
 });

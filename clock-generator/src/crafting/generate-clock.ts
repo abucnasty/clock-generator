@@ -4,7 +4,7 @@ import { ClockWindowCycleLimitError, type SwingWindowCycleRejection } from "./pl
 import { wholeSwingWindowCyclesBelow } from "./whole-swing-window-cycles";
 import { Config } from "../config";
 import { withoutOutsideSupply } from "../config/outside-supply";
-import { defaultLogger, type Logger } from "../common/logger";
+import { default_logger, type Logger } from "../common/logger";
 import { roundRobinPollingClock, roundRobinPollingRefusedBeforeAnyCheck } from "./candidates/round-robin-polling";
 import { timeStudyWindowsClock } from "./candidates/time-study-windows";
 import { exhaustClockOfPlan } from "./candidates/exhaust-clock";
@@ -158,7 +158,7 @@ function recoveredTaktDraft(plan: UnclockedRun, options: GenerateClockOptions): 
     const clock = clockOfPlan(plan, options, taktDraftRoomScreen(plan, options));
     const draft = checkedAndKept(made, plan, clock, clock.windows, options, checkedTaktDraft);
     const final = improvePlannedClock(made, plan, draft, options, undefined, checkedTaktDraft);
-    const recovery = disturbanceTrialVerdictOf(plan.config, final, plan.logger, options.on_progress_detail);
+    const recovery = disturbanceTrialVerdictOf(plan.config, final, plan.logger, options.onProgressDetail);
     if (recovery.disturbance_trial?.survives !== true) {
         plan.logger.log("Takt draft refused: the exported clock did not prove one-build recovery");
         return null;
@@ -281,12 +281,12 @@ function arithmeticBesidePlanned(clocks: MadeClocks, plan: UnclockedRun, planned
     options: GenerateClockOptions, check?: typeof checkedTaktClock): BlueprintGenerationResult {
     const made = tryTaktRetry(plan, () => checkedArithmeticClock(clocks, plan, windows, options, check));
     if (made === null) return planned;
-    const wake_ups = (result: BlueprintGenerationResult) => result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-    const made_wake_ups = wake_ups(made), planned_wake_ups = wake_ups(planned);
+    const wakeUps = (result: BlueprintGenerationResult) => result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
+    const made_wake_ups = wakeUps(made), planned_wake_ups = wakeUps(planned);
     if (!made.stability_check.holds || made_wake_ups === undefined || planned_wake_ups === undefined || !(made_wake_ups < planned_wake_ups)) {
         return planned;
     }
-    const survives = (result: BlueprintGenerationResult) => disturbanceTrialVerdictOf(plan.config, result, plan.logger, options.on_progress_detail).disturbance_trial?.survives === true;
+    const survives = (result: BlueprintGenerationResult) => disturbanceTrialVerdictOf(plan.config, result, plan.logger, options.onProgressDetail).disturbance_trial?.survives === true;
     if (!survives(made) && survives(planned)) {
         plan.logger.log("Enable windows by arithmetic: fewer wakeups, but the clock does not go back to its rate by itself after a supply stop or an output blockage, as the planned one does");
         return planned;
@@ -315,13 +315,13 @@ function withHandRoomInside(made: MadeClocks, plan: UnclockedRun, primary: Bluep
     const clock = clockOfPlan(own, { ...options, lane_hand_room: "inside" });
     const inside = tryTaktRetry(plan, () => checkedAndKept(made, own, clock, clock.windows, options, check));
     if (inside === null) return primary;
-    const wake_ups = (result: BlueprintGenerationResult) => result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-    const inside_wake_ups = wake_ups(inside), primary_wake_ups = wake_ups(primary);
+    const wakeUps = (result: BlueprintGenerationResult) => result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
+    const inside_wake_ups = wakeUps(inside), primary_wake_ups = wakeUps(primary);
     if (!(inside.stability_check.as_built?.holds ?? false) || inside_wake_ups === undefined || primary_wake_ups === undefined
         || !(inside_wake_ups < primary_wake_ups)) {
         return primary;
     }
-    const survives = (result: BlueprintGenerationResult) => disturbanceTrialVerdictOf(plan.config, result, plan.logger, options.on_progress_detail).disturbance_trial?.survives === true;
+    const survives = (result: BlueprintGenerationResult) => disturbanceTrialVerdictOf(plan.config, result, plan.logger, options.onProgressDetail).disturbance_trial?.survives === true;
     if (!survives(inside) && survives(primary)) {
         plan.logger.log("Room for one hand inside the enable windows: fewer wakeups, but the clock does not go back to its rate by itself after a supply stop or an output blockage, as the primary one does");
         return primary;
@@ -343,8 +343,8 @@ type MadeClocks = Map<BlueprintGenerationResult, MadeClock>;
 function checkedAndKept(made: MadeClocks, plan: UnclockedRun, clock: PlannedClock, windows: Map<string, OpenRange[]>,
     options: GenerateClockOptions, check: typeof checkedTaktClock = options.takt_window_room === undefined ? checkedClock : checkedTaktClock): BlueprintGenerationResult {
     let run: AsBuiltRun | undefined;
-    const on_as_built = (checked: AsBuiltRun) => { run = checked; };
-    const result = check(plan, clock, windows, options, { on_as_built });
+    const onAsBuilt = (checked: AsBuiltRun) => { run = checked; };
+    const result = check(plan, clock, windows, options, { onAsBuilt });
     made.set(result, { plan, clock, windows, run });
     return result;
 }
@@ -361,7 +361,7 @@ function tryTaktRetry<T>(plan: UnclockedRun, check: () => T | null): T | null {
 }
 
 /**
- * The primary clock, or its windows shaped against ghost wakeups (`windowsWithoutGhostWakeUps`, #641): each window
+ * The primary clock, or its windows shaped against ghost wakeups (`windowsWithoutGhostWakeUps`): each window
  * whose switch-off left its inserter asleep on a machine's list in the primary's clock-only run closes before the
  * inserter went to sleep or took the hand it held, or is dropped where that leaves it nothing. The clock made so where it
  * holds as built, wakes its inserters fewer times a minute than the primary and gets back from every backpressure loss
@@ -399,7 +399,7 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
     if (shaped === null) {
         return primary;
     }
-    const wake_ups = (it: BlueprintGenerationResult) => it.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
+    const wakeUps = (it: BlueprintGenerationResult) => it.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
     const textOf = (moved: readonly GhostWindow[]) => moved.map(it => `${it.inserter_id} ${it.window.start_inclusive}-${it.window.end_inclusive}`
         + ` -> ${it.shaped === null ? "dropped" : `${it.shaped.start_inclusive}-${it.shaped.end_inclusive}`}`).join(", ");
     // checked on a copy of the plan: the check writes the as-built result into the stability check of the plan it is given
@@ -410,16 +410,16 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
     const most_rounds = 1 + (inserters.length > 1 ? inserters.length : 0);
     let round = 0;
     const roundOptions = (): GenerateClockOptions => {
-        const report = options.on_progress_detail;
+        const report = options.onProgressDetail;
         if (report === undefined) return options;
         const of_round = `Ghost round ${++round} of at most ${most_rounds}`;
-        return { ...options, on_progress_detail: detail => report(`${of_round}: ${detail}`) };
+        return { ...options, onProgressDetail: detail => report(`${of_round}: ${detail}`) };
     };
     const checkClock = checkDraft ?? (check_hands ? checkedTaktClock : checkedClock);
     const checked = (shaped_windows: Map<string, OpenRange[]>) => tryTaktRetry(plan,
         () => checkClock(ownPlan(), clock, shaped_windows, roundOptions()));
     const fewer = (it: BlueprintGenerationResult, than: BlueprintGenerationResult) => (it.stability_check.as_built?.holds ?? false)
-        && wake_ups(it) !== undefined && wake_ups(than) !== undefined && wake_ups(it)! < wake_ups(than)!;
+        && wakeUps(it) !== undefined && wakeUps(than) !== undefined && wakeUps(it)! < wakeUps(than)!;
     // every window shaped at once; where that does not hold or wake fewer, the windows of one inserter at a time, kept
     // where they wake fewer than what is kept so far
     let best = primary, best_windows = windows;
@@ -432,11 +432,11 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
         moved.push(...shaped.shaped);
     } else {
         plan.logger.log(`Enable windows shaped against ${ghosts.length} ghost wakeups (${textOf(shaped.shaped)}): not used, `
-            + (all?.stability_check.as_built?.holds ? `${wake_ups(all)?.toFixed(2)} against ${wake_ups(primary)?.toFixed(2)} wakeups a minute` : "it does not hold as built"));
+            + (all?.stability_check.as_built?.holds ? `${wakeUps(all)?.toFixed(2)} against ${wakeUps(primary)?.toFixed(2)} wakeups a minute` : "it does not hold as built"));
         if (inserters.length > 1) for (const id of inserters) {
             const own = new Map(best_windows);
             own.set(id, shaped.windows.get(id)!);
-            const kept_wakeups = wake_ups(best);
+            const kept_wakeups = wakeUps(best);
             unobserved_since_original &&= trialIsUnobserved?.() === true;
             const previous_wakeups = !check_hands && all !== null
                 && unobserved_since_original && kept_wakeups !== undefined && Number.isFinite(kept_wakeups)
@@ -459,12 +459,12 @@ function withoutGhostWakeUps(made: MadeClocks, primary: BlueprintGenerationResul
     if (best === primary) {
         return primary;
     }
-    const survives = (it: BlueprintGenerationResult) => disturbanceTrialVerdictOf(plan.config, it, plan.logger, options.on_progress_detail).disturbance_trial?.survives === true;
+    const survives = (it: BlueprintGenerationResult) => disturbanceTrialVerdictOf(plan.config, it, plan.logger, options.onProgressDetail).disturbance_trial?.survives === true;
     if (!survives(best) && survives(primary)) {
         plan.logger.log(`Enable windows shaped against ghost wakeups (${textOf(moved)}): fewer wakeups, but the clock does not go back to its rate by itself after a supply stop or an output blockage, as the primary one does`);
         return primary;
     }
-    plan.logger.log(`Enable windows shaped against ghost wakeups (${textOf(moved)}): the primary clock (${wake_ups(best)!.toFixed(2)} against ${wake_ups(primary)!.toFixed(2)} wakeups a minute)`);
+    plan.logger.log(`Enable windows shaped against ghost wakeups (${textOf(moved)}): the primary clock (${wakeUps(best)!.toFixed(2)} against ${wakeUps(primary)!.toFixed(2)} wakeups a minute)`);
     const range = (it: OpenRange) => ({ start: it.start_inclusive, end: it.end_inclusive });
     return { ...best, ...(primary.window_maker !== undefined && { window_maker: primary.window_maker }),
         ghost_wakeup_windows: moved.map(it => ({ inserter_id: it.inserter_id, window: range(it.window), shaped: it.shaped === null ? null : range(it.shaped),
@@ -551,7 +551,7 @@ export function generateClockWithSwingBackoff(
     /** The way the clock is made at each swing count: a planned clock unless a candidate is named */
     generate: (config: Config, options: GenerateClockOptions) => BlueprintGenerationResult = generateClockForConfig,
 ): BlueprintGenerationResult {
-    const logger = options.logger ?? defaultLogger;
+    const logger = options.logger ?? default_logger;
 
     if (isFluidSetpoint(config)) return generate(config, options);
     const pass = options.fractional_swings === true ? undefined : activeOutputSwingPass(config);
@@ -623,7 +623,7 @@ export function generateClockWithSwingBackoff(
                     first_fractional_refusal ??= error;
                     // the first whole count below the swings refused: 5 below 5 1/3, 4 below 5
                     const refused = error.swings_per_cycle;
-                    const below = Math.ceil(refused.getNumerator / refused.getDenominator) - 1;
+                    const below = Math.ceil(refused.get_numerator / refused.get_denominator) - 1;
                     if (below < 1) return null;
                     candidate = withCount(below);
                     continue;

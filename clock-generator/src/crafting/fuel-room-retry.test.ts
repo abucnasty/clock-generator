@@ -13,9 +13,9 @@ const clock = (holds: boolean, fuel_hand_room_ticks: Record<string, number> = {}
 
 const planningRefusal = () => new TaktOutputHandsError({
     stage: "planning",
-    firstCycle: 0,
+    first_cycle: 0,
     period: 960,
-    terminalSwingCount: 2,
+    terminal_swing_count: 2,
 }, "refused without fuel hand room");
 
 describe("a clock made again with room for its fuel", () => {

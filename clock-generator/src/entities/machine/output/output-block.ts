@@ -11,12 +11,12 @@ export interface OutputBlock {
     readonly held_limit: number;
     readonly max_stack_size: number;
     /**
-     * The amount of the product from which the machine takes no more ingredients. For a machine with a recipe this is
-     * the overload multiplier times the amount a craft makes, also where that is more than a stack: such a machine
-     * stops crafting when its stack is full, and goes on taking ingredients up to their insertion limits. Recorded in
-     * Factorio 2.1.21 on three builds: a cryogenic plant that makes plastic (multiplier 73, 2 a craft, block 146)
-     * takes coal while it holds a full stack of 100 plastic bars.
-     */
+ * The amount of the product from which the machine takes no more ingredients. For a machine with a recipe this is
+ * the overload multiplier times the amount a craft makes, also where that is more than a stack: such a machine
+ * stops crafting when its stack is full, and goes on taking ingredients up to their insertion limits. Recorded in
+ * Factorio on three builds: a cryogenic plant that makes plastic (multiplier 73, 2 a craft, block 146)
+ * takes coal while it holds a full stack of 100 plastic bars.
+ */
     readonly ingredients_blocked_at: number;
 }
 
@@ -30,10 +30,10 @@ function forFurnace(recipe: RecipeMetadata): OutputBlock {
 }
 
 /** A machine set to its recipe: overload multiplier times a craft's amount, the stack for a recipe with no item ingredients */
-function forMachine(recipe: RecipeMetadata, overloadMultiplier: OverloadMultiplier): OutputBlock {
+function forMachine(recipe: RecipeMetadata, overload_multiplier: OverloadMultiplier): OutputBlock {
     const stack_size = recipe.outputs[0].item.stack_size
-    const overload_quantity = overloadMultiplier.overload_multiplier * recipe.outputs[0].amount
-    if (recipe.inputsPerCraft.size === 0) {
+    const overload_quantity = overload_multiplier.overload_multiplier * recipe.outputs[0].amount
+    if (recipe.inputs_per_craft.size === 0) {
         // no output block condition since no item inputs
         return itemStackSize(recipe);
     }
@@ -67,7 +67,7 @@ function forByProduct(output: EnrichedIngredient): OutputBlock {
 }
 
 export const OutputBlock = {
-    forFurnace: forFurnace,
-    forMachine: forMachine,
-    forByProduct: forByProduct,
+    forFurnace,
+    forMachine,
+    forByProduct,
 };

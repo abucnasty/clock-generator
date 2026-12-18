@@ -40,7 +40,7 @@ describe("witness residue buses", () => {
         const bus = { q: 1, p: 12 };
         expect(encodeWitnessGate(bits(12, [3, 4]), "arm", bus, 0)).toBeNull();
         expect(encodeWitnessGate(bits(12, [2, 4]), "arm", bus, 0)).toBeNull();
-        expect(encodeWitnessGate(bits(12, [2]), "arm", bus, 0)?.openAtPhaseTwo).toBe(true);
+        expect(encodeWitnessGate(bits(12, [2]), "arm", bus, 0)?.open_at_phase_two).toBe(true);
     });
 
     it("finds a stable minimum cover and keeps each arm's own offset and open routes", () => {
@@ -52,7 +52,7 @@ describe("witness residue buses", () => {
         const other = coverWitnessMasks(period, [...buses].reverse(), new Map([["renamed", b], ["a", a]]), ["open"]);
         expect(first?.buses).toEqual([{ q: 1, p: 12 }]);
         expect(other?.buses).toEqual(first?.buses);
-        expect(first?.openFeeds).toEqual(["open"]);
+        expect(first?.open_feeds).toEqual(["open"]);
         if (first === null || other === null) throw new Error("Expected an exact bus cover.");
         expect(first.gates[1].bands).toEqual(other.gates[0].bands);
         for (const [i, mask] of [a, b].entries()) {
@@ -68,11 +68,11 @@ describe("witness residue buses", () => {
 describe("compiled feed bands", () => {
     it("keeps the tick before a wrap and fills omitted gaps in strict superset order", () => {
         const bus = { q: 1, p: 40 };
-        const protectedTicks = new Set([0, 1, 10, 11, 20, 21, 30, 31, 39]);
-        const first = directWitnessMask(protectedTicks, bus);
+        const protected_ticks = new Set([0, 1, 10, 11, 20, 21, 30, 31, 39]);
+        const first = directWitnessMask(protected_ticks, bus);
         const effective = expandWitnessFlags(first.flags, bus, 40);
         expect(first.removed[0]).toEqual({ first: 39, length: 8 });
-        for (const phase of protectedTicks) expect(effective[phase]).toBe(1);
+        for (const phase of protected_ticks) expect(effective[phase]).toBe(1);
         const filled = widenDirectWitnessMask(first, bus, 16)!;
         expect(filled.flags.every((bit, i) => bit >= first.flags[i])).toBe(true);
         expect(filled.flags.some((bit, i) => bit > first.flags[i])).toBe(true);
@@ -82,15 +82,15 @@ describe("compiled feed bands", () => {
     it("covers a mixed route over a wrap and borrows a peer width on its own openings", () => {
         const period = 30;
         const openings = [0, 12, 20];
-        const protectedTicks = new Set([29, 0, 3, 11, 14, 19, 20]);
-        const width = mixedWitnessWidth(openings, protectedTicks, period);
+        const protected_ticks = new Set([29, 0, 3, 11, 14, 19, 20]);
+        const width = mixedWitnessWidth(openings, protected_ticks, period);
         expect(width).toBe(3);
         const seed = mixedWitnessMask(openings, width, period);
         const peer = nextWitnessWidth(width, [5, 7], 11, 10);
         expect(peer).toBe(5);
         expect(nextWitnessWidth(peer, [], 11, 7)).toBe(7);
         const wider = mixedWitnessMask(openings, peer, period);
-        expect([...protectedTicks].every(tick => seed[phaseOf(tick, period)])).toBe(true);
+        expect([...protected_ticks].every(tick => seed[phaseOf(tick, period)])).toBe(true);
         expect(wider[25]).toBe(1);
         expect(seed[25]).toBe(0);
     });

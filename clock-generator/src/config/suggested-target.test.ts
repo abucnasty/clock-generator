@@ -248,22 +248,22 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
         const belts = [sample.belts[0], { ...sample.belts[1], ...output_belt } as BeltConfig];
         return { machines, outputs: { inserters, belts } };
     };
-    const from_mod = (machines: readonly MachineConfiguration[]) => O.toNullable(inferSuggestedTarget(machines))!;
+    const fromMod = (machines: readonly MachineConfiguration[]) => O.toNullable(inferSuggestedTarget(machines))!;
 
     it("lowers the suggestion to what the output belt carries: 248.006 a second against 240", () => {
         const { machines, outputs } = pasted(9);
-        expect(from_mod(machines).items_per_second).toBeCloseTo(248.006, 3);
-        for (const raw of [from_mod(machines), undefined]) {
+        expect(fromMod(machines).items_per_second).toBeCloseTo(248.006, 3);
+        for (const raw of [fromMod(machines), undefined]) {
             const suggested = O.toNullable(suggestedTargetOf(raw, machines, outputs));
             expect(suggested?.target).toEqual({ item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 240, copies: 1 });
-            expect(suggested?.belt_limit).toEqual({ belt_id: 2, machines_per_second: from_mod(machines).items_per_second });
+            expect(suggested?.belt_limit).toEqual({ belt_id: 2, machines_per_second: fromMod(machines).items_per_second });
         }
     });
 
     describe("with the rest of the paste, held to the most the build can hold", () => {
         // the input belt is a fast belt: each ingredient lane carries 60 a second, so the build holds at most 120 a
         // second, less than the turbo output belt's 240
-        const slow_input = () => {
+        const slowInput = () => {
             const { machines, outputs } = pasted(9);
             const belts = [{ ...outputs.belts[0], type: "fast-transport-belt" } as BeltConfig, outputs.belts[1]];
             return { machines, outputs: { ...outputs, belts } };
@@ -273,9 +273,9 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
                 inserters: outputs.inserters, belts: outputs.belts, chests: [] }) as Config;
 
         it("lowers it to an input lane that allows less than the output belt, and gives the engine's words for that limit", () => {
-            const { machines, outputs } = slow_input();
-            const made = from_mod(machines).items_per_second;
-            const suggested = O.toNullable(suggestedTargetOf(from_mod(machines), machines, outputs, { chests: [], drills: [] }));
+            const { machines, outputs } = slowInput();
+            const made = fromMod(machines).items_per_second;
+            const suggested = O.toNullable(suggestedTargetOf(fromMod(machines), machines, outputs, { chests: [], drills: [] }));
             const most = targetRateMaxOf(configAt(made, machines, outputs));
             expect(most?.cut).toMatch(/^C2 /);
             expect(suggested).toEqual({ target: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 120, copies: 1 }, source: "mod",
@@ -289,15 +289,15 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
 
         it("names the output belt where it is the lower limit, as without the rest of the paste", () => {
             const { machines, outputs } = pasted(9, { type: "fast-transport-belt" });
-            expect(suggestedTargetOf(from_mod(machines), machines, outputs, { chests: [], drills: [] }))
-                .toEqual(suggestedTargetOf(from_mod(machines), machines, outputs));
+            expect(suggestedTargetOf(fromMod(machines), machines, outputs, { chests: [], drills: [] }))
+                .toEqual(suggestedTargetOf(fromMod(machines), machines, outputs));
         });
 
         it("leaves a paste with no belts as it is", () => {
             const { machines, outputs } = pasted(9);
             const no_belts = { inserters: outputs.inserters.filter(inserter => inserter.sink.type !== "belt" && inserter.source.type !== "belt"), belts: [] };
-            expect(O.toNullable(suggestedTargetOf(from_mod(machines), machines, no_belts, { chests: [], drills: [] })))
-                .toEqual({ target: from_mod(machines), source: "mod" });
+            expect(O.toNullable(suggestedTargetOf(fromMod(machines), machines, no_belts, { chests: [], drills: [] })))
+                .toEqual({ target: fromMod(machines), source: "mod" });
         });
     });
 
@@ -305,12 +305,12 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
         const { machines, outputs } = pasted(9);
         const lowered = { item: fixtureItem("automation-science-pack"), items_per_second: 240, copies: 1 };
         expect(O.toNullable(suggestedTargetOf(lowered, machines, outputs))).toEqual({ target: { item: lowered.item, items_per_second: 240, copies: 1 }, source: "mod",
-            belt_limit: { belt_id: 2, machines_per_second: from_mod(machines).items_per_second } });
+            belt_limit: { belt_id: 2, machines_per_second: fromMod(machines).items_per_second } });
     });
 
     it("lowers it to a slower belt: a fast belt carries 120, which the engine's most for the build says too", () => {
         const { machines, outputs } = pasted(9, { type: "fast-transport-belt" });
-        const suggested = O.toNullable(suggestedTargetOf(from_mod(machines), machines, outputs));
+        const suggested = O.toNullable(suggestedTargetOf(fromMod(machines), machines, outputs));
         expect(suggested?.target.items_per_second).toBe(120);
         // the build as the paste gives it, with the suggestion as its setpoint
         const config = { setpoint: { item: { name: "automation-science-pack", quality: "normal" }, items_per_second: 120, copies: 1 }, overrides: {}, machines,
@@ -322,16 +322,16 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
 
     it("keeps the machines' rate when the belt carries more", () => {
         const { machines, outputs } = pasted(1);
-        const suggested = O.toNullable(suggestedTargetOf(from_mod(machines), machines, outputs));
-        expect(suggested).toEqual({ target: from_mod(machines), source: "mod" });
+        const suggested = O.toNullable(suggestedTargetOf(fromMod(machines), machines, outputs));
+        expect(suggested).toEqual({ target: fromMod(machines), source: "mod" });
     });
 
     it("keeps the machines' rate when the product goes into a chest, not onto a belt", () => {
         const { machines, outputs } = pasted(9);
         const into_chest = outputs.inserters.map(inserter => inserter.sink.type === "belt"
             ? { ...inserter, sink: { type: "chest" as const, id: 1 } } : inserter);
-        const suggested = O.toNullable(suggestedTargetOf(from_mod(machines), machines, { ...outputs, inserters: into_chest }));
-        expect(suggested).toEqual({ target: from_mod(machines), source: "mod" });
+        const suggested = O.toNullable(suggestedTargetOf(fromMod(machines), machines, { ...outputs, inserters: into_chest }));
+        expect(suggested).toEqual({ target: fromMod(machines), source: "mod" });
     });
 
     it("keeps the machines' rate when the product goes onto more than one belt", () => {
@@ -339,8 +339,8 @@ describe("suggestedTargetOf, held to the belt the product is put on", () => {
         const third = { ...outputs.belts[1], id: 3 } as BeltConfig;
         const split = outputs.inserters.map((inserter, index) => inserter.sink.type === "belt" && index > 9
             ? { ...inserter, sink: { ...inserter.sink, id: 3 } } : inserter);
-        const suggested = O.toNullable(suggestedTargetOf(from_mod(machines), machines, { inserters: split, belts: [...outputs.belts, third] }));
-        expect(suggested).toEqual({ target: from_mod(machines), source: "mod" });
+        const suggested = O.toNullable(suggestedTargetOf(fromMod(machines), machines, { inserters: split, belts: [...outputs.belts, third] }));
+        expect(suggested).toEqual({ target: fromMod(machines), source: "mod" });
     });
 });
 

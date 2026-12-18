@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import type { Config } from "../../config/schema";
 import { itemLabel, sameItem, type ItemRef } from "../../data/item-ref";
@@ -28,7 +28,7 @@ const MADE_SWINGS = [fraction(1), fraction(2), fraction(3), fraction(7, 3), frac
 
 /** A transfer map as lines, in its order: what the records hold */
 function linesOf(map: EntityTransferCountMap): string[] {
-    return map.entries_array().map(([id, it]) => [
+    return map.entriesArray().map(([id, it]) => [
         id.id,
         it.item_transfers.map(transfer => `${itemLabel(transfer.item_name)} ${transfer.transfer_count}`).join(", "),
         `total ${it.total_transfer_count}`,
@@ -82,7 +82,7 @@ function casesOf(config: Config): Case[] {
     });
 }
 
-const samples = Object.entries(ConfigPaths);
+const samples = Object.entries(config_paths);
 
 /**
  * Demands a cycle of today's plan carries less of than the feasibility demand needs, by sample, as `demand: carried <
@@ -104,7 +104,7 @@ describe("the balance equations of a cycle", () => {
                 recorded[run.label] = outcomeOf(() => transfersOfBalance(run.balance(), registry));
                 const transfers = run.balance().transfers;
                 const cycles = windowCycleCyclesOf(transfers);
-                expect(transfers.flatMap(it => it.items).every(it => it.hands.multiply(cycles).getDenominator === 1), run.label).toBe(true);
+                expect(transfers.flatMap(it => it.items).every(it => it.hands.multiply(cycles).get_denominator === 1), run.label).toBe(true);
             }
             await expect(`${JSON.stringify({ sample: key, ...recorded }, null, 2)}\n`)
                 .toMatchFileSnapshot(path.join(SNAPSHOTS, `${key}.balance.json`));
@@ -143,7 +143,7 @@ describe("the balance equations of a cycle", () => {
             for (const demand of demandOf(facts, graph).demands) {
                 if (ownFuel(demand)) continue;
                 const per_second = demand.edges.reduce((sum, edge) => sum.add(carriedOn(edge)), fraction(0)).multiply(60).divide(run.ticks);
-                if (per_second.subtract(demand.amount).getNumerator < 0) short.push(`${demand.key}: ${per_second} < ${demand.amount}`);
+                if (per_second.subtract(demand.amount).get_numerator < 0) short.push(`${demand.key}: ${per_second} < ${demand.amount}`);
             }
             expect(short).toEqual(KNOWN_SHORT[key] ?? []);
         });

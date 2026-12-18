@@ -218,8 +218,8 @@ describe('the cut lanes in section and product pickers', () => {
             const product = fixtureItem('advanced-circuit');
             const pasted = { ...unit, questions, selection: { ...unit.selection!, product, lanes: [{ ...lane, ...fields }] } };
             const section = draw(pasted);
-            const byProduct = show(<ProductPicker pasted={pasted} requested={product} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} />, { names: NAMES });
-            for (const { container } of [section, byProduct]) {
+            const by_product = show(<ProductPicker pasted={pasted} requested={product} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} />, { names: NAMES });
+            for (const { container } of [section, by_product]) {
                 const row = within(container.querySelector<HTMLElement>('[data-cut-lane="drops:24:2"]')!);
                 expect(row.getByText('Takes from Belt 1, lane 2')).toBeDefined();
                 expect.soft(row.queryByText(label)).not.toBeNull();
@@ -256,10 +256,10 @@ describe('the composable regions of the part picker', () => {
         expect(within(sections.container).getByRole('group', { name: 'Where the selection is cut' })).toBeDefined();
         expect(sections.container.querySelectorAll('details')).toHaveLength(2);
         cleanup();
-        const onlyCut = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} regions={['cut']} />, { names: NAMES });
-        expect(within(onlyCut.container).queryByRole('radiogroup')).toBeNull();
-        expect(onlyCut.container.querySelectorAll('details')).toHaveLength(0);
-        expect(within(onlyCut.container).getByRole('group', { name: 'Where the selection is cut' })).toBeDefined();
+        const only_cut = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} regions={['cut']} />, { names: NAMES });
+        expect(within(only_cut.container).queryByRole('radiogroup')).toBeNull();
+        expect(only_cut.container.querySelectorAll('details')).toHaveLength(0);
+        expect(within(only_cut.container).getByRole('group', { name: 'Where the selection is cut' })).toBeDefined();
         cleanup();
         const groups = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} regions={['groups']} />, { names: NAMES });
         expect(within(groups.container).queryByRole('radiogroup')).toBeNull();

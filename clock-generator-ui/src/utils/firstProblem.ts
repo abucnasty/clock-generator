@@ -21,18 +21,18 @@ export const PROBLEM_TEXT = {
     noRate: 'Set Items per Second in the Setpoint panel to more than 0',
     noCopies: COPIES_POSITIVE_PROBLEM,
     noMachines: 'Add a machine',
-    rateAboveMax: (total: number, counts: TargetCounts = 'made', byMachines = true, fluid = false) => {
+    rateAboveMax: (total: number, counts: TargetCounts = 'made', by_machines = true, fluid = false) => {
         const label = fluid ? 'Fluid per Second' : 'Items per Second';
         const limit = maxRateText(total, undefined, fluid);
-        return byMachines
+        return by_machines
             ? `${label} is more than the machines can ${counts === 'destroyed' ? 'destroy' : 'make'} (at most ${limit})`
             : `${label} is more than the build can carry (at most ${limit})`;
     },
-    machineWithoutRecipe: (machineId: number) => `Set the recipe of ${entityLabel('machine', machineId)}`,
-    missingInput: (machineId: number, item: ItemRef, itemLabel: LabelOf = identity) =>
-        `${entityLabel('machine', machineId)} has no source of ${nameInSentence(itemLabel(item))}`,
-    missingOutput: (machineId: number, item: ItemRef, itemLabel: LabelOf = identity) =>
-        `${entityLabel('machine', machineId)} has no inserter taking ${nameInSentence(itemLabel(item))} out`,
+    machineWithoutRecipe: (machine_id: number) => `Set the recipe of ${entityLabel('machine', machine_id)}`,
+    missingInput: (machine_id: number, item: ItemRef, itemLabel: LabelOf = identity) =>
+        `${entityLabel('machine', machine_id)} has no source of ${nameInSentence(itemLabel(item))}`,
+    missingOutput: (machine_id: number, item: ItemRef, itemLabel: LabelOf = identity) =>
+        `${entityLabel('machine', machine_id)} has no inserter taking ${nameInSentence(itemLabel(item))} out`,
     validationFailed: 'The last check failed. Show why',
     /** On a build with nothing entered yet, before a manual route has been chosen */
     routes: 'Start with Paste from Factorio, try an example, or build by hand.',
@@ -53,8 +53,8 @@ export const ELEMENT_IDS = {
     blockReason: 'workflow-block-reason',
 } as const;
 
-export function machineRecipeElementId(machineId: number): string {
-    return `machine-recipe-${machineId}`;
+export function machineRecipeElementId(machine_id: number): string {
+    return `machine-recipe-${machine_id}`;
 }
 
 /** What tells one coverage issue from another */
@@ -72,10 +72,10 @@ export type FocusTarget =
     | { kind: 'target-copies' }
     | { kind: 'add-machine' }
     | { kind: 'add-inserter' }
-    | { kind: 'machine-recipe'; machineId: number }
-    | { kind: 'machine-result-target'; machineId: number }
+    | { kind: 'machine-recipe'; machine_id: number }
+    | { kind: 'machine-result-target'; machine_id: number }
     | { kind: 'coverage-issue'; issue: CoverageIssueKey }
-    | { kind: 'output-chest'; chestId: number }
+    | { kind: 'output-chest'; chest_id: number }
     | { kind: 'validation-panel' }
     | { kind: 'validation-issue'; id: string }
     | { kind: 'validation-error' };
@@ -91,7 +91,7 @@ interface ProblemsInput {
     setpoint: { item: ItemRef | null; items_per_second: SetpointRate; copies: number; counts?: TargetCounts };
     machines: { id: number; recipe: import('clock-generator/light').RecipeRef | null }[];
     /** The most the machines making (or, for a target that counts the item destroyed, destroying) the target item can make; null or left out while it is not known */
-    machinesMax?: MachinesMax | null;
+    machines_max?: MachinesMax | null;
     fluid?: boolean;
 }
 
@@ -100,7 +100,7 @@ interface ProblemsInput {
  * make (which their recipes change). Coverage is collected separately by buildValidationIssues.
  * Empty when these field checks pass.
  */
-export function problemsOf({ setpoint, machines, machinesMax = null, fluid = false }: ProblemsInput): Problem[] {
+export function problemsOf({ setpoint, machines, machines_max = null, fluid = false }: ProblemsInput): Problem[] {
     const problems: Problem[] = [];
     if (!setpoint.item) {
         problems.push({ text: PROBLEM_TEXT.noItem, target: { kind: 'target-item' } });
@@ -109,11 +109,11 @@ export function problemsOf({ setpoint, machines, machinesMax = null, fluid = fal
         problems.push({ text: fluid ? PROBLEM_TEXT.noRate.replace('Items per Second', 'Fluid per Second') : PROBLEM_TEXT.noRate,
             target: { kind: 'target-rate' } });
     }
-    const copiesIssue = copiesProblem(setpoint.copies);
-    if (copiesIssue) {
-        problems.push({ text: copiesIssue, target: { kind: 'target-copies' } });
+    const copies_issue = copiesProblem(setpoint.copies);
+    if (copies_issue) {
+        problems.push({ text: copies_issue, target: { kind: 'target-copies' } });
     }
-    if (!copiesIssue && typeof setpoint.items_per_second === 'object') {
+    if (!copies_issue && typeof setpoint.items_per_second === 'object') {
         try { exactRateUnits(setpoint.items_per_second, setpoint.copies); }
         catch { problems.push({ text: RATE_PRECISION_ERROR, target: { kind: 'target-rate' } }); }
     }
@@ -124,15 +124,15 @@ export function problemsOf({ setpoint, machines, machinesMax = null, fluid = fal
         if (!machine.recipe) {
             problems.push({
                 text: PROBLEM_TEXT.machineWithoutRecipe(machine.id),
-                target: { kind: 'machine-recipe', machineId: machine.id },
+                target: { kind: 'machine-recipe', machine_id: machine.id },
             });
         }
     }
     // the engine's check refuses such a target too; said here, the player is sent to the field instead of a failed check
-    const capacity = machinesMax ? totalMachineCapacity(machinesMax, setpoint.copies) : null;
-    if (capacity !== null && setpoint.item && isTargetAboveMax(setpoint.items_per_second, setpoint.copies, machinesMax)) {
+    const capacity = machines_max ? totalMachineCapacity(machines_max, setpoint.copies) : null;
+    if (capacity !== null && setpoint.item && isTargetAboveMax(setpoint.items_per_second, setpoint.copies, machines_max)) {
         problems.push({
-            text: PROBLEM_TEXT.rateAboveMax(capacity, countsOf(setpoint), machinesMax?.otherLimit === undefined, fluid),
+            text: PROBLEM_TEXT.rateAboveMax(capacity, countsOf(setpoint), machines_max?.other_limit === undefined, fluid),
             target: { kind: 'target-rate' },
         });
     }
@@ -144,25 +144,25 @@ export function problemsOf({ setpoint, machines, machinesMax = null, fluid = fal
  * last check failed. Null while something runs (the buttons then say what it is) or when there is nothing to say. On a
  * `blank` build (nothing entered yet) the note describes the routes, or where to start after choosing to build by hand.
  */
-export function barNoteOf({ problems, busy, checkStatus, blank = false, entryRoute = 'routes' }: {
+export function barNoteOf({ problems, busy, check_status, blank = false, entry_route = 'routes' }: {
     problems: Problem[];
     busy: boolean;
-    checkStatus: CheckStatus;
+    check_status: CheckStatus;
     blank?: boolean;
-    entryRoute?: 'routes' | 'manual';
+    entry_route?: 'routes' | 'manual';
 }): Problem | null {
     if (busy) {
         return null;
     }
     if (blank && problems.length > 0) {
-        return entryRoute === 'manual'
+        return entry_route === 'manual'
             ? { text: PROBLEM_TEXT.start, target: { kind: 'target-item' } }
             : { text: PROBLEM_TEXT.routes, target: null };
     }
     if (problems.length > 0) {
         return problems[0];
     }
-    if (checkStatus === 'invalid') {
+    if (check_status === 'invalid') {
         return { text: PROBLEM_TEXT.validationFailed, target: { kind: 'validation-error' } };
     }
     return null;
@@ -187,13 +187,13 @@ export function focusIdOf(target: FocusTarget): string {
         case 'add-inserter':
             return 'add-inserter';
         case 'machine-recipe':
-            return machineRecipeElementId(target.machineId);
+            return machineRecipeElementId(target.machine_id);
         case 'machine-result-target':
-            return `machine-result-target-${target.machineId}`;
+            return `machine-result-target-${target.machine_id}`;
         case 'coverage-issue':
             return coverageIssueElementId(target.issue);
         case 'output-chest':
-            return outputChestIssueElementId(target.chestId);
+            return outputChestIssueElementId(target.chest_id);
         case 'validation-panel':
             return 'build-validation';
         case 'validation-issue':

@@ -194,8 +194,8 @@ export function containerProbeInput(variant: ContainerMechanicCase, config: Conf
         recording_ticks: variant.ticks + 60, ticks: variant.ticks, fill_ticks: Number(variant.probe.fill_ticks ?? 0)};
 }
 
-const historicalNames = new Set(["silo-sink-normal", "silo-source", "drill-into-silo"]);
-export const usesHistoricalSilo = (name: string) => historicalNames.has(name);
+const historical_names = new Set(["silo-sink-normal", "silo-source", "drill-into-silo"]);
+export const usesHistoricalSilo = (name: string) => historical_names.has(name);
 
 /** Source 35a53566's fixed comparison for the three silo configurations beyond native support. */
 export function historicalSilo(input: ReturnType<typeof containerProbeInput>): Observed {
@@ -223,11 +223,11 @@ export function simulateContainerMechanic(config: Config, ticks: number, fill_ti
     const slots = chests.find(c => c.type === "car" || c.type === "tank" || c.type === "cargo-wagon");
     const buffer = chests.find(c => c.type === "buffer-chest");
     const silo = chests.find(c => c.type === "rocket-silo");
-    const slotRead = slots ? steps.push({slots: {container: `chest:${slots.id}`}}) - 1 : undefined;
-    const bufferRead = buffer ? steps.push({container: {container: `chest:${buffer.id}`, item: buffer.item_filter}}) - 1 : undefined;
+    const slot_read = slots ? steps.push({slots: {container: `chest:${slots.id}`}}) - 1 : undefined;
+    const buffer_read = buffer ? steps.push({container: {container: `chest:${buffer.id}`, item: buffer.item_filter}}) - 1 : undefined;
     // The supported weight-only silo has no recipe input inventory. Read every item its supplies can deliver.
     const supplied = new ItemSet(chests.flatMap(c => c.type === "infinity-chest" ? c.item_filter.map(i => i.item_name) : []));
-    const rocketReads = silo ? [...supplied].map(item => ({item, read: steps.push({container: {container: `chest:${silo.id}`, item}}) - 1})) : undefined;
+    const rocket_reads = silo ? [...supplied].map(item => ({item, read: steps.push({container: {container: `chest:${silo.id}`, item}}) - 1})) : undefined;
     const {answers} = askCorePart(config, steps);
     const changes = ids.map(() => [] as string[]), held = ids.map(() => ""), fill: number[] = [];
     for (const row of reads) {
@@ -240,7 +240,7 @@ export function simulateContainerMechanic(config: Config, ticks: number, fill_ti
         if (row.fill !== undefined) fill.push(answers[row.fill] as number);
     }
     return {hands: changes.map(handsOf), held, ...(fill_ticks > 0 && {fill}),
-        ...(buffer && bufferRead !== undefined && {chest: answers[bufferRead] ? {[buffer.item_filter.name]: answers[bufferRead] as number} : {}}),
-        ...(slotRead !== undefined && {slots: (answers[slotRead] as [ItemRef | null, number][]).map(([item, count]) => item === null ? "" : `${item.name}:${count}`)}),
-        ...(rocketReads && {rocket: Object.fromEntries(rocketReads.filter(({read}) => Number(answers[read]) > 0).map(({item, read}) => [item.name, answers[read] as number])), input: {}})};
+        ...(buffer && buffer_read !== undefined && {chest: answers[buffer_read] ? {[buffer.item_filter.name]: answers[buffer_read] as number} : {}}),
+        ...(slot_read !== undefined && {slots: (answers[slot_read] as [ItemRef | null, number][]).map(([item, count]) => item === null ? "" : `${item.name}:${count}`)}),
+        ...(rocket_reads && {rocket: Object.fromEntries(rocket_reads.filter(({read}) => Number(answers[read]) > 0).map(({item, read}) => [item.name, answers[read] as number])), input: {}})};
 }

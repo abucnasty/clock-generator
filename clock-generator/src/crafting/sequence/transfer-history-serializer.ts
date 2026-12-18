@@ -57,8 +57,8 @@ export function serializeTransferHistory(
 ): SerializableTransferHistory {
     const entities: SerializableEntityTransferHistory[] = [];
 
-    history.forEach((transfers, entityId) => {
-        const entity = entity_registry.getEntityById(entityId);
+    history.forEach((transfers, entity_id) => {
+        const entity = entity_registry.getEntityById(entity_id);
         
         let entity_type: 'inserter' | 'drill';
         let label: string;
@@ -67,34 +67,34 @@ export function serializeTransferHistory(
 
         if (entity && Entity.isInserter(entity)) {
             entity_type = 'inserter';
-            label = `Inserter ${entityId.number}`;
+            label = `Inserter ${entity_id.number}`;
             
-            const sourceEntity = entity_registry.getEntityById(entity.source.entity_id);
-            const sinkEntity = entity_registry.getEntityById(entity.sink.entity_id);
+            const source_entity = entity_registry.getEntityById(entity.source.entity_id);
+            const sink_entity = entity_registry.getEntityById(entity.sink.entity_id);
             
             source = {
                 entity_id: entity.source.entity_id.id,
-                label: sourceEntity ? getEntityLabel(sourceEntity) : entity.source.entity_id.id,
+                label: source_entity ? getEntityLabel(source_entity) : entity.source.entity_id.id,
             };
             sink = {
                 entity_id: entity.sink.entity_id.id,
-                label: sinkEntity ? getEntityLabel(sinkEntity) : entity.sink.entity_id.id,
+                label: sink_entity ? getEntityLabel(sink_entity) : entity.sink.entity_id.id,
             };
         } else if (entity && Entity.isDrill(entity)) {
             entity_type = 'drill';
-            label = `Drill ${entityId.number}`;
+            label = `Drill ${entity_id.number}`;
             
-            const targetEntity = entity_registry.getEntityById(entity.sink_id);
+            const target_entity = entity_registry.getEntityById(entity.sink_id);
             sink = {
                 entity_id: entity.sink_id.id,
-                label: targetEntity ? getEntityLabel(targetEntity) : entity.sink_id.id,
+                label: target_entity ? getEntityLabel(target_entity) : entity.sink_id.id,
             };
         } else {
             // Unknown entity type, skip
             return;
         }
 
-        const serializedTransfers: SerializableTransferEntry[] = transfers.map(t => ({
+        const serialized_transfers: SerializableTransferEntry[] = transfers.map(t => ({
             item_name: t.item_name,
             start_tick: t.tick_range.start_inclusive,
             end_tick: t.tick_range.end_inclusive,
@@ -102,12 +102,12 @@ export function serializeTransferHistory(
         }));
 
         entities.push({
-            entity_id: entityId.id,
+            entity_id: entity_id.id,
             entity_type,
             label,
             source,
             sink,
-            transfers: serializedTransfers,
+            transfers: serialized_transfers,
         });
     });
 
@@ -120,7 +120,7 @@ export function serializeTransferHistory(
     });
 
     return {
-        total_duration_ticks: total_duration_ticks,
+        total_duration_ticks,
         entities,
     };
 }

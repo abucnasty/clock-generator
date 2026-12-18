@@ -17,11 +17,11 @@ FactorioDataService.findRecipeOrThrow("copper-cable");
  * lanes' items, a machine its products, a chest its filters; a machine takes its ingredients and fuel, a chest what it
  * accepts, a belt anything.
  */
-function pickups(chestItems: string[], recipe: string, carried: string[], count: number) {
+function pickups(chest_items: string[], recipe: string, carried: string[], count: number) {
     const config = ConfigSchema.parse({
         setpoint: {item: itemRef(recipe), items_per_second: 1, copies: 1},
         machines: [{id: 2, recipe: { name: recipe, quality: 'normal' as const }, crafting_speed: 1.25, productivity: 0}],
-        chests: [{type: "infinity-chest", id: 1, item_filter: chestItems.map(name => ({item_name: itemRef(name), request_count: 100}))}],
+        chests: [{type: "infinity-chest", id: 1, item_filter: chest_items.map(name => ({item_name: itemRef(name), request_count: 100}))}],
         belts: [], inserters: [{id: 1, source: {type: "chest", id: 1}, sink: {type: "machine", id: 2},
             stack_size: 16, filters: carried.map(name => itemRef(name))}],
     });

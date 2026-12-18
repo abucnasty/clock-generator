@@ -30,20 +30,20 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
         else requests.push(record);
     }
     const frozen = linesOf(unpacked('answers.txt.zst'));
-    const requestKeys = requests.map(row => `${row.job}\t${row.seq}`);
-    const frozenKeys = frozen.map(line => line.split('\t', 2).join('\t'));
-    expect(requestKeys).toHaveLength(587);
-    expect(frozenKeys).toHaveLength(587);
-    expect(new Set(requestKeys).size).toBe(587);
-    expect(new Set(frozenKeys)).toEqual(new Set(requestKeys));
+    const request_keys = requests.map(row => `${row.job}\t${row.seq}`);
+    const frozen_keys = frozen.map(line => line.split('\t', 2).join('\t'));
+    expect(request_keys).toHaveLength(587);
+    expect(frozen_keys).toHaveLength(587);
+    expect(new Set(request_keys).size).toBe(587);
+    expect(new Set(frozen_keys)).toEqual(new Set(request_keys));
     const binding = loadCore(coreAddonFile());
     const core = openCoreJob(binding);
-    const noJump = openCoreJob(binding);
+    const no_jump = openCoreJob(binding);
     const lines_dir = process.env.CLOCK_FROZEN_LINES;
     if (lines_dir !== undefined) fs.mkdirSync(lines_dir);
     const now_lines: string[] = [];
     const differ: string[] = [];
-    const differentWithJump: string[] = [];
+    const different_with_jump: string[] = [];
     const withoutLedger = (text: string) => {
         const answer = decodeCorpus(text) as Record<string, unknown>;
         delete answer.loop_ledger;
@@ -59,9 +59,9 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
             const options = JSON.parse(request.options);
             if (options.disturbance_trial && options.disturbance_trial["~"] !== "u") {
                 losses++;
-                const off = noJump.call.run(JSON.stringify({ config, options: JSON.stringify({ ...options, cut_wait_jump: false }) }));
+                const off = no_jump.call.run(JSON.stringify({ config, options: JSON.stringify({ ...options, cut_wait_jump: false }) }));
                 const change = firstDifference(withoutLedger(off), withoutLedger(text));
-                if (change !== undefined) differentWithJump.push(`${job} seq ${seq}: ${change}`);
+                if (change !== undefined) different_with_jump.push(`${job} seq ${seq}: ${change}`);
             }
             now_lines.push(`${job}\t${seq}\t${text}`);
             const found = firstDifference(decodeCorpus(frozen_text), decodeCorpus(text));
@@ -69,13 +69,13 @@ test.skipIf(coreMissing() !== undefined)('the core gives every frozen answer aga
         });
     } finally {
         core.close();
-        noJump.close();
+        no_jump.close();
     }
     if (lines_dir !== undefined) {
         fs.writeFileSync(path.join(lines_dir, 'frozen.txt'), frozen.join('\n') + '\n');
         fs.writeFileSync(path.join(lines_dir, 'now.txt'), now_lines.join('\n') + '\n');
     }
-    expect(differentWithJump.slice(0, 5)).toEqual([]);
+    expect(different_with_jump.slice(0, 5)).toEqual([]);
     expect(losses).toBeGreaterThan(0);
     expect(differ.slice(0, 5)).toEqual([]);
     expect(requests.length).toBeGreaterThan(0);

@@ -8,5 +8,5 @@ const UNITS = 22;
 const LEFT_OUT: LeftOut = {};
 
 describe("a pasted blueprint of the logistic science 240 sample", () => {
-    tierSuite({ build: BUILD, record: RECORD, units: UNITS, leftOut: LEFT_OUT });
+    tierSuite({ build: BUILD, record: RECORD, units: UNITS, left_out: LEFT_OUT });
 });

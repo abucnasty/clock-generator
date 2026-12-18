@@ -9,26 +9,26 @@ export const STARTUP_TIMEOUT_MS = 60_000;
 
 export interface StartupProgress {
     /** the game data file is fetched */
-    dataLoaded: boolean;
+    data_loaded: boolean;
     /** the engine's worker has loaded the game data and answered with its names and recipes */
-    engineReady: boolean;
+    engine_ready: boolean;
     /** every simulator worker of the pool has loaded the game data */
-    workersReady: boolean;
+    workers_ready: boolean;
     /** the saved build is checked and loaded */
-    configLoaded: boolean;
+    config_loaded: boolean;
     /** the browser's store of kept clocks is open */
-    storeOpened: boolean;
+    store_opened: boolean;
     /** the clocks kept for the saved build are back */
-    resultsRestored: boolean;
+    results_restored: boolean;
 }
 
 const STEP_NAMES: [keyof StartupProgress, string][] = [
-    ['dataLoaded', 'loading the game data'],
-    ['engineReady', 'starting the engine'],
-    ['workersReady', 'starting the simulator workers'],
-    ['configLoaded', 'loading the saved build'],
-    ['storeOpened', 'opening the kept clocks'],
-    ['resultsRestored', 'restoring the kept clocks'],
+    ['data_loaded', 'loading the game data'],
+    ['engine_ready', 'starting the engine'],
+    ['workers_ready', 'starting the simulator workers'],
+    ['config_loaded', 'loading the saved build'],
+    ['store_opened', 'opening the kept clocks'],
+    ['results_restored', 'restoring the kept clocks'],
 ];
 
 /** The name of the first of the steps given that is not done, or null when all are */
@@ -42,6 +42,6 @@ export function startupFailureText(message: string, step: string | null): string
 }
 
 /** What the alert says when the start took longer than `timeoutMs`: the step that has not answered */
-export function startupTimeoutText(step: string, timeoutMs: number = STARTUP_TIMEOUT_MS): string {
-    return `${step} did not finish in ${Math.round(timeoutMs / 1000)} seconds`;
+export function startupTimeoutText(step: string, timeout_ms: number = STARTUP_TIMEOUT_MS): string {
+    return `${step} did not finish in ${Math.round(timeout_ms / 1000)} seconds`;
 }

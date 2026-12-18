@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "vitest";
-import { GameFixturePaths } from "../../game/helpers/fixture-paths";
+import { game_fixture_paths } from "../../game/helpers/fixture-paths";
 import { askCorePart, type PartHand, type PartMachine, type PartStep } from "../core-part";
 import { readCommittedJson } from "../../committed-data.cjs";
 
@@ -17,7 +17,7 @@ interface Row { tick: number; hand: { held: number; disabled: boolean } }
 const INSERTER = "inserter:3", MACHINE = "machine:1", CAR = "chest:2";
 
 test("Mechanics: the core's real pickup stays carried across full-destination clock edges", () => {
-    const native = readCommittedJson(path.join(GameFixturePaths.CIRCUIT_EVALUATION, "visible-window.json.zst")) as {
+    const native = readCommittedJson(path.join(game_fixture_paths.CIRCUIT_EVALUATION, "visible-window.json.zst")) as {
         rows: Row[]; interventions: { tick: number; inserted: number }[];
     };
     const config = {

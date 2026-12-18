@@ -60,15 +60,15 @@ const independent = [
     assembler(2, 9.5, 1.5, "copper-cable"), source(21, 9.5, -1.5, "copper-plate"), arm(22, 9.5, -0.5),
     arm(23, 9.5, 3.5), entity(24, "steel-chest", 9.5, 4.5),
 ];
-const sameBelt = [
+const same_belt = [
     ...independent.slice(0, 4),
     assembler(2, 4.5, 7.5, "copper-cable"), source(21, 4.5, 10.5, "copper-plate"), arm(22, 4.5, 9.5, 8),
     arm(23, 4.5, 5.5, 8),
     ...[0.5, 1.5, 2.5, 3.5, 4.5, 5.5].map((x, i) => entity(30 + i, "fast-transport-belt", x, 4.5, { direction: 4 })),
 ];
 // Gear and pipe feed the steam-engine section from opposite lanes of the same belt.
-const engineSection = [
-    ...sameBelt.slice(0, 4),
+const engine_section = [
+    ...same_belt.slice(0, 4),
     entity(2, "assembling-machine-1", 4.5, 7.5, { recipe: "pipe" }),
     source(21, 4.5, 10.5, "iron-plate"), arm(22, 4.5, 9.5, 8), arm(23, 4.5, 5.5, 8),
     ...Array.from({ length: 10 }, (_, i) => entity(30 + i, "fast-transport-belt", i + 0.5, 4.5, { direction: 4 })),
@@ -77,7 +77,7 @@ const engineSection = [
     arm(43, 7.5, 3.5, 8, "pipe"), arm(44, 9.5, 3.5, 8, "iron-gear-wheel"),
     arm(45, 8.5, -0.5, 8), entity(46, "steel-chest", 8.5, -1.5),
 ];
-const bacteriaProducer = [
+const bacteria_producer = [
     entity(1, "biochamber", 1.5, 1.5, { recipe: "iron-bacteria" }),
     source(11, 0.5, -1.5, "jelly"), arm(12, 0.5, -0.5),
     source(17, 2.5, -1.5, "nutrients"), arm(18, 2.5, -0.5),
@@ -94,12 +94,12 @@ function voidRoute(n: number, x: number, recipe: string, fruit: string, item: st
 }
 
 describe("a shared input belt with an unused coal lane", () => {
-    const coalFeeder = 52;
-    const ironFeeder = 54;
+    const coal_feeder = 52;
+    const iron_feeder = 54;
     const entities = [
         ...Array.from({ length: 9 }, (_, i) => entity(30 + i, "turbo-transport-belt", i + 0.5, 4.5, { direction: 4 })),
-        source(51, 1.5, 2.5, "coal"), arm(coalFeeder, 1.5, 3.5),
-        source(53, 1.5, 6.5, "iron-plate"), arm(ironFeeder, 1.5, 5.5, 8),
+        source(51, 1.5, 2.5, "coal"), arm(coal_feeder, 1.5, 3.5),
+        source(53, 1.5, 6.5, "iron-plate"), arm(iron_feeder, 1.5, 5.5, 8),
         assembler(1, 4.5, 1.5, "iron-gear-wheel"), arm(11, 4.5, 3.5, 8, "iron-plate"),
         arm(12, 4.5, -0.5, 8), entity(13, "steel-chest", 4.5, -1.5),
         assembler(2, 7.5, 1.5, "pipe"), arm(21, 7.5, 3.5, 8, "iron-plate"),
@@ -110,15 +110,15 @@ describe("a shared input belt with an unused coal lane", () => {
     it.each([[1, "iron-gear-wheel"], [2, "pipe"]] as const)("plans a clock for section %i alone", async (section, product) => {
         const whole = run(text);
         expect(whole.parts.map(part => part.units)).toEqual([[1], [2]]);
-        expect(numbers(whole, "inserters")).toContain(coalFeeder);
+        expect(numbers(whole, "inserters")).toContain(coal_feeder);
         const build = run(text, { selection: [section] });
         expect(build.selection?.units).toEqual([section]);
         expect(build.questions).toEqual([]);
         const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: fixtureItem(product), copies: 1, items_per_second: 0.5 })));
         expect(() => validateConfig(config)).not.toThrow();
-        expect(numbers(build, "inserters")).not.toContain(coalFeeder);
-        expect(numbers(build, "inserters")).toContain(ironFeeder);
-        expect(build.notes).toContainEqual({ code: "inserter-left-out:unused-supply", entity_number: coalFeeder, please_check: false });
+        expect(numbers(build, "inserters")).not.toContain(coal_feeder);
+        expect(numbers(build, "inserters")).toContain(iron_feeder);
+        expect(build.notes).toContainEqual({ code: "inserter-left-out:unused-supply", entity_number: coal_feeder, please_check: false });
         expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "chest:untouched", entity_number: 51 }));
         expect(numbers(build, "chests")).not.toContain(51);
     });
@@ -126,13 +126,13 @@ describe("a shared input belt with an unused coal lane", () => {
     it("explains the omitted feeder while a lane item is still open", () => {
         const open = entitiesBlueprint(entities.map(e => {
             if (e.entity_number === 53) return source(53, 2.5, 2.5, "iron-plate");
-            if (e.entity_number === ironFeeder) return arm(ironFeeder, 2.5, 3.5);
+            if (e.entity_number === iron_feeder) return arm(iron_feeder, 2.5, 3.5);
             return e;
         }));
         const build = run(open, { selection: [1] });
         expect(build.questions.some(q => q.kind === "lane-item" && q.subject.entity_number === 30)).toBe(true);
-        expect(numbers(build, "inserters")).not.toContain(coalFeeder);
-        expect(build.notes.filter(n => n.entity_number === coalFeeder && n.code.startsWith("inserter-left-out:")).map(n => n.code))
+        expect(numbers(build, "inserters")).not.toContain(coal_feeder);
+        expect(build.notes.filter(n => n.entity_number === coal_feeder && n.code.startsWith("inserter-left-out:")).map(n => n.code))
             .toEqual(["inserter-left-out:unused-supply"]);
         expect(build.notes).not.toContainEqual(expect.objectContaining({ code: "chest:untouched", entity_number: 51 }));
     });
@@ -147,9 +147,9 @@ describe("a shared input belt with an unused coal lane", () => {
         const shared = entitiesBlueprint(plastic);
         const gears = run(shared, { selection: [1] });
         const plastics = run(shared, { selection: [2] });
-        expect(numbers(gears, "inserters")).not.toContain(coalFeeder);
-        expect(numbers(plastics, "inserters")).toContain(coalFeeder);
-        expect(numbers(plastics, "inserters")).not.toContain(ironFeeder);
+        expect(numbers(gears, "inserters")).not.toContain(coal_feeder);
+        expect(numbers(plastics, "inserters")).toContain(coal_feeder);
+        expect(numbers(plastics, "inserters")).not.toContain(iron_feeder);
     });
 
     const withSplitter = (settings: object) => entitiesBlueprint(plastic.map(e => e.entity_number === 32
@@ -158,7 +158,7 @@ describe("a shared input belt with an unused coal lane", () => {
     it("keeps the coal supply through a splitter the planner can link", () => {
         const build = run(withSplitter({}), { selection: [2] });
         expect(build.selection?.units).toEqual([2]);
-        expect(numbers(build, "inserters")).toContain(coalFeeder);
+        expect(numbers(build, "inserters")).toContain(coal_feeder);
         expect(build.notes.some(n => n.code === "inserter-left-out:splitter-supply")).toBe(false);
     });
 
@@ -169,10 +169,10 @@ describe("a shared input belt with an unused coal lane", () => {
     ] as const)("explains the omitted coal supply when its route crosses a splitter with %s", async (_, settings) => {
         const build = run(withSplitter(settings), { selection: [2] });
         expect(build.questions).toEqual([]);
-        expect(numbers(build, "inserters")).not.toContain(coalFeeder);
-        expect(numbers(build, "inserters")).not.toContain(ironFeeder);
-        expect(build.notes).toContainEqual({ code: "inserter-left-out:splitter-supply", entity_number: coalFeeder, please_check: true });
-        expect(build.notes).toContainEqual({ code: "inserter-left-out:unused-supply", entity_number: ironFeeder, please_check: false });
+        expect(numbers(build, "inserters")).not.toContain(coal_feeder);
+        expect(numbers(build, "inserters")).not.toContain(iron_feeder);
+        expect(build.notes).toContainEqual({ code: "inserter-left-out:splitter-supply", entity_number: coal_feeder, please_check: true });
+        expect(build.notes).toContainEqual({ code: "inserter-left-out:unused-supply", entity_number: iron_feeder, please_check: false });
         expect(build.selection?.lanes).toContainEqual(expect.objectContaining({ role: "takes", item: fixtureItem("coal") }));
         const config = await parseConfig(JSON.stringify(pasteConfigOf(build, { item: fixtureItem("plastic-bar"), copies: 1, items_per_second: 0.5 })));
         expect(() => validateConfig(config)).not.toThrow();
@@ -180,7 +180,7 @@ describe("a shared input belt with an unused coal lane", () => {
 });
 
 describe("a hand-cut section with two products", () => {
-    const text = entitiesBlueprint(engineSection);
+    const text = entitiesBlueprint(engine_section);
     const research = { ...RESEARCH, bonuses: { ...RESEARCH.bonuses, mining_drill_productivity_bonus: 0,
         bulk_inserter_capacity_bonus: 0, belt_stack_size_bonus: 0, recipes: {} } };
     const selection = [1, 2];
@@ -242,7 +242,7 @@ describe("terminal product sections", () => {
     });
 
     it("offers two products even when the drops share a physical belt", () => {
-        const text = entitiesBlueprint(sameBelt);
+        const text = entitiesBlueprint(same_belt);
         const whole = run(text);
         expect(whole.questions).toEqual([]);
         expect(whole.parts).toEqual([]);
@@ -260,7 +260,7 @@ describe("terminal product sections", () => {
 
     it("does not offer the product that returns to another machine on its belt", () => {
         const text = entitiesBlueprint([
-            ...sameBelt.filter(e => ![2, 21, 22, 23].includes(e.entity_number)),
+            ...same_belt.filter(e => ![2, 21, 22, 23].includes(e.entity_number)),
             assembler(2, 4.5, 7.5, "transport-belt"), arm(23, 4.5, 5.5),
             source(21, 4.5, 10.5, "iron-plate"), arm(22, 4.5, 9.5, 8),
             arm(24, 6.5, 7.5, 12), entity(25, "steel-chest", 7.5, 7.5),
@@ -283,8 +283,8 @@ describe("terminal product sections", () => {
             arm(21, 0.5, 3.5, 0, "iron-gear-wheel"), entity(22, "steel-chest", 0.5, 4.5),
             arm(23, 7.5, 3.5, 0, "iron-stick"), entity(24, "steel-chest", 7.5, 4.5),
         ];
-        const coProductRoute = [arm(25, 2.5, 3.5, 0, "iron-stick"), entity(26, "steel-chest", 2.5, 4.5)];
-        const text = entitiesBlueprint([...entities, ...coProductRoute]);
+        const co_product_route = [arm(25, 2.5, 3.5, 0, "iron-stick"), entity(26, "steel-chest", 2.5, 4.5)];
+        const text = entitiesBlueprint([...entities, ...co_product_route]);
         FactorioDataService.initialize(data);
         try {
             const whole = run(text, {}, data);
@@ -303,16 +303,16 @@ describe("terminal product sections", () => {
             expect(sticks.suggested_target?.target.items_per_second).toBeCloseTo(3.375);
 
             // The extra section adds a whole-paste choice. Both co-products still require the shared unit of this cut.
-            const scopedText = entitiesBlueprint([...entities, ...coProductRoute,
+            const scoped_text = entitiesBlueprint([...entities, ...co_product_route,
                 assembler(3, 18.5, 1.5, "pipe"), source(31, 18.5, -1.5, "iron-plate"), arm(32, 18.5, -0.5),
                 arm(33, 18.5, 3.5), entity(34, "steel-chest", 18.5, 4.5),
             ]);
-            const scope = run(scopedText, { selection: [1] }, data);
+            const scope = run(scoped_text, { selection: [1] }, data);
             expect(scope.parts.map(part => part.units)).toEqual([[1], [3]]);
             expect(scope.products).toEqual(whole.products);
             for (const name of ["iron-gear-wheel", "iron-stick"]) {
                 const item = fixtureItem(name);
-                const picked = run(scopedText, { selection: [1], sectionProduct: item }, data);
+                const picked = run(scoped_text, { selection: [1], sectionProduct: item }, data);
                 expect(picked.selection).toMatchObject({ units: [1], product: item });
                 expect(numbers(picked, "machines")).toEqual([1, 2]);
                 expect(numbers(picked, "inserters")).toEqual([12, 14, 15, 21, 23, 25]);
@@ -324,7 +324,7 @@ describe("terminal product sections", () => {
     });
 
     it("does not offer a routed item that the setpoint path normalizes to another item", () => {
-        const text = entitiesBlueprint(bacteriaProducer);
+        const text = entitiesBlueprint(bacteria_producer);
         const whole = run(text);
         expect(numbers(whole, "inserters")).toContain(15);
         expect(whole.products).toEqual([{ item: { name: "spoilage", quality: "normal" }, units: [1] }]);
@@ -336,8 +336,8 @@ describe("terminal product sections", () => {
         const mash = voidRoute(21, 13.5, "yumako-processing", "yumako", "yumako-mash");
         const text = entitiesBlueprint([...jelly, ...mash]);
         const edges = (build: ImportBuild) => {
-            const byId = new Map(build.entities.filter(e => e.row?.list === "machines").map(e => [e.row!.id, e.entity_number]));
-            return build.machines.flatMap(m => m.result_target?.type === "machine" ? [[byId.get(m.id), byId.get(m.result_target.id)]] : []);
+            const by_id = new Map(build.entities.filter(e => e.row?.list === "machines").map(e => [e.row!.id, e.entity_number]));
+            return build.machines.flatMap(m => m.result_target?.type === "machine" ? [[by_id.get(m.id), by_id.get(m.result_target.id)]] : []);
         };
         const whole = run(text);
         expect(edges(whole)).toEqual([[7, 8], [8, 7], [27, 28], [28, 27]]);
@@ -349,8 +349,8 @@ describe("terminal product sections", () => {
             expect(edges(cut)).toEqual([[n + 6, n + 7], [n + 7, n + 6]]);
             expect(cut.suggested_target?.target.item).toEqual(fixtureItem(product));
         }
-        const productiveTarget = entity(8, "biochamber", 5.5, 5.5, { recipe: "iron-bacteria" });
-        const control = run(entitiesBlueprint([...jelly.slice(0, -1), productiveTarget, ...mash]));
+        const productive_target = entity(8, "biochamber", 5.5, 5.5, { recipe: "iron-bacteria" });
+        const control = run(entitiesBlueprint([...jelly.slice(0, -1), productive_target, ...mash]));
         expect(edges(control)).toContainEqual([7, 8]);
         expect(control).toMatchObject({ products: expect.arrayContaining([expect.objectContaining({ item: { name: "yumako-mash", quality: "normal" } })]) });
         expect(control).not.toMatchObject({ products: expect.arrayContaining([expect.objectContaining({ item: { name: "jelly", quality: "normal" } })]) });
@@ -376,9 +376,9 @@ describe("terminal product sections", () => {
 describe("sections with no clocked machine", () => {
     const gear = { entity_number: 1, name: "assembling-machine-2", position: { x: 1.5, y: 1.5 }, recipe: "iron-gear-wheel" };
     const cable = { entity_number: 2, name: "assembling-machine-2", position: { x: 8.5, y: 1.5 }, recipe: "copper-cable" };
-    const noRecipe = { entity_number: 3, name: "assembling-machine-2", position: { x: 15.5, y: 1.5 } };
+    const no_recipe = { entity_number: 3, name: "assembling-machine-2", position: { x: 15.5, y: 1.5 } };
     const blueprint = (entities: object[]) => encode({ blueprint: { item: "blueprint", entities } });
-    const text = blueprint([gear, cable, noRecipe]);
+    const text = blueprint([gear, cable, no_recipe]);
 
     it("offers the two clocked sections and draws the other machine only in the whole layout", () => {
         const whole = run(text);
@@ -402,7 +402,7 @@ describe("sections with no clocked machine", () => {
     });
 
     it("offers only the whole paste when only one section has a row", () => {
-        const single = blueprint([gear, noRecipe]);
+        const single = blueprint([gear, no_recipe]);
         const whole = run(single);
         expect(whole.parts).toEqual([]);
         expect(run(single, { selection: [1] })).toEqual(whole);
@@ -410,7 +410,7 @@ describe("sections with no clocked machine", () => {
 
     it("makes a drill and furnace section selectable when an ore answer gives it a machine row", () => {
         const pending = blueprint([gear, cable,
-            { ...noRecipe, name: "electric-furnace" },
+            { ...no_recipe, name: "electric-furnace" },
             { entity_number: 4, name: "electric-mining-drill", position: { x: 15.5, y: 4.5 } },
         ]);
         const before = run(pending);
@@ -428,7 +428,7 @@ describe("sections with no clocked machine", () => {
 
     it("keeps a rowless unit with its shared-belt section but cannot cut it alone", () => {
         const shared = blueprint([gear, { ...cable, position: { x: 12.5, y: 1.5 } },
-            { ...noRecipe, position: { x: 5.5, y: 1.5 } },
+            { ...no_recipe, position: { x: 5.5, y: 1.5 } },
             { entity_number: 4, name: "inserter", position: { x: 1.5, y: 3.5 } },
             { entity_number: 5, name: "inserter", position: { x: 5.5, y: 3.5 } },
             ...[1.5, 2.5, 3.5, 4.5, 5.5].map((x, index) =>
@@ -579,8 +579,8 @@ describe("parts and canonical unit selections", () => {
         raw.blueprint.entities[at] = { entity_number: 66, name: "electric-furnace", position: { x: -2.5, y: 1.5 } };
         raw.blueprint.entities.push({ entity_number: 200, name: "electric-mining-drill", position: { x: -5.5, y: 1.5 }, direction: 4 });
         const text = encode(raw);
-        const answerSets: ImportInputs["answers"][] = [{}, { "drill-ore:200": { name: "iron-ore", quality: "normal" } }];
-        for (const answers of answerSets) {
+        const answer_sets: ImportInputs["answers"][] = [{}, { "drill-ore:200": { name: "iron-ore", quality: "normal" } }];
+        for (const answers of answer_sets) {
             const whole = run(text, { answers });
             expect(whole.notes.filter(n => n.code === "world:overlap" || n.code === "world:off-grid")).toEqual([]);
             const unit = whole.units.find(u => u.key === 63);

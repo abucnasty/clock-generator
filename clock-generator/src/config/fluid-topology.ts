@@ -4,7 +4,7 @@ import type { ItemRef } from "../data/item-ref";
 
 const point = z.object({ x: z.number(), y: z.number() });
 const id = z.string().min(1);
-const entityNumber = z.number().int();
+const entity_number = z.number().int();
 const capacity = z.discriminatedUnion("kind", [
     z.object({
         kind: z.literal("known"),
@@ -31,7 +31,7 @@ const port = z.object({
     kind: z.enum(["surface", "underground"]),
     prototype_box: z.number().int().positive(),
 });
-const machineBox = z.object({
+const machine_box = z.object({
     id,
     index: z.number().int().positive(),
     role: z.enum(["input", "output"]),
@@ -53,8 +53,8 @@ const diagnostic = z.object({
         "pipeline-extent", "machine-capacity-unknown", "storage-capacity-unknown", "external-rate-unknown",
         "pump-transfer-unverified", "prototype-version-mismatch",
     ]),
-    entity_number: entityNumber.optional(),
-    other_entity_number: entityNumber.optional(),
+    entity_number: entity_number.optional(),
+    other_entity_number: entity_number.optional(),
     port: id.optional(),
     box: id.optional(),
     segment: id.optional(),
@@ -66,7 +66,7 @@ export const FluidTopologySchema = z.object({
     prototype_build: z.number().int().positive(),
     blueprint_version: z.string().nullable(),
     machines: z.array(z.object({
-        entity_number: entityNumber,
+        entity_number,
         machine_id: z.number().int(),
         prototype: z.string(),
         recipe: z.string(),
@@ -77,7 +77,7 @@ export const FluidTopologySchema = z.object({
         position: point,
         direction: z.number().int(),
         mirror: z.boolean(),
-        boxes: z.array(machineBox),
+        boxes: z.array(machine_box),
     })),
     systems: z.array(z.object({ id, fluid: z.string().nullable(), segments: z.array(id) })),
     segments: z.array(z.object({
@@ -85,12 +85,12 @@ export const FluidTopologySchema = z.object({
         system: id,
         fluid: z.string().nullable(),
         boxes: z.array(id),
-        storage: z.array(z.object({ id, entity_number: entityNumber, prototype: z.string(), quality: z.string(), capacity })),
+        storage: z.array(z.object({ id, entity_number, prototype: z.string(), quality: z.string(), capacity })),
         capacity,
     })),
     connections: z.array(z.object({ a: id, b: id, kind: z.enum(["surface", "underground"]), segment: id, terrain_unverified: z.literal(true).optional() })),
     pumps: z.array(z.object({
-        entity_number: entityNumber,
+        entity_number,
         system: id.nullable(),
         from: id.nullable(),
         to: id.nullable(),
@@ -98,7 +98,7 @@ export const FluidTopologySchema = z.object({
         capacity,
     })),
     boundaries: z.array(z.object({
-        entity_number: entityNumber,
+        entity_number,
         kind: z.literal("infinity-pipe"),
         segment: id,
         filter: filter.optional(),

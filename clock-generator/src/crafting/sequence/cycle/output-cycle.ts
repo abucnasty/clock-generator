@@ -69,7 +69,7 @@ export interface OutputCyclePlan {
 
 export const OutputCyclePlan = {
     create: createPlan,
-    ticksOfCycles: ticksOfCycles,
+    ticksOfCycles,
     forRates(target: TargetProductionRate, registry: ReadableEntityRegistry, config: Config): OutputCyclePlan {
         return createPlan(target, registry, config, fraction(1), {}, undefined, false, true);
     },
@@ -195,7 +195,7 @@ function createPlan(
         return createDestroyedPlan(target_production_rate, entity_registry, config, config_overrides, exhaust);
     }
     const fluids = entity_registry.getAll().filter(Entity.isMachine).filter(machine =>
-        machine.output.outputBlock === null && sameItem(machine.output.item_name, config.setpoint.item));
+        machine.output.output_block === null && sameItem(machine.output.item_name, config.setpoint.item));
     if (fluids.length > 0) return createFluidPlan(target_production_rate, fluids, entity_registry, config);
     const plan = createMadePlan(target_production_rate, entity_registry, config, max_possible_swings, config_overrides, fractional_swings, for_rates, equal_output_shares);
     if (fractional_swings) {
@@ -209,8 +209,8 @@ function createFluidPlan(target: TargetProductionRate, machines: readonly Machin
     const tick_rate = target.machine_production_rate.amount_per_tick;
     const exact = target.exact_setpoint;
     const ticks = exact
-        ? exactPeriod(exact, [fluid_per_cycle.getNumerator, tick_rate.getDenominator],
-            [fluid_per_cycle.getDenominator, tick_rate.getNumerator], "base cycle")
+        ? exactPeriod(exact, [fluid_per_cycle.get_numerator, tick_rate.get_denominator],
+            [fluid_per_cycle.get_denominator, tick_rate.get_numerator], "base cycle")
         : fluid_per_cycle.divide(tick_rate);
     const total_duration = Duration.ofTicks(ticks.toDecimal(), exact && ratioOf(ticks));
     return {
@@ -319,8 +319,8 @@ function createMadePlan(
     const tick_rate = target_production_rate.machine_production_rate.amount_per_tick;
     const exact = target_production_rate.exact_setpoint;
     const final_window_cycle_ticks = exact
-        ? exactPeriod(exact, [output_stack_size, num_output_machines, tick_rate.getDenominator, swings_per_cycle.getNumerator],
-            [tick_rate.getNumerator, swings_per_cycle.getDenominator], "base cycle")
+        ? exactPeriod(exact, [output_stack_size, num_output_machines, tick_rate.get_denominator, swings_per_cycle.get_numerator],
+            [tick_rate.get_numerator, swings_per_cycle.get_denominator], "base cycle")
         : fraction(output_stack_size).divide(tick_rate.divide(num_output_machines)).multiply(swings_per_cycle);
     const final_window_cycle_duration = Duration.ofTicks(final_window_cycle_ticks.toDecimal(), exact && ratioOf(final_window_cycle_ticks))
 

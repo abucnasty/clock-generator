@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { Config } from "../config/schema";
 import { generateClockAlternatives } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -25,7 +25,7 @@ function deadEndedEast(config: Config, tiles: number): Config {
 // ticks (2 output swings, 352 packs a copy a window cycle) found for that spacing holds on one copy, gets back from every
 // loss there, and keeps every copy at its target on the shared lanes. In the game, with the two accumulator supply
 // inserters off for 2,010 ticks, copy 3 settled at 25 packs a second (272 to 304 a window cycle) for the 42,240 ticks
-// judged, and the other ten went back to 30 (recorded 2026-11-10).
+// judged, and the other ten went back to 30.
 const em_clock = {
     window_cycle_ticks: 704,
     terminal_swing_count: 2,
@@ -41,7 +41,7 @@ const windowsOf = (windows: Record<string, number[][]>) => Object.fromEntries(Ob
 
 describe("the disturbance trials on the copies that share a dead-ended lane", () => {
     it("find no recovery where a copy stays short after the supply stops at the lane's entry, naming the lane, the copies and what each settles at", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330);
+        const sample = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
         const config = deadEndedEast({ ...sample, overrides: { ...sample.overrides, terminal_swing_count: em_clock.terminal_swing_count } }, 11);
         const windows = windowsOf(em_clock.windows);
         // on one copy, and on the copies from the cold start, the clock holds
@@ -72,7 +72,7 @@ describe("the disturbance trials on the copies that share a dead-ended lane", ()
 // 21 window cycles in each row, 64 a copy.
 describe("the disturbance trials on the copies of a build whose copies all get back", () => {
     it("find every copy back at the expected output of one copy after every loss", async () => {
-        const sample = await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240);
+        const sample = await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240);
         const config = { ...sample, belts: sample.belts.map(belt => belt.id !== 2 ? belt
             : { ...belt, lanes: belt.lanes.map(lane => ({ ...lane, lane_end: dead_end })) as typeof belt.lanes }) };
         const windows = { "inserter:1": [{ start: 52, end: 71 }, { start: 76, end: 95 }], "inserter:2": [{ start: 1, end: 49 }] };
@@ -86,7 +86,7 @@ describe("the disturbance trials on the copies of a build whose copies all get b
 
 describe("a build whose copies share no lane", () => {
     it("is not run on copies: no run is made, nothing is kept", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+        const config = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED);
         const memo = withRunMemo(() => {
             expect(copiesDisturbanceTrial(config, {}, 144, 960, quiet)).toBeNull();
             return currentRunMemo()!;
@@ -95,7 +95,7 @@ describe("a build whose copies share no lane", () => {
     });
 
     it("gets the same alternatives with the trials on the copies on and off", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.IRON_ORE_VOIDER_400_EXACT_SPEED);
+        const config = await loadConfigFromFile(config_paths.IRON_ORE_VOIDER_400_EXACT_SPEED);
         const on = generateClockAlternatives(config, { logger: quiet });
         const off = generateClockAlternatives({ ...config, overrides: { ...config.overrides, disturbance_trials_on_copies: false } }, { logger: quiet });
         expect(on.alternatives.length).toBeGreaterThan(0);
@@ -110,7 +110,7 @@ describe("a build whose copies share no lane", () => {
 // is a check of that job (tests/game/builds/job-checks/samples.ts). The clock with the trials switched off is made here.
 describe("the verdict of a clock the trials on the copies break", () => {
     it("is stable with the trials on the copies switched off", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const off = generateClockAlternatives({ ...config, overrides: { ...config.overrides, disturbance_trials_on_copies: false } }, { logger: quiet });
         const alone = off.alternatives.find(it => it.id === "euclidean_swings")!;
         expect(alone.verdict).toBe("stable");

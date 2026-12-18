@@ -1,5 +1,5 @@
 import { REPOSITORY_ROOT } from "../../helpers/fixture-paths";
-import { ConfigPaths } from "../../../../src/config/config-paths";
+import { config_paths } from "../../../../src/config/config-paths";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -8,7 +8,7 @@ import { recordInFactorio } from "../../../../src/harness/factorio-harness";
 
 // Factorio permits require only while parsing control.lua. Load the same sources of the recorder's describing Lua into test-local closures.
 const modules = ["types", "helpers", "pickup-supply", "drop-merge", "suggested-target", "extraction", "export"];
-const captureModules = `local capture_modules, require = {}, nil
+const capture_modules = `local capture_modules, require = {}, nil
 require = function(name) return assert(capture_modules[name], name) end
 ` + modules.map(name => {
     const source = fs.readFileSync(path.join(REPOSITORY_ROOT, `clock-generator-recorder/scripts/describe/${name}.lua`), "utf8");
@@ -35,8 +35,8 @@ interface ExportedBelt { flow_direction?: number; lanes: { ingredient: string }[
  * states no flow for that belt. `items`: the items of the belt's lanes.
  */
 const SAMPLES: { name: string; scaffold: string; items: string[] }[] = [
-    { name: "advanced circuit, coal", scaffold: path.join(path.dirname(ConfigPaths.ADVANCED_CIRCUIT_240), "advanced-circuit.scaffold"), items: ["coal", "coal"] },
-    { name: "inserter crafting, one copy, circuits", scaffold: ConfigPaths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK.replace(/\.json$/, ".scaffold"),
+    { name: "advanced circuit, coal", scaffold: path.join(path.dirname(config_paths.ADVANCED_CIRCUIT_240), "advanced-circuit.scaffold"), items: ["coal", "coal"] },
+    { name: "inserter crafting, one copy, circuits", scaffold: config_paths.INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK.replace(/\.json$/, ".scaffold"),
         items: ["electronic-circuit", "electronic-circuit"] },
 ];
 
@@ -52,7 +52,7 @@ for (const sample of SAMPLES) {
                 blueprint: fs.readFileSync(sample.scaffold, "utf8").trim(),
                 out: path.join(scratch, "capture.json"), ticks: 60, warmup_ticks: 600, settle_ticks: 0,
                 seed: [], unclocked: true, game_speed: 1000, watch: false, timeout_seconds: 300, log() {},
-                work_dir: scratch, lua: captureModules + EXPORT,
+                work_dir: scratch, lua: capture_modules + EXPORT,
             });
             const exported = JSON.parse(fs.readFileSync(path.join(scratch, "script-output", "sample-flow.json"), "utf8")) as { belts: ExportedBelt[] };
             const belts = exported.belts.filter(belt => belt.lanes.map(lane => lane.ingredient).join("|") === sample.items.join("|"));

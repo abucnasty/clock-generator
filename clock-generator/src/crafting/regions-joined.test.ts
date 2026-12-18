@@ -1,7 +1,7 @@
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../config/loader";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import type { Config } from "../config/schema";
 import { buildRegionsOf, firstOrbitOf } from "./graph/build-regions";
 import { regionsJoinedInsights } from "./insights";
@@ -24,7 +24,7 @@ function withOutputs(config: Config, belts: Record<number, number>, change?: (co
 describe("the notice where repeated groups of machines are joined by a lane", () => {
     let utility: Config;
     beforeAll(async () => {
-        utility = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        utility = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
     });
 
     // the groups now share the lane out: the finder gives them an orbit, so the notice is not given
@@ -45,7 +45,7 @@ describe("the notice where repeated groups of machines are joined by a lane", ()
 
     it("is not given where the finder finds the repeated groups", async () => {
         expect(notices(utility)).toEqual([]);
-        expect(notices(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY))).toEqual([]);
+        expect(notices(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY))).toEqual([]);
     });
 
     // the slow assemblers' build does not convert, and its groups now share the lane they drop on: the finder gives them an orbit

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { generateClockAlternatives, generateClockForConfig, type BlueprintGenerationResult, type Config } from 'clock-generator';
-import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
+import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { GameNamesContext } from '../hooks/useGameNames';
 import { installFactsOf, type ClockInstallFacts } from '../worker/installFacts';
@@ -31,7 +31,7 @@ function clockOf(config: Config): BlueprintGenerationResult {
         return generated.alternatives[generated.selected_index].result;
     }
 }
-const samples = Object.entries(ConfigPaths);
+const samples = Object.entries(config_paths);
 
 describe('the wiring list of every sample', () => {
     it.each(samples)('%s: every combinator has its line', async (_key, file) => {
@@ -73,7 +73,7 @@ describe('the wiring list of every sample', () => {
 // of one half shares its decider with its turn partner in the other
 describe('the controls a player wires for copied regions', () => {
     it('utility science 320: 11 deciders, one wiring row each, a turn pair on one row', async () => {
-        const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
         const generated = generateClockAlternatives(withDeeperSearch(config), { logger: quiet });
         const selected = generated.alternatives[generated.selected_index];
         const install = installFactsOf(selected.result);

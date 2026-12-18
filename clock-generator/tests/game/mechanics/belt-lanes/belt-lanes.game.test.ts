@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { afterAll, describe, expect, test } from "vitest";
 import { encodeBlueprintFile } from "../../../../src/blueprints/serde";
-import { ConfigPaths } from "../../../../src/config/config-paths";
+import { config_paths } from "../../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../../src/config/loader";
 import { generateClockAlternatives } from "../../../../src/crafting/generate-blueprint";
 import { recordInFactorio } from "../../../../src/harness/factorio-harness";
@@ -32,7 +32,7 @@ describe("the recorder samples the belt lane under an inserter", () => {
         scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "belt-lanes-"));
 
         const scaffold = path.join(SAMPLE_BUILDS_DIR, "science", "automation", "automation-240.scaffold");
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet });
         const selected = alternatives[selected_index];
         const exported = selected.result.subtick ?? selected.result;

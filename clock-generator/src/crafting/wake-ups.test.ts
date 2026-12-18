@@ -39,16 +39,16 @@ function inserter(states: string[], ends: Partial<WatchingInserter> = {}): Watch
  * An inserter with the hand its states show (a full one of 4 items working, 1 waiting for more, none otherwise, unless given): the rule "kept-lists"
  * lets an inserter sleep on what its hand and the machine's output show
  */
-function with_hand(states: string[], held: number[] = states.map(state => state === WORKING ? 4 : state === MORE ? 1 : 0),
+function withHand(states: string[], held: number[] = states.map(state => state === WORKING ? 4 : state === MORE ? 1 : 0),
     ends: Partial<WatchingInserter> = {}): WatchingInserter {
-    return inserter(states, { held, held_item: held.map(count => count > 0 ? itemRef("iron-plate") : null), hand_size_of: () => 4, ...ends });
+    return inserter(states, { held, held_item: held.map(count => count > 0 ? itemRef("iron-plate") : null), handSizeOf: () => 4, ...ends });
 }
 
 describe("wakeUps", () => {
     it("counts a craft of the source for an inserter that waited for source items when the tick began", () => {
         const states = [SOURCE, SOURCE, SOURCE, WORKING, WORKING, OFF];
         // the craft in tick 3 is seen: the inserter waited after tick 2; the one in tick 4 finds it working
-        const result = wakeUps([with_hand(states)], [placing(machine("machine:1", 6, [1, 3, 4]))], 0, 6);
+        const result = wakeUps([withHand(states)], [placing(machine("machine:1", 6, [1, 3, 4]))], 0, 6);
         expect(result.ticks).toBe(5);
         expect(result.inserters[0].wake_ups_per_minute).toBe(2 * 3600 / 5);
         expect(result.inserters[0].alarms_per_minute).toBe(3 * 3600 / 5);
@@ -82,7 +82,7 @@ describe("wakeUps", () => {
 
     it("counts a craft of the source for a partly filled hand that waits for more items", () => {
         const states = [MORE, MORE, WORKING];
-        const result = wakeUps([with_hand(states, [1, 1, 2])], [placing(machine("machine:1", 3, [1, 2]))], 0, 3);
+        const result = wakeUps([withHand(states, [1, 1, 2])], [placing(machine("machine:1", 3, [1, 2]))], 0, 3);
         expect(result.inserters[0].wake_ups_per_minute).toBe(2 * 3600 / 2);
         expect(result.inserters[0].waiting_share).toBe(1 / 2);
     });
@@ -90,14 +90,14 @@ describe("wakeUps", () => {
     it("wakes an inserter once in a tick, however many products its machine finishes in it", () => {
         const states = [SOURCE, SOURCE, SOURCE];
         // a craft and the productivity bar it fills, both paid in tick 1
-        const result = wakeUps([with_hand(states)], [placing(machine("machine:1", 3, [1, 1]))], 0, 3);
+        const result = wakeUps([withHand(states)], [placing(machine("machine:1", 3, [1, 1]))], 0, 3);
         expect(result.inserters[0].wake_ups_per_minute).toBe(1 * 3600 / 2);
         expect(result.inserters[0].alarms_per_minute).toBe(1 * 3600 / 2);
     });
 
     it("measures only the ticks asked for", () => {
         const states = [SOURCE, SOURCE, SOURCE, SOURCE, SOURCE, SOURCE];
-        const result = wakeUps([with_hand(states)], [placing(machine("machine:1", 6, [1, 2, 4, 5]))], 4, 6);
+        const result = wakeUps([withHand(states)], [placing(machine("machine:1", 6, [1, 2, 4, 5]))], 4, 6);
         expect(result.ticks).toBe(2);
         expect(result.inserters[0].wake_ups_per_minute).toBe(2 * 3600 / 2);
     });
@@ -134,7 +134,7 @@ describe("wakeUps", () => {
 describe("the arm at home, since 0.26.0", () => {
     const into = (states: string[], held: number[]) =>
         inserter(states, { source_machine_id: null, sink_machine_id: "machine:2", held, return_ticks: returnTicksOf(3) });
-    const every_tick = (ticks: number) => Array.from({ length: ticks }, (_, tick) => tick);
+    const everyTick = (ticks: number) => Array.from({ length: ticks }, (_, tick) => tick);
 
     it("is away for the drop tick and the turn back: the turn's ticks and one, 4 for the legendary stack inserter", () => {
         expect(returnTicksOf(3)).toBe(4);
@@ -144,7 +144,7 @@ describe("the arm at home, since 0.26.0", () => {
         // the hand falls to empty in tick 4 and the arm turns back in 5 to 7; from 8 on it waits at home for space
         const held = [16, 16, 16, 16, 0, 0, 0, 0, 0, 0, 0];
         const states = [WORKING, WORKING, WORKING, WORKING, WORKING, SPACE, SPACE, SPACE, SPACE, SPACE, SPACE];
-        const result = wakeUps([into(states, held)], [machine("machine:2", 11, every_tick(11), every_tick(11))], 0, 11);
+        const result = wakeUps([into(states, held)], [machine("machine:2", 11, everyTick(11), everyTick(11))], 0, 11);
         // woken in ticks 8 to 10, once it is at home; the arm is away in 5 to 7 and those wake-ups are not counted
         expect(result.inserters[0].wake_ups_per_minute).toBe(3 * 3600 / 10);
         expect(result.inserters[0].uncounted_per_minute).toEqual({ "arm away": 3 * 3600 / 10 });
@@ -163,7 +163,7 @@ describe("the arm at home, since 0.26.0", () => {
     it("counts a part hand dropped: the arm waits where it is", () => {
         const held = [16, 16, 8, 8, 8, 8];
         const states = [WORKING, WORKING, SPACE, SPACE, SPACE, SPACE];
-        const result = wakeUps([into(states, held)], [machine("machine:2", 6, every_tick(6), every_tick(6))], 0, 6);
+        const result = wakeUps([into(states, held)], [machine("machine:2", 6, everyTick(6), everyTick(6))], 0, 6);
         expect(result.inserters[0].wake_ups_per_minute).toBe(4 * 3600 / 5);
         expect(result.inserters[0].uncounted_per_minute).toEqual({ "arm away": 0 });
     });
@@ -171,7 +171,7 @@ describe("the arm at home, since 0.26.0", () => {
     it("counts every waiting state as before without the hand or the turn", () => {
         const held = [16, 16, 16, 16, 0, 0, 0, 0, 0, 0, 0];
         const states = [WORKING, WORKING, WORKING, WORKING, WORKING, SPACE, SPACE, SPACE, SPACE, SPACE, SPACE];
-        const machines = [machine("machine:2", 11, every_tick(11), every_tick(11))];
+        const machines = [machine("machine:2", 11, everyTick(11), everyTick(11))];
         const without = inserter(states, { source_machine_id: null, sink_machine_id: "machine:2", held });
         expect(wakeUps([without], machines, 0, 11).inserters[0].wake_ups_per_minute).toBe(6 * 3600 / 10);
     });
@@ -209,13 +209,13 @@ function expanded<T>(changes: [number, T][], ticks: number): T[] {
 }
 
 /**
- * One window cycle recorded in Factorio 2.1.24, with the ticks in which the game delivered a wake-up by the plant to each
+ * One window cycle recorded in Factorio, with the ticks in which the game delivered a wake-up by the plant to each
  * inserter, read in the running game:
- * - FRONT_EXIT (fixtures/wake-ups-capture-2.1.24.json.zst): an electromagnetic plant, the stack inserter that takes its
- *   science packs to a belt (inserter:1) and the one that feeds it from a belt (inserter:2);
- * - CHESTS (fixtures/wake-ups-capture-electromagnetic-science-2.1.24.json.zst, the sample electromagnetic science build): the
- *   inserter that feeds the plant from a belt (inserter:1) and two that take its science packs into a chest each
- *   (inserter:2 and inserter:3, the one the game updates first).
+ * - FRONT_EXIT (fixtures/wake-ups-capture-.json.zst): an electromagnetic plant, the stack inserter that takes its
+ * science packs to a belt (inserter:1) and the one that feeds it from a belt (inserter:2);
+ * - CHESTS (fixtures/wake-ups-capture-electromagnetic-science-.json.zst, the sample electromagnetic science build): the
+ * inserter that feeds the plant from a belt (inserter:1) and two that take its science packs into a chest each
+ * (inserter:2 and inserter:3, the one the game updates first).
  */
 const FRONT_EXIT = "wake-ups-capture-2.1.24.json.zst";
 const CHESTS = "wake-ups-capture-electromagnetic-science-2.1.24.json.zst";
@@ -237,7 +237,7 @@ function capture(file: string = FRONT_EXIT): { inserters: WatchingInserter[]; ma
         source_machine_id: series.source === "machine" ? "machine:1" : null,
         sink_machine_id: series.sink === "machine" ? "machine:1" : null,
         states: expanded(series.states, ticks), held: series.held, return_ticks: series.return_ticks,
-        held_item: expanded(series.held_item, ticks).map(name => name ? itemRef(name) : null), hand_size_of: () => series.hand_size,
+        held_item: expanded(series.held_item, ticks).map(name => name ? itemRef(name) : null), handSizeOf: () => series.hand_size,
         ...(series.drop_room !== undefined && { drop_room: expanded(series.drop_room, ticks) }),
     }));
     return { inserters, machines, ticks, woken: new Map(Object.entries(fixture.inserters).map(([id, series]) => [id, series.woken_by_machine])) };
@@ -273,8 +273,8 @@ describe("the rule \"kept-lists\" against a period of the game", () => {
 });
 
 /**
- * Ten window cycles of the sample agricultural science build recorded in Factorio 2.1.24 (fixtures/wake-ups-capture-agricultural-
- * science-2.1.24.json.zst, five biochambers and twelve inserters, clock 3450755e), with the ticks the game woke each inserter
+ * Ten window cycles of the sample agricultural science build recorded in Factorio (fixtures/wake-ups-capture-agricultural-
+ * science-.json.zst, five biochambers and twelve inserters, clock 3450755e), with the ticks the game woke each inserter
  * from a machine's list and why, read in the running game. Counted from `count_from`; the window cycle before lets the lists
  * settle.
  */
@@ -300,7 +300,7 @@ function agriculturalCapture(): { inserters: WatchingInserter[]; machines: Watch
         source_machine_id: it.source.startsWith("machine:") ? it.source : null,
         sink_machine_id: it.sink.startsWith("machine:") ? it.sink : null,
         states: expanded(it.states, ticks), held: expanded(it.held, ticks), return_ticks: it.return_ticks,
-        held_item: expanded(it.held_item, ticks).map(name => name ? itemRef(name) : null), hand_size_of: () => it.hand_size,
+        held_item: expanded(it.held_item, ticks).map(name => name ? itemRef(name) : null), handSizeOf: () => it.hand_size,
     }));
     const woken = new Map(Object.entries(fixture.inserters).map(([id, it]) => [id, it.woken_by_machine.filter(([tick]) => tick >= fixture.count_from)]));
     return { inserters, machines, ticks, from: fixture.count_from, woken };
@@ -343,7 +343,7 @@ describe("the rule \"kept-lists\"", () => {
     // a part hand rises in tick 2 and the machine places a result after it; the inserter shows working throughout
     const partHand = (ends: Partial<WatchingInserter>, output_after: number): [WatchingInserter, WatchedMachine] => [
         inserter([WORKING, WORKING, WORKING, WORKING], {
-            held: [4, 4, 5, 6], held_item: [{ name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }], hand_size_of: () => 16, ...ends,
+            held: [4, 4, 5, 6], held_item: [{ name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }, { name: "pack", quality: "normal" }], handSizeOf: () => 16, ...ends,
         }),
         { ...machine("machine:1", 4, [2]), outputs: [{ item: itemRef("pack"), series: [0, 1, output_after, 0] }] },
     ];
@@ -381,8 +381,8 @@ describe("the rule \"kept-lists\"", () => {
 });
 
 /**
- * Ten settled window cycles of the sample metallurgic science build recorded in Factorio 2.1.24 (fixtures/wake-ups-capture-
- * metallurgic-science-2.1.24.json.zst, four machines and eight inserters, clock cec15038; four window cycles before them let the
+ * Ten settled window cycles of the sample metallurgic science build recorded in Factorio (fixtures/wake-ups-capture-
+ * metallurgic-science-.json.zst, four machines and eight inserters, clock cec15038; four window cycles before them let the
  * lists settle), with the ticks the game woke each inserter from a machine's list and why, read in the running game.
  * Inserters 4 and 5 take tungsten ore from a backed-up turbo belt that inserter 7 takes from too; their machine refuses
  * the ore at its insertion limit, and they go to sleep on its input list only while both lines of the belt are still.
@@ -407,7 +407,7 @@ function metallurgicCapture(lines = true): { inserters: WatchingInserter[]; mach
         source_machine_id: it.source.startsWith("machine:") ? it.source : null,
         sink_machine_id: it.sink.startsWith("machine:") ? it.sink : null,
         states: expanded(it.states, ticks), held: expanded(it.held, ticks), return_ticks: it.return_ticks,
-        held_item: expanded(it.held_item, ticks).map(name => name ? itemRef(name) : null), hand_size_of: () => it.hand_size,
+        held_item: expanded(it.held_item, ticks).map(name => name ? itemRef(name) : null), handSizeOf: () => it.hand_size,
         ...(lines && it.belt_lines !== undefined && { belt_lines: it.belt_lines }),
     }));
     return { inserters, machines, ticks, from: fixture.count_from, woken: new Map(Object.entries(fixture.inserters).map(([id, it]) => [id, it.woken_by_machine])) };

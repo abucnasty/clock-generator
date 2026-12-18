@@ -254,11 +254,11 @@ export function sharedLaneLayoutOf(config: Config, lanes: readonly LaidOutLane[]
         const of_lane = config.inserters.flatMap((inserter, index) => inserter.source.type === "belt" && inserter.source.id === belt_id && takesItem(inserter, item)
             ? [{ inserter, index }] : []);
         if (of_lane.length === 0) return [];
-        const pathOrdered = laneHasPathPositions(config, belt_id, lane);
+        const path_ordered = laneHasPathPositions(config, belt_id, lane);
         const positioned = of_lane.every(({ inserter }) => inserter.position !== undefined);
         const takers = of_lane.map(({ inserter, index }, order) => ({
             inserter_id: EntityId.forInserter(inserter.id ?? index + 1).id,
-            at: pathOrdered ? pathPositionOf(inserter.source, lane)! : positioned ? along(inserter.position!) : order,
+            at: path_ordered ? pathPositionOf(inserter.source, lane)! : positioned ? along(inserter.position!) : order,
             length: inserter.source.type === "belt"
                 ? configuredPickupLaneLength(inserter.source, lane) : 1,
         })).sort((a, b) => a.at - b.at);
@@ -322,9 +322,9 @@ export function copyMembershipAssumed(config: Config, layout: SharedLaneLayout):
         const first = row.takers.filter(taker => taker.copy === 0);
         if (row.copies < 2 || first.length < 2) return false;
         const inserters = first.map(taker => inserterOf(taker.inserter_id));
-        const pathOrdered = laneHasPathPositions(config, row.belt_id, row.lane);
-        if (!pathOrdered && !inserters.every(inserter => inserter?.position !== undefined)) return true;
-        const at = first.map((_, k) => pathOrdered ? pathPositionOf(inserters[k]!.source, row.lane)! : alongFlow(inserters[k]!.position!, row.flow));
+        const path_ordered = laneHasPathPositions(config, row.belt_id, row.lane);
+        if (!path_ordered && !inserters.every(inserter => inserter?.position !== undefined)) return true;
+        const at = first.map((_, k) => path_ordered ? pathPositionOf(inserters[k]!.source, row.lane)! : alongFlow(inserters[k]!.position!, row.flow));
         return first.some((taker, k) => first.some((other, j) => part.has(taker.inserter_id) && !part.has(other.inserter_id)
             && Math.abs(at[k] - at[j]) < 1e-9));
     });

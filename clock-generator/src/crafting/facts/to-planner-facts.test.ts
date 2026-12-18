@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { Config } from "../../config/schema";
 import { fraction } from "../../data-types/fraction";
@@ -61,7 +61,7 @@ describe("the planner facts", () => {
         expectTypeOf<keyof Facts.EdgeHandFacts>().toEqualTypeOf<keyof HandTrait>();
     });
 
-    describe.each(Object.entries(ConfigPaths))("of %s", (key, file) => {
+    describe.each(Object.entries(config_paths))("of %s", (key, file) => {
         it("match the snapshot, are plain data and come out the same each time", async () => {
             const facts = await factsOf(file);
             const json = jsonOf(facts);
@@ -115,9 +115,9 @@ describe("the planner facts", () => {
     });
 
     it("keep no snapshot of a sample that is gone", () => {
-        const keys = new Set(Object.keys(ConfigPaths).map(key => `${key}.facts.json`));
+        const keys = new Set(Object.keys(config_paths).map(key => `${key}.facts.json`));
         const files = fs.existsSync(SNAPSHOTS) ? fs.readdirSync(SNAPSHOTS).filter(file => file.endsWith(".facts.json")) : [];
         expect(files.filter(file => !keys.has(file))).toEqual([]);
-        expect(Object.keys(MOVED_DROPS).filter(key => !(key in ConfigPaths))).toEqual([]);
+        expect(Object.keys(MOVED_DROPS).filter(key => !(key in config_paths))).toEqual([]);
     });
 });

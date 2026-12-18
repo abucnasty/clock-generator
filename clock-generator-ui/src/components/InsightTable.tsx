@@ -23,10 +23,10 @@ export function InsightTable({ table, title }: { table: NonNullable<ClockInsight
     const label = `${nameIdsIn(title)} table`;
     const numeric = numericColumns(table);
     // a cell that is exactly an id of the game data shows its name; the engine's other text is left as it is
-    const cellOf = (cell: string, columnName: string): ReactNode => {
-        const isRecipe = columnName === 'Recipe';
-        const name = isRecipe ? recipeLabel(cell) : iconLabel(cell);
-        return name === cell ? nameIdsIn(cell) : <GameName id={cell} kind={isRecipe ? 'recipe' : 'icon'} />;
+    const cellOf = (cell: string, column_name: string): ReactNode => {
+        const is_recipe = column_name === 'Recipe';
+        const name = is_recipe ? recipeLabel(cell) : iconLabel(cell);
+        return name === cell ? nameIdsIn(cell) : <GameName id={cell} kind={is_recipe ? 'recipe' : 'icon'} />;
     };
     return (
         <DataTable label={label} caption={<Box component="span" sx={VISUALLY_HIDDEN}>{label}</Box>}

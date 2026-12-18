@@ -45,23 +45,23 @@ export function duplicateEntity(prev: ConfigFormData, kind: EntityKind, index: n
  * Numbers the entities 1, 2, 3 … by their place, keeping every other field. The map takes the old id of every entity
  * to its new one (the first entity wins where two had the same id).
  */
-function renumberKind<T extends { id: number }>(items: T[]): { items: T[]; idMap: Map<number, number> } {
-    const idMap = new Map<number, number>();
+function renumberKind<T extends { id: number }>(items: T[]): { items: T[]; id_map: Map<number, number> } {
+    const id_map = new Map<number, number>();
     items.forEach((item, i) => {
-        if (!idMap.has(item.id)) idMap.set(item.id, i + 1);
+        if (!id_map.has(item.id)) id_map.set(item.id, i + 1);
     });
-    return { items: items.map((item, i) => ({ ...item, id: i + 1 })), idMap };
+    return { items: items.map((item, i) => ({ ...item, id: i + 1 })), id_map };
 }
 
 /** Rearrange an id-bearing array and reassign sequential ids (1-based). Returns the new array and an old→new id map. */
 function reorderWithIdReassignment<T extends { id: number }>(
     items: T[],
-    fromIndex: number,
-    toIndex: number,
-): { items: T[]; idMap: Map<number, number> } {
+    from_index: number,
+    to_index: number,
+): { items: T[]; id_map: Map<number, number> } {
     const reordered = [...items];
-    const [moved] = reordered.splice(fromIndex, 1);
-    reordered.splice(toIndex, 0, moved);
+    const [moved] = reordered.splice(from_index, 1);
+    reordered.splice(to_index, 0, moved);
     return renumberKind(reordered);
 }
 
@@ -72,12 +72,12 @@ const UNSET_ID = 0;
  * Moves the references to the entities of a kind along with their renumbering. A reference to an id that is not in
  * the map (the removed entity's, or one no entity had) is unset.
  */
-function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<number, number>): ConfigFormData {
+function followRenumber(prev: ConfigFormData, kind: EntityKind, id_map: Map<number, number>): ConfigFormData {
     const type = kind === 'machines' ? 'machine' : kind === 'belts' ? 'belt' : kind === 'chests' ? 'chest' : undefined;
     // nothing refers to an inserter or a drill
     if (type === undefined) return prev;
     const followedId = (end: { type: string; id: number }): number =>
-        end.type !== type || end.id === UNSET_ID ? end.id : idMap.get(end.id) ?? UNSET_ID;
+        end.type !== type || end.id === UNSET_ID ? end.id : id_map.get(end.id) ?? UNSET_ID;
     const follow = <E extends { type: string; id: number }>(end: E): E => {
         const id = followedId(end);
         if (id === end.id) return end;
@@ -89,11 +89,11 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<numbe
         ...(prev._ground_inserters && { _ground_inserters: prev._ground_inserters.map(row => {
             const { connected, ...ground } = row;
             if (connected?.list !== kind) return row;
-            const id = idMap.get(connected.id);
+            const id = id_map.get(connected.id);
             return id === undefined ? ground : { ...ground, connected: { list: kind, id } };
         }) }),
         inserters: prev.inserters.map(ins => ({
-            ...ins, source: remapSplitterFeeds(follow(ins.source), (list, id) => list === kind ? idMap.get(id) : id), sink: follow(ins.sink),
+            ...ins, source: remapSplitterFeeds(follow(ins.source), (list, id) => list === kind ? id_map.get(id) : id), sink: follow(ins.sink),
         })),
         ...(prev.drills && {
             drills: { ...prev.drills, configs: prev.drills.configs.map((d) => ({
@@ -110,7 +110,7 @@ function followRenumber(prev: ConfigFormData, kind: EntityKind, idMap: Map<numbe
 }
 
 /** Takes out the entity at an index and renumbers the rest; undefined if there is none there */
-function removeAndRenumber<T extends { id: number }>(items: T[], index: number): { items: T[]; idMap: Map<number, number> } | undefined {
+function removeAndRenumber<T extends { id: number }>(items: T[], index: number): { items: T[]; id_map: Map<number, number> } | undefined {
     if (index < 0 || index >= items.length) return undefined;
     return renumberKind(items.filter((_, i) => i !== index));
 }
@@ -177,7 +177,7 @@ export function patchMachine(prev: ConfigFormData, index: number, patch: Partial
 export function removeMachine(prev: ConfigFormData, index: number): ConfigFormData {
     const removed = removeAndRenumber(prev.machines, index);
     if (!removed) return prev;
-    return followRenumber({ ...prev, machines: removed.items }, 'machines', removed.idMap);
+    return followRenumber({ ...prev, machines: removed.items }, 'machines', removed.id_map);
 }
 
 // Inserters
@@ -254,9 +254,9 @@ export function removeInserter(prev: ConfigFormData, index: number): ConfigFormD
     return followInserterRenumber(prev, removed);
 }
 
-function followInserterRenumber(prev: ConfigFormData, { items, idMap }: { items: InserterFormData[]; idMap: Map<number, number> }): ConfigFormData {
+function followInserterRenumber(prev: ConfigFormData, { items, id_map }: { items: InserterFormData[]; id_map: Map<number, number> }): ConfigFormData {
     return { ...prev, inserters: items.map(arm => ({
-        ...arm, source: remapSplitterFeeds(arm.source, (list, id) => list === 'inserters' ? idMap.get(id) : id),
+        ...arm, source: remapSplitterFeeds(arm.source, (list, id) => list === 'inserters' ? id_map.get(id) : id),
     })) };
 }
 
@@ -290,13 +290,13 @@ export function updateBelt(prev: ConfigFormData, index: number, updates: Partial
 export function removeBelt(prev: ConfigFormData, index: number): ConfigFormData {
     const removed = removeAndRenumber(prev.belts, index);
     if (!removed) return prev;
-    return followRenumber({ ...prev, belts: removed.items }, 'belts', removed.idMap);
+    return followRenumber({ ...prev, belts: removed.items }, 'belts', removed.id_map);
 }
 
 // Chests
-export function addChest(prev: ConfigFormData, chestType: ChestType = ChestType.BUFFER_CHEST): ConfigFormData {
+export function addChest(prev: ConfigFormData, chest_type: ChestType = ChestType.BUFFER_CHEST): ConfigFormData {
     const id = nextId(prev, 'chests');
-    const newChest: ChestFormData = chestType === ChestType.BUFFER_CHEST
+    const new_chest: ChestFormData = chest_type === ChestType.BUFFER_CHEST
         ? {
             type: ChestType.BUFFER_CHEST,
             id,
@@ -304,7 +304,7 @@ export function addChest(prev: ConfigFormData, chestType: ChestType = ChestType.
             storage_size: 1,
             item_filter: null,
         }
-        : chestType === ChestType.INFINITY_CHEST
+        : chest_type === ChestType.INFINITY_CHEST
             ? {
                 type: ChestType.INFINITY_CHEST,
                 id,
@@ -312,10 +312,10 @@ export function addChest(prev: ConfigFormData, chestType: ChestType = ChestType.
                 item_filter: [{ item_name: null, request_count: 1 }],
             }
             // a car, a tank, a cargo wagon or a rocket silo starts empty, without filtered slots, at the game's defaults
-            : { type: chestType, id, _uuid: crypto.randomUUID() } as ContainerChestFormData;
+            : { type: chest_type, id, _uuid: crypto.randomUUID() } as ContainerChestFormData;
     return {
         ...prev,
-        chests: [...prev.chests, newChest],
+        chests: [...prev.chests, new_chest],
     };
 }
 
@@ -347,14 +347,14 @@ function containerFromMemory(type: ChestType, id: number, uuid: string, memory: 
 }
 
 /** The same chest conversion for a dialog draft and the committed form. */
-export function switchedChest(chest: ChestFormData, newType: ChestType, disposal = false): ChestFormData {
-    if (chest.type === newType) return chest;
+export function switchedChest(chest: ChestFormData, new_type: ChestType, disposal = false): ChestFormData {
+    if (chest.type === new_type) return chest;
     if (isContainerChest(chest)) {
         const settings = { ...chest._chest_settings, container: containerMemory(chest) };
-        if (newType !== ChestType.BUFFER_CHEST && newType !== ChestType.INFINITY_CHEST) {
-            return { ...containerFromMemory(newType, chest.id, chest._uuid, settings.container), _chest_settings: settings } as ContainerChestFormData;
+        if (new_type !== ChestType.BUFFER_CHEST && new_type !== ChestType.INFINITY_CHEST) {
+            return { ...containerFromMemory(new_type, chest.id, chest._uuid, settings.container), _chest_settings: settings } as ContainerChestFormData;
         }
-        if (newType === ChestType.BUFFER_CHEST) {
+        if (new_type === ChestType.BUFFER_CHEST) {
             return { type: ChestType.BUFFER_CHEST, id: chest.id, _uuid: chest._uuid, storage_size: settings.storage_size ?? 1,
                 item_filter: settings.buffer_filter ?? null, _chest_settings: settings };
         }
@@ -363,12 +363,12 @@ export function switchedChest(chest: ChestFormData, newType: ChestType, disposal
             ...(disposal ? { remove_unfiltered_items: true } : settings.remove_unfiltered_items !== undefined ? { remove_unfiltered_items: settings.remove_unfiltered_items } : {}),
             _chest_settings: settings };
     }
-    if (newType !== ChestType.BUFFER_CHEST && newType !== ChestType.INFINITY_CHEST) {
+    if (new_type !== ChestType.BUFFER_CHEST && new_type !== ChestType.INFINITY_CHEST) {
         // a buffer or an infinity chest becomes a container: its own settings are kept for a switch back
         const settings = chest.type === ChestType.INFINITY_CHEST
             ? { ...chest._chest_settings, infinity_filters: chest.item_filter.map(filter => ({ ...filter })), remove_unfiltered_items: chest.remove_unfiltered_items }
             : { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size };
-        return { ...containerFromMemory(newType, chest.id, chest._uuid, settings.container ?? {}), _chest_settings: settings } as ContainerChestFormData;
+        return { ...containerFromMemory(new_type, chest.id, chest._uuid, settings.container ?? {}), _chest_settings: settings } as ContainerChestFormData;
     }
     if (chest.type === ChestType.INFINITY_CHEST) {
         return {
@@ -379,36 +379,36 @@ export function switchedChest(chest: ChestFormData, newType: ChestType, disposal
         };
     }
     const previous = chest._chest_settings?.infinity_filters ?? [];
-    const restoreEmpty = chest._chest_settings?.infinity_filters !== undefined && previous.length === 0
+    const restore_empty = chest._chest_settings?.infinity_filters !== undefined && previous.length === 0
         && sameItem(chest.item_filter, chest._chest_settings.buffer_filter);
     const first = { item_name: chest.item_filter, request_count: sameItem(previous[0]?.item_name, chest.item_filter) ? previous[0]?.request_count ?? 1 : 1 };
     return {
         type: ChestType.INFINITY_CHEST, id: chest.id, _uuid: chest._uuid,
-        item_filter: disposal || restoreEmpty ? [] : [first, ...previous.slice(1).map(filter => ({ ...filter }))],
+        item_filter: disposal || restore_empty ? [] : [first, ...previous.slice(1).map(filter => ({ ...filter }))],
         ...(disposal ? { remove_unfiltered_items: true } : chest._chest_settings?.remove_unfiltered_items !== undefined ? { remove_unfiltered_items: chest._chest_settings.remove_unfiltered_items } : {}),
         _chest_settings: { ...chest._chest_settings, buffer_filter: chest.item_filter, storage_size: chest.storage_size },
     };
 }
 
-export function switchChestType(prev: ConfigFormData, index: number, newType: ChestType, disposal = false): ConfigFormData {
-    return { ...prev, chests: prev.chests.map((chest, i) => i === index ? switchedChest(chest, newType, disposal) : chest) };
+export function switchChestType(prev: ConfigFormData, index: number, new_type: ChestType, disposal = false): ConfigFormData {
+    return { ...prev, chests: prev.chests.map((chest, i) => i === index ? switchedChest(chest, new_type, disposal) : chest) };
 }
 
 export function removeChest(prev: ConfigFormData, index: number): ConfigFormData {
     const removed = removeAndRenumber(prev.chests, index);
     if (!removed) return prev;
-    return followRenumber({ ...prev, chests: removed.items }, 'chests', removed.idMap);
+    return followRenumber({ ...prev, chests: removed.items }, 'chests', removed.id_map);
 }
 
 // Drills
 export function addDrill(prev: ConfigFormData): ConfigFormData {
-    const currentDrills = prev.drills ?? { configs: [] };
+    const current_drills = prev.drills ?? { configs: [] };
     return {
         ...prev,
         drills: {
-            ...currentDrills,
+            ...current_drills,
             configs: [
-                ...currentDrills.configs,
+                ...current_drills.configs,
                 {
                     id: nextId(prev, 'drills'),
                     _uuid: crypto.randomUUID(),
@@ -458,26 +458,26 @@ export function updateOverrides(
     field: keyof NonNullable<ConfigFormData['overrides']>,
     value: NonNullable<ConfigFormData['overrides']>[keyof NonNullable<ConfigFormData['overrides']>],
 ): ConfigFormData {
-    const newOverrides = {
+    const new_overrides = {
         ...prev.overrides,
         [field]: value,
     };
     // Remove null/undefined values
-    Object.keys(newOverrides).forEach((key) => {
-        const val = newOverrides[key as keyof typeof newOverrides];
+    Object.keys(new_overrides).forEach((key) => {
+        const val = new_overrides[key as keyof typeof new_overrides];
         if (val === undefined || val === null) {
-            delete newOverrides[key as keyof typeof newOverrides];
+            delete new_overrides[key as keyof typeof new_overrides];
         }
     });
     // If no overrides left, remove the object
-    if (Object.keys(newOverrides).length === 0) {
+    if (Object.keys(new_overrides).length === 0) {
         const { overrides: _overrides, ...rest } = prev;
         void _overrides;
         return rest as ConfigFormData;
     }
     return {
         ...prev,
-        overrides: newOverrides,
+        overrides: new_overrides,
     };
 }
 
@@ -485,27 +485,27 @@ export function updateOverrides(
 // Each rearranges the array, reassigns sequential IDs, then follows the
 // renumbering in the references to the kind, as a remove does.
 
-export function reorderMachines(prev: ConfigFormData, fromIndex: number, toIndex: number): ConfigFormData {
-    const { items, idMap } = reorderWithIdReassignment(prev.machines, fromIndex, toIndex);
-    return followRenumber({ ...prev, machines: items }, 'machines', idMap);
+export function reorderMachines(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
+    const { items, id_map } = reorderWithIdReassignment(prev.machines, from_index, to_index);
+    return followRenumber({ ...prev, machines: items }, 'machines', id_map);
 }
 
-export function reorderInserters(prev: ConfigFormData, fromIndex: number, toIndex: number): ConfigFormData {
-    return followInserterRenumber(prev, reorderWithIdReassignment(prev.inserters, fromIndex, toIndex));
+export function reorderInserters(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
+    return followInserterRenumber(prev, reorderWithIdReassignment(prev.inserters, from_index, to_index));
 }
 
-export function reorderBelts(prev: ConfigFormData, fromIndex: number, toIndex: number): ConfigFormData {
-    const { items, idMap } = reorderWithIdReassignment(prev.belts, fromIndex, toIndex);
-    return followRenumber({ ...prev, belts: items }, 'belts', idMap);
+export function reorderBelts(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
+    const { items, id_map } = reorderWithIdReassignment(prev.belts, from_index, to_index);
+    return followRenumber({ ...prev, belts: items }, 'belts', id_map);
 }
 
-export function reorderChests(prev: ConfigFormData, fromIndex: number, toIndex: number): ConfigFormData {
-    const { items, idMap } = reorderWithIdReassignment(prev.chests, fromIndex, toIndex);
-    return followRenumber({ ...prev, chests: items }, 'chests', idMap);
+export function reorderChests(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
+    const { items, id_map } = reorderWithIdReassignment(prev.chests, from_index, to_index);
+    return followRenumber({ ...prev, chests: items }, 'chests', id_map);
 }
 
-export function reorderDrills(prev: ConfigFormData, fromIndex: number, toIndex: number): ConfigFormData {
+export function reorderDrills(prev: ConfigFormData, from_index: number, to_index: number): ConfigFormData {
     if (!prev.drills) return prev;
-    const { items } = reorderWithIdReassignment(prev.drills.configs, fromIndex, toIndex);
+    const { items } = reorderWithIdReassignment(prev.drills.configs, from_index, to_index);
     return { ...prev, drills: { ...prev.drills, configs: items } };
 }

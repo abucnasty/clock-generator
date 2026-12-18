@@ -34,10 +34,10 @@ describe('on-demand recording worker', () => {
         const answer = requestTimelineRecording(request, controller.signal);
         controller.abort(); await expect(answer).rejects.toMatchObject({ name: 'AbortError' });
         workers[0].answer({ type: 'answer', requestId: 1, answer: recording });
-        const nextController = new AbortController();
-        const next = requestTimelineRecording(request, nextController.signal);
+        const next_controller = new AbortController();
+        const next = requestTimelineRecording(request, next_controller.signal);
         expect(workers).toHaveLength(2);
-        nextController.abort(); await expect(next).rejects.toMatchObject({ name: 'AbortError' });
+        next_controller.abort(); await expect(next).rejects.toMatchObject({ name: 'AbortError' });
         expect(workers.every(worker => worker.terminate.mock.calls.length === 1)).toBe(true);
     });
     it('keys the saved build, domain, period, windows and independent fuel clocks', async () => {

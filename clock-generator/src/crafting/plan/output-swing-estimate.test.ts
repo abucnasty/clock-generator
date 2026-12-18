@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { estimatedOutputSwings, outputSwingEstimate } from "./output-swing-estimate";
 
-const sample = (key: keyof typeof ConfigPaths) => loadConfigFromFile(ConfigPaths[key]);
+const sample = (key: keyof typeof config_paths) => loadConfigFromFile(config_paths[key]);
 
 describe("the output swing estimate", () => {
     // ELECTROMAGNETIC_SCIENCE_330: the swing backoff starts at 5 output swings a cycle; 5 and 4 make 1,456 of 1,760 and

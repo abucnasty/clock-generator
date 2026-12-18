@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../../src/config/config-paths";
+import { config_paths } from "../../../src/config/config-paths";
 import { loadConfigFromFile } from "../../../src/config/loader";
 import { OpenRange } from "../../../src/data-types";
 import { Logger } from "../../../src/common/logger";
@@ -13,7 +13,7 @@ import { sharedLaneRunsOf } from "../../../src/crafting/shared-lane-verdict";
 
 /**
  * The game's opening of the nine copies of AUTOMATION_SCIENCE_240 with one output swing, from the tick the clock starts
- * to the copper stop's cut (#737; fixtures/automation-science-240-opening-game.json.zst): per tick, each copy's taker hand,
+ * to the copper stop's cut (fixtures/automation-science-240-opening-game.json.zst): per tick, each copy's taker hand,
  * the two copper feeders' hands (upstream first), and the copper lane from the feeders' tiles to copy 3's pickup, in
  * eighths of a tile from x `x0`, the first feeder's tile middle at 4.
  */
@@ -38,7 +38,7 @@ describe("the feeders' entry onto the copper lane of automation science 240 (#73
         const game: GameOpening = JSON.parse(zlib.zstdDecompressSync(
             fs.readFileSync(path.join(__dirname, "../../../src/crafting/fixtures", "automation-science-240-opening-game.json.zst"))).toString("utf8"));
         // the sample states its scaffold's feeders, the lanes' entries
-        const loaded = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const loaded = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const config = { ...loaded, overrides: { ...loaded.overrides, terminal_swing_count: 1 } };
         // pitch_pickups 0f8a8504, the clock the game ran
         const windows = new Map([["inserter:1", [OpenRange.from(1, 24)]], ["inserter:2", [OpenRange.from(0, 3), OpenRange.from(36, 39)]]]);

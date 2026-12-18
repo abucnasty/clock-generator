@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateClockAlternatives, generateClockForConfig, type BlueprintGenerationResult, type Config } from 'clock-generator';
-import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
+import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { installFactsOf } from '../worker/installFacts';
 import { firstLineOf, wiringRowKey } from '../utils/installSteps';
@@ -34,12 +34,12 @@ function firstLinesOf(blueprint: Blueprint): Map<string, string> {
 /** "(E)" or "(AA)" at the end of a first line */
 const letterOfLine = (line: string | undefined): string | undefined => /\(([A-Z]+)\)$/.exec(line ?? '')?.[1];
 
-const samples = Object.entries(ConfigPaths);
+const samples = Object.entries(config_paths);
 
 // The letter a user matches in the game is the letter the page shows: the page's rows get it from the generator's rule, run on
 // rows the page derives apart from the generator's own groups (`installFactsOf`); this holds the two equal on every sample
 describe('the letters of the wiring list of every sample', () => {
-    const noLine: string[] = [];
+    const no_line: string[] = [];
     const books: string[] = [];
 
     it.each(samples)('%s: the page\'s letter of each row is the letter its combinator\'s first line ends in', async (key, file) => {
@@ -50,19 +50,19 @@ describe('the letters of the wiring list of every sample', () => {
 
         // every scheduled inserter is in exactly one row, and no combinator is in both an inserter row and a drill row
         const scheduled = result.schedule.inserter_combinators.flatMap(combinator => combinator.inserter_ids);
-        const inserterIds = install.wiring.flat();
-        expect(new Set(inserterIds).size, `${key}: an inserter in two rows`).toBe(inserterIds.length);
-        expect([...inserterIds].sort((a, b) => a - b), key).toEqual([...scheduled].sort((a, b) => a - b));
-        const entityKeys = result.blueprint.entities.flatMap(entity => {
+        const inserter_ids = install.wiring.flat();
+        expect(new Set(inserter_ids).size, `${key}: an inserter in two rows`).toBe(inserter_ids.length);
+        expect([...inserter_ids].sort((a, b) => a - b), key).toEqual([...scheduled].sort((a, b) => a - b));
+        const entity_keys = result.blueprint.entities.flatMap(entity => {
             const tags = entity.tags?.clock_generator;
             return [...(tags?.inserters?.length ? ['inserter'] : []), ...(tags?.drills?.length ? ['drill'] : [])].map(kind => `${entity.entity_number}:${kind}`);
         });
-        expect(new Set(entityKeys.map(it => it.split(':')[0])).size, `${key}: a combinator that switches inserters and drills on`).toBe(entityKeys.length);
+        expect(new Set(entity_keys.map(it => it.split(':')[0])).size, `${key}: a combinator that switches inserters and drills on`).toBe(entity_keys.length);
 
         for (const row of rows) {
             if (!lines.has(row) || lines.get(row) === '') {
                 // an untagged decider: the page gives its row no letter
-                noLine.push(`${key} ${row}`);
+                no_line.push(`${key} ${row}`);
                 expect(install.letters?.[row], `${key} ${row}`).toBeUndefined();
                 continue;
             }
@@ -73,16 +73,16 @@ describe('the letters of the wiring list of every sample', () => {
         // the book's modulo blueprint says the same letter of the same row
         if (result.modulo_blueprint !== undefined) {
             books.push(key);
-            const moduloLines = firstLinesOf(result.modulo_blueprint);
+            const modulo_lines = firstLinesOf(result.modulo_blueprint);
             for (const row of rows) {
-                if (lines.has(row)) expect(letterOfLine(moduloLines.get(row)), `${key} ${row} in the modulo blueprint`).toBe(install.letters?.[row]?.letter);
+                if (lines.has(row)) expect(letterOfLine(modulo_lines.get(row)), `${key} ${row} in the modulo blueprint`).toBe(install.letters?.[row]?.letter);
             }
         }
     }, 300_000);
 
     it('lists the rows without a first line, and the samples whose selected clock is a book', () => {
         // a fresh clock leaves no row without a line; naming them is what a change of the generator would show
-        expect(noLine).toEqual([]);
+        expect(no_line).toEqual([]);
         expect(books.length).toBeGreaterThan(0);
     });
 });

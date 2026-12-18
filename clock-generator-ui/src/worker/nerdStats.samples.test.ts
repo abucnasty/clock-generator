@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Config, TickLedgerRow } from 'clock-generator/browser';
 import { generate } from '../test/coreGeneration';
-import { coreAssets } from '../test/coreWasm';
+import { core_assets } from '../test/coreWasm';
 import { generationStatsLine, nerdStatsRows, runStatsOf, withRequestStats } from '../utils/nerdStats';
 import { addCoreCounts, newCoreTally } from './coreTally';
 import type { ClockAlternativeRunView } from './types';
@@ -43,7 +43,7 @@ function byStage(rows: readonly TickLedgerRow[]) {
 
 describe('Stats for nerds through the worker', () => {
     it('shows each request\'s ledger rows on its clocks, and every request once in the run total', async () => {
-        const { results, counts } = await generate(furnace, coreAssets);
+        const { results, counts } = await generate(furnace, core_assets);
         // the worker posts its counts just before each plan's or task's result; the last entry is the page's pick
         const completed = results[0].filter(it => ['primary-completed', 'task-completed'].includes((it as { type?: string }).type ?? '')) as
             { type: 'primary-completed' | 'task-completed'; primary?: ClockAlternativeRunView | null; run?: ClockAlternativeRunView | null }[];

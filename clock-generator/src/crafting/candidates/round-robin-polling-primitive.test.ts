@@ -2,7 +2,7 @@ import { compareItems, itemRef, sameItem } from "../../data/item-ref";
 import { rateDecimal } from "../../config/setpoint-rate";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadConfigFromFile } from "../../config/loader";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import type { Config } from "../../config/schema";
 import { Entity, EntityId, type Machine } from "../../entities";
 import { fraction } from "../../data-types/fraction";
@@ -24,7 +24,7 @@ describe("pure primitive grouped construction", () => {
     let config: Config;
     beforeAll(async () => {
         // Same physical original as the historical diagnostic; remove all saved scheduling hints, not physical facts.
-        const control = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
+        const control = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED);
         config = { ...control, overrides: undefined, inserters: control.inserters.map(inserter => ({ ...inserter, overrides: undefined })) };
     });
 
@@ -196,7 +196,7 @@ describe("pure primitive grouped construction", () => {
     });
 
     it("refuses an under-capacity drill's out-of-period window without clamping or advertising it as constructed", async () => {
-        const grenade = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+        const grenade = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
         const slow = { ...grenade, overrides: undefined, inserters: grenade.inserters.map(inserter => ({ ...inserter, overrides: undefined })),
             drills: { ...grenade.drills!, configs: grenade.drills!.configs.map(drill => ({ ...drill, overrides: undefined, speed_bonus: -0.99 })) } };
         const artifact = constructPrimitiveRoundRobinPolling(slow);
@@ -227,7 +227,7 @@ describe("pure primitive grouped construction", () => {
     });
 
     it("retains ordinary grouped windows exactly when no new route composition is needed", async () => {
-        const ordinary = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
+        const ordinary = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN);
         const auto = { ...ordinary, overrides: undefined, inserters: ordinary.inserters.map(inserter => ({ ...inserter, overrides: undefined })) };
         const registry = createEntityRegistryFromConfig(auto), target = TargetProductionRate.fromConfig(auto.setpoint);
         const cycle = OutputCyclePlan.create(target, registry, auto, fraction(1));

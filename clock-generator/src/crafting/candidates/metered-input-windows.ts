@@ -163,7 +163,7 @@ export function meteredInputWindows(plan: UnclockedRun, windows: SerializableClo
         }
         // the hands the plan gives it, every one of them taken and put in over the cycles observed
         const quota = transfer.total_transfer_count.multiply(hand * cycles);
-        if (quota.getDenominator !== 1 || picked !== quota.getNumerator || dropped !== picked || !full.size) {
+        if (quota.get_denominator !== 1 || picked !== quota.get_numerator || dropped !== picked || !full.size) {
             retain("service_not_balanced");
             continue;
         }

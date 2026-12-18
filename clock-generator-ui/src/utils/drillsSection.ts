@@ -1,7 +1,7 @@
 interface DrillsSectionState {
-    drillCount: number;
+    drill_count: number;
     /** The keyboard is somewhere in the section (its Add button, its help) */
-    focusInSection: boolean;
+    focus_in_section: boolean;
 }
 
 /**
@@ -9,8 +9,8 @@ interface DrillsSectionState {
  * drills, but only once the focus has left the section: Shift+Tab to the header's Add button must not take the focused
  * control away (WCAG 2.4.3), nor swallow the click that moved the focus there.
  */
-export function drillsListed({ drillCount, focusInSection }: DrillsSectionState): boolean {
-    return drillCount > 0 || focusInSection;
+export function drillsListed({ drill_count, focus_in_section }: DrillsSectionState): boolean {
+    return drill_count > 0 || focus_in_section;
 }
 
 /** Whether a blur leaves the section: the focus goes to nothing, or to something outside it */

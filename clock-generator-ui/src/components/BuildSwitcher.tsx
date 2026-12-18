@@ -31,8 +31,8 @@ interface BuildSwitcherProps {
     ref?: Ref<HTMLButtonElement>;
     /** Most recently opened first */
     builds: BuildRow[];
-    currentId: string;
-    currentTitle: string;
+    current_id: string;
+    current_title: string;
     onOpen: (id: string) => void;
     onNew: () => void;
     onDuplicate: () => void;
@@ -43,7 +43,7 @@ interface BuildSwitcherProps {
     /** Remove of a refused build */
     onRemoveRefused?: (id: string) => void;
     /** A newer version of the site wrote the list of builds: what would change it is off */
-    readOnly?: boolean;
+    read_only?: boolean;
 }
 
 /**
@@ -51,21 +51,21 @@ interface BuildSwitcherProps {
  * Duplicate, Rename and Delete build. Below 600px it is an icon button, with the name in its accessible name. A saved
  * build that is not read for its format is listed as such, with Download and Remove in place of opening it.
  */
-export function BuildSwitcher({ ref, builds, currentId, currentTitle, onOpen, onNew, onDuplicate, onRename, onDelete, onDownloadRefused, onRemoveRefused,
-    readOnly = false }: BuildSwitcherProps) {
+export function BuildSwitcher({ ref, builds, current_id, current_title, onOpen, onNew, onDuplicate, onRename, onDelete, onDownloadRefused, onRemoveRefused,
+    read_only = false }: BuildSwitcherProps) {
     const wide = useMediaQuery(useTheme().breakpoints.up('sm'));
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const open = anchor !== null;
-    const [tooltipOpen, setTooltipOpen] = useState(false);
-    const effectiveTooltipOpen = tooltipOpen && !open;
+    const [tooltip_open, setTooltipOpen] = useState(false);
+    const effective_tooltip_open = tooltip_open && !open;
     // ArrowUp opens the menu on its last item, as a menu button does
-    const [fromEnd, setFromEnd] = useState(false);
+    const [from_end, setFromEnd] = useState(false);
     const close = useCallback(() => setAnchor(null), []);
     // The full-name tooltip stays inside the banner, anchored below all its controls.
-    const buttonRef = useRef<HTMLButtonElement | null>(null);
-    const container = useCallback(() => buttonRef.current?.closest('header') ?? document.body, []);
+    const button_ref = useRef<HTMLButtonElement | null>(null);
+    const container = useCallback(() => button_ref.current?.closest('header') ?? document.body, []);
     const setButton = useCallback((element: HTMLButtonElement | null) => {
-        buttonRef.current = element;
+        button_ref.current = element;
         if (typeof ref === 'function') ref(element);
         else if (ref) ref.current = element;
     }, [ref]);
@@ -73,11 +73,11 @@ export function BuildSwitcher({ ref, builds, currentId, currentTitle, onOpen, on
     // Keep hover help readable while the pointer crosses the header to its tooltip below. Resolve the header on
     // every render so a replaced header/trigger loses its listener too; no listener remains while the menu is open.
     useEffect(() => {
-        if (!effectiveTooltipOpen) return;
-        const header = buttonRef.current?.closest('header');
+        if (!effective_tooltip_open) return;
+        const header = button_ref.current?.closest('header');
         if (!header) return;
         const leaveHeader = () => {
-            if (!buttonRef.current?.matches(':focus-visible')) setTooltipOpen(false);
+            if (!button_ref.current?.matches(':focus-visible')) setTooltipOpen(false);
         };
         header.addEventListener('mouseleave', leaveHeader);
         return () => header.removeEventListener('mouseleave', leaveHeader);
@@ -85,13 +85,13 @@ export function BuildSwitcher({ ref, builds, currentId, currentTitle, onOpen, on
 
     // after MUI has focused the first item
     useEffect(() => {
-        if (!open || !fromEnd) return;
+        if (!open || !from_end) return;
         const timer = window.setTimeout(() => {
             const items = document.querySelectorAll<HTMLElement>(`[role="menu"][aria-label="${BUILDS_HEADING}"] [role^="menuitem"]:not(.Mui-disabled)`);
             items[items.length - 1]?.focus();
         }, 0);
         return () => window.clearTimeout(timer);
-    }, [open, fromEnd]);
+    }, [open, from_end]);
 
     const run = (action: () => void) => () => {
         close();
@@ -99,11 +99,11 @@ export function BuildSwitcher({ ref, builds, currentId, currentTitle, onOpen, on
     };
     const pick = (id: string) => () => {
         close();
-        if (id !== currentId) onOpen(id);
+        if (id !== current_id) onOpen(id);
     };
 
-    const name = `Build: ${currentTitle}`;
-    const buttonProps = {
+    const name = `Build: ${current_title}`;
+    const button_props = {
         ref: setButton,
         color: 'inherit' as const,
         onClick: (event: React.MouseEvent<HTMLElement>) => {
@@ -127,14 +127,14 @@ export function BuildSwitcher({ ref, builds, currentId, currentTitle, onOpen, on
         <>
             {/* Keep the full name inside the banner, below all its controls, even when this button is icon-only. */}
             <Tooltip
-                title={`${BUILDS_HEADING}: ${currentTitle}`}
+                title={`${BUILDS_HEADING}: ${current_title}`}
                 describeChild
-                open={effectiveTooltipOpen}
+                open={effective_tooltip_open}
                 onOpen={() => setTooltipOpen(true)}
                 onClose={(event) => {
                     // Escape, blur and touch end still close normally. Only mouseleave waits for the pointer to
                     // leave the owning header (including its interactive tooltip), or the trigger to lose focus.
-                    if (event.type === 'mouseleave' && (container().matches(':hover') || buttonRef.current?.matches(':focus-visible'))) return;
+                    if (event.type === 'mouseleave' && (container().matches(':hover') || button_ref.current?.matches(':focus-visible'))) return;
                     setTooltipOpen(false);
                 }}
                 placement="bottom"
@@ -149,7 +149,7 @@ export function BuildSwitcher({ ref, builds, currentId, currentTitle, onOpen, on
             >
                 {wide ? (
                     <Button
-                        {...buttonProps}
+                        {...button_props}
                         variant="text"
                         size="small"
                         startIcon={<FolderOpen />}
@@ -165,11 +165,11 @@ export function BuildSwitcher({ ref, builds, currentId, currentTitle, onOpen, on
                                 maxWidth: { sm: '12ch', md: '20ch', lg: '32ch' },
                             }}
                         >
-                            {currentTitle}
+                            {current_title}
                         </Box>
                     </Button>
                 ) : (
-                    <IconButton {...buttonProps} size="small" sx={{ ml: 0.5 }}>
+                    <IconButton {...button_props} size="small" sx={{ ml: 0.5 }}>
                         <FolderOpen />
                     </IconButton>
                 )}
@@ -201,14 +201,14 @@ export function BuildSwitcher({ ref, builds, currentId, currentTitle, onOpen, on
                         <ListItemIcon><Download fontSize="small" /></ListItemIcon>
                         <ListItemText>{REFUSED_BUILD_DOWNLOAD}</ListItemText>
                     </MenuItem>,
-                    <MenuItem key={`${build.id}-remove`} dense onClick={run(() => onRemoveRefused?.(build.id))} disabled={readOnly}
+                    <MenuItem key={`${build.id}-remove`} dense onClick={run(() => onRemoveRefused?.(build.id))} disabled={read_only}
                         sx={{ pl: 7, color: 'error.light' }} aria-label={`${REFUSED_BUILD_REMOVE} ${build.title}`}>
                         <ListItemIcon sx={{ color: 'inherit' }}><DeleteOutline fontSize="small" /></ListItemIcon>
                         <ListItemText>{REFUSED_BUILD_REMOVE}</ListItemText>
                     </MenuItem>,
                 ] : (
-                    <MenuItem key={build.id} role="menuitemradio" aria-checked={build.id === currentId} onClick={pick(build.id)}>
-                        <ListItemIcon>{build.id === currentId && <Check fontSize="small" />}</ListItemIcon>
+                    <MenuItem key={build.id} role="menuitemradio" aria-checked={build.id === current_id} onClick={pick(build.id)}>
+                        <ListItemIcon>{build.id === current_id && <Check fontSize="small" />}</ListItemIcon>
                         <ListItemText
                             primary={build.title}
                             secondary={build.secondary}
@@ -217,26 +217,26 @@ export function BuildSwitcher({ ref, builds, currentId, currentTitle, onOpen, on
                     </MenuItem>
                 ))}
                 <Divider />
-                <MenuItem onClick={run(onNew)} disabled={readOnly}>
+                <MenuItem onClick={run(onNew)} disabled={read_only}>
                     <ListItemIcon>
                         <Add fontSize="small" />
                     </ListItemIcon>
                     <ListItemText>New build</ListItemText>
                 </MenuItem>
-                <MenuItem onClick={run(onDuplicate)} disabled={readOnly}>
+                <MenuItem onClick={run(onDuplicate)} disabled={read_only}>
                     <ListItemIcon>
                         <ContentCopy fontSize="small" />
                     </ListItemIcon>
                     <ListItemText>Duplicate build</ListItemText>
                 </MenuItem>
-                <MenuItem onClick={run(onRename)} disabled={readOnly}>
+                <MenuItem onClick={run(onRename)} disabled={read_only}>
                     <ListItemIcon>
                         <Edit fontSize="small" />
                     </ListItemIcon>
                     <ListItemText>Rename build…</ListItemText>
                 </MenuItem>
                 {/* in the error text red (TEXT.error), as Reset build: it throws the build away (Undo brings it back) */}
-                <MenuItem onClick={run(onDelete)} disabled={readOnly} sx={{ color: 'error.light' }}>
+                <MenuItem onClick={run(onDelete)} disabled={read_only} sx={{ color: 'error.light' }}>
                     <ListItemIcon sx={{ color: 'inherit' }}>
                         <DeleteOutline fontSize="small" />
                     </ListItemIcon>

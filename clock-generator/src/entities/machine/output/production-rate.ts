@@ -11,11 +11,11 @@ export interface ProductionRate {
 }
 
 
-function limitTo(productionRate: ProductionRate, maxRatePerSecond: Fraction): ProductionRate {
+function limitTo(production_rate: ProductionRate, max_rate_per_second: Fraction): ProductionRate {
     return {
-        item: productionRate.item,
-        amount_per_second: maxRatePerSecond,
-        amount_per_tick: maxRatePerSecond.divide(60)
+        item: production_rate.item,
+        amount_per_second: max_rate_per_second,
+        amount_per_tick: max_rate_per_second.divide(60)
     };
 }
 
@@ -49,8 +49,8 @@ function fromCraftingRate(item: ItemName, crafting_rate: CraftingRate, productiv
 }
 
 export const ProductionRate = {
-    limitTo: limitTo,
+    limitTo,
     perSecond: fromItemsPerSecond,
     perTick: fromItemsPerTick,
-    fromCraftingRate: fromCraftingRate
+    fromCraftingRate
 }

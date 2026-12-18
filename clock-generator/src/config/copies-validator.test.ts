@@ -30,8 +30,8 @@ const config = (parts: Partial<Config> & { copies?: number }): Config => ({
     ...parts,
 });
 
-const intoMachine = (beltId: number, machineId: number) => inserter({ type: 'belt', id: beltId }, { type: 'machine', id: machineId });
-const outOfMachine = (machineId: number, beltId: number) => inserter({ type: 'machine', id: machineId }, { type: 'belt', id: beltId });
+const intoMachine = (belt_id: number, machine_id: number) => inserter({ type: 'belt', id: belt_id }, { type: 'machine', id: machine_id });
+const outOfMachine = (machine_id: number, belt_id: number) => inserter({ type: 'machine', id: machine_id }, { type: 'belt', id: belt_id });
 const between = (from: number, to: number) => inserter({ type: 'machine', id: from }, { type: 'machine', id: to });
 
 /** A pair of machines, the first fed from belt 1 and handing over to the second, which drops onto belt 2 */

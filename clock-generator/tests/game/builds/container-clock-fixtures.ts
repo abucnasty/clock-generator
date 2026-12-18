@@ -159,7 +159,7 @@ export function containerClockScenario(variant: ContainerClockCase): PickupClock
         // ruling 60's start: the harness's backpressure start
         staged: true, backpressure: true,
         config: () => containerClockConfig(variant), scaffold: () => containerClockScaffold(variant),
-        probeFile: path.join(__dirname, "container-clock-probe.lua"),
+        probe_file: path.join(__dirname, "container-clock-probe.lua"),
         probe: {family: "container", cuts: variant.recipe === "iron-gear-wheel" ? ["iron-plate", "iron-plate"] : ["iron-plate", "copper-cable"]} as PickupClockScenario["probe"],
         controls: path.join(__dirname, "container-clock-controls.json"),
         assertHardware: (recording, config) => assertContainerHardware(recording, config, variant),

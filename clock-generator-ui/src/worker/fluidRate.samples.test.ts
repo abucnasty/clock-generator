@@ -5,33 +5,33 @@ import molten from '../../../clock-generator/src/import/fixtures/fluid-setpoint-
 import ironFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/iron.json';
 import copperFluidChain from '../../../clock-generator/src/import/fixtures/fluid-rate/copper.json';
 import { fluidRateHandConfig } from '../../../clock-generator/tests/fixtures/fluid-rate-hand-config';
-import { coreAssets } from '../test/coreWasm';
+import { core_assets } from '../test/coreWasm';
 import type { WorkerRequest, WorkerResponse } from './types';
 
 // Generation of the molten metal fixtures through the WebAssembly worker. A plan of these builds takes 3 to 4 s on CI,
 // too close to the 5 s budget of the unit tests, so the plans run here; ConfigImportExport.test.tsx keeps the paste
 // and Check cases.
 const data = JSON.parse(factorioData) as FactorioData;
-let workerPort: { postMessage: (response: WorkerResponse) => void; onmessage: ((event: { data: WorkerRequest }) => Promise<void>) | null } | undefined;
-let workerResponse: WorkerResponse;
+let worker_port: { postMessage: (response: WorkerResponse) => void; onmessage: ((event: { data: WorkerRequest }) => Promise<void>) | null } | undefined;
+let worker_response: WorkerResponse;
 
 async function answerWithRealWorker() {
-    const browserSelf = globalThis.self;
-    if (!workerPort) {
-        workerPort = { postMessage: response => { workerResponse = response; }, onmessage: null };
-        vi.stubGlobal('self', workerPort);
-        try { await import('./simulation.worker'); } finally { vi.stubGlobal('self', browserSelf); }
+    const browser_self = globalThis.self;
+    if (!worker_port) {
+        worker_port = { postMessage: response => { worker_response = response; }, onmessage: null };
+        vi.stubGlobal('self', worker_port);
+        try { await import('./simulation.worker'); } finally { vi.stubGlobal('self', browser_self); }
     }
     const send = async (request: WorkerRequest) => {
-        vi.stubGlobal('self', workerPort);
-        try { await workerPort!.onmessage!({ data: request }); return workerResponse; }
-        finally { vi.stubGlobal('self', browserSelf); }
+        vi.stubGlobal('self', worker_port);
+        try { await worker_port!.onmessage!({ data: request }); return worker_response; }
+        finally { vi.stubGlobal('self', browser_self); }
     };
-    expect(await send({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
+    expect(await send({ type: 'initialize', factorioData, core: core_assets })).toEqual({ type: 'initialized' });
     return send;
 }
 
-const pooledFixtures = [
+const pooled_fixtures = [
     ['iron', ironFluidChain],
     ['copper', copperFluidChain],
 ] as const;
@@ -45,7 +45,7 @@ const pooledVerdict = (rate: number) => ({
 });
 
 describe('molten metal generation through the WebAssembly worker', () => {
-    it.each(pooledFixtures)('generates the reloaded pooled %s fluid setpoint with the WASM worker', async (metal, fixture) => {
+    it.each(pooled_fixtures)('generates the reloaded pooled %s fluid setpoint with the WASM worker', async (metal, fixture) => {
         const send = await answerWithRealWorker();
         const hand = handFluidConfig(metal);
         const imported = importBlueprint(encodeBlueprintFileBrowser(fixture as never),

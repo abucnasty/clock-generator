@@ -29,7 +29,7 @@ export function InserterFlowNode({ data }: NodeProps<InserterFlowNodeType>) {
                     alignItems: 'center',
                     gap: 0.5,
                     cursor: 'pointer',
-                    width: data.enableChip ? INSERTER_NODE_CHIP_WIDTH : INSERTER_NODE_WIDTH,
+                    width: data.enable_chip ? INSERTER_NODE_CHIP_WIDTH : INSERTER_NODE_WIDTH,
                     boxSizing: 'border-box',
                     '&:hover': { bgcolor: tokens.surface.page, borderColor: tokens.control.border },
                 }}
@@ -42,31 +42,31 @@ export function InserterFlowNode({ data }: NodeProps<InserterFlowNodeType>) {
                             className="flow-node-title"
                             sx={{ fontWeight: 700, fontSize: FLOW_NODE_FONT_SIZE, display: 'block', lineHeight: 1.2, color: tokens.text.primary }}
                         >
-                            {entityLabel('inserter', data.inserterId)}
+                            {entityLabel('inserter', data.inserter_id)}
                         </Typography>
                         <Typography
                             variant="caption"
                             className="flow-node-detail"
                             sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: 'text.secondary', lineHeight: 1.2, display: 'block' }}
                         >
-                            Stack: {Number.isFinite(data.stackSize) ? data.stackSize : 'Automatic'}
+                            Stack: {Number.isFinite(data.stack_size) ? data.stack_size : 'Automatic'}
                         </Typography>
                     </Box>
                 </Box>
-                {data.filterIcons && data.filterIcons.length > 0 && (
+                {data.filter_icons && data.filter_icons.length > 0 && (
                     <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center' }}>
-                        {keyedItems(data.filterIcons).map(({ item, key }) => (
+                        {keyedItems(data.filter_icons).map(({ item, key }) => (
                             <ItemIcon key={key} item={item} size={14} titled />
                         ))}
                     </Box>
                 )}
-                {data.enableChip && (
+                {data.enable_chip && (
                     <Box sx={{ display: 'flex', justifyContent: 'center', mt: 0.25, maxWidth: '100%' }}>
                         {/* the List row's chip text; a long rule wraps onto a second line rather than widen the node */}
                         <Chip
                             className="flow-node-detail"
-                            label={data.enableChip}
-                            title={data.enableSummary}
+                            label={data.enable_chip}
+                            title={data.enable_summary}
                             size="small"
                             sx={{
                                 height: 'auto',

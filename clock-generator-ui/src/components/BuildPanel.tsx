@@ -19,12 +19,12 @@ interface BuildPanelProps {
 
 /** Filter the mounted rows so switching sections keeps drafts, selections and open settings. */
 export function BuildPanel({ view, onViewChange, docked, section, onSectionChange, counts, children }: BuildPanelProps) {
-    const headingId = useId();
-    const panelRef = useRef<HTMLElement>(null);
-    const headerRef = useRef<HTMLElement>(null);
+    const heading_id = useId();
+    const panel_ref = useRef<HTMLElement>(null);
+    const header_ref = useRef<HTMLElement>(null);
     useLayoutEffect(() => {
-        const panel = panelRef.current;
-        const header = headerRef.current;
+        const panel = panel_ref.current;
+        const header = header_ref.current;
         if (!panel || !header) return;
         const measure = () => {
             const height = header.getBoundingClientRect().height;
@@ -44,9 +44,9 @@ export function BuildPanel({ view, onViewChange, docked, section, onSectionChang
         ['all', 'All'],
     ];
     return (
-        <Paper ref={panelRef} component="section" variant="outlined" aria-labelledby={headingId} data-build-anchor="build" sx={{ minWidth: 0, scrollMarginTop: 'var(--app-header-height)' }}>
-            <Typography component="h2" id={headingId} sx={VISUALLY_HIDDEN}>Build</Typography>
-            <Box component="header" ref={headerRef} sx={{
+        <Paper ref={panel_ref} component="section" variant="outlined" aria-labelledby={heading_id} data-build-anchor="build" sx={{ minWidth: 0, scrollMarginTop: 'var(--app-header-height)' }}>
+            <Typography component="h2" id={heading_id} sx={VISUALLY_HIDDEN}>Build</Typography>
+            <Box component="header" ref={header_ref} sx={{
                 display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: 0.5,
                 p: 0.5, bgcolor: 'var(--studio-head)', borderBottom: '1px solid var(--studio-frame)',
                 position: 'sticky', top: 'var(--app-header-height)', zIndex: 3,

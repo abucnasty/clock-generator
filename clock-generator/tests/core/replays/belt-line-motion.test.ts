@@ -33,8 +33,8 @@ describe("BeltLineMotion on the core", () => {
 });
 
 /**
- * The two lines of the turbo belt under backpressure of the sample metallurgic science build, recorded in Factorio 2.1.24
- * (crafting/fixtures/wake-ups-capture-metallurgic-science-2.1.24.json.zst): the ticks the game moved each, against the takes of
+ * The two lines of the turbo belt under backpressure of the sample metallurgic science build, recorded in Factorio
+ * (crafting/fixtures/wake-ups-capture-metallurgic-science-.json.zst): the ticks the game moved each, against the takes of
  * the inserters that take from it, read off their hands (stacks of four: a rise of four is a stack emptied)
  */
 describe("BeltLineMotion on the core against the game", () => {

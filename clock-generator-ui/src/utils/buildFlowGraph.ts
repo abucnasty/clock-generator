@@ -41,37 +41,37 @@ export type MachineNodeParams = {
 } & Pick<MachineFormData, 'fuel' | 'energy_consumption_bonus'>;
 
 export type EntityNodeData = {
-    entityType: 'machine' | 'belt' | 'chest';
-    entityId: number;
+    entity_type: 'machine' | 'belt' | 'chest';
+    entity_id: number;
     label: string;
-    iconName: string;
+    icon_name: string;
     sublabel?: string;
-    filterIcons?: ItemRef[];
-    machineParams?: MachineNodeParams;
+    filter_icons?: ItemRef[];
+    machine_params?: MachineNodeParams;
     detailed?: boolean;
-    nodeWidth?: number;
+    node_width?: number;
     /** The machine is in a loop with the machine above or below it: the inserters between them connect to its top and bottom */
-    verticalHandles?: boolean;
+    vertical_handles?: boolean;
     /**
      * A belt or chest that feeds the machines and also takes their output is drawn twice: `in` on the left, the side
      * that feeds, and `out` on the right, the side that receives. Both stand for the same entity.
      */
     half?: 'in' | 'out';
     /** For a half, the title of its label: why the entity is drawn twice */
-    halfTitle?: string;
+    half_title?: string;
 };
 
 export type InserterNodeData = {
-    inserterId: number;
+    inserter_id: number;
     /** The row's kind and quality, each omitted when the row leaves it out */
     prototype?: string;
     quality?: string;
-    stackSize: number;
-    filterIcons?: ItemRef[];
+    stack_size: number;
+    filter_icons?: ItemRef[];
     /** The List row's chip text for a rule other than Auto ("Enable: Clocked 0–7 of 192") */
-    enableChip?: string;
+    enable_chip?: string;
     /** The whole rule, for the chip's title */
-    enableSummary?: string;
+    enable_summary?: string;
     /** An inserter between two machines of a loop, drawn between them: it carries items down or up */
     vertical?: 'down' | 'up';
 };
@@ -102,12 +102,12 @@ function loopInserterIds(inserters: InserterFormData[]): Set<number> {
 }
 
 export type DrillNodeData = {
-    drillId: number;
-    drillType: string;
-    minedItem: ItemRef | null;
+    drill_id: number;
+    drill_type: string;
+    mined_item: ItemRef | null;
 };
 
-type FlowEdge = Edge<{ outputItems?: FlowOutputItem[]; [key: string]: unknown }>;
+type FlowEdge = Edge<{ output_items?: FlowOutputItem[]; [key: string]: unknown }>;
 
 /** The entity of the config a node of the flow graph stands for */
 export type FlowNodeEntity = { type: 'machine' | 'belt' | 'chest' | 'inserter' | 'drill'; id: number };
@@ -121,9 +121,9 @@ function flowNodeId(type: FlowNodeEntity['type'], id: number, half?: 'in' | 'out
 
 export function flowNodeEntity(node: Node): FlowNodeEntity {
     const data = node.data as EntityNodeData | InserterNodeData | DrillNodeData;
-    if ('entityType' in data) return { type: data.entityType, id: data.entityId };
-    if ('drillId' in data) return { type: 'drill', id: data.drillId };
-    return { type: 'inserter', id: data.inserterId };
+    if ('entity_type' in data) return { type: data.entity_type, id: data.entity_id };
+    if ('drill_id' in data) return { type: 'drill', id: data.drill_id };
+    return { type: 'inserter', id: data.inserter_id };
 }
 
 /**
@@ -176,7 +176,7 @@ function arrowEdge(source: string, target: string, handles?: { sourceHandle: str
 const HALF_SUFFIX: Record<'in' | 'out', string> = { in: ' (in)', out: ' (out)' };
 /** What each half is, for its screen-reader name and its label's title */
 const HALF_ROLE: Record<'in' | 'out', string> = { in: 'the side inserters take from', out: 'the side inserters put items onto' };
-const HALF_TITLE = (label: string, half: 'in' | 'out') =>
+const halfTitle = (label: string, half: 'in' | 'out') =>
     `${label} is drawn twice: inserters ${half === 'in' ? 'take from this side' : 'put items onto this side'}`;
 
 /**
@@ -206,10 +206,10 @@ export function buildFlowGraph(
     chests: ChestFormData[],
     drills?: DrillFormData[],
     getRecipeInfo?: RecipeLookup,
-    detailMode?: boolean,
+    detail_mode?: boolean,
     { itemLabel, recipeLabel }: FlowLabels = ID_LABELS,
-    nodeHeight = 0,
-    outputTransfers?: readonly OutputTransferSummary[] | null,
+    node_height = 0,
+    output_transfers?: readonly OutputTransferSummary[] | null,
     measurements: FlowMeasurements = {},
 ): { nodes: Node[], edges: FlowEdge[] } {
     // an item in the spoken sentences of a node, as a sentence writes its game name
@@ -217,7 +217,7 @@ export function buildFlowGraph(
     const g = new dagre.graphlib.Graph();
     g.setDefaultEdgeLabel(() => ({}));
     // Leave a corridor between columns for separate routes and replay quantities.
-    const layoutOptions = { rankdir: 'LR', nodesep: 40, ranksep: 112, ranker: 'longest-path' };
+    const layout_options = { rankdir: 'LR', nodesep: 40, ranksep: 112, ranker: 'longest-path' };
 
     const nodes: Node[] = [];
     const edges: FlowEdge[] = [];
@@ -225,7 +225,7 @@ export function buildFlowGraph(
     const drawn = new Map<string, { w: number; h: number }>();
     const loop_ids = loopInserterIds(inserters);
     const loop_inserters = inserters.filter(it => loop_ids.has(it.id));
-    const transferBySource = new Map((outputTransfers ?? []).map(summary => [`${summary.source.type}:${summary.source.id}`, summary]));
+    const transfer_by_source = new Map((output_transfers ?? []).map(summary => [`${summary.source.type}:${summary.source.id}`, summary]));
     const loop_machine_ids = new Set(loop_inserters.flatMap(it => [it.source.id, it.sink.id]));
     const split_ids = splitEntityIds(inserters, loop_ids, machines);
 
@@ -238,12 +238,12 @@ export function buildFlowGraph(
     /** A belt or a chest: one node, or two when it is on a loop */
     const pushEntityNode = (data: EntityNodeData, contents: string | undefined) => {
         const base_label = data.label;
-        const id = flowNodeId(data.entityType, data.entityId);
+        const id = flowNodeId(data.entity_type, data.entity_id);
         const halves: ('in' | 'out' | undefined)[] = split_ids.has(id) ? ['in', 'out'] : [undefined];
         for (const half of halves) {
-            const node_id = flowNodeId(data.entityType, data.entityId, half);
+            const node_id = flowNodeId(data.entity_type, data.entity_id, half);
             const label = half ? `${data.label}${HALF_SUFFIX[half]}` : data.label;
-            const height = Math.max(nodeHeight, data.sublabel ? 76 : ENTITY_NODE_HEIGHT, measurements[node_id]?.height ?? 0);
+            const height = Math.max(node_height, data.sublabel ? 76 : ENTITY_NODE_HEIGHT, measurements[node_id]?.height ?? 0);
             g.setNode(node_id, { width: ENTITY_NODE_WIDTH, height });
             drawn.set(node_id, { w: ENTITY_NODE_WIDTH, h: height });
             nodes.push({
@@ -251,7 +251,7 @@ export function buildFlowGraph(
                 type: 'entityNode',
                 position: { x: 0, y: 0 },
                 ariaLabel: nodeAriaLabel(label, half && HALF_ROLE[half], contents),
-                data: { ...data, label, ...(half && { half, halfTitle: HALF_TITLE(base_label, half) }) } satisfies EntityNodeData,
+                data: { ...data, label, ...(half && { half, half_title: halfTitle(base_label, half) }) } satisfies EntityNodeData,
             });
         }
     };
@@ -260,13 +260,13 @@ export function buildFlowGraph(
     machines.forEach(machine => {
         const id = flowNodeId('machine', machine.id);
         const recipe = machine.recipe ? getRecipeInfo?.(machine.recipe) : null;
-        const outputNames = transferBySource.get(`machine:${machine.id}`)?.results.map(result => result.item_name) ?? recipe?.results ?? [];
-        const details = machineDetailLayout(outputNames.map(item => itemLabel(item.name)), recipe?.ingredients.length ?? 5);
-        const machineWidth = detailMode ? details.width : ENTITY_NODE_WIDTH;
-        const machineHeight = Math.max(nodeHeight, detailMode ? details.height : ENTITY_NODE_HEIGHT, measurements[id]?.height ?? 0);
+        const output_names = transfer_by_source.get(`machine:${machine.id}`)?.results.map(result => result.item_name) ?? recipe?.results ?? [];
+        const details = machineDetailLayout(output_names.map(item => itemLabel(item.name)), recipe?.ingredients.length ?? 5);
+        const machine_width = detail_mode ? details.width : ENTITY_NODE_WIDTH;
+        const machine_height = Math.max(node_height, detail_mode ? details.height : ENTITY_NODE_HEIGHT, measurements[id]?.height ?? 0);
         const in_loop = loop_machine_ids.has(machine.id);
-        g.setNode(id, { width: machineWidth, height: machineHeight });
-        drawn.set(id, { w: machineWidth, h: machineHeight });
+        g.setNode(id, { width: machine_width, height: machine_height });
+        drawn.set(id, { w: machine_width, h: machine_height });
         const label = entityLabel('machine', machine.id);
         nodes.push({
             id,
@@ -275,12 +275,12 @@ export function buildFlowGraph(
             ariaLabel: nodeAriaLabel(label, machine.recipe ? `makes ${nameInSentence(recipeLabel(machine.recipe))}` : 'no recipe',
                 machine.result_target && machine.result_target.id !== 0 ? `puts its results into ${entityLabelIn(chests, machine.result_target.type, machine.result_target.id)}` : undefined),
             data: {
-                entityType: 'machine',
-                entityId: machine.id,
+                entity_type: 'machine',
+                entity_id: machine.id,
                 label,
-                iconName: machine.recipe?.name ?? 'assembling-machine-3',
+                icon_name: machine.recipe?.name ?? 'assembling-machine-3',
                 sublabel: machine.recipe ? recipeLabel(machine.recipe) : undefined,
-                machineParams: {
+                machine_params: {
                     recipe: machine.recipe,
                     productivity: machine.productivity,
                     crafting_speed: machine.crafting_speed,
@@ -288,64 +288,64 @@ export function buildFlowGraph(
                     energy_consumption_bonus: machine.energy_consumption_bonus,
                     fuel: machine.fuel,
                 },
-                detailed: detailMode,
-                nodeWidth: machineWidth,
-                verticalHandles: in_loop,
+                detailed: detail_mode,
+                node_width: machine_width,
+                vertical_handles: in_loop,
             } satisfies EntityNodeData,
         });
     });
 
     belts.forEach(belt => {
-        const filterIcons = belt.lanes.map(l => l.ingredient).filter(isItemRef);
+        const filter_icons = belt.lanes.map(l => l.ingredient).filter(isItemRef);
         pushEntityNode({
-            entityType: 'belt',
-            entityId: belt.id,
+            entity_type: 'belt',
+            entity_id: belt.id,
             label: entityLabel('belt', belt.id),
-            iconName: belt.type,
-            filterIcons: filterIcons.length > 0 ? filterIcons : undefined,
-        }, filterIcons.length > 0 ? `carries ${listText(filterIcons, inSentence)}` : undefined);
+            icon_name: belt.type,
+            filter_icons: filter_icons.length > 0 ? filter_icons : undefined,
+        }, filter_icons.length > 0 ? `carries ${listText(filter_icons, inSentence)}` : undefined);
     });
 
     chests.forEach(chest => {
-        let iconName: string;
-        let filterIcons: ItemRef[] | undefined;
+        let icon_name: string;
+        let filter_icons: ItemRef[] | undefined;
         if (isBufferChest(chest)) {
-            iconName = 'steel-chest';
-            filterIcons = chest.item_filter ? [chest.item_filter] : undefined;
+            icon_name = 'steel-chest';
+            filter_icons = chest.item_filter ? [chest.item_filter] : undefined;
         } else if (isInfinityChest(chest)) {
-            iconName = 'infinity-chest';
+            icon_name = 'infinity-chest';
             // an empty one that a belt pickup fills holds the belt's one item
             const held = beltBufferItemOf(chest, { inserters, belts });
             const items = held ? [held] : chest.item_filter.map(f => f.item_name).filter(isItemRef);
-            filterIcons = items.length > 0 ? items : undefined;
+            filter_icons = items.length > 0 ? items : undefined;
         } else {
-            iconName = chest.type;
+            icon_name = chest.type;
             const items = [...new ItemSet([...containerItems(chest), ...drillItemsInto(chest.id, drills), ...machineItemsInto(chest.id, machines, getRecipeInfo)])];
-            filterIcons = items.length > 0 ? items : undefined;
+            filter_icons = items.length > 0 ? items : undefined;
         }
         pushEntityNode({
-            entityType: 'chest',
-            entityId: chest.id,
+            entity_type: 'chest',
+            entity_id: chest.id,
             label: chestLabel(chest),
-            iconName,
-            filterIcons,
-            ...(isInfinityChest(chest) && chest.remove_unfiltered_items && { sublabel: filterIcons?.length ? 'Removes unfiltered items' : 'Removes all incoming items' }),
-        }, isInfinityChest(chest) && chest.remove_unfiltered_items ? 'removes unfiltered incoming items' : filterIcons ? `holds ${listText(filterIcons, inSentence)}` : undefined);
+            icon_name,
+            filter_icons,
+            ...(isInfinityChest(chest) && chest.remove_unfiltered_items && { sublabel: filter_icons?.length ? 'Removes unfiltered items' : 'Removes all incoming items' }),
+        }, isInfinityChest(chest) && chest.remove_unfiltered_items ? 'removes unfiltered incoming items' : filter_icons ? `holds ${listText(filter_icons, inSentence)}` : undefined);
     });
 
     // --- Inserter nodes + edges ---
     inserters.forEach(inserter => {
-        const inserterNodeId = flowNodeId('inserter', inserter.id);
-        const sourceNodeId = endNodeId(inserter.source, 'in');
-        const sinkNodeId = endNodeId(inserter.sink, 'out');
+        const inserter_node_id = flowNodeId('inserter', inserter.id);
+        const source_node_id = endNodeId(inserter.source, 'in');
+        const sink_node_id = endNodeId(inserter.sink, 'out');
         const in_loop = loop_ids.has(inserter.id);
         // Machine output-route labels come from the engine's shared facts, not a second UI acceptance calculation.
         // Other sources retain the existing graph inference because they are outside this output-transfer slice.
-        const machineOutput = inserter.source.type === 'machine' ? transferBySource.get(`machine:${inserter.source.id}`) : undefined;
+        const machine_output = inserter.source.type === 'machine' ? transfer_by_source.get(`machine:${inserter.source.id}`) : undefined;
         const inferredFromRoute = () => inferInserterItems(inserter, machines, belts, chests, getRecipeInfo, inserters, undefined, drills);
         const filters = inserter.filters ?? [];
-        const inferred = machineOutput
-            ? machineOutput.results.filter(result => result.inserters.some(route => route.inserter_id === inserter.id)).map(result => result.item_name)
+        const inferred = machine_output
+            ? machine_output.results.filter(result => result.inserters.some(route => route.inserter_id === inserter.id)).map(result => result.item_name)
             : inserter.source.type === 'machine'
                 ? []
                 : usesBlacklist(inserter)
@@ -353,29 +353,29 @@ export function buildFlowGraph(
                         ? [...new ItemSet(inferredFromRoute().filter(item => !filters.some(entry => sameItem(entry, item))))]
                         : []
                     : filters.length > 0 ? filters : inferredFromRoute();
-        const filterIcons = inferred.length > 0 ? (machineOutput ? inferred : inferred.slice(0, 3)) : undefined;
+        const filter_icons = inferred.length > 0 ? (machine_output ? inferred : inferred.slice(0, 3)) : undefined;
         const rule = describeEnableRule(inserter.overrides?.enable_control);
-        const height = Math.max(nodeHeight, INSERTER_NODE_HEIGHT + (rule.quiet ? 0 : INSERTER_CHIP_HEIGHT), measurements[inserterNodeId]?.height ?? 0);
+        const height = Math.max(node_height, INSERTER_NODE_HEIGHT + (rule.quiet ? 0 : INSERTER_CHIP_HEIGHT), measurements[inserter_node_id]?.height ?? 0);
         const width = rule.quiet ? INSERTER_NODE_WIDTH : INSERTER_NODE_CHIP_WIDTH;
         if (!in_loop) {
-            g.setNode(inserterNodeId, { width, height });
+            g.setNode(inserter_node_id, { width, height });
         }
-        drawn.set(inserterNodeId, { w: width, h: height });
+        drawn.set(inserter_node_id, { w: width, h: height });
         const label = entityLabel('inserter', inserter.id);
-        const items = listText(filterIcons, inSentence);
+        const items = listText(filter_icons, inSentence);
         const route = `from ${entityLabelIn(chests, inserter.source.type, inserter.source.id)} to ${entityLabelIn(chests, inserter.sink.type, inserter.sink.id)}`;
         nodes.push({
-            id: inserterNodeId,
+            id: inserter_node_id,
             type: 'inserterNode',
             position: { x: 0, y: 0 },
             ariaLabel: nodeAriaLabel(label, `${items ? `takes ${items} ` : ''}${route}`, rule.quiet ? undefined : `Enable: ${rule.summary}`),
             data: {
-                inserterId: inserter.id,
+                inserter_id: inserter.id,
                 prototype: inserter.prototype,
                 quality: inserter.quality,
-                stackSize: effectiveInserterStackSize(inserter),
-                filterIcons,
-                ...(!rule.quiet && { enableChip: rule.chip, enableSummary: rule.summary }),
+                stack_size: effectiveInserterStackSize(inserter),
+                filter_icons,
+                ...(!rule.quiet && { enable_chip: rule.chip, enable_summary: rule.summary }),
             } satisfies InserterNodeData,
         });
 
@@ -384,50 +384,50 @@ export function buildFlowGraph(
             return;
         }
 
-        if (g.hasNode(sourceNodeId)) {
-            g.setEdge(sourceNodeId, inserterNodeId);
-            edges.push(arrowEdge(sourceNodeId, inserterNodeId));
+        if (g.hasNode(source_node_id)) {
+            g.setEdge(source_node_id, inserter_node_id);
+            edges.push(arrowEdge(source_node_id, inserter_node_id));
         }
 
-        if (g.hasNode(sinkNodeId)) {
-            g.setEdge(inserterNodeId, sinkNodeId);
-            edges.push(arrowEdge(inserterNodeId, sinkNodeId));
+        if (g.hasNode(sink_node_id)) {
+            g.setEdge(inserter_node_id, sink_node_id);
+            edges.push(arrowEdge(inserter_node_id, sink_node_id));
         }
     });
 
     // --- Drill nodes + edges ---
     (drills ?? []).forEach(drill => {
-        const drillNodeId = flowNodeId('drill', drill.id);
+        const drill_node_id = flowNodeId('drill', drill.id);
         // The receiving half when the target is split in the diagram.
-        const targetNodeId = endNodeId(drill.target, 'out');
-        const height = Math.max(nodeHeight, DRILL_NODE_HEIGHT, measurements[drillNodeId]?.height ?? 0);
-        g.setNode(drillNodeId, { width: DRILL_NODE_WIDTH, height });
-        drawn.set(drillNodeId, { w: DRILL_NODE_WIDTH, h: height });
+        const target_node_id = endNodeId(drill.target, 'out');
+        const height = Math.max(node_height, DRILL_NODE_HEIGHT, measurements[drill_node_id]?.height ?? 0);
+        g.setNode(drill_node_id, { width: DRILL_NODE_WIDTH, height });
+        drawn.set(drill_node_id, { w: DRILL_NODE_WIDTH, h: height });
         nodes.push({
-            id: drillNodeId,
+            id: drill_node_id,
             type: 'drillNode',
             position: { x: 0, y: 0 },
             ariaLabel: nodeAriaLabel(entityLabel('drill', drill.id), drill.mined_item_name ? `mines ${nameInSentence(itemLabel(drill.mined_item_name))}` : 'no resource'),
             data: {
-                drillId: drill.id,
-                drillType: drill.type,
-                minedItem: drill.mined_item_name,
+                drill_id: drill.id,
+                drill_type: drill.type,
+                mined_item: drill.mined_item_name,
             } satisfies DrillNodeData,
         });
 
-        if (g.hasNode(targetNodeId)) {
-            g.setEdge(drillNodeId, targetNodeId);
-            const transfer = transferBySource.get(`drill:${drill.id}`);
-            const edge = arrowEdge(drillNodeId, targetNodeId);
+        if (g.hasNode(target_node_id)) {
+            g.setEdge(drill_node_id, target_node_id);
+            const transfer = transfer_by_source.get(`drill:${drill.id}`);
+            const edge = arrowEdge(drill_node_id, target_node_id);
             const result = transfer?.results[0];
             if (result?.direct === 'accepted') {
                 const item = result.item_name;
                 edges.push({ ...edge, id: `output-transfer-drill-${drill.id}-${drill.target.type}-${drill.target.id}`, type: 'transfer',
-                    data: { outputItems: [{ name: item, label: itemLabel(item.name) }], description: `Drop: ${itemLabel(item)}` } });
+                    data: { output_items: [{ name: item, label: itemLabel(item.name) }], description: `Drop: ${itemLabel(item)}` } });
             } else {
-                const labelText = transfer?.status === 'known' && result?.direct === 'rejected' ? 'No direct transfer' : 'Output routes unavailable';
-                edges.push({ ...edge, id: `output-transfer-drill-${labelText === 'No direct transfer' ? 'none' : 'unknown'}-${drill.id}-${drill.target.type}-${drill.target.id}`, type: 'transfer',
-                    markerEnd: undefined, style: { stroke: 'var(--xy-edge-stroke)', strokeDasharray: '5 4' }, data: { labelText, description: labelText } });
+                const label_text = transfer?.status === 'known' && result?.direct === 'rejected' ? 'No direct transfer' : 'Output routes unavailable';
+                edges.push({ ...edge, id: `output-transfer-drill-${label_text === 'No direct transfer' ? 'none' : 'unknown'}-${drill.id}-${drill.target.type}-${drill.target.id}`, type: 'transfer',
+                    markerEnd: undefined, style: { stroke: 'var(--xy-edge-stroke)', strokeDasharray: '5 4' }, data: { label_text, description: label_text } });
             }
         }
     });
@@ -435,26 +435,26 @@ export function buildFlowGraph(
     // --- Result-placement edges from the engine-derived per-item transfer summary ---
     machines.forEach(machine => {
         if (machine.result_target === undefined) return;
-        const machineNodeId = flowNodeId('machine', machine.id);
-        const targetNodeId = endNodeId(machine.result_target, 'out');
-        if (g.hasNode(targetNodeId)) {
-            g.setEdge(machineNodeId, targetNodeId);
-            const transfer = transferBySource.get(`machine:${machine.id}`);
-            const directItems = transfer?.results.filter(result => result.direct === 'accepted').map(result => result.item_name) ?? [];
-            const edge = arrowEdge(machineNodeId, targetNodeId);
+        const machine_node_id = flowNodeId('machine', machine.id);
+        const target_node_id = endNodeId(machine.result_target, 'out');
+        if (g.hasNode(target_node_id)) {
+            g.setEdge(machine_node_id, target_node_id);
+            const transfer = transfer_by_source.get(`machine:${machine.id}`);
+            const direct_items = transfer?.results.filter(result => result.direct === 'accepted').map(result => result.item_name) ?? [];
+            const edge = arrowEdge(machine_node_id, target_node_id);
             if (!transfer) {
                 edges.push({ ...edge, id: `output-transfer-unknown-${machine.id}-${machine.result_target.type}-${machine.result_target.id}`, type: 'transfer',
-                    markerEnd: undefined, style: { stroke: 'var(--xy-edge-stroke)', strokeDasharray: '5 4' }, data: { labelText: 'Output routes unavailable', description: 'Output routes unavailable' } });
-            } else if (directItems.length > 0) {
-                const items = [...new ItemSet(directItems)].sort(compareItems);
+                    markerEnd: undefined, style: { stroke: 'var(--xy-edge-stroke)', strokeDasharray: '5 4' }, data: { label_text: 'Output routes unavailable', description: 'Output routes unavailable' } });
+            } else if (direct_items.length > 0) {
+                const items = [...new ItemSet(direct_items)].sort(compareItems);
                 edges.push({ ...edge, id: `output-transfer-machine-${machine.id}-${machine.result_target.type}-${machine.result_target.id}`, type: 'transfer',
-                    data: { outputItems: items.map(name => ({ name, label: itemLabel(name.name) })), description: `Direct: ${items.map(itemLabel).join(', ')}` } });
+                    data: { output_items: items.map(name => ({ name, label: itemLabel(name.name) })), description: `Direct: ${items.map(itemLabel).join(', ')}` } });
             } else if (transfer.mechanism === 'result-placement') {
-                const establishedZero = transfer.status === 'known' && transfer.results.length > 0
+                const established_zero = transfer.status === 'known' && transfer.results.length > 0
                     && transfer.results.every(result => result.direct === 'rejected');
-                const labelText = establishedZero ? 'No direct transfer' : 'Output routes unavailable';
+                const label_text = established_zero ? 'No direct transfer' : 'Output routes unavailable';
                 edges.push({ ...edge, id: `output-transfer-none-${machine.id}-${machine.result_target.type}-${machine.result_target.id}`, type: 'transfer',
-                    markerEnd: undefined, style: { stroke: 'var(--xy-edge-stroke)', strokeDasharray: '5 4' }, data: { labelText, description: labelText } });
+                    markerEnd: undefined, style: { stroke: 'var(--xy-edge-stroke)', strokeDasharray: '5 4' }, data: { label_text, description: label_text } });
             }
         }
     });
@@ -471,8 +471,8 @@ export function buildFlowGraph(
     }
     const layout = new dagre.graphlib.Graph();
     layout.setDefaultEdgeLabel(() => ({}));
-    layout.setGraph(layoutOptions);
-    const blockOf = new Map<string, string>();
+    layout.setGraph(layout_options);
+    const block_of = new Map<string, string>();
     const local = new Map<string, { x: number; y: number }>();
     const vertical = new Map<string, 'up' | 'down'>();
     for (const group of groups) {
@@ -486,21 +486,21 @@ export function buildFlowGraph(
         const width = Math.max(...ids.map(id => drawn.get(flowNodeId('machine', id))!.w), ...rows.map(rowWidth)) + 48;
         let y = 24;
         ids.forEach((id, index) => {
-            const machineId = flowNodeId('machine', id);
-            blockOf.set(machineId, block);
-            const size = drawn.get(machineId)!;
-            local.set(machineId, { x: (width - size.w) / 2, y });
+            const machine_id = flowNodeId('machine', id);
+            block_of.set(machine_id, block);
+            const size = drawn.get(machine_id)!;
+            local.set(machine_id, { x: (width - size.w) / 2, y });
             y += size.h;
             const row = rows[index];
             if (row.length) {
                 y += LOOP_GAP / 2;
                 let x = (width - rowWidth(row)) / 2;
                 for (const inserter of row) {
-                    const nodeId = flowNodeId('inserter', inserter.id);
-                    const size = drawn.get(nodeId)!;
-                    blockOf.set(nodeId, block);
-                    local.set(nodeId, { x, y });
-                    vertical.set(nodeId, ids.indexOf(inserter.source.id) <= ids.indexOf(inserter.sink.id) ? 'down' : 'up');
+                    const node_id = flowNodeId('inserter', inserter.id);
+                    const size = drawn.get(node_id)!;
+                    block_of.set(node_id, block);
+                    local.set(node_id, { x, y });
+                    vertical.set(node_id, ids.indexOf(inserter.source.id) <= ids.indexOf(inserter.sink.id) ? 'down' : 'up');
                     x += size.w + 24;
                 }
                 y += Math.max(...row.map(it => drawn.get(flowNodeId('inserter', it.id))!.h)) + LOOP_GAP / 2;
@@ -508,19 +508,19 @@ export function buildFlowGraph(
         });
         layout.setNode(block, { width, height: y + 24 });
     }
-    for (const id of g.nodes()) if (!blockOf.has(id)) layout.setNode(id, g.node(id));
+    for (const id of g.nodes()) if (!block_of.has(id)) layout.setNode(id, g.node(id));
     for (const edge of g.edges()) {
-        const source = blockOf.get(edge.v) ?? edge.v, target = blockOf.get(edge.w) ?? edge.w;
+        const source = block_of.get(edge.v) ?? edge.v, target = block_of.get(edge.w) ?? edge.w;
         if (source !== target) {
-            const outputItems = edges.find(candidate => candidate.source === edge.v && candidate.target === edge.w)?.data?.outputItems;
-            const card = outputItems?.length ? outputLabelLayout(outputItems) : null;
+            const output_items = edges.find(candidate => candidate.source === edge.v && candidate.target === edge.w)?.data?.output_items;
+            const card = output_items?.length ? outputLabelLayout(output_items) : null;
             // Only a named result card needs this extra corridor; ordinary gaps stay unchanged.
             layout.setEdge(source, target, card ? { width: card.width + 24, height: card.height + 24, labelpos: 'c' } : {});
         }
     }
     dagre.layout(layout);
-    const positionedNodes = nodes.flatMap(node => {
-        const block = blockOf.get(node.id);
+    const positioned_nodes = nodes.flatMap(node => {
+        const block = block_of.get(node.id);
         const position = layout.node(block ?? node.id);
         if (!position) return [];
         const size = drawn.get(node.id)!;
@@ -531,15 +531,15 @@ export function buildFlowGraph(
                 y: position.y - (block ? position.height : size.h) / 2 + offset.y } }];
     });
     for (const inserter of loop_inserters) {
-        const nodeId = flowNodeId('inserter', inserter.id);
-        if (!vertical.has(nodeId)) continue;
-        const down = vertical.get(nodeId) === 'down';
-        edges.push(arrowEdge(flowNodeId('machine', inserter.source.id), nodeId, { sourceHandle: down ? 'bottom-out' : 'top-out', targetHandle: 'in' }));
-        edges.push(arrowEdge(nodeId, flowNodeId('machine', inserter.sink.id), { sourceHandle: 'out', targetHandle: down ? 'top-in' : 'bottom-in' }));
+        const node_id = flowNodeId('inserter', inserter.id);
+        if (!vertical.has(node_id)) continue;
+        const down = vertical.get(node_id) === 'down';
+        edges.push(arrowEdge(flowNodeId('machine', inserter.source.id), node_id, { sourceHandle: down ? 'bottom-out' : 'top-out', targetHandle: 'in' }));
+        edges.push(arrowEdge(node_id, flowNodeId('machine', inserter.sink.id), { sourceHandle: 'out', targetHandle: down ? 'top-in' : 'bottom-in' }));
     }
 
     // Tab goes through the nodes in the order they are drawn: the flow, left to right, then top to bottom
-    positionedNodes.sort((a, b) => Math.round(a.position.x) - Math.round(b.position.x) || a.position.y - b.position.y);
+    positioned_nodes.sort((a, b) => Math.round(a.position.x) - Math.round(b.position.x) || a.position.y - b.position.y);
 
-    return assignFlowPorts(positionedNodes, edges);
+    return assignFlowPorts(positioned_nodes, edges);
 }

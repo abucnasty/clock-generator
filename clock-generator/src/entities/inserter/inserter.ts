@@ -107,7 +107,7 @@ export function effectiveHandSize(inserter_stack_size: number, item_name: ItemNa
  * The items of an inserter in the order it takes them off a belt (GOALS.md, "What an inserter takes off a belt first").
  * As recorded in the game, an inserter with nothing in its hand takes from the lane nearest to it when its sink takes
  * what is on both lanes, and from the far lane only when the sink takes nothing more of the near one. The order of its
- * filters has no say in it. Recorded on the utility science scaffold in Factorio 2.1.21: the inserter that brings
+ * filters has no say in it. Recorded on the utility science scaffold in Factorio: the inserter that brings
  * processing units and low density structures took the low density structures first while they were on its near lane,
  * and the processing units first once the two lanes were swapped, with the same filters both times. The pickup phase
  * takes the first item of this order its sink still takes.
@@ -207,7 +207,7 @@ export class InserterFactory {
         }
 
         // Calculate belt drop metadata if sink is a belt
-        let beltDropMetadata: BeltDropMetadata | undefined;
+        let belt_drop_metadata: BeltDropMetadata | undefined;
         let hand_sizes: ItemMap<number>;
         let drop_spot: BeltDropSpot | undefined;
         if (sink.type === EntityType.BELT) {
@@ -219,7 +219,7 @@ export class InserterFactory {
             }
             const hands = inserterHands(stack_size, filtered_items, { lanes: belt.lanes, prototype });
             hand_sizes = hands.hand_sizes;
-            beltDropMetadata = {
+            belt_drop_metadata = {
                 belt_speed: belt.belt_speed,
                 belt_stack_size: hands.belt_drop!.belt_stack_size,
                 inserter_stack_size: hands.belt_drop!.inserter_stack_size,
@@ -234,7 +234,7 @@ export class InserterFactory {
             stack_size,
             config.filter_mode === "blacklist" ? [...filtered_items] : config.filters ?? [],
             config.overrides?.animation ?? {},
-            beltDropMetadata,
+            belt_drop_metadata,
             { prototype, quality }
         )
 
@@ -406,20 +406,20 @@ export function inserterHands(
         return { hand_sizes };
     }
     const sink_lanes = sink.lanes;
-    const selectedLane = selectLaneForDrop(sink_lanes, filtered_items);
+    const selected_lane = selectLaneForDrop(sink_lanes, filtered_items);
     const lane_of = new ItemMap<Lane>();
     filtered_items.forEach(item_name => {
-        const lane = sink_lanes.find(it => sameItem(it.ingredient_name, item_name)) ?? selectedLane;
+        const lane = sink_lanes.find(it => sameItem(it.ingredient_name, item_name)) ?? selected_lane;
         lane_of.set(item_name, lane);
         hand_sizes.set(item_name, effectiveHandSize(stack_size, item_name, beltDropSize(sink.prototype, lane.stack_size)));
     });
     return {
         hand_sizes,
         belt_drop: {
-            lane: selectedLane,
+            lane: selected_lane,
             lane_of,
-            belt_stack_size: beltDropSize(sink.prototype, selectedLane.stack_size) as BeltStackSize,
-            inserter_stack_size: (selectedLane.ingredient_name === null ? undefined : hand_sizes.get(selectedLane.ingredient_name))
+            belt_stack_size: beltDropSize(sink.prototype, selected_lane.stack_size) as BeltStackSize,
+            inserter_stack_size: (selected_lane.ingredient_name === null ? undefined : hand_sizes.get(selected_lane.ingredient_name))
                 ?? Math.min(stack_size, ...Array.from(hand_sizes.values())),
         },
     };
@@ -430,16 +430,16 @@ export function inserterHands(
  * Prefers the lane matching a filtered item if found,
  * otherwise returns the lane with the maximum stack_size.
  */
-function selectLaneForDrop(lanes: readonly Lane[], filteredItems: ItemSet): Lane {
+function selectLaneForDrop(lanes: readonly Lane[], filtered_items: ItemSet): Lane {
     // Try to find a lane matching any of the filtered items
     for (const lane of lanes) {
-        if (lane.ingredient_name !== null && filteredItems.has(lane.ingredient_name)) {
+        if (lane.ingredient_name !== null && filtered_items.has(lane.ingredient_name)) {
             return lane;
         }
     }
 
     // Fallback: return the lane with the maximum stack size
-    return lanes.reduce((maxLane, lane) => 
-        lane.stack_size > maxLane.stack_size ? lane : maxLane
+    return lanes.reduce((max_lane, lane) => 
+        lane.stack_size > max_lane.stack_size ? lane : max_lane
     );
 }

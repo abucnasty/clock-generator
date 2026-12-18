@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import {expect, test} from "vitest";
 import {recordInFactorio} from "../../../../src/harness/factorio-harness";
-import {GameFixturePaths} from "../../helpers/fixture-paths";
+import {game_fixture_paths} from "../../helpers/fixture-paths";
 import {composeProbeSource} from "../../helpers/probe-source";
 
 // Equal visible outputs do not establish equal condition-check counts; those observations are separate.
@@ -12,7 +12,7 @@ test("Mechanics: equal circuit outputs and a real full hand carried over clock e
     context.skip(!factorio || !save || !fs.existsSync(save), "Factorio harness is not configured");
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "circuit-evaluation-"));
     try {
-        const folder = GameFixturePaths.CIRCUIT_EVALUATION;
+        const folder = game_fixture_paths.CIRCUIT_EVALUATION;
         await recordInFactorio({factorio: factorio!, save: save!, blueprint: fs.readFileSync(path.join(folder, "scaffold.scaffold"), "utf8"),
             lua: composeProbeSource(path.join(folder, "probe.lua"), {layout: JSON.parse(fs.readFileSync(path.join(folder, "layout.json"), "utf8"))}),
             out: path.join(scratch, "recording.json"), work_dir: path.join(scratch, "game"), ticks: 32,

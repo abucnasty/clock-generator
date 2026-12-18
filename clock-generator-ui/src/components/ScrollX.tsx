@@ -11,9 +11,9 @@ interface ScrollXProps {
     /** The box's accessible name: it is a region, so a screen reader can find it and say what scrolls */
     label: string;
     /** The width below which the content scrolls sideways instead of shrinking */
-    minWidth?: number | string;
+    min_width?: number | string;
     /** A chart with a time axis: leaves room after the plot for the last label, so that the label alone does not make the box scroll */
-    tickRoom?: boolean;
+    tick_room?: boolean;
     sx?: SxProps<Theme>;
     children: ReactNode;
 }
@@ -22,13 +22,13 @@ interface ScrollXProps {
  * Holds what can be wider than the window. It scrolls sideways inside itself and never moves the page, a keyboard can
  * reach it (Tab, then the arrows), and the edge that has more content fades, so that it shows that it scrolls.
  */
-export function ScrollX({ label, minWidth, tickRoom = false, sx, children }: ScrollXProps) {
-    const boxRef = useRef<HTMLDivElement>(null);
-    const innerRef = useRef<HTMLDivElement>(null);
+export function ScrollX({ label, min_width, tick_room = false, sx, children }: ScrollXProps) {
+    const box_ref = useRef<HTMLDivElement>(null);
+    const inner_ref = useRef<HTMLDivElement>(null);
     const [edges, setEdges] = useState<ScrollEdges>({ start: false, end: false });
 
     const measure = useCallback(() => {
-        const box = boxRef.current;
+        const box = box_ref.current;
         if (!box) {
             return;
         }
@@ -38,8 +38,8 @@ export function ScrollX({ label, minWidth, tickRoom = false, sx, children }: Scr
 
     useEffect(() => {
         measure();
-        const box = boxRef.current;
-        const inner = innerRef.current;
+        const box = box_ref.current;
+        const inner = inner_ref.current;
         if (!box || !inner || typeof ResizeObserver === 'undefined') {
             return;
         }
@@ -59,7 +59,7 @@ export function ScrollX({ label, minWidth, tickRoom = false, sx, children }: Scr
     const scrolls = edges.start || edges.end;
     return (
         <Box
-            ref={boxRef}
+            ref={box_ref}
             role={scrolls ? 'region' : undefined}
             aria-label={scrolls ? label : undefined}
             tabIndex={scrolls ? 0 : undefined}
@@ -82,7 +82,7 @@ export function ScrollX({ label, minWidth, tickRoom = false, sx, children }: Scr
                 ...(Array.isArray(sx) ? sx : [sx]),
             ]}
         >
-            <Box ref={innerRef} sx={{ minWidth: tickRoom && typeof minWidth === 'number' ? minWidth + TICK_ROOM : minWidth, pr: tickRoom ? `${TICK_ROOM}px` : undefined }}>
+            <Box ref={inner_ref} sx={{ minWidth: tick_room && typeof min_width === 'number' ? min_width + TICK_ROOM : min_width, pr: tick_room ? `${TICK_ROOM}px` : undefined }}>
                 {children}
             </Box>
         </Box>

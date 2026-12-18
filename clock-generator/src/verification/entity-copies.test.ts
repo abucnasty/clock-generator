@@ -6,7 +6,7 @@ import { itemRef } from "../data/item-ref";
 
 type End = { type: "machine" | "belt" | "chest"; id: number };
 const samples = { held_count: [], held_item: [], status: [] };
-const machineSamples = { status: [], crafting_progress: [], bonus_progress: [], products_finished: [], inputs: {}, outputs: {} };
+const machine_samples = { status: [], crafting_progress: [], bonus_progress: [], products_finished: [], inputs: {}, outputs: {} };
 
 /** A build as a recorder describes it: machines (id, recipe) and inserters (source, sink) over two shared belts */
 function build(machines: [number, string][], inserters: [End, End][], result_targets?: [number, End][]) {
@@ -23,7 +23,7 @@ function build(machines: [number, string][], inserters: [End, End][], result_tar
                 { id: 2, lanes: [{ ingredient: "gear" }] },
             ],
         },
-        machines: machines.map(([id, recipe]) => ({ id, name: "assembling-machine-3", recipe, samples: machineSamples })),
+        machines: machines.map(([id, recipe]) => ({ id, name: "assembling-machine-3", recipe, samples: machine_samples })),
         inserters: inserters.map(([source, sink], index) => ({ id: index + 1, name: "inserter", source, sink, stack_size: 1, samples })),
     });
 }

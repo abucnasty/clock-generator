@@ -25,27 +25,27 @@ export function describedEntity(entity: Entity, entity_id: EntityId, entity_regi
     if (Entity.isInserter(entity)) {
         label = `Inserter ${entity_id.number}`;
 
-        const sourceEntity = entity_registry.getEntityById(entity.source.entity_id);
-        const sinkEntity = entity_registry.getEntityById(entity.sink.entity_id);
+        const source_entity = entity_registry.getEntityById(entity.source.entity_id);
+        const sink_entity = entity_registry.getEntityById(entity.sink.entity_id);
 
         source = {
             entity_id: entity.source.entity_id.id,
             entity_type: entity.source.entity_id.type,
-            label: sourceEntity ? getEntityLabel(sourceEntity) : entity.source.entity_id.id,
+            label: source_entity ? getEntityLabel(source_entity) : entity.source.entity_id.id,
         };
         sink = {
             entity_id: entity.sink.entity_id.id,
             entity_type: entity.sink.entity_id.type,
-            label: sinkEntity ? getEntityLabel(sinkEntity) : entity.sink.entity_id.id,
+            label: sink_entity ? getEntityLabel(sink_entity) : entity.sink.entity_id.id,
         };
 
         // Get items from inserter filters, or from source/sink if available
         if (entity.filtered_items && entity.filtered_items.size > 0) {
             items = Array.from(entity.filtered_items);
-        } else if (sourceEntity && Entity.isMachine(sourceEntity)) {
-            items = [sourceEntity.output.item_name];
-        } else if (sinkEntity && Entity.isMachine(sinkEntity)) {
-            items = Array.from(sinkEntity.inputs.keys());
+        } else if (source_entity && Entity.isMachine(source_entity)) {
+            items = [source_entity.output.item_name];
+        } else if (sink_entity && Entity.isMachine(sink_entity)) {
+            items = Array.from(sink_entity.inputs.keys());
         }
     } else if (Entity.isMachine(entity)) {
         label = `Machine ${entity_id.number} (${entity.metadata.recipe.name})`;
@@ -54,11 +54,11 @@ export function describedEntity(entity: Entity, entity_id: EntityId, entity_regi
         label = `Drill ${entity_id.number} (${itemLabel(entity.item.name)})`;
         items = [entity.item.name];
 
-        const targetEntity = entity_registry.getEntityById(entity.sink_id);
+        const target_entity = entity_registry.getEntityById(entity.sink_id);
         sink = {
             entity_id: entity.sink_id.id,
             entity_type: entity.sink_id.type,
-            label: targetEntity ? getEntityLabel(targetEntity) : entity.sink_id.id,
+            label: target_entity ? getEntityLabel(target_entity) : entity.sink_id.id,
         };
     } else {
         label = entity_id.id;

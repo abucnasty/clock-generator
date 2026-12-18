@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigPaths } from "../../config/config-paths";
+import { config_paths } from "../../config/config-paths";
 import { loadConfigFromFile } from "../../config/loader";
 import { withoutOutsideSupply } from "../../config/outside-supply";
 import { BeltConfigSchema, Config, ConfigSchema } from "../../config/schema";
@@ -184,7 +184,7 @@ describe("the question about every input lane", () => {
     // the question is answered from the ends alone, without the rates of the lane facts: it gives the ends the lane
     // facts give, on every sample as it is and with its belts backed up or moving
     it("gives the answer of the lane facts of every input lane, on every sample", async () => {
-        for (const [key, file] of Object.entries(ConfigPaths)) {
+        for (const [key, file] of Object.entries(config_paths)) {
             const sample = await loadConfigFromFile(file) as Config;
             for (const [ends, config] of [["as it is", sample], ["backed up", ended(sample, true)], ["moving", ended(sample, false)]] as const) {
                 const facts = laneFactsOfConfig(config);
@@ -300,7 +300,7 @@ describe("the facts of every lane, as the light entry gives them", () => {
     });
 
     it("gives the facts laneFactsOf gives, on every sample as it is, backed up and moving", async () => {
-        for (const [key, file] of Object.entries(ConfigPaths)) {
+        for (const [key, file] of Object.entries(config_paths)) {
             const sample = await loadConfigFromFile(file) as Config;
             for (const [ends, config] of [["as it is", sample], ["backed up", ended(sample, true)], ["moving", ended(sample, false)]] as const) {
                 expect(beltLaneFactsOf(config, rolesOf(config)), `${key} ${ends}`).toEqual(expectedOf(config));

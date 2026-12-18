@@ -3,7 +3,7 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { blockedOutputClockCases, blockedOutputClockConfig } from "../../tests/game/builds/blocked-output-clock-fixtures";
 import { expectWorkerParity, type WorkerParity } from "../../tests/crafting/tighten-worker-parity";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { tightenSelectedInputOf, type ClockAlternative } from "./alternatives";
 import { deciderGroupsOf } from "./tighten-verified-clock";
@@ -13,8 +13,8 @@ import { deciderGroupsOf } from "./tighten-verified-clock";
 // shares the generation in region-layer.generation.test.ts rather than generating that config again here.
 const blocked = blockedOutputClockCases().find(it => it.name === "blocked-output-turbo-stack-3")!;
 const cases = [
-    ["planned whole tick", () => loadConfigFromFile(ConfigPaths.ELECTRIC_FURNACE_20)],
-    ["late opening", () => loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)],
+    ["planned whole tick", () => loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20)],
+    ["late opening", () => loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)],
     ["phase-shifted batch", async () => blockedOutputClockConfig(blocked)],
 ] as const;
 
@@ -29,10 +29,10 @@ const narrowing: Partial<Record<(typeof cases)[number][0], (parity: WorkerParity
     "late opening": ({ untightened, after }) => {
         const selected = after.alternatives[after.selected_index];
         expect(selected.verdict).toBe("stable");
-        const wakeUps = selected.assessment.wake_ups_per_minute;
-        expect(wakeUps).not.toBeNull();
+        const wake_ups = selected.assessment.wake_ups_per_minute;
+        expect(wake_ups).not.toBeNull();
         // below the strict safe ceiling of the M6 search
-        expect(wakeUps!).toBeLessThan(1972.5);
+        expect(wake_ups!).toBeLessThan(1972.5);
         expect(plannedOf(selected)).toHaveLength(7);
         expect(plannedOf(untightened)).toHaveLength(7);
         expect(selected.deciders).toBe(untightened.deciders);
@@ -43,7 +43,7 @@ const narrowing: Partial<Record<(typeof cases)[number][0], (parity: WorkerParity
 
 it("checks Region Layer worker parity on the shared generation in region-layer.generation.test.ts", () => {
     const source = fs.readFileSync(path.join(__dirname, "region-layer.generation.test.ts"), "utf8");
-    expect(source).toContain("utility = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);");
+    expect(source).toContain("utility = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);");
     expect(source).toMatch(/captureTightenSelectedInput\(\(\) =>\s+generateClockAlternatives\(withSearches\(utility\),/);
     // the test as a plain it(): a skipped or commented-out test fails here too
     expect(source).toMatch(/\n {4}it\("matches stateless worker inputs to the CLI on Region Layer", \(\) => \{\n {8}expectWorkerParityOn\("Region Layer", withSearches\(utility\), generated, tighten_input\);/);

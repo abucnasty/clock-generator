@@ -13,21 +13,21 @@ export function splitterFeedsOf(
 ): Map<number, SplitterFeed[]> {
     const feeds = new Map<number, SplitterFeed[]>();
     if (!world.pieces.some(piece => piece.splitter !== null)) return feeds;
-    const armOf = new Map(inserters.map(arm => [arm.entity_number, arm]));
-    const beltOf = new Map(belts.map(belt => [belt.id, belt]));
-    const itemsOf = new Map(hands.map(hand => [hand.inserter, hand.items]));
+    const arm_of = new Map(inserters.map(arm => [arm.entity_number, arm]));
+    const belt_of = new Map(belts.map(belt => [belt.id, belt]));
+    const items_of = new Map(hands.map(hand => [hand.inserter, hand.items]));
     const pickups = new Map<number, InserterId[]>();
     for (const pickup of geometry.pickups) {
-        const arm = armOf.get(pickup.inserter);
+        const arm = arm_of.get(pickup.inserter);
         if (arm?.source.type !== "belt") continue;
         const arms = pickups.get(pickup.piece) ?? [];
         arms.push(arm);
         pickups.set(pickup.piece, arms);
     }
     for (const drop of geometry.drops) {
-        const arm = armOf.get(drop.inserter);
+        const arm = arm_of.get(drop.inserter);
         const start = world.piece(drop.piece);
-        const items = itemsOf.get(drop.inserter);
+        const items = items_of.get(drop.inserter);
         const lane = drop.line.value;
         if (arm?.sink.type !== "belt" || start === undefined || start.splitter !== null || items?.length !== 1
             || (lane !== 1 && lane !== 2)) continue;
@@ -43,7 +43,7 @@ export function splitterFeedsOf(
             if (crossed && (physical === 1 || physical === 2)) {
                 for (const taker of pickups.get(piece.entity_number) ?? []) {
                     if (taker.source.id === arm.sink.id) continue;
-                    const belt = beltOf.get(taker.source.id);
+                    const belt = belt_of.get(taker.source.id);
                     const index = belt?.lane_lines?.indexOf(physical);
                     if (index === undefined || index < 0 || !sameItem(belt?.lanes[index]?.ingredient, item)) continue;
                     const routes = feeds.get(taker.entity_number) ?? [];

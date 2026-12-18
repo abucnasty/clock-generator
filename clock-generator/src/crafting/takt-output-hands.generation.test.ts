@@ -2,7 +2,7 @@ import { itemRef as fixtureItem } from '../data/item-ref';
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile, parseConfig } from "../config/loader";
 import { OpenRange } from "../data-types";
 import { planClockAlternatives, runClockAlternativeTask } from "./alternatives";
@@ -45,8 +45,8 @@ describe("Takt generation checks the final export ranges", () => {
         });
         const replaySpy = vi.spyOn(trial, "runClockOnBuild").mockImplementation((config, windows, ticks, logger, options, clocks) => {
             const ranges = windows.get(id);
-            const optionsOfReplay = ranges !== undefined && injected.has(ranges) ? { ...options, ...start } : options;
-            return replay(config, windows, ticks, logger, optionsOfReplay, clocks);
+            const options_of_replay = ranges !== undefined && injected.has(ranges) ? { ...options, ...start } : options;
+            return replay(config, windows, ticks, logger, options_of_replay, clocks);
         });
         try {
             return generate();
@@ -57,7 +57,7 @@ describe("Takt generation checks the final export ranges", () => {
     }
 
     it("exports a one-hand ordinary range and refuses the same range widened for a second pickup", async () => {
-        const source = JSON.parse(await readFile(ConfigPaths.IRON_GEAR_WHEEL_BULK, "utf8"));
+        const source = JSON.parse(await readFile(config_paths.IRON_GEAR_WHEEL_BULK, "utf8"));
         source.inserters[0].stack_size = 2;
         source.inserters[1].stack_size = 1;
         source.overrides = { ...source.overrides, terminal_swing_count: 1, derive_clock_windows: false };
@@ -102,43 +102,43 @@ describe("Takt generation checks the final export ranges", () => {
 });
 
 it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before lane room confirmation (%s)", async outcome => {
-    const config = await loadConfigFromFile(ConfigPaths.AGRICULTURAL_SCIENCE_250);
+    const config = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);
     const { context, tasks } = planClockAlternatives(config, { logger: quiet });
     expect(tasks).toContainEqual(expect.objectContaining({ id: "swings-2" }));
 
     const events: string[] = [];
-    const firstSpanOmissions: (boolean | undefined)[] = [];
-    const notMade: NotMadeClock[] = [];
-    let inDraftConfirmation = false;
+    const first_span_omissions: (boolean | undefined)[] = [];
+    const not_made: NotMadeClock[] = [];
+    let in_draft_confirmation = false;
     const replay = trial.runClockOnBuild;
     const roomTrial = trial.laneHandRoomTrial;
     const withPurpose = tickLedger.withTickPurpose;
     const room = vi.spyOn(trial, "laneHandRoomTrial").mockImplementation((...args) => {
-        inDraftConfirmation = true;
+        in_draft_confirmation = true;
         try {
             return roomTrial(...args);
         } finally {
-            inDraftConfirmation = false;
+            in_draft_confirmation = false;
         }
     });
     const checkDraft = taktHands.checkedTaktDraft;
     const draft = vi.spyOn(taktHands, "checkedTaktDraft").mockImplementation((...args) => {
-        inDraftConfirmation = true;
+        in_draft_confirmation = true;
         try {
             return checkDraft(...args);
         } finally {
-            inDraftConfirmation = false;
+            in_draft_confirmation = false;
         }
     });
     const confirmation = vi.spyOn(tickLedger, "withTickPurpose").mockImplementation((purpose, work, options) => {
-        if (inDraftConfirmation && (purpose === "start_phase" || purpose === "long_run")) events.push(purpose);
+        if (in_draft_confirmation && (purpose === "start_phase" || purpose === "long_run")) events.push(purpose);
         return withPurpose(purpose, work, options);
     });
     const physical = vi.spyOn(trial, "runClockOnBuild").mockImplementation((...args) => {
         const [, , ticks, , options] = args;
         const recording = replay(...args);
         if (ticks !== 960 || options?.timeline_recording?.max_ticks !== 0 || options.main_clock_shift !== undefined) return recording;
-        if (options.simulate_window_cycles === 1) firstSpanOmissions.push(options.without_output_lines);
+        if (options.simulate_window_cycles === 1) first_span_omissions.push(options.without_output_lines);
         if (options.simulate_window_cycles === 2) {
             events.push("two-bin replay");
             if (outcome === "refused") return { ...recording, stability_check: { ...recording.stability_check,
@@ -148,7 +148,7 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
     });
     let run: ReturnType<typeof runClockAlternativeTask>;
     try {
-        run = runClockAlternativeTask(config, context, "swings-2", { logger: quiet, on_not_made: reason => notMade.push(reason) });
+        run = runClockAlternativeTask(config, context, "swings-2", { logger: quiet, onNotMade: reason => not_made.push(reason) });
     } finally {
         physical.mockRestore();
         confirmation.mockRestore();
@@ -156,8 +156,8 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
         room.mockRestore();
     }
 
-    expect(firstSpanOmissions.length).toBeGreaterThan(0);
-    expect(firstSpanOmissions).not.toContain(true);
+    expect(first_span_omissions.length).toBeGreaterThan(0);
+    expect(first_span_omissions).not.toContain(true);
     expect(events[0], events.join(", ")).toBe("two-bin replay");
     if (outcome === "kept") {
         expect(events).toEqual(expect.arrayContaining(["long_run", "start_phase"]));
@@ -169,7 +169,7 @@ it.each(["kept", "refused"] as const)("screens the lower-swing Takt draft before
     } else {
         expect([...new Set(events)]).toEqual(["two-bin replay"]);
         expect(run).toBeNull();
-        expect(notMade).toContainEqual(expect.objectContaining({ id: "swings-2",
+        expect(not_made).toContainEqual(expect.objectContaining({ id: "swings-2",
             reason: expect.stringContaining("planning cycle 0 (960 ticks): agricultural-science-pack output dropped 816 against 800 items") }));
     }
 }, 180_000);
@@ -183,10 +183,10 @@ it("refuses a Pitch Pickups alias of the same over-allowance Takt plan", async (
     }));
 
     const { context } = planClockAlternatives(config, { logger: quiet });
-    const notMade: NotMadeClock[] = [];
-    const alternative = runClockAlternativeTask(config, context, "full-hand", { logger: quiet, on_not_made: reason => notMade.push(reason) });
+    const not_made: NotMadeClock[] = [];
+    const alternative = runClockAlternativeTask(config, context, "full-hand", { logger: quiet, onNotMade: reason => not_made.push(reason) });
     expect(alternative).toBeNull();
-    expect(notMade).toContainEqual(expect.objectContaining({ id: "full-hand", reason: expect.stringContaining("planning cycle 0") }));
+    expect(not_made).toContainEqual(expect.objectContaining({ id: "full-hand", reason: expect.stringContaining("planning cycle 0") }));
 }, 120_000);
 
 describe("the Takt allowance of a stocked output arm", () => {
@@ -194,7 +194,7 @@ describe("the Takt allowance of a stocked output arm", () => {
     let paired: ReturnType<typeof unclockedRun>;
 
     beforeAll(async () => {
-        const source = JSON.parse(await readFile(ConfigPaths.IRON_GEAR_WHEEL_BULK, "utf8"));
+        const source = JSON.parse(await readFile(config_paths.IRON_GEAR_WHEEL_BULK, "utf8"));
         source.inserters[0].stack_size = 4;
         source.inserters[1].stack_size = 2;
         source.overrides = { ...source.overrides, terminal_swing_count: 1, derive_clock_windows: false };
@@ -218,8 +218,8 @@ describe("the Takt allowance of a stocked output arm", () => {
             [id, ranges.map(({ start, end }) => OpenRange.from(start, end))]));
     }
 
-    function checkCarry(opening: number, firstBin: readonly number[], secondBin: readonly number[],
-        continuedFirstBin = firstBin) {
+    function checkCarry(opening: number, first_bin: readonly number[], second_bin: readonly number[],
+        continued_first_bin = first_bin) {
         const windows = emitted(single, [short]);
         const run = trial.runClockOnBuild;
         const spy = vi.spyOn(trial, "runClockOnBuild").mockImplementation((config, ranges, cycle, logger, options, clocks) => {
@@ -231,7 +231,7 @@ describe("the Takt allowance of a stocked output arm", () => {
             signals.find(signal => signal.id === "hand-item")!.values[0] = opening > 0 ? item : null;
 
             // The values are successive hand amounts. Hold the last amount through the end of each bin.
-            const bins = options?.simulate_window_cycles === 2 ? [continuedFirstBin, secondBin] : [firstBin];
+            const bins = options?.simulate_window_cycles === 2 ? [continued_first_bin, second_bin] : [first_bin];
             let held = opening;
             let dropped = 0;
             for (const [bin, amounts] of bins.entries()) {
@@ -259,7 +259,7 @@ describe("the Takt allowance of a stocked output arm", () => {
             stage: "planning", inserter: first, item: item.name, allowed_hands: 1, allowed_items: 2, started: 2, picked: 4, dropped: 4,
         }) }));
         const not_made: NotMadeClock[] = [];
-        const listing = planClockAlternatives(single.config, { logger: quiet, on_not_made: result => not_made.push(result) });
+        const listing = planClockAlternatives(single.config, { logger: quiet, onNotMade: result => not_made.push(result) });
         expect(listing.primary).toBeNull();
         expect(listing.tasks.length).toBeGreaterThan(0);
         expect(not_made).toContainEqual(expect.objectContaining({
@@ -334,12 +334,12 @@ describe("the Takt allowance of a stocked output arm", () => {
         const recording = trial.runClockOnBuild(single.config, windows, 2 * T, quiet, { ...stock(3),
             machine_stock: true, stock_detail: "loop-windows", timeline_recording: { window_cycle_ticks: 2 * T, max_ticks: 0 },
         });
-        const span = { stage: "replay", period: T, firstCycle: 0, recording, roster: [{ inserter: first, item }], target: [{ item, count: 2 }] } as const;
-        expect(checkTaktRecordedAllowance({ ...span, cycles: 1, actualOutput: 2 })).toEqual([
+        const span = { stage: "replay", period: T, first_cycle: 0, recording, roster: [{ inserter: first, item }], target: [{ item, count: 2 }] } as const;
+        expect(checkTaktRecordedAllowance({ ...span, cycles: 1, actual_output: 2 })).toEqual([
             { item, limit: 2, opening: 0, closing: 1, picked: 3, dropped: 2, needsCarryCheck: true },
         ]);
         expect(recording.stability_check.actual_output_items).toBe(3);
-        expect(() => checkTaktRecordedAllowance({ ...span, cycles: 2, actualOutput: 3 })).toThrow(expect.objectContaining({
+        expect(() => checkTaktRecordedAllowance({ ...span, cycles: 2, actual_output: 3 })).toThrow(expect.objectContaining({
             reason: expect.objectContaining({ started: 2, picked: 3, dropped: 3, first_excess_tick: T + 1 }),
         }));
     });

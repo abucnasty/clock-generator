@@ -21,7 +21,7 @@ import { GroupShape, groupsOf } from "./groups";
 import { CycleArithmetic, plannedWindowCyclesOf } from "./window-cycles";
 import { exhaustDecisionOf } from "./exhaust";
 
-const ratioOf = (value: Fraction) => ({ numerator: value.getNumerator, denominator: value.getDenominator });
+const ratioOf = (value: Fraction) => ({ numerator: value.get_numerator, denominator: value.get_denominator });
 
 /**
  * The utilizations of the machine groups (feasibility/utilization.ts) whose machines are in a group: a machine group of one recipe
@@ -89,7 +89,7 @@ export function buildPlanOfConfig(config: Config, registry: ReadableEntityRegist
     if (plan === undefined) {
         const built = graphOf(config);
         plan = built === null ? null
-            : planBuild(built.facts, built.graph, feasibilityOf(built.facts, built.graph), { config, registry, max_swings: null });
+            : planBuild(built.facts, built.graph, feasibilityOf(built.facts, built.graph), { config, registry, maxSwings: null });
         planned.set(config, plan);
     }
     return plan;

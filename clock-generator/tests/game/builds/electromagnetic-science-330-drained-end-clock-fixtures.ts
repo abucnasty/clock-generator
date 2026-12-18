@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {Recording} from "../../../src/verification/recording";
 import {recordedMachines} from "../helpers/recorded-machines";
@@ -12,7 +12,7 @@ import {assertFeedDrains, PickupClockScenario} from "./pickup-clock-capture";
 
 /**
  * The electromagnetic science build (`ELECTROMAGNETIC_SCIENCE_330`, 330 packs a second over 11 copies, 30 a second a copy): one plant that
- * takes accumulators and supercapacitors from one turbo belt (#458). abucnasty's drained-end scaffold is one copy whose input line runs
+ * takes accumulators and supercapacitors from one turbo belt. abucnasty's drained-end scaffold is one copy whose input line runs
  * past the plant into a loader and a void chest, so the supply moves; the sample's own scaffold closes the line. Two infinity chests
  * on each lane put the items onto the belt through a stack inserter each, and two stack inserters put the packs into void chests.
  *
@@ -52,13 +52,13 @@ export function assertDrainedEndHardware(recording: Recording, config: Config): 
 }
 
 export async function electromagneticDrainedEndClockScenario(variant: ElectromagneticDrainedEndClockCase): Promise<PickupClockScenario> {
-    const config = await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_330);
+    const config = await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_330);
     return {
         name: variant.name, speed: CLOCK_TEST_SPEEDS[0], backed: false,
         config: () => config,
         scaffold: () => fs.readFileSync(SCAFFOLD, "utf8").trim(),
         share: 1 / COPIES, copies: 1,
-        probeFile: path.join(__dirname, "electromagnetic-science-330-drained-end-clock-probe.lua"),
+        probe_file: path.join(__dirname, "electromagnetic-science-330-drained-end-clock-probe.lua"),
         probe: {family: "electromagnetic-science-330-drained-end", stackSize: 4},
         controls: path.join(__dirname, "electromagnetic-science-330-drained-end-clock-controls.json"),
         assertHardware: recording => assertDrainedEndHardware(recording, config),

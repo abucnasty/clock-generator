@@ -87,8 +87,8 @@ Changelogs and pull requests say "user", never "player".
 ## Where files belong
 
 - `clock-generator-core/`: the simulator core in Rust, a cargo workspace. The site's build compiles its WebAssembly module, and Node generation and the blast load its native add-on. Building the UI needs Rust: see [its README](clock-generator-core/README.md).
-- `clock-generator/resources/config-samples/`: general clock builds, one folder per target item. `ConfigPaths` is their named catalog and is used by sample sweeps.
-- `clock-generator/tests/game/mechanics/`: isolated game experiments, fixture configs/scaffolds, and probes. Their catalog is `tests/game/helpers/fixture-paths.ts`, separate from `ConfigPaths`.
+- `clock-generator/resources/config-samples/`: general clock builds, one folder per target item. `config_paths` is their named catalog and is used by sample sweeps.
+- `clock-generator/tests/game/mechanics/`: isolated game experiments, fixture configs/scaffolds, and probes. Their catalog is `tests/game/helpers/fixture-paths.ts`, separate from `config_paths`.
 - `clock-generator/tests/game/builds/`: generated-clock throughput and recovery checks.
 - `clock-generator/src/harness/`: reusable recording infrastructure used by the CLI and tests.
 - Simulator regressions stay near their implementation. They may read game fixtures without launching Factorio.
@@ -103,6 +103,17 @@ Changelogs and pull requests say "user", never "player".
   - `worktree/setup.sh` gives a worktree its own `node_modules`; `worktree/orphans.sh` lists or stops a worktree's leftover vitest and harness Factorio processes.
 
 The [game verification guide](clock-generator/tests/game/README.md) explains setup, fixture conventions, capture commands and measured evidence.
+
+## Coding standard
+
+Lint rules are enforced in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js).
+
+- **Naming:** Use `snake_case` for variables, parameters, properties, accessors, enum names, and enum members (`_` and leading `_` are allowed on unused variables and parameters; `UPPER_CASE` is allowed alongside `snake_case` on `const` variables and `readonly` class properties). Use `PascalCase` for classes, interfaces, type aliases, type parameters, React components, React contexts, and in `clock-generator`, `const` Zod schemas (`*Schema`) and exported type-companion `const` values. Use `camelCase` for functions, methods, React hooks (`useX`), and callable variables, parameters, and properties.
+- **Non-owned and persisted names:** Never rename external APIs, library/DOM/Node/React/MUI/CSS option keys, wire/JSON/Lua/Sidecar/N-API/WASM boundaries, worker messages, or persisted configuration, record, export, share-link, or browser-storage keys without a dedicated migration. Exact boundary exemptions live in [clock-generator/eslint.config.mjs](clock-generator/eslint.config.mjs) and [clock-generator-ui/eslint.config.js](clock-generator-ui/eslint.config.js).
+- **File length:** Keep non-test, non-generated source files at or under 800 lines.
+- **Comments:** Explain reasons, game facts, or caller contracts; keep exported API docstrings short; delete restatements. Put history (issue or PR numbers, versions, dates, "used to" / "now" changelog narration, retired terms) in commits, PR bodies, `MOVES.md`, or docs rather than code comments.
+- **Helpers and dependencies:** Replace hand-rolled utilities in this order: platform built-ins first, then an existing dependency (`zod`, `fp-ts`, React, MUI), then one small well-known library. Measure bundle size and use an exact version pin for any new engine runtime dependency; run a zero-change blast for any replacement that could change generation or simulation results.
+- **Strategy names:** Name strategies after genuine practices supported by sources read (citing only read sources); keep established Factorio terms (for example, subtick clock); otherwise use plain language.
 
 ## Reuse shared UI components
 

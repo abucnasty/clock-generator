@@ -21,15 +21,15 @@ import { OutputChestAlert } from './OutputChestAlert';
 
 // an infinity chest at the end of the line that removes nothing
 const chest = infinityChest(7, { remove_unfiltered_items: false });
-const missingOutput: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: { name: 'processing-unit-recycling', quality: 'normal' as const },
+const missing_output: InserterCoverageIssue = { kind: 'missing_output_inserter', machine_id: 7, recipe: { name: 'processing-unit-recycling', quality: 'normal' as const },
     item_name: { name: "advanced-circuit", quality: "normal" }, fix_options: [] };
 // what the machine's output facts ask for before coverage has settled
 const requested = { kind: 'missing_output_inserter' as const, machine_id: 7, item_name: fixtureItem('advanced-circuit') };
 const filtered = [inserter(3, { filters: [{ name: "advanced-circuit", quality: "normal" }], source: { type: 'machine', id: 7 }, sink: { type: 'chest', id: 7 } })];
 
 function issuesOf(chests: ChestFormData[], inserters: InserterFormData[], coverage: InserterCoverageIssue[] = []) {
-    const chestIssues = outputChestIssues(chests, inserters, []);
-    return { chestIssues, issues: buildValidationIssues({ fieldProblems: [], coverage, chests, inserters, machines: [{ id: 7 }], chestIssues,
+    const chest_issues = outputChestIssues(chests, inserters, []);
+    return { chestIssues: chest_issues, issues: buildValidationIssues({ field_problems: [], coverage, chests, inserters, machines: [{ id: 7 }], chest_issues,
         coverageText: () => 'Missing output route' }) };
 }
 
@@ -64,11 +64,11 @@ it.each([
     { to: 'its own rendered row for an ordinary missing output', chests: [], inserters: [],
         id: 'coverage-issue-missing_output_inserter-7-advanced-circuit-normal', row: 'Missing output route' },
 ])('routes to $to, leaving fullscreen first', ({ chests, inserters, id, row, repair }) => {
-    const { chestIssues, issues } = panel(chests, inserters, [missingOutput]);
+    const { chestIssues, issues } = panel(chests, inserters, [missing_output]);
     expect(issues.map(issue => issue.id)).toEqual([id]);
     const exitFullscreen = vi.fn();
     const navigate = vi.fn(focusProblemTarget);
-    expect(navigateToOutputRouteRepair(missingOutput, issues, chestIssues, inserters, exitFullscreen, navigate)).toBe(true);
+    expect(navigateToOutputRouteRepair(missing_output, issues, chestIssues, inserters, exitFullscreen, navigate)).toBe(true);
     expect(exitFullscreen).toHaveBeenCalledExactlyOnceWith(false);
     expect(navigate).toHaveBeenCalledExactlyOnceWith({ kind: 'validation-issue', id });
     expect(exitFullscreen.mock.invocationCallOrder[0]).toBeLessThan(navigate.mock.invocationCallOrder[0]);
@@ -102,27 +102,27 @@ it('does not navigate to a chest cause that has no visible validation row', () =
 });
 
 const opening = "No clock can hold this build's target:";
-const machineLimit = 'Machine 1 (iron ore recycling) can make at most 720 crafts a second. Lower the target, or add machines or make them faster.';
-const inserterLimit = 'Inserters 3, 4, 5 and 6 can bring at most 480 a second of iron ore into the build. Lower the target, or give the machines more inserters.';
+const machine_limit = 'Machine 1 (iron ore recycling) can make at most 720 crafts a second. Lower the target, or add machines or make them faster.';
+const inserter_limit = 'Inserters 3, 4, 5 and 6 can bring at most 480 a second of iron ore into the build. Lower the target, or give the machines more inserters.';
 
 it('shows a refusal of two problems as two errors, opened once and with no config path', () => {
-    const issues = buildValidationIssues({ fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 1 }], chestIssues: [],
-        coverageText: () => '', failure: { message: `${opening} ${machineLimit} ${inserterLimit}`,
-            diagnostics: [{ kind: 'refusal', opening, problems: [machineLimit, inserterLimit] }] } });
+    const issues = buildValidationIssues({ field_problems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 1 }], chest_issues: [],
+        coverageText: () => '', failure: { message: `${opening} ${machine_limit} ${inserter_limit}`,
+            diagnostics: [{ kind: 'refusal', opening, problems: [machine_limit, inserter_limit] }] } });
     show(<BuildValidationPanel issues={issues} machines={[]} belts={[]} chests={[]} inserters={[]}
         onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={vi.fn()} />);
     const panel = screen.getByRole('region', { name: 'Build check' });
     expect(within(panel).getByText('2 errors')).toBeDefined();
     expect(within(panel).getAllByText(opening)).toHaveLength(1);
     const items = within(panel).getAllByRole('group');
-    expect(items.map(item => item.textContent)).toEqual([machineLimit, inserterLimit]);
+    expect(items.map(item => item.textContent)).toEqual([machine_limit, inserter_limit]);
     expect(panel.textContent).not.toMatch(/target output|items per second:/i);
     expect(within(panel).queryByRole('button')).toBeNull();
 });
 
 it('names a schema error by the field the player sees and keeps its button to the field', async () => {
     const onReview = vi.fn();
-    const issues = buildValidationIssues({ fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 1 }], chestIssues: [],
+    const issues = buildValidationIssues({ field_problems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 1 }], chest_issues: [],
         coverageText: () => '', failure: { message: 'x', diagnostics: [{ kind: 'field', path: ['setpoint', 'items_per_second'], message: 'Too small' }] } });
     const { user } = show(<BuildValidationPanel issues={issues} machines={[]} belts={[]} chests={[]} inserters={[]}
         onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={onReview} />);
@@ -133,10 +133,10 @@ it('names a schema error by the field the player sees and keeps its button to th
 
 describe('an advisory as one line with a detail window', () => {
     /** Six inserters whose drops the Sidecar marked as side-loading, two tiles before the other belt */
-    const sideLoaded = [11, 12, 13, 15, 16, 17].map(inserter_id => ({ inserter_id, tiles: 2 }));
+    const side_loaded = [11, 12, 13, 15, 16, 17].map(inserter_id => ({ inserter_id, tiles: 2 }));
     const untested = [{ inserter_id: 1, belt_id: 1, item: fixtureItem('iron-plate'), lane_stack_sizes: [], hand_size: 12, item_stack_size: null }];
-    const engineSentence = 'The inserter (inserter 11) that drops automation science pack drops onto a 2 tile belt buffer that side-loads onto another belt.';
-    const none = { fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 1 }], chestIssues: [], coverageText: () => '' };
+    const engine_sentence = 'The inserter (inserter 11) that drops automation science pack drops onto a 2 tile belt buffer that side-loads onto another belt.';
+    const none = { field_problems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 1 }], chest_issues: [], coverageText: () => '' };
 
     function advisories(input: Partial<Parameters<typeof buildValidationIssues>[0]>) {
         const onReviewInserter = vi.fn();
@@ -150,7 +150,7 @@ describe('an advisory as one line with a detail window', () => {
     it('warns about blocked output lanes and groups other belt limits with actions for each reason', async () => {
         const { user, panel, onReviewInserter } = advisories({
             inserters: [inserter(2, { sink: { type: 'belt', id: 4 } }), inserter(5, { sink: { type: 'belt', id: 6 } })],
-            outputLineFallbacks: [
+            output_line_fallbacks: [
                 { inserter: 1, copy: 1, kind: null }, { inserter: 3, copy: 1, kind: 'copies-mismatch' },
                 { inserter: 5, copy: 1, kind: 'shut-lane' }, { inserter: 2, copy: 2, kind: 'shut-lane' }, { inserter: 2, copy: 1, kind: 'shut-lane' },
             ],
@@ -177,7 +177,7 @@ describe('an advisory as one line with a detail window', () => {
     });
 
     it('shows ground inserters with clickable machines and explains them in Details', async () => {
-        const { user, panel, onReview } = advisories({ groundInserters: [
+        const { user, panel, onReview } = advisories({ ground_inserters: [
             { entity_number: 8, name: 'stack-inserter', quality: 'legendary', end: 'drop', chained: true, connected: { list: 'machines', id: 3 } },
             { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true, connected: { list: 'machines', id: 1 } },
         ] });
@@ -200,12 +200,12 @@ describe('an advisory as one line with a detail window', () => {
         ['pickup', 'Inserters picking up from the ground were left out'],
         ['both', 'Inserters dropping onto and picking up from the ground were left out'],
     ] as const)('names the ground actions in Build check when the end is %s', (end, title) => {
-        const { panel } = advisories({ groundInserters: [{ entity_number: 8, name: 'stack-inserter', end, chained: false }] });
+        const { panel } = advisories({ ground_inserters: [{ entity_number: 8, name: 'stack-inserter', end, chained: false }] });
         expect(within(panel).getByRole('group', { name: title })).toBeDefined();
     });
 
     it('shows a side-loaded drop as one line: the kind, a chip for each inserter, Details; the count counts the line', async () => {
-        const { user, panel, onReviewInserter } = advisories({ sideLoadedDrops: sideLoaded });
+        const { user, panel, onReviewInserter } = advisories({ side_loaded_drops: side_loaded });
         expect(within(panel).getByText('1 advisory')).toBeDefined();
         const line = within(panel).getByRole('group', { name: 'Drops onto a belt that side-loads' });
         const chips = within(within(line).getByRole('list', { name: 'Inserters' })).getAllByRole('listitem');
@@ -215,13 +215,13 @@ describe('an advisory as one line with a detail window', () => {
         expect(within(line).getByRole('button', { name: 'Details' })).toBeDefined();
         // the window holds the rest: the line says nothing more, and nothing of the engine's sentence
         expect(panel.textContent).not.toMatch(/belt buffer|Why|What to do|Advisory · does not block/);
-        expect(panel.textContent).not.toContain(engineSentence);
+        expect(panel.textContent).not.toContain(engine_sentence);
         await user.click(within(line).getByRole('button', { name: 'Review inserter 15' }));
         expect(onReviewInserter).toHaveBeenCalledExactlyOnceWith(15);
     });
 
     it('opens the window from Details: the drawing from the data, then why, what it can cost and what to do', async () => {
-        const { user } = advisories({ sideLoadedDrops: [...sideLoaded.slice(0, 2), { inserter_id: 4, tiles: 3 }] });
+        const { user } = advisories({ side_loaded_drops: [...side_loaded.slice(0, 2), { inserter_id: 4, tiles: 3 }] });
         await user.click(screen.getByRole('button', { name: 'Details' }));
         const window = screen.getByRole('dialog', { name: 'Drops onto a belt that side-loads' });
         // one drawing for each length of the belt to the side-load, with its inserters and its tiles
@@ -244,7 +244,7 @@ describe('an advisory as one line with a detail window', () => {
 
     it('names only the unmapped copies for each inserter in Details', async () => {
         const { user, panel } = advisories({
-            sideLoadedDrops: [{ inserter_id: 2, tiles: 4, unmapped_copies: [2, 3] }, { inserter_id: 5, tiles: 4, unmapped_copies: [1] }],
+            side_loaded_drops: [{ inserter_id: 2, tiles: 4, unmapped_copies: [2, 3] }, { inserter_id: 5, tiles: 4, unmapped_copies: [1] }],
         });
         const line = within(panel).getByRole('group', { name: 'Side loads not simulated' });
         expect(within(line).getAllByRole('listitem').map(chip => chip.textContent)).toEqual(['2', '5']);
@@ -257,7 +257,7 @@ describe('an advisory as one line with a detail window', () => {
     });
 
     it('closes the window on Escape and gives the focus back to Details', async () => {
-        const { user } = advisories({ sideLoadedDrops: sideLoaded });
+        const { user } = advisories({ side_loaded_drops: side_loaded });
         const details = screen.getByRole('button', { name: 'Details' });
         await user.click(details);
         expect(screen.getByRole('dialog')).toBeDefined();
@@ -267,7 +267,7 @@ describe('an advisory as one line with a detail window', () => {
     });
 
     it('stacks two kinds as two lines, in the order of the check, and counts two', async () => {
-        const { user, panel } = advisories({ sideLoadedDrops: sideLoaded, pickupsNotTested: untested });
+        const { user, panel } = advisories({ side_loaded_drops: side_loaded, pickups_not_tested: untested });
         expect(within(panel).getByText('2 advisories')).toBeDefined();
         expect(within(panel).getAllByRole('group').map(line => line.getAttribute('aria-label'))).toEqual(['Belt pickup not tested', 'Drops onto a belt that side-loads']);
         const pickup = within(panel).getByRole('group', { name: 'Belt pickup not tested' });
@@ -285,8 +285,8 @@ describe('an advisory as one line with a detail window', () => {
             + 'This is only a warning. If each copy has a lane of its own, set the lane to per copy.';
         const gap = 'The 3 copies may drop onto the same iron plate belt (belt 1). Say how far apart they stand to check whether their drops fit between each other.';
         const cannot = (id: number) => `Machine ${id}: cryogenic plant can't craft iron plate. Machines that can: stone furnace. The clock is made as configured, but the game does not let this machine be set to the recipe.`;
-        const { user, panel, onReview } = advisories({ laneSharedByCopies: shared, laneSharedByCopiesInserters: [2, 5], copyGapNeeded: gap,
-            machinePrototypes: [1, 3].map(machine_id => ({ machine_id, kind: 'recipe-not-made' as const, message: cannot(machine_id) })) });
+        const { user, panel, onReview } = advisories({ lane_shared_by_copies: shared, lane_shared_by_copies_inserters: [2, 5], copy_gap_needed: gap,
+            machine_prototypes: [1, 3].map(machine_id => ({ machine_id, kind: 'recipe-not-made' as const, message: cannot(machine_id) })) });
         expect(within(panel).getByText('3 advisories')).toBeDefined();
         const lines = within(panel).getAllByRole('group');
         expect(lines.map(line => line.getAttribute('aria-label'))).toEqual(['Copies drop more than a shared lane carries', 'Copies may drop onto the same belt', "Machine can't craft its recipe"]);
@@ -294,7 +294,7 @@ describe('an advisory as one line with a detail window', () => {
         expect(within(lines[1]).queryByRole('list')).toBeNull();
         expect(within(within(lines[2]).getByRole('list', { name: 'Machines' })).getAllByRole('listitem').map(chip => chip.textContent)).toEqual(['1', '3']);
         await user.click(within(lines[2]).getByRole('button', { name: 'Review machine 3' }));
-        expect(onReview).toHaveBeenCalledExactlyOnceWith({ kind: 'machine-recipe', machineId: 3 });
+        expect(onReview).toHaveBeenCalledExactlyOnceWith({ kind: 'machine-recipe', machine_id: 3 });
         // the engine's words, whole, in the window and not on the line
         expect(panel.textContent).not.toContain(shared);
         await user.click(within(lines[0]).getByRole('button', { name: 'Details' }));
@@ -311,7 +311,7 @@ describe('an advisory as one line with a detail window', () => {
         const finite = [bufferChest(7, { item_filter: { name: "iron-gear-wheel", quality: "normal" } })];
         const route = [inserter(2, { stack_size: 1, source: { type: 'machine', id: 3 }, sink: { type: 'chest', id: 7 } })];
         const issues = buildValidationIssues({ ...none, chests: finite, inserters: route,
-            chestIssues: outputChestIssues(finite, route, []), scopeRefusal: 'Refused', sideLoadedDrops: sideLoaded });
+            chest_issues: outputChestIssues(finite, route, []), scope_refusal: 'Refused', side_loaded_drops: side_loaded });
         show(<BuildValidationPanel issues={issues} machines={[]} belts={[]} chests={finite} inserters={route}
             onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={vi.fn()} />);
         const panel = screen.getByRole('region', { name: 'Build check' });
@@ -333,8 +333,8 @@ it('points at each inserter the engine refuses (#650): one button per named inse
     const message = 'Inserters 3 and 5 take from a belt and drop into something a belt pickup cannot drop into: Inserter 3 takes from Belt 4 and drops into Chest 2; '
         + 'Inserter 5 takes from Belt 3 and drops into Chest 1. A belt pickup can drop into a machine or into a plain chest, and nowhere else, '
         + 'so this build cannot be clocked. Make each of them drop into a machine or into a plain chest.';
-    const issues = buildValidationIssues({ fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 1 }], chestIssues: [],
-        coverageText: () => '', scopeRefusal: refusal.message, scopeRefusalInserters: refusal.inserter_ids,
+    const issues = buildValidationIssues({ field_problems: [], coverage: [], chests: [], inserters: [], machines: [{ id: 1 }], chest_issues: [],
+        coverageText: () => '', scope_refusal: refusal.message, scope_refusal_inserters: refusal.inserter_ids,
         failure: { message: refusal.message } });
     const onReviewInserter = vi.fn();
     const { user } = show(<BuildValidationPanel issues={issues} machines={[]} belts={[]} chests={[]} inserters={[]}
@@ -349,7 +349,7 @@ it('points at each inserter the engine refuses (#650): one button per named inse
 
 it('has no inserter review action for a plain Check refusal with no live IDs', () => {
     const message = 'The check failed.';
-    const issues = buildValidationIssues({ fieldProblems: [], coverage: [], chests: [], inserters: [], machines: [], chestIssues: [],
+    const issues = buildValidationIssues({ field_problems: [], coverage: [], chests: [], inserters: [], machines: [], chest_issues: [],
         coverageText: () => '', failure: { message } });
     show(<BuildValidationPanel issues={issues} machines={[]} belts={[]} chests={[]} inserters={[]}
         onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={vi.fn()} onReviewInserter={vi.fn()} />);
@@ -359,12 +359,12 @@ it('has no inserter review action for a plain Check refusal with no live IDs', (
 
 describe("Belt-fed infinity chest repairs", () => {
     /** The panel of the build's checks with the given coverage issues, as the page shows it */
-    function panel(form: ConfigFormData, coverage: InserterCoverageIssue[], outputTransfers?: OutputTransferSummary[]) {
-        const chestIssues = outputChestIssues(form.chests, form.inserters, form.belts);
-        const issues = buildValidationIssues({ fieldProblems: [], coverage, chests: form.chests, inserters: form.inserters, machines: form.machines, chestIssues,
+    function panel(form: ConfigFormData, coverage: InserterCoverageIssue[], output_transfers?: OutputTransferSummary[]) {
+        const chest_issues = outputChestIssues(form.chests, form.inserters, form.belts);
+        const issues = buildValidationIssues({ field_problems: [], coverage, chests: form.chests, inserters: form.inserters, machines: form.machines, chest_issues,
             coverageText: () => 'Missing connection' });
         return show(<BuildValidationPanel issues={issues} machines={form.machines} belts={form.belts} chests={form.chests} inserters={form.inserters}
-            outputTransfers={outputTransfers} onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={vi.fn()} />,
+            output_transfers={output_transfers} onApplyFix={vi.fn()} onSwitchType={vi.fn()} onEnableRemoval={vi.fn()} onReview={vi.fn()} />,
         { names: names({ 'iron-plate': 'Iron plate', 'copper-cable': 'Copper cable' }) });
     }
 
@@ -416,7 +416,7 @@ describe("Belt-fed infinity chest repairs", () => {
 });
 
 describe("Check failures", () => {
-    vi.stubGlobal('__APP_VERSION__', '9.9.9');
+    vi.stubGlobal('APP_VERSION', '9.9.9');
 
     it('shows an unexpected error as an internal error, not as a refusal, with the details to copy', () => {
         show(<CheckErrorAlert crashed message="Cannot convert undefined or null to object"
@@ -450,7 +450,7 @@ it('offers receiver removal in Other options and invokes the existing chest upda
         { id: 9, _uuid: 'unrelated', type: 'infinity-chest', item_filter: [] },
         { id: 3, _uuid: 'receiver', type: 'infinity-chest', item_filter: [], remove_unfiltered_items: false },
     ] as ChestFormData[];
-    render(<MissingInserterAlert issues={[issue]} outputTransfers={[transfer]} chests={chests} onEnableRemoval={onEnableRemoval} onApplyFix={onApplyFix} />);
+    render(<MissingInserterAlert issues={[issue]} output_transfers={[transfer]} chests={chests} onEnableRemoval={onEnableRemoval} onApplyFix={onApplyFix} />);
     const user = userEvent.setup();
     const other = screen.getByRole('button', { name: 'Other options…' });
     await user.click(other);
@@ -508,7 +508,7 @@ describe("Output chest repairs", () => {
     const out = inserter(2, { source: { type: 'chest', id: 7 }, sink: { type: 'machine', id: 2 } });
     const alert = (chest: ChestFormData, inserters: InserterFormData[], { onSwitchType = vi.fn(), onEnableRemoval = vi.fn(), belts = [] as BeltFormData[] } = {}) =>
         <OutputChestAlert chests={[chest]} inserters={inserters} belts={belts} onSwitchType={onSwitchType} onEnableRemoval={onEnableRemoval} />;
-    const ironPlate = names({ 'iron-plate': 'Iron plate' });
+    const iron_plate = names({ 'iron-plate': 'Iron plate' });
     const pictures = (scope: HTMLElement) => within(scope).getAllByRole('presentation', { hidden: true }).map(picture => picture.getAttribute('src'));
 
     it.each([
@@ -516,7 +516,7 @@ describe("Output chest repairs", () => {
         { chest: containerChest(7, ChestType.ROCKET_SILO), name: 'Rocket silo 7', text: 'launches rockets, which the simulator does not model yet', icon: 'rocket-silo' },
     ])('warns that $name at the end of a line can fill up, with its own icon, and switches it to an infinity chest', async ({ chest, name, text, icon }) => {
         const onSwitchType = vi.fn();
-        const { user, container, rerender } = show(alert(chest, [into], { onSwitchType }), { names: ironPlate });
+        const { user, container, rerender } = show(alert(chest, [into], { onSwitchType }), { names: iron_plate });
         expect(screen.getByRole('region', { name: 'Build check' })).toBeDefined();
         // advice in the page, not an interruption
         expect(screen.queryByRole('alert')).toBeNull();
@@ -553,13 +553,13 @@ describe("Output chest repairs", () => {
 
     it('warns that an infinity chest a belt pickup fills can fill up, and offers no removal', () => {
         const chest = infinityChest(7, { remove_unfiltered_items: false });
-        const fromBelt = inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 7 } });
-        const { container, rerender } = show(alert(chest, [fromBelt], { belts: [belt(1)] }), { names: ironPlate });
+        const from_belt = inserter(1, { source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 7 } });
+        const { container, rerender } = show(alert(chest, [from_belt], { belts: [belt(1)] }), { names: iron_plate });
         const issue = screen.getByRole('group', { name: 'Chest 7 can fill up and block output' });
         expect(within(issue).getByText(content => content.includes('No inserter takes iron plate out of this infinity chest.'))).toBeDefined();
         expect(within(issue).queryByRole('button')).toBeNull();
         expect(screen.queryByRole('group', { name: 'Chest 7 needs output removal enabled' })).toBeNull();
-        rerender(alert(chest, [fromBelt, out], { belts: [belt(1)] }));
+        rerender(alert(chest, [from_belt, out], { belts: [belt(1)] }));
         expect(container.firstChild).toBeNull();
     });
 });

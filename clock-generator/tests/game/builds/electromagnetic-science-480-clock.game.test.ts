@@ -96,8 +96,8 @@ test("electromagnetic science 480 scaffold and output belts", async context => {
             };
             const wired = values(attached.wired);
             expect(wired.map(row => row.inserter).sort((a, b) => a - b)).toEqual(scheduled);
-            const byId = new Map(info.arms.map(row => [row.id, row.unit]));
-            for (const row of wired) expect(row.unit_number, `wired inserter ${row.inserter}`).toBe(byId.get(row.inserter));
+            const by_id = new Map(info.arms.map(row => [row.id, row.unit]));
+            for (const row of wired) expect(row.unit_number, `wired inserter ${row.inserter}`).toBe(by_id.get(row.inserter));
             const feeders = info.arms.filter(row => row.role === "feeder").map(row => row.unit);
             expect(values(attached.not_clocked).map(row => [row.unit_number, row.red, row.green]).sort((a, b) => a[0] - b[0]))
                 .toEqual(feeders.sort((a, b) => a - b).map(unit => [unit, 0, 0]));

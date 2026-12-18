@@ -21,8 +21,8 @@ const IDLE_MS = 15_000;
 export const ANNOUNCER_ATTRIBUTE = 'data-message-announcer';
 
 let spare: HTMLElement | null = null;
-let idleTimer: ReturnType<typeof setTimeout> | undefined;
-let pendingWrite: ReturnType<typeof setTimeout> | undefined;
+let idle_timer: ReturnType<typeof setTimeout> | undefined;
+let pending_write: ReturnType<typeof setTimeout> | undefined;
 
 const isHidden = (element: Element) => element.closest('[aria-hidden="true"]') !== null;
 
@@ -41,7 +41,7 @@ function removeSpare() {
 /** Announces in an exposed region; an owned completion rechecks its validity at the actual write. */
 export function announceText(main: HTMLElement | null, text: string, stillCurrent?: () => boolean) {
     if (stillCurrent && !stillCurrent()) return;
-    clearTimeout(pendingWrite);
+    clearTimeout(pending_write);
     if (main && main.isConnected && !isHidden(main)) {
         spare?.replaceChildren();
         write(main, text);
@@ -58,7 +58,7 @@ export function announceText(main: HTMLElement | null, text: string, stillCurren
     }
     const region = spare;
     region.replaceChildren();
-    pendingWrite = setTimeout(() => {
+    pending_write = setTimeout(() => {
         if (stillCurrent && !stillCurrent()) return;
         // A newly opened modal can hide the spare while its empty-region initialization is pending.
         if (!region.isConnected || isHidden(region)) {
@@ -67,6 +67,6 @@ export function announceText(main: HTMLElement | null, text: string, stillCurren
         }
         write(region, text);
     }, WRITE_DELAY_MS);
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(removeSpare, IDLE_MS);
+    clearTimeout(idle_timer);
+    idle_timer = setTimeout(removeSpare, IDLE_MS);
 }

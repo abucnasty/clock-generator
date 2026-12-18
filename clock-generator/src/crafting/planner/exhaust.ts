@@ -55,10 +55,10 @@ export function destroyedTargetBasisOf(
     const rate = target_production_rate.machine_production_rate.amount_per_tick;
     const exact = target_production_rate.exact_setpoint;
     const ticks_per_hand = exact
-        ? exactPeriod(exact, [hand, machines.length, rate.getDenominator], [rate.getNumerator], "destroyed hand")
+        ? exactPeriod(exact, [hand, machines.length, rate.get_denominator], [rate.get_numerator], "destroyed hand")
         : fraction(hand).divide(rate.divide(machines.length));
-    let base_hands = exact ? Math.min(ticks_per_hand.getDenominator, MAX_DESTROYED_CYCLE_HANDS) : 1;
-    while (!exact && base_hands < MAX_DESTROYED_CYCLE_HANDS && ticks_per_hand.multiply(base_hands).getDenominator !== 1) {
+    let base_hands = exact ? Math.min(ticks_per_hand.get_denominator, MAX_DESTROYED_CYCLE_HANDS) : 1;
+    while (!exact && base_hands < MAX_DESTROYED_CYCLE_HANDS && ticks_per_hand.multiply(base_hands).get_denominator !== 1) {
         base_hands++;
     }
     return { item, machines, hand, ticks_per_hand, base_hands, forced: config_overrides.terminal_swing_count };
@@ -93,17 +93,17 @@ export function exhaustDecisionOf(
     const whole_transfers = transfersOfBalance(destroyedTargetBalance([...machines], entity_registry, config, item, fraction(whole_hands),
         (machine, brought) => destroyedTargetCrafts(machine, entity_registry, item, brought)), entity_registry);
     const cycle_ticks = composedPeriod(ticks_per_hand, base_hands, target_production_rate.exact_setpoint).toDecimal();
-    const crafts_per_cycle = (machine: Machine) => craftsOf(machine, base_hands);
+    const craftsPerCycle = (machine: Machine) => craftsOf(machine, base_hands);
     const whole_fits = wholeHandsFit(whole_transfers, composedPeriod(ticks_per_hand, whole_hands, target_production_rate.exact_setpoint).toDecimal(), machines, entity_registry,
         machine => craftsOf(machine, whole_hands));
     // asked only where whole hands do not fit, as the plan asks it
     const feasible = whole_fits ? null
-        : machines.every(machine => exhaustFeasible(machine, entity_registry, cycle_ticks, crafts_per_cycle(machine)));
+        : machines.every(machine => exhaustFeasible(machine, entity_registry, cycle_ticks, craftsPerCycle(machine)));
     const terms: ExhaustTerms = {
         item,
         machines: machines.map(machine => machine.entity_id.number),
         hand,
-        ticks_per_hand: { numerator: ticks_per_hand.getNumerator, denominator: ticks_per_hand.getDenominator },
+        ticks_per_hand: { numerator: ticks_per_hand.get_numerator, denominator: ticks_per_hand.get_denominator },
         base_hands,
         forced: forced ?? null,
         cycle_ticks,
@@ -118,9 +118,9 @@ export function exhaustDecisionOf(
     assert(forced === undefined || forced % base_hands === 0,
         `${forced} hands of ${itemLabel(item)} each output cycle do not last whole ticks: the enable windows of results that come this rarely need a multiple of ${base_hands}`);
     const cycles = forced !== undefined ? forced / base_hands : Math.min(...machines.map(machine =>
-        exhaustPlan({ machine, registry: entity_registry, cycle_ticks, crafts_per_cycle: crafts_per_cycle(machine), kind: "staggered" }).cycles));
+        exhaustPlan({ machine, registry: entity_registry, cycle_ticks, crafts_per_cycle: craftsPerCycle(machine), kind: "staggered" }).cycles));
     const plans = machines.map(machine =>
-        exhaustPlan({ machine, registry: entity_registry, cycle_ticks, crafts_per_cycle: crafts_per_cycle(machine), kind: "staggered", cycles }));
+        exhaustPlan({ machine, registry: entity_registry, cycle_ticks, crafts_per_cycle: craftsPerCycle(machine), kind: "staggered", cycles }));
     return { kind: "result-windows", hands: base_hands * cycles, cycles, terms, plans };
 }
 
@@ -143,7 +143,7 @@ function wholeHandsFit(
         for (const planned of transfers.values()) {
             if (Entity.isInserter(planned.entity) && planned.entity.source.entity_id.id === machine.result_target?.id
                 && planned.item_transfers.some(transfer => results.has(transfer.item_name))) {
-                const denominator = planned.total_transfer_count.getDenominator;
+                const denominator = planned.total_transfer_count.get_denominator;
                 cycles = cycles / gcdNumberSigned(cycles, denominator) * denominator;
             }
         }

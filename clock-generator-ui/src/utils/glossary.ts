@@ -12,7 +12,7 @@ export interface GlossaryEntry {
     term: string;
     definition: string;
     /** The words the term replaces in the UI's own text: for whoever writes copy, not shown */
-    insteadOf?: string;
+    instead_of?: string;
     /** A word the page uses only where an expert looks; listed last */
     expert?: true;
     /** The definition is not settled yet; the popover says so after the term */
@@ -95,20 +95,20 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'swing',
         term: 'swing',
         definition: 'One trip of an inserter: it picks something up and drops it.',
-        insteadOf: 'transfer, trip, "hand" for a trip',
+        instead_of: 'transfer, trip, "hand" for a trip',
     },
     {
         id: 'swing-plan',
         term: 'swing plan',
         definition: 'How many swings each inserter makes each output cycle.',
-        insteadOf: 'transfer plan',
+        instead_of: 'transfer plan',
     },
     {
         id: 'crafting-cycle',
         term: 'output cycle',
         definition: 'Each output machine’s output inserters share a set number of swings in this time. '
             + 'A window cycle is a whole number of output cycles.',
-        insteadOf: 'crafting cycle, cycle',
+        instead_of: 'crafting cycle, cycle',
     },
     {
         id: 'window-cycle-time',
@@ -116,67 +116,67 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         definition: 'The time of one window cycle, in ticks. A window cycle is one complete sequence of all the enable windows '
             + 'of a clock, after which the sequence starts again. The time is a whole number of output cycles, and can be a '
             + 'fraction of a tick.',
-        insteadOf: 'clock period, period, LCM period',
+        instead_of: 'clock period, period, LCM period',
     },
     {
         id: 'enable-window',
         term: 'enable window',
         definition: 'The ticks of the window cycle in which the clock makes the Enable if condition of an inserter true. '
             + 'The inserter is then switched on. A stretch that runs over the end of the window cycle is one enable window.',
-        insteadOf: 'wake window, window, clock window, inserter window, enable range',
+        instead_of: 'wake window, window, clock window, inserter window, enable range',
     },
     {
         id: 'full-duty-cycle',
         term: 'full duty cycle',
         definition: 'An inserter or drill whose swings take the whole window cycle, or all of it but its window\'s offset. Its '
             + 'enable windows would have a duty cycle of 1, so the clock leaves it always enabled.',
-        insteadOf: 'busy',
+        instead_of: 'busy',
     },
     {
         id: 'wakeup',
         term: 'wakeup',
         definition: WAKEUP_DEFINITION,
-        insteadOf: 'wake-up, wake up (as a noun), "one start of an enable window"',
+        instead_of: 'wake-up, wake up (as a noun), "one start of an enable window"',
         provisional: true,
     },
     {
         id: 'start-point',
         term: 'start point',
         definition: 'The place in the window cycle where the clock starts.',
-        insteadOf: '"one start of the clock"',
+        instead_of: '"one start of the clock"',
     },
     {
         id: 'copies',
         term: 'copies',
         definition: 'How many identical builds you put in the game. It can be partial, such as 0.5 or 2.25. Describe only one of them.',
-        insteadOf: 'units (as the count), copy as any other noun ("Copy" stays a verb: "Copy blueprint")',
+        instead_of: 'units (as the count), copy as any other noun ("Copy" stays a verb: "Copy blueprint")',
     },
     {
         id: 'build',
         term: 'build',
         definition: 'A group of entities in the game, of any number, that together make one product.',
-        insteadOf: 'setup, structure, cell, "build" as a verb',
+        instead_of: 'setup, structure, cell, "build" as a verb',
     },
     {
         id: 'configuration',
         term: 'configuration',
         definition: 'A build, with its setpoint, copies and overrides: what the site saves and what clocks are made '
             + 'for. Saved as a configuration file (Open configuration file…, Save configuration file, Reset configuration).',
-        insteadOf: 'config, build file, "build" for what the site saves',
+        instead_of: 'config, build file, "build" for what the site saves',
     },
     {
         id: 'layout',
         term: 'Layout',
         definition: 'A picture of a build from above, drawn from the positions of its entities in the game: its machines, its inserters '
             + 'with their numbers, and the belts the inserters reach. The third view of the Build card, beside List and Diagram.',
-        insteadOf: 'map, floor plan, plan view',
+        instead_of: 'map, floor plan, plan view',
     },
     {
         id: 'not-clocked',
         term: 'not clocked',
         definition: 'A machine of a pasted blueprint that the import gives no row. The Layout draws it at its place, '
             + 'as a grey hatched box with its reason.',
-        insteadOf: 'unclocked for a machine (the unclocked run is another thing)',
+        instead_of: 'unclocked for a machine (the unclocked run is another thing)',
         provisional: true,
     },
     {
@@ -184,40 +184,40 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         term: 'region',
         definition: 'One of several parts of a build that the generator finds to be copies of each other, in the same machines, '
             + 'inserters and belts. The Layout view tints each region.',
-        insteadOf: 'zone, area, section',
+        instead_of: 'zone, area, section',
         provisional: true,
     },
     {
         id: 'section',
         term: 'section',
         definition: 'A piece of a pasted blueprint you can pick to clock. The Layout tints each section. The paste dialog lists its groups or copies.',
-        insteadOf: 'part, piece of a paste',
+        instead_of: 'part, piece of a paste',
     },
     {
         id: 'group',
         term: 'group',
         definition: 'One or more machines you can select together within a section of a pasted blueprint. '
             + 'Inserters join machines in a group. A belt does not join groups. A group can also contain buffer chests and mining drills.',
-        insteadOf: 'unit',
+        instead_of: 'unit',
     },
     {
         id: 'your-configurations',
         term: 'Your configurations',
         definition: 'The configurations kept in this browser, one per name.',
-        insteadOf: 'Your builds, library, saved configs',
+        instead_of: 'Your builds, library, saved configs',
     },
     {
         id: 'share-link',
         term: 'share link',
         definition: 'A link that carries a configuration; opening it adds the configuration to Your configurations.',
-        insteadOf: 'permalink, URL',
+        instead_of: 'permalink, URL',
     },
     {
         id: 'clock',
         term: 'clock',
         definition: 'The set of combinators that switches your inserters and mining drills on in their enable windows. It repeats '
             + 'every window cycle. The tool makes several and recommends one.',
-        insteadOf: 'potential clock, alternative, candidate, solution',
+        instead_of: 'potential clock, alternative, candidate, solution',
     },
     {
         id: 'rank',
@@ -228,7 +228,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'blueprint',
         term: 'blueprint',
         definition: 'The Factorio string of a group of entities. You paste one of your build into the generator, and copy one of a clock into the game.',
-        insteadOf: '"blueprint" for a build or a clock',
+        instead_of: '"blueprint" for a build or a clock',
     },
     {
         id: 'research-profile',
@@ -236,7 +236,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         definition: 'The research numbers of your game, kept in this browser under a name: mining productivity and recipe '
             + 'productivity in percent, and the inserter, bulk inserter and belt stack size bonuses in items. Make one from a '
             + 'template or from another profile, and change its numbers.',
-        insteadOf: 'research level, technology set, preset',
+        instead_of: 'research level, technology set, preset',
     },
     {
         id: 'template',
@@ -246,46 +246,46 @@ const GLOSSARY: readonly GlossaryEntry[] = [
             + 'It holds 300 % for every recipe that productivity research changes, the most a recipe can have. '
             + 'A page without a chosen profile starts on All research. '
             + 'Make a profile from a template, and use Revert to go back to its numbers.',
-        insteadOf: 'default (for a template), preset',
+        instead_of: 'default (for a template), preset',
     },
     {
         id: 'check',
         term: 'check',
         definition: 'A test of a configuration that shows whether it can be clocked. It makes no clocks.',
-        insteadOf: 'check as a verb, validation, "run a simulation", "re-run the simulation" (in sentences)',
+        instead_of: 'check as a verb, validation, "run a simulation", "re-run the simulation" (in sentences)',
     },
     {
         id: 'enable-rule',
         term: 'Enable Control Strategy override ("override" for short)',
         definition: 'The setting that overrides the Enable Control Strategy of one inserter or drill. Auto lets the generator '
             + 'choose the strategy. Always on, Clocked and Conditional decide the control instead.',
-        insteadOf: 'enable rule, rule, enable control, AUTO, ALWAYS, CLOCKED, CONDITIONAL',
+        instead_of: 'enable rule, rule, enable control, AUTO, ALWAYS, CLOCKED, CONDITIONAL',
     },
     {
         id: 'assembling-machine',
         term: 'assembling machine',
         definition: 'The Type option for an ordinary crafting machine (the others are Furnace and Biochamber). "Machine" '
             + 'stays the word for any of the three.',
-        insteadOf: 'assembler, machine as a type',
+        instead_of: 'assembler, machine as a type',
     },
     {
         id: 'holds-the-rate',
         term: 'holds the rate',
         definition: 'The clock holds its expected output in the modeled start checks while supplies remain available. '
             + 'A start-dependent clock can hold here. It can still settle differently from other sampled starts, and be ranked unstable.',
-        insteadOf: '"meets the target rate", "holds the target rate" (say "holds the setpoint")',
+        instead_of: '"meets the target rate", "holds the target rate" (say "holds the setpoint")',
     },
     {
         id: 'supply-stop',
         term: 'supply stop',
         definition: 'A time when one item stops arriving from the belts or chests of a build.',
-        insteadOf: 'starved, starvation, input loss',
+        instead_of: 'starved, starvation, input loss',
     },
     {
         id: 'output-blockage',
         term: 'output blockage',
         definition: 'A time when one product of a build is not taken away.',
-        insteadOf: 'jammed, jam, output loss',
+        instead_of: 'jammed, jam, output loss',
     },
     {
         id: 'recovery',
@@ -293,40 +293,40 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         definition: 'In the simulator\'s loss trials, the clock goes back to its rate by itself. The trials are a supply stop '
             + 'and an output blockage. A clock that fails one loss is not tried on the others. '
             + 'This is separate from holding the modeled rate and from checks of other sampled starts.',
-        insteadOf: 'gets back',
+        instead_of: 'gets back',
     },
     {
         id: 'simulator',
         term: 'simulator',
         definition: 'The tool\'s own model of your build, used to test each clock. It is not Factorio.',
-        insteadOf: 'simulation, for a button press',
+        instead_of: 'simulation, for a button press',
     },
     {
         id: 'hand',
         term: 'hand',
         definition: 'What an inserter is holding right now. Only for the load, never for the trip.',
-        insteadOf: 'hand for a swing',
+        instead_of: 'hand for a swing',
     },
     {
         id: 'setpoint',
         term: 'setpoint',
         definition: 'The item your build must make, and the rate it must hold, for all copies. The rate is in items per second. '
             + 'You set it. The clock never changes it. It names one item. For a recipe with more than one output, you select the output.',
-        insteadOf: 'target output, target rate, goal',
+        instead_of: 'target output, target rate, goal',
     },
     {
         id: 'stable',
         term: 'stable',
         definition: 'A clock is stable when it holds your setpoint at steady state. The build also goes back to its '
             + 'rate by itself after a supply stop or an output blockage.',
-        insteadOf: 'survives backpressure loss',
+        instead_of: 'survives backpressure loss',
     },
     {
         id: 'steady-state',
         term: 'steady state',
         definition: 'The condition after the startup period. The build repeats the same pattern in each window cycle. '
             + 'The output repeats. It is not constant.',
-        insteadOf: 'warm, warmed up, settled',
+        instead_of: 'warm, warmed up, settled',
     },
     {
         id: 'oscillates',
@@ -334,21 +334,21 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         definition: 'The status of a clock that makes the setpoint on average, but the output of one or more window cycles is '
             + 'more than a hand off it. An output that repeats over a few window cycles, each within a hand, is a steady state '
             + 'and does not have this status.',
-        insteadOf: 'Underproduces, for a clock that makes the setpoint on average',
+        instead_of: 'Underproduces, for a clock that makes the setpoint on average',
     },
     {
         id: 'no-lane-check',
         term: 'No lane check',
         definition: 'The status of a clock with no result from the check of the lanes its copies share. The copies were not run '
             + 'together, so the clock is not stable. The reason is next to the status.',
-        insteadOf: 'Underproduces, for a clock whose shared lanes were not checked',
+        instead_of: 'Underproduces, for a clock whose shared lanes were not checked',
     },
     {
         id: 'strategy',
         term: 'strategy',
         definition: 'One of several ways to do a job. The generator chooses the one that fits your build. The full form names '
             + 'the job, for example enable control strategy.',
-        insteadOf: 'algorithm, clock type',
+        instead_of: 'algorithm, clock type',
     },
     {
         id: 'enable_control_strategy',
@@ -356,7 +356,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         definition: 'How the clock controls one inserter or mining drill: the rule that places its enable windows. Each strategy '
             + 'is named after a practice with a similar timing problem. A router gives each entity its strategy. The site shows '
             + 'a strategy by its name, its tuning method and its selection.',
-        insteadOf: 'clocking strategy',
+        instead_of: 'clocking strategy',
     },
     {
         id: 'belt_strategy',
@@ -406,7 +406,7 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'planning_run',
         term: 'planning run',
         definition: 'The run of your build that the generator plans a clock on. Its controls enable the inserters and mining drills from the state of the machines, and the enable windows are read from what the run moves.',
-        insteadOf: 'unclocked run (the run with all inserters and mining drills on)',
+        instead_of: 'unclocked run (the run with all inserters and mining drills on)',
     },
     {
         id: 'no_clock',
@@ -418,14 +418,14 @@ const GLOSSARY: readonly GlossaryEntry[] = [
         id: 'signal',
         term: 'signal',
         definition: SIGNAL_DEFINITION,
-        insteadOf: 'pulse, activation pulse',
+        instead_of: 'pulse, activation pulse',
     },
     {
         id: 'lcm',
         term: 'LCM',
         // only in the Swing Plan and Advanced, glossed where it first appears
         definition: 'The number of output cycles in one window cycle.',
-        insteadOf: 'LCM cycles, LCM period',
+        instead_of: 'LCM cycles, LCM period',
         expert: true,
     },
 ];

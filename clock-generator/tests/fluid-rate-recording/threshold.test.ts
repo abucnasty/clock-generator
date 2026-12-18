@@ -18,28 +18,28 @@ function thresholdRun() {
     const rows = cells.flatMap(cell => {
         const fed = cell.feed === "arms";
         const speed = cell.fast ? 30 : 4;
-        const enablesAt = cell.pipe ? 2 : 0;
-        const limitsFeed = cell.fast ? 1500 : 1000;
-        const feedAt = cell.release ? 120 : cell.amount < limitsFeed ? enablesAt : Infinity;
-        const startAt = fed ? feedAt + 20 : enablesAt + 1;
-        const craftTicks = Math.ceil(1920 / speed);
+        const enables_at = cell.pipe ? 2 : 0;
+        const limits_feed = cell.fast ? 1500 : 1000;
+        const feed_at = cell.release ? 120 : cell.amount < limits_feed ? enables_at : Infinity;
+        const start_at = fed ? feed_at + 20 : enables_at + 1;
+        const craft_ticks = Math.ceil(1920 / speed);
         const second = cell.seed_craft === 2;
-        const targetStart = startAt + (second ? craftTicks : 0);
-        const restockAt = startAt + 239;
-        const seedAt = targetStart + 239;
+        const target_start = start_at + (second ? craft_ticks : 0);
+        const restock_at = start_at + 239;
+        const seed_at = target_start + 239;
         let amount = 0;
-        let pipeAmount = 0;
+        let pipe_amount = 0;
         let finished = 0;
         let paid = 0;
         return Array.from({ length: cell.ticks + 1 }, (_, offset) => {
             const tick = start + offset;
-            const seed = cell.seed_craft ? (offset === seedAt ? cell.amount : offset === cell.drain_at ? 0 : undefined)
+            const seed = cell.seed_craft ? (offset === seed_at ? cell.amount : offset === cell.drain_at ? 0 : undefined)
                 : cell.release?.find(step => step.at === offset)?.amount ?? (offset === 0 ? cell.amount : undefined);
-            const pipeSeed = cell.pipe && offset === 0 ? 100 : undefined;
-            const craftDue = offset === startAt + craftTicks;
-            const targetDue = offset === targetStart + craftTicks;
-            if (craftDue || targetDue) {
-                paid = Math.min(targetDue && second ? 2 : 1, Math.floor((2250 - amount) / 500));
+            const pipe_seed = cell.pipe && offset === 0 ? 100 : undefined;
+            const craft_due = offset === start_at + craft_ticks;
+            const target_due = offset === target_start + craft_ticks;
+            if (craft_due || target_due) {
+                paid = Math.min(target_due && second ? 2 : 1, Math.floor((2250 - amount) / 500));
                 finished += paid;
                 amount += 500 * paid;
             }
@@ -48,24 +48,24 @@ function thresholdRun() {
                 finished = 3;
             }
             const box_write = seed === undefined ? undefined : { requested: seed, before: fluid(amount), after: fluid(seed) };
-            const pipe_write = pipeSeed === undefined ? undefined : { requested: pipeSeed, before: fluid(pipeAmount), after: fluid(pipeSeed) };
+            const pipe_write = pipe_seed === undefined ? undefined : { requested: pipe_seed, before: fluid(pipe_amount), after: fluid(pipe_seed) };
             if (seed !== undefined) amount = seed;
-            if (pipeSeed !== undefined) pipeAmount = pipeSeed;
-            const targetPending = offset >= targetStart + craftTicks && finished < (second ? 3 : 1);
-            const active = offset >= startAt && offset < startAt + craftTicks - 1 ||
-                second && offset >= targetStart && offset < targetStart + craftTicks - 1;
-            const started = offset >= startAt;
-            const feedTick = offset - feedAt;
-            const fedOre = Math.min(50, Math.max(0, Math.floor(feedTick / 2) * 5));
-            const holdsOre = feedTick > 0 && feedTick < 20 && feedTick % 2 === 1;
-            const waiting = fed && !started && !holdsOre && !Number.isFinite(feedAt);
+            if (pipe_seed !== undefined) pipe_amount = pipe_seed;
+            const target_pending = offset >= target_start + craft_ticks && finished < (second ? 3 : 1);
+            const active = offset >= start_at && offset < start_at + craft_ticks - 1 ||
+                second && offset >= target_start && offset < target_start + craft_ticks - 1;
+            const started = offset >= start_at;
+            const feed_tick = offset - feed_at;
+            const fed_ore = Math.min(50, Math.max(0, Math.floor(feed_tick / 2) * 5));
+            const holds_ore = feed_tick > 0 && feed_tick < 20 && feed_tick % 2 === 1;
+            const waiting = fed && !started && !holds_ore && !Number.isFinite(feed_at);
             const arm = (count: number, item: string) => ({
                 count, item: count ? item : "", state: waiting ? "waiting_for_space_in_destination" : "working",
                 phase: "pickup", powered: true,
             });
-            const progress = targetPending ? 1 : active ? ((offset - startAt) % craftTicks + 1) / craftTicks : 0;
-            const restocking = second && offset === restockAt;
-            const stocked = offset < startAt || second && offset >= restockAt && offset < targetStart;
+            const progress = target_pending ? 1 : active ? ((offset - start_at) % craft_ticks + 1) / craft_ticks : 0;
+            const restocking = second && offset === restock_at;
+            const stocked = offset < start_at || second && offset >= restock_at && offset < target_start;
             return {
                 cell: cell.id, tick, data: {
                     layout: offset === 0 ? {
@@ -74,17 +74,17 @@ function thresholdRun() {
                     } : undefined,
                     box_write, pipe_write,
                     solid_write: restocking ? { before: { ore: 0, calcite: 0 }, after: { ore: 50, calcite: 1 } } : undefined,
-                    pipe: cell.pipe ? { ...fluid(pipeAmount), id: 1, capacity: 100 } : undefined,
-                    arms: fed ? [arm(holdsOre ? 5 : 0, "iron-ore"), arm(feedTick === 1 ? 1 : 0, "calcite")] : undefined,
+                    pipe: cell.pipe ? { ...fluid(pipe_amount), id: 1, capacity: 100 } : undefined,
+                    arms: fed ? [arm(holds_ore ? 5 : 0, "iron-ore"), arm(feed_tick === 1 ? 1 : 0, "calcite")] : undefined,
                     supply: fed ? [50, 10] : undefined,
                     machine: {
-                        box: fluid(amount), ore: fed ? (started || waiting || !Number.isFinite(feedTick) ? 0 : fedOre)
+                        box: fluid(amount), ore: fed ? (started || waiting || !Number.isFinite(feed_tick) ? 0 : fed_ore)
                             : stocked ? 50 : 0,
-                        calcite: fed ? (!started && feedTick >= 2 ? 1 : 0)
+                        calcite: fed ? (!started && feed_tick >= 2 ? 1 : 0)
                             : stocked ? 1 : 0,
-                        plates: 0, in_craft: Boolean(active || targetPending), progress, disabled: offset < enablesAt, finished,
+                        plates: 0, in_craft: Boolean(active || target_pending), progress, disabled: offset < enables_at, finished,
                         bonus: second && finished === 2 ? 1 : finished === 1 ? 0.5 : 0,
-                        status: targetPending || waiting || (!fed && !started && offset > 0) ? "full_output" : active ? "working" : "item_ingredient_shortage",
+                        status: target_pending || waiting || (!fed && !started && offset > 0) ? "full_output" : active ? "working" : "item_ingredient_shortage",
                         powered: true,
                     },
                 },

@@ -24,7 +24,7 @@ export const SUMMARY_COPY = {
     stable: 'Stable',
     proved: 'Proved to repeat. Safe for 10 hours and more.',
     simulatorOnly: ' (simulator only)',
-    sampled: (windowCycles: number) => `Held in ${windowCycles} sampled window cycle${windowCycles === 1 ? '' : 's'}. Not proved for longer.`,
+    sampled: (window_cycles: number) => `Held in ${window_cycles} sampled window cycle${window_cycles === 1 ? '' : 's'}. Not proved for longer.`,
     underproduces: 'Underproduces',
     overproduces: 'Overproduces',
     oscillates: 'Oscillates',
@@ -43,9 +43,9 @@ export const SUMMARY_COPY = {
     // beside Oscillates (oscillationWords): what the window cycles off the expected output make, and the repeat where it is proven
     oscillatesThen: (verb: string, first: string, second: string, unit: string, expected: string) => `${verb} ${first} then ${second} items ${unit}, ${expected} expected`,
     oscillatesRange: (verb: string, lowest: string, highest: string, unit: string, expected: string) => `${verb} ${lowest} to ${highest} items ${unit}, ${expected} expected`,
-    oscillatesRepeats: (windowCycles: number) => `repeats every ${formatNumberText(windowCycles)} window cycles`,
+    oscillatesRepeats: (window_cycles: number) => `repeats every ${formatNumberText(window_cycles)} window cycles`,
     aWindowCycle: 'a window cycle',
-    eachWindowCycles: (windowCycles: number) => `each ${formatNumberText(windowCycles)} window cycles`,
+    eachWindowCycles: (window_cycles: number) => `each ${formatNumberText(window_cycles)} window cycles`,
     oneCopyVerb: (verb: string) => `one copy ${verb}`,
     // beside Error: why the loss trials gave no answer, where the engine gives no reason of its own
     errorBaselineMissed: 'The run with no supply stop or output blockage did not make its expected output',
@@ -70,19 +70,19 @@ export const SUMMARY_COPY = {
     // the card's tiles
     makes: (rate: string) => `${rate}/s`,
     allCopies: (copies: number) => `all ${copies} copies`,
-    wakeUps: (perMinute: number) => `${perMinute} a minute`,
+    wakeUps: (per_minute: number) => `${per_minute} a minute`,
     wakeUpsNotCounted: 'Not counted',
     oneCopy: 'one copy',
     // on a build with a loop of machines, whose wake-ups depend on where its clock is when the build starts, a clock's figure is their average
     wakeUpsAverage: (starts: number) => `average of ${starts} start points`,
-    wakeUpsFromStart: (perMinute: number, start: JudgedStart) => `${perMinute} from ${startNameOf(start)}`,
+    wakeUpsFromStart: (per_minute: number, start: JudgedStart) => `${per_minute} from ${startNameOf(start)}`,
     recoversYes: 'Yes',
     recoversNo: 'No',
     recoversNotTested: 'Not tested',
     recoversUnavailable: 'Unavailable',
     recoversYesDetail: 'In the simulator, it goes back to its rate by itself after a supply stop or an output blockage.',
-    recoversNoDetail: (losses: string, notTried = '') => losses
-        ? `In the simulator, after ${losses} for a while, it does not go back to its rate by itself.${notTried}`
+    recoversNoDetail: (losses: string, not_tried = '') => losses
+        ? `In the simulator, after ${losses} for a while, it does not go back to its rate by itself.${not_tried}`
         : 'In the simulator, after a supply stop or an output blockage, it does not go back to its rate by itself.',
     recoversNotTestedDetail: 'No usable recovery result is available for this clock.',
     recoversNotTriedDetail: (reason: string) => `Recovery could not be tried in the simulator: ${reason.replace(/\.$/, '')}.`,
@@ -127,11 +127,11 @@ export function rateNotChecked(clock: Pick<SummaryClock, 'ranking' | 'asBuilt'>)
  * reason the check stopped with, and whether that is a feature the generator does not have (code `missing_feature`);
  * undefined for a clock with no such loss, or with a loss the check found
  */
-function laneCheckNotRunOf(clock: Pick<SummaryClock, 'assessment'>): { reason: string; missingFeature: boolean } | undefined {
+function laneCheckNotRunOf(clock: Pick<SummaryClock, 'assessment'>): { reason: string; missing_feature: boolean } | undefined {
     const losses = clock.assessment.shared_lane_losses ?? [];
     const loss = losses[0];
     if (losses.length !== 1 || !('kind' in loss) || loss.kind !== 'not_checked') return undefined;
-    return { reason: loss.reason, missingFeature: loss.code === 'missing_feature' };
+    return { reason: loss.reason, missing_feature: loss.code === 'missing_feature' };
 }
 
 /** What a clock makes against the setpoint, in one word, and what is said beside it */
@@ -183,9 +183,9 @@ export function outputTermOf(clock: Pick<SummaryClock, 'verdict' | 'ranking' | '
             : { term, detail: SUMMARY_COPY.makesOf(rateText(shownRateOf(clock)), rateText(targetOf(clock)), clock.counts, clock.assessment.product_kind === 'fluid') };
     }
     if (clock.verdict !== 'unstable') return { term: SUMMARY_COPY.stable };
-    const notRun = laneCheckNotRunOf(clock);
-    if (notRun) {
-        return { term: SUMMARY_COPY.noLaneCheck, detail: notRun.missingFeature ? SUMMARY_COPY.noLaneCheckMissingFeature : SUMMARY_COPY.noLaneCheckStopped };
+    const not_run = laneCheckNotRunOf(clock);
+    if (not_run) {
+        return { term: SUMMARY_COPY.noLaneCheck, detail: not_run.missing_feature ? SUMMARY_COPY.noLaneCheckMissingFeature : SUMMARY_COPY.noLaneCheckStopped };
     }
     if ((clock.assessment.shared_lane_losses?.length ?? 0) > 0) {
         const code = clock.checkedLanes?.cause?.reason?.code;
@@ -238,8 +238,8 @@ export function notTriedReasonOf(clock: Pick<SummaryClock, 'assessment'>): strin
  */
 function errorReasonOf(clock: Pick<SummaryClock, 'assessment'>): string {
     if (clock.assessment.disturbance_trial?.survives === false) return SUMMARY_COPY.errorBaselineMissed;
-    const notTried = notTriedReasonOf(clock);
-    if (clock.assessment.disturbance_trial == null && notTried) return notTried;
+    const not_tried = notTriedReasonOf(clock);
+    if (clock.assessment.disturbance_trial == null && not_tried) return not_tried;
     return SUMMARY_COPY.errorNoResult;
 }
 
@@ -275,9 +275,9 @@ export function recoversOf(clock: Pick<SummaryClock, 'verdict' | 'assessment'>):
     if (loss?.survives === true) return { kind: 'yes', value: SUMMARY_COPY.recoversYes, detail: SUMMARY_COPY.recoversYesDetail };
     if (loss?.survives === false && loss.broken_by.length > 0) return { kind: 'no', value: SUMMARY_COPY.recoversNo, detail: SUMMARY_COPY.recoversNoDetail(lossesOf(clock), notTriedOf(clock)) };
     if (loss?.survives === false) return { kind: 'not-tested', value: SUMMARY_COPY.recoversUnavailable, detail: SUMMARY_COPY.recoversBaselineUnavailableDetail };
-    const notTried = notTriedReasonOf(clock);
+    const not_tried = notTriedReasonOf(clock);
     return { kind: 'not-tested', value: clock.assessment.holds ? SUMMARY_COPY.recoversUnavailable : SUMMARY_COPY.recoversNotTested,
-        detail: notTried !== undefined ? SUMMARY_COPY.recoversNotTriedDetail(notTried) : SUMMARY_COPY.recoversNotTestedDetail };
+        detail: not_tried !== undefined ? SUMMARY_COPY.recoversNotTriedDetail(not_tried) : SUMMARY_COPY.recoversNotTestedDetail };
 }
 
 /**
@@ -302,14 +302,14 @@ const COLD_START_NAMED_SHARE = 0.1;
  * Where a clock's wake-ups are the average of its start points: how many, and the cold start's figure where it is
  * more than COLD_START_NAMED_SHARE off the average; null where the figure is the cold start's own
  */
-function wakeUpsAverageOf(clock: Pick<SummaryClock, 'assessment'>): { starts: number; coldStart: number | null } | null {
-    const fromStarts = clock.assessment.wake_ups_from_starts;
-    if (fromStarts === undefined) {
+function wakeUpsAverageOf(clock: Pick<SummaryClock, 'assessment'>): { starts: number; cold_start: number | null } | null {
+    const from_starts = clock.assessment.wake_ups_from_starts;
+    if (from_starts === undefined) {
         return null;
     }
-    const cold = fromStarts.wake_ups_per_minute[0];
-    const named = Math.abs(cold - fromStarts.mean) > COLD_START_NAMED_SHARE * Math.max(Math.abs(fromStarts.mean), Math.abs(cold));
-    return { starts: fromStarts.wake_ups_per_minute.length, coldStart: named ? cold : null };
+    const cold = from_starts.wake_ups_per_minute[0];
+    const named = Math.abs(cold - from_starts.mean) > COLD_START_NAMED_SHARE * Math.max(Math.abs(from_starts.mean), Math.abs(cold));
+    return { starts: from_starts.wake_ups_per_minute.length, cold_start: named ? cold : null };
 }
 
 /**
@@ -317,15 +317,15 @@ function wakeUpsAverageOf(clock: Pick<SummaryClock, 'assessment'>): { starts: nu
  * points" where they are an average (with the cold start's figure where it is far off it); or "Not counted"
  */
 export function wakeUpsText(clock: Pick<SummaryClock, 'assessment'>, start: JudgedStart = DEFAULT_JUDGED_START): { value: string; sub: string } {
-    const perMinute = clock.assessment.wake_ups_per_minute;
-    if (perMinute === null) {
+    const per_minute = clock.assessment.wake_ups_per_minute;
+    if (per_minute === null) {
         return { value: SUMMARY_COPY.wakeUpsNotCounted, sub: '' };
     }
     const average = wakeUpsAverageOf(clock);
     const sub = average === null ? SUMMARY_COPY.oneCopy
         : `${SUMMARY_COPY.oneCopy}, ${SUMMARY_COPY.wakeUpsAverage(average.starts)}`
-            + (average.coldStart === null ? '' : `; ${SUMMARY_COPY.wakeUpsFromStart(Math.round(average.coldStart), start)}`);
-    return { value: SUMMARY_COPY.wakeUps(Math.round(perMinute)), sub };
+            + (average.cold_start === null ? '' : `; ${SUMMARY_COPY.wakeUpsFromStart(Math.round(average.cold_start), start)}`);
+    return { value: SUMMARY_COPY.wakeUps(Math.round(per_minute)), sub };
 }
 
 /** On fluid results, omit the empty total and keep any counted wakeups from the inserters feeding the build. */
@@ -335,9 +335,9 @@ export function showsWakeUps(clock: Pick<SummaryClock, 'assessment'>): boolean {
 
 /** The signals of one copy a minute, rounded as the wakeups are: "40 a minute", "one copy"; or "Not counted" */
 export function signalsText(clock: Pick<SummaryClock, 'assessment'>): { value: string; sub: string } {
-    const perMinute = clock.assessment.signals_per_minute;
-    if (perMinute === null || perMinute === undefined) {
+    const per_minute = clock.assessment.signals_per_minute;
+    if (per_minute === null || per_minute === undefined) {
         return { value: SUMMARY_COPY.wakeUpsNotCounted, sub: '' };
     }
-    return { value: SUMMARY_COPY.wakeUps(Math.round(perMinute)), sub: SUMMARY_COPY.oneCopy };
+    return { value: SUMMARY_COPY.wakeUps(Math.round(per_minute)), sub: SUMMARY_COPY.oneCopy };
 }

@@ -2,7 +2,7 @@ import { type PlanningOverrides } from "../config/planning-period";
 import { expect, it } from "vitest";
 import path from "node:path";
 import { askingMembers } from "../../tests/core/core-backend";
-import { ConfigPaths } from "../config/config-paths";
+import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import type { Config } from "../config";
 import { quiet } from "./generate-blueprint-test-helpers";
@@ -12,10 +12,10 @@ import type { MakerLogEvent } from "./maker-log";
 import { isListedOrdinaryClock } from "./rank";
 import { coreShortPeriodPlan } from "./plan/core-check";
 
-const circuitChainPath = path.join(__dirname, "fixtures/short-period-circuit-chain.json");
+const circuit_chain_path = path.join(__dirname, "fixtures/short-period-circuit-chain.json");
 
 it("certifies the one-stage clock with a bonus bar that drifts upward", async () => {
-    const sample = await loadConfigFromFile(ConfigPaths.IRON_GEAR_WHEEL_BULK);
+    const sample = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
     const config: Config = {
         ...sample,
         machines: sample.machines.map(machine => ({ ...machine, productivity: 175 })),
@@ -59,26 +59,26 @@ it("certifies the one-stage clock with a bonus bar that drifts upward", async ()
 });
 
 it("offers an early certified short clock on the two-stage circuit build", async () => {
-    const sample = await loadConfigFromFile(circuitChainPath);
+    const sample = await loadConfigFromFile(circuit_chain_path);
     // Start one count above the handoff clock so its one-swing plan is inside the two-count search.
     const config = { ...sample, overrides: { ...sample.overrides, terminal_swing_count: 2 } };
     const events: MakerLogEvent[] = [];
     const arrivals: { clock: ClockAlternative; at: number }[] = [];
-    let shortStarted = Infinity;
+    let short_started = Infinity;
     let done = Infinity;
     const generated = askingMembers({}, () => {}, () => generateClockAlternatives(config, {
         logger: quiet,
-        maker_log: event => events.push(event),
-        on_clock_arrival: (run: ClockAlternativeRun) => {
+        makerLog: event => events.push(event),
+        onClockArrival: (run: ClockAlternativeRun) => {
             const at = performance.now();
             arrivals.push(...run.alternatives.map(clock => ({ clock, at })));
         },
-        on_progress: progress => {
+        onProgress: progress => {
             if (progress.step === "Done") done = performance.now();
         },
     }), request => {
         if (request.options !== undefined && JSON.parse(request.options).short_period === true) {
-            shortStarted = Math.min(shortStarted, performance.now());
+            short_started = Math.min(short_started, performance.now());
         }
         return false;
     });
@@ -95,38 +95,38 @@ it("offers an early certified short clock on the two-stage circuit build", async
         },
     });
     const plan = short!.result.serializable_transfer_plan;
-    const fractionalFeeders = plan.entities.filter(entity => entity.item_transfers.some(({ numerator, denominator }) =>
+    const fractional_feeders = plan.entities.filter(entity => entity.item_transfers.some(({ numerator, denominator }) =>
         (numerator * short!.result.used_lcm) % denominator !== 0));
-    expect(fractionalFeeders.length).toBeGreaterThan(0);
-    expect(fractionalFeeders.every(entity => entity.entity_type === "inserter"
+    expect(fractional_feeders.length).toBeGreaterThan(0);
+    expect(fractional_feeders.every(entity => entity.entity_type === "inserter"
         && config.inserters.find(inserter => inserter.id === entity.entity_number)?.sink.type === "machine")).toBe(true);
     expect(generated.alternatives[generated.selected_index]).not.toBe(short);
-    const shortArrivals = arrivals.filter(({ clock }) => clock.id === "short_period");
-    const ordinaryArrival = arrivals.find(({ clock }) => isListedOrdinaryClock(clock));
-    expect(shortArrivals).toHaveLength(1);
-    expect(shortArrivals[0].clock).toBe(short);
-    expect(ordinaryArrival).toBeDefined();
+    const short_arrivals = arrivals.filter(({ clock }) => clock.id === "short_period");
+    const ordinary_arrival = arrivals.find(({ clock }) => isListedOrdinaryClock(clock));
+    expect(short_arrivals).toHaveLength(1);
+    expect(short_arrivals[0].clock).toBe(short);
+    expect(ordinary_arrival).toBeDefined();
     expect(done).toBeLessThan(Infinity);
-    expect(ordinaryArrival!.at).toBeLessThanOrEqual(shortStarted);
-    expect(shortStarted).toBeLessThan(shortArrivals[0].at);
-    expect(shortArrivals[0].at).toBeLessThan(done);
+    expect(ordinary_arrival!.at).toBeLessThanOrEqual(short_started);
+    expect(short_started).toBeLessThan(short_arrivals[0].at);
+    expect(short_arrivals[0].at).toBeLessThan(done);
     expect(events.find(event => event.event === "clock" && event.id === short!.id))
         .toMatchObject({ selected: false, listed_index: generated.alternatives.indexOf(short!), used_terminal_swing_count: 1 });
     expect(events.some(event => event.event === "windows" && event.id === short!.id)).toBe(true);
     const clocks = events.find(event => event.event === "seconds")!.clocks as { id: string; holds: boolean; seconds: number | null }[];
-    const firstShort = clocks.find(clock => clock.id === short!.id);
-    const firstPrimary = clocks.find(clock => clock.id !== short!.id);
-    expect(firstShort).toMatchObject({ holds: true, seconds: expect.any(Number) });
-    expect(firstPrimary?.seconds).toEqual(expect.any(Number));
-    expect(firstPrimary!.seconds).toBeLessThanOrEqual(firstShort!.seconds!);
+    const first_short = clocks.find(clock => clock.id === short!.id);
+    const first_primary = clocks.find(clock => clock.id !== short!.id);
+    expect(first_short).toMatchObject({ holds: true, seconds: expect.any(Number) });
+    expect(first_primary?.seconds).toEqual(expect.any(Number));
+    expect(first_primary!.seconds).toBeLessThanOrEqual(first_short!.seconds!);
 });
 
 it("lists no short clock from the circuit chain's default three-swing plan", async () => {
-    const config = await loadConfigFromFile(circuitChainPath);
+    const config = await loadConfigFromFile(circuit_chain_path);
     expect(coreShortPeriodPlan(config)).toMatchObject({ swings: 3 });
     const arrived: string[] = [];
     const generated = generateClockAlternatives(config, { logger: quiet,
-        on_clock_arrival: run => arrived.push(...run.alternatives.map(clock => clock.id)),
+        onClockArrival: run => arrived.push(...run.alternatives.map(clock => clock.id)),
     });
     expect(generated.alternatives.length).toBeGreaterThan(0);
     expect(generated.alternatives.some(clock => clock.id === "short_period")).toBe(false);
@@ -135,7 +135,7 @@ it("lists no short clock from the circuit chain's default three-swing plan", asy
 });
 
 it("keeps a fractional chest drop on the full-period path", async () => {
-    const sample = await loadConfigFromFile(circuitChainPath);
+    const sample = await loadConfigFromFile(circuit_chain_path);
     const config: Config = {
         ...sample,
         overrides: { terminal_swing_count: 3 },

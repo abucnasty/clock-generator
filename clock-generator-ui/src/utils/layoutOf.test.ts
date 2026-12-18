@@ -3,7 +3,7 @@ import ironCar from '../../../clock-generator/src/import/fixtures/assemble/reads
 import lithiumSilo from '../../../clock-generator/src/import/fixtures/assemble/reads/lithium.json?raw';
 import steelWagon from '../../../clock-generator/src/import/fixtures/assemble/reads/steel.json?raw';
 import { type Config, FactorioDataService, regionOrbitsOfConfig, type FoundOrbit } from 'clock-generator/browser';
-import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
+import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { configToFormData } from './configForm/configMapping';
 import { layoutOf, type LayoutLists } from './layoutOf';
@@ -35,7 +35,7 @@ const listsOfExport = (text: string): LayoutLists => {
 interface Counts {
     /** Inserters with a position, and without */
     placed: number;
-    notPlaced: number;
+    not_placed: number;
     /** Ends whose tile is inside the box of a machine, drill, chest, car, wagon or silo */
     inside: number;
     /** Ends on a belt, which the config holds no tile for */
@@ -46,17 +46,17 @@ interface Counts {
 
 // The ends of the placed inserters are inside or on a belt, twice as many as placed.
 const BUILDS: { name: string; lists: () => Promise<LayoutLists> | LayoutLists; counts: Counts }[] = [
-    { name: 'grenade-240-fills-belt-exactly', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY)), counts: { placed: 8, notPlaced: 0, inside: 12, belt: 4, untestable: 0 } },
-    { name: 'processing-unit-80-circuit-export', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)), counts: { placed: 22, notPlaced: 2, inside: 40, belt: 4, untestable: 0 } },
-    { name: 'productivity-module-80-chest-chain', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN)), counts: { placed: 14, notPlaced: 0, inside: 26, belt: 2, untestable: 0 } },
-    { name: 'electromagnetic-240-recycler-belt-fed', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED)), counts: { placed: 12, notPlaced: 0, inside: 18, belt: 6, untestable: 0 } },
-    { name: 'logistic-240', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.LOGISTIC_SCIENCE_240)), counts: { placed: 2, notPlaced: 0, inside: 2, belt: 2, untestable: 0 } },
-    { name: 'utility-320-metered-takers', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS)), counts: { placed: 21, notPlaced: 0, inside: 29, belt: 13, untestable: 0 } },
-    { name: 'stone-brick-120-drill-direct-insert', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.STONE_BRICK_120_DRILL_DIRECT_INSERT)), counts: { placed: 1, notPlaced: 0, inside: 1, belt: 1, untestable: 0 } },
-    { name: 'stone-brick-half-drill-belt', lists: async () => listsOfForm(await loadConfigFromFile(ConfigPaths.STONE_BRICK_HALF_DRILL_BELT)), counts: { placed: 2, notPlaced: 0, inside: 3, belt: 1, untestable: 0 } },
-    { name: 'iron-plate-80-car-chest (Sidecar export)', lists: () => listsOfExport(ironCar), counts: { placed: 4, notPlaced: 0, inside: 6, belt: 2, untestable: 0 } },
-    { name: 'lithium-plate-80-silo-chest (Sidecar export)', lists: () => listsOfExport(lithiumSilo), counts: { placed: 16, notPlaced: 0, inside: 26, belt: 6, untestable: 0 } },
-    { name: 'steel-plate-26-wagon-chest (Sidecar export)', lists: () => listsOfExport(steelWagon), counts: { placed: 5, notPlaced: 0, inside: 9, belt: 1, untestable: 0 } },
+    { name: 'grenade-240-fills-belt-exactly', lists: async () => listsOfForm(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY)), counts: { placed: 8, not_placed: 0, inside: 12, belt: 4, untestable: 0 } },
+    { name: 'processing-unit-80-circuit-export', lists: async () => listsOfForm(await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT)), counts: { placed: 22, not_placed: 2, inside: 40, belt: 4, untestable: 0 } },
+    { name: 'productivity-module-80-chest-chain', lists: async () => listsOfForm(await loadConfigFromFile(config_paths.PRODUCTIVITY_MODULE_80_CHEST_CHAIN)), counts: { placed: 14, not_placed: 0, inside: 26, belt: 2, untestable: 0 } },
+    { name: 'electromagnetic-240-recycler-belt-fed', lists: async () => listsOfForm(await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED)), counts: { placed: 12, not_placed: 0, inside: 18, belt: 6, untestable: 0 } },
+    { name: 'logistic-240', lists: async () => listsOfForm(await loadConfigFromFile(config_paths.LOGISTIC_SCIENCE_240)), counts: { placed: 2, not_placed: 0, inside: 2, belt: 2, untestable: 0 } },
+    { name: 'utility-320-metered-takers', lists: async () => listsOfForm(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS)), counts: { placed: 21, not_placed: 0, inside: 29, belt: 13, untestable: 0 } },
+    { name: 'stone-brick-120-drill-direct-insert', lists: async () => listsOfForm(await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT)), counts: { placed: 1, not_placed: 0, inside: 1, belt: 1, untestable: 0 } },
+    { name: 'stone-brick-half-drill-belt', lists: async () => listsOfForm(await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT)), counts: { placed: 2, not_placed: 0, inside: 3, belt: 1, untestable: 0 } },
+    { name: 'iron-plate-80-car-chest (Sidecar export)', lists: () => listsOfExport(ironCar), counts: { placed: 4, not_placed: 0, inside: 6, belt: 2, untestable: 0 } },
+    { name: 'lithium-plate-80-silo-chest (Sidecar export)', lists: () => listsOfExport(lithiumSilo), counts: { placed: 16, not_placed: 0, inside: 26, belt: 6, untestable: 0 } },
+    { name: 'steel-plate-26-wagon-chest (Sidecar export)', lists: () => listsOfExport(steelWagon), counts: { placed: 5, not_placed: 0, inside: 9, belt: 1, untestable: 0 } },
 ];
 
 describe('the layout of a build with positions', () => {
@@ -68,7 +68,7 @@ describe('the layout of a build with positions', () => {
             expect(outside, `${name}: ends outside the box`).toEqual([]);
             const found: Counts = {
                 placed: layout.inserters.length,
-                notPlaced: layout.leftOut.filter(it => it.kind === 'inserter').length,
+                not_placed: layout.left_out.filter(it => it.kind === 'inserter').length,
                 inside: ends.filter(end => end.check === 'inside').length,
                 belt: ends.filter(end => end.check === 'belt').length,
                 untestable: ends.filter(end => end.check !== 'inside' && end.check !== 'belt').length,
@@ -90,24 +90,24 @@ it('maps a left-out ground inserter at its real centre and includes it in the pi
     } as const;
     const { position, pickup, drop } = row;
     const layout = layoutOf({ machines: [], drills: [], inserters: [], belts: [], chests: [],
-        groundInserters: [row, { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true }],
+        ground_inserters: [row, { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true }],
     }, tileSizeOf);
     expect(layout.inserters).toEqual([]);
-    expect(layout.groundInserters).toMatchObject([{ entity_number: 8, position, pickup, drop }]);
-    expect(boundsOf(layout)).toEqual({ minX: -27.5, minY: -2.5, maxX: -23.5, maxY: 1.5 });
+    expect(layout.ground_inserters).toMatchObject([{ entity_number: 8, position, pickup, drop }]);
+    expect(boundsOf(layout)).toEqual({ min_x: -27.5, min_y: -2.5, max_x: -23.5, max_y: 1.5 });
 });
 
 describe('the machines that are not clocked', () => {
     it('are drawn at their place, at the size of their prototype turned by their direction, and as a one-tile marker where it has none', () => {
         const lists = {
             machines: [], drills: [], inserters: [], belts: [], chests: [],
-            notClocked: [
+            not_clocked: [
                 { entity_number: 2, name: 'assembling-machine-2', position: { x: 5.5, y: 1.5 }, direction: 0, words: 'not clocked: it has no recipe.' },
                 { entity_number: 3, name: 'crusher', position: { x: 10.5, y: 2 }, direction: 4, words: 'w' },
                 { entity_number: 4, name: 'unknown-machine', position: { x: 20.5, y: 1.5 }, direction: 0, words: 'w' },
             ],
         };
-        expect(layoutOf(lists, tileSizeOf)).toMatchObject({ notClocked: [
+        expect(layoutOf(lists, tileSizeOf)).toMatchObject({ not_clocked: [
             { entity_number: 2, x: 5.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'not clocked: it has no recipe.' },
             { entity_number: 3, x: 10.5, y: 2, width: 3, height: 2, unsized: false },
             { entity_number: 4, x: 20.5, y: 1.5, width: 1, height: 1, unsized: true },
@@ -117,7 +117,7 @@ describe('the machines that are not clocked', () => {
     it('add no box, so a paste with none draws the same boxes as before', () => {
         const lists = { machines: [{ id: 1, prototype: 'assembling-machine-2', position: { x: 1.5, y: 1.5 } }], drills: [], inserters: [], belts: [], chests: [] };
         expect(layoutOf(lists, tileSizeOf).boxes).toEqual([
-            { kind: 'machine', id: 1, name: 'assembling-machine-2', x: 1.5, y: 1.5, width: 3, height: 3, unsized: false, freeFacing: false, samePlace: [] },
+            { kind: 'machine', id: 1, name: 'assembling-machine-2', x: 1.5, y: 1.5, width: 3, height: 3, unsized: false, free_facing: false, same_place: [] },
         ]);
     });
 });
@@ -162,9 +162,9 @@ describe('a box drawn on the layout', () => {
         expect(pixelRectIn({ left: 0, top: 0 }, { x: 5, y: 6 }, { x: 25, y: 36 })).toEqual({ x0: 5, y0: 6, x1: 25, y1: 36 });
 
         const rect = { x0: 30, y0: 50, x1: 60, y1: 100 };
-        expect(tileRectOf(rect, { x: 0, y: 0, zoom: 1 })).toEqual({ minX: 30 / LAYOUT_TILE_PX, maxX: 60 / LAYOUT_TILE_PX, minY: 50 / LAYOUT_TILE_PX, maxY: 100 / LAYOUT_TILE_PX });
+        expect(tileRectOf(rect, { x: 0, y: 0, zoom: 1 })).toEqual({ min_x: 30 / LAYOUT_TILE_PX, max_x: 60 / LAYOUT_TILE_PX, min_y: 50 / LAYOUT_TILE_PX, max_y: 100 / LAYOUT_TILE_PX });
         // panned by (10, -20) and zoomed 2: the frame offset is already out of the pixels, and the pan and zoom come out here
-        expect(tileRectOf(rect, { x: 10, y: -20, zoom: 2 })).toEqual({ minX: 20 / 2 / LAYOUT_TILE_PX, maxX: 50 / 2 / LAYOUT_TILE_PX, minY: 70 / 2 / LAYOUT_TILE_PX, maxY: 120 / 2 / LAYOUT_TILE_PX });
+        expect(tileRectOf(rect, { x: 10, y: -20, zoom: 2 })).toEqual({ min_x: 20 / 2 / LAYOUT_TILE_PX, max_x: 50 / 2 / LAYOUT_TILE_PX, min_y: 70 / 2 / LAYOUT_TILE_PX, max_y: 120 / 2 / LAYOUT_TILE_PX });
     });
 
     it('is a box only from 4 pixels of drag; less is a click', () => {
@@ -176,7 +176,7 @@ describe('a box drawn on the layout', () => {
 
     it('holds a machine when its centre is inside the box, edges included, and no other', () => {
         const machines = [{ id: 1, x: 2, y: 2 }, { id: 2, x: 5, y: 2 }, { id: 3, x: 8, y: 8 }, { id: 4, x: 3.5, y: 3 }];
-        const box = { minX: 1, minY: 1, maxX: 5, maxY: 3 };
+        const box = { min_x: 1, min_y: 1, max_x: 5, max_y: 3 };
         expect(machineIdsInBox(machines, box)).toEqual([1, 2, 4]);
         // a box that touches the machine's body but not its centre holds nothing
         expect(machineIdsInBox([{ id: 9, x: 6, y: 2 }], box)).toEqual([]);
@@ -206,7 +206,7 @@ describe('layout regions', () => {
 
     describe('the region tints of the finder\'s answers', () => {
         it('tints utility 320 as two regions about its cryogenic plant and pairs their inserters', async () => {
-            const tints = regionTintsOf(regionOrbitsOfConfig(await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS)))!;
+            const tints = regionTintsOf(regionOrbitsOfConfig(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS)))!;
             expect([machinesIn(tints, 1), machinesIn(tints, 2), machinesIn(tints, 0)]).toEqual([[1, 2, 3, 5], [6, 7, 8, 9], [4]]);
             expect(tints.count).toBe(2);
             // inserter 5 stands where 14 does in the other region; the cryogenic plant's own inserters have no twin
@@ -214,7 +214,7 @@ describe('layout regions', () => {
         });
 
         it('tints grenade 240 as machines 1, 2 and 4, 5 around machine 3', async () => {
-            const tints = regionTintsOf(regionOrbitsOfConfig(await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY)))!;
+            const tints = regionTintsOf(regionOrbitsOfConfig(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY)))!;
             expect([machinesIn(tints, 1), machinesIn(tints, 2), machinesIn(tints, 0)]).toEqual([[1, 2], [4, 5], [3]]);
         });
 
@@ -266,13 +266,13 @@ describe('the identities of an entity in a selection', () => {
     const rowOf = (build: { entities: readonly { entity_number: number; row?: unknown }[] }, number: number) => build.entities.find(entity => entity.entity_number === number)?.row as { list: 'machines'; id: number };
 
     it('maps the cut row of entity 100 to its whole row and back, by the entity number', () => {
-        const cutRow = rowOf(cut, 100), wholeRow = rowOf(cut.whole!, 100);
-        expect(cutRow).toBeDefined();
+        const cut_row = rowOf(cut, 100), whole_row = rowOf(cut.whole!, 100);
+        expect(cut_row).toBeDefined();
         // the cut renumbers its machines: the two ids differ, so a label by the wrong one would show
-        expect(cutRow.id).not.toBe(wholeRow.id);
-        expect(toEntityNumber(cut, cutRow)).toBe(100);
-        expect(toWholeRow(cut, cutRow)).toEqual(wholeRow);
-        expect(toCutRow(cut, wholeRow)).toEqual(cutRow);
+        expect(cut_row.id).not.toBe(whole_row.id);
+        expect(toEntityNumber(cut, cut_row)).toBe(100);
+        expect(toWholeRow(cut, cut_row)).toEqual(whole_row);
+        expect(toCutRow(cut, whole_row)).toEqual(cut_row);
     });
 
     it('agrees between the whole and cut layouts for both retained and removed entities', () => {

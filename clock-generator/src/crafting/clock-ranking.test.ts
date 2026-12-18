@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { combineClockAlternativeRuns, rankingOf, searchesAreNeeded, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
 import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
 import { findFailedClause, nearerWithoutWindows, noSearchCanBeat, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
-import { ConfigPaths, loadConfigFromFile, type Config } from "../config";
+import { config_paths, loadConfigFromFile, type Config } from "../config";
 import * as laneCapacity from "../config/lane-capacity-validator";
 import { automationRow } from "../../tests/configs/automation-row";
 import { checkedLanesOf } from "./checked-lanes";
@@ -68,9 +68,9 @@ describe("qualifiesForFind", () => {
     });
 
     it("accepts independent copies after complete one-copy recovery", () => {
-        const withoutLanes = { ...candidate(recovery), checked_lanes: undefined };
-        expect(qualifiesForFind(withoutLanes, independent)).toBe(true);
-        expect(qualifiesForFind({ ...withoutLanes, assessment: { ...withoutLanes.assessment,
+        const without_lanes = { ...candidate(recovery), checked_lanes: undefined };
+        expect(qualifiesForFind(without_lanes, independent)).toBe(true);
+        expect(qualifiesForFind({ ...without_lanes, assessment: { ...without_lanes.assessment,
             disturbance_trial: { ...recovery, not_tried: ["supply interruption"] } } }, independent)).toBe(false);
     });
 
@@ -87,9 +87,9 @@ describe("qualifiesForFind", () => {
         if (topology === "unknown") throw new Error("Expected a modelled lane");
         const withRow = (belt_id: number, state: typeof lanes.rows[number]["state"]) => ({ ...holding,
             checked_lanes: { ...lanes, rows: [{ ...lanes.rows[0], belt_id, state }, ...lanes.rows] } });
-        const buildFact = { kind: "not_checked", reason: { code: "taker_spacing_unknown" } } as const;
-        expect(findFailedClause(withRow(99, buildFact), topology)).toBe("checked_lane:taker_spacing_unknown");
-        expect(qualifies(withRow(topology.modelled[0].belt_id, buildFact), topology)).toBe(false);
+        const build_fact = { kind: "not_checked", reason: { code: "taker_spacing_unknown" } } as const;
+        expect(findFailedClause(withRow(99, build_fact), topology)).toBe("checked_lane:taker_spacing_unknown");
+        expect(qualifies(withRow(topology.modelled[0].belt_id, build_fact), topology)).toBe(false);
         expect(qualifies(withRow(99, { kind: "not_checked", reason: { code: "lane_not_in_model" } }), topology)).toBe(false);
         expect(qualifies(withRow(99, { kind: "not_checked", reason: { code: "drops_more_than_lane_carries", data: { copies: 2 } } }), topology)).toBe(false);
     });
@@ -97,10 +97,10 @@ describe("qualifiesForFind", () => {
     function judgedCandidate(config: Config) {
         const topology = findTopologyOf(config);
         if (topology === "unknown") throw new Error("Expected modelled lanes");
-        const laneKeys = topology.modelled.map(({ belt_id, lane }) => `${belt_id}/${lane}`);
-        const on_copies = { ...copies, lanes: laneKeys };
+        const lane_keys = topology.modelled.map(({ belt_id, lane }) => `${belt_id}/${lane}`);
+        const on_copies = { ...copies, lanes: lane_keys };
         const checked_lanes = checkedLanesOf({ config, holds: true, judged_config: { judged_config_sha256: "0".repeat(64) }, window_cycle_ticks: 72, copies_trial: on_copies,
-            judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: laneKeys } });
+            judged: { simulated: true, fast_check_passes: true, longer_run: false, losses: [], lanes: lane_keys } });
         if (checked_lanes === null) throw new Error("Expected checked lanes");
         return { topology, clock: { ...candidate({ ...recovery, on_copies }), checked_lanes } };
     }
@@ -112,8 +112,8 @@ describe("qualifiesForFind", () => {
     // Automation 120's belt 1 is a feed line inside each copy, stated per copy (FIO-7): the shape is kept here with the belt
     // shared again, which is what the sample stated before
     it.each([
-        [ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, 1, sharedBelt(1)],
-        [ConfigPaths.PRODUCTION_SCIENCE_120_TWO_BELTS, 2, productionScienceSharedPickup],
+        [config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER, 1, sharedBelt(1)],
+        [config_paths.PRODUCTION_SCIENCE_120_TWO_BELTS, 2, productionScienceSharedPickup],
     ] as const)("rejects an unchecked drop at %s without output routing", async (path, belt, configure) => {
         const config = configure(await loadConfigFromFile(path));
         const { clock, topology } = judgedCandidate(config);
@@ -123,14 +123,14 @@ describe("qualifiesForFind", () => {
     });
 
     it("has no row for Automation 120's belt 1, which each copy has a feed line of its own on, so it does not fail on that drop", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
+        const config = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_120_FOUNDRIES_FEED_BELT_TO_ASSEMBLER);
         const { clock, topology } = judgedCandidate(config);
         expect(clock.checked_lanes.rows.filter(row => row.belt_id === 1)).toEqual([]);
         expect(findFailedClause(clock, topology)).not.toBe("checked_lane:build_drops_onto_belt");
     });
 
     it("rejects Utility 320 if calculating output load fails even when all six shared pickup lanes held", async () => {
-        const config = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
+        const config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
         const normal = judgedCandidate(config);
         expect(findFailedClause(normal.clock, normal.topology)).toBe("checked_lane:drops_more_than_lane_carries");
         const load = vi.spyOn(laneCapacity, "laneLoadsWithSides").mockImplementationOnce(() => { throw new Error("load calculation failed"); });
@@ -146,7 +146,7 @@ describe("qualifiesForFind", () => {
     });
 
     it("rejects EM 240 when the judged lanes hold and the normal load calculation gives no output rate", async () => {
-        const { clock, topology } = judgedCandidate(await loadConfigFromFile(ConfigPaths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
+        const { clock, topology } = judgedCandidate(await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
         expect(clock.checked_lanes.rows.some(row => row.state.kind === "holds")).toBe(true);
         expect(findFailedClause(clock, topology)).toBe("checked_lane:drop_rate_unknown");
     });
@@ -264,16 +264,16 @@ describe("combineClockAlternativeRuns", () => {
         const short = { ...clock("short", { window_count: 6, recovery_window_cycles: 3 }), recovery_ticks: 720, window_cycle_ticks: 240 };
         const long = { ...clock("long", { window_count: 2, recovery_window_cycles: 1 }), recovery_ticks: 720, window_cycle_ticks: 720 };
         expect(selectedOf([long, short])).toBe("short");
-        const noWindows = { ...short, no_enable_windows: true as const, meets_target_rate: false };
+        const no_windows = { ...short, no_enable_windows: true as const, meets_target_rate: false };
         const pick = { ...long, meets_target_rate: false };
-        expect(nearerWithoutWindows([noWindows, pick], 1)).toBe(true);
+        expect(nearerWithoutWindows([no_windows, pick], 1)).toBe(true);
     });
 
     it("orders legacy cycle counts separately from elapsed ticks", () => {
-        const legacySoon = clock("legacy-soon", { recovery_window_cycles: 1 });
-        const legacyLate = clock("legacy-late", { recovery_window_cycles: 3 });
+        const legacy_soon = clock("legacy-soon", { recovery_window_cycles: 1 });
+        const legacy_late = clock("legacy-late", { recovery_window_cycles: 3 });
         const measured = { ...clock("measured", { recovery_window_cycles: 2 }), recovery_ticks: 480, window_cycle_ticks: 240 };
-        const runs = [legacyLate, legacySoon, measured].map(it => ({ signature: it.id, alternatives: [it] }));
+        const runs = [legacy_late, legacy_soon, measured].map(it => ({ signature: it.id, alternatives: [it] }));
         const { order } = combineClockAlternativeRuns(runs, it => it);
         expect(order.map(index => runs[index].signature)).toEqual(["measured", "legacy-soon", "legacy-late"]);
     });
@@ -501,7 +501,7 @@ describe("the order of combineClockAlternativeRuns", () => {
 // stable and beat every clock that was tried (U11)
 describe("a clock whose recovery could not be tried", () => {
     const untried = (id: string, ranking: Partial<ClockRanking> = {}) => clock(id, { recovery_untried: true, ...ranking });
-    const no_recovery = (id: string, ranking: Partial<ClockRanking> = {}) => clock(id, { meets_target_rate: false, ...ranking });
+    const noRecovery = (id: string, ranking: Partial<ClockRanking> = {}) => clock(id, { meets_target_rate: false, ...ranking });
 
     it("ranks below a clock tried and getting back, whatever their wake-ups", () => {
         expect(selectedOf([untried("untried", { wake_ups_per_minute: 1 }), clock("recovers", { wake_ups_per_minute: 900 })])).toBe("recovers");
@@ -509,13 +509,13 @@ describe("a clock whose recovery could not be tried", () => {
     });
 
     it("ranks above a clock tried and not getting back at the target rate, whatever their wake-ups", () => {
-        expect(selectedOf([no_recovery("no-recovery", { wake_ups_per_minute: 1 }), untried("untried", { wake_ups_per_minute: 900 })])).toBe("untried");
-        expect(selectedOf([untried("untried", { wake_ups_per_minute: 900 }), no_recovery("no-recovery", { wake_ups_per_minute: 1 })])).toBe("untried");
+        expect(selectedOf([noRecovery("no-recovery", { wake_ups_per_minute: 1 }), untried("untried", { wake_ups_per_minute: 900 })])).toBe("untried");
+        expect(selectedOf([untried("untried", { wake_ups_per_minute: 900 }), noRecovery("no-recovery", { wake_ups_per_minute: 1 })])).toBe("untried");
     });
 
     it("is ranked among clocks like it by their wake-ups", () => {
         expect(selectedOf([untried("more", { wake_ups_per_minute: 500 }), untried("fewer", { wake_ups_per_minute: 50 }),
-            no_recovery("no-recovery", { wake_ups_per_minute: 0 })])).toBe("fewer");
+            noRecovery("no-recovery", { wake_ups_per_minute: 0 })])).toBe("fewer");
     });
 
     it("leaves the searches to run: it is not a clock the selection can end on as stable", () => {
@@ -556,7 +556,7 @@ describe("a clock whose recovery could not be tried", () => {
     });
 });
 
-// an iron gear wheel build at 9.97 a second: the 2,888-tick clock of a 2,888.666-tick window cycle runs 0.02% fast, and held and recovered in the game (#332)
+// an iron gear wheel build at 9.97 a second: the 2,888-tick clock of a 2,888.666-tick window cycle runs 0.02% fast, and held and recovered in the game
 describe("a clock rounded down to whole ticks", () => {
     const rounded = (id: string, ranking: Partial<ClockRanking> = {}) => clock(id, { runs_fast: 0.0002, ...ranking });
 
@@ -694,11 +694,11 @@ describe("noSearchCanBeat", () => {
 // where no clock meets the target rate and none is stable above it, it comes after every clock with enable windows.
 describe("a clock with no enable windows", () => {
     const noWindows = (id: string, ranking: Partial<ClockRanking>) => clock(id, { no_enable_windows: true, ...ranking });
-    const offTarget = { meets_target_rate: false, holds_expected_output: false, wake_ups_per_minute: null };
+    const off_target = { meets_target_rate: false, holds_expected_output: false, wake_ups_per_minute: null };
 
     it("comes after a clock with enable windows where neither meets the target rate nor is stable above it, however near it is", () => {
-        const nearer = noWindows("no-windows", { ...offTarget, rate_off_target: 1.66 });
-        const windowed = clock("windows", { ...offTarget, rate_off_target: -21.92 });
+        const nearer = noWindows("no-windows", { ...off_target, rate_off_target: 1.66 });
+        const windowed = clock("windows", { ...off_target, rate_off_target: -21.92 });
         expect(selectedOf([nearer, windowed])).toBe("windows");
         expect(selectedOf([windowed, nearer])).toBe("windows");
         const { alternatives, order } = combineClockAlternativeRuns([{ signature: "one", alternatives: [nearer, windowed] }], it => it);
@@ -724,18 +724,18 @@ describe("a clock with no enable windows", () => {
 
     // control: a ranking kept before the field was carried reads as a clock with enable windows
     it("is not read into a stored ranking without the field, which keeps today's order", () => {
-        const stored = (id: string, rate_off_target: number) => clock(id, { ...offTarget, rate_off_target });
+        const stored = (id: string, rate_off_target: number) => clock(id, { ...off_target, rate_off_target });
         expect(selectedOf([stored("far", -21.92), stored("near", 1.66)])).toBe("near");
         const ranking = rankingOf({ verdict: "stable", result, deadlock_risks: [], assessment: { items_per_second: 10, wake_ups_per_minute: 30, holds: true,
             disturbance_trial: {} }, ranking_window_count: 4 } as unknown as Omit<ClockAlternative, "ranking">, { setpoint: { items_per_second: 10 } } as Config, false);
         expect("no_enable_windows" in ranking).toBe(false);
     });
 
-    // control: a stable clock over the target keeps its place, nearest first, with or without enable windows (decided 2026-10-28)
+    // control: a stable clock over the target keeps its place, nearest first, with or without enable windows
     it("that is stable above the target comes before a stable clock with enable windows further over it", () => {
-        const stableOver = { meets_target_rate: false, stable_above_target: true, holds_expected_output: true };
-        const nearer = noWindows("no-windows", { ...stableOver, rate_off_target: 1.66 });
-        const further = clock("windows", { ...stableOver, rate_off_target: 5 });
+        const stable_over = { meets_target_rate: false, stable_above_target: true, holds_expected_output: true };
+        const nearer = noWindows("no-windows", { ...stable_over, rate_off_target: 1.66 });
+        const further = clock("windows", { ...stable_over, rate_off_target: 5 });
         expect(selectedOf([further, nearer])).toBe("no-windows");
         expect(selectedOf([nearer, further])).toBe("no-windows");
         // the clock with windows further over is not selected only because the other has none, whichever is taken as selected
@@ -744,17 +744,17 @@ describe("a clock with no enable windows", () => {
     });
 
     it("is told nearer than the selected clock with enable windows only where it would come first without the rule", () => {
-        const pick = clock("windows", { ...offTarget, rate_off_target: -2 });
-        expect(nearerWithoutWindows([noWindows("nearer", { ...offTarget, rate_off_target: 1 }), pick], 1)).toBe(true);
-        expect(nearerWithoutWindows([noWindows("further", { ...offTarget, rate_off_target: 3 }), pick], 1)).toBe(false);
+        const pick = clock("windows", { ...off_target, rate_off_target: -2 });
+        expect(nearerWithoutWindows([noWindows("nearer", { ...off_target, rate_off_target: 1 }), pick], 1)).toBe(true);
+        expect(nearerWithoutWindows([noWindows("further", { ...off_target, rate_off_target: 3 }), pick], 1)).toBe(false);
         // at the same distance: the one that holds its output comes first, then of equals the first listed
-        expect(nearerWithoutWindows([noWindows("holds", { ...offTarget, rate_off_target: 2, holds_expected_output: true }), pick], 1)).toBe(true);
-        expect(nearerWithoutWindows([noWindows("equal", { ...offTarget, rate_off_target: 2 }), pick], 1)).toBe(true);
-        expect(nearerWithoutWindows([pick, noWindows("equal", { ...offTarget, rate_off_target: 2 })], 0)).toBe(false);
+        expect(nearerWithoutWindows([noWindows("holds", { ...off_target, rate_off_target: 2, holds_expected_output: true }), pick], 1)).toBe(true);
+        expect(nearerWithoutWindows([noWindows("equal", { ...off_target, rate_off_target: 2 }), pick], 1)).toBe(true);
+        expect(nearerWithoutWindows([pick, noWindows("equal", { ...off_target, rate_off_target: 2 })], 0)).toBe(false);
         // a clock with windows nearer, and a selected clock with no windows, are not the case
-        expect(nearerWithoutWindows([clock("other", { ...offTarget, rate_off_target: 1 }), pick], 1)).toBe(false);
-        expect(nearerWithoutWindows([noWindows("selected", { ...offTarget, rate_off_target: 3 }), noWindows("nearer", { ...offTarget, rate_off_target: 1 })], 0)).toBe(false);
+        expect(nearerWithoutWindows([clock("other", { ...off_target, rate_off_target: 1 }), pick], 1)).toBe(false);
+        expect(nearerWithoutWindows([noWindows("selected", { ...off_target, rate_off_target: 3 }), noWindows("nearer", { ...off_target, rate_off_target: 1 })], 0)).toBe(false);
         // where a clock meets the target rate, the rule does not act
-        expect(nearerWithoutWindows([noWindows("nearer", { ...offTarget, rate_off_target: 1 }), clock("meets")], 1)).toBe(false);
+        expect(nearerWithoutWindows([noWindows("nearer", { ...off_target, rate_off_target: 1 }), clock("meets")], 1)).toBe(false);
     });
 });

@@ -11,8 +11,8 @@ export const CIRCUIT_LATENCY_TICKS = 2;
 export const DEFAULT_DIRECT_MACHINE_STOP_MARGIN = 64;
 
 /** The recorded force setups fit four stack inserter hands. Omission represents the legacy margin. */
-export function drillStopMarginForResearch(stackSizeBonus: number, bulkCapacityBonus: number): number | undefined {
-    const margin = 4 * (1 + stackSizeBonus + bulkCapacityBonus);
+export function drillStopMarginForResearch(stack_size_bonus: number, bulk_capacity_bonus: number): number | undefined {
+    const margin = 4 * (1 + stack_size_bonus + bulk_capacity_bonus);
     return margin === DEFAULT_DIRECT_MACHINE_STOP_MARGIN ? undefined : margin;
 }
 

@@ -278,7 +278,7 @@ describe('where the swings a clock moved can go', () => {
         earliest: { shift_ticks: -8, is_search_limit: true, notes: [] }, latest: { shift_ticks: 0, is_search_limit: false, notes: ['Machine 2 is at its insertion limit'] },
     };
 
-    const details = (shiftOptions: ShiftOptionsView) => show(<DetailsPanel insights={[]} shiftOptions={shiftOptions} swingBackoffReport={null} fuelView={null} />);
+    const details = (shift_options: ShiftOptionsView) => show(<DetailsPanel insights={[]} shift_options={shift_options} swing_backoff_report={null} fuel_view={null} />);
 
     it('is one line with an information mark; its window holds the picture first, then the words', async () => {
         const { user, container } = details(options);

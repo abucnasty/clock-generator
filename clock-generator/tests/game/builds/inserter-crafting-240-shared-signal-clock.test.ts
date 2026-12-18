@@ -47,7 +47,7 @@ test.each(["prototype names", "format 2 references"] as const)(
 
 
 // The machines and non-chest inserters from the three-copy scaffold's recording.
-const threeCopyMachines = [
+const three_copy_machines = [
     [[1, 5, 7, 8, 11, 13, 14, 17], "iron-plate", 86.1655, 50],
     [[2, 6, 12, 18, 19, 20, 23, 24], "iron-plate", 91.875, 50],
     [[3, 9], "iron-gear-wheel", 44.921875, 100],
@@ -56,7 +56,7 @@ const threeCopyMachines = [
     [[21], "transport-belt", 213.075, 50],
     [[22], "iron-gear-wheel", 35.076249999999995, 100],
 ] as const;
-const threeCopyPairs = [
+const three_copy_pairs = [
     [1, 4], [10, "belt"], [11, 10], [12, 9], [13, 16], [14, 15], [15, 16], [16, "belt"], [17, 16], [18, 15], [19, 21],
     [2, 3], [20, 22], [21, "belt"], [21, "belt"], [21, "belt"], [22, 21], [23, 22], [24, 21],
     [3, 4], [4, "belt"], [5, 4], [6, 3], [7, 10], [8, 9], [9, 10],
@@ -66,10 +66,10 @@ const threeCopyPairs = [
 test("the three-copy hardware check reads format 2 recipes on machines and inserter endpoints", async () => {
     const variant = inserterCraftingClockCases().find(entry => entry.name === "generated-three-copies")!;
     const config = await (await inserterCraftingClockScenario(variant)).config();
-    const machines = threeCopyMachines.flatMap(([ids, name, crafting_speed, productivity]) =>
+    const machines = three_copy_machines.flatMap(([ids, name, crafting_speed, productivity]) =>
         ids.map(id => ({id, recipe: recipeRef(name), crafting_speed, productivity})));
     const endpoint = (id: number | "belt") => typeof id === "number" ? {type: "machine" as const, id} : {type: "belt" as const, id: 1};
-    const inserters = threeCopyPairs.map(([source, sink]) => ({source: endpoint(source), sink: endpoint(sink), stack_size: 4}));
+    const inserters = three_copy_pairs.map(([source, sink]) => ({source: endpoint(source), sink: endpoint(sink), stack_size: 4}));
 
     assertOwnClockHardware(hardwareRecording(machines, inserters), config);
 });

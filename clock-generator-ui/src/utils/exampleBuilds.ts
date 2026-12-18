@@ -57,7 +57,7 @@ const countOf = (n: number, one: string, many: string) => `${n} ${n === 1 ? one 
 /** "240/s · 11 copies · 1 machine, 2 inserters"; "400/s destroyed · 1 copy · …" for a rate that counts the item destroyed */
 export function exampleSummary(example: ExampleBuild, locale?: Intl.LocalesArgument): string {
     return [
-        `${formatRateText(example.items_per_second, { productKind: productKindOf(example.item), locale })}${example.counts === 'destroyed' ? ' destroyed' : ''}`,
+        `${formatRateText(example.items_per_second, { product_kind: productKindOf(example.item), locale })}${example.counts === 'destroyed' ? ' destroyed' : ''}`,
         copiesText(example.copies, locale),
         `${countOf(example.machines, 'machine', 'machines')}, ${countOf(example.inserters, 'inserter', 'inserters')}`,
     ].join(' · ');

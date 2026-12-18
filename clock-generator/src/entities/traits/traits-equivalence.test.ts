@@ -46,7 +46,7 @@ const BEFORE = {
     ]),
     /** The belt speed switch (belt.ts) */
     belt_speed: new Map([["transport-belt", 15], ["fast-transport-belt", 30], ["express-transport-belt", 45], ["turbo-transport-belt", 60]]),
-    /** The prototypes that wait for a full hand: those with `wait_for_full_hand` in the game data (before the fix of #452, the `bulk` ones at a placer) */
+    /** The prototypes that wait for a full hand: those with `wait_for_full_hand` in the game data (before the fix, the `bulk` ones at a placer) */
     waits_for_full_hand: new Set(["stack-inserter"]),
     /** The arm gate (belt-hand-pickup.ts) and the scope check (inserter-scope.ts isLegendaryStackInserter) */
     belt_arm: (prototype: string, quality: string) => prototype === "stack-inserter" && quality === "legendary",
@@ -97,14 +97,14 @@ function checkMachines(registry: ReadableEntityRegistry, traits: ConfigTraits): 
         same([t.loop.self_ingredients, t.loop.looping_ingredients, t.loop.seeded],
             [[...machine.self_ingredients], [...machine.looping_ingredients], machine.looping_ingredients.size > 0], `${id} loop`);
         same(t.output_block.per_result.map(block => [block.item, block.ingredients_blocked_at, block.held_limit, block.stack]),
-            machine.outputs.map(output => [output.outputBlock.item_name, output.outputBlock.ingredients_blocked_at, output.outputBlock.held_limit, output.outputBlock.max_stack_size]),
+            machine.outputs.map(output => [output.output_block.item_name, output.output_block.ingredients_blocked_at, output.output_block.held_limit, output.output_block.max_stack_size]),
             `${id} output blocks`);
         // the class gives what the furnace rule gave: the recipe selection, and the main product's block by the old switch
         const prototype = machine.metadata.prototype ?? "";
         const furnace_rule = BEFORE.furnace_rule.has(prototype);
         same(t.recipe_selection.mode === "by-input", furnace_rule, `${id} recipe selection`);
         same(machineRecipeSelection(machine), t.recipe_selection, `${id} entity's recipe selection`);
-        same(machine.output.outputBlock, furnace_rule ? OutputBlock.forFurnace(machine.metadata.recipe)
+        same(machine.output.output_block, furnace_rule ? OutputBlock.forFurnace(machine.metadata.recipe)
             : OutputBlock.forMachine(machine.metadata.recipe, machine.overload_multiplier), `${id} main output block by the old rule`);
         // the burner from the data gives what the burner table gave: which machines burn fuel, and what they burn
         const table_source = BEFORE.burner_table.get(prototype);

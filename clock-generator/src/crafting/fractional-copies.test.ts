@@ -45,15 +45,15 @@ describe("copies in the target output schema", () => {
 describe("the rate of one copy", () => {
     it("is the target divided by a fractional number of copies, as an exact fraction", () => {
         const two_and_a_half = perCopy(2.5);
-        expect([two_and_a_half.getNumerator, two_and_a_half.getDenominator]).toEqual([96, 1]);
+        expect([two_and_a_half.get_numerator, two_and_a_half.get_denominator]).toEqual([96, 1]);
         const five_and_a_half = perCopy(5.5);
-        expect([five_and_a_half.getNumerator, five_and_a_half.getDenominator]).toEqual([480, 11]);
+        expect([five_and_a_half.get_numerator, five_and_a_half.get_denominator]).toEqual([480, 11]);
         expect(five_and_a_half.multiply(fraction(5.5)).toString()).toBe("240");
     });
 
     it("keeps today's numbers for a whole number of copies", () => {
         const four = perCopy(4);
-        expect([four.getNumerator, four.getDenominator]).toEqual([60, 1]);
+        expect([four.get_numerator, four.get_denominator]).toEqual([60, 1]);
         const one = TargetProductionRate.fromConfig(target(1));
         expect(one.machine_production_rate.amount_per_second.toString()).toBe("240");
         expect(one.copies).toBe(1);

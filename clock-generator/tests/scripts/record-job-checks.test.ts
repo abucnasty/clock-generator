@@ -59,11 +59,11 @@ describe('runJobChecks', () => {
     });
 
     it.each(['native', 'as_built'] as const)('fails a fluid job when the selected clock is missing the %s fluid verdict', judge => {
-        const fluidResult = (native?: string, asBuilt?: string) => ({
+        const fluidResult = (native?: string, as_built?: string) => ({
             ...generated,
             alternatives: [{ ...generated.alternatives[0], result: { stability_check: {
                 fluid_balance: native === undefined ? undefined : { verdict: native },
-                as_built: { fluid_balance: asBuilt === undefined ? undefined : { verdict: asBuilt } },
+                as_built: { fluid_balance: as_built === undefined ? undefined : { verdict: as_built } },
             } } }],
         } as unknown as ClockAlternativesResult);
         const run = (result: ClockAlternativesResult) => runJobChecks('fluid-iron-sweep-001-plain', config, result);

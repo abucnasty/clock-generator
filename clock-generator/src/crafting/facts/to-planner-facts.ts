@@ -112,7 +112,7 @@ function landsIn(sink: InserterConfig["sink"], item: ItemRef, traits: ConfigTrai
  * use the traits, with an explicit drop spot's own stack size where it differs from the hand lane.
  */
 function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, traits: ConfigTraits,
-    outputOf: ReturnType<typeof beltOutputOf>, beltsOfFillers: ReadonlyMap<number, number>): InserterEdge[] {
+    outputOf: ReturnType<typeof beltOutputOf>, belts_of_fillers: ReadonlyMap<number, number>): InserterEdge[] {
     const { source, sink } = config;
     return t.hand.by_item.map(({ item, hand }, index) => {
         const timing = t.timing.by_item[index];
@@ -124,7 +124,7 @@ function inserterEdges(config: InserterConfig, id: number, t: InserterTraits, tr
             : sink.drop !== undefined ? laneKey(sink.id, dropSpotLaneOf(sink.drop))
                 : timing.sink_lane ?? laneKey(sink.id, 1);
         const splitter_feeders = source.type === EntityType.BELT ? (source.splitter_feeds ?? []).flatMap(feed =>
-            sameItem(feed.item, item) && feed.belt !== source.id && beltsOfFillers.get(feed.inserter) === feed.belt
+            sameItem(feed.item, item) && feed.belt !== source.id && belts_of_fillers.get(feed.inserter) === feed.belt
                 && timing.source_lanes.includes(laneKey(source.id, feed.lane))
                 ? [EntityId.forInserter(feed.inserter).id] : []) : [];
         // a drop spot on another lane than the one the trait times the drop on
@@ -203,11 +203,11 @@ export function toPlannerFacts(config: Config): PlannerFacts {
     const has_single_item_drops = config.inserters.some((inserter, index) => inserter.sink.type === EntityType.BELT
         && (traits[EntityId.forInserter(inserter.id ?? index + 1).id] as InserterTraits).hand.max_belt_stack_size === 1);
     const outputOf = config.output_lines !== undefined || has_single_item_drops ? beltOutputOf(config) : () => null;
-    const beltsOfFillers = new Map(config.inserters.flatMap((arm, index) => arm.sink.type === EntityType.BELT
+    const belts_of_fillers = new Map(config.inserters.flatMap((arm, index) => arm.sink.type === EntityType.BELT
         ? [[arm.id ?? index + 1, arm.sink.id] as const] : []));
     const inserter_edges = config.inserters.map((inserter, index) => {
         const id = inserter.id ?? index + 1;
-        return inserterEdges(inserter, id, traits[EntityId.forInserter(id).id] as InserterTraits, traits, outputOf, beltsOfFillers);
+        return inserterEdges(inserter, id, traits[EntityId.forInserter(id).id] as InserterTraits, traits, outputOf, belts_of_fillers);
     });
     const edges: PlannerEdge[] = [
         ...inserter_edges.flat(),

@@ -121,8 +121,8 @@ const line = (first: number, pieces: number[]): BeltLine => ({
     ],
 });
 
-const geometryWith = (endList: InserterEnds[], lines: BeltLine[] = []): BuildGeometry => ({
-    ends: endList,
+const geometryWith = (end_list: InserterEnds[], lines: BeltLine[] = []): BuildGeometry => ({
+    ends: end_list,
     pickups: [],
     drops: [],
     lines,
@@ -148,12 +148,12 @@ const flowsWith = (part: FlowsPart = {}): BuildFlows => ({
     ...part,
 });
 
-const laneOf = (lineFirst: number, lane: 1 | 2, items: string[], source: LaneFlow["source"] = "drops", waiting = false): LaneFlow => ({ line: lineFirst, lane, items: items.map(name => fixtureItem(name)), source, waiting, read_at: "whole-line" });
+const laneOf = (line_first: number, lane: 1 | 2, items: string[], source: LaneFlow["source"] = "drops", waiting = false): LaneFlow => ({ line: line_first, lane, items: items.map(name => fixtureItem(name)), source, waiting, read_at: "whole-line" });
 const onPiece = (piece: number, lane: 1 | 2, items: string[]): PieceLane => ({ piece, lane, items: items.map(name => fixtureItem(name)) });
-const question = (lineFirst: number, lane: 1 | 2, candidates: string[]): BuildFlows["questions"][number] => ({
+const question = (line_first: number, lane: 1 | 2, candidates: string[]): BuildFlows["questions"][number] => ({
     type: "lane-item",
-    key: `lane-item:${lineFirst}:${lane}`,
-    subject: { entity_number: lineFirst, lane },
+    key: `lane-item:${line_first}:${lane}`,
+    subject: { entity_number: line_first, lane },
     candidates: candidates.map(name => fixtureItem(name)),
 });
 
@@ -262,7 +262,7 @@ describe("belts", () => {
     const rowOf = (first: number, y: number) => [1, 2, 3].map((i) => spot(first + i - 1, "turbo-transport-belt", i + 0.5, y + 0.5, { direction: 4 }));
     const world = withWorld([...rowOf(1, 0), ...rowOf(11, 2), ...rowOf(31, 4), spot(20, "turbo-splitter", 8, 10.5, { direction: 4 }), spot(21, "turbo-loader", 12.5, 10, { direction: 4 }), spot(22, "turbo-splitter", 8, 14.5, { direction: 4 }), spot(23, "turbo-loader", 12.5, 14, { direction: 4 }), spot(24, "turbo-transport-belt", 4.5, 14.5, { direction: 4 })]);
     const lines = [line(1, [1, 2, 3]), line(11, [11, 12, 13]), line(31, [31, 32, 33])];
-    const idsFor = (flows: BuildFlows, lineList = lines) => idsOf(world, [], geometryWith([], lineList), flows, IDS_DATA);
+    const idsFor = (flows: BuildFlows, line_list = lines) => idsOf(world, [], geometryWith([], line_list), flows, IDS_DATA);
     const both = (first: number, pieces: number[], l1: string, l2: string): [LaneFlow[], PieceLane[]] => [
         [laneOf(first, 1, [l1]), laneOf(first, 2, [l2])],
         pieces.flatMap((p) => [onPiece(p, 1, [l1]), onPiece(p, 2, [l2])]),
@@ -374,13 +374,13 @@ describe("belts", () => {
         // inserters 40 and 41: a chest with an item onto line 1 and onto line 11
         const w = withWorld([...rowOf(1, 0), ...rowOf(11, 2), spot(50, "steel-chest", 20.5, 20.5), spot(40, "stack-inserter", 20.5, 22.5), spot(41, "stack-inserter", 20.5, 24.5)]);
         const geometry = geometryWith([ends(w, 40, 50, 1), ends(w, 41, 50, 11)], [line(1, [1, 2, 3]), line(11, [11, 12, 13])]);
-        const openFlows = flowsWith({
+        const open_flows = flowsWith({
             chests: [{ entity_number: 50, items: [{ name: "iron-plate", quality: "normal" }] }],
             lanes: [laneOf(1, 1, ["a-item", "b-item"]), laneOf(1, 2, ["b-item"]), laneOf(11, 1, ["copper-plate"]), laneOf(11, 2, ["copper-plate"])],
             pieces: [onPiece(11, 1, ["copper-plate"]), onPiece(11, 2, ["copper-plate"])],
             questions: [question(1, 1, ["a-item", "b-item"])],
         });
-        const open = idsOf(w, [], geometry, openFlows, IDS_DATA);
+        const open = idsOf(w, [], geometry, open_flows, IDS_DATA);
         expect(open.belts.map((b) => [b.id, b.first_line])).toEqual([[1, 11]]);
         expect(open.final).toBe(false);
         expect(open.inserters.map((i) => [i.id, i.entity_number])).toEqual([[1, 41]]);
@@ -630,9 +630,9 @@ describe("purity and malformed input", () => {
 
     it("gives deep-equal output for the input's lists in another order", () => {
         const reversed = <T>(list: readonly T[]) => [...list].reverse();
-        const shuffledWorld: BuildWorld = { ...world, entities: reversed(world.entities) };
+        const shuffled_world: BuildWorld = { ...world, entities: reversed(world.entities) };
         const shuffled = idsOf(
-            shuffledWorld,
+            shuffled_world,
             reversed(entities),
             { ...geometry, ends: reversed(geometry.ends), lines: reversed(geometry.lines) },
             { ...flows, lanes: reversed(flows.lanes), pieces: reversed(flows.pieces), machines: reversed(flows.machines), chests: reversed(flows.chests), drills: reversed(flows.drills) },
@@ -793,7 +793,7 @@ function pipelineOf(entities: BlueprintEntityRead[], inputs: FlowsInputs): Pipel
     return { entities, world, geometry, flows, ids: idsOf(world, entities, geometry, flows, IDS_DATA) };
 }
 
-type Answered = { answers: Record<string, ItemRef>; fromRead: string[]; unanswered: string[]; frameNotes: string[] };
+type Answered = { answers: Record<string, ItemRef>; from_read: string[]; unanswered: string[]; frame_notes: string[] };
 
 /**
  * The answers that the read gives to the questions of the flows, asked again after each round: a drill's ore from the read
@@ -801,67 +801,67 @@ type Answered = { answers: Record<string, ItemRef>; fromRead: string[]; unanswer
  */
 function answersFrom(entities: BlueprintEntityRead[], file: ReadFile, frames: Frame[], setpoint: ItemRef | undefined): Answered & { pipeline: Pipeline } {
     const answers: Record<string, ItemRef> = {};
-    const fromRead: string[] = [];
+    const from_read: string[] = [];
     const unanswered = new Set<string>();
-    const frameNotes: string[] = [];
-    const readsList = frameReadsOf(file);
+    const frame_notes: string[] = [];
+    const reads_list = frameReadsOf(file);
     for (let round = 0; round < 12; round += 1) {
         const pipeline = pipelineOf(entities, { answers, setpoint: { item: setpoint } });
         const fresh = pipeline.flows.questions.filter((q) => answers[q.key] === undefined);
-        if (fresh.length === 0) return { answers, fromRead, unanswered: [...unanswered], frameNotes, pipeline };
+        if (fresh.length === 0) return { answers, from_read, unanswered: [...unanswered], frame_notes, pipeline };
         let added = 0;
         for (const q of fresh) {
             let value: ItemRef | undefined;
             for (const [k, frame] of frames.entries()) {
-                const hit = (list: string, number: number) => readsList.find((r) => r.list === list && entityUnderRead(entities, frame, r)?.entity_number === number);
+                const hit = (list: string, number: number) => reads_list.find((r) => r.list === list && entityUnderRead(entities, frame, r)?.entity_number === number);
                 if (q.type === "drill-ore") {
                     const r = hit("drills", q.subject.entity_number);
                     value = r === undefined ? undefined : recordedItem(drillsOf(file)[r.index]?.mined_item_name);
                 } else {
-                    const lineOfQuestion = pipeline.geometry.lines.find((l) => l.first === q.subject.entity_number);
+                    const line_of_question = pipeline.geometry.lines.find((l) => l.first === q.subject.entity_number);
                     for (const end of [...pipeline.geometry.ends].sort((a, b) => a.inserter - b.inserter)) {
                         for (const side of ["source", "sink"] as const) {
                             const e = end[side];
-                            if (value !== undefined || !e || e.target !== "belt" || !lineOfQuestion?.pieces.includes(e.entity_number)) continue;
+                            if (value !== undefined || !e || e.target !== "belt" || !line_of_question?.pieces.includes(e.entity_number)) continue;
                             const r = hit("inserters", end.inserter);
-                            const readEnd = r === undefined ? undefined : file.inserters?.[r.index][side];
-                            const belt = readEnd?.type === "belt" ? file.belts?.find((b) => b.id === readEnd.id) : undefined;
+                            const read_end = r === undefined ? undefined : file.inserters?.[r.index][side];
+                            const belt = read_end?.type === "belt" ? file.belts?.find((b) => b.id === read_end.id) : undefined;
                             if (belt?.lanes?.length === 2) value = recordedItem(belt.lanes[(q.subject.lane as number) - 1].ingredient);
                         }
                     }
                 }
                 if (value !== undefined) {
-                    if (k > 0) frameNotes.push(`${q.key}: tied frame ${k} (${frame.transform} ${frame.translation.x}, ${frame.translation.y})`);
+                    if (k > 0) frame_notes.push(`${q.key}: tied frame ${k} (${frame.transform} ${frame.translation.x}, ${frame.translation.y})`);
                     break;
                 }
             }
             if (value === undefined) unanswered.add(q.key);
             else {
                 answers[q.key] = value;
-                fromRead.push(q.key);
+                from_read.push(q.key);
                 added += 1;
             }
         }
-        if (added === 0) return { answers, fromRead, unanswered: [...unanswered], frameNotes, pipeline };
+        if (added === 0) return { answers, from_read, unanswered: [...unanswered], frame_notes, pipeline };
     }
     throw new Error("answers did not settle");
 }
 
 type EndKind = "inserter" | "drill" | "result";
-type Check = { problems: string[]; counts: Record<string, { read: number; paired: number; imported: number; outside: number; idsEqual: number }>; beltPairs: number; ends: Record<EndKind, { agree: number; total: number }>; beltLanesEqual: { equal: number; total: number } };
+type Check = { problems: string[]; counts: Record<string, { read: number; paired: number; imported: number; outside: number; ids_equal: number }>; belt_pairs: number; ends: Record<EndKind, { agree: number; total: number }>; belt_lanes_equal: { equal: number; total: number } };
 
 /** Pairs the read with the import under a frame, and lists what differs */
 function checkUnder(entities: BlueprintEntityRead[], file: ReadFile, frame: Frame, ids: BuildIds): Check {
     const problems: string[] = [];
-    const readsList = frameReadsOf(file);
-    const pairedOf = new Map<string, number>(); // `${list}:${index}` -> blueprint entity number
-    for (const r of readsList) {
+    const reads_list = frameReadsOf(file);
+    const paired_of = new Map<string, number>(); // `${list}:${index}` -> blueprint entity number
+    for (const r of reads_list) {
         const e = entityUnderRead(entities, frame, r);
-        if (e) pairedOf.set(`${r.list}:${r.index}`, e.entity_number);
+        if (e) paired_of.set(`${r.list}:${r.index}`, e.entity_number);
     }
     const counts: Check["counts"] = {};
     const maps: Record<string, Map<number, number>> = { machines: new Map(), chests: new Map(), drills: new Map(), inserters: new Map() };
-    const importOf: Record<string, Map<number, { id: number }>> = {
+    const import_of: Record<string, Map<number, { id: number }>> = {
         machines: new Map(ids.machines.map((m) => [m.entity_number, m])),
         chests: new Map(ids.chests.map((m) => [m.entity_number, m])),
         drills: new Map(ids.drills.map((m) => [m.entity_number, m])),
@@ -873,90 +873,90 @@ function checkUnder(entities: BlueprintEntityRead[], file: ReadFile, frame: Fram
         if (list === "drills") return drillsOf(file)[index].id;
         return index + 1;
     };
-    const readTotals: Record<string, number> = { machines: file.machines?.length ?? 0, chests: file.chests?.length ?? 0, drills: drillsOf(file).length, inserters: file.inserters?.length ?? 0 };
+    const read_totals: Record<string, number> = { machines: file.machines?.length ?? 0, chests: file.chests?.length ?? 0, drills: drillsOf(file).length, inserters: file.inserters?.length ?? 0 };
     for (const list of ["machines", "chests", "drills", "inserters"]) {
         let paired = 0;
-        let idsEqual = 0;
-        const seenImport = new Set<number>();
-        for (let index = 0; index < readTotals[list]; index += 1) {
-            const n = pairedOf.get(`${list}:${index}`);
+        let ids_equal = 0;
+        const seen_import = new Set<number>();
+        for (let index = 0; index < read_totals[list]; index += 1) {
+            const n = paired_of.get(`${list}:${index}`);
             if (n === undefined) {
                 problems.push(`${list} ${readIdOf(list, index)}: no blueprint entity under the frame`);
                 continue;
             }
-            const imported = importOf[list].get(n);
+            const imported = import_of[list].get(n);
             if (!imported) {
                 problems.push(`${list} ${readIdOf(list, index)}: blueprint entity ${n} has no id`);
                 continue;
             }
-            if (seenImport.has(n)) problems.push(`${list} ${readIdOf(list, index)}: entity ${n} paired twice`);
-            seenImport.add(n);
+            if (seen_import.has(n)) problems.push(`${list} ${readIdOf(list, index)}: entity ${n} paired twice`);
+            seen_import.add(n);
             paired += 1;
             maps[list].set(readIdOf(list, index), imported.id);
-            if (imported.id === readIdOf(list, index)) idsEqual += 1;
+            if (imported.id === readIdOf(list, index)) ids_equal += 1;
         }
-        const imports = [...importOf[list].keys()].length;
+        const imports = [...import_of[list].keys()].length;
         if (new Set(maps[list].values()).size !== maps[list].size) problems.push(`${list}: the map from read id to import id is not one to one`);
-        counts[list] = { read: readTotals[list], paired, imported: imports, outside: imports - paired, idsEqual };
+        counts[list] = { read: read_totals[list], paired, imported: imports, outside: imports - paired, ids_equal };
     }
     // chest types
     for (const [index, c] of (file.chests ?? []).entries()) {
-        const n = pairedOf.get(`chests:${index}`);
+        const n = paired_of.get(`chests:${index}`);
         const imported = n === undefined ? undefined : ids.chests.find((x) => x.entity_number === n);
         if (imported && c.type !== imported.chest_type) problems.push(`chest ${c.id}: type ${c.type} against ${imported.chest_type}`);
     }
     // the ends of each inserter, a drill's target and a result target, under the maps
-    const beltMap = new Map<number, number>();
+    const belt_map = new Map<number, number>();
     const ends: Check["ends"] = { inserter: { agree: 0, total: 0 }, drill: { agree: 0, total: 0 }, result: { agree: 0, total: 0 } };
-    const mapped = (kind: EndKind, end: ReadEnd, importEnd: { type: string; id: number }, what: string): boolean => {
+    const mapped = (kind: EndKind, end: ReadEnd, import_end: { type: string; id: number }, what: string): boolean => {
         ends[kind].total += 1;
         const mine = end.type === "machine" ? maps.machines : end.type === "chest" ? maps.chests : null;
-        if (end.type !== importEnd.type) {
-            problems.push(`${what}: type ${end.type} against ${importEnd.type}`);
+        if (end.type !== import_end.type) {
+            problems.push(`${what}: type ${end.type} against ${import_end.type}`);
             return false;
         }
         if (mine === null) {
-            const known = beltMap.get(end.id);
-            if (known !== undefined && known !== importEnd.id) {
-                problems.push(`${what}: belt ${end.id} is import belt ${known} and ${importEnd.id}`);
+            const known = belt_map.get(end.id);
+            if (known !== undefined && known !== import_end.id) {
+                problems.push(`${what}: belt ${end.id} is import belt ${known} and ${import_end.id}`);
                 return false;
             }
-            beltMap.set(end.id, importEnd.id);
-        } else if (mine.get(end.id) !== importEnd.id) {
-            problems.push(`${what}: ${end.type} ${end.id} is import ${mine.get(end.id)} against ${importEnd.id}`);
+            belt_map.set(end.id, import_end.id);
+        } else if (mine.get(end.id) !== import_end.id) {
+            problems.push(`${what}: ${end.type} ${end.id} is import ${mine.get(end.id)} against ${import_end.id}`);
             return false;
         }
         ends[kind].agree += 1;
         return true;
     };
     (file.inserters ?? []).forEach((r, index) => {
-        const n = pairedOf.get(`inserters:${index}`);
+        const n = paired_of.get(`inserters:${index}`);
         const imported = n === undefined ? undefined : ids.inserters.find((x) => x.entity_number === n);
         if (!imported) return;
         mapped("inserter", r.source, imported.source, `inserter ${index + 1} pickup`);
         mapped("inserter", r.sink, imported.sink, `inserter ${index + 1} drop`);
     });
     (drillsOf(file)).forEach((r, index) => {
-        const n = pairedOf.get(`drills:${index}`);
+        const n = paired_of.get(`drills:${index}`);
         const imported = n === undefined ? undefined : ids.drills.find((x) => x.entity_number === n);
         if (imported && r.target) mapped("drill", r.target, imported.target, `drill ${r.id} target`);
     });
     (file.machines ?? []).forEach((r, index) => {
-        const n = pairedOf.get(`machines:${index}`);
+        const n = paired_of.get(`machines:${index}`);
         const imported = n === undefined ? undefined : ids.machines.find((x) => x.entity_number === n);
         if (!imported || !r.result_target) return;
         if (imported.result_target === null) problems.push(`machine ${r.id}: result target ${r.result_target.type} ${r.result_target.id} against none`);
         else mapped("result", r.result_target, imported.result_target, `machine ${r.id} result target`);
     });
-    if (new Set(beltMap.values()).size !== beltMap.size) problems.push("the belt map is not one to one");
-    let lanesEqual = 0;
-    for (const [readBelt, importBelt] of beltMap) {
-        const r = file.belts?.find((b) => b.id === readBelt)?.lanes?.map(lane => recordedItem(lane.ingredient) ?? null) ?? [];
-        const i = ids.belts.find((b) => b.id === importBelt)?.lanes.map((l) => l.ingredient) ?? [];
-        if (r.length === i.length && r.every((item, lane) => sameItem(item, i[lane]))) lanesEqual += 1;
-        else problems.push(`belt ${readBelt}: lanes ${JSON.stringify(r.map(item => item?.name ?? ""))} against ${JSON.stringify(i.map(item => item?.name ?? ""))}`);
+    if (new Set(belt_map.values()).size !== belt_map.size) problems.push("the belt map is not one to one");
+    let lanes_equal = 0;
+    for (const [read_belt, import_belt] of belt_map) {
+        const r = file.belts?.find((b) => b.id === read_belt)?.lanes?.map(lane => recordedItem(lane.ingredient) ?? null) ?? [];
+        const i = ids.belts.find((b) => b.id === import_belt)?.lanes.map((l) => l.ingredient) ?? [];
+        if (r.length === i.length && r.every((item, lane) => sameItem(item, i[lane]))) lanes_equal += 1;
+        else problems.push(`belt ${read_belt}: lanes ${JSON.stringify(r.map(item => item?.name ?? ""))} against ${JSON.stringify(i.map(item => item?.name ?? ""))}`);
     }
-    return { problems, counts, beltPairs: beltMap.size, ends, beltLanesEqual: { equal: lanesEqual, total: beltMap.size } };
+    return { problems, counts, belt_pairs: belt_map.size, ends, belt_lanes_equal: { equal: lanes_equal, total: belt_map.size } };
 }
 
 type BuildRun = { name: string; entities: BlueprintEntityRead[]; file: ReadFile; frames: Frame[]; answered: Answered; pipeline: Pipeline; check: Check; tied: { frame: Frame; problems: string[]; answers: Record<string, ItemRef>; unanswered: string[]; check: Check }[] };
@@ -968,11 +968,11 @@ function runBuild(build: (typeof BUILDS)[number]): BuildRun {
     const setpoint = config.setpoint?.item;
     const candidates = candidateFrames(entities, frameReadsOf(file));
     const best = candidates[0];
-    const tiedFrames = candidates.slice(0, best.tie_count);
-    const sameTransform = tiedFrames.filter((c) => c.transform === best.transform);
-    const answered = answersFrom(entities, file, sameTransform, setpoint);
+    const tied_frames = candidates.slice(0, best.tie_count);
+    const same_transform = tied_frames.filter((c) => c.transform === best.transform);
+    const answered = answersFrom(entities, file, same_transform, setpoint);
     const check = checkUnder(entities, file, best, answered.pipeline.ids);
-    const tied = tiedFrames.map((frame) => {
+    const tied = tied_frames.map((frame) => {
         const a = answersFrom(entities, file, [frame], setpoint);
         return { frame, problems: [] as string[], answers: a.answers, unanswered: a.unanswered, check: checkUnder(entities, file, frame, a.pipeline.ids) };
     });
@@ -1022,7 +1022,7 @@ describe("the ids of the 7 sample builds under their frame", () => {
     });
 
     it("pairs the 13 belts that the inserter ends name one to one, with the read's lanes", () => {
-        expect(RUNS.map((run) => [run.name, run.check.beltPairs, run.check.beltLanesEqual])).toEqual([
+        expect(RUNS.map((run) => [run.name, run.check.belt_pairs, run.check.belt_lanes_equal])).toEqual([
             ["iron", 1, { equal: 1, total: 1 }],
             ["lithium", 1, { equal: 1, total: 1 }],
             ["steel", 1, { equal: 1, total: 1 }],
@@ -1051,8 +1051,8 @@ describe("witnesses", () => {
                 const c = run.check.counts[list];
                 rows.push([run.name, list, c.read, c.paired, c.imported, c.outside, run.check.problems.length, "-"].join("\t"));
             }
-            rows.push([run.name, "belts (by the inserter ends)", run.file.belts?.length ?? 0, run.check.beltPairs, run.pipeline.ids.belts.length, run.pipeline.ids.belts.length - run.check.beltPairs, run.check.problems.length, `lanes equal ${run.check.beltLanesEqual.equal} of ${run.check.beltLanesEqual.total}`].join("\t"));
-            rows.push([run.name, "inserter ends, drill targets, result targets", `${run.check.ends.inserter.total}, ${run.check.ends.drill.total}, ${run.check.ends.result.total}`, `${run.check.ends.inserter.agree}, ${run.check.ends.drill.agree}, ${run.check.ends.result.agree}`, "-", "-", run.check.problems.length, (run.answered.fromRead.length > 0 ? `answered from the read: ${run.answered.fromRead.join(" ")}` : "none answered from the read") + (run.answered.frameNotes.length > 0 ? `; ${run.answered.frameNotes.join("; ")}` : "")].join("\t"));
+            rows.push([run.name, "belts (by the inserter ends)", run.file.belts?.length ?? 0, run.check.belt_pairs, run.pipeline.ids.belts.length, run.pipeline.ids.belts.length - run.check.belt_pairs, run.check.problems.length, `lanes equal ${run.check.belt_lanes_equal.equal} of ${run.check.belt_lanes_equal.total}`].join("\t"));
+            rows.push([run.name, "inserter ends, drill targets, result targets", `${run.check.ends.inserter.total}, ${run.check.ends.drill.total}, ${run.check.ends.result.total}`, `${run.check.ends.inserter.agree}, ${run.check.ends.drill.agree}, ${run.check.ends.result.agree}`, "-", "-", run.check.problems.length, (run.answered.from_read.length > 0 ? `answered from the read: ${run.answered.from_read.join(" ")}` : "none answered from the read") + (run.answered.frame_notes.length > 0 ? `; ${run.answered.frame_notes.join("; ")}` : "")].join("\t"));
         }
         fs.writeFileSync(path.join(WITNESS!, "sample-builds-ids.tsv"), rows.join("\n") + "\n");
 
@@ -1060,14 +1060,14 @@ describe("witnesses", () => {
         for (const run of RUNS) {
             for (const t of run.tied) {
                 const chosen = t.frame.transform === run.tied[0].frame.transform && t.frame.translation.x === run.tied[0].frame.translation.x && t.frame.translation.y === run.tied[0].frame.translation.y;
-                const pairedAll = Object.values(t.check.counts).reduce((s, c) => s + c.paired, 0);
-                tied.push([run.name, t.frame.transform, `${t.frame.translation.x},${t.frame.translation.y}`, chosen ? "chosen" : "-", pairedAll, t.check.problems.length, Object.entries(t.answers).map(([key, value]) => `${key}=${value}`).join(" ") || "-", t.unanswered.join(" ") || "-", t.check.problems[0] ?? "-"].join("\t"));
+                const paired_all = Object.values(t.check.counts).reduce((s, c) => s + c.paired, 0);
+                tied.push([run.name, t.frame.transform, `${t.frame.translation.x},${t.frame.translation.y}`, chosen ? "chosen" : "-", paired_all, t.check.problems.length, Object.entries(t.answers).map(([key, value]) => `${key}=${value}`).join(" ") || "-", t.unanswered.join(" ") || "-", t.check.problems[0] ?? "-"].join("\t"));
             }
         }
         fs.writeFileSync(path.join(WITNESS!, "tied-frames.tsv"), tied.join("\n") + "\n");
 
         const order: string[] = ["build\tlist\tpaired\tids equal to the read's"];
-        for (const run of RUNS) for (const list of ["machines", "chests", "drills", "inserters"]) order.push([run.name, list, run.check.counts[list].paired, run.check.counts[list].idsEqual].join("\t"));
+        for (const run of RUNS) for (const list of ["machines", "chests", "drills", "inserters"]) order.push([run.name, list, run.check.counts[list].paired, run.check.counts[list].ids_equal].join("\t"));
         fs.writeFileSync(path.join(WITNESS!, "order.tsv"), order.join("\n") + "\n");
         expect(rows.length).toBeGreaterThan(1);
     });

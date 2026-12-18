@@ -23,7 +23,7 @@ export function findPreviewKey(id: FindPreviewId): string {
 
 export class FindPreviewTracker {
     private previews = new Map<string, FindPreviewEntry>();
-    private lastWithdrawal: FindPreviewEntry | undefined;
+    private last_withdrawal: FindPreviewEntry | undefined;
 
     accept(event: FindPreviewEvent): void {
         const key = findPreviewKey(event.id);
@@ -31,8 +31,8 @@ export class FindPreviewTracker {
         if (event.type === "issued" && entry === undefined) this.previews.set(key, event);
         if (entry === undefined || entry.reason !== undefined) return;
         if (event.type === "withdrawn") {
-            this.lastWithdrawal = { ...entry, reason: event.reason };
-            this.previews.set(key, this.lastWithdrawal);
+            this.last_withdrawal = { ...entry, reason: event.reason };
+            this.previews.set(key, this.last_withdrawal);
         }
         if (event.type === "promoted") this.previews.delete(key);
     }
@@ -41,9 +41,9 @@ export class FindPreviewTracker {
         return [...this.previews.values()];
     }
 
-    visible(showWithdrawal: boolean): FindPreviewEntry[] {
+    visible(show_withdrawal: boolean): FindPreviewEntry[] {
         const current = this.entries().reverse().find(preview => preview.reason === undefined);
-        const row = current ?? (showWithdrawal ? this.lastWithdrawal : undefined);
+        const row = current ?? (show_withdrawal ? this.last_withdrawal : undefined);
         return row === undefined ? [] : [row];
     }
 }

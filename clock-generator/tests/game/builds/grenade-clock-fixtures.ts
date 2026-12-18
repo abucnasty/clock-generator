@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import {expect} from "vitest";
 import {Config} from "../../../src/config";
-import {ConfigPaths} from "../../../src/config/config-paths";
+import {config_paths} from "../../../src/config/config-paths";
 import {loadConfigFromFile} from "../../../src/config/loader";
 import {recipeLabel} from "../../../src/data/item-ref";
 import {BuiltClock, builtClockIdentity} from "../../../src/harness/built-clock";
@@ -41,7 +41,7 @@ export function grenadeClockCases(): GrenadeClockCase[] {
     ];
 }
 
-const FOLDER = path.dirname(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+const FOLDER = path.dirname(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
 const BUILDS = {
     "one copy": {file: "grenade-240-fills-belt-exactly-hand-clock.blueprint", clock: {counter: 87, window_cycle_ticks: 112, first_value: 0} as BuiltClock, copies: 1, share: 1 / 7},
     "full build": {file: "grenade-240-fills-belt-exactly-full-build.blueprint", clock: {counter: 1, window_cycle_ticks: 112, first_value: 0} as BuiltClock, copies: 7, share: 1},
@@ -75,7 +75,7 @@ export function assertGrenadeHardware(recording: Recording, config: Config, copi
 }
 
 export async function grenadeClockScenario(variant: GrenadeClockCase): Promise<PickupClockScenario> {
-    const config = await loadConfigFromFile(ConfigPaths.GRENADE_240_FILLS_BELT_EXACTLY);
+    const config = await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY);
     const generated = variant.kind === "generated clock";
     const {clock, copies, share} = BUILDS[variant.build];
     return {
@@ -88,7 +88,7 @@ export async function grenadeClockScenario(variant: GrenadeClockCase): Promise<P
         builtClockSha256: () => handMadeClockHash(variant.build),
         ...(generated && {alternative: GENERATED_ALTERNATIVE, copies}),
         ...(variant.staged && {staged: true, backpressure: variant.backpressure}),
-        probeFile: path.join(__dirname, "grenade-clock-probe.lua"),
+        probe_file: path.join(__dirname, "grenade-clock-probe.lua"),
         probe: {family: "grenade", stackSize: 4},
         controls: path.join(__dirname, "grenade-clock-controls.json"),
         assertHardware: recording => assertGrenadeHardware(recording, config, copies),

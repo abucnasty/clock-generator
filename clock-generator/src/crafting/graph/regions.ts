@@ -349,7 +349,7 @@ export function regionOrbitsOf(
                 const of_region = regions.map(region => keys.filter(key => region.nodes.includes(key)));
                 if (of_region.flat().length !== keys.length) return false;
                 const share = use.crafts_needed.divide(regions.length);
-                return of_region.some(keys_in => keys_in.reduce((sum, key) => sum.add(capacity.get(key)!), fraction(0)).subtract(share).getNumerator < 0);
+                return of_region.some(keys_in => keys_in.reduce((sum, key) => sum.add(capacity.get(key)!), fraction(0)).subtract(share).get_numerator < 0);
             });
             if (short) {
                 out.push({ kind: "refused", reason: "capacity_short", group, anchor: anchor_list, regions });

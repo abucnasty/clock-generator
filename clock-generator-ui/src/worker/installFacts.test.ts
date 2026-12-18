@@ -29,7 +29,7 @@ const blueprint = (...descriptions: string[]) => described(Object.fromEntries(de
 
 const empty = blueprint();
 // only whether it is there is read
-const someBlueprint = {} as NonNullable<BlueprintGenerationResult['modulo_blueprint']>;
+const some_blueprint = {} as NonNullable<BlueprintGenerationResult['modulo_blueprint']>;
 
 /** A clock's schedule rows, already in order, its blueprint, the drill rows it should have and its wake windows */
 type DrillCase = [string, number[][], Input['blueprint'], number[][], Input['clock_windows']?];
@@ -59,7 +59,7 @@ describe('installFactsOf', () => {
     });
 
     it('is a book exactly when there is a modulo blueprint', () => {
-        expect(factsOf({ schedule: schedule([[1]]), blueprint: empty, modulo_blueprint: someBlueprint }).book).toBe(true);
+        expect(factsOf({ schedule: schedule([[1]]), blueprint: empty, modulo_blueprint: some_blueprint }).book).toBe(true);
         expect(factsOf({ schedule: schedule([[1]]), blueprint: empty, modulo_blueprint: undefined }).book).toBe(false);
         expect(factsOf({ schedule: schedule([[1]]), blueprint: empty }).book).toBe(false);
     });
@@ -193,7 +193,7 @@ describe('installFactsOf', () => {
     });
 
     it('is plain data that survives postMessage', () => {
-        const facts = factsOf({ schedule: schedule([[2, 1], [4]]), blueprint: blueprint('Drill 1 for z'), modulo_blueprint: someBlueprint });
+        const facts = factsOf({ schedule: schedule([[2, 1], [4]]), blueprint: blueprint('Drill 1 for z'), modulo_blueprint: some_blueprint });
         expect(structuredClone(facts)).toEqual(facts);
     });
 });

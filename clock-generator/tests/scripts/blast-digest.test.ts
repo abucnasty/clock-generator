@@ -127,8 +127,8 @@ describe('the digest of an alternative and of a job', () => {
     });
 
     it.each(['native', 'as_built'] as const)('digests a change to the %s fluid verdict on its own', judge => {
-        const digest = (native: string, asBuilt: string) => digestAlternative(alternative({}, {
-            stability_check: { holds: true, fluid_balance: { verdict: native }, as_built: { holds: true, fluid_balance: { verdict: asBuilt } } },
+        const digest = (native: string, as_built: string) => digestAlternative(alternative({}, {
+            stability_check: { holds: true, fluid_balance: { verdict: native }, as_built: { holds: true, fluid_balance: { verdict: as_built } } },
         }), undefined);
         const before = digest('Steady', 'Steady');
         const after = judge === 'native' ? digest('Constrained', 'Steady') : digest('Steady', 'Constrained');

@@ -72,7 +72,7 @@ function thrownBy(run: () => unknown) {
 /** A run's values by the fields the seam compares runs by (run-corpus.ts): a core-mode run gives no live member */
 const fieldsOf = (run: BuildRun) => corpusFieldValues(run, clocks => new Map([...clocks].map(([id, clock]) =>
     [id, { ...clock, inserter_id: { ...clock.inserter_id }, window: { ...clock.window } }] as const)));
-const chestCases = [
+const chest_cases = [
     { name: "inferred", config: chestFed(["iron-ore", "coal"]) },
     { name: "explicit", config: chestFed(["iron-ore", "coal"], "coal") },
 ] as const;
@@ -81,8 +81,7 @@ type FuelReference = Record<"inferred" | "explicit" | "high" | "supplied" | "nam
     refused: Omit<ReturnType<typeof thrownBy>["value"], "issues"> & {
         issues: (Omit<InserterCoverageError["issues"][number], "recipe"> & { recipe: string })[];
     };
-    planningFuel: BuildRun["fuel_levels"];
-};
+} & Record<"planningFuel", BuildRun["fuel_levels"]>;
 const reference = decodeCorpus(readFileSync(path.join(__dirname, "burner-reference.json"), "utf8")) as FuelReference;
 
 test("a belt-fed burner that names no fuel burns the coal its belt brings: the core answers the run, equal by value to TypeScript's", () => {
@@ -112,12 +111,12 @@ test("the planning run records the steel furnace fuel levels for verification", 
 });
 
 test("the chest-fed burner's direct answers agree for inferred and explicit coal", () => {
-    const [inferred, explicit] = chestCases.map(({ config }) => coreAnswer(config));
+    const [inferred, explicit] = chest_cases.map(({ config }) => coreAnswer(config));
     expect([inferred.ok, explicit.ok]).toEqual([true, true]);
     expect(inferred).toEqual(explicit);
 });
 
-test.each(chestCases)("a chest-fed burner with $name coal matches the TypeScript run on the core", ({ config, name }) => {
+test.each(chest_cases)("a chest-fed burner with $name coal matches the TypeScript run on the core", ({ config, name }) => {
     const result = fieldsOf(runBuild(config, options()));
     expect(runBackendCounts()?.answered.seam).toBe(1);
     expect(result).toEqual(reference[name]);

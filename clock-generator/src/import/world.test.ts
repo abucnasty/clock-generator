@@ -133,8 +133,8 @@ function entitiesOf(file: string): WorldEntity[] {
     return list.map(toWorldEntity);
 }
 
-const sampleEntities = entitiesOf(SAMPLE);
-const sampleWorld = worldOf(sampleEntities, DATA);
+const sample_entities = entitiesOf(SAMPLE);
+const sample_world = worldOf(sample_entities, DATA);
 
 // ---------------------------------------------------------------- the comparison with the game's reads
 
@@ -151,29 +151,29 @@ function compareWithGame(world: BuildWorld) {
         else diffs.push(`${what}: world ${JSON.stringify(mine)}, game ${JSON.stringify(game)}`);
     };
 
-    const pieceAtPosition = new Map<string, BeltPiece>();
+    const piece_at_position = new Map<string, BeltPiece>();
     for (const piece of world.pieces) {
         const position = world.entity(piece.entity_number)!.position;
-        pieceAtPosition.set(`${position.x},${position.y}`, piece);
+        piece_at_position.set(`${position.x},${position.y}`, piece);
     }
-    const unitOf = new Map<number, number>();
-    const gameByUnit = new Map(reads.pieces.map((p) => [p.unit, p]));
+    const unit_of = new Map<number, number>();
+    const game_by_unit = new Map(reads.pieces.map((p) => [p.unit, p]));
     for (const g of reads.pieces) {
-        const piece = pieceAtPosition.get(`${g.position.x - OX},${g.position.y - OY}`);
+        const piece = piece_at_position.get(`${g.position.x - OX},${g.position.y - OY}`);
         if (!piece) diffs.push(`game piece ${g.unit}: the world has no belt piece there`);
-        else unitOf.set(piece.entity_number, g.unit);
+        else unit_of.set(piece.entity_number, g.unit);
     }
-    const U = (n: number | null | undefined) => (n === null || n === undefined ? null : (unitOf.get(n) ?? -n));
-    const recorded = world.pieces.filter((p) => unitOf.has(p.entity_number));
+    const u = (n: number | null | undefined) => (n === null || n === undefined ? null : (unit_of.get(n) ?? -n));
+    const recorded = world.pieces.filter((p) => unit_of.has(p.entity_number));
     for (const p of recorded) {
         for (const q of [...p.outputs, ...p.inputs, ...(p.partner === null ? [] : [p.partner])]) {
-            if (!unitOf.has(q)) diffs.push(`${U(p.entity_number)}: the world's neighbour ${q} is not a recorded piece`);
+            if (!unit_of.has(q)) diffs.push(`${u(p.entity_number)}: the world's neighbour ${q} is not a recorded piece`);
         }
     }
 
     for (const p of recorded) {
-        const unit = U(p.entity_number)!;
-        const g = gameByUnit.get(unit)!;
+        const unit = u(p.entity_number)!;
+        const g = game_by_unit.get(unit)!;
         const entity = world.entity(p.entity_number)!;
         check(`${unit} type`, entity.prototype, g.type);
         check(`${unit} name`, p.name, g.name);
@@ -181,15 +181,15 @@ function compareWithGame(world: BuildWorld) {
         check(`${unit} belt_shape`, p.shape, g.belt_shape ?? null);
         check(`${unit} belt_to_ground_type`, p.kind === "underground" ? p.end : null, g.belt_to_ground_type ?? null);
         check(`${unit} loader_type`, p.kind === "loader" ? p.end : null, g.loader_type ?? null);
-        check(`${unit} underground_neighbour`, U(p.partner), g.underground_neighbour ?? null);
+        check(`${unit} underground_neighbour`, u(p.partner), g.underground_neighbour ?? null);
         if (p.splitter) {
             check(`${unit} priorities`, [p.splitter.input_priority, p.splitter.output_priority], [g.splitter_input_priority, g.splitter_output_priority]);
-            check(`${unit} outputs`, p.splitter.outputs.map(U), g.outputs);
-            check(`${unit} inputs`, p.splitter.inputs.map(U), g.inputs);
+            check(`${unit} outputs`, p.splitter.outputs.map(u), g.outputs);
+            check(`${unit} inputs`, p.splitter.inputs.map(u), g.inputs);
         } else {
             const sorted = (list: number[]) => [...list].sort((a, b) => a - b);
-            check(`${unit} outputs`, sorted(p.outputs.map((n) => U(n)!)), sorted(g.outputs));
-            check(`${unit} inputs`, sorted(p.inputs.map((n) => U(n)!)), sorted(g.inputs));
+            check(`${unit} outputs`, sorted(p.outputs.map((n) => u(n)!)), sorted(g.outputs));
+            check(`${unit} inputs`, sorted(p.inputs.map((n) => u(n)!)), sorted(g.inputs));
         }
         if (p.loader) {
             const chest = p.loader.chest === null ? null : world.entity(p.loader.chest)!;
@@ -204,18 +204,18 @@ function compareWithGame(world: BuildWorld) {
 
     // the side loads: one read for each lane of each side loader
     for (const row of reads.landing) {
-        const p = recorded.find((q) => U(q.entity_number) === row.unit)!;
-        const mine = p.side_loads.filter((s) => s.passing.includes(row.line as 1 | 2)).map((s) => [U(s.receiver), s.lane]);
+        const p = recorded.find((q) => u(q.entity_number) === row.unit)!;
+        const mine = p.side_loads.filter((s) => s.passing.includes(row.line as 1 | 2)).map((s) => [u(s.receiver), s.lane]);
         check(`side load ${row.unit} line ${row.line}`, mine, row.read);
     }
     const loading = new Set(reads.landing.map((row) => row.unit));
     for (const p of recorded) {
-        if (p.side_loads.length > 0 && !loading.has(U(p.entity_number)!)) diffs.push(`${U(p.entity_number)} side-loads in the world, not in the reads`);
+        if (p.side_loads.length > 0 && !loading.has(u(p.entity_number)!)) diffs.push(`${u(p.entity_number)} side-loads in the world, not in the reads`);
     }
 
     // the output inserters: the piece each drops on, the lane, and the way on to the loader
     const gamePath = (unit: number, seen: Set<number>): number[] => {
-        const g = gameByUnit.get(unit);
+        const g = game_by_unit.get(unit);
         if (seen.has(unit) || !g) return [];
         const next = g.type === "underground-belt" && g.belt_to_ground_type === "input" ? (g.underground_neighbour === undefined ? [] : [g.underground_neighbour]) : g.outputs;
         if (g.type === "loader") return [unit];
@@ -241,13 +241,13 @@ function compareWithGame(world: BuildWorld) {
             diffs.push(`inserter ${g.unit}: the world has none there`);
             continue;
         }
-        const dropAt = { x: g.drop_position.x - OX, y: g.drop_position.y - OY };
-        const entity = world.entityAt(tileOf(dropAt));
+        const drop_at = { x: g.drop_position.x - OX, y: g.drop_position.y - OY };
+        const entity = world.entityAt(tileOf(drop_at));
         const piece = entity && world.piece(entity.entity_number);
-        const lane = piece ? world.laneOfDrop(dropAt, piece, g.mirroring) : null;
-        check(`inserter ${g.unit} drop piece`, piece ? U(piece.entity_number) : null, g.drop_unit);
+        const lane = piece ? world.laneOfDrop(drop_at, piece, g.mirroring) : null;
+        check(`inserter ${g.unit} drop piece`, piece ? u(piece.entity_number) : null, g.drop_unit);
         check(`inserter ${g.unit} drop lane`, lane && lane.line, g.lane_read);
-        const mine = piece ? (minePath(piece, new Set()) ?? []).map((n) => U(n)) : [];
+        const mine = piece ? (minePath(piece, new Set()) ?? []).map((n) => u(n)) : [];
         check(`inserter ${g.unit} path to the loader`, mine, gamePath(g.drop_unit, new Set()));
     }
     return { checks, agree, diffs };
@@ -255,21 +255,21 @@ function compareWithGame(world: BuildWorld) {
 
 describe("the world of the automation science 240 sample, against the game's reads", () => {
     it("matches the game on every compared read of the output side", () => {
-        const { checks, agree, diffs } = compareWithGame(sampleWorld);
+        const { checks, agree, diffs } = compareWithGame(sample_world);
         expect(diffs).toEqual([]);
         expect({ compared: checks, agree, differ: diffs.length }).toEqual({ compared: 596, agree: 596, differ: 0 });
     });
 
     it("holds 61 pieces, 9 inserters and 18 landing reads, and places the sample with no problem", () => {
         expect({ pieces: reads.pieces.length, inserters: reads.inserters.length, landing: reads.landing.length }).toEqual({ pieces: 61, inserters: 9, landing: 18 });
-        expect(sampleWorld.problems).toEqual([]);
+        expect(sample_world.problems).toEqual([]);
     });
 
     it("gives the same world whatever the order of the entities", () => {
-        const reversed = worldOf([...sampleEntities].reverse(), DATA);
-        expect(reversed.entities).toEqual(sampleWorld.entities);
-        expect(reversed.pieces).toEqual(sampleWorld.pieces);
-        expect(reversed.problems).toEqual(sampleWorld.problems);
+        const reversed = worldOf([...sample_entities].reverse(), DATA);
+        expect(reversed.entities).toEqual(sample_world.entities);
+        expect(reversed.pieces).toEqual(sample_world.pieces);
+        expect(reversed.problems).toEqual(sample_world.problems);
     });
 });
 
@@ -352,13 +352,13 @@ describe("footprints and tiles", () => {
     });
 
     it("gives every entity a kind from its prototype type", () => {
-        const withOneByOne: WorldData = { ...DATA, "loader-1x1": { type: "loader-1x1", tile_width: 1, tile_height: 1 } };
+        const with_one_by_one: WorldData = { ...DATA, "loader-1x1": { type: "loader-1x1", tile_width: 1, tile_height: 1 } };
         const world = worldOf(
             [
                 "assembling-machine-3", "electric-furnace", "lab", "recycler", "turbo-transport-belt", "underground-belt", "turbo-splitter", "turbo-loader", "loader-1x1",
                 "steel-chest", "passive-provider-chest", "linked-chest", "infinity-chest", "car", "cargo-wagon", "rocket-silo", "electric-mining-drill", "beacon", "stack-inserter",
             ].map((name, i) => entity(i + 1, name, 0.5 + 12 * i, 0.5)),
-            withOneByOne,
+            with_one_by_one,
         );
         expect(world.entities.map((e) => [e.name, e.kind])).toEqual([
             ["assembling-machine-3", "machine"], ["electric-furnace", "machine"], ["lab", "machine"], ["recycler", "machine"],
@@ -402,9 +402,9 @@ describe("underground pairs", () => {
         const reach = DATA[name].max_distance!;
         const pinned = name === "turbo-underground-belt" ? "" : ", unmeasured below turbo";
         it(`${name} pairs an exit ${reach} tiles on and not ${reach + 1} (reach as the data gives it${pinned})`, () => {
-            const inReach = pairAt(name, reach);
-            expect(inReach.partner).toBe(2);
-            expect(piece(inReach.world, 2).partner).toBe(1);
+            const in_reach = pairAt(name, reach);
+            expect(in_reach.partner).toBe(2);
+            expect(piece(in_reach.world, 2).partner).toBe(1);
             expect(pairAt(name, reach + 1).partner).toBeNull();
         });
     }
@@ -415,8 +415,8 @@ describe("underground pairs", () => {
         expect(piece(second, 2).partner).toBe(3);
         const facing = worldOf([entity(1, "turbo-underground-belt", 0.5, 0.5, 4, { type: "input" }), entity(2, "turbo-underground-belt", 3.5, 0.5, 12, { type: "output" })], DATA);
         expect(piece(facing, 1).partner).toBeNull();
-        const otherName = worldOf([entity(1, "turbo-underground-belt", 0.5, 0.5, 4, { type: "input" }), entity(2, "express-underground-belt", 3.5, 0.5, 4, { type: "output" })], DATA);
-        expect(piece(otherName, 1).partner).toBeNull();
+        const other_name = worldOf([entity(1, "turbo-underground-belt", 0.5, 0.5, 4, { type: "input" }), entity(2, "express-underground-belt", 3.5, 0.5, 4, { type: "output" })], DATA);
+        expect(piece(other_name, 1).partner).toBeNull();
     });
 
     it("lists an underground belt whose data row has no reach, and pairs nothing", () => {
@@ -442,10 +442,10 @@ describe("belt shapes", () => {
     });
 
     it("keeps a belt straight when it has a feeder from behind, or two from the sides", () => {
-        const withBehind = worldOf([belt(1, 0.5, 0.5, 0), belt(2, 0.5, 1.5, 0), belt(3, 1.5, 0.5, 12)], DATA);
-        const bothSides = worldOf([belt(1, 0.5, 0.5, 0), belt(2, 1.5, 0.5, 12), belt(3, -0.5, 0.5, 4)], DATA);
-        expect([piece(withBehind, 1).shape, piece(bothSides, 1).shape]).toEqual(["straight", "straight"]);
-        expect(piece(bothSides, 2).side_loads).toHaveLength(1);
+        const with_behind = worldOf([belt(1, 0.5, 0.5, 0), belt(2, 0.5, 1.5, 0), belt(3, 1.5, 0.5, 12)], DATA);
+        const both_sides = worldOf([belt(1, 0.5, 0.5, 0), belt(2, 1.5, 0.5, 12), belt(3, -0.5, 0.5, 4)], DATA);
+        expect([piece(with_behind, 1).shape, piece(both_sides, 1).shape]).toEqual(["straight", "straight"]);
+        expect(piece(both_sides, 2).side_loads).toHaveLength(1);
     });
 
     it("takes nothing from a belt that faces it", () => {
@@ -457,31 +457,31 @@ describe("belt shapes", () => {
 
 describe("side loads", () => {
     const sideLoad = (receiver: WorldEntity, sender: WorldEntity, extra: WorldEntity[] = []) => piece(worldOf([receiver, sender, ...extra], DATA), sender.entity_number).side_loads;
-    const behindReceiver = belt(9, 0.5, 1.5, 0);
+    const behind_receiver = belt(9, 0.5, 1.5, 0);
     const straight = belt(1, 0.5, 0.5, 0);
     const exit = entity(1, "turbo-underground-belt", 0.5, 0.5, 0, { type: "output" });
     const entrance = entity(1, "turbo-underground-belt", 0.5, 0.5, 0, { type: "input" });
-    const fromLeft = belt(2, -0.5, 0.5, 4);
-    const fromRight = belt(2, 1.5, 0.5, 12);
+    const from_left = belt(2, -0.5, 0.5, 4);
+    const from_right = belt(2, 1.5, 0.5, 12);
 
     it("lands from the right onto a straight belt on its right lane, both lanes passing (in the game's reads)", () => {
-        expect(sideLoad(straight, fromRight, [behindReceiver])).toEqual([{ receiver: 1, lane: 2, passing: [1, 2], mark: null }]);
+        expect(sideLoad(straight, from_right, [behind_receiver])).toEqual([{ receiver: 1, lane: 2, passing: [1, 2], mark: null }]);
     });
     it("lands from the right onto an exit on its right lane, only the lane over its front half passing (in the game's reads)", () => {
-        expect(sideLoad(exit, fromRight)).toEqual([{ receiver: 1, lane: 2, passing: [2], mark: null }]);
+        expect(sideLoad(exit, from_right)).toEqual([{ receiver: 1, lane: 2, passing: [2], mark: null }]);
     });
     it("lands from the left onto an entrance on its left lane, only the lane over its back half passing (in the game's reads)", () => {
-        expect(sideLoad(entrance, fromLeft)).toEqual([{ receiver: 1, lane: 1, passing: [2], mark: null }]);
+        expect(sideLoad(entrance, from_left)).toEqual([{ receiver: 1, lane: 1, passing: [2], mark: null }]);
     });
 
     it("lands from the left onto a straight belt on its left lane, both lanes passing (in the game's reads, all four facings)", () => {
-        expect(sideLoad(straight, fromLeft, [behindReceiver])).toEqual([{ receiver: 1, lane: 1, passing: [1, 2], mark: null }]);
+        expect(sideLoad(straight, from_left, [behind_receiver])).toEqual([{ receiver: 1, lane: 1, passing: [1, 2], mark: null }]);
     });
     it("lands from the left onto an exit on its left lane, only the left lane passing (in the game's reads, all four facings)", () => {
-        expect(sideLoad(exit, fromLeft)).toEqual([{ receiver: 1, lane: 1, passing: [1], mark: null }]);
+        expect(sideLoad(exit, from_left)).toEqual([{ receiver: 1, lane: 1, passing: [1], mark: null }]);
     });
     it("lands from the right onto an entrance on its right lane, only the left lane passing (in the game's reads, all four facings)", () => {
-        expect(sideLoad(entrance, fromRight)).toEqual([{ receiver: 1, lane: 2, passing: [1], mark: null }]);
+        expect(sideLoad(entrance, from_right)).toEqual([{ receiver: 1, lane: 2, passing: [1], mark: null }]);
     });
 });
 
@@ -530,10 +530,10 @@ describe("splitters and loaders", () => {
     });
 
     it("feeds a loader only from behind, and only an input loader", () => {
-        const fromBack = worldOf([entity(1, "turbo-loader", 1, 0.5, 4, { type: "input" }), belt(2, -0.5, 0.5, 4)], DATA);
+        const from_back = worldOf([entity(1, "turbo-loader", 1, 0.5, 4, { type: "input" }), belt(2, -0.5, 0.5, 4)], DATA);
         const output = worldOf([entity(1, "turbo-loader", 1, 0.5, 4, { type: "output" }), belt(2, -0.5, 0.5, 4)], DATA);
-        const fromFront = worldOf([entity(1, "turbo-loader", 1, 0.5, 4, { type: "input" }), belt(2, 2.5, 0.5, 12)], DATA);
-        expect([piece(fromBack, 1).inputs, piece(output, 1).inputs, piece(fromFront, 1).inputs]).toEqual([[2], [], []]);
+        const from_front = worldOf([entity(1, "turbo-loader", 1, 0.5, 4, { type: "input" }), belt(2, 2.5, 0.5, 12)], DATA);
+        expect([piece(from_back, 1).inputs, piece(output, 1).inputs, piece(from_front, 1).inputs]).toEqual([[2], [], []]);
     });
 });
 
@@ -585,19 +585,19 @@ describe("the lane of a drop on a straight belt", () => {
 
 describe("the lane of a drop on the end of an underground belt, outside the pin", () => {
     const end = (type: "input" | "output") => worldOf([entity(1, "turbo-underground-belt", CENTRE, CENTRE, 4, { type })], DATA);
-    const inLine = { x: CENTRE + 0.2, y: CENTRE };
+    const in_line = { x: CENTRE + 0.2, y: CENTRE };
 
     it("gives an exit, mirrored, in line, the left lane (measured on one build)", () => {
-        expect(lane(end("output"), 1, inLine, true)).toEqual({ line: 1, mark: OUTSIDE_THE_PIN });
+        expect(lane(end("output"), 1, in_line, true)).toEqual({ line: 1, mark: OUTSIDE_THE_PIN });
     });
     it("gives an entrance, not mirrored, in line, the right lane (measured on one build)", () => {
-        expect(lane(end("input"), 1, inLine, false)).toEqual({ line: 2, mark: OUTSIDE_THE_PIN });
+        expect(lane(end("input"), 1, in_line, false)).toEqual({ line: 2, mark: OUTSIDE_THE_PIN });
     });
     it("gives an exit, not mirrored, in line, the right lane (derived from the rule, not measured)", () => {
-        expect(lane(end("output"), 1, inLine, false)).toEqual({ line: 2, mark: OUTSIDE_THE_PIN });
+        expect(lane(end("output"), 1, in_line, false)).toEqual({ line: 2, mark: OUTSIDE_THE_PIN });
     });
     it("gives an entrance, mirrored, in line, the left lane (derived from the rule, not measured)", () => {
-        expect(lane(end("input"), 1, inLine, true)).toEqual({ line: 1, mark: OUTSIDE_THE_PIN });
+        expect(lane(end("input"), 1, in_line, true)).toEqual({ line: 1, mark: OUTSIDE_THE_PIN });
     });
     it("gives a drop from the side onto an end the lane of the straight rule (derived, not measured)", () => {
         expect(lane(end("output"), 1, { x: CENTRE, y: CENTRE + 0.2 }, false)).toEqual({ line: 2, mark: OUTSIDE_THE_PIN });
@@ -658,7 +658,7 @@ describe("every scaffold of the repository", () => {
 
     it("places the entities of each scaffold sharing no tile, and on the grid but for three fixtures a half tile off", () => {
         const overlaps: string[] = [];
-        const offGrid = new Map<string, { off: number; placed: number }>();
+        const off_grid = new Map<string, { off: number; placed: number }>();
         for (const file of files) {
             const relative = path.relative(ENGINE, file).split(path.sep).join("/");
             const world = worldOf(entitiesOf(file), DATA);
@@ -666,7 +666,7 @@ describe("every scaffold of the repository", () => {
                 if (problem.code === "overlap") overlaps.push(`${relative}: ${problem.entity_number} ${problem.name}`);
             }
             const off = world.problems.filter((p) => p.code === "off-grid").length;
-            if (off > 0) offGrid.set(relative, { off, placed: world.entities.filter((e) => e.placed).length });
+            if (off > 0) off_grid.set(relative, { off, placed: world.entities.filter((e) => e.placed).length });
             if (DUMP_DIRECTORY) {
                 const unplaced: Record<string, number> = {};
                 for (const e of world.entities) if (!e.placed) unplaced[e.name] = (unplaced[e.name] ?? 0) + 1;
@@ -675,7 +675,7 @@ describe("every scaffold of the repository", () => {
             }
         }
         expect(overlaps).toEqual([]);
-        expect([...offGrid.keys()].sort()).toEqual(HALF_TILE_OFF);
-        for (const counts of offGrid.values()) expect(counts.off).toBe(counts.placed);
+        expect([...off_grid.keys()].sort()).toEqual(HALF_TILE_OFF);
+        for (const counts of off_grid.values()) expect(counts.off).toBe(counts.placed);
     });
 });

@@ -2,7 +2,7 @@ import factorioData from '../../../clock-generator/resources/data-filtered.json?
 import automation from '../../../clock-generator/record/config-AUTOMATION_SCIENCE_240.json';
 import wagon from '../../../clock-generator/record/containers-container-wagon-legendary.json';
 import { expect, it } from 'vitest';
-import { coreModule } from '../test/coreWasm';
+import { core_module } from '../test/coreWasm';
 import { openCoreJob } from './coreSession';
 
 const { process } = globalThis as unknown as {
@@ -18,13 +18,13 @@ const native = fromEngine('./core-node.js') as typeof import('../../../clock-gen
 // UI-only CI builds WASM. With both bindings installed, every case must run.
 it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
     'answers identical orbit proofs, samples, and loss trials in Node and browser WASM', async () => {
-        const { ConfigPaths } = fromEngine('./config/config-paths.js') as typeof import('../../../clock-generator/dist/config/config-paths');
+        const { config_paths } = fromEngine('./config/config-paths.js') as typeof import('../../../clock-generator/dist/config/config-paths');
         const { loadConfigFromFile, parseConfig } = fromEngine('./config/loader.js') as typeof import('../../../clock-generator/dist/config/loader');
         const { OpenRange } = fromEngine('./data-types/index.js') as typeof import('../../../clock-generator/dist/data-types');
         const { buildAsBuiltConfig } = fromEngine('./crafting/trial.js') as typeof import('../../../clock-generator/dist/crafting/trial');
         const { requestOf } = fromEngine('./crafting/plan/run-backend.js') as typeof import('../../../clock-generator/dist/crafting/plan/run-backend');
         fromEngine('./index.js');
-        const loaded = await loadConfigFromFile(ConfigPaths.AUTOMATION_SCIENCE_240);
+        const loaded = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
         const repeat_config = { ...loaded, overrides: { ...loaded.overrides, lcm: 2, terminal_swing_count: 1 } };
         const wagon_config = await parseConfig(JSON.stringify({
             setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 5, copies: 1 },
@@ -53,7 +53,7 @@ it.skipIf(!process.getBuiltinModule('node:fs').existsSync(native.ADDON_FILE))(
         const recorded = { ...common, detect_repeat: true, observation_ticks: 36_000, record_histories: false,
             simulate_window_cycles: 2, machine_stock: true, stock_detail: 'hands' as const };
         const node = native.openCoreJob(native.loadCore(native.ADDON_FILE));
-        const wasm = openCoreJob(coreModule, factorioData);
+        const wasm = openCoreJob(core_module, factorioData);
         try {
             const both = (request: string) => {
                 const answer = JSON.parse(node.call.run(request));
