@@ -77,7 +77,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 
 ### Fixed
 - ui: both belt lanes can use the same item during blueprint import
-- ui: pasted output belts leaving via an underground entrance keep their carrying capacity
+- ui: pasting asks whether an output belt that ends in an underground entrance goes on past the blueprint, and drains it by default
 - simulation: inserters two machines wake in one tick are now updated in the game's order
 - generation: check whether a partial copy recovers from a loss, at its share of the output
 - ui: warn when the simulator leaves out an output belt side load

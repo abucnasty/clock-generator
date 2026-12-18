@@ -29,7 +29,7 @@ import { decodedItemRef, flowsOf, knownLaneItem, laneSettledEmpty, resolveInsert
 import { foldedLaneTiesOf, geometryOf, pickupPathOf, type Basis, type Based, type BuildGeometry, type EndEntity, type GeometryData, type GeometryRow, type PickupProblem } from "./geometry";
 import { idsOf, type BeltId, type BuildIds, type DrillId, type IdsData, type InserterId } from "./ids";
 import type { DropLane, DropPosition, GeometryNoteField, GroundInserter, ImportBuild, ImportEntity, ImportList, ImportSpeed, ImportInputs, ImportNote, ImportOutcome, ImportProduct, ImportQuestion, ImportUnit, LayoutNotClocked, NoteCode, NotClockedCode, OutputEndAnswer, OutputLine, QuestionKind, ReadKind, RequesterBlocker } from "./outcome";
-import { isPleaseCheck, NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, READ_KINDS, SHARING_ANSWERS } from "./outcome";
+import { isPleaseCheck, NOT_CLOCKED_CODES, OUTPUT_END_ANSWERS, OUTPUT_END_DEFAULT, READ_KINDS, SHARING_ANSWERS } from "./outcome";
 import { placesOf, questionLayoutOf, type Places } from "./question-layout";
 import { cutLaneRoles, partsOf, productSections, removedEntities, selectedUnits, suppliedCutLanes, terminalProductsOf, type TerminalProduct } from "./parts";
 import { speedsOf, type SpeedData, type SpeedResult } from "./speeds";
@@ -1164,7 +1164,7 @@ function assemble(
             kind: "output-end",
             subject: { label: `Belt ${place ?? entrance}`, entity_number: entrance },
             candidates: [...OUTPUT_END_ANSWERS],
-            default_answer: "drain",
+            default_answer: OUTPUT_END_DEFAULT,
         });
     }
     if (lines.unpaired_entrances.length > 0) {

@@ -901,7 +901,8 @@ describe("the other lane of a line that no drop or loader feeds, once one lane i
     ];
     const lanesOf = (flows: BuildFlows) => flows.lanes.map((l) => [l.line, l.lane, l.items, l.source]);
     /** The flows with the source of lane 2 left out: the one thing that tells a fill from an answer */
-    const withoutSource = (flows: BuildFlows) => ({ ...flows, lanes: flows.lanes.map((l) => ({ ...l, source: "-" })) });
+    // a filled lane is marked as filled; apart from that and its source it is as if it were answered
+    const withoutSource = (flows: BuildFlows) => ({ ...flows, lanes: flows.lanes.map(({ filled: _filled, ...l }) => ({ ...l, source: "-" })) });
 
     describe("with one item left for it", () => {
         const entities = line("logistic-science-pack");
@@ -919,6 +920,8 @@ describe("the other lane of a line that no drop or loader feeds, once one lane i
             expect(lanesOf(one)).toEqual([[10, 1, [fixtureItem("inserter")], "answered"], [10, 2, [fixtureItem("transport-belt")], "takers"]]);
             const both = flowsFor(entities, { answers: { "lane-item:10:1": { name: "inserter", quality: "normal" }, "lane-item:10:2": { name: "transport-belt", quality: "normal" } } });
             expect(lanesOf(both)).toEqual([[10, 1, [fixtureItem("inserter")], "answered"], [10, 2, [fixtureItem("transport-belt")], "answered"]]);
+            expect(one.lanes.map((l) => l.filled)).toEqual([undefined, true]);
+            expect(both.lanes.map((l) => l.filled)).toEqual([undefined, undefined]);
             expect(withoutSource(one)).toEqual(withoutSource(both));
             // the chest's taker takes both items, as with both answers
             expect(one.chests).toEqual([{ entity_number: 23, items: [{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }] }]);

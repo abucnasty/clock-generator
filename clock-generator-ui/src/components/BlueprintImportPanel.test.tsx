@@ -210,7 +210,9 @@ describe('the layout view of the import dialog', () => {
         const onAnswer = vi.fn();
         const { container, user, again } = draw(pastedOf({ questions: [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)] }), { onAnswer });
         // lane 1 is answered and lane 2 is inferred: the first line is a belt of the lists now
-        again(pastedOf({ written: true, questions: [] }), { 'lane-item:14:1': fixtureItem("inserter") });
+        const filled = pastedOf({ written: true, questions: [] });
+        filled.layout.lines[0] = { ...filled.layout.lines[0], filled_lanes: [2] };
+        again(filled, { 'lane-item:14:1': fixtureItem("inserter") });
         expect(row(container, 'lane-item:14:1')!.getAttribute('data-answered')).toBe('');
         const inferredRow = row(container, 'lane-item:14:2');
         expect(inferredRow).not.toBeNull();

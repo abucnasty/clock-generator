@@ -78,6 +78,8 @@ export type LaneFlow = {
     awaits_drill_ore?: true;
     /** Marks a blank lane whose line waits for a drill or whose feed the flows cannot read. */
     unsettled?: true;
+    /** Present where no drop or loader feeds the lane and its item is the one item left once the other lane is answered */
+    filled?: true;
 };
 
 /** The items that the fixed point puts on one lane of one belt piece */
@@ -1501,6 +1503,7 @@ export function flowsOf(
                 let outsideFeed = false;
                 let fuelQuestion = false;
                 let suggestion: ItemRef | null = null;
+                let filledLane = false;
                 const conflict = rejected.get(key);
                 const atPickDropped = droppedAt(pickupPieces);
                 const hasPickupDrop = atPickDropped.size > 0;
@@ -1571,7 +1574,10 @@ export function flowsOf(
                         if (left.length === 0) source = "other-lane";
                         else {
                             source = "takers";
-                            if (left.length === 1) fills.set(key, left[0]);
+                            if (left.length === 1) {
+                                fills.set(key, left[0]);
+                                filledLane = true;
+                            }
                         }
                     } else {
                         items = takers;
@@ -1582,7 +1588,8 @@ export function flowsOf(
                 const unsettled = source === "other-lane" && (waiting || dropPieces.some((p) => unreadFed.has(laneKey(p, l))));
                 const awaitsDrillOre = dropPieces.some((p) => drillReach.has(laneKey(p, l)));
                 const row: LaneFlow = { line: line.first, lane: l, items: sortedOf(items), source, waiting: wait, read_at: readAt, ...(unreadDrop && { unread_drop: true as const }),
-                    ...(unsettled && { unsettled: true as const }), ...(awaitsDrillOre && { awaits_drill_ore: true as const }) };
+                    ...(unsettled && { unsettled: true as const }), ...(awaitsDrillOre && { awaits_drill_ore: true as const }),
+                    ...(filledLane && { filled: true as const }) };
                 lanes.push(row);
                 const needsSiloLane = filteredSilo && !fed && !applied.has(`lane-item:${line.first}:${3 - l}`);
                 const askItem = unreadDrop ? askWired : items.size !== 1 || needsSiloLane;

@@ -128,6 +128,8 @@ export function settleAnswers(input: SettleInput): Settled {
             const rate = belt?.lanes?.[(q.subject.lane as number) - 1]?.consumption_per_second;
             return rate === undefined ? undefined : String(rate);
         }
+        // an output end takes the answer the question gives when none is given
+        if (q.kind === "output-end") return q.default_answer;
         // a lane that states no sharing is shared, as is a line the file holds no belt for
         return (belt?.lanes ?? []).find((l) => l.sharing !== undefined)?.sharing ?? "shared";
     };

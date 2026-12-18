@@ -30,7 +30,7 @@ import type { BlueprintEntityRead } from "./blueprint-entities";
 import type { BuildFlows } from "./flows";
 import { loaderVoids, type BuildGeometry, type GeometryData } from "./geometry";
 import type { OutputLineSource, OutputLinesWalk } from "./assemble";
-import type { OutputEndAnswer } from "./outcome";
+import { OUTPUT_END_DEFAULT, type OutputEndAnswer } from "./outcome";
 import type { BeltPiece, BuildWorld, Tile } from "./world";
 
 type FallbackRule = (typeof OUTPUT_LINE_FALLBACK_RULES)[number];
@@ -171,7 +171,7 @@ function linesOf(inputs: OutputWalkInputs): Map<string, Line> {
                     for (const t of lanes) {
                         if (exit === undefined) {
                             const edge = inputs.whole_edges?.has(lineId(n, t)) === true;
-                            const endChoice = edge ? "drain" : (inputs.output_end_answers?.get(n) ?? "drain");
+                            const endChoice = edge ? "drain" : (inputs.output_end_answers?.get(n) ?? OUTPUT_END_DEFAULT);
                             add(n, t, UNDERGROUND_END_LINE_LENGTH, endChoice === "shut" ? { kind: "end", end: "shut" } : { kind: "drain" });
                             continue;
                         }
