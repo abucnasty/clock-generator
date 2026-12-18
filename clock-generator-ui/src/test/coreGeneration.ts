@@ -8,6 +8,14 @@ import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerReques
 
 const signaturesOf = (run: ClockAlternativeRunView): string[] => [run.signature, ...(run.also ?? []).flatMap(signaturesOf)];
 const listsOnlyStable = (run: ClockAlternativeRunView): boolean => run.alternatives.every(it => it.verdict === 'stable') && (run.also ?? []).every(listsOnlyStable);
+const withStrategies = (run: ClockAlternativeRunView | null): Parameters<typeof coordinatedSourcesInputOf>[0][number] =>
+    run === null ? null : {
+        signature: run.signature,
+        parts: run.parts,
+        wider_composition: run.wider_composition,
+        alternatives: run.alternatives.flatMap(({ id, strategy, ranking }) => strategy === undefined ? [] : [{ id, strategy, ranking }]),
+        also: run.also?.map(withStrategies).filter(also => also !== null),
+    };
 
 /**
  * Every request text the worker's core is given, to `onRequest`: the module's instances are made through a stand-in of
@@ -130,9 +138,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             const request: Extract<WorkerRequest, { type: 'task' }> = { type: 'task', runId: run_id, config, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
                 ...(incumbent !== undefined && { confirmationCut: { incumbent,
                     stableSignatures: [...new Set(before.flatMap(it => it !== null && it.alternatives.length > 0 && listsOnlyStable(it) ? [it.signature] : []))] } }),
-                ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(it => it === null ? null : {
-                    signature: it.signature, parts: it.parts, wider_composition: it.wider_composition,
-                    alternatives: it.alternatives.flatMap(({ id, strategy, ranking }) => strategy === undefined ? [] : [{ id, strategy, ranking }]) }),
+                ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(withStrategies),
                 ranked.order.map(at => ranked.alternatives[at].id), composition_parts) }),
                 ...(task.region_layer === true && { regionLayer: { regions: planned.context.regions!, recommended: { id: so_far.id, wake_ups: so_far.assessment.wake_ups_per_minute,
                     window_cycle_ticks: so_far.simulationDurationTicks, windows: so_far.clockWindows } } }),
