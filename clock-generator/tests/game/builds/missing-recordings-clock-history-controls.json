@@ -3394,6 +3394,84 @@
           },
           "clock_sha256": "902379832b3001cd9b560c7c04e4f5d8024ec5aff398fa6a9aeccd426e78a32a"
         }
+      },
+      {
+        "recorded": {
+          "pr": 1208,
+          "commit": "3557925db33517067db63a30dab400cbd6b5312f",
+          "frozen_head": "3557925db33517067db63a30dab400cbd6b5312f",
+          "note": "Recorded under the trailing-minute protocol in Factorio 2.1.24.",
+          "clock_sha256": "6475d7261b4c4acec7f6c281f01373097764cb3b77bddc3907a9665e8d7cf1e5",
+          "clock_basis": "capture"
+        },
+        "native": {
+          "protocol": "trailing-minute",
+          "generationVerdict": "stable",
+          "target": 45,
+          "period": 640,
+          "window": 3600,
+          "expected": 2700,
+          "steady": 6800,
+          "baseline": {
+            "ticks": 3600,
+            "total": 2700,
+            "expected": 2700,
+            "min": 2698,
+            "max": 2702,
+            "held": false,
+            "meets": true,
+            "measured": {
+              "ticks": 3200,
+              "items": 2400,
+              "expected": 2400,
+              "stock_start": 1,
+              "stock_end": 1,
+              "net": 2400
+            }
+          },
+          "disturbances": [
+            {
+              "kind": "cut tungsten-ore",
+              "start": 10400,
+              "drop": 10504,
+              "release": 10504,
+              "recovered": 14455
+            },
+            {
+              "kind": "block output",
+              "start": 14455,
+              "drop": 14574,
+              "release": 14574,
+              "recovered": 18245
+            },
+            {
+              "kind": "cut coal",
+              "start": 18245,
+              "drop": 18802,
+              "release": 18802,
+              "recovered": 22541
+            }
+          ],
+          "stock": {
+            "lowest": 0,
+            "end": 21,
+            "holds": true
+          },
+          "result": "holds",
+          "ended": 22541
+        },
+        "generation": {
+          "period": 640,
+          "expected": 480,
+          "verdict": "stable",
+          "selection": {
+            "id": "time_study_windows_lcm_5_subtick",
+            "holds": true,
+            "rate": 45,
+            "supply": "backed_up"
+          },
+          "clock_sha256": "6475d7261b4c4acec7f6c281f01373097764cb3b77bddc3907a9665e8d7cf1e5"
+        }
       }
     ]
   }

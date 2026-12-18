@@ -124,6 +124,14 @@ pub struct Scheduling {
     /// The events told to an observer, in order, where somebody observes (None: nobody, and no event is kept)
     pub events: Option<Vec<Event>>,
     pub(crate) fluid_timeline: Option<Box<crate::fluid::timeline::Timeline>>,
+    /// While the machine pass runs, its notices are held, not delivered (`hold_machine_pass`)
+    holding: bool,
+    /// The held input notices' channels, in the order raised
+    held_inputs: Vec<usize>,
+    /// Where each visited machine's input notices start in `held_inputs`, one batch a visit, in visit order
+    held_input_batches: Vec<usize>,
+    /// The held output notices' channels, in visit order and within each visit in the order raised
+    held_outputs: Vec<usize>,
 }
 
 /// One of a member's three channel lists
@@ -144,7 +152,9 @@ impl Scheduling {
         use crate::world::clone_bytes::slice_bytes;
         slice_bytes(&self.nodes) + slice_bytes(&self.walk) + slice_bytes(&self.channels)
             + slice_bytes(&self.links) + slice_bytes(&self.members) + slice_bytes(&self.member_of)
-            + slice_bytes(&self.notified) + self.events.as_deref().map_or(0, slice_bytes)
+            + slice_bytes(&self.notified) + slice_bytes(&self.held_inputs)
+            + slice_bytes(&self.held_input_batches) + slice_bytes(&self.held_outputs)
+            + self.events.as_deref().map_or(0, slice_bytes)
             + self.members.iter().map(|m| slice_bytes(&m.waits_for_source) + slice_bytes(&m.waits_for_both)
                 + slice_bytes(&m.waits_for_sink) + slice_bytes(&m.links) + slice_bytes(&m.made)).sum::<usize>()
     }
@@ -178,7 +188,8 @@ impl Scheduling {
             nodes, front: None, walk: Vec::new(), cursor: 0, open: false, phase, same_tick,
             channels: vec![Channel::default(); channel_count], links: Vec::new(), members, member_of,
             updating: None, updating_pickups_before: 0.0, leaves_next_update, notified: Vec::new(), events: None,
-            fluid_timeline: None,
+            fluid_timeline: None, holding: false, held_inputs: Vec::new(),
+            held_input_batches: Vec::new(), held_outputs: Vec::new(),
         };
         for &member in active_order.iter().rev() {
             assert!(!scheduling.nodes[member].active, "Duplicate active member");
@@ -415,7 +426,34 @@ impl Scheduling {
         self.activate_by(member, cause);
     }
 
+    /// Input-subscriber notice (`Machine::notify_inputs`): held in the input group during the machine pass, immediate outside
+    pub fn notify_input(&mut self, channel: usize) {
+        if self.channels[channel].size == 0 {
+            return;
+        }
+        if self.holding {
+            // no waiter joins a channel during the machine pass (inserters register in their own walk), so a channel with
+            // no waiter now has none at delivery either
+            self.held_inputs.push(channel);
+            return;
+        }
+        self.notify(channel);
+    }
+
+    /// Output-subscriber notice (`Machine::notify_outputs`): held in the output group during the machine pass, immediate outside
+    pub fn notify_output(&mut self, channel: usize) {
+        if self.channels[channel].size == 0 {
+            return;
+        }
+        if self.holding {
+            self.held_outputs.push(channel);
+            return;
+        }
+        self.notify(channel);
+    }
+
     pub fn notify(&mut self, channel: usize) {
+        debug_assert!(!self.holding, "Machine-pass notices must use notify_input or notify_output");
         if self.channels[channel].size == 0 {
             return;
         }
@@ -437,6 +475,58 @@ impl Scheduling {
             self.alarm_by(member, CAUSE_MACHINE);
         }
         self.notified = taken;
+    }
+
+    // ---- The machine pass's notices ----
+    // Machines are visited in config order, as before; notices raised during the machine pass are held to its end in
+    // two groups (clock-generator/docs/simulator.md, "The update list"):
+    //   1. input notices first, from the last visited machine back to the first, each machine's in the order raised;
+    //   2. output notices second, from the first visited machine to the last, each machine's in the order raised.
+    // Because each delivery prepends newly woken waiters to the front of the update list, output-woken waiters precede
+    // input-woken waiters next tick, earlier-visited machines lead among input notices, and later-visited machines lead
+    // among output notices. A waiter sleeping on both an input and an output channel is woken and unlinked in the input
+    // group and is not moved again. A notice raised outside the machine pass is delivered at once.
+
+    /// The machine pass begins: its notices are held until `deliver_machine_pass`
+    pub fn hold_machine_pass(&mut self) {
+        assert!(!self.holding, "The machine pass's notices are already held");
+        self.holding = true;
+        self.held_inputs.clear();
+        self.held_input_batches.clear();
+        self.held_outputs.clear();
+    }
+
+    /// The next machine's visit begins: its input notices form a batch of their own
+    pub fn hold_machine_visit(&mut self) {
+        debug_assert!(self.holding, "No machine pass holds notices");
+        self.held_input_batches.push(self.held_inputs.len());
+    }
+
+    /// The machine pass ends: deliver held input notices (last visit first, each visit in order raised), then held
+    /// output notices (first visit first, each visit in order raised)
+    pub fn deliver_machine_pass(&mut self) {
+        if !self.holding {
+            return;
+        }
+        self.holding = false;
+        let held_inputs = std::mem::take(&mut self.held_inputs);
+        let batches = std::mem::take(&mut self.held_input_batches);
+        let held_outputs = std::mem::take(&mut self.held_outputs);
+        let mut end = held_inputs.len();
+        for &start in batches.iter().rev() {
+            for &channel in &held_inputs[start..end] {
+                self.notify(channel);
+            }
+            end = start;
+        }
+        debug_assert_eq!(end, 0, "An input notice held outside a machine's visit");
+        debug_assert!(!batches.is_empty() || held_outputs.is_empty(), "An output notice held outside a machine's visit");
+        for &channel in &held_outputs {
+            self.notify(channel);
+        }
+        self.held_inputs = held_inputs;
+        self.held_input_batches = batches;
+        self.held_outputs = held_outputs;
     }
 
     /// An inserter's Hand moved items (`HandNotifications.transferred`)
@@ -670,5 +760,31 @@ mod tests {
         assert_eq!(waits.take_entries(source), Vec::<usize>::new());
         assert_eq!(copy.take_entries(destination), vec![a]);
         assert_eq!(copy.take_entries(source), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn machine_pass_delivers_inputs_last_visit_first_then_outputs_first_visit_first() {
+        // 5 members: 0 = m0 input waiter, 1 = m1 input waiter, 2 = m0 output waiter, 3 = m1 output waiter, 4 = both m1 input & m0 output
+        // 4 channels: 0 = m0 input, 1 = m1 input, 2 = m0 output, 3 = m1 output
+        let mut s = Scheduling::new(members(5), 4, 5, &[], 0, false, false);
+        s.register_entry(0, &[0]);
+        s.register_entry(1, &[1]);
+        s.register_entry(4, &[1, 2]);
+        s.register_entry(2, &[2]);
+        s.register_entry(3, &[3]);
+        s.hold_machine_pass();
+        s.hold_machine_visit(); // machine 0
+        s.notify_input(0);
+        s.notify_output(2);
+        s.hold_machine_visit(); // machine 1
+        s.notify_input(1);
+        s.notify_output(3);
+        s.deliver_machine_pass();
+        // Delivery sequence:
+        //   input m1 (channel 1, waiters [4, 1]) -> attach 4, then 1  => [1, 4]; 4 is unlinked from channel 2
+        //   input m0 (channel 0, waiters [0])    -> attach 0          => [0, 1, 4]
+        //   output m0 (channel 2, waiters [2])   -> attach 2          => [2, 0, 1, 4]
+        //   output m1 (channel 3, waiters [3])   -> attach 3          => [3, 2, 0, 1, 4]
+        assert_eq!(s.active_order(), vec![3, 2, 0, 1, 4]);
     }
 }

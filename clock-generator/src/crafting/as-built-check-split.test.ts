@@ -227,6 +227,6 @@ describe.each([{ orbit: false }, { orbit: true }])("the fields a clock-only chec
             "failed_taker_order", "holds", "output_basis", "repeat_output_items", "repeat_window_cycles", "start_phases_checked",
             "taker_orders_checked", "target_production", "wake_ups"]);
         expect(undefinedKeysOf(check)).toEqual(["repeat_output_items", "repeat_window_cycles"]);
-        expect(check).toMatchObject({ holds: false, failed_taker_order: "rotated by 1", output_basis: "long-run mean", failed_start_offset: 0 });
+        expect(check).toMatchObject({ holds: false, failed_taker_order: 'source orders {"machine:5":{"rotation":2}}', output_basis: "long-run mean", failed_start_offset: 0 });
     }, 120_000);
 });

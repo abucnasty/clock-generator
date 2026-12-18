@@ -190,13 +190,13 @@ impl Machine {
     // ---- MachineNotifications ----
     fn notify_inputs(&self, sched: &mut Scheduling) {
         for &channel in &self.input_subscribers {
-            sched.notify(channel);
+            sched.notify_input(channel);
         }
     }
 
     pub(crate) fn notify_outputs(&self, sched: &mut Scheduling) {
         for &channel in &self.output_subscribers {
-            sched.notify(channel);
+            sched.notify_output(channel);
         }
     }
 

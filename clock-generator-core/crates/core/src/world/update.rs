@@ -337,7 +337,8 @@ impl World {
     }
 
     /// Advance the tick, read controls for machine-target drills, then update chest and belt drills.
-    /// Run the inserter update list, wakes and recorders, then update the machines in order.
+    /// Run the inserter update list, wakes and recorders, then update the machines in order, their notices delivered at
+    /// the end of the pass, the last visited machine's first.
     /// Let machine-target drills drop and mine after crafts have freed room. Observe the drills and finish controls.
     pub fn run_tick(&mut self) -> Result<(), String> {
         self.tick += 1;
@@ -539,7 +540,24 @@ impl World {
         if let Some(casting) = &mut self.casting {
             casting.advance();
         }
+        // the machine pass's notices are delivered at its end in two groups (`hold_machine_pass`):
+        // input notices last-visited machine first, then output notices first-visited machine first
+        self.sched.hold_machine_pass();
+        let pass = self.machine_pass();
+        self.sched.deliver_machine_pass();
+        pass?;
+        for i in 0..self.wakes.machine_drill_controls.len() {
+            let (d, enabled) = self.wakes.machine_drill_controls[i];
+            self.run_drill_with_control(d, enabled)?;
+        }
+        self.finish_controls();
+        Ok(())
+    }
+
+    /// The machines in config order, each visit's input and output notices held for end-of-pass delivery
+    fn machine_pass(&mut self) -> Result<(), String> {
         for m in 0..self.machines.len() {
+            self.sched.hold_machine_visit();
             if let Some(port) = self.casting.as_ref().and_then(|casting| casting.ports[m]) {
                 self.visit_casting_machine(m, port)?;
                 continue;
@@ -613,11 +631,6 @@ impl World {
             self.wakes.machines[m] = still.then_some(seal);
             self.wakes.crafting[m] = (self.machines[m].status == MachineStatus::Working).then(|| self.seal_of(m));
         }
-        for i in 0..self.wakes.machine_drill_controls.len() {
-            let (d, enabled) = self.wakes.machine_drill_controls[i];
-            self.run_drill_with_control(d, enabled)?;
-        }
-        self.finish_controls();
         Ok(())
     }
 
