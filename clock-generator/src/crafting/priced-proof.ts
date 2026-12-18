@@ -5,7 +5,7 @@ import { WirePricedSpan } from "./plan/core-run-wire";
 import { currentRunBackend } from "./plan/run-backend";
 import type { RepeatCertificate } from "./plan/unclocked-run";
 import { clockProofOf, lossProofRecipes, spanProofRecipes, type PricedProofSummary, type ProofLedgerRow, type RecoveryProof } from "./proof-ledger";
-import { attachRowWitness, copiesScopeOf, rememberWireWitness, rowLayouts, SINGLE_COPY_SCOPE, wireWitnesses } from "./return-witness";
+import { attachRowWitness, copiesScopeOf, releaseReturnWitnessInterning, rememberWireWitness, rowLayouts, SINGLE_COPY_SCOPE, wireWitnesses } from "./return-witness";
 import { spanProofPasses } from "./trial";
 import { beginTickLoop, withTickPurpose } from "./tick-ledger";
 
@@ -175,5 +175,10 @@ function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): Pr
 export function priceClockLedger(ledger: readonly ProofLedgerRow[]): ProofUpdate | undefined {
     const pilot = pilotOf(ledger);
     if (pilot === undefined || clockProofOf({ proof_ledger: ledger }).status !== "sampled") return undefined;
-    return timedMaker("priced_proof", () => withTickPurpose("priced_proof", () => priceProof(ledger, pilot)));
+    try {
+        return timedMaker("priced_proof", () => withTickPurpose("priced_proof", () => priceProof(ledger, pilot)));
+    } finally {
+        // the rows priced here keep their witnesses; the caches that shared them are not kept (the worker prices alone)
+        releaseReturnWitnessInterning();
+    }
 }

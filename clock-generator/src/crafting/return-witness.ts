@@ -112,7 +112,7 @@ export const rowLayouts = new WeakMap<RecoveryProof, { reading: number; layout_i
 export const SINGLE_COPY_SCOPE: ReturnWitnessScope = { kind: "single_copy", copy: 1 };
 
 const MAX_INTERN_ENTRIES = 4096;
-const internedItems = new ItemMap<ItemRef>();
+let internedItems = new ItemMap<ItemRef>();
 const internedIds = new Map<string, string>();
 const internedStates = new Map<string, StoredWitnessState>();
 const internedItemCounts = new Map<string, ReturnWitnessItemCount>();
@@ -120,6 +120,22 @@ const internedHands = new Map<string, ReturnWitnessHand>();
 const internedLanes = new Map<string, ReturnWitnessLane>();
 const internedMachines = new Map<string, ReturnWitnessMachine>();
 const internedCovered = new Map<string, ReturnWitnessKind[]>();
+
+/**
+ * Ends the sharing of the witnesses made so far: each cache above is emptied, so that no state, string or object is held
+ * after a generation (or a pricing) ends. What a published witness holds stays with it, and a stored state stays with
+ * its proof object while that lives (`wireWitnesses` is weak).
+ */
+export function releaseReturnWitnessInterning(): void {
+    internedItems = new ItemMap<ItemRef>();
+    internedIds.clear();
+    internedStates.clear();
+    internedItemCounts.clear();
+    internedHands.clear();
+    internedLanes.clear();
+    internedMachines.clear();
+    internedCovered.clear();
+}
 
 function internItem(item: ItemRef): ItemRef {
     const existing = internedItems.get(item);

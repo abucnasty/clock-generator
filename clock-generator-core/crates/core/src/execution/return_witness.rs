@@ -220,6 +220,83 @@ impl ReturnWitness {
     }
 }
 
+/// Test-only: the live world's state at a decoded witness's closing boundary, read from the simulator and not from the
+/// key, so that a test can hold every published loss-trial witness against the world it came from
+#[cfg(test)]
+pub(crate) mod live_check {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    thread_local! {
+        /// `Some` while a test records: each loss-trial proof's decoded witness beside the live world's
+        pub(crate) static PAIRS: RefCell<Option<Vec<(Option<ReturnWitness>, ReturnWitness)>>> = const { RefCell::new(None) };
+    }
+
+    fn id_and_copy(label: &str, number: u64) -> (String, u64) {
+        let kind = label.rsplit_once(':').map_or(label, |(kind, _)| kind);
+        (format!("{kind}:{}", number % 100_000), number / 100_000 + 1)
+    }
+
+    fn label_number(label: &str) -> u64 {
+        label.rsplit_once(':').and_then(|(_, n)| n.parse().ok()).expect("a numbered label")
+    }
+
+    /// The witness the live world gives: machines, hands and the run's shared lanes as they stand at `world.tick`
+    pub(crate) fn live(world: &World, labels: &Labels, lanes: Option<&[SharedEntry]>, bins: WitnessBins) -> ReturnWitness {
+        let items = &world.items;
+        let machines = world.machines.iter().zip(&labels.machines).map(|(m, label)| {
+            let (entity_id, copy) = id_and_copy(label, label_number(label));
+            let inputs = m.inputs.iter().map(|v| WitnessItemCount {
+                item: items[v.item].clone(),
+                count: if v.self_kept { m.self_inventory.get(v.item) } else { m.inventory.get(v.item) },
+            }).collect();
+            let mut outputs: Vec<WitnessItemCount> = Vec::new();
+            for &(item, _) in &m.results {
+                let listed = m.inputs.iter().any(|v| !v.self_kept && v.item == item) || outputs.iter().any(|o| o.item == items[item]);
+                if !listed {
+                    outputs.push(WitnessItemCount { item: items[item].clone(), count: m.inventory.get(item) });
+                }
+            }
+            WitnessMachine {
+                entity_id, copy, inputs, outputs,
+                crafting_progress: if m.recipe_seconds == 0.0 { 0.0 } else { m.seconds / m.recipe_seconds },
+                productivity_progress: m.bonus_progress,
+            }
+        }).collect();
+        let hands = world.inserters.iter().zip(&labels.inserters).map(|(ins, (label, number))| {
+            let (inserter_id, copy) = id_and_copy(label, *number);
+            match ins.held.filter(|&(_, n)| n != 0.0) {
+                Some((item, n)) => WitnessHand { inserter_id, copy, item: Some(items[item].clone()), count: n },
+                None => WitnessHand { inserter_id, copy, item: None, count: 0.0 },
+            }
+        }).collect();
+        let mut covered = vec![WitnessKind::Machines, WitnessKind::Hands];
+        let lanes: Vec<WitnessLane> = match lanes.filter(|l| !l.is_empty()) {
+            None => vec![],
+            Some(entries) => {
+                assert_eq!(entries.len(), world.belts.shared_lanes.len(), "one shared lane per row");
+                covered.push(WitnessKind::Lanes);
+                entries.iter().zip(&world.belts.shared_lanes).map(|(entry, lane)| {
+                    let mut lane = lane.clone();
+                    lane.advance_to(world.tick);
+                    WitnessLane { belt_id: entry.belt_id, lane: entry.lane, items: vec![WitnessItemCount { item: entry.item.clone(), count: lane.items() }] }
+                }).collect()
+            }
+        };
+        ReturnWitness { bins, machines, hands, lanes, covered }
+    }
+
+    /// Records a proof's decoded witness beside the live world's, when a test records
+    pub(crate) fn record(world: &World, labels: &Labels, lanes: Option<&[SharedEntry]>, bins: WitnessBins, decoded: Option<&ReturnWitness>) {
+        PAIRS.with(|pairs| {
+            if let Some(pairs) = pairs.borrow_mut().as_mut() {
+                pairs.push((decoded.cloned(), live(world, labels, lanes, bins)));
+            }
+        });
+    }
+}
+
 #[cfg(test)]
 #[path = "return_witness_tests.rs"]
 mod return_witness_tests;

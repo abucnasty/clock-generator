@@ -98,7 +98,16 @@ function assertSingleCopyWitness(w: ReturnWitness, config: Config): void {
     assertAllNumbersFinite(w);
 }
 
+/** No witness, nor any of its fields, reaches `assessment` (and so `proof_ledger`, `priced_proof` or a `ProofUpdate`) */
+function assertNoWitnessInAssessment(alt: ClockAlternative): void {
+    const text = JSON.stringify(alt.assessment);
+    for (const key of ["return_witness", "return_witnesses", "productivity_progress", "period_ticks"]) {
+        expect(text, `${alt.id} assessment carries ${key}`).not.toContain(`"${key}"`);
+    }
+}
+
 function assertNeutralDigest(alt: ClockAlternative): void {
+    assertNoWitnessInAssessment(alt);
     const assessmentBefore = JSON.stringify(alt.assessment);
     const digestWith = digestAlternative(alt, undefined);
     const withoutWitnesses = { ...alt };
@@ -130,6 +139,18 @@ describe("return witnesses on proven repeats", () => {
         expect(totalProved).toBeGreaterThan(0);
         expect(sawExact).toBe(true);
         expect(sawNonProved).toBe(true);
+
+        // a generation keeps no witness state once it ends: a second one shares no object with the first
+        const again = generateClockAlternatives(config, { logger: quiet });
+        const first = generated.alternatives.flatMap(alt => alt.return_witnesses ?? []);
+        const second = again.alternatives.flatMap(alt => alt.return_witnesses ?? []);
+        expect(second).toEqual(first);
+        const objects = new Set<object>(first.flatMap(w => [...w.machines, ...w.hands, w.covered, ...w.machines.flatMap(m => [...m.inputs, ...m.outputs])]));
+        for (const w of second) {
+            for (const o of [...w.machines, ...w.hands, w.covered, ...w.machines.flatMap(m => [...m.inputs, ...m.outputs])]) {
+                expect(objects.has(o)).toBe(false);
+            }
+        }
     });
 
     it("S2 (AUTOMATION_SCIENCE_240): copies rows decode lanes, join checked_lanes layouts, and stay digest-neutral", async () => {
@@ -216,8 +237,12 @@ describe("return witnesses on proven repeats", () => {
                 }
             }
         }
+        for (const alt of generated.alternatives) assertNeutralDigest(alt);
         const selected = generated.alternatives[generated.selected_index];
         expect(selected.assessment.priced_proof).toBeDefined();
+        // the priced proof ran and proved its pilot, so withSelectedProof upgraded rows to proved: each has its witness
+        expect(selected.assessment.priced_proof?.pilot).toBe("proved");
+        assertWitnessesMatchLedger(selected);
         expect(sawDrifting).toBe(true);
         expect(sawPartialCopy4).toBe(true);
     });
@@ -230,6 +255,7 @@ describe("return witnesses on proven repeats", () => {
         expect(selected.assessment.priced_proof).toBeDefined();
         const witnesses = assertWitnessesMatchLedger(selected);
         expect(witnesses.length).toBeGreaterThan(0);
+        for (const alt of generated.alternatives) assertNeutralDigest(alt);
 
         const clonedLedger = structuredClone(selected.assessment.proof_ledger!);
         const restored = materializeReturnWitnesses(selected.id, clonedLedger, selected.return_witnesses);
@@ -242,6 +268,7 @@ describe("return witnesses on proven repeats", () => {
         const rowOwners = new Map<ProofLedgerRow, string[]>();
         for (const alt of generated.alternatives) {
             assertWitnessesMatchLedger(alt);
+            assertNeutralDigest(alt);
             for (const row of alt.assessment.proof_ledger ?? []) {
                 if (row.status === "proved" && row.part === "recovery") {
                     const owners = rowOwners.get(row) ?? [];

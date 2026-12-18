@@ -106,7 +106,7 @@ import { modelLanesOf } from "./shared-lane-lanes";
 import { carryFindPreview, inFindMaker, nextFindPreviewPass, noteFindJudgement, publishFindRun, withFindPreview, withdrawFindCheck, withdrawFindMaker, withoutFindPreview, type FindPreviewObserver } from "./find-production-preview";
 import { fillsAreObserved } from "./fill-report";
 import { mergeCloseWindows } from "./merge-close-windows";
-import { materializeReturnWitnesses, type ReturnWitness } from "./return-witness";
+import { materializeReturnWitnesses, releaseReturnWitnessInterning, type ReturnWitness } from "./return-witness";
 
 
 export interface ClockAlternative {
@@ -2985,7 +2985,11 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
     // the verification preflight (shadow): once a job, on the config as submitted, before anything is planned; it reads the
     // config alone and nothing below reads it
     const preflight = preflightOf(config);
-    return { ...withSmallerTimeStudyAllowance(config, () => generateWithStartPhaseProof(config, options, owns_options)), preflight };
+    try {
+        return { ...withSmallerTimeStudyAllowance(config, () => generateWithStartPhaseProof(config, options, owns_options)), preflight };
+    } finally {
+        releaseReturnWitnessInterning();
+    }
 }
 
 function generateWithStartPhaseProof(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {

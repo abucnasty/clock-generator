@@ -1423,6 +1423,10 @@ pub(super) fn loss_trials_with_jump(
         let return_witness = super::return_witness::ReturnWitness::from_key(
             &witness_key, &witness_bonus, &meta, evidence, bin,
         ).map(Box::new);
+        #[cfg(test)]
+        super::return_witness::live_check::record(world, labels, copies, super::return_witness::WitnessBins {
+            from: start, to: evidence.closing_bin, bin_ticks: bin, period_ticks: evidence.repeat_ticks,
+        }, return_witness.as_deref());
         PricedRecovery {
             bins: evidence.closing_bin as usize, ticks_added,
             result: PricedRecoveryResult::Proved { evidence, judgment, copies: copies_of(each, true), return_witness },
@@ -1660,6 +1664,11 @@ pub(super) fn loss_trials_with_jump(
             if let RepeatProof::Proved { evidence } = proof {
                 let meta = super::return_witness::WitnessMeta::of(world, labels, copies);
                 return_witness = exact.witness(bins as i64, bin, evidence, &meta);
+                #[cfg(test)]
+                super::return_witness::live_check::record(world, labels, copies, super::return_witness::WitnessBins {
+                    from: evidence.closing_bin - evidence.repeat_ticks / bin, to: evidence.closing_bin, bin_ticks: bin,
+                    period_ticks: evidence.repeat_ticks,
+                }, return_witness.as_deref());
             }
             proof
         });

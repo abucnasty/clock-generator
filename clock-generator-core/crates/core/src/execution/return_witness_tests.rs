@@ -280,3 +280,73 @@ fn shared_input_and_output_item_is_listed_under_inputs_only() {
     assert_eq!(in_inputs[0].count, 7.0);
     assert!(in_outputs.is_empty(), "shared non-self-kept item must not appear in outputs too");
 }
+
+/// A run of the copies the generator sent the core for a public sample, replayed, with every loss-trial proof's
+/// decoded witness held against the live world at its closing boundary: machines, hands and each shared lane's stacks
+fn copies_witnesses_match_the_live_world(fixture: &[u8]) -> Vec<(Value, ReturnWitness)> {
+    let mut decoder = ruzstd::decoding::StreamingDecoder::new(fixture).expect("zstd header");
+    let mut text = String::new();
+    decoder.read_to_string(&mut text).expect("zstd decode");
+    let mut session = crate::session::Session::new(game_data(), RadiusTable::builtin());
+    live_check::PAIRS.with(|pairs| *pairs.borrow_mut() = Some(vec![]));
+    let answer = crate::request::Request::read(&text).and_then(|request| request.run(&mut session));
+    let pairs = live_check::PAIRS.with(|pairs| pairs.borrow_mut().take()).unwrap();
+    let answer: Value = serde_json::from_str(&answer.expect("the copies request runs")).unwrap();
+    assert!(!pairs.is_empty(), "the run proves at least one loss trial");
+    let bits = |w: &ReturnWitness| serde_json::to_value(w).unwrap();
+    let mut checked = vec![];
+    for (decoded, live) in pairs {
+        let decoded = decoded.expect("a proved loss trial decodes a witness");
+        assert!(decoded.covered.contains(&WitnessKind::Lanes) && !decoded.lanes.is_empty(), "a run of the copies decodes its lanes");
+        assert_eq!(decoded.machines.len(), live.machines.len());
+        for (d, l) in decoded.machines.iter().zip(&live.machines) {
+            assert_eq!((&d.entity_id, d.copy), (&l.entity_id, l.copy));
+            assert_eq!(d.crafting_progress.to_bits(), l.crafting_progress.to_bits(), "{} copy {} crafting", d.entity_id, d.copy);
+            assert_eq!(d.productivity_progress.to_bits(), l.productivity_progress.to_bits(), "{} copy {} bonus", d.entity_id, d.copy);
+            for (dx, lx) in d.inputs.iter().zip(&l.inputs).chain(d.outputs.iter().zip(&l.outputs)) {
+                assert_eq!((&dx.item, dx.count.to_bits()), (&lx.item, lx.count.to_bits()), "{} copy {}", d.entity_id, d.copy);
+            }
+            assert_eq!((d.inputs.len(), d.outputs.len()), (l.inputs.len(), l.outputs.len()));
+        }
+        assert_eq!(decoded.hands.len(), live.hands.len());
+        for (d, l) in decoded.hands.iter().zip(&live.hands) {
+            assert_eq!((&d.inserter_id, d.copy, &d.item, d.count.to_bits()), (&l.inserter_id, l.copy, &l.item, l.count.to_bits()));
+        }
+        assert_eq!(decoded.lanes.len(), live.lanes.len());
+        for (d, l) in decoded.lanes.iter().zip(&live.lanes) {
+            assert_eq!((d.belt_id, d.lane, &d.items[0].item), (l.belt_id, l.lane, &l.items[0].item));
+            assert_eq!(d.items[0].count.to_bits(), l.items[0].count.to_bits(), "belt {} lane {}", d.belt_id, d.lane);
+        }
+        assert_eq!(bits(&decoded), bits(&live));
+        checked.push(decoded);
+    }
+    // the answer publishes the very witnesses checked, beside the trials' proofs
+    let published: Vec<Value> = answer["fields"]["disturbance_trial"]["trials"].as_array().unwrap().iter()
+        .flat_map(|trial| [trial.get("return_witness"), trial.get("priced_repeat").and_then(|p| p.get("return_witness"))])
+        .flatten().cloned().collect();
+    assert_eq!(published.len(), checked.len());
+    published.into_iter().zip(checked).collect()
+}
+
+#[test]
+fn automation_240_copies_witness_matches_the_live_world_lanes_included() {
+    let checked = copies_witnesses_match_the_live_world(include_bytes!("../../tests/fixtures/return-witness-automation-240-copies.json.zst"));
+    for (published, decoded) in checked {
+        assert_eq!(published, serde_json::to_value(&decoded).unwrap());
+        let copies: std::collections::BTreeSet<u64> = decoded.machines.iter().map(|m| m.copy).collect();
+        assert_eq!(copies, (1..=9).collect(), "nine copies of machine:1");
+        assert!(decoded.machines.iter().all(|m| m.entity_id == "machine:1"));
+        assert!(decoded.lanes.iter().all(|l| l.belt_id == 1 && l.items[0].count > 0.0));
+    }
+}
+
+#[test]
+fn utility_480_partial_copy_priced_witness_matches_the_live_world() {
+    let checked = copies_witnesses_match_the_live_world(include_bytes!("../../tests/fixtures/return-witness-utility-480-partial-copy.json.zst"));
+    for (published, decoded) in checked {
+        assert_eq!(published, serde_json::to_value(&decoded).unwrap());
+        // copy 4 is the partial copy: its machines and hands are in the key and decoded like the others'
+        assert!(decoded.machines.iter().any(|m| m.copy == 4));
+        assert!(decoded.hands.iter().any(|h| h.copy == 4));
+    }
+}
