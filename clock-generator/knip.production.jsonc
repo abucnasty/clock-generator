@@ -23,8 +23,6 @@
   // The files below hold exports that only tests read, or are files that only tests import, each with its reason.
   // A new dead file, or a dead export in a file not listed, fails the check.
   "ignoreIssues": {
-    // the verification preflight (CEB-1): laneRowsOf, the rows of an edited build the guards refuse, only tests read it
-    "src/crafting/preflight/verification-preflight.ts": ["exports"],
     // Tier 2/3 kept: graph invariants, only tests import it
     "src/crafting/graph/invariants.ts": ["files"],
     // Tier 2/3 kept: graph snapshot, only tests import it

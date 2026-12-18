@@ -68,9 +68,7 @@ describe("the clock search of a build that states its feeders (#737)", () => {
         expect(() => planClockAlternatives(sample, { logger: quiet })).toThrow(STOPPED);
         expect(() => runClockAlternativeTask(sample, none, "task", { logger: quiet })).toThrow(STOPPED);
         expect(() => runCoordinatedSourcesTask(sample, none, { logger: quiet })).toThrow(STOPPED);
-        // first the generation's verification preflight (CEB-1), which strips the submitted config before the search and
-        // outside it, with no feeders; it keeps the stop as its own unknown, so the search's own strip still stops it
-        expect(seen.stripped.map(lanesOf)).toEqual([[], ["1/1", "1/2"], ["1/1", "1/2"], ["1/1", "1/2"], ["1/1", "1/2"]]);
+        expect(seen.stripped.map(lanesOf)).toEqual([["1/1", "1/2"], ["1/1", "1/2"], ["1/1", "1/2"], ["1/1", "1/2"]]);
         expect(buildFeeders()).toBeUndefined();
     });
 
