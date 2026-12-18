@@ -22,7 +22,7 @@ export interface FindPreviewObserver {
     onPreview?: (event: FindPreviewEvent) => void;
     onConfirmed?: (clock: FindConfirmation) => void;
     /** `windows`: the clock's windows and window cycle, as `find_confirmed` and a preview's id name them */
-    onExamined?: (clock: { id: string; qualifies: boolean; failed_clause?: FindFailedClause; copies_not_judged?: number[]; windows: string }) => void;
+    onExamined?: (clock: { slot?: { id: string; index: number }; pass?: number | null; ticks?: number | null; id: string; qualifies: boolean; failed_clause?: FindFailedClause; copies_not_judged?: number[]; windows: string }) => void;
 }
 
 type OwnedPreview = { maker: string; event: FindPreviewIssued };
@@ -169,9 +169,12 @@ export function noteFindJudgement(result: ClockAlternative["result"], config: ()
     return topology;
 }
 
-export function publishFindRun(run: ClockAlternativeRun | null): void {
+export function publishFindRun(run: ClockAlternativeRun | null, slot?: { id: string; index: number }, listed?: ClockAlternative[]): void {
     if (scope === undefined || run === null) return;
-    for (const clock of run.alternatives) {
+    for (const [index, original] of run.alternatives.entries()) {
+        const replacement = run.merged_windows?.[index];
+        const clock = replacement && listed?.includes(replacement) ? replacement : original;
+        if (listed && !listed.includes(clock)) continue;
         const judged = scope.judged.get(clock.result.clock_windows);
         if (judged === undefined) continue;
         const check = clock.result.stability_check.as_built;
@@ -180,10 +183,11 @@ export function publishFindRun(run: ClockAlternativeRun | null): void {
         const qualifies = failed_clause === undefined;
         const cycle = clock.result.simulation_duration;
         const windows = windowKey(clock.result.clock_windows, cycle.exact_ticks ?? cycle.ticks);
-        scope.observer.onExamined?.({ id: clock.id, qualifies, failed_clause, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged, windows });
+        const arrival = slot === undefined ? {} : { slot, pass: judged.pass?.wait ?? null, ticks: ticksSoFar() };
+        scope.observer.onExamined?.({ ...arrival, id: clock.id, qualifies, failed_clause, copies_not_judged: clock.assessment.disturbance_trial?.on_copies?.copies_not_judged, windows });
         if (qualifies && !scope.find_done) {
             scope.find_done = true;
-            scope.observer.onConfirmed?.({ clock: clock.id, windows, ticks: ticksSoFar() });
+            scope.observer.onConfirmed?.({ ...arrival, clock: clock.id, windows, ticks: ticksSoFar() });
         }
         if (preview === undefined || scope.previews.get(preview.maker) !== preview) continue;
         if (preview.event.id.windows !== windows) {
@@ -198,5 +202,5 @@ export function publishFindRun(run: ClockAlternativeRun | null): void {
             withdrawFindPreview(preview, reason);
         }
     }
-    run.also?.forEach(publishFindRun);
+    run.also?.forEach(other => publishFindRun(other, slot, listed));
 }

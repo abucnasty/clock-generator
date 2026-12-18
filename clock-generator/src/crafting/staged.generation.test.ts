@@ -47,7 +47,7 @@ function ticksOf(events: readonly MakerLogEvent[]): number {
 /** Today's fresh deeper run, logged, and its ticks */
 function deeperRun(config: Config, options: GenerateClockOptions = {}): { result: ClockAlternativesResult; ticks: number } {
     const events: MakerLogEvent[] = [];
-    const result = inOwnSession(() => generateClockAlternatives(deeper(config), { logger: quiet, ...options, makerLog: event => { events.push(event); } }));
+    const result = inOwnSession(() => generateClockAlternatives(deeper(config), { search_stage: "full", logger: quiet, ...options, makerLog: event => { events.push(event); } }));
     return { result, ticks: ticksOf(events) };
 }
 
@@ -87,8 +87,8 @@ describe("generateStaged, deeper-as-today", () => {
         const config = await loadConfigFromFile(config_paths[name]);
         const today = deeperRun(config);
         const { staged, events } = stagedRun(config);
-        expect(staged.legacy).toStrictEqual(today.result);
-        expect(staged.ledger.total).toBe(today.ticks);
+        expect(staged.legacy).toStrictEqual({ ...today.result, find_note: staged.find_note });
+        expect(staged.ledger.total - staged.stage_ticks.find).toBe(today.ticks);
         expect(staged.coverage).toBe("deeper-as-today");
         expect(staged.selection).toEqual({ selected_index: today.result.selected_index, order: today.result.order });
         expectStagedParts(staged);
@@ -152,8 +152,8 @@ describe("generateStaged, deeper-as-today, on every kept condition", () => {
         const today = deeperRun(config, options);
         reached(today.result);
         const { staged } = stagedRun(config, options);
-        expect(staged.legacy).toStrictEqual(today.result);
-        expect(staged.ledger.total).toBe(today.ticks);
+        expect(staged.legacy).toStrictEqual({ ...today.result, find_note: staged.find_note });
+        expect(staged.ledger.total - staged.stage_ticks.find).toBe(today.ticks);
         expectStagedParts(staged);
         shows?.(staged);
     }, 600_000);
@@ -216,7 +216,7 @@ describe("the pool", () => {
             expect(entry.provenance.every(it => it.kind === "alias" && made.has(it.aliases!))).toBe(true);
         }
         // nothing was verified for it: the run's ticks are today's
-        expect(staged.ledger.total).toBe(today.ticks);
+        expect(staged.ledger.total - staged.stage_ticks.find).toBe(today.ticks);
     }, 600_000);
 });
 
@@ -355,9 +355,9 @@ describe("generateStaged for a caller with no maker log", () => {
     // the staged generation keeps a maker log of its own for its ledger: the result is today's all the same
     it("equals today's fresh deeper run made with no maker log", async () => {
         const config = await loadConfigFromFile(config_paths.ELECTRONIC_CIRCUIT_LONG_HANDED);
-        const today = inOwnSession(() => generateClockAlternatives(deeper(config), { logger: quiet }));
+        const today = inOwnSession(() => generateClockAlternatives(deeper(config), { search_stage: "full", logger: quiet }));
         const staged = inOwnSession(() => generateStaged(config, { stages: "full", policy: POLICY, logger: quiet }));
-        expect(staged.legacy).toStrictEqual(today);
+        expect(staged.legacy).toStrictEqual({ ...today, find_note: staged.find_note });
     }, 600_000);
 });
 
@@ -403,16 +403,16 @@ describe("the per-job options", () => {
         const config = await loadConfigFromFile(config_paths.COPPER_CABLE_FAST);
         const today = deeperRun(config, options);
         const { staged } = stagedRun(config, options);
-        expect(staged.legacy).toStrictEqual(today.result);
-        expect(staged.ledger.total).toBe(today.ticks);
+        expect(staged.legacy).toStrictEqual({ ...today.result, find_note: staged.find_note });
+        expect(staged.ledger.total - staged.stage_ticks.find).toBe(today.ticks);
         // the option reaches the generation: its proof of every start phase adds ticks
         expect(deeperRun(config).ticks).not.toBe(today.ticks);
         const events: MakerLogEvent[] = [];
         const resumed = inOwnSession(() => resumeStaged(config, "improve", { logger: quiet, ...options, makerLog: event => { events.push(event); } }));
-        expect(resumed.legacy).toStrictEqual(today.result);
-        expect(resumed.ledger.total).toBe(today.ticks);
-        expect(ticksOf(events)).toBe(today.ticks);
-        expect(resumed.stage_results.map(it => it.stage)).toEqual(["improve"]);
+        const fresh = inOwnSession(() => generateStaged(config, { ...options, logger: quiet, stages: "find+improve", policy: POLICY }));
+        expect(resumed).toStrictEqual(fresh);
+        expect(ticksOf(events)).toBe(resumed.ledger.total);
+        expect(resumed.stage_results.map(it => it.stage)).toEqual(["find", "improve"]);
         expectStagedParts(resumed);
     }, 600_000);
 
@@ -422,7 +422,7 @@ describe("the per-job options", () => {
         const left_out = inOwnSession(() => generateStaged(config, { stages: "full", policy: POLICY, logger: quiet }));
         expect(left_out.coverage).toBe("deeper-as-today");
         expect(left_out.legacy).toStrictEqual(named.legacy);
-        expect(() => generateStaged(config, { stages: "find" as never, policy: POLICY })).toThrow(/stages/);
+        expect(() => generateStaged(config, { stages: "unknown" as never, policy: POLICY })).toThrow(/stages/);
         expect(() => generateStaged(config, { stages: "full", policy: { version: "fio-2" as never } })).toThrow(/policy/);
         expect(() => generateStaged(config, { stages: "full", coverage: "all" as never, policy: POLICY })).toThrow(/coverage/);
         expect(() => resumeStaged(config, "improve", { stages: "full" } as GenerateClockOptions)).toThrow(/takes no stages/);

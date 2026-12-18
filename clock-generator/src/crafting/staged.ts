@@ -1,9 +1,8 @@
 /**
  * The staged generation (Node only): one headless entry for tests, blasts, the record, pricing and experiments.
  *
- * `generateStaged` with the stages `full` and the coverage `deeper-as-today` (the default) runs exactly the fresh deeper run of
- * `generateClockAlternatives` (`overrides.search_for_fewer_wake_ups`), with every per-job option forwarded unchanged. Its legacy result
- * is that run's result. Beside it the staged result keeps what the run's makers did: a manifest row for every slot of every pass, the pool
+ * Find stops at the first qualifying arrival and completes its short attempt. Improve starts a fresh deeper run.
+ * Only full also tightens inside each deeper output-wait pass. The legacy result is the last stage's result. Beside it the staged result keeps what the run's makers did: a manifest row for every slot of every pass, the pool
  * of every clock the makers made before any alias filter dropped it (by value and provenance), and the ticks by layer and pass and by
  * maker, read from the run's own maker log events. Capturing these adds no tick and changes no result (`staged-capture.ts`).
  *
@@ -13,6 +12,7 @@
  *
  * No result is labelled globally optimal: the selection is the legacy selection.
  */
+import { freshRunBackend } from "./plan/run-backend";
 import { createHash } from "crypto";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
@@ -31,7 +31,7 @@ export type { StagedSlotRow, StagedSlotStatus, StagedLayer, StagedPass, StagedCa
 export type StagedCoverage = "deeper-as-today" | "exhaustive";
 
 /** The stages a staged generation runs; a later stage adds `find` and `find+improve` */
-export type StagedStages = "full";
+export type StagedStages = "find" | "find+improve" | "full";
 
 /** The policy version: no switch yet, every later cut off by default */
 export interface StagedPolicy {
@@ -135,6 +135,10 @@ export interface StagedResult {
     /** The legacy fields, exactly as `ClockAlternativesResult`: listed clocks, selection, order, exports, why-not-stable, skipped and not-made lists */
     legacy: ClockAlternativesResult;
     recommendation: number | null;
+    find_note: ClockAlternativesResult["find_note"];
+    find_manifest: StagedSlotRow[];
+    find_ledger: StagedTickLedger;
+    stage_ticks: { find: number; repeated_find: number; new_improve: number; tightening: number };
     /** The legacy selection and order, kept apart: in this piece they are the selection */
     selection: { selected_index: number; order: number[] };
     manifest: StagedSlotRow[];
@@ -282,7 +286,7 @@ function deeperConfigOf(config: Config): Config {
 }
 
 function checkedCoverage(options: StagedOptions): StagedCoverage {
-    if (options.stages !== "full") throw refused(`the stages ${JSON.stringify(options.stages)} are not supported; this piece runs "full"`);
+    if (!["find", "find+improve", "full"].includes(options.stages)) throw refused("unsupported stages");
     if (options.policy?.version !== STAGED_POLICY_VERSION) throw refused(`the policy ${JSON.stringify(options.policy)} is not supported; the policy is { version: "${STAGED_POLICY_VERSION}" }`);
     const coverage = options.coverage ?? "deeper-as-today";
     if (coverage !== "deeper-as-today" && coverage !== "exhaustive") throw refused(`the coverage ${JSON.stringify(coverage)} is not supported`);
@@ -300,7 +304,7 @@ function generationOptionsOf(options: StagedOptions): GenerateClockOptions {
  * cannot honour is refused with an error, never dropped. The run always keeps a maker log of its own, for its tick ledger; the caller's
  * `makerLog`, where given, gets every event of it, the staged events included, and `seconds` last.
  */
-export function generateStaged(config: Config, options: StagedOptions, stage_name: StagedStageResult["stage"] = "full"): StagedResult {
+function runStage(config: Config, options: StagedOptions, stage_name: StagedStageResult["stage"]): StagedResult {
     const coverage = checkedCoverage(options);
     if (makerLogOn() || stagedCaptureOn()) throw refused("a staged generation does not run inside another generation: it keeps a maker log and a capture of its own");
     const generation = generationOptionsOf(options);
@@ -323,7 +327,11 @@ export function generateStaged(config: Config, options: StagedOptions, stage_nam
     let stated_wait: number | null = null;
     const observer = { onCapture: (capture: StagedCapture) => { captures.push(capture); }, onSlot: (row: StagedSlotRow) => { manifest.push(row); },
         onRanked: (it: StagedRanked) => { ranked.push(it); }, onActiveWait: (wait: number | null) => { stated_wait = wait; } };
+    const finding = options.stages === "find";
+    // Keep the verification input identical across the fresh jobs. Only the explicit stage controls the search gates.
     const deeper = deeperConfigOf(config);
+    if (options.stages !== "full") generation.prove_selected_clock = false;
+    generation.search_stage = finding ? "find" : options.stages === "full" ? "full" : "improve";
     const layerOne = () => generateClockAlternatives(deeper, { ...generation, makerLog: sink });
     let layer_two: ReturnType<typeof runLayerTwo> | undefined;
     // inside a ledger already open (the blast's, around each job) the run's own log counts to that one and gives no ticks: read what it
@@ -361,6 +369,8 @@ export function generateStaged(config: Config, options: StagedOptions, stage_nam
     return {
         stages: options.stages, coverage, policy: options.policy, legacy,
         recommendation: legacy.recommendation ?? null,
+        find_note: legacy.find_note, find_manifest: finding ? manifest : [], find_ledger: ledger,
+        stage_ticks: { find: finding ? ledger.total : 0, repeated_find: 0, new_improve: 0, tightening: 0 },
         selection: { selected_index: legacy.selected_index, order: legacy.order },
         manifest, pool, ledger,
         stage_results: [{ stage: stage_name, coverage, before: null, after: { alternatives: legacy.alternatives, selected_index: legacy.selected_index } }],
@@ -370,15 +380,64 @@ export function generateStaged(config: Config, options: StagedOptions, stage_nam
 }
 
 /**
- * The public Node wrapper for a later stage: it runs fresh, reading no earlier stage's state (Improve v1 is a fresh deeper run), with
+ * The public Node wrapper for a later stage: it runs Find and the requested deeper stage fresh, with
  * every per-job option forwarded as `generateStaged` forwards them. `optimize` is today's run too, its tightening included, until a later
  * change makes it a stage of its own.
  */
 export function resumeStaged(config: Config, to: "improve" | "optimize", options: GenerateClockOptions = {}): StagedResult {
     if (to !== "improve" && to !== "optimize") throw refused(`resumeStaged takes "improve" or "optimize", not ${JSON.stringify(to)}`);
     for (const key of STAGED_KEYS) if (key in options) throw refused(`resumeStaged takes no ${key}: it runs ${to} at the deeper-as-today coverage`);
-    return generateStaged(config, { ...options, stages: "full", coverage: "deeper-as-today", policy: { version: STAGED_POLICY_VERSION } }, to);
+    return generateStaged(config, { ...options, stages: to === "improve" ? "find+improve" : "full", coverage: "deeper-as-today", policy: { version: STAGED_POLICY_VERSION } });
 }
 
-/** The bucket names of a staged generation's tick ledger, for a reader of the maker log */
+/** Match the work of a fresh deeper run to the slots actually reached by Find. */
+function stageCosts(found: StagedResult, improved: StagedResult) {
+    const identities = (result: StagedResult) => result.pool.flatMap(entry => entry.provenance.map(source => ({
+        key: JSON.stringify([source.slot, source.pass, source.maker, entry.signature]),
+        maker: source.maker, slot: source.slot, pass: source.pass, layer: source.layer,
+    })));
+    const seen = new Set(identities(found).map(it => it.key));
+    const made = identities(improved);
+    let repeated_find = 0;
+    let tightening = 0;
+    for (const row of improved.ledger.rows) {
+        if (row.maker === "tighten-selected") tightening += row.ticks;
+        else if (row.layer === 1 && (row.pass === "short_attempt" || made.some(it => it.layer === 1 && it.pass === row.pass
+            && (it.maker === row.maker || it.slot === row.maker || (it.slot === "primary" && row.maker === "primary-planning")) && seen.has(it.key)))) repeated_find += row.ticks;
+    }
+    return { find: found.ledger.total, repeated_find, new_improve: improved.ledger.total - repeated_find - tightening, tightening };
+}
+
+export function generateStaged(config: Config, options: StagedOptions): StagedResult {
+    checkedCoverage(options);
+    freshRunBackend();
+    const first: MakerLogEvent[] = [];
+    const log = options.makerLog;
+    const found = runStage(config, { ...options, stages: "find", coverage: "deeper-as-today", makerLog: event => {
+        if (["ticks", "stage_ticks", "seconds", "staged_manifest", "staged_pool"].includes(event.event)) first.push(event);
+        else log?.(event);
+    } }, "find");
+    if (options.stages === "find") {
+        first.forEach(event => log?.(event));
+        return found;
+    }
+    freshRunBackend();
+    const improved = runStage(config, { ...options, makerLog: event => {
+        if (event.event === "find_examined" || event.event === "find_confirmed") return;
+        if (event.event === "ticks" || event.event === "stage_ticks") {
+            const rows = first.find(other => other.event === event.event)?.rows as unknown[] ?? [];
+            log?.({ ...event, rows: [...rows, ...event.rows as unknown[]] });
+        } else log?.(event);
+    } }, options.stages === "full" ? "full" : "improve");
+    const stage_ticks = stageCosts(found, improved);
+    const rows = [...found.ledger.rows, ...improved.ledger.rows];
+    const ledger = ledgerOf({ event: "ticks", rows }, { event: "stage_ticks", rows: rows.map(row => ({
+        ...row, bucket: row.layer && row.pass ? tickBucketOf(row.layer, row.pass) : null,
+    })) });
+    improved.stage_results[0].before = found.stage_results[0].after;
+    return { ...improved, find_note: found.find_note, find_manifest: found.manifest, find_ledger: found.ledger,
+        legacy: { ...improved.legacy, find_note: found.find_note }, stage_ticks, ledger,
+        stage_results: [...found.stage_results, ...improved.stage_results] };
+}
+
 export { tickBucketOf };

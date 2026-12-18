@@ -86,8 +86,17 @@ export interface ClockAlternative {
 
 
 
+export interface FindNote {
+    slot: { id: string; index: number };
+    pass: number | null;
+    ticks: number | null;
+    clock: string;
+    labels: string[];
+}
+
 export interface ClockAlternativesResult {
     recommendation?: number | null;
+    find_note?: FindNote | null;
     output_swing_skipped?: number[];
     alternatives: ClockAlternative[];
     /**
@@ -168,6 +177,7 @@ export interface ClockAlternativeRun<T = ClockAlternative> {
 
 /** What the remaining alternatives need from the first (batched swings) run */
 export interface ClockAlternativeContext {
+    initial_task_ids?: string[];
     output_swing_pass?: OutputSwingPass;
     output_swing_skipped?: number[];
     /** Count-only AUTO policy from an accepted primitive primary; other families still choose their own LCM. */
@@ -343,8 +353,12 @@ export interface AlternativeDefinition {
 
 
 /** Whether a search, or a fallback, waits until it is known that no clock made without one can be selected as stable */
-export function onlyWhenNeeded(definition: AlternativeDefinition, config: Config): boolean {
-    return definition.fallback === true || (definition.search === true && config.overrides?.search_for_fewer_wake_ups !== true);
+export function searchesEverywhere(config: Config, stage?: GenerateClockOptions["search_stage"]): boolean {
+    return stage === undefined ? config.overrides?.search_for_fewer_wake_ups === true : stage !== "find";
+}
+
+export function onlyWhenNeeded(definition: AlternativeDefinition, config: Config, stage?: GenerateClockOptions["search_stage"]): boolean {
+    return definition.fallback === true || (definition.search === true && !searchesEverywhere(config, stage));
 }
 
 
@@ -421,7 +435,7 @@ export function nameOf(definition: DefinitionStrategyId): string {
 
 export const TIME_STUDY_WINDOWS_MAKER = { id: "derived", label: nameOf("time_study_windows"), strategy: "time_study_windows" } as const;
 
-export const SMALLER_TIME_STUDY_MAKER = "time_study_smaller";
+export { SMALLER_TIME_STUDY_MAKER } from "./rank";
 
 export const SMALLER_TIME_STUDY_DESCRIPTION = "Time Study with a smaller swing count and repeat.";
 

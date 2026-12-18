@@ -643,6 +643,7 @@ function handleTask(request: TaskRequest): Promise<void> {
                 ? { run: clock_generator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
                 // a search of the stage of searches is cut against the stable clock on offer when the stage started
                 : clock_generator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, onNotMade,
+                    ...(request.finding && { search_stage: 'find' as const }),
                     ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                 confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
                 smaller_options);

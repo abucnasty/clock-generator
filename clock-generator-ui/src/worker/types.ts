@@ -135,6 +135,8 @@ export interface TaktWitnessRequest extends GenerationRequest, FindObservationRe
 
 
 export interface TaskRequest extends GenerationRequest, FindObservationRequest {
+    /** Stop before the smaller Time Study if the parent already qualifies. */
+    finding?: boolean;
     type: 'task';
     context: ClockAlternativeContext;
     taskId: string;

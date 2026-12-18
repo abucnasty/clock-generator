@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
-import { coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, mergedWindowReplacementOf, nextOutputSwingPass, outputSwingListingOf, outputSwingRanking, proofRequested, qualifiesAtOutputWait, regionSearchIsNeeded, replaceAlternativeInRuns, reportFill, confirmationIncumbent, nothingQualifies, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf } from 'clock-generator/light';
+import { SMALLER_TIME_STUDY_MAKER, recommendationOf, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, mergedWindowReplacementOf, nextOutputSwingPass, outputSwingListingOf, outputSwingRanking, proofRequested, qualifiesAtOutputWait, regionSearchIsNeeded, replaceAlternativeInRuns, reportFill, confirmationIncumbent, nothingQualifies, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf } from 'clock-generator/light';
 import type { ClockAlternativeView, ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
 import { addCoreCounts } from '../worker/coreTally';
 import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
@@ -63,6 +63,27 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     }
     const pass = generation.context?.output_swing_pass;
     const ranking = (clock: ClockAlternativeView) => outputSwingRanking(clock, pass);
+    if (generation.finding && !generation.primary_pending && !generation.find_note) {
+        const listed = rankedGeneration(generation, true);
+        const pick = recommendationOf(listed);
+        if (pick !== null) {
+            const clock = listed.alternatives[pick];
+            const last = [...generation.done].at(-1) ?? 'primary';
+            // A worker returns the smaller trial with its parent. Node appends a slot only when the trial made a run or parts.
+            const smaller = generation.smaller_time_study_slot;
+            const child = generation.runs[smaller];
+            const id = last === 'derived' && child ? SMALLER_TIME_STUDY_MAKER : last;
+            const slot = id === 'primary' ? 0 : id === SMALLER_TIME_STUDY_MAKER ? smaller : runSlotOf(generation, id);
+            const index = slot > smaller && !child && !generation.composition_parts[smaller] ? slot - 1 : slot;
+            generation.find_note = { slot: { id, index },
+                clock: clock.id, pass: pass?.wait ?? null, labels: clock.qualification!.labels };
+            generation.skipped.push(...generation.queue, ...generation.waiting, ...generation.last, ...generation.region_last);
+            generation.queue = [];
+            generation.waiting = [];
+            generation.last = [];
+            generation.region_last = [];
+        }
+    }
     while (generation.waiting.length > 0 && generation.queue.length === 0 && generation.running.size === 0 && !generation.primary_pending) {
         // every clock made before them is in: first the deferred lower output swing counts when no stable clock with
         // counted wake-ups is on offer, then the searches when none can be selected as stable or those that can still
@@ -108,7 +129,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         && generation.running.size === 0 && generation.queue.length === 0 && generation.waiting.length === 0
         && generation.last.length === 0 && generation.region_last.length === 0 && !generation.done.has(TIGHTEN_SELECTED_MAKER)) {
         const shipped = rankedGeneration(generation);
-        const witness = generation.done.has(TAKT_WITNESS_MAKER) ? null : taktWitnessTaskOf(generation.config, shipped.alternatives);
+        const witness = generation.find_note || generation.done.has(TAKT_WITNESS_MAKER) ? null : taktWitnessTaskOf(generation.config, shipped.alternatives);
         if (witness !== null) {
             generation.tasks = [...generation.tasks, witness];
             generation.runs.push(null);
@@ -160,7 +181,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             generation.done.add(TIGHTEN_SELECTED_MAKER);
             const selected = shipped.alternatives[shipped.selected_index];
             const merged = selected === undefined ? undefined : mergedWindowReplacementOf(generation.runs, selected);
-            const task = tightenSelectedTaskOf(selected, merged?.windowMergeCost);
+            const task = generation.finding || generation.searched_deeper ? null : tightenSelectedTaskOf(selected, merged?.windowMergeCost);
             const worker = task === null ? undefined : generation.idle.pop();
             if (task !== null && worker !== undefined) {
                 generation.tasks = [...generation.tasks, task];
@@ -171,7 +192,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         }
     }
     while (generation.idle.length > 0 && generation.queue.length > 0
-        && (!generation.resume || (!generation.primary_pending && generation.running.size === 0))) {
+        && ((!generation.resume && !generation.finding) || (!generation.primary_pending && generation.running.size === 0))) {
         const task = generation.queue.shift()!;
         if (task.id === TAKT_WITNESS_MAKER) {
             const worker = generation.idle.pop()!;
@@ -182,7 +203,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
                     ...generation.runs.flatMap(run => run === null ? [] : signaturesOf(run))])] } satisfies WorkerRequest);
             continue;
         }
-        const before = generation.runs.slice(0, runSlotOf(generation, task.id));
+        const before = generation.finding ? generation.runs : generation.runs.slice(0, runSlotOf(generation, task.id));
         // An earlier display entry can replace this task only after it has replied.
         const assessed_signatures = [...new Set([...generation.assessed_signatures,
             ...before.flatMap(run => task.coordinated_sources === true || task.region_layer === true ? (run === null ? [] : signaturesOf(run)) : run?.alternatives.length ? [run.signature] : [])])];
@@ -226,6 +247,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             ...generationRequest(generation, !task.fallback && !task.coordinated_sources && !task.region_layer),
             context: generation.context!,
             taskId: task.id,
+            ...(generation.finding && { finding: true }),
             ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
             ...assessment,
             ...(listed_ids.length > 0 && { listedIds: listed_ids }),
@@ -242,7 +264,14 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         return;
     }
     generation_ref.current = null;
-    deeper_source_ref.current = skippedSearchesOf(generation).length > 0 ? generation.capture : undefined;
+    const deferred = generation.finding ? generation.skipped.map(task => task.id) : [];
+    // The witness is planned after the ordinary tasks. A holding listing defers it in the Node manifest.
+    if (generation.finding && !generation.done.has(TAKT_WITNESS_MAKER)
+        && (generation.find_note || rankedGeneration(generation).alternatives.some(clock => clock.assessment.holds))) {
+        deferred.push(TAKT_WITNESS_MAKER);
+    }
+    if (generation.finding) updateResults({ find_note: generation.find_note ?? null, deferred_find: deferred });
+    deeper_source_ref.current = deferred.length > 0 || skippedSearchesOf(generation).length > 0 ? generation.capture : undefined;
     progress_store.set(null);
     setIsRunning(false);
     if (generation.assumptions) {

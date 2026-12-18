@@ -33,7 +33,7 @@ export type { GenerationProgressStore, ValidationState } from './simulationWorke
 export type { ClockAlternativeView } from '../worker/types';
 
 
-export function useSimulationWorker(): UseSimulationWorkerResult {
+export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);
     const [startup, setStartup] = useState<SimulatorStartup>(NOT_STARTED);
     const [is_running, setIsRunning] = useState(false);
@@ -478,7 +478,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         const run_id = ++run_id_ref.current;
         setFindPreviews([]);
         const generation: Generation = {
-            run_id, find_pass: 0, find_confirmed: new Set(), find_confirmations_by_worker: new Map(), find_confirmed_listed: false,
+            finding: find && !run.searched_deeper, run_id, find_pass: 0, find_confirmed: new Set(), find_confirmations_by_worker: new Map(), find_confirmed_listed: false,
             find_previews: new FindPreviewTracker(), find_promotions: new Map(),
             config: engine_config, stream_logs, context: null, output_swing_waits: new Set(), output_swing_skipped: new Set(), tasks: [], queue: [], waiting: [], skipped: [], last: [], region_last: [], region_deferred: false, runs: [], smaller_time_study_slot: 1, composition_parts: [], not_made: [], assumptions: null,
             running: new Map(), done: new Set(), idle: [], completed: 0, primary_pending: false, short_period_started: false, assessed_signatures: [],
@@ -497,7 +497,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             generation.planner = worker;
             worker.postMessage({ type: 'plan', ...generationRequest(generation, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
-    }, [dispatchTasks, prepareWorkers, progress_store, publishAlternatives, reportProgress, updateResults]);
+    }, [find, dispatchTasks, prepareWorkers, progress_store, publishAlternatives, reportProgress, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
@@ -639,7 +639,6 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const selected: ClockAlternativeView | undefined = alternatives[selected_alternative_index];
 
     return {
-        recommendation: results_view.recommendation,
         run_stats: current_run_stats,
         generation_assumptions,
         is_initialized,
@@ -664,6 +663,9 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
         swing_backoff_report: selected?.swingBackoffReport ?? null,
         alternatives,
         selected_alternative_index,
+        recommendation: results_view.recommendation,
+        find_note: results_view.find_note,
+        deferred_find: results_view.deferred_find,
         selectAlternative,
         recommended_index,
         selectRecommended,

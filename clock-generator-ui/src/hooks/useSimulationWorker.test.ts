@@ -71,8 +71,8 @@ const latest = () => rendered.result.current;
 const call = <T>(action: (hook: Hook) => T): T => { let value!: T; act(() => { value = action(latest()); }); return value; };
 const generate = (next = config, search_deeper?: boolean) => call(hook => hook.runSimulation(next, false, search_deeper));
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
-async function initialize() {
-    rendered = renderHook(useSimulationWorker);
+async function initialize(find = false) {
+    rendered = renderHook(() => useSimulationWorker(find));
     await act(async () => {
         const initializing = latest().initialize();
         for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -110,7 +110,7 @@ function answerPlan(tasks: ClockAlternativeTask[], primary: ClockAlternativeRunV
     return runId;
 }
 /** The worker running this task of the run finishes it, with these clocks (none when null) */
-function finishTask(run_id: number, task_id: string, run: ClockAlternativeRunView | null, extra: Pick<TaskCompletedResponse, 'notMade' | 'compositionParts'> = {}) {
+function finishTask(run_id: number, task_id: string, run: ClockAlternativeRunView | null, extra: Pick<TaskCompletedResponse, 'notMade' | 'compositionParts' | 'smallerTimeStudy'> = {}) {
     const worker = workers.find(w => w.requests('task').some(m => m.runId === run_id && m.taskId === task_id))!;
     worker.send({ type: 'task-completed', runId: run_id, taskId: task_id, run, ...extra });
 }
@@ -313,7 +313,7 @@ describe('the start', () => {
     });
 
     it('names the step a worker died in before it started', async () => {
-        rendered = renderHook(useSimulationWorker);
+        rendered = renderHook(() => useSimulationWorker());
         await act(async () => {
             const initializing = latest().initialize();
             for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -811,6 +811,54 @@ describe('tasks alongside the primary alternative', () => {
             const finish = (task_id: string, clocks: ClockAlternativeView[] | null) => finishTask(run_id, task_id, clocks && { signature: task_id, alternatives: clocks });
             return { run_id, requests, requested, finish };
         };
+
+        it('serializes Find in predicted order and keeps the original slot index', async () => {
+            cores(4);
+            await initialize(true);
+            const { requested, finish } = start(two_tasks, { window_cycle_ticks: 1200, initial_task_ids: ['two', 'one'] } as ClockAlternativeContext);
+            expect(requested()).toEqual(['two']);
+            finish('two', [selectionClock('two', 10)]);
+            expect(requested()).toEqual(['two']);
+            expect(latest().find_note?.slot).toEqual({ id: 'two', index: 2 });
+            expect(latest().deferred_find).toEqual(['one', 'takt-witness']);
+        });
+
+        it('uses the signatures of earlier arrivals even when their display index is higher', async () => {
+            await initialize(true);
+            const { finish, requests } = start(two_tasks, { window_cycle_ticks: 1200, initial_task_ids: ['two', 'one'] } as ClockAlternativeContext);
+            finish('two', [{ ...selectionClock('two', 1), qualification: { qualifies: false, failed_clause: 'one_copy_recovery', labels: [] } }]);
+            expect(requests().find(request => request.taskId === 'one')?.assessedSignatures).toContain('two');
+        });
+
+        it('records a smaller Time Study arrival separately from the parent request', async () => {
+            await initialize(true);
+            const { run_id, requests } = start([task('derived', 'Time Study'), first_batch], { initial_task_ids: ['derived', 'one'] } as ClockAlternativeContext);
+            finishTask(run_id, 'derived', null, { smallerTimeStudy: { run: { signature: 'child', alternatives: [selectionClock('child', 1)] } } });
+            expect(latest().find_note?.slot).toEqual({ id: 'time_study_smaller', index: 3 });
+            expect(requests()[0]).toMatchObject({ finding: true });
+        });
+
+        it('uses the actual composition slot if no smaller Time Study ran', async () => {
+            await initialize(true);
+            const { finish } = start([first_batch, per_branch]);
+            finish('one', [{ ...selectionClock('first', 1), qualification: { qualifies: false, failed_clause: 'one_copy_recovery', labels: [] } }]);
+            finish('per-branch', [selectionClock('composed', 2)]);
+            expect(latest().find_note?.slot).toEqual({ id: 'per-branch', index: 2 });
+        });
+
+        it('keeps a counts-only Improve offer after an unsuccessful Find', async () => {
+            await initialize(true);
+            generate({ ...config, overrides: { ...config.overrides, derive_clock_windows: true } });
+            const run_id = answerPlan([first_batch, deferred_one], null);
+            const requested = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id).map(m => m.taskId);
+            const clock = selectionClock('one', 1);
+            clock.assessment.holds = false;
+            finishTask(run_id, 'one', { signature: 'one', alternatives: [{ ...clock, qualification: { qualifies: false, failed_clause: 'one_copy_recovery', labels: [] } }] });
+            expect(requested()).toEqual(['one']);
+            expect(latest().skipped_searches).toEqual([]);
+            expect(latest().deferred_find).toEqual(['swings-100']);
+            expect(latest().recommendation).toBeNull();
+        });
 
         it.each([5, 0])('skips deferred counts when a counted stable clock is on offer (%i wake-ups/min) without listing them as skipped or pending', async (wake_ups) => {
             cores(4);

@@ -68,6 +68,8 @@ export interface UseSimulationWorkerResult {
     swing_backoff_report: SwingBackoffReport | null;
     alternatives: ClockAlternativeView[];
     recommendation?: number | null;
+    deferred_find?: string[];
+    find_note?: { slot: { id: string; index: number }; clock: string; pass: number | null; labels: string[] } | null;
     selected_alternative_index: number;
     selectAlternative: (index: number) => void;
     /** Index of the clock the selection rule picks, whichever is selected; null while there are no clocks */
@@ -233,6 +235,8 @@ export interface DeeperSearchSource {
 export interface Generation {
     assumptions: GenerationAssumptions | null;
     run_id: number;
+    finding?: boolean;
+    find_note?: UseSimulationWorkerResult['find_note'];
     find_pass: number;
     find_confirmed: Set<string>;
     find_confirmations_by_worker: Map<Worker, string>;
@@ -341,7 +345,7 @@ export function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity
 
 /** The result fields published together, including the clocks of an in-progress run. */
 export type ResultsView = Pick<UseSimulationWorkerResult,
-    'recommendation' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' |
+    'recommendation' | 'deferred_find' | 'find_note' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' |
     'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'>;
 
 
@@ -468,6 +472,14 @@ export function confirmationCutFor(generation: Generation, task: ClockAlternativ
 
 /** A replay uses the display order so earlier slots have arrived before their signatures are read. */
 export function queueOf(generation: Generation, tasks: ClockAlternativeTask[]): ClockAlternativeTask[] {
+    if (generation.finding) {
+        const order = generation.context?.initial_task_ids ?? [];
+        const place = (task: ClockAlternativeTask) => {
+            const index = order.indexOf(task.id);
+            return index < 0 ? order.length : index;
+        };
+        return [...tasks].sort((a, b) => place(a) - place(b));
+    }
     return generation.resume ? tasks : orderAlternativeTasks(tasks);
 }
 

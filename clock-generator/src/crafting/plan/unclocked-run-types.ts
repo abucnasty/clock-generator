@@ -352,6 +352,8 @@ export interface BlueprintGenerationResult {
  * Options for blueprint generation.
  */
 export interface GenerateClockOptions {
+    /** Internal search boundary. Nested region runs inherit the search mode but never stop early. */
+    search_stage?: "find" | "improve" | "full";
     /** Observes provisional production while the complete generation continues. */
     find_preview?: FindPreviewObserver;
     /** Logger for output messages (defaults to console) */

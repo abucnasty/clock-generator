@@ -1,4 +1,4 @@
-import { activeOutputSwingPass, skippedOutputSwingCounts, swingCountAllowed, withInternalTerminalSwingCount, withOutputSwingPass, type OutputSwingPass } from './output-swing-pass';
+import { outputSwingRanking, activeOutputSwingPass, skippedOutputSwingCounts, swingCountAllowed, withInternalTerminalSwingCount, withOutputSwingPass, type OutputSwingPass } from './output-swing-pass';
 import assert from '../common/assert';
 import { planningPeriodOf, withPlanningPeriod, type PlanningConfig } from '../config/planning-period';
 import type { Config } from '../config';
@@ -24,7 +24,7 @@ import { withRunMemo } from './plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, reasonOf, timedMaker } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
 import { notMadeEvent } from './maker-log-events';
-import { clockCost, costKey, hasListedIdCollision, type ListedClockRun } from './rank';
+import { nothingQualifies, clockCost, costKey, hasListedIdCollision, type ListedClockRun } from './rank';
 import { clockVerificationSignature, fractionalSwingsChangeChecksOf } from './trial';
 import { isExplored } from './explore';
 import type { NotMadeClock } from './why-not-stable';
@@ -364,7 +364,7 @@ export function planClockAlternatives(
         const regions = currentBuildRegions() ?? buildRegionsOf(build);
         return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(build, options, regions, onTasks)));
     }), undefined, undefined, shouldRecordProof(config, options));
-    reportClockArrival(plan.primary, options.onClockArrival);
+    reportClockArrival(plan.primary, options.onClockArrival, { id: "primary", index: 0 }, plan.primary?.alternatives.map((clock, i) => plan.primary?.merged_windows?.[i] ?? clock).concat(plan.primary.also?.flatMap(run => run.alternatives) ?? []));
     return plan;
 }
 
@@ -463,11 +463,13 @@ function planPrimaryAndTasks(
         reportObservedWindowCycleLimit(context.window_cycle_ticks, logger, options.onNotMade);
     }
     const definitions = fluid_setpoint ? [] : runnable(alternativeDefinitions(config, context, {}), options);
-    const shipped_first = definitions.filter(definition => !isExplored(definition.strategy) && !onlyWhenNeeded(definition, config));
-    const deferred = new Set(splitLowerSwingDefinitions(config, shipped_first).deferred_lower);
+    const shipped_first = definitions.filter(definition => !isExplored(definition.strategy) && !onlyWhenNeeded(definition, config, options.search_stage));
+    const { first_run, deferred_lower } = splitLowerSwingDefinitions(config, shipped_first, options.search_stage);
+    context.initial_task_ids = first_run.map(definition => definition.id);
+    const deferred = new Set(deferred_lower);
     const tasks: ClockAlternativeTask[] = fluid_setpoint ? [] : [...definitions
         .map(definition => ({
-            id: definition.id, label: definition.label, only_when_needed: onlyWhenNeeded(definition, config) || deferred.has(definition),
+            id: definition.id, label: definition.label, only_when_needed: onlyWhenNeeded(definition, config, options.search_stage) || deferred.has(definition),
             ...(deferred.has(definition) && { deferred_lower_swings: true as const }),
             ...(definition.fallback === true ? { fallback: true } : {}),
             ...(definition.wake_less_fallback === true ? { wake_less_fallback: true as const } : {}),
@@ -591,7 +593,7 @@ function runTask(
     assert(definition !== undefined, `Unknown clock task "${task_id}"`);
     const assessed = new Set(assessed_signatures);
     // a search, as Node's generation cuts it (cutOf in generateAllAlternatives): its clocks not made are held until the run that is kept
-    const cut_context = cut !== undefined && onlyWhenNeeded(definition, config) && definition.fallback !== true
+    const cut_context = cut !== undefined && onlyWhenNeeded(definition, config, options.search_stage) && definition.fallback !== true
         && confirmationCutApplies(config, options.confirmation_cut, currentRegionScope() !== undefined)
         ? { maker: definition.id, incumbent: cut.incumbent, onCut: options.onConfirmationCut } : undefined;
     let composition_parts: CheckedGroupedPart[] | undefined;
@@ -608,7 +610,8 @@ function runTask(
     }, new Set(cut?.stable_signatures ?? []));
     let smaller_time_study: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined;
     let smaller_time_study_allowance: SmallerTimeStudyAllowanceState | undefined;
-    if (definition.id === TIME_STUDY_WINDOWS_MAKER.id) {
+    if (definition.id === TIME_STUDY_WINDOWS_MAKER.id
+        && (options.search_stage !== "find" || nothingQualifies([run], clock => outputSwingRanking(clock, context.output_swing_pass)))) {
         const smaller_assessed = run === null ? assessed : new Set([...assessed, run.signature]);
         const existing_runs: (ListedClockRun | null)[] = [
             run,
@@ -641,7 +644,7 @@ export type ClockArrival = NonNullable<GenerateClockOptions["onClockArrival"]>;
 
 
 
-export function reportClockArrival(run: ClockAlternativeRun | null, onArrival?: ClockArrival): void {
-    publishFindRun(run);
+export function reportClockArrival(run: ClockAlternativeRun | null, onArrival?: ClockArrival, slot?: { id: string; index: number }, listed?: ClockAlternative[]): void {
+    publishFindRun(run, slot, listed);
     if (run !== null && (run.alternatives.length > 0 || (run.also?.length ?? 0) > 0)) onArrival?.(run);
 }
