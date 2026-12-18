@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest';
+import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingContext, strokedSegments } from '../test/routeScenes';
+import { LAYOUT_TILE_PX } from './layoutBounds';
+import { ROUTE_GRID_TILES, queryRouteScene, routeSceneOf, stretchOf, undergroundLinksOf } from './layoutRouteScene';
+import { paintRouteScene, pieceTrackOf, routeLocatorOf, routeLodOf, locatorViewportOf } from './layoutRouteCanvas';
+import { frameStretchOf, lanePickable, laneOfPick, nextSubjectOf, panToShow, placeCallouts, routeFitOf, routeSubjectsOf } from './layoutRouteCamera';
+
+const VIEW = { width: 800, height: 600 };
+const at = (zoom: number, x = 0, y = 0) => ({ x, y, zoom });
+
+describe('the track of one route piece', () => {
+    it('runs from the back edge to the front edge for each of the four directions', () => {
+        expect(pieceTrackOf(piece(1, 0.5, 0.5, 4, 1))).toEqual({ from: { x: 0, y: 0.5 }, to: { x: 1, y: 0.5 } });
+        expect(pieceTrackOf(piece(1, 0.5, 0.5, 12, 1))).toEqual({ from: { x: 1, y: 0.5 }, to: { x: 0, y: 0.5 } });
+        expect(pieceTrackOf(piece(1, 0.5, 0.5, 0, 1))).toEqual({ from: { x: 0.5, y: 1 }, to: { x: 0.5, y: 0 } });
+        expect(pieceTrackOf(piece(1, 0.5, 0.5, 8, 1))).toEqual({ from: { x: 0.5, y: 0 }, to: { x: 0.5, y: 1 } });
+    });
+
+    it('bends through the centre of a curve from the side its items come in', () => {
+        // a left turn to the north came travelling east, so it enters at the west edge; a right turn enters at the east edge
+        expect(pieceTrackOf(piece(1, 0.5, 0.5, 0, 1, { shape: 'left' }))).toEqual({ from: { x: 0, y: 0.5 }, via: { x: 0.5, y: 0.5 }, to: { x: 0.5, y: 0 } });
+        expect(pieceTrackOf(piece(1, 0.5, 0.5, 0, 1, { shape: 'right' }))).toEqual({ from: { x: 1, y: 0.5 }, via: { x: 0.5, y: 0.5 }, to: { x: 0.5, y: 0 } });
+        // a right turn to the east came travelling north: it enters at the south edge
+        expect(pieceTrackOf(piece(1, 0.5, 0.5, 4, 1, { shape: 'right' }))).toEqual({ from: { x: 0.5, y: 1 }, via: { x: 0.5, y: 0.5 }, to: { x: 1, y: 0.5 } });
+    });
+
+    it('ends an underground entrance and starts its exit at the hood, the middle of the tile', () => {
+        expect(pieceTrackOf(piece(1, 0.5, 0.5, 4, 1, { kind: 'underground', end: 'input' }))).toEqual({ from: { x: 0, y: 0.5 }, to: { x: 0.5, y: 0.5 } });
+        expect(pieceTrackOf(piece(1, 5.5, 0.5, 4, 1, { kind: 'underground', end: 'output' }))).toEqual({ from: { x: 5.5, y: 0.5 }, to: { x: 6, y: 0.5 } });
+    });
+
+    it('gives a splitter two tracks side by side across its own footprint', () => {
+        const track = pieceTrackOf(piece(1, 1, 0.5, 0, 1, { kind: 'splitter', name: 'splitter', width: 2, height: 1, shape: undefined }));
+        expect(track).toEqual({ from: { x: 1, y: 1 }, to: { x: 1, y: 0 }, beside: [{ from: { x: 0.5, y: 1 }, to: { x: 0.5, y: 0 } }, { from: { x: 1.5, y: 1 }, to: { x: 1.5, y: 0 } }] });
+    });
+});
+
+describe('the scene of a whole paste', () => {
+    const pieces = [
+        piece(1, 0.5, 0.5, 4, 1), piece(2, 1.5, 0.5, 4, 1, { kind: 'underground', end: 'input', partner: 3 }),
+        piece(3, 6.5, 0.5, 4, 1, { kind: 'underground', end: 'output', partner: 2 }), piece(4, 7.5, 0.5, 4, 1),
+        // a splitter next to the belt keeps its own line
+        piece(5, 9, 0.5, 4, 5, { kind: 'splitter', name: 'splitter', width: 1, height: 2, y: 1, shape: undefined }),
+        piece(6, 10.5, 0.5, 4, 6),
+        // an unpaired entrance, ending a walked output line
+        piece(7, 10.5, 4.5, 8, 7, { kind: 'underground', end: 'input' }),
+    ];
+    const lines = [{ first: 1, place: 1 }, { first: 5, place: 2 }, { first: 6, place: 3 }, { first: 7, place: 4 }];
+    const layout = layoutWith([machineBox(1, 4, 0.5)], [inserterAt(1, 0.5, 1.5)]);
+    const scene = routeSceneOf({ pieces, lines, entrances: [7], layout });
+
+    it('keeps each line to its own pieces: the splitter is never a piece of the belt beside it', () => {
+        expect(stretchOf(scene, 1).map(it => it.entity_number)).toEqual([1, 2, 3, 4]);
+        expect(stretchOf(scene, 6).map(it => it.entity_number)).toEqual([6]);
+        expect(stretchOf(scene, 5).map(it => it.entity_number)).toEqual([5]);
+    });
+
+    it('joins paired underground mouths only where the partner is known, and never an unpaired entrance', () => {
+        expect(undergroundLinksOf(scene, 1)).toEqual([{ from: { x: 1.5, y: 0.5 }, to: { x: 6.5, y: 0.5 } }]);
+        expect(undergroundLinksOf(scene, 7)).toEqual([]);
+    });
+
+    it('strokes no segment longer than its piece, so nothing is drawn through the machine between two mouths', () => {
+        const context = recordingContext();
+        const camera = at(1);
+        paintRouteScene(context, scene, { camera, ...VIEW }, {});
+        const scale = LAYOUT_TILE_PX;
+        const segments = strokedSegments(context.calls);
+        expect(segments.length).toBeGreaterThan(0);
+        for (const { x0, y0, x1, y1 } of segments) expect(Math.hypot(x1 - x0, y1 - y0)).toBeLessThanOrEqual(2 * scale + 1e-6);
+        // the machine stands on tiles 2.5 to 5.5 along the belt's row: no stroke on that row crosses it
+        const crossing = segments.filter(({ x0, y0, x1, y1 }) => Math.abs(y0 - 0.5 * scale) < 1 && Math.abs(y1 - 0.5 * scale) < 1 && Math.min(x0, x1) < 5.5 * scale && Math.max(x0, x1) > 2.5 * scale);
+        expect(crossing).toEqual([]);
+    });
+
+    it('finds a piece that lies across two grid cells from either cell, once', () => {
+        const wide = routeSceneOf({ pieces: [piece(1, ROUTE_GRID_TILES, 0.5, 0, 1, { kind: 'splitter', width: 2, height: 1, shape: undefined }), piece(2, -20.5, -30.5, 4, 2)], lines: [{ first: 1, place: 1 }, { first: 2, place: 2 }] });
+        expect(queryRouteScene(wide, { min_x: 15.2, min_y: 0, max_x: 15.4, max_y: 1 }).items.map(it => it.key)).toEqual(['piece:1']);
+        expect(queryRouteScene(wide, { min_x: 16.6, min_y: 0, max_x: 16.8, max_y: 1 }).items.map(it => it.key)).toEqual(['piece:1']);
+        expect(queryRouteScene(wide, { min_x: 0, min_y: 0, max_x: 40, max_y: 2 }).items.map(it => it.key)).toEqual(['piece:1']);
+        expect(queryRouteScene(wide, { min_x: -21, min_y: -31, max_x: -20, max_y: -30 }).items.map(it => it.key)).toEqual(['piece:2']);
+    });
+
+    it('tags the unpaired entrance in view, and moves a tag that would cover another', () => {
+        const tags = placeCallouts([
+            { key: 'belt:1', x: 100, y: 100, width: 60, height: 18, priority: 2 },
+            { key: 'entrance:7', x: 100, y: 100, width: 60, height: 18, priority: 1 },
+        ], VIEW);
+        expect(tags.map(tag => tag.key)).toEqual(['belt:1', 'entrance:7']);
+        const [a, b] = tags;
+        const overlaps = a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+        expect(overlaps).toBe(false);
+        expect(routeSubjectsOf(scene, 'questions').filter(subject => subject.kind === 'entrance').map(subject => subject.key)).toEqual(['entrance:7']);
+    });
+});
+
+describe('a paste with missing positions', () => {
+    it('falls back to the reached pieces of each line where the import gives no route', () => {
+        const scene = routeSceneOf({ lines: [{ first: 3, place: 1, pieces: [{ entity_number: 3, x: 2.5, y: 0.5, direction: 4, shape: 'straight' }] }] });
+        expect(stretchOf(scene, 3).map(it => it.entity_number)).toEqual([3]);
+        expect(scene.bounds).not.toBeNull();
+    });
+
+    it('leaves out a piece without a position and has no bounds where nothing is placed', () => {
+        const scene = routeSceneOf({ pieces: [piece(1, Number.NaN, 0.5, 4, 1)], lines: [{ first: 1, place: 1 }] });
+        expect(scene.pieces).toEqual([]);
+        expect(scene.bounds).toBeNull();
+        expect(routeFitOf(scene.bounds, VIEW)).toBeNull();
+    });
+});
+
+describe('the camera', () => {
+    it('lets a wide build fit below the old floor: the least zoom is half the fit, at most 0.1', () => {
+        const fit = routeFitOf({ min_x: 0, min_y: 0, max_x: 2000, max_y: 20 }, VIEW)!;
+        expect(fit.camera.zoom).toBeCloseTo(800 / (2000 * LAYOUT_TILE_PX));
+        expect(fit.min_zoom).toBeCloseTo(fit.camera.zoom * 0.5);
+        const small = routeFitOf({ min_x: 0, min_y: 0, max_x: 10, max_y: 10 }, VIEW)!;
+        expect(small.min_zoom).toBe(0.1);
+    });
+
+    it('frames a stretch at 36 to 52 pixels a tile, centred', () => {
+        const camera = frameStretchOf({ min_x: 0, min_y: 0, max_x: 4, max_y: 1 }, VIEW);
+        const scale = camera.zoom * LAYOUT_TILE_PX;
+        expect(scale).toBeGreaterThanOrEqual(36);
+        expect(scale).toBeLessThanOrEqual(52);
+        expect(2 * scale + camera.x).toBeCloseTo(400);
+        expect(0.5 * scale + camera.y).toBeCloseTo(300);
+    });
+
+    it('pans the least distance to show a target, and not at all when it is in view', () => {
+        const camera = at(1);
+        expect(panToShow(camera, { min_x: 1, min_y: 1, max_x: 2, max_y: 2 }, VIEW, 16)).toBe(camera);
+        const moved = panToShow(camera, { min_x: 40, min_y: 1, max_x: 41, max_y: 2 }, VIEW, 16);
+        expect(moved.zoom).toBe(1);
+        expect(moved.y).toBe(0);
+        expect(41 * LAYOUT_TILE_PX + moved.x).toBeCloseTo(800 - 16);
+    });
+
+    it('lets a lane be picked only where its half of the belt is at least 24 pixels across', () => {
+        expect(lanePickable(2)).toBe(true);
+        expect(lanePickable(1.99)).toBe(false);
+        // lane 1 is on the left looking the way the belt runs
+        expect(laneOfPick(piece(1, 0.5, 0.5, 4, 1), { x: 0.5, y: 0.3 })).toBe(1);
+        expect(laneOfPick(piece(1, 0.5, 0.5, 4, 1), { x: 0.5, y: 0.7 })).toBe(2);
+        expect(laneOfPick(piece(1, 0.5, 0.5, 8, 1), { x: 0.3, y: 0.5 })).toBe(2);
+    });
+
+    it('moves the focus to the closest subject within 45 degrees, then the half plane, then by number', () => {
+        const subjects = [
+            { key: 'a', kind: 'belt' as const, x: 0, y: 0, order: 1, label: 'Belt 1' },
+            { key: 'b', kind: 'belt' as const, x: 3, y: 2.5, order: 2, label: 'Belt 2' },
+            { key: 'c', kind: 'belt' as const, x: 2, y: 4, order: 3, label: 'Belt 3' },
+            { key: 'd', kind: 'belt' as const, x: 5, y: 0, order: 4, label: 'Belt 4' },
+            { key: 'e', kind: 'belt' as const, x: 5, y: 0, order: 5, label: 'Belt 5' },
+        ];
+        // c is closer but 63 degrees off; b is in the cone
+        expect(nextSubjectOf(subjects, subjects[0], 'ArrowRight')?.key).toBe('b');
+        expect(nextSubjectOf(subjects.slice(0, 1).concat(subjects[2]), subjects[0], 'ArrowRight')?.key).toBe('c');
+        expect(nextSubjectOf([subjects[0], subjects[4], subjects[3]], subjects[0], 'ArrowRight')?.key).toBe('d');
+        expect(nextSubjectOf(subjects, subjects[0], 'ArrowLeft')).toBeNull();
+    });
+});
+
+describe('levels of detail', () => {
+    it('draws an overview below 6 pixels a tile, detail above 17', () => {
+        expect(routeLodOf(5.99)).toBe('overview');
+        expect(routeLodOf(6)).toBe('mid');
+        expect(routeLodOf(17)).toBe('mid');
+        expect(routeLodOf(17.01)).toBe('detail');
+    });
+
+    const scene = routeSceneOf({
+        pieces: [piece(1, 0.5, 0.5, 4, 1), piece(2, 1.5, 0.5, 4, 1)], lines: [{ first: 1, place: 1 }],
+        layout: layoutWith([machineBox(1, 1.5, 3)], [inserterAt(7, 0.5, 1.5)]),
+    });
+    const texts = (zoom: number, answers = new Map()) => {
+        const context = recordingContext();
+        paintRouteScene(context, scene, { camera: at(zoom), ...VIEW }, { answers });
+        return { context, texts: context.calls.filter(([name]) => name === 'fillText').map(([, args]) => String(args[0])) };
+    };
+
+    it('writes no arm number or chevron in the overview, and the arm numbers in detail', () => {
+        expect(texts(5 / LAYOUT_TILE_PX).texts).toEqual([]);
+        expect(texts(1).texts).toContain('7');
+    });
+
+    it('draws the lane items of an answer in detail without rebuilding the index', () => {
+        const index = scene.index;
+        const answers = new Map([[1, { lanes: [{ name: 'coal', quality: 'uncommon' }, null] as const }]]);
+        const { texts: written } = texts(1, answers);
+        expect(written).toContain('?');
+        expect(scene.index).toBe(index);
+    });
+});
+
+describe('the locator', () => {
+    const scene = routeSceneOf({ pieces: [piece(1, 0.5, 0.5, 4, 1), piece(2, 99.5, 49.5, 4, 2)], lines: [{ first: 1, place: 1 }, { first: 2, place: 2 }] });
+    const make = (width: number, height: number) => ({ canvas: { width, height } as HTMLCanvasElement, context: recordingContext() });
+
+    it('is drawn once per scene, about 150 by 100 pixels', () => {
+        const locator = routeLocatorOf(scene, make)!;
+        expect(routeLocatorOf(scene, make)).toBe(locator);
+        expect(locator.width).toBeLessThanOrEqual(150);
+        expect(locator.height).toBeLessThanOrEqual(100);
+    });
+
+    it('shows the viewport rectangle only while the view is cropped', () => {
+        const locator = routeLocatorOf(scene, make)!;
+        const fit = routeFitOf(scene.bounds, VIEW)!;
+        expect(locatorViewportOf(scene, locator, fit.camera, VIEW)).toBeNull();
+        const rect = locatorViewportOf(scene, locator, at(2), VIEW)!;
+        expect(rect.width).toBeLessThan(locator.width);
+    });
+});
+
+describe('a 12,000-entity paste of 640 belts', () => {
+    const big = largeRouteScene();
+
+    it('indexes it and paints the fit without a stack overflow or a pass over every pair', () => {
+        expect(big.entities).toBeGreaterThanOrEqual(12_000);
+        expect(big.lines).toHaveLength(640);
+        const start = performance.now();
+        const scene = routeSceneOf({ pieces: big.pieces, lines: big.lines, layout: big.layout });
+        const fit = routeFitOf(scene.bounds, { width: 1320, height: 500 })!;
+        const context = recordingContext();
+        const stats = paintRouteScene(context, scene, { camera: fit.camera, width: 1320, height: 500 }, {});
+        const elapsed = performance.now() - start;
+        // a generous ceiling: the budget is 150 ms on a desktop, and a shared test host is slower
+        expect(elapsed).toBeLessThan(3000);
+        expect(fit.min_zoom).toBeLessThanOrEqual(fit.camera.zoom * 0.5);
+        expect(routeLodOf(fit.camera.zoom * LAYOUT_TILE_PX)).toBe('overview');
+        // the overview writes no text and draws each item at most once
+        expect(context.calls.filter(([name]) => name === 'fillText')).toEqual([]);
+        expect(stats.visited).toBeLessThanOrEqual(scene.items.length);
+        // zoomed in, only the cells in view are read
+        const near = paintRouteScene(recordingContext(), scene, { camera: at(1), width: 1320, height: 500 }, {});
+        expect(near.cells).toBeLessThan(40);
+        expect(near.visited).toBeLessThan(scene.items.length / 10);
+        const subjects = routeSubjectsOf(scene, 'questions');
+        expect(subjects.filter(subject => subject.kind === 'belt')).toHaveLength(640);
+    });
+});
