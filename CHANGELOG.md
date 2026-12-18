@@ -76,6 +76,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 - ui: the paste dialog keeps Import off, saying why, for a bad setpoint rate or copies
 
 ### Fixed
+- generation: keep stable clocks on builds with export belts instead of reporting false export shortfalls
 - generation: keep stable clocks that repeat over several window cycles instead of refusing them
 - ui: both belt lanes can use the same item during blueprint import
 - ui: pasting asks whether an output belt that ends in an underground entrance goes on past the blueprint, and drains it by default
