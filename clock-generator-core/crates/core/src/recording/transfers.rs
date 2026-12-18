@@ -59,6 +59,61 @@ impl Leads {
     }
 }
 
+/// Output-only transfer counts kept for non-orbit repeat checks when full history recording is off.
+#[derive(Debug, Clone)]
+struct OutputTransferCounts {
+    slot_of: Vec<Option<usize>>,
+    recorded: Vec<f64>,
+    seen: Vec<bool>,
+    first_recorded: Vec<usize>,
+    from_an_empty_pickup: bool,
+}
+
+impl OutputTransferCounts {
+    fn new(inserters: usize, outputs: &[usize]) -> Self {
+        let mut slot_of = vec![None; inserters];
+        let mut count = 0;
+        for &k in outputs {
+            if slot_of[k].is_none() {
+                slot_of[k] = Some(count);
+                count += 1;
+            }
+        }
+        Self {
+            slot_of,
+            recorded: vec![0.0; count],
+            seen: vec![false; count],
+            first_recorded: Vec::with_capacity(count),
+            from_an_empty_pickup: false,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.recorded.fill(0.0);
+        self.seen.fill(false);
+        self.first_recorded.clear();
+        self.from_an_empty_pickup = false;
+    }
+
+    fn record(&mut self, inserter: usize, amount: Option<f64>, item: Option<Item>) {
+        let Some(slot) = self.slot_of[inserter] else { return };
+        match (amount, item) {
+            (Some(amount), Some(_)) => {
+                if !self.seen[slot] {
+                    self.seen[slot] = true;
+                    self.first_recorded.push(slot);
+                }
+                self.recorded[slot] += amount;
+            }
+            _ => self.from_an_empty_pickup = true,
+        }
+    }
+
+    fn total(&self) -> f64 {
+        self.first_recorded.iter().fold(0.0, |sum, &slot| sum + self.recorded[slot])
+    }
+}
+
 /// The transfers the run's history records (`InserterTransferTracker`, simulation/observers/inserter-transfer-tracker.ts),
 /// reduced to what checkOutput reads of them (unclocked-run.ts 1652-1656): the amounts by inserter. A counter the engine
 /// fills from every change of phase; it changes nothing in a run.
@@ -76,6 +131,8 @@ pub struct Transfers {
     pub first_recorded: Vec<usize>,
     /// Per inserter: a transfer recorded from a pickup the hand left empty (`handSizeFor(inserter, "")`): not ported
     pub from_an_empty_pickup: Vec<bool>,
+    /// Output-only transfer counts kept when `recording` is false for a non-orbit repeat check
+    output_counts: Option<OutputTransferCounts>,
     /// Per inserter: the relative tick of its last entry into PICKUP as the tracker wrote it (less the pickup lead)
     entered_pickup_at: Vec<i64>,
     /// Per inserter: the item its hand last left PICKUP with
@@ -121,7 +178,7 @@ impl Transfers {
             })
             .collect();
         Transfers { entered_pickup: vec![false; n], left_pickup_with: vec![None; n], recording: false, recorded: vec![0.0; n],
-            first_recorded: Vec::new(), from_an_empty_pickup: vec![false; n], entered_pickup_at: vec![0; n],
+            first_recorded: Vec::new(), from_an_empty_pickup: vec![false; n], output_counts: None, entered_pickup_at: vec![0; n],
             left_pickup_item: vec![None; n], origin: 0, ticks_before_run: 0, log: None,
             drill_stop, drill_enabled_at: vec![None; world.drills.len()], drill_threw: false }
     }
@@ -177,11 +234,37 @@ impl Transfers {
         }
     }
 
+    /// Configure output-only transfer counting for runs that skip full transfer histories.
+    pub fn set_output_counts(&mut self, outputs: Option<&[usize]>) {
+        self.output_counts = outputs
+            .filter(|ids| !ids.is_empty())
+            .map(|ids| OutputTransferCounts::new(self.entered_pickup.len(), ids));
+    }
+
+    /// Total recorded transfer amount across `outputs`, in first-recorded order.
+    pub fn output_total(&self, outputs: &[usize]) -> f64 {
+        match &self.output_counts {
+            Some(counts) => counts.total(),
+            None => self.first_recorded.iter().filter(|k| outputs.contains(k)).fold(0.0, |sum, &k| sum + self.recorded[k]),
+        }
+    }
+
+    /// Whether any inserter in `outputs` completed a transfer from an empty pickup.
+    pub fn output_from_an_empty_pickup(&self, outputs: &[usize]) -> bool {
+        match &self.output_counts {
+            Some(counts) => counts.from_an_empty_pickup,
+            None => outputs.iter().any(|&k| self.from_an_empty_pickup[k]),
+        }
+    }
+
     /// `InventoryTransferHistory.clear`
     pub fn clear(&mut self) {
         self.recorded.iter_mut().for_each(|r| *r = 0.0);
         self.from_an_empty_pickup.iter_mut().for_each(|e| *e = false);
         self.first_recorded.clear();
+        if let Some(counts) = &mut self.output_counts {
+            counts.clear();
+        }
         if let Some(log) = &mut self.log {
             log.iter_mut().for_each(Vec::clear);
         }
@@ -201,7 +284,13 @@ impl Transfers {
             self.entered_pickup[inserter] = true;
             self.entered_pickup_at[inserter] = now - lead;
         }
-        if t.from != SWING || t.to == DROP || !entered_before || !self.recording {
+        if t.from != SWING || t.to == DROP || !entered_before {
+            return;
+        }
+        if !self.recording {
+            if let Some(counts) = &mut self.output_counts {
+                counts.record(inserter, self.left_pickup_with[inserter], self.left_pickup_item[inserter]);
+            }
             return;
         }
         match (self.left_pickup_with[inserter], self.left_pickup_item[inserter]) {

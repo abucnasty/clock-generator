@@ -902,6 +902,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     transfers.log = (input.members.transfers || input.members.final_history || !exported.is_empty()).then(|| vec![Vec::new(); n_entities]);
     transfers.clear();
     transfers.recording = o.record_histories != Some(false);
+    transfers.set_output_counts(
+        (!transfers.recording && repeat_cycles.is_some() && orbit_cycles.is_none()).then_some(outputs.as_slice()),
+    );
     transfers.ticks_before_run = ticks_before_run;
     transfers.origin = world.tick;
     let span_origin = world.tick;
@@ -1038,8 +1041,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let mut observe_first_repeat = |world: &World| {
         if first_repeat_end == Some(world.tick - span_start) && orbit_cycles.is_none() {
             let t = world.transfers.as_ref().expect("the run's transfer counter");
-            first_repeat_output = Some(t.first_recorded.iter().filter(|k| outputs.contains(k))
-                .fold(0.0, |sum, &k| sum + t.recorded[k]));
+            first_repeat_output = Some(t.output_total(&outputs));
         }
     };
     let transfer_snapshot = |world: &World| -> Res<Option<TransferHistory>> {
@@ -1391,11 +1393,11 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         extra_span = Some((world.tick - extra_start) as u64);
         tell("simulate_end", &world);
         let t = world.transfers.as_ref().expect("the run's transfer counter");
-        if outputs.iter().any(|&k| t.from_an_empty_pickup[k]) {
+        if t.output_from_an_empty_pickup(&outputs) {
             return Err("a transfer from a pickup left with an empty hand (handSizeFor of no item)".into());
         }
         repeat_output_items = Some(if fluid_outputs.is_empty() {
-            t.first_recorded.iter().filter(|k| outputs.contains(k)).fold(0.0, |sum, &k| sum + t.recorded[k])
+            t.output_total(&outputs)
         } else { dropped(&world) - dropped_before });
     }
     // a drill's run closed into a machine with no input of its item: `miningDrillMaxInsertion`'s getOrThrow threw there
@@ -2196,6 +2198,21 @@ mod tests {
         combined_opts["record_histories"] = json!(false);
         let combined_off = witness_run(&config, &combined_opts, false).unwrap();
         assert_eq!(combined_off["first_cycle_stability"], *expected_stability);
+
+        // Full transfer histories remain unrecorded when record_histories is false.
+        let data = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/data-filtered.json"
+        )).unwrap();
+        let mut session = crate::session::Session::new(data, RadiusTable::builtin());
+        let with_log_member = session.run(
+            &config.to_string(),
+            &single_opts.to_string(),
+            None,
+            Members { transfers: true, ..Default::default() },
+        ).unwrap();
+        let with_log_member: Value = serde_json::from_str(&with_log_member).unwrap();
+        assert_eq!(with_log_member["fields"]["stability_check"], *expected_stability);
+        assert_eq!(with_log_member["transfers"]["entities"], json!([]));
     }
 
     #[test]
