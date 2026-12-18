@@ -624,7 +624,7 @@ function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period
 }
 
 function handleTask(request: TaskRequest): Promise<void> {
-    const { runId, config: asked, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext, reportCuts } = request;
+    const { runId, config: asked, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
     return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, taskId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
@@ -633,9 +633,9 @@ function handleTask(request: TaskRequest): Promise<void> {
         // the per-branch clock is made from the parts of the runs before it, not from the context
         const onNotMade = (clock: NotMadeClock) => not_made.push(clock);
         const cuts: ConfirmationCutEvent[] = [];
-        const smaller_options = smallerTimeStudyAllowance === undefined && listedIds === undefined && findContext === undefined ? undefined : {
+        const smaller_options = smallerTimeStudyAllowance === undefined && listedIds === undefined && find_context === undefined ? undefined : {
             ...(smallerTimeStudyAllowance !== undefined && { allowance: smallerTimeStudyAllowance }),
-            find_context: findContext,
+            find_context,
             ...(listedIds !== undefined && { listed_ids: listedIds }),
         };
         const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
