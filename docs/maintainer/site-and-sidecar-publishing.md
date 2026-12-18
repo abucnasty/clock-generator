@@ -12,7 +12,10 @@ workflow does not release or deploy.
 
 ## A push to master
 
-Each push to `master` starts `release.yml`. Its `preview` job uploads `master` as a version of the Worker that is not
+Each push to `master` starts Test and Release independently. Test checks the pushed commit even when Release reuses a
+pull request result. Release does not wait for this separate Test run or use it as evidence for deployment.
+
+The `preview` job of `release.yml` uploads `master` as a version of the Worker that is not
 deployed, with `wrangler versions upload --preview-alias master`. Its address is
 `master-clock-generator.<account subdomain>.workers.dev`, and the summary of the workflow run shows it. A preview does
 not change the site of the users. The UAT of a release uses this address.
@@ -49,9 +52,8 @@ was cancelled. Its `if` line has a status function (`!cancelled()`) for this rea
 `clock-generator/tests/scripts/release-workflow.test.ts` checks that each job of `release.yml` that needs another job has
 a status function. It also checks that `PREVIEW_COMMIT` is set on the build line of the `preview` job and nowhere else.
 
-The tree of a squash merge is the same as the tree of the merge commit of the pull request only when `master` did not
-change after that run. If `master` changed, bring the branch up to date, wait for the new run of `test.yml`, and then
-merge. A start of `release.yml` by hand does no lookup, and its tests always run.
+When the squash merge and the tested pull request merge commit have the same Git tree, Release can reuse the result.
+If other merges changed the tree, Release runs its own tests alongside Test. A manual Release run always runs its tests.
 
 ## Which merges release
 
