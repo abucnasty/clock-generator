@@ -1,3 +1,20 @@
+/**
+ * The geometry of a pasted blueprint: what each inserter takes from and drops into, how it stands at a belt it takes
+ * from, where a drop lands, how each belt line ends and which way its items move, where the next copy stands, and
+ * whether the copies share a lane.
+ *
+ * `geometryOf` reads the world of the blueprint (`worldOf`), the blueprint's own entities (for a recipe, a quality, a
+ * vehicle's orientation and an infinity chest's settings) and the prototype rows of the game data, with the game's
+ * property names. It is pure and total: the same input gives the same geometry, every list is sorted by a stated key,
+ * and an entity it cannot read is a listed problem, never a throw.
+ *
+ * Every value but a vehicle's box carries a basis: `game` where a kept read of the game agrees on its case,
+ * `blueprint` where the pasted layout proves it, `unread` where the value remains unverified, and `default` where
+ * the blueprint cannot show the value (a lane's sharing with one copy). The box is computed from the data and the
+ * blueprint alone.
+ *
+ * Frames, tiles, directions and lanes are as in `world.ts`.
+ */
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, turnedVector } from './world';
 import { CARDINAL, READ_PICKUP_CASES, VEHICLE_TYPES, beltPathOf, beltPiece, bendLayout, byNumber, collisionBox, containsPoint, dropCase, dropRead, isNumber, laneEnds, lineAfter, nearLane, onGrid, overlapsTile, pickupLayout, pickupLength, pickupProblem, pickupWay, quarterTurned, sideLoadTiles, splitterDropRead, splitterLine, supplyProblem, targetOf } from './geometry-paths';

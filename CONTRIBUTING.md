@@ -87,8 +87,8 @@ Changelogs and pull requests say "user", never "player".
 ## Where files belong
 
 - `clock-generator-core/`: the simulator core in Rust, a cargo workspace. The site's build compiles its WebAssembly module, and Node generation and the blast load its native add-on. Building the UI needs Rust: see [its README](clock-generator-core/README.md).
-- `clock-generator/resources/config-samples/`: general clock builds, one folder per target item. `ConfigPaths` is their named catalog and is used by sample sweeps.
-- `clock-generator/tests/game/mechanics/`: isolated game experiments, fixture configs/scaffolds, and probes. Their catalog is `tests/game/helpers/fixture-paths.ts`, separate from `ConfigPaths`.
+- `clock-generator/resources/config-samples/`: general clock builds, one folder per target item. `config_paths` is their named catalog and is used by sample sweeps.
+- `clock-generator/tests/game/mechanics/`: isolated game experiments, fixture configs/scaffolds, and probes. Their catalog is `tests/game/helpers/fixture-paths.ts`, separate from `config_paths`.
 - `clock-generator/tests/game/builds/`: generated-clock throughput and recovery checks.
 - `clock-generator/src/harness/`: reusable recording infrastructure used by the CLI and tests.
 - Simulator regressions stay near their implementation. They may read game fixtures without launching Factorio.

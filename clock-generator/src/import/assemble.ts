@@ -1,3 +1,13 @@
+/**
+ * The last step of the import: it runs the steps in their order (decode, world, geometry, flows, speeds, ids), builds
+ * each step's slice of the game data from `FactorioData`, and writes the five lists of the configuration from what the
+ * steps give, in the configuration's own types. It also gives the research block, the questions, the notes, the counts
+ * of what is read and what is not, and what the layout view can draw.
+ *
+ * It writes the fields that the Sidecar's export wrote, by the export's rules, with three changes: no `sidecar_version`,
+ * no `pickup_warnings` (a refused pickup is its unsupported capture and a note), and no `sink.drop` or `output_belt`.
+ * `writeOutputLines` writes the `output_lines` section from the output lines that a walk of the belts gives; no step calls it yet.
+ */
 import { sameItem, type ItemRef } from '../data/item-ref';
 import type { FactorioData } from '../data/factorio-data-types';
 import { decodeBlueprint } from './decode';

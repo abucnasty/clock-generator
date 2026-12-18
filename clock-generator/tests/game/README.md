@@ -219,7 +219,7 @@ small intentionally chosen evidence cuts only. Existing compact evidence under `
 
 Create a topic under `mechanics/` with its game test and a `fixtures/<case>/` bundle. Document the question,
 config/scaffold correspondence, required version/research, interventions, commands, report schema and calibrated
-limits. Add its paths to the internal helper, not `ConfigPaths`. Keep a simulator regression near the relevant code.
+limits. Add its paths to the internal helper, not `config_paths`. Keep a simulator regression near the relevant code.
 Use shared capture/snapshot functions and explicit scenario callbacks; preserve independently derived expectations.
 Record measured conditions and unverified cases before describing a rule as verified. Clock-rate/recovery checks
 belong in `builds/`, and can reuse the mechanic fixture without copying its scaffolds.

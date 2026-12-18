@@ -225,9 +225,11 @@ export function readEntityCounts(
 ): { counts: Map<ReadKind, number>; ignored: Map<string, number> } {
     const counts = new Map<ReadKind, number>();
     const ignored = new Map<string, number>();
+    // a machine whose recipe a wired circuit sets, and any crafting machine that gets no row, is not read: its note names it in the line of what is not
     const wired_recipe = new Set(flows.circuit_set.filter((c) => c.sets === "recipe" && c.wired).map((c) => c.entity_number));
     for (const e of world.entities) {
         if (wired_recipe.has(e.entity_number) || not_clocked_numbers.has(e.entity_number)) continue;
+        // Count only chests read for this import.
         if (untouched.has(e.entity_number) || omitted_supply_chests.has(e.entity_number)) continue;
         const kind = readKindOf(e.prototype);
         if (kind !== null) counts.set(kind, (counts.get(kind) ?? 0) + 1);

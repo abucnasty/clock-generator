@@ -1,3 +1,4 @@
+/** Decode native simulator results into generator plans, recordings and typed errors. */
 import { z } from 'zod';
 import { ItemMap, sameItem } from '../../data/item-ref';
 import { timetableRecordsOf } from '../timetable';

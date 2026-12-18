@@ -7,6 +7,10 @@ import { PHYSICAL_LANES, compareText, intersect, laneKey, listOf, own, sortedOf 
 import type { BuildFlows, ChestFlow, DrillFlow, DropHand, Found, LeftOutDrill, MachineRecipe, OreStep, PieceLane, SectionSupplies, Solved, Tag } from './flows-helpers';
 import { classifyReadLines, findSectionSupplies, type FlowInserter, type FlowsSolveContext } from './flows-lanes';
 
+/**
+ * One run of the fixed point. `barred` holds the belt-fed infinity chests whose one item a later feed broke in an
+ * earlier run, or a lane of whose belts is still asked: they give no item.
+ */
 export function solveFlows(
     ctx: FlowsSolveContext,
     applied: ReadonlyMap<string, ItemRef | null>,

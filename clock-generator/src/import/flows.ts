@@ -1,3 +1,14 @@
+/**
+ * The flows of a pasted blueprint: which items stand on each lane of each belt line, which recipe each furnace and
+ * recycler has, which item each buffer chest holds, which ore each mining drill mines and where it and each recycler
+ * put what they make, and the questions that the blueprint cannot answer.
+ *
+ * `flowsOf` reads the world (`worldOf`), the geometry (`geometryOf`), the blueprint's own entities (for a recipe, a
+ * filter, a mirror) and a narrow slice of the game data. It is pure and total: the same input gives the same flows,
+ * every list is sorted by a stated key, and an entity or name it cannot read is a listed case, never a throw.
+ *
+ * Tiles, directions and lanes are as in `world.ts`.
+ */
 import type { BlueprintEntityRead } from './blueprint-entities';
 import { ITEM_QUALITIES, ItemSet, isItemRef, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
 import type { BuildGeometry, InserterEnds } from './geometry';

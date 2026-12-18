@@ -33,6 +33,7 @@ export function roundRobinPollingWindows(
     recipe_lcm: number,
     window_cycle_ticks: number,
     options: RoundRobinPollingOptions = DEFAULT_OPTIONS,
+    /** Where the output inserters stand on a shared belt: among groupings that serve the sources equally, the one whose hands fit on the belt */
     drop_tie_break: DropTieBreak | null = null,
 ): Map<string, OpenRange[]> {
     return roundRobinPollingPlan(entity_registry, swing_counts, recipe_lcm, window_cycle_ticks, options, drop_tie_break).windows;
