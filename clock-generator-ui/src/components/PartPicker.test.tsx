@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { madeBuild, settledMadeBuild, workerAnswerOfEntities } from '../test/madeBuild';
 import { show } from '../test/fixtures';
 import type { PastedBlueprint } from '../worker/types';
-import { PartPicker, ProductPicker } from './PartPicker';
+import { CutLanes, PartPicker, ProductPicker } from './PartPicker';
 
 const NAMES = { item: { 'advanced-circuit': 'Advanced circuit', 'chemical-science-pack': 'Chemical science pack', 'electronic-circuit': 'Electronic circuit', 'plastic-bar': 'Plastic bar' },
     recipe: { 'advanced-circuit': 'Advanced circuit', 'chemical-science-pack': 'Chemical science pack' } };
@@ -245,5 +245,58 @@ describe('a unit with a machine that is not clocked', () => {
         expect(within(container).getByRole('checkbox', { name: 'Group 1: Machine 1' })).toBeDefined();
         expect(radios(container)[0].closest('label')?.textContent).toBe('The whole paste (2 machines)');
         expect(within(container).getByRole('status').textContent).toBe('The whole paste: 2 machines');
+    });
+});
+
+describe('the composable regions of the part picker', () => {
+    it('shows only the regions asked for, and all of them by default', () => {
+        const pasted = madeBuild({ selection: [100] });
+        const sections = draw(pasted);
+        expect(within(sections.container).getByRole('radiogroup', { name: 'Section to clock' })).toBeDefined();
+        expect(within(sections.container).getByRole('group', { name: 'Where the selection is cut' })).toBeDefined();
+        expect(sections.container.querySelectorAll('details')).toHaveLength(2);
+        cleanup();
+        const onlyCut = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} regions={['cut']} />, { names: NAMES });
+        expect(within(onlyCut.container).queryByRole('radiogroup')).toBeNull();
+        expect(onlyCut.container.querySelectorAll('details')).toHaveLength(0);
+        expect(within(onlyCut.container).getByRole('group', { name: 'Where the selection is cut' })).toBeDefined();
+        cleanup();
+        const groups = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} regions={['groups']} />, { names: NAMES });
+        expect(within(groups.container).queryByRole('radiogroup')).toBeNull();
+        expect(groups.container.querySelectorAll('details')).toHaveLength(2);
+        expect(within(groups.container).queryByRole('group', { name: 'Where the selection is cut' })).toBeNull();
+    });
+
+    it('exports the cut lanes on their own, and deletes a cleared supply through its own handler', async () => {
+        const unit = madeBuild({ selection: [100] });
+        const lane = unit.selection!.lanes.find(row => row.role === 'takes' && row.line === 24 && row.lane === 2)!;
+        const onAnswer = vi.fn(), onClearAnswer = vi.fn();
+        const { container, user } = show(<CutLanes lanes={unit.selection!.lanes} questions={unit.questions} answers={{ [lane.supply_key!]: '40' }}
+            onAnswer={onAnswer} onClearAnswer={onClearAnswer} />, { names: NAMES });
+        const field = within(container).getByRole('spinbutton', { name: `Supply of Belt ${lane.place}, lane 2` });
+        await user.clear(field);
+        await user.tab();
+        expect(onClearAnswer).toHaveBeenCalledExactlyOnceWith(lane.supply_key);
+        expect(onAnswer).not.toHaveBeenCalled();
+    });
+
+    it('says on the last checked unit that unchecking it restores the whole paste', () => {
+        const { container } = draw(madeBuild({ selection: [100] }));
+        const last = within(container).getByRole('checkbox', { checked: true });
+        const note = (last.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent).join(' ');
+        expect(note).toContain('Unchecking it selects the whole paste again.');
+        expect(within(container).getByText('Unchecking it selects the whole paste again.')).toBeDefined();
+        cleanup();
+        const two = draw(madeBuild({ selection: [100, 105] }));
+        expect(within(two.container).queryByText('Unchecking it selects the whole paste again.')).toBeNull();
+    });
+});
+
+describe('the composable regions of the product picker', () => {
+    it('shows the product choices without the cut lanes where only products are asked for', () => {
+        const pasted = madeBuild({ selection: [100] });
+        const { container } = show(<ProductPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} requested={null} onSelect={vi.fn()} regions={['products']} />, { names: NAMES });
+        expect(within(container).getByRole('radiogroup', { name: 'Section to clock' })).toBeDefined();
+        expect(within(container).queryByRole('group', { name: 'Where the selection is cut' })).toBeNull();
     });
 });

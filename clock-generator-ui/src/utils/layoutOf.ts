@@ -233,8 +233,11 @@ export function layoutOf(lists: LayoutLists, sizeOf: SizeOf): Layout {
     });
     const groundInserters = (lists.groundInserters ?? []).filter((row): row is GroundInserter =>
         row.position !== undefined && row.pickup !== undefined && row.drop !== undefined);
+    // one pass over the tiles, not one per belt
+    const tilesOfBelt = new Map<number, number>();
+    for (const tile of beltTiles) tilesOfBelt.set(tile.beltId, (tilesOfBelt.get(tile.beltId) ?? 0) + 1);
     return {
         boxes, inserters, beltTiles, leftOut, notClocked, groundInserters,
-        belts: lists.belts.map(belt => ({ id: belt.id, tiles: beltTiles.filter(tile => tile.beltId === belt.id).length })),
+        belts: lists.belts.map(belt => ({ id: belt.id, tiles: tilesOfBelt.get(belt.id) ?? 0 })),
     };
 }

@@ -58,6 +58,11 @@ export function entityAtPicture(whole: Picture, kind: string, id: number): numbe
     return null;
 }
 
+/** The first piece of the belt line the picture prints as Belt `place`; null for none. A printed number is a place, never a list row. */
+export function lineAtPlace(whole: Pick<PastedBlueprint, 'layout'>, place: number): number | null {
+    return whole.layout.lines.find(line => line.place === place)?.first ?? null;
+}
+
 const LIST_OF: Record<string, Row['list']> = { machine: 'machines', inserter: 'inserters', chest: 'chests' };
 
 /**
