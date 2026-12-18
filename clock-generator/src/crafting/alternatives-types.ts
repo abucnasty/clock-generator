@@ -365,8 +365,8 @@ export type QuietAlternativeOptions = GenerateClockOptions & {
 
 /** Read the live engine-owned options without invoking a progress getter. */
 export function ownedProgressIsUnobserved(options: GenerateClockOptions): boolean {
-    const progress = Object.getOwnPropertyDescriptor(options, "on_progress");
-    return progress === undefined ? !("on_progress" in options) : "value" in progress && progress.value === undefined;
+    const progress = Object.getOwnPropertyDescriptor(options, "onProgress");
+    return progress === undefined ? !("onProgress" in options) : "value" in progress && progress.value === undefined;
 }
 
 

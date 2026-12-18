@@ -25,7 +25,7 @@ export interface MessageInput {
     returnFocus?: () => HTMLElement | null;
 }
 
-export interface Message extends Omit<MessageInput, 'severity' | 'durationMs' | 'deferAnnouncement'> {
+export interface Message extends Omit<MessageInput, 'severity' | 'duration_ms' | 'defer_announcement'> {
     id: number;
     severity: MessageSeverity;
     duration_ms: number | null;

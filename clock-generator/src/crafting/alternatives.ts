@@ -224,7 +224,7 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
     // The command owns its options. A supplied or inherited observer, or a generation already open, keeps its own path.
     // The maker log reads the generation and changes none of it: it keeps the start checks a quiet generation keeps.
     if (currentRunMemo() !== undefined || fillsAreObserved()
-        || ["on_progress", "on_clock_arrival", "on_progress_detail", "on_not_made", "maker_log"].some(key => key in options)
+        || ["onProgress", "onClockArrival", "onProgressDetail", "onNotMade", "makerLog"].some(key => key in options)
         || !isPlainJsonConfiguration(configuration) || !FactorioDataService.hasPlainBundledData()) return generate();
     return withQuietSampledStarts(generate, proofRequested(configuration, options));
 }
