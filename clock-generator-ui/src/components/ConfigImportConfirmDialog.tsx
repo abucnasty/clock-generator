@@ -25,7 +25,7 @@ import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID,
 import type { BlueprintSession } from './configImportExportHelpers';
 import type { ImportPreviewState } from './useImportPreviewState';
 
-export interface ConfigImportConfirmDialogProps {
+interface ConfigImportConfirmDialogProps {
     state: ImportPreviewState;
     current_form: ConfigFormData;
     current_target: ConfigFormData['setpoint'];

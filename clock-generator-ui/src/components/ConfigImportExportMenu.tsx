@@ -7,7 +7,7 @@ import { useDisplayPreferences } from '../hooks/useDisplayPreferences';
 import { THEME_CHOICES } from './configImportExportHelpers';
 import type { ToolsMenuItem } from './configImportExportHelpers';
 
-export interface ConfigImportExportMenuProps {
+interface ConfigImportExportMenuProps {
     menu_anchor_el: HTMLElement | null;
     menu_open: boolean;
     menu_button_ref: RefObject<HTMLButtonElement | null>;
