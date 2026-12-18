@@ -31,7 +31,7 @@ export type { StagedSlotRow, StagedSlotStatus, StagedLayer, StagedPass, StagedCa
 /** How much a staged generation runs: today's fresh deeper run (the default and the comparison anchor), or that run and layer 2 after it */
 export type StagedCoverage = "deeper-as-today" | "exhaustive";
 
-/** The stages a staged generation runs; a later stage adds `find` and `find+improve` */
+/** Find stops at a qualifying arrival. Find+Improve adds a fresh deeper run. Full also tightens within each deeper pass. */
 export type StagedStages = "find" | "find+improve" | "full";
 
 /** The policy version: no switch yet, every later cut off by default */
