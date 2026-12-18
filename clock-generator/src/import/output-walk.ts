@@ -30,6 +30,7 @@ import type { BlueprintEntityRead } from "./blueprint-entities";
 import type { BuildFlows } from "./flows";
 import { loaderVoids, type BuildGeometry, type GeometryData } from "./geometry";
 import type { OutputLineSource, OutputLinesWalk } from "./assemble";
+import type { OutputEndAnswer } from "./outcome";
 import type { BeltPiece, BuildWorld, Tile } from "./world";
 
 type FallbackRule = (typeof OUTPUT_LINE_FALLBACK_RULES)[number];
@@ -73,6 +74,8 @@ export interface OutputWalkInputs {
     whole_edges?: ReadonlySet<string>;
     /** Where the paste is a cut: the lines that end as a dead end in the whole paste (`deadEndEdges`) */
     whole_dead_ends?: ReadonlySet<string>;
+    /** Answers to `output-end:<entrance>` questions, by entrance entity number (default: "drain"). */
+    output_end_answers?: ReadonlyMap<number, OutputEndAnswer>;
 }
 
 /** One component's lines for the writer */
@@ -81,6 +84,8 @@ export interface WalkedComponent {
     terminal_sources: Map<string, OutputLineSource>;
     /** The loaders that end its lines, by entity number: their chests are the lines' ends */
     loaders: number[];
+    /** Unpaired underground entrances ending this component's lines (not already continued in `whole_edges`), by entity number */
+    unpaired_entrances: number[];
     /** Its drops' inserters: config id and entity number */
     drops: { inserter: number; entity: number }[];
 }
@@ -166,7 +171,8 @@ function linesOf(inputs: OutputWalkInputs): Map<string, Line> {
                     for (const t of lanes) {
                         if (exit === undefined) {
                             const edge = inputs.whole_edges?.has(lineId(n, t)) === true;
-                            add(n, t, UNDERGROUND_END_LINE_LENGTH, edge ? { kind: "drain" } : { kind: "end", end: "shut" });
+                            const endChoice = edge ? "drain" : (inputs.output_end_answers?.get(n) ?? "drain");
+                            add(n, t, UNDERGROUND_END_LINE_LENGTH, endChoice === "shut" ? { kind: "end", end: "shut" } : { kind: "drain" });
                             continue;
                         }
                         add(n, t, UNDERGROUND_END_LINE_LENGTH, { kind: "feeds", line: lineId(n, t + 2) });
@@ -221,7 +227,7 @@ function wholeEdgesOf(world: BuildWorld): { on: Set<string>; dead: Set<string> }
             const after = world.lineAfter(p)[0];
             for (const t of lanes) push(p, t, t, p.direction, world.entity(n)!.tiles[0], after);
         } else if (p.kind === "underground") {
-            for (const t of lanes) (p.partner !== null ? on : dead).add(lineId(n, t));
+            if (p.partner !== null) for (const t of lanes) on.add(lineId(n, t));
         } else if (p.kind === "splitter" && p.splitter !== null) {
             const s = p.splitter;
             ([0, 1] as const).forEach((half) => {
@@ -475,7 +481,7 @@ export function walkOutputLines(inputs: OutputWalkInputs): OutputWalk {
             for (const d of component.drops) fallback(d, "graph-refused", reason, "missing-exit");
             continue;
         }
-        walked.push({ walk: graph.walk, terminal_sources: graph.terminal_sources, loaders: graph.loaders, drops: component.drops.map((d) => ({ inserter: d.inserter, entity: d.entity })) });
+        walked.push({ walk: graph.walk, terminal_sources: graph.terminal_sources, loaders: graph.loaders, unpaired_entrances: graph.unpaired_entrances, drops: component.drops.map((d) => ({ inserter: d.inserter, entity: d.entity })) });
     }
 
     // the marked drops that no component holds
@@ -577,9 +583,15 @@ function graphOf(lines: ReadonlyMap<string, Line>, component: Component, inputs:
     const side_loads: OutputLinesSideLoad[] = [];
     const terminal_sources = new Map<string, OutputLineSource>();
     const loaders: number[] = [];
+    const unpairedEntrances = new Set<number>();
     const physical = (line: Line) => ((line.line - 1) % 2 + 1) as 1 | 2;
     for (const id of component.lines) {
         const line = lines.get(id)!;
+        const piece = world.piece(line.piece);
+        if (piece?.kind === "underground" && piece.end === "input" && piece.partner === null
+            && inputs.whole_edges?.has(id) !== true) {
+            unpairedEntrances.add(line.piece);
+        }
         const base = { id, length: line.length };
         const named = { entity: line.piece, line: line.line };
         switch (line.next.kind) {
@@ -617,7 +629,7 @@ function graphOf(lines: ReadonlyMap<string, Line>, component: Component, inputs:
             };
         });
     const walk: OutputLinesWalk = { lines: walkLines, side_loads, splitters, drops, copies: 1, fallbacks: [] };
-    return { walk, terminal_sources, loaders };
+    return { walk, terminal_sources, loaders, unpaired_entrances: [...unpairedEntrances].sort((a, b) => a - b) };
 }
 
 export type { OutputLinesFallback };

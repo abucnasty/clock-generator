@@ -81,13 +81,16 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
         const placed = entityOf.get(n) as PlacedRead;
         return { entity_number: n, x: placed.position.x, y: placed.position.y, direction: placed.direction, shape: world.piece(n)?.shape ?? null };
     };
+    const laneFlow = new Map(flows.lanes.map((f) => [`${f.line}:${f.lane}`, f]));
     const lines: LayoutLine[] = [...geometry.lines].sort((a, b) => a.first - b.first).map((line) => {
         const belt = lineIdOf.get(line.first)?.belt ?? null;
+        const drop_fed_lanes = ([1, 2] as const).filter((lane) => laneFlow.get(`${line.first}:${lane}`)?.source === "drops");
         return {
             first: line.first,
             place: placeOf(line.first),
             belt,
             lane_lines: belt === null ? [1, 2] : (beltOf.get(belt)?.lane_lines ?? null),
+            ...(drop_fed_lanes.length > 0 && { drop_fed_lanes }),
             pieces: line.pieces.filter((n) => reached.has(n) && entityOf.has(n)).sort(byNumber).map(pieceOf),
         };
     });

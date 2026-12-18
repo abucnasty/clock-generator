@@ -151,3 +151,5 @@ export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementO
     type TightenSelectedInput, type WindowMergeCost } from "./crafting/tighten-selected-task";
 
 export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "./crafting/output-swing-pass";
+
+export { isBlockingQuestion, OUTPUT_END_ANSWERS, type OutputEndAnswer } from "./import/outcome";

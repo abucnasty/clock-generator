@@ -2,18 +2,18 @@ import { CraftingSpeedField, ProductivityField } from './MachineFields';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Checkbox, Chip, FormControl, FormControlLabel, FormLabel, Typography } from '@mui/material';
 import type { GroundInserter, ImportEntity, ImportInputs, ImportNote, ImportQuestion, ImportSpeed } from 'clock-generator/browser';
-import { isItemRef, rateText, sameItem, type ItemRef, type SetpointRate } from 'clock-generator/light';
+import { isItemRef, OUTPUT_END_ANSWERS, rateText, sameItem, type ItemRef, type OutputEndAnswer, type SetpointRate } from 'clock-generator/light';
 import { GameName } from './GameName';
 import { useGameNames } from '../hooks/useGameNames';
 import {
-    ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
+    ANOTHER_ITEM, ANSWERED, duplicateNoteText, entitiesByNumber, entityName, FOUND_IN_BLUEPRINT, GROUPED_NOTE, leftOutRows, noteText, NOTES_HEADING, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, outsideFeedText, PICK_AN_ITEM, PLEASE_CHECK, productivityText, questionText,
     readText, SHARING_ANSWER_TEXT, speedText, circuitEnableNote, circuitFilterCheck, circuitFilterLabel, laneFeedConflictText, POSSIBLE_ITEMS, SUGGESTED_FUEL, type BlueprintNoteValues,
 } from '../utils/blueprintPaste';
 import { entityLabel, sentenceStart } from '../utils/entityLabel';
 import { removeFilterSlot, setFilterSlot } from '../utils/inserterFilters';
 import type { LaneEditor } from '../utils/layoutLanes';
 import type { UnitOutline } from '../utils/layoutRegions';
-import { pictureOf, questionLanes, questionLayoutFeed } from '../utils/questionLayoutFeed';
+import { inferredLaneDefault, pictureOf, questionLanes, questionLayoutFeed } from '../utils/questionLayoutFeed';
 import type { TargetValues } from '../utils/pasteTarget';
 import type { PastedBlueprint } from '../worker/types';
 import { FactorioIcon } from './FactorioIcon';
@@ -25,7 +25,7 @@ import { PartPicker, ProductPicker } from './PartPicker';
 import { partTintsOf } from '../utils/partTints';
 import { entityAtPicture, outlineToWhole, pictureKeyOf, toWholeRow } from '../utils/selectionIds';
 import { LayoutView } from './LayoutView';
-import { LaneRateField, LaneSharingField } from './LaneFactFields';
+import { ConfirmationChoiceField, LaneRateField, LaneSharingField } from './LaneFactFields';
 import { MINED_NO_QUALITY } from '../utils/minedItems';
 import { SetpointRateField } from './SetpointRateField';
 import { CopiesField } from './CopiesField';
@@ -70,9 +70,12 @@ type Selected = { kind: 'belt' | 'drill'; id: number };
 
 const kindOfSelection = (question: ImportQuestion): Selected['kind'] => question.kind === 'drill-ore' ? 'drill' : 'belt';
 const NO_ROWS: ReadonlyMap<string, ImportQuestion> = new Map();
-const QUESTION_ORDER: readonly ImportQuestion['kind'][] = ['drill-ore', 'lane-item', 'lane-export', 'lane-sharing'];
+const QUESTION_ORDER: readonly ImportQuestion['kind'][] = ['drill-ore', 'lane-item', 'lane-export', 'lane-sharing', 'output-end'];
 /** The kinds of question that ask about one lane of a belt, and keep their row once answered */
 const isLaneQuestion = (question: ImportQuestion) => question.kind === 'lane-item' || question.kind === 'lane-export';
+/** Questions that stay visible once answered so the user can change their mind */
+const keepsAnsweredRow = (question: ImportQuestion) => isLaneQuestion(question) || question.default_answer !== undefined;
+const OUTPUT_END_OPTIONS: readonly { value: OutputEndAnswer; label: string }[] = OUTPUT_END_ANSWERS.map(value => ({ value, label: OUTPUT_END_ANSWER_TEXT[value] }));
 
 /**
  * The top of the confirm dialog of a pasted blueprint: the research profile and the numbers it gives, what the blueprint
@@ -103,15 +106,23 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const shown = pasted.questions.every(question => seen.get(question.key) === question) ? seen : new Map([...seen, ...pasted.questions.map(question => [question.key, question] as const)]);
     if (shown !== seen) setSeenBy(new Map(seenBy).set(selectionKey, shown));
     const asked = new Set(pasted.questions.map(question => question.key));
-    const rows = [...shown.values()].filter(question => asked.has(question.key) || (isLaneQuestion(question) && answers[question.key] !== undefined))
+    // the picture is the whole paste at every selection, so the extent of the view stays still across picks
+    const picture = pictureOf(pasted);
+    const defaultItemOf = (question: ImportQuestion) => inferredLaneDefault(picture, question, answers);
+    const rows = [...shown.values()].filter(question => asked.has(question.key) || (keepsAnsweredRow(question) && answers[question.key] !== undefined) || defaultItemOf(question) !== null)
         .sort((a, b) => QUESTION_ORDER.indexOf(a.kind) - QUESTION_ORDER.indexOf(b.kind) || a.subject.entity_number - b.subject.entity_number || (a.subject.lane ?? 0) - (b.subject.lane ?? 0));
 
     // the selection is the layout's; a row marks the belt or drill it is about, and the lane for a lane question
     const [selection, setSelection] = useState<Selected | null>(null);
     const [lane, setLane] = useState<number | null>(null);
-    const placeOf = (question: ImportQuestion) => question.kind === 'drill-ore'
-        ? pasted.layout.drills.find(drill => drill.entity_number === question.subject.entity_number)?.place
-        : pasted.layout.lines.find(line => line.first === question.subject.entity_number)?.place;
+    const placeOf = (question: ImportQuestion) => {
+        if (question.kind === 'drill-ore') return pasted.layout.drills.find(drill => drill.entity_number === question.subject.entity_number)?.place;
+        if (question.kind === 'output-end') {
+            const first = pasted.layout.output_lines.find(line => line.pieces.includes(question.subject.entity_number))?.first ?? question.subject.entity_number;
+            return pasted.layout.lines.find(line => line.first === first)?.place;
+        }
+        return pasted.layout.lines.find(line => line.first === question.subject.entity_number)?.place;
+    };
     const select = (question: ImportQuestion) => {
         const id = placeOf(question);
         if (id === undefined) return;
@@ -121,8 +132,6 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
     const marked = (question: ImportQuestion) => selection !== null && selection.kind === kindOfSelection(question) && placeOf(question) === selection.id
         && (lane === null || !isLaneQuestion(question) || question.subject.lane === lane);
 
-    // the picture is the whole paste at every selection, so the extent of the view stays still across picks
-    const picture = pictureOf(pasted);
     const feed = questionLayoutFeed(picture);
     // The engine names config ids; this question layout draws each belt line, drill and entity by its own number.
     const outline = unitOutline === null ? null : outlineToWhole(pasted, unitOutline);
@@ -191,9 +200,9 @@ export function BlueprintImportPanel({ pasted, profiles, profileId, onProfileCha
         {choosingProduct && <ProductPicker pasted={pasted} answers={answers} onAnswer={onAnswer} onSelect={onSelectProduct} requested={requestedProduct ?? null} withinSection={productScope !== undefined} />}
         {rows.length > 0 && <Box role="group" aria-label="Questions" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             {rows.map(question => <QuestionRow key={question.key} question={question} entity={entityOf.get(question.subject.entity_number)}
-                answer={answers[question.key]} onAnswer={value => onAnswer(question.key, value)} itemNames={question.kind === 'drill-ore' ? minedItemNames : itemNames}
+                answer={answers[question.key]} defaultAnswer={defaultItemOf(question) ?? question.default_answer} onAnswer={value => onAnswer(question.key, value)} itemNames={question.kind === 'drill-ore' ? minedItemNames : itemNames}
                 marked={marked(question)} open={asked.has(question.key)}
-                answered={isLaneQuestion(question) && answers[question.key] !== undefined} onSelect={() => select(question)} />)}
+                answered={keepsAnsweredRow(question) && answers[question.key] !== undefined} onSelect={() => select(question)} />)}
         </Box>}
         {onFilterEdit && filterRows.map(({ entity, row, items }) => <Box key={entity} role="group" aria-label={circuitFilterLabel(row)}>
             <Typography variant="subtitle2">{circuitFilterLabel(row)}</Typography>
@@ -418,8 +427,8 @@ function NoteLine({ note, text, entity, enabled }: { note: ImportNote; text: str
     </Box>;
 }
 
-function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, open, answered, onSelect }: {
-    question: ImportQuestion; entity: ImportEntity | undefined; answer: string | ItemRef | null | undefined; onAnswer: (value: string | ItemRef) => void; itemNames: readonly string[];
+function QuestionRow({ question, entity, answer, defaultAnswer, onAnswer, itemNames, marked, open, answered, onSelect }: {
+    question: ImportQuestion; entity: ImportEntity | undefined; answer: string | ItemRef | null | undefined; defaultAnswer?: string | ItemRef; onAnswer: (value: string | ItemRef) => void; itemNames: readonly string[];
     /** The row's belt or drill is selected on the layout (and, for a lane row, its lane) */
     marked: boolean; open: boolean; answered: boolean; onSelect: () => void;
 }) {
@@ -428,19 +437,27 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
     const outside = outsideFeedText(question);
     const conflict = open ? question.feed_conflict : undefined;
     const icon = entity && <FactorioIcon name={entity.name} size={20} />;
+    const effectiveAnswer = answer !== undefined ? answer : defaultAnswer;
     // the row's own element carries what links it to the layout: a focus or a pointer on it selects its belt
     const link = { 'data-question': question.key, 'data-marked': marked ? '' : undefined, 'data-answered': answered && !conflict ? '' : undefined, onFocus: onSelect, onPointerEnter: onSelect };
     const markSx = { p: 0.5, borderRadius: 1, border: '2px solid', borderColor: marked ? 'secondary.main' : 'transparent' } as const;
     if (question.kind === 'lane-sharing') {
-        const sharing = isItemRef(answer) ? undefined : answer;
+        const sharing = isItemRef(effectiveAnswer) ? undefined : effectiveAnswer;
         return <FormControl {...link} sx={markSx}>
             <FormLabel sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>{icon}{text}</FormLabel>
             <LaneSharingField value={sharing === 'shared' || sharing === 'per_copy' ? sharing : undefined} ownerName={text}
                 confirmation={SHARING_ANSWER_TEXT} onChange={value => { if (value !== undefined) onAnswer(value); }} />
         </FormControl>;
     }
+    if (question.kind === 'output-end') {
+        const endChoice = isItemRef(effectiveAnswer) ? undefined : OUTPUT_END_ANSWERS.find(candidate => candidate === effectiveAnswer);
+        return <FormControl {...link} sx={markSx}>
+            <FormLabel sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>{icon}{text}</FormLabel>
+            <ConfirmationChoiceField value={endChoice} options={OUTPUT_END_OPTIONS} ownerName={text} onChange={onAnswer} />
+        </FormControl>;
+    }
     if (question.kind === 'lane-export') {
-        const typed = answer == null || isItemRef(answer) ? NaN : Number(answer);
+        const typed = effectiveAnswer == null || isItemRef(effectiveAnswer) ? NaN : Number(effectiveAnswer);
         return <Box {...link} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', ...markSx }}>
             {icon}
             <Typography variant="body2" sx={{ minWidth: 160 }}>{text}</Typography>
@@ -450,7 +467,7 @@ function QuestionRow({ question, entity, answer, onAnswer, itemNames, marked, op
         </Box>;
     }
     const candidates = question.candidates.filter(isItemRef);
-    const selected = isItemRef(answer) ? answer : null;
+    const selected = isItemRef(effectiveAnswer) ? effectiveAnswer : null;
     return <Box {...link} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', ...markSx }}>
         {icon}
         <Typography variant="body2" sx={{ minWidth: 160 }}>{outside ?? text}</Typography>

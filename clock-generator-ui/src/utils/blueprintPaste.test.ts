@@ -2,7 +2,7 @@ import { itemRef as fixtureItem, type ItemRef } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { NOTE_CODES, type ImportNote, type ImportProblem, type NoteCode, type ImportQuestion, type ImportSpeed } from 'clock-generator/browser';
 import {
-    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, productivityText,
+    BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, IMPORT_CAUSE_WORDS, entityName, isJsonText, leftOutRows, notClockedText, noteText, notReadText, numbersUsedText, OUTPUT_END_ANSWER_TEXT, productivityText,
     questionText, readText, SHARING_ANSWER_TEXT, speedText, type BlueprintNoteValues,
 } from './blueprintPaste';
 import { TEMPLATES } from './researchProfiles';
@@ -149,7 +149,9 @@ describe('the blueprint paste\'s words', () => {
         expect(questionText(question('drill-ore', 'Drill 1'))).toBe('Drill 1 mines');
         expect(questionText(question('lane-item', 'Belt 2', 1))).toBe('Belt 2, lane 1 holds');
         expect(questionText(question('lane-sharing', 'Belt 2'))).toBe('Belt 2: do all copies use this belt?');
+        expect(questionText(question('output-end', 'Belt 2'))).toBe('Belt 2: does its underground entrance continue past the blueprint?');
         expect(Object.keys(SHARING_ANSWER_TEXT)).toEqual(['shared', 'per_copy']);
+        expect(Object.keys(OUTPUT_END_ANSWER_TEXT)).toEqual(['drain', 'shut']);
     });
 
     it('asks how many items a second leave a lane, with the item\'s name, and "items" while the lane\'s item is asked', () => {

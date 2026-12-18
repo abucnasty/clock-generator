@@ -36,7 +36,7 @@ export interface ImportInputs {
     sectionProduct?: ItemRef;
 }
 
-export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing";
+export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing" | "output-end";
 
 export type LaneItemQuestionReason = "outside-feed" | "fuel";
 
@@ -44,7 +44,7 @@ export type LaneItemQuestionReason = "outside-feed" | "fuel";
 export type LaneFeedConflict = { entity_number: number; item: ItemRef; source: "inserter" | "loader" | "belt" };
 
 export interface ImportQuestion {
-    /** `drill-ore:<drill>`, `lane-item:<line>:<lane>`, `lane-export:<line>:<lane>`, `lane-sharing:<line>`: entity numbers of the blueprint, never an id */
+    /** `drill-ore:<drill>`, `lane-item:<line>:<lane>`, `lane-export:<line>:<lane>`, `lane-sharing:<line>`, `output-end:<entrance>`: entity numbers of the blueprint, never an id */
     key: string;
     kind: QuestionKind;
     /**
@@ -55,16 +55,26 @@ export interface ImportQuestion {
      * answer, and never for an empty lane.
      */
     subject: { label: string; entity_number: number; lane?: 1 | 2; item?: ItemRef };
-    /** Sorted; for a sharing question the two ways; none for a rate question */
+    /** Sorted; for a sharing or output-end question the two ways; none for a rate question */
     candidates: (ItemRef | string)[];
+    /** Preselected answer for a non-blocking question; applied until the user chooses another answer. */
+    default_answer?: ItemRef | string;
     /** Why a lane needs an answer even if its candidates would otherwise settle it. */
     reason?: LaneItemQuestionReason;
     suggested_fuel?: ItemRef;
     feed_conflict?: LaneFeedConflict;
 }
 
+/** Whether a question requires an explicit user answer before the paste can be imported. */
+export const isBlockingQuestion = (question: Pick<ImportQuestion, "default_answer">): boolean =>
+    question.default_answer === undefined;
+
 /** The answers of a sharing question */
 export const SHARING_ANSWERS = ["shared", "per_copy"] as const;
+
+/** The answers of an output-end question (an unpaired underground entrance at the end of an output line) */
+export const OUTPUT_END_ANSWERS = ["drain", "shut"] as const;
+export type OutputEndAnswer = (typeof OUTPUT_END_ANSWERS)[number];
 
 /** The fields of the geometry whose value carries a basis, as a note names them */
 export const GEOMETRY_NOTE_FIELDS = [
@@ -160,9 +170,10 @@ export type LayoutPiece = { entity_number: number; x: number; y: number; directi
 /**
  * A belt line with the number the questions call it by (`place`, from 1) and the belt id the configuration gives it, null
  * where it has none. `lane_lines` is the transport line of each entry of that belt's `lanes` (null where the lanes are not
- * by line); a line with no belt id has the two lines, 1 and 2. `pieces` are the pieces that an inserter end reaches.
+ * by line); a line with no belt id has the two lines, 1 and 2. `drop_fed_lanes` lists physical lanes whose item comes from
+ * drops/loaders rather than external input answers (absent when none). `pieces` are the pieces that an inserter end reaches.
  */
-export type LayoutLine = { first: number; place: number; belt: number | null; lane_lines: (1 | 2)[] | null; pieces: LayoutPiece[] };
+export type LayoutLine = { first: number; place: number; belt: number | null; lane_lines: (1 | 2)[] | null; drop_fed_lanes?: (1 | 2)[]; pieces: LayoutPiece[] };
 /** A drill with the number its question calls it by, and its id in the configuration (null where it has none) */
 export type LayoutDrill = { entity_number: number; place: number; drill: number | null };
 /**

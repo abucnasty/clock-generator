@@ -115,11 +115,54 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
         expect(belts.get(1)?.lanes.map(lane => [lane.item, lane.candidates])).toEqual([[fixtureItem('copper-plate'), [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]], [null, [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }]]]);
     });
 
-    it('gives a lane that the import filled its item with no control, though its question was shown and no answer was given', () => {
-        // lane 1 of the line is answered; lane 2 was asked in the first round and is filled now
+    it('keeps a lane inferred from its sibling answer editable with the inferred item as default and original candidates', () => {
+        // lane 1 of the line is answered; lane 2 was asked in the first round and is inferred now
         const filled = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
         const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
-        expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([[1, fixtureItem('copper-plate'), true], [2, fixtureItem('iron-plate'), false]]);
+        expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates])).toEqual([
+            [1, fixtureItem('copper-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
+            [2, fixtureItem('iron-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
+        ]);
+    });
+
+    it('keeps lane 1 editable when lane 2 is answered first and lane 1 is inferred', () => {
+        const filled = { ...paste(), questions: [], belts: [belt(1, ['iron-plate', 'copper-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:2': { name: "copper-plate", quality: "normal" } });
+        expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates])).toEqual([
+            [1, fixtureItem('iron-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
+            [2, fixtureItem('copper-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
+        ]);
+    });
+
+    it('keeps non-inferred lanes read-only: drop-fed, empty, or with an unanswered sibling', () => {
+        // drop-fed provenance: drop_fed_lanes includes lane 2 even though lane 2 was previously shown and lane 1 answered
+        const dropFedLayout = {
+            ...paste().layout,
+            lines: paste().layout.lines.map(line => line.first === 10 ? { ...line, drop_fed_lanes: [2] as (1 | 2)[] } : line),
+        };
+        const dropFed = { ...paste(), layout: dropFedLayout, questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const { belts: dropFedBelts } = questionLanes(dropFed as never, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
+        expect(dropFedBelts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
+            [1, fixtureItem('copper-plate'), true],
+            [2, fixtureItem('iron-plate'), false],
+        ]);
+        // empty sibling lane stays read-only even when lane 1 is answered
+        const emptySibling = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', '']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const { belts: emptyBelts } = questionLanes(emptySibling, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
+        expect(emptyBelts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
+            [1, fixtureItem('copper-plate'), true],
+            [2, null, false],
+        ]);
+        // sibling unanswered: previously shown lane not currently asked stays read-only
+        const { belts: unansweredBelts } = questionLanes(
+            { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] },
+            shownOf(question(10, 1), question(10, 2)),
+            {},
+        );
+        expect(unansweredBelts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
+            [1, fixtureItem('copper-plate'), false],
+            [2, fixtureItem('iron-plate'), false],
+        ]);
     });
 
     it('gives a lane with an item and no shown question a fixed item, and a lane with neither no item and no control', () => {

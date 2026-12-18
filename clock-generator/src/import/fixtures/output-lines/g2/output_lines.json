@@ -6,10 +6,12 @@
   {"id":"2/2","length":256,"feeds":"3/2","entity":2,"line":2},
   {"id":"3/1","length":256,"feeds":"4/1","entity":3,"line":1},
   {"id":"3/2","length":256,"feeds":"4/2","entity":3,"line":2},
-  {"id":"4/1","length":128,"end":"shut","entity":4,"line":1},
-  {"id":"4/2","length":128,"end":"shut","entity":4,"line":2},
+  {"id":"4/1","length":128,"feeds":"drain/4/1","entity":4,"line":1},
+  {"id":"4/2","length":128,"feeds":"drain/4/2","entity":4,"line":2},
   {"id":"5/1","length":256,"entity":5,"line":1},
-  {"id":"5/2","length":256,"entity":5,"line":2}
+  {"id":"5/2","length":256,"entity":5,"line":2},
+  {"id":"drain/4/1","length":128,"end":"loader"},
+  {"id":"drain/4/2","length":128,"end":"loader"}
  ],
  "side_loads": [
   {"sender":"5/1","receiver":"2/2","side":"upstream","onto":"belt"},
@@ -20,8 +22,8 @@
   {"inserter":1,"copy":1,"entity":6,"line":"5/2","spot":128}
  ],
  "terminal_lanes": [
-  {"line":"4/1","belt":1,"lane":1,"physical":1},
-  {"line":"4/2","belt":1,"lane":2,"physical":2}
+  {"line":"drain/4/1","belt":1,"lane":1,"physical":1},
+  {"line":"drain/4/2","belt":1,"lane":2,"physical":2}
  ],
  "copies": 1,
  "fallbacks": []

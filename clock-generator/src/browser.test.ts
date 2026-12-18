@@ -121,6 +121,7 @@ describe("the light entry", () => {
             "entities/traits/prototype-traits.ts",
             "entities/traits/ratio.ts",
             "fp-ts/Option",
+            "import/outcome.ts",
             "state/entity-status.ts",
             "state/factorio-state-names.ts",
             "state/reason-table.ts",
