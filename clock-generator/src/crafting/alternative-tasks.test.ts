@@ -493,9 +493,9 @@ describe("swing counts whose counter is too long for the long run to count wake-
             const ids = generated.alternatives.map(it => it.id);
             const pruned = stoneWakeLess.map(count => `takt_batches_observed_swings_${count}`);
             expect(made.filter(count => stoneWakeLess.includes(count))).toEqual([]);
-            expect(made).toContain(100);
+            expect(made).toContain(24);
             expect(ids.filter(id => pruned.includes(id))).toEqual([]);
-            expect(ids).toEqual(expect.arrayContaining(["takt_batches_observed", "takt_batches_observed_swings_100"]));
+            expect(ids).toEqual(expect.arrayContaining(["takt_batches_observed", "takt_batches_observed_swings_24"]));
             expect([...generated.not_made, ...not_made].filter(it => pruned.includes(it.id) || stoneWakeLess.some(count => it.id === `swings-${count}`)))
                 .toEqual([]);
             expect(generated.skipped_searches.filter(label => / \d+ output swings? each output cycle$/.test(label))).toEqual([]);
