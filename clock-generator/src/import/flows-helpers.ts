@@ -1,0 +1,595 @@
+import type { BlueprintEntityRead } from './blueprint-entities';
+import { ITEM_QUALITIES, ItemSet, compareItems, itemRef, sameItem, type ItemQuality, type ItemRef } from '../data/item-ref';
+import type { BuildGeometry } from './geometry';
+import type { LaneFeedConflict, LaneItemQuestionReason, MixedLaneCause, PasteFilterCause, RequesterBlocker } from './outcome';
+import { BeltPiece, BuildWorld, PlacedEntity, Point, PrototypeVector, Tile, tileOf, turnedVector } from './world';
+
+/** A vector as the game data writes it: a pair, or an object with x and y */
+export type FlowsVector = PrototypeVector;
+
+
+/** One ingredient or result of a recipe, or one result of a resource; an entry with no `type` is an item */
+export type FlowsEntry<Name = string> = { type?: string; name: Name };
+
+
+/** What the flows read of the game data, with the game's own names */
+export type FlowsData = {
+    /** The game's prototype type by entity name */
+    entity_types: Readonly<Record<string, string>>;
+    /** A mining drill's resource categories and where it places what it mines, facing north */
+    mining_drills: Readonly<Record<string, { resource_categories: readonly string[]; vector_to_place_result: FlowsVector }>>;
+    /** A resource's category (`basic-solid` where the data leaves it out) and what it gives when mined */
+    resources: Readonly<Record<string, { category?: string; minable: { result?: string; results?: readonly FlowsEntry[] } }>>;
+    recipes: Readonly<Record<string, { categories: readonly string[]; ingredients: readonly FlowsEntry[]; results: readonly FlowsEntry[] }>>;
+    recipeForQuality?: (recipe: string, quality: ItemQuality) => { categories: readonly string[]; ingredients: readonly FlowsEntry<ItemRef>[]; results: readonly FlowsEntry<ItemRef>[] } | undefined;
+    /**
+     * A crafting machine's type and crafting categories; a recycler also holds where it places its results, and a machine
+     * with a burner the items it burns (`burner-fuels.ts`)
+     */
+    crafting_machines: Readonly<Record<string, { type: string; crafting_categories: readonly string[]; vector_to_place_result?: FlowsVector; burner_fuels?: readonly ItemRef[] }>>;
+    /** The item catalog, also used to check outside-fed lane answers */
+    items: readonly string[];
+};
+
+
+/** What the user gave: an answer by question key, and the setpoint's item, taken as it is written */
+export type FlowsInputs = {
+    answers: Readonly<Record<string, ItemRef | string | null>>;
+    setpoint?: { item?: ItemRef | null };
+    /** Known items on lanes fed from outside the section. */
+    supply_items?: ReadonlyMap<string, ItemRef>;
+    /** Refusals established from the whole paste, before cutting its incoming routes. */
+    requester_blockers?: ReadonlyMap<number, RequesterBlocker>;
+    /** Outside-fed lane choices carried into a section from its whole paste. */
+    outside_feed_keys?: ReadonlySet<string>;
+    /** Known conflicts on lanes retained in a section. */
+    feed_conflicts?: ReadonlyMap<string, LaneFeedConflict>;
+    /** Find external supply inserters the section cannot use. */
+    find_section_supplies?: true;
+};
+
+
+/** Where a lane's items come from. */
+export type LaneSource = "drops" | "takers" | "other-lane" | "answered";
+
+
+/** The items of one lane of one physical line, read as the Sidecar reads it: at the pieces inserters take from, else over the line */
+export type LaneFlow = {
+    /** The line's first piece (its smallest entity number) */
+    line: number;
+    lane: 1 | 2;
+    /** Sorted */
+    items: ItemRef[];
+    source: LaneSource;
+    /** True where the lane waits on a drill's question: its items are the takers' candidates and no question is asked for it */
+    waiting: boolean;
+    /** Where the lane was read: the pieces inserters take from, or the whole line when none does */
+    read_at: "pickup-pieces" | "whole-line" | "outlet";
+    /** Present, and true, where a drop of an arm at a wired circuit-recipe machine reaches the lane: what it drops is not read */
+    unread_drop?: true;
+    /** Present when the ore from a drill with an open question reaches this lane. */
+    awaits_drill_ore?: true;
+    /** Marks a blank lane whose line waits for a drill or whose feed the flows cannot read. */
+    unsettled?: true;
+    /** Present where no drop or loader feeds the lane and its item is the one item left once the other lane is answered */
+    filled?: true;
+};
+
+
+/** The items that the fixed point puts on one lane of one belt piece */
+export type PieceLane = { piece: number; lane: 1 | 2; items: ItemRef[] };
+
+
+/**
+ * How a furnace's or recycler's recipe was found. `output`: a furnace (not a recycler) with no recipe from what reaches it,
+ * whose output inserters all drop into machines with a recipe or into chests with filters, and one recipe of its
+ * categories with one item ingredient makes an item that each of them takes (the machine's ingredients, or the chest's
+ * filter items, met with the inserter's whitelist)
+ */
+export type RecipeHow = "blueprint" | "ore" | "input" | "output";
+
+
+/**
+ * A furnace's or recycler's recipe, and how it was found (`via` is the ore or the item it took the recipe from; for
+ * `output`, the item it makes that its output inserters take)
+ */
+export type MachineRecipe = { entity_number: number; recipe: string | null; how: RecipeHow | null; via?: ItemRef; quality?: ItemQuality };
+
+
+export type ChestFlow = { entity_number: number; items: ItemRef[]; requester?: true };
+
+
+export type TargetRef = { kind: "machine" | "chest"; entity_number: number };
+
+
+export type OreStep = "set-recipe" | "next-machine" | "filters" | "setpoint" | "answered";
+
+
+export type DrillFlow = {
+    entity_number: number;
+    name: string;
+    target: TargetRef;
+    /** The rule's step 1 candidates, sorted */
+    candidates: ItemRef[];
+    /** The ore, and the steps that gave it; null where the drill asks */
+    ore: { item: ItemRef; steps: OreStep[] } | null;
+};
+
+
+export type LeftOutReason = "no-target" | "two-targets" | "onto-belt" | "no-ore-item" | "no-data";
+
+export type LeftOutDrill = { entity_number: number; name: string; reason: LeftOutReason };
+
+
+export type RecyclerFlow = {
+    entity_number: number;
+    mirrored: boolean;
+    target: TargetRef | null;
+    /** Why there is no target; null where there is one */
+    reason: "no-target" | "two-targets" | "no-data" | null;
+};
+
+
+/** What a circuit sets on an entity, and whether a wire reaches it: with no wire, no signal does and the blueprint's value holds */
+export type CircuitSet = { entity_number: number; sets: "recipe" | "filters"; wired: boolean };
+
+
+/** A value with no read of the game behind it; the words are for the dialog */
+export type UnreadCode = "mirrored-recycler" | "infinity-loader" | "drop-lane-outside-pin";
+
+export type UnreadFlow = { code: UnreadCode; entity_number: number; lane?: 1 | 2 };
+
+
+export type FlowQuestion = {
+    type: "drill-ore" | "lane-item";
+    key: string;
+    subject: { entity_number: number; lane?: 1 | 2 };
+    /** Sorted; empty where the blueprint has none to offer */
+    candidates: ItemRef[];
+    reason?: LaneItemQuestionReason;
+    suggested_fuel?: ItemRef;
+    feed_conflict?: LaneFeedConflict;
+};
+
+
+export type BuildFlows = {
+    /** By line, then lane */
+    lanes: LaneFlow[];
+    /** By piece, then lane */
+    pieces: PieceLane[];
+    /** Each furnace and recycler, by entity number */
+    machines: MachineRecipe[];
+    /** Each chest with items, by entity number */
+    chests: ChestFlow[];
+    /** The known normal items each retained requester pickup can carry. */
+    requester_arms?: ReadonlyMap<number, ItemRef[]>;
+    /** The drills that have a target, by entity number */
+    drills: DrillFlow[];
+    left_out_drills: LeftOutDrill[];
+    recyclers: RecyclerFlow[];
+    /**
+     * The entities whose recipe or filters a circuit sets. A machine whose recipe a wired circuit sets has no recipe, and
+     * its arms are not read; with no wire, it has the blueprint's recipe. Circuit-set filters use the saved or edited list.
+     */
+    circuit_set: CircuitSet[];
+    /** By entity number, code, lane */
+    unread: UnreadFlow[];
+    /** By type, entity number, lane */
+    questions: FlowQuestion[];
+    /**
+     * The furnaces (not recyclers) with no recipe whose output says nothing either: no output inserter, an output inserter
+     * into what takes any item (a belt, a chest with no filter, a machine with no recipe), or no recipe that fits; by
+     * entity number. A furnace that several recipes fit is not one of them: its input lane is asked with their ingredients
+     */
+    no_product: number[];
+    /** Each inserter that drops onto a belt piece, by entity number, with the items its hand can hold there: one item where its source, filters and sink give one */
+    drop_hands: DropHand[];
+    /** Drop lanes that change numbers between the landing piece and the belt line's outlet. */
+    drop_lane_at_outlet?: ReadonlyMap<number, 1 | 2>;
+};
+
+
+/**
+ * The one item a lane is known to hold, else null: a lane that waits for a drill or is still asked holds none, also where
+ * its one candidate is the takers' one item (a lane that a wired circuit-recipe drop reaches from another line), and so does
+ * a lane read from its takers while the other lane of its line is asked or waits for a drill, as its item depends on that
+ * answer, or while a wired circuit-recipe drop reaches it: the takers' one item is then no settled feed
+ */
+export function knownLaneItem(flows: BuildFlows, line: number, lane: number): ItemRef | null {
+    const flow = flows.lanes.find((l) => l.line === line && l.lane === lane);
+    if (flow === undefined || flow.waiting || flow.items.length !== 1) return null;
+    if (flow.source === "takers" && flow.unread_drop === true) return null;
+    const asked = (l: number) => flows.questions.some((q) => q.key === `lane-item:${line}:${l}`);
+    if (asked(lane)) return null;
+    // a lane read from its takers holds what the takers can still take once the other lane is answered: while that lane is
+    // asked or waits for a drill, this one is not known either
+    const other = flows.lanes.find((l) => l.line === line && l.lane === 3 - lane);
+    return flow.source === "takers" && (asked(3 - lane) || other?.waiting === true) ? null : flow.items[0];
+}
+
+
+/**
+ * Whether a lane is settled empty: read as holding nothing beside a drop or an answered lane, with no question for it, no
+ * wired circuit-recipe drop or other feed the flows cannot read reaching it, and no drill its line waits for
+ */
+export function laneSettledEmpty(flows: BuildFlows, line: number, lane: number): boolean {
+    const flow = flows.lanes.find((l) => l.line === line && l.lane === lane);
+    if (flow === undefined || flow.waiting || flow.items.length !== 0 || flow.source !== "other-lane" || flow.unread_drop === true || flow.unsettled === true) return false;
+    return !flows.questions.some((q) => q.key === `lane-item:${line}:${lane}`);
+}
+
+/** The items an inserter that drops onto a belt can carry: its whitelist met with what its source gives; empty where nothing is known */
+export type DropHand = { inserter: number; items: ItemRef[] };
+
+
+// ---------------------------------------------------------------- small helpers
+
+export const SINK_TYPES: readonly string[] = ["assembling-machine", "furnace", "rocket-silo", "container", "logistic-container", "linked-container", "infinity-container", "car", "cargo-wagon"];
+
+/** How far into the tile under a drop an entity's box has to reach for the drop to go into it: 12/256 of a tile */
+export const DROP_TILE_REACH = 12 / 256;
+
+/** A list the data should hold: a value that is no list (the data's empty recipe holds an empty object) reads as empty */
+export const listOf = <T>(value: readonly T[] | undefined | null): readonly T[] => (Array.isArray(value) ? value : []);
+
+export const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+export const sortedOf = (set: ItemSet): ItemRef[] => [...set].sort(compareItems);
+
+export const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined => (Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined);
+
+export const intersect = (a: ItemSet, b: ItemSet): ItemSet => new ItemSet([...a].filter((x) => b.has(x)));
+
+
+/** Whether a convex polygon reaches into the tile by `reach` on every side (a box that touches the edge of that area counts) */
+export function reaches(polygon: readonly Point[], tile: Tile, reach: number): boolean {
+    const x0 = tile.x + reach, y0 = tile.y + reach, x1 = tile.x + 1 - reach, y1 = tile.y + 1 - reach;
+    const square: Point[] = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    for (const shape of [polygon, square]) {
+        for (let i = 0; i < shape.length; i += 1) {
+            const p = shape[i], q = shape[(i + 1) % shape.length];
+            const nx = q.y - p.y, ny = p.x - q.x;
+            const along = (points: readonly Point[]) => points.map((pt) => nx * pt.x + ny * pt.y);
+            const pa = along(polygon), pb = along(square);
+            if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false;
+        }
+    }
+    return true;
+}
+
+
+export type Tag = "infinity-loader" | "drop-lane-outside-pin";
+
+export type Found = { how: RecipeHow; recipe: string; via?: ItemRef; quality?: ItemQuality };
+
+
+export function decodedItemRef(item: string, quality: string): ItemRef | undefined {
+    const known = ITEM_QUALITIES.find(value => value === quality);
+    return known === undefined || item === "" || item.includes("/") ? undefined : itemRef(item, known);
+}
+
+
+export const laneKey = (piece: number, lane: number) => `${piece}:${lane}`;
+
+
+/** The drill (or recycler) rule's result for one drill, before any answer */
+export type DrillRule = {
+    entity_number: number;
+    name: string;
+    target: TargetRef | null;
+    left_out: LeftOutReason | null;
+    /** Step 1: the item results of the resources the drill can mine */
+    candidates: ItemSet;
+    /** The candidates that the rule's step 2 or 3 leaves */
+    final: ItemSet;
+    steps: OreStep[];
+};
+
+
+export type SectionSupplies = { unused: number[]; unlinked: number[] };
+
+
+/**
+ * What one run of the fixed point gives, with the answers applied. `fills`: by question key, the lane that no drop or
+ * loader feeds and one item is left for, once the other lane of its line is answered
+ */
+export type Solved = {
+    flows: BuildFlows;
+    fills: ReadonlyMap<string, ItemRef>;
+    conflicts: ReadonlyMap<string, LaneFeedConflict>;
+    internalItems: () => ItemSet;
+    sectionSupplies: () => SectionSupplies;
+    mixed_lanes: MixedLaneCause[];
+    silo_filter_mismatch?: number;
+};
+
+
+export interface InserterFilter {
+    items: ItemRef[];
+    blacklist: boolean;
+    missing_item: boolean;
+    causes: PasteFilterCause[];
+}
+
+
+export function resolveInserterFilters(
+    entities: readonly BlueprintEntityRead[],
+    edits?: Readonly<Record<number, readonly ItemRef[]>>,
+): ReadonlyMap<number, InserterFilter> {
+    const resolved = new Map<number, InserterFilter>();
+    for (const e of entities) {
+        if (resolved.has(e.entity_number)) continue;
+        const saved = e.use_filters ? [...e.filters].sort((a, b) => a.index - b.index) : [];
+        const edited = e.control_behavior?.circuit_set_filters === true ? edits?.[e.entity_number] : undefined;
+        const mode = e.filter_mode === "blacklist" ? "blacklist" : "whitelist";
+        const causes: PasteFilterCause[] = [];
+        const items = edited === undefined ? saved.flatMap(row => {
+            if (!row.item) return [];
+            const key = decodedItemRef(row.item, row.quality);
+            if (key !== undefined && (row.comparator ?? "=") === "=") return [key];
+            causes.push({
+                code: key === undefined ? "filter-quality" : "filter-comparator",
+                entity_number: e.entity_number, index: row.index, item: row.item, quality: row.quality,
+                ...(row.comparator !== undefined && { comparator: row.comparator }),
+                mode,
+            });
+            return [];
+        }) : [...edited];
+        resolved.set(e.entity_number, {
+            items,
+            blacklist: items.length > 0 && mode === "blacklist",
+            missing_item: !edited?.some(Boolean) && saved.some(f => !f.item),
+            causes,
+        });
+    }
+    return resolved;
+}
+
+
+/** An empty list uses automatic filtering. A nonempty list allows or excludes its items. */
+export function filterLetsThrough(filter: InserterFilter | undefined, item: ItemRef): boolean {
+    return !filter?.items.length || filter.items.some(value => sameItem(value, item)) !== filter.blacklist;
+}
+
+
+/** Prototype-compatible fuels that a taker's effective filter allows. */
+export function allowedBurnerFuels(fuels: readonly ItemRef[], filter: InserterFilter | undefined): ItemRef[] {
+    return fuels.filter(item => filterLetsThrough(filter, item));
+}
+
+
+export function requestsOf(chest: BlueprintEntityRead, item_names: ReadonlySet<string>): ItemSet | RequesterBlocker {
+    const entity_number = chest.entity_number;
+    if (chest.wired && chest.control_behavior?.set_requests === true) return { entity_number, reason: "circuit" };
+    const items = new ItemSet();
+    for (const section of chest.request_filters?.sections ?? []) {
+        if (section.active === false || (section.multiplier ?? 1) <= 0) continue;
+        for (const row of section.filters) {
+            if (row.count <= 0) continue;
+            if (!row.item || !item_names.has(row.item) || (row.type ?? "item") !== "item"
+                || (row.comparator ?? "=") !== "=" || row.quality === "quality-unknown") {
+                return { entity_number, reason: "inexact" };
+            }
+            if (row.quality !== "normal") return { entity_number, reason: "quality", item: row.item, quality: row.quality };
+            items.add(itemRef(row.item));
+        }
+    }
+    return items;
+}
+
+
+export const PHYSICAL_LANES = [1, 2] as const;
+
+type PhysicalLane = (typeof PHYSICAL_LANES)[number];
+
+type PieceAndLane = readonly [BeltPiece, PhysicalLane];
+
+
+export function nextLanes(world: BuildWorld, piece: BeltPiece, lane: number): [BeltPiece, number][] {
+    return world.lineAfter(piece).flatMap((next): [BeltPiece, number][] => {
+        const side = piece.kind === "underground" && piece.end === "input" ? undefined
+            : piece.side_loads.find(load => load.receiver === next.entity_number);
+        if (side === undefined) return [[next, lane]];
+        return (lane === 1 || lane === 2) && side.passing.includes(lane) ? [[next, side.lane]] : [];
+    });
+}
+
+
+/** The splitter routes the planner can link to upstream supply inserters. */
+export function allowsSplitterFeed(piece: BeltPiece, read: BlueprintEntityRead | undefined): boolean {
+    const splitter = piece.splitter;
+    return splitter === null || (piece.name === "turbo-splitter" && splitter.input_priority === "none"
+        && splitter.output_priority === "none" && read?.filter === undefined);
+}
+
+
+/** At a merge fed from both sides, the outlet's lanes give both branches a common order. */
+export function mergedOutlet(world: BuildWorld, line: BuildGeometry["lines"][number]): number | undefined {
+    if (line.pickups.length > 0) return undefined;
+    const members = new Set(line.pieces);
+    let outlet: number | undefined;
+    const sides_at = new Map<number, Set<1 | 2>>();
+    for (const number of line.pieces) {
+        const piece = world.piece(number)!;
+        const next = world.lineAfter(piece).filter(other => members.has(other.entity_number));
+        if (next.length > 1) return undefined;
+        if (next.length === 0) {
+            if (outlet !== undefined) return undefined;
+            outlet = number;
+            continue;
+        }
+        const side = piece.side_loads.find(load => load.receiver === next[0].entity_number);
+        if (side === undefined) continue;
+        if (side.passing.length !== PHYSICAL_LANES.length) return undefined;
+        const sides = sides_at.get(side.receiver) ?? new Set<1 | 2>();
+        sides.add(side.lane);
+        sides_at.set(side.receiver, sides);
+    }
+    return [...sides_at.values()].some(sides => sides.size === 2) ? outlet : undefined;
+}
+
+
+/** Visits each downstream lane once, in the order of the belt graph. */
+export function walkBeltLane(
+    world: BuildWorld, start: BeltPiece, lane: number, seen: Set<string>,
+    visit: (key: string, piece: BeltPiece, lane: number) => void | false,
+): void {
+    const pending: [BeltPiece, number][] = [[start, lane]];
+    while (pending.length > 0) {
+        const [piece, l] = pending.pop()!;
+        const key = laneKey(piece.entity_number, l);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (visit(key, piece, l) === false) continue;
+        pending.push(...nextLanes(world, piece, l).reverse());
+    }
+}
+
+
+const CARDINAL = [0, 4, 8, 12];
+
+function stepFrom(tile: Tile, direction: number, distance = 1): Tile {
+    const offset = turnedVector({ x: 0, y: -distance }, direction);
+    return { x: tile.x + offset.x, y: tile.y + offset.y };
+}
+
+
+/** A loader can push into this port under the same direction rules used for belts in world.ts. */
+function loaderDropLanes(piece: BeltPiece, direction: number): readonly PhysicalLane[] {
+    const inline = piece.direction === direction;
+    const opposite = (piece.direction + 8) % 16 === direction;
+    if (piece.kind === "splitter") return inline ? PHYSICAL_LANES : [];
+    if (piece.kind === "loader" || opposite) return [];
+    if (inline) return piece.kind === "underground" && piece.end === "output" ? [] : PHYSICAL_LANES;
+    // A belt's only input from the side would make a curve, which carries both lanes.
+    if (piece.kind === "belt" && piece.inputs.length === 0) return PHYSICAL_LANES;
+    return [direction === (piece.direction + 4) % 16 ? 1 : 2];
+}
+
+
+/** Finds open upstream paths without treating any possible in-paste feed as a source of a known item. */
+export function outsideFeedPaths(
+    world: BuildWorld, geometry: BuildGeometry, reads: ReadonlyMap<number, BlueprintEntityRead>,
+    lines: BuildGeometry["lines"], resultDrop: (entity: PlacedEntity) => Point | null,
+): ReadonlySet<string> {
+    if (lines.length === 0) return new Set();
+    const cars = geometry.vehicles.filter(vehicle => world.entity(vehicle.entity_number)?.prototype === "car");
+    const holdsCar = (tile: Tile) => cars.some(car => car.box !== null && reaches(car.box, tile, 0));
+    const protectedEntity = (n: number) => {
+        const type = world.entity(n)?.prototype;
+        return type === "logistic-container" || type === "car";
+    };
+    const protectedTile = (tile: Tile) => {
+        const holder = world.entityAt(tile);
+        return (holder !== undefined && protectedEntity(holder.entity_number)) || holdsCar(tile);
+    };
+    const protected_pieces = new Set<number>();
+    const in_paste = new Set<string>();
+    const seed = (piece: BeltPiece, lane: PhysicalLane | null) => {
+        for (const l of lane === null ? PHYSICAL_LANES : [lane]) walkBeltLane(world, piece, l, in_paste, () => {});
+    };
+
+    const drop_by_arm = new Map(geometry.drops.map(drop => [drop.inserter, drop]));
+    for (const end of geometry.ends) {
+        if (end.source_candidates.some(protectedEntity)) for (const n of end.sink_candidates) protected_pieces.add(n);
+        if (end.sink_candidates.some(protectedEntity)) for (const n of end.source_candidates) protected_pieces.add(n);
+        for (const n of end.sink_candidates) {
+            const piece = world.piece(n);
+            if (piece === undefined) continue;
+            const drop = drop_by_arm.get(end.inserter);
+            const lane = drop?.piece === n ? drop.line.value
+                : world.laneOfDrop(end.drop, piece, world.entity(end.inserter)?.mirror ?? false)?.line ?? null;
+            seed(piece, lane === 1 || lane === 2 ? lane : null);
+        }
+    }
+
+    for (const entity of world.entities) {
+        const drop = resultDrop(entity);
+        if (drop !== null) {
+            const holder = world.entityAt(tileOf(drop));
+            const piece = holder && world.piece(holder.entity_number);
+            if (piece) {
+                // A direct result has no inserter whose mirroring can resolve a drop on the centre line.
+                const lane = world.laneOfDrop(drop, piece, false)?.line;
+                seed(piece, lane !== undefined && lane === world.laneOfDrop(drop, piece, true)?.line ? lane : null);
+            }
+        }
+        if (!entity.placed || !CARDINAL.includes(entity.direction)) continue;
+        const loader = world.piece(entity.entity_number);
+        // A one-tile loader has a footprint and direction, but the belt graph has no piece for it.
+        const ends = loader?.loader ?? (entity.prototype === "loader-1x1" ? { front: entity.tiles[0], back: entity.tiles[0] } : null);
+        if (ends === null) continue;
+        const direction = entity.direction;
+        const output = (loader?.end ?? reads.get(entity.entity_number)?.type) === "output";
+        if (output) {
+            const holder = world.entityAt(stepFrom(ends.front, direction));
+            const receiver = holder && world.piece(holder.entity_number);
+            if (!receiver) continue;
+            const incoming = loaderDropLanes(receiver, direction);
+            if (incoming.length === 0) continue;
+            for (const l of incoming) seed(receiver, l);
+            if (protectedTile(stepFrom(ends.back, direction, -1))) protected_pieces.add(receiver.entity_number);
+        } else if (protectedTile(stepFrom(ends.front, direction))) {
+            const holder = world.entityAt(stepFrom(ends.back, direction, -1));
+            const sender = holder && world.piece(holder.entity_number);
+            if (sender?.direction === direction && (sender.kind === "belt" || sender.kind === "splitter"
+                || (sender.kind === "underground" && sender.end === "output"))) protected_pieces.add(sender.entity_number);
+        }
+    }
+
+    const incoming = new Map<string, PieceAndLane[]>();
+    const mouths = new Set<number>();
+    for (const piece of world.pieces) {
+        const n = piece.entity_number;
+        const tiles = world.entity(n)!.tiles;
+        if (tiles.some(tile => CARDINAL.some(direction => protectedTile(stepFrom(tile, direction))))) protected_pieces.add(n);
+        if ((piece.kind === "belt" && piece.shape === "straight")
+            || (piece.kind === "underground" && piece.end === "input" && piece.partner !== null)) {
+            const behind = stepFrom(tiles[0], piece.direction, -1);
+            if (world.entityAt(behind) === undefined && !holdsCar(behind)) mouths.add(n);
+        }
+        for (const l of PHYSICAL_LANES) {
+            for (const [next, next_lane] of nextLanes(world, piece, l)) {
+                const key = laneKey(next.entity_number, next_lane);
+                const list = incoming.get(key) ?? [];
+                list.push([piece, l]);
+                incoming.set(key, list);
+            }
+        }
+    }
+
+    const outside = new Set<string>();
+    const isExposed = (starts: readonly number[], members: ReadonlySet<number>, lane: PhysicalLane): boolean => {
+        const pending: PieceAndLane[] = starts.map(n => [world.piece(n)!, lane]);
+        const seen = new Set<string>();
+        let open = false;
+        while (pending.length > 0) {
+            const [piece, l] = pending.pop()!;
+            const n = piece.entity_number;
+            const key = laneKey(n, l);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            if (in_paste.has(key) || protected_pieces.has(n)) return false;
+            const predecessors = incoming.get(key);
+            if (predecessors === undefined) open ||= mouths.has(n);
+            else pending.push(...predecessors);
+        }
+        if (!open) return false;
+        // A feed after the last pickup still reaches the lane being answered. Stay on the question's line.
+        const downstream = new Set<string>();
+        let fed = false;
+        for (const n of starts) walkBeltLane(world, world.piece(n)!, lane, downstream, (key, piece) => {
+            if (!members.has(piece.entity_number)) return false;
+            fed ||= in_paste.has(key);
+            if (fed) return false;
+        });
+        return !fed;
+    };
+    for (const line of lines) {
+        if (line.pickups.length === 0) continue;
+        const starts = line.pickups.map(pickup => pickup.piece);
+        const members = new Set(line.pieces);
+        for (const l of PHYSICAL_LANES) if (isExposed(starts, members, l)) outside.add(`lane-item:${line.first}:${l}`);
+    }
+    return outside;
+}

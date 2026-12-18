@@ -1,575 +1,44 @@
-import { z } from "zod";
-import { ItemMap, isItemRef, itemLabel, itemRefOf, itemRefOrNullOf, sameItem, type ItemRef } from "../../data/item-ref";
-import { timetableRecordsOf } from "../timetable";
-import { chestName } from "../../common/entity-types";
-import { textWords } from "../entity-name";
-/** Decode native simulator results into generator plans, recordings and typed errors. */
-import type { AloneRun, CopyLaneTakes } from "../shared-lane-verdict";
-import type { Config } from "../../config";
-import { FactorioDataService } from "../../data/factorio-data-service";
-import type { BuildRun, ClockOnlyRun, RawTransferRecord, RunOptions, TrialRun } from "./unclocked-run";
-import { decodeCorpus } from "./run-corpus";
-import { rememberWireWitness } from "../return-witness";
-import { wire_cycle_plan, wire_fuel, wire_item, wire_loss_outcome, wire_number, wire_plan_marks, wire_run_fields, wire_stability, wire_transfer_plan, wire_transitions } from "./core-run-wire";
-import { Duration, OpenRange } from "../../data-types";
-import { fractionOf, ratioOf } from "../../entities/traits/ratio";
-import { Entity, EntityId, EntityType, type EntityRegistry, type Inserter, type Machine } from "../../entities";
-import { createEntityRegistryFromConfig, orderInsertersDownstreamFirst } from "../sequence/config-registry";
-import Fraction from "../../data-types/fraction";
-import { TargetProductionRate } from "../target-production-rate";
-import { EntityTransferCountMap, type EntityTransferCount } from "../sequence/cycle/swing-counts";
-import { FractionalSwingsRefusedError, type SwingDistributionMap } from "../sequence/cycle/swing-distribution";
-import { fraction } from "../../data-types/fraction";
-import { reasonOf } from "../maker-log";
-import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from "../sequence/cycle/output-cycle";
-import { composedPeriod } from "../../config/setpoint-rate";
-import { describedEntity } from "../sequence/state-transition-history";
-import type { CompactEntityStateTransitions, CompactStateTransitionHistory } from "../sequence/compact-history";
-import { InventoryTransferHistory } from "../sequence/inventory-transfer-history";
-import type { InventoryTransfer } from "../sequence/inventory-transfer";
-import type { LossOutcome } from "../disturbance-trial";
-import type { InserterClock } from "../sequence/unplanned-inserter-clock";
-import { reasonId } from "../../state/reason-table";
-import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from "../tick-ledger";
-import { reportFill, type FillReport } from "../fill-report";
-import { freeSpanOf, type OutputBeltRun, type OutputHand } from "../output-belt-run";
-import type { InserterHandSeries, ItemStockSeries, MachineStockSeries, StockRecording } from "../machine-stock";
-import { timelineOf } from "./core-timeline";
-import { handOfItem, traitsOf } from "../../entities/traits/traits-of";
-import { ClockWindowCycleLimitError } from "./clock-window-cycle-limit";
-import { outputShareRefusal } from "../sequence/cycle/output-shares";
-import { FluidModelError } from "../../config/fluid-topology";
+import { z } from 'zod';
+import { ItemMap, sameItem } from '../../data/item-ref';
+import { timetableRecordsOf } from '../timetable';
+import { chestName } from '../../common/entity-types';
+import { textWords } from '../entity-name';
+import type { AloneRun, CopyLaneTakes } from '../shared-lane-verdict';
+import type { Config } from '../../config';
+import { FactorioDataService } from '../../data/factorio-data-service';
+import type { BuildRun, ClockOnlyRun, RunOptions, TrialRun } from './unclocked-run';
+import { wire_cycle_plan, wire_fuel, wire_item, wire_number, wire_plan_marks, wire_run_fields, wire_stability, wire_transfer_plan } from './core-run-wire';
+import { Duration, OpenRange } from '../../data-types';
+import { fractionOf, ratioOf } from '../../entities/traits/ratio';
+import { Entity, EntityId, type EntityRegistry, type Inserter, type Machine } from '../../entities';
+import { createEntityRegistryFromConfig, orderInsertersDownstreamFirst } from '../sequence/config-registry';
+import Fraction from '../../data-types/fraction';
+import { TargetProductionRate } from '../target-production-rate';
+import { EntityTransferCountMap, type EntityTransferCount } from '../sequence/cycle/swing-counts';
+import type { SwingDistributionMap } from '../sequence/cycle/swing-distribution';
+import { markMachineOutputShares, markPlannedWithFractionalSwings, OutputCyclePlan, setPlannedTerminalSwingCount } from '../sequence/cycle/output-cycle';
+import { composedPeriod } from '../../config/setpoint-rate';
+import type { CompactStateTransitionHistory } from '../sequence/compact-history';
+import type { InventoryTransferHistory } from '../sequence/inventory-transfer-history';
+import type { InserterClock } from '../sequence/unplanned-inserter-clock';
+import { beginShadow, beginTickLoop, countCutReasons, tickLedgerReadsShadows, type CutReasons, type TickLoop } from '../tick-ledger';
+import { reportFill, type FillReport } from '../fill-report';
+import { freeSpanOf, type OutputBeltRun, type OutputHand } from '../output-belt-run';
+import { timelineOf } from './core-timeline';
+import { handOfItem, traitsOf } from '../../entities/traits/traits-of';
+import { decoded, finalHistoryOf, freshIdOf, rawTransfersOf, recordOf, registryOf, rememberLossWireWitnesses, transitionsOf, verifiedStockOf } from './core-result-stock';
+import { rememberWireWitness } from '../return-witness';
+import type { RunDerivations } from './core-result-stock';
 
-/** What the builder takes from unclocked-run.ts, given by its caller (no import back into that module) */
-export interface RunDerivations {
-    alwaysEnabledByConfig(config: Config): Set<string>;
-    /** unclocked-run.ts `setFractionalStart`: the mark `fractionalStartOf` reads of a plan rebuilt from a planning run's answer */
-    setFractionalStart(output_cycle_plan: OutputCyclePlan, start: Fraction): void;
-}
-
-/** The core's refusal of a made target's run whose window cycle reaches the simulation budget (execution/run.rs `clock_run`): what the rejection holds */
-const BUDGET_REFUSAL = /^a window cycle over the simulation budget \(threw\): window cycle (\S+) ticks, limit (\S+) ticks, terminal swing count (\S+), base cycle (\S+) ticks, lcm (\S+) computed, (\S+) used$/;
-
-/** What the budget rejection reads of a run's config and options: the config's text only where the target is made whole */
-export interface BudgetInputs {
-    config_json?: string;
-}
-
-/** The budget rejection's inputs as the config and options are now (a later change in place does not reach them) */
-export function budgetInputsOf(config: Config, options: RunOptions): BudgetInputs {
-    const whole_made = config.setpoint.counts !== "destroyed" && options.fractional_swings !== true
-        && options.window_cycle_ticks === undefined && options.timeline_recording?.window_cycle_ticks === undefined;
-    return whole_made ? { config_json: JSON.stringify(config) } : {};
-}
-
-/** Restore the typed window budget rejection from the simulator response. */
-export function mirroredBudgetErrorOf(refused: unknown, inputs: () => BudgetInputs): ClockWindowCycleLimitError | undefined {
-    if (typeof refused !== "string") return undefined;
-    const match = BUDGET_REFUSAL.exec(refused);
-    if (match === null) return undefined;
-    const [window_cycle_ticks, limit_ticks, terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm] = match.slice(1).map(Number);
-    if ([window_cycle_ticks, limit_ticks, terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm].some(n => !Number.isFinite(n))) return undefined;
-    const { config_json } = inputs();
-    return new ClockWindowCycleLimitError({ terminal_swing_count, base_cycle_ticks, computed_lcm, effective_lcm, window_cycle_ticks, limit_ticks },
-        config_json !== undefined ? { config_json, terminal_swing_count } : undefined);
-}
-
-/** The core's refusal of a plan's swings for the insertion limits: the entity, the largest sub-cycle's swings, the most allowed, the total, the multiplier and the plan's output swings a cycle */
-const FRACTIONAL_REFUSAL = /^\S+: Cannot satisfy fractional swing constraint: a sub-cycle requires (\d+) swings, but maximum allowed is (\d+) due to insertion limits\. Total swings: (\d+), cycle multiplier: (\d+)\. Planned at (\d+)\/(\d+) output swings a cycle\.$/;
-
-/** Restore the fractional swing error, including its earliest infeasible subcycle. */
-export function mirroredErrorOf(refused: unknown): Error | undefined {
-    if (typeof refused !== "string") return undefined;
-    const typed = FluidModelError.fromRefusal(refused) ?? outputShareRefusal(refused);
-    if (typed !== undefined) return typed;
-    const no_repeat = /^threw: a clock of ([\d.e+-]+) ticks does not repeat in whole ticks$/.exec(refused);
-    if (no_repeat) return new Error(`A clock of ${Number(Number(no_repeat[1]).toFixed(3))} ticks does not repeat in whole ticks, so its output cannot be counted by the window cycle`);
-    const match = FRACTIONAL_REFUSAL.exec(refused);
-    if (match === null) return undefined;
-    const [most, swings_max, total_swings, cycle_multiplier, numerator, denominator] = match.slice(1).map(Number);
-    if (cycle_multiplier < 1 || denominator < 1 || numerator < 1) return undefined;
-    const tail = `but maximum allowed is ${swings_max} due to insertion limits. Total swings: ${total_swings}, cycle multiplier: ${cycle_multiplier}.`;
-    const base_swings = Math.floor(total_swings / cycle_multiplier);
-    const remainder = total_swings % cycle_multiplier;
-    const refusal = (message: string, sub_cycle: number | null, swings_required: number) => new FractionalSwingsRefusedError(message,
-        fraction(numerator, denominator), reasonOf("fractional_swings_over_limit", { sub_cycle, swings_required, swings_max, total_swings, cycle_multiplier }));
-    if (remainder === 0) {
-        if (base_swings !== most || base_swings <= swings_max) return undefined;
-        return refusal(`Cannot satisfy fractional swing constraint: each sub-cycle requires ${base_swings} swings, ${tail}`, null, base_swings);
-    }
-    if (base_swings + 1 !== most) return undefined;
-    let accumulator = 0;
-    for (let i = 0; i < cycle_multiplier; i++) {
-        accumulator += remainder;
-        const extra = accumulator >= cycle_multiplier ? 1 : 0;
-        if (extra) accumulator -= cycle_multiplier;
-        const swings = base_swings + extra;
-        if (swings > swings_max) return refusal(`Cannot satisfy fractional swing constraint: sub-cycle ${i} requires ${swings} swings, ${tail}`, i, swings);
-    }
-    return undefined;
-}
-
-/** Select recorder members required by this run. */
-export function membersAsked(options: RunOptions, unread = false, periodic_stock = false): Record<string, boolean> {
-    // a planning run's callers read its final history (`unclockedRun`'s tail) and its plan: asked whole, with the plan's members
-    const planning = options.cold_start !== true;
-    return { ...((!unread || planning) && { final_history: true, ...(options.without_transitions !== true && { transitions: true }) }), shadow: true, transfer_plan: true,
-        output_cycle_plan: true, plan_marks: true,
-        ...(options.machine_stock === true && { stock: true, ...(periodic_stock ? { stock_periods: true } : { stock_runs: true }) }),
-        ...(options.fuel_levels === true && { fuel_levels: true }),
-        ...(options.timeline_recording !== undefined && { timeline_recording: true }),
-        ...(options.record_timetable === true && options.timetable_span_only === true && { timetable_runs: true }),
-        ...(options.raw_transfers === true && { transfers: true }),
-        ...(options.without_output_lines === true && { output_lines: false }) };
-}
-
-/** Why an answer cannot make the run's result (a member refused or missing); undefined where it can */
-export function answerRefusalOf(value: unknown, options: RunOptions, unread = false): string | undefined {
-    const answer = recordOf(value);
-    const refusedOf = (member: unknown) => recordOf(member).refused;
-    if (options.cold_start !== true) unread = false;
-    {
-        for (const member of ["output_cycle_plan", "plan_marks"]) {
-            const refused = refusedOf(answer[member]);
-            if (refused !== undefined) return `${member} refused: ${refused}`;
-            if (answer?.[member] === undefined) return `${member} not given`;
-        }
-        const shares = refusedOf(recordOf(answer.transfer_plan).crafting_shares);
-        if (shares !== undefined) return `crafting_shares refused: ${shares}`;
-    }
-    const histories = unread ? [] : options.without_transitions === true ? ["final_history"] : ["final_history", "transitions"];
-    for (const member of [...histories, "stock"]) {
-        const refused = refusedOf(answer[member]);
-        if (refused !== undefined) return `${member} refused: ${refused}`;
-    }
-    for (const member of [...histories, "shadow", "transfer_plan"]) {
-        if (answer?.[member] === undefined) return `${member} not given`;
-    }
-    if (options.machine_stock === true && answer.stock === undefined) return "stock not given";
-    if (options.fuel_levels === true && !Array.isArray(answer.fuel_levels)) return "fuel_levels not given";
-    if (options.timeline_recording !== undefined && !Array.isArray(recordOf(answer.timeline_recording).entities)) return "timeline_recording not given";
-    return undefined;
-}
-
-/** Trial configurations that differ only in control windows share their static entity registry. */
-const registries = new Map<string, EntityRegistry>();
-let registry_revision = -1;
-function registryOf(config: Config): EntityRegistry {
-    if (registry_revision !== FactorioDataService.data_revision) {
-        registries.clear();
-        registry_revision = FactorioDataService.data_revision;
-    }
-    const key = JSON.stringify(config, (member, value) => member === "enable_control" ? undefined : value);
-    const cached = registries.get(key);
-    if (cached) return cached;
-    const registry = createEntityRegistryFromConfig(config);
-    if (registries.size >= 64) registries.clear();
-    registries.set(key, registry);
-    return registry;
-}
-
-/** A new EntityId for an id ("inserter:3"), as each TypeScript run makes its own */
-function freshIdOf(registry: EntityRegistry, id: string): EntityId {
-    const entity = registry.get(id);
-    if (entity !== undefined) return entity.entity_id;
-    const at = id.lastIndexOf(":");
-    return EntityId.forEntity(Number(id.slice(at + 1)), id.slice(0, at) as EntityType);
-}
-
-/** A value of the answer in the codec, its markers read (-0, NaN, the infinities, undefined) */
-const decoded = (value: unknown): unknown => value === undefined ? undefined : decodeCorpus(JSON.stringify(value));
-
-/** One value of a compact stock series, its codec marker read (`{"~": "-0"}` and the like to its number, as `decoded` reads
- * it); a series holds numbers, strings and booleans only, so an object that is no number's marker is refused */
-function stockValueOf(value: unknown): unknown {
-    if (value === null || typeof value !== "object" || isItemRef(value)) return value;
-    const made = decodeCorpus(JSON.stringify(value));
-    if (made !== null && typeof made === "object") throw new Error(`the core's stock: a series value ${JSON.stringify(value)}`);
-    return made;
-}
-
-/** A run list `[v0, n0, v1, n1, ...]` made the series it stands for: each value decoded once, then put in its n places */
-function seriesOfRuns(runs: unknown, at: string): unknown[] {
-    if (!Array.isArray(runs) || runs.length % 2 !== 0) throw new Error(`the core's stock: ${at} is not a run list`);
-    let length = 0;
-    for (let index = 1; index < runs.length; index += 2) {
-        const count = runs[index];
-        if (typeof count !== "number" || !Number.isInteger(count) || count < 1) throw new Error(`the core's stock: ${at} has a run count ${JSON.stringify(count)}`);
-        length += count;
-    }
-    const out = new Array<unknown>(length);
-    let filled = 0;
-    for (let index = 0; index < runs.length; index += 2) {
-        const end = filled + (runs[index + 1] as number);
-        out.fill(stockValueOf(runs[index]), filled, end);
-        filled = end;
-    }
-    return out;
-}
-
-function recordOf(value: unknown): Record<string, unknown> {
-    return value === null || typeof value !== "object" || Array.isArray(value) ? {} : Object.fromEntries(Object.entries(value));
-}
-
-function stockRecordOf(value: unknown, at: string): Record<string, unknown> {
-    if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error(`the core's stock: ${at} is not an object`);
-    return Object.fromEntries(Object.entries(value));
-}
-
-function stockSeries<T>(value: unknown, at: string, valid: (entry: unknown) => entry is T): T[] {
-    if (!Array.isArray(value) || !value.every(valid)) throw new Error(`the core's stock: ${at} is not a valid series`);
-    return value;
-}
-
-const numberSeries = (value: unknown, at: string) => stockSeries(value, at, (entry): entry is number => typeof entry === "number");
-const statusSeries = (value: unknown, at: string) => stockSeries(value, at, (entry): entry is string => typeof entry === "string");
-const flagSeries = (value: unknown, at: string) => stockSeries(value, at, (entry): entry is boolean => typeof entry === "boolean");
-
-function inventorySeriesOf(member: unknown, at: string, readSeries: (series: unknown, at: string) => () => unknown): ItemStockSeries[] {
-    if (!Array.isArray(member)) throw new Error(`the core's stock: ${at} is not a list`);
-    return member.map((value: unknown, index) => {
-        const where = `${at}[${index}]`;
-        const { item, series } = stockRecordOf(value, where);
-        const read = readSeries(series, `${where}.series`);
-        const row: ItemStockSeries = { item: itemRefOf(item, `${where}.item`), get series() { return numberSeries(read(), `${where}.series`); } };
-        madeAtFirstRead(row, "series", () => numberSeries(read(), `${where}.series`));
-        return row;
-    });
-}
-
-/** An entity of the compact stock (a machine or an inserter), its members in their order: each array a run list, each object's
- * arrays (an item's series in `inputs`, `outputs`) run lists, any other member a value */
-function stockEntityOf(entity: unknown, at: string): Record<string, unknown> {
-    const out: Record<string, unknown> = {};
-    for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
-        if (key === "inputs" || key === "outputs") {
-            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => () => seriesOfRuns(series, where));
-        } else if (Array.isArray(member)) {
-            const values = seriesOfRuns(member, `${at}.${key}`);
-            out[key] = key === "held_item" ? values.map((value, index) => itemRefOrNullOf(value, `${at}.${key}[${index}]`)) : values;
-        } else if (member === null) {
-            // a member TypeScript holds undefined (the full detail's `fuel` of a machine with no fuel slot)
-            out[key] = undefined;
-        } else {
-            out[key] = stockValueOf(member);
-        }
-    }
-    return out;
-}
-
-/** A whole number of at least `least` */
-const isCount = (value: unknown, least: number): value is number => typeof value === "number" && Number.isInteger(value) && value >= least;
-
-/**
- * One series of the periodic form, `[]` or `[prelude, period, repeat, step, tail]` (three run lists, a repeat count, a step),
- * made the series it stands for: the prelude, the period `repeat` times, the tail. Copy j (from 0) of the period gives each
- * value as it is where `step` is 0, else as `v + j * step` (in doubles, every copy from its own j). `names`: a coded series
- * (an inserter's `held_item`, `factorio_state`), each value a code k for `names[k]`, never stepped. Each value is decoded
- * once a pair (a copy's stepped value once a copy), then put in its places. Checked and decoded at once; the places are
- * written by the function given back (`periodicEntityOf` calls it at the series' first read).
- */
-function seriesOfPeriods(series: unknown, at: string, names: readonly unknown[] | null): () => unknown[] {
-    if (!Array.isArray(series)) throw new Error(`the core's stock: ${at} is not a series`);
-    if (series.length === 0) return () => [];
-    if (series.length !== 5) throw new Error(`the core's stock: ${at} is a series of ${series.length} parts`);
-    const [prelude, period, repeat, step, tail] = series as [unknown, unknown, unknown, unknown, unknown];
-    if (!isCount(repeat, 0)) throw new Error(`the core's stock: ${at} has a repeat ${JSON.stringify(repeat)}`);
-    if (typeof step !== "number" || !Number.isFinite(step)) throw new Error(`the core's stock: ${at} has a step ${JSON.stringify(step)}`);
-    if (names !== null && step !== 0) throw new Error(`the core's stock: ${at} is coded and stepped`);
-    const lengthOf = (runs: unknown, part: string): number => {
-        if (!Array.isArray(runs) || runs.length % 2 !== 0) throw new Error(`the core's stock: ${at}.${part} is not a run list`);
-        let length = 0;
-        for (let index = 1; index < runs.length; index += 2) {
-            if (!isCount(runs[index], 1)) throw new Error(`the core's stock: ${at}.${part} has a run count ${JSON.stringify(runs[index])}`);
-            length += runs[index] as number;
-        }
-        return length;
-    };
-    const period_length = lengthOf(period, "period");
-    if (repeat > 0 && period_length === 0) throw new Error(`the core's stock: ${at} repeats an empty period`);
-    const length = lengthOf(prelude, "prelude") + repeat * period_length + lengthOf(tail, "tail");
-    const valueOf = (raw: unknown): unknown => {
-        if (names === null) return stockValueOf(raw);
-        if (!isCount(raw, 0) || raw >= names.length) throw new Error(`the core's stock: ${at} has a code ${JSON.stringify(raw)} of ${names.length} names`);
-        return names[raw];
-    };
-    const decodedOf = (runs: unknown[]): unknown[] => {
-        const values = new Array<unknown>(runs.length / 2);
-        for (let index = 0; index < runs.length; index += 2) values[index / 2] = valueOf(runs[index]);
-        return values;
-    };
-    const prelude_values = decodedOf(prelude as unknown[]);
-    const base = decodedOf(period as unknown[]);
-    if (step !== 0 && base.some(value => typeof value !== "number")) throw new Error(`the core's stock: ${at} is stepped over a value that is no number`);
-    const tail_values = decodedOf(tail as unknown[]);
-    return () => {
-        const out = new Array<unknown>(length);
-        let filled = 0;
-        // a run is a dozen places on the average: written in a loop, where a call of `Array.prototype.fill` a run cost more
-        const fill = (runs: unknown[], values: unknown[]) => {
-            for (let index = 0; index < runs.length; index += 2) {
-                const value = values[index / 2];
-                const end = filled + (runs[index + 1] as number);
-                for (let place = filled; place < end; place++) out[place] = value;
-                filled = end;
-            }
-        };
-        fill(prelude as unknown[], prelude_values);
-        if (step === 0 && repeat > 0) {
-            // every copy the same values: the first filled from its runs, each later one the copy before it, place by place
-            const first = filled;
-            fill(period as unknown[], base);
-            const end = first + repeat * period_length;
-            for (let place = filled; place < end; place++) out[place] = out[place - period_length];
-            filled = end;
-        } else {
-            for (let copy = 0; copy < repeat; copy++) {
-                fill(period as unknown[], base.map(value => (value as number) + copy * step));
-            }
-        }
-        fill(tail as unknown[], tail_values);
-        return out;
-    };
-}
-
-/**
- * A member of `target` whose value `make` gives at its first read and keeps (a series of the stock: most runs read only some
- * of them); enumerable, in its place among the members, and a plain value once read or written
- */
-function madeAtFirstRead(target: object, key: string, make: () => unknown, enumerable = true): void {
-    const settled = (value: unknown) => {
-        Object.defineProperty(target, key, { value, writable: true, enumerable, configurable: true });
-        return value;
-    };
-    Object.defineProperty(target, key, { enumerable, configurable: true, get: () => settled(make()), set: value => { settled(value); } });
-}
-
-/** The members whose values are codes of `names` in the periodic form: an inserter's, and the status of both */
-const CODED_MEMBERS: Record<"machines" | "inserters", Set<string>> = {
-    machines: new Set(["status"]),
-    inserters: new Set(["factorio_state", "status"]),
-};
-
-/** An entity of the periodic stock (a machine or an inserter), its members in their order, as `stockEntityOf` reads the runs form */
-function periodicEntityOf(entity: unknown, at: string, names: readonly string[], items: readonly (ItemRef | null)[], coded: Set<string>): Record<string, unknown> {
-    const out: Record<string, unknown> = {};
-    for (const [key, member] of Object.entries(stockRecordOf(entity, at))) {
-        if (key === "inputs" || key === "outputs") {
-            out[key] = inventorySeriesOf(member, `${at}.${key}`, (series, where) => seriesOfPeriods(series, where, null));
-        } else if (Array.isArray(member)) {
-            const table = key === "held_item" ? items : coded.has(key) ? names : null;
-            madeAtFirstRead(out, key, seriesOfPeriods(member, `${at}.${key}`, table));
-        } else if (member === null) {
-            // as `stockEntityOf`: a member TypeScript holds undefined
-            out[key] = undefined;
-        } else {
-            out[key] = stockValueOf(member);
-        }
-    }
-    return out;
-}
-
-/** The periodic form (`stock_periods`) read into the object `stockOf` gives for the runs form: `form` and `names` left out */
-function stockOfPeriods(stock: Record<string, unknown>): unknown {
-    const { names, items } = stock;
-    if (!Array.isArray(names) || !names.every((name: unknown): name is string => typeof name === "string")) {
-        throw new Error("the core's stock: names is not a list of texts");
-    }
-    if (!Array.isArray(items)) throw new Error("the core's stock: items is not a list");
-    const item_table = items.map((item: unknown, index) => itemRefOrNullOf(item, `stock.items[${index}]`));
-    const out: Record<string, unknown> = {};
-    for (const [key, member] of Object.entries(stock)) {
-        if (key === "form" || key === "names" || key === "items") continue;
-        if (key === "machines" || key === "inserters") {
-            if (!Array.isArray(member)) throw new Error(`the core's stock: ${key} is not a list`);
-            out[key] = member.map((entity, index) => periodicEntityOf(entity, `${key}[${index}]`, names, item_table, CODED_MEMBERS[key]));
-        } else {
-            out[key] = decoded(member);
-        }
-    }
-    return out;
-}
-
-/**
- * The run's `machine_stock` from the core's stock in a compact form: the run lists (the member `stock_runs`) or the periodic
- * form (`stock_periods`): the old form's object with
- * `form` (and `names`) left out, each series filled straight from its compact form (never expanded to the old text first)
- */
-export function stockOf(value: unknown): unknown {
-    const stock = stockRecordOf(value, "stock");
-    if (stock.form === "periods") return stockOfPeriods(stock);
-    if (stock.form !== "runs") throw new Error("the core's stock is not in the runs or the periods form");
-    const out: Record<string, unknown> = {};
-    for (const [key, member] of Object.entries(stock)) {
-        if (key === "form") continue;
-        if (key === "machines" || key === "inserters") {
-            if (!Array.isArray(member)) throw new Error(`the core's stock: ${key} is not a list`);
-            out[key] = member.map((entity, index) => stockEntityOf(entity, `${key}[${index}]`));
-        } else {
-            out[key] = decoded(member);
-        }
-    }
-    return out;
-}
-
-function memoizeStockGetters<T extends object>(target: T, keys: readonly (keyof T & string)[], row: Record<string, unknown>): void {
-    for (const key of keys) {
-        const get = Object.getOwnPropertyDescriptor(target, key)!.get!;
-        madeAtFirstRead(target, key, () => Reflect.apply(get, target, []), Object.prototype.hasOwnProperty.call(row, key));
-    }
-}
-
-/** Read only each series the trial asks for, including for the narrower stock details. */
-export function verifiedStockOf(value: unknown): StockRecording {
-    const { ticks, detail, machines, inserters } = z.object({
-        ticks: z.number(), detail: z.enum(["full", "loop-windows", "wake-ups", "hands", "hand-items", "hand-inputs"]).optional(),
-        machines: z.array(z.unknown()), inserters: z.array(z.unknown()),
-    }).parse(stockOf(value));
-    const machineOf = (value: unknown): MachineStockSeries => {
-        const row = stockRecordOf(value, "machine");
-        const inventory = (value: unknown, at: string): ItemStockSeries[] => {
-            if (!Array.isArray(value)) throw new Error(`the core's stock: ${at} is not an inventory`);
-            return value.map((entry: unknown) => {
-                if (entry === null || typeof entry !== "object" || !("item" in entry) || !("series" in entry)) {
-                    throw new Error(`the core's stock: ${at} has no item series`);
-                }
-                const checked = { item: itemRefOf(entry.item, at), get series() { return numberSeries(entry.series, at); } };
-                madeAtFirstRead(checked, "series", () => numberSeries(entry.series, at));
-                return checked;
-            });
-        };
-        const machine_id = z.string().parse(row.machine_id);
-        const number = (key: string) => numberSeries(row[key], `${machine_id}.${key}`);
-        const optional = (key: string) => Object.prototype.hasOwnProperty.call(row, key) ? { [key]: undefined } : {};
-        const machine: MachineStockSeries = {
-            machine_id, recipe: z.string().parse(row.recipe),
-            inputs: inventory(row.inputs, `${machine_id}.inputs`), outputs: inventory(row.outputs, `${machine_id}.outputs`),
-            ...optional("fuel"),
-            get status() { return statusSeries(row.status, `${machine_id}.status`); },
-            get products_finished() { return row.products_finished === undefined ? [] : number("products_finished"); },
-            get crafts_started() { return row.crafts_started === undefined ? [] : number("crafts_started"); },
-            ...optional("fluid_produced"), ...optional("results_placed"), ...optional("fuel_taken"), ...optional("fuel_put_in"),
-            get crafting_progress() { return number("crafting_progress"); },
-            get bonus_progress() { return number("bonus_progress"); },
-        };
-        for (const key of ["fuel", "fluid_produced", "results_placed", "fuel_taken", "fuel_put_in"] as const) {
-            if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(machine, key, () => row[key] === undefined ? undefined : number(key));
-        }
-        memoizeStockGetters(machine, ["status", "products_finished", "crafts_started", "crafting_progress", "bonus_progress"], row);
-        return machine;
-    };
-    const inserterOf = (value: unknown): InserterHandSeries => {
-        const row = stockRecordOf(value, "inserter");
-        const inserter_id = z.string().parse(row.inserter_id);
-        const inserter: InserterHandSeries = {
-            inserter_id,
-            get held() { return numberSeries(row.held, `${inserter_id}.held`); },
-            get held_item() { return stockSeries(row.held_item, `${inserter_id}.held_item`, (entry): entry is ItemRef | null => entry === null || isItemRef(entry)); },
-            get status() { return statusSeries(row.status, `${inserter_id}.status`); },
-            get factorio_state() { return statusSeries(row.factorio_state, `${inserter_id}.factorio_state`); },
-        };
-        for (const key of ["at_pickup", "drop_room"] as const) {
-            if (Object.prototype.hasOwnProperty.call(row, key)) madeAtFirstRead(inserter, key, () => flagSeries(row[key], `${inserter_id}.${key}`));
-        }
-        memoizeStockGetters(inserter, ["held", "held_item", "status", "factorio_state"], row);
-        return inserter;
-    };
-    return { ticks, ...(detail !== undefined && { detail }), machines: machines.map(machineOf), inserters: inserters.map(inserterOf) };
-}
-
-/** The text of a state change with each template slot replaced by its argument. */
-function reasonTextOf(reason: z.infer<typeof wire_transitions>["reasons"][number]): string {
-    const parts = reason.template.split("{}");
-    let text = parts[0];
-    for (let index = 1; index < parts.length; index++) {
-        const arg = reason.args[index - 1];
-        text += (isItemRef(arg) ? itemLabel(arg) : String(arg)) + parts[index];
-    }
-    return text;
-}
-
-export function transitionsOf(registry: EntityRegistry, transitions: unknown): CompactStateTransitionHistory {
-    const t = wire_transitions.parse(decoded(transitions));
-    const reason_ids: number[] = t.reasons.map(reason => reasonId(reasonTextOf(reason)));
-    const entities: CompactEntityStateTransitions[] = t.entities.map(e => {
-        const entity_id = freshIdOf(registry, e.entity_id);
-        const entity = registry.getEntityById(entity_id);
-        if (entity === null) throw new Error(`the core's transitions name ${e.entity_id}, which the config has not`);
-        return {
-            ...describedEntity(entity, entity_id, registry),
-            entity_type: e.entity_type,
-            initial_status: e.initial_status,
-            initial_factorio_state: e.initial_factorio_state,
-            columns: {
-                tick: Int32Array.from(e.tick),
-                from: Uint8Array.from(e.from),
-                to: Uint8Array.from(e.to),
-                reason: Uint32Array.from(e.reason, local => reason_ids[local]),
-                state_tick: Int32Array.from(e.state_tick),
-                state: Uint8Array.from(e.state),
-            },
-        };
-    });
-    return { total_duration_ticks: t.total_duration_ticks, entities };
-}
-
-/**
- * The final history from the core's rows: `[item, start, end, amount]` is a window with no
- * `pickup_tick_before_run` key (the run-free and trimmed windows TypeScript makes without it); `[item, start, end, amount,
- * before_run | null]` one with the key (`null` for undefined). Any other length is refused.
- */
-function finalHistoryOf(registry: EntityRegistry, final_history: unknown): InventoryTransferHistory {
-    const entries = z.array(z.tuple([z.string(), z.array(z.union([
-        z.tuple([wire_item, z.number(), z.number(), z.number()]),
-        z.tuple([wire_item, z.number(), z.number(), z.number(), z.number().nullable()]),
-    ]))])).parse(decoded(final_history));
-    return new InventoryTransferHistory(new Map(entries.map(([id, transfers]) => [freshIdOf(registry, id), transfers.map((row): InventoryTransfer => {
-        const [item_name, start, end, amount] = row;
-        return { item_name, tick_range: OpenRange.from(start, end), amount,
-            ...(row.length === 5 && { pickup_tick_before_run: row[4] ?? undefined }) };
-    })])));
-}
-
-/** The core's raw transfer records, each of which starts with the transferred item. */
-function rawTransfersOf(transfers: unknown): Map<string, RawTransferRecord[]> {
-    const { entities } = z.object({ entities: z.array(z.tuple([z.string(),
-        z.array(z.tuple([wire_item, z.number(), z.number(), z.union([z.number(), z.string()])])
-            .rest(z.unknown())),
-    ])) }).parse(transfers);
-    return new Map(entities.map(([id, rows]) => [id, rows.map(([item, start, end, amount]) => ({ item, start, end, amount: Number(amount) }))]));
-}
-
-function rememberLossWireWitnesses(raw: unknown, outcome: LossOutcome): void {
-    if (typeof raw !== "object" || raw === null) return;
-    const trials = (raw as Record<string, unknown>).trials;
-    if (!Array.isArray(trials)) return;
-    for (let i = 0; i < outcome.trials.length && i < trials.length; i++) {
-        const raw_trial = trials[i];
-        if (typeof raw_trial !== "object" || raw_trial === null) continue;
-        const record = raw_trial as Record<string, unknown>;
-        const parsed_trial = outcome.trials[i];
-        rememberWireWitness(parsed_trial, record.return_witness);
-        if (parsed_trial.priced_repeat !== undefined && typeof record.priced_repeat === "object" && record.priced_repeat !== null) {
-            rememberWireWitness(parsed_trial.priced_repeat, (record.priced_repeat as Record<string, unknown>).return_witness);
-        }
-    }
-}
-
-/** Read the loss trials from the native answer, including each trial's per-copy results. */
-export function lossOutcomeOf(answer: unknown): LossOutcome {
-    const value = recordOf(recordOf(answer).fields).disturbance_trial;
-    if (value === undefined) throw new Error("the core's answer has no disturbance_trial");
-    const raw = decoded(value);
-    const outcome = wire_loss_outcome.parse(raw);
-    rememberLossWireWitnesses(raw, outcome);
-    return outcome;
-}
+export { answerRefusalOf, budgetInputsOf, lossOutcomeOf, membersAsked, mirroredBudgetErrorOf, mirroredErrorOf, stockOf, transitionsOf, verifiedStockOf } from './core-result-stock';
+export type { BudgetInputs, RunDerivations } from './core-result-stock';
 
 const wire_hand = z.object({
     tick: z.number(),
     item: wire_item.nullable(),
     items: z.number(),
 });
+
 
 const wire_drops = z.object({
     drops: z.array(z.object({
@@ -581,6 +50,7 @@ const wire_drops = z.object({
         hand_sizes: z.array(z.tuple([wire_item, z.number()])),
     })),
 });
+
 
 /** The named inserters' hands and pickups in the reference run of one copy. */
 export function aloneReadOf(answer: unknown, ids: readonly string[], taker_ids: readonly string[]): AloneRun {
@@ -598,6 +68,7 @@ export function aloneReadOf(answer: unknown, ids: readonly string[], taker_ids: 
     } };
 }
 
+
 /** What the copies made at an end of a ladder run (`copies_at_ends[i].made`, flat: `[tick, amount, ...]`), in the `copies` member's shape */
 export function madeAtEndsOf(made: unknown): { copy: number; kind: "machine" | "output_inserter"; id: number; counts: { tick: number; amount: number }[] }[] {
     const rows = z.array(z.object({ copy: z.coerce.number(), kind: z.enum(["machine", "output_inserter"]), id: z.coerce.number(),
@@ -610,6 +81,7 @@ export function madeAtEndsOf(made: unknown): { copy: number; kind: "machine" | "
         return { copy: Number(entry.copy), kind: entry.kind, id: Number(entry.id), counts };
     });
 }
+
 
 /**
  * The output belt of a run of the copies as its readers read it (shared-lane-verdict.ts `joinFullOf`, `joinWaitsOf`,
@@ -638,8 +110,10 @@ export function outputBeltOf(member: unknown, up_to?: number): OutputBeltRun {
     return { hands, held };
 }
 
+
 /** The join that held a hand: a side load (its sender and receiver lines), a splitter (its input and the output it gives onto), or a line's end */
 export type OutputLinesJoin = { kind: "side_load"; sender: string; receiver: string } | { kind: "splitter"; input: string; output: string } | { kind: "end"; line: string };
+
 
 /** The status of one drop, by the effective inserter id and the copy (from 1) */
 export interface OutputLinesStatus {
@@ -651,6 +125,7 @@ export interface OutputLinesStatus {
     reason?: string;
     entity?: number | null;
 }
+
 
 /** A terminal `(belt, lane)` of the lines: the hands its drops' stacks reach it with */
 export interface OutputLinesDelivery {
@@ -672,6 +147,7 @@ export interface OutputLinesDelivery {
     free_travel: number;
 }
 
+
 /** A hand that waited in a queue: at a refused put that was not at free cadence, or with a placed stack held before a merge */
 export interface OutputLinesWait {
     inserter: number;
@@ -687,6 +163,7 @@ export interface OutputLinesWait {
     join: OutputLinesJoin | null;
 }
 
+
 /**
  * A merge-caused miss: the copy's inserter is behind its target by more than one hand beyond the run without the lines. The
  * join and tick are of that inserter's own first wait in the window; null where it has none there.
@@ -700,6 +177,7 @@ export interface OutputLinesMiss {
     tick: number | null;
 }
 
+
 /** The status and evidence of a run's output lines over a judged window `[from, to)` */
 export interface OutputLinesEvidence {
     statuses: OutputLinesStatus[];
@@ -710,6 +188,7 @@ export interface OutputLinesEvidence {
     misses: OutputLinesMiss[] | null;
 }
 
+
 /** The part of a config's `output_lines` the reader routes by */
 export interface OutputLinesRouting {
     lines: readonly { id: string; feeds?: string; end?: string }[];
@@ -718,6 +197,7 @@ export interface OutputLinesRouting {
     drops: readonly { inserter: number; copy: number; line: string }[];
     terminal_lanes?: readonly { line: string; belt: number; lane: number }[];
 }
+
 
 /**
  * The line with an end a stack dropped on `line` is planned to reach: on along `feeds`, onto the receiver of a side load, and
@@ -751,6 +231,7 @@ export function plannedTerminalOf(section: OutputLinesRouting, line: string): st
     return null;
 }
 
+
 /**
  * The hands the plan puts down for each terminal line over `[from, to)`: for each drop with the status `graph`, its output
  * inserter's target rate over the window in hands (`rateOf`: the target items a second and the hand), routed to the terminal
@@ -775,6 +256,7 @@ export function expectedHandsOf(section: OutputLinesRouting, statuses: readonly 
     return expected;
 }
 
+
 /** One hand of the core's member as it stood before tick `to` (its events at or after `to` left out) */
 interface HandAt {
     inserter: number;
@@ -791,12 +273,14 @@ interface HandAt {
     crossed: number | null;
 }
 
+
 /** A hand of the core's member cut back to tick `to`: every event carries its tick, so the cut is exact */
 const wire_join = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("side_load"), sender: z.string(), receiver: z.string() }),
     z.object({ kind: z.literal("splitter"), input: z.string(), output: z.string() }),
     z.object({ kind: z.literal("end"), line: z.string() }),
 ]);
+
 const wire_line_hand = z.object({
     inserter: z.coerce.number(), copy: z.coerce.number(), line: z.string(), arrival: z.coerce.number(),
     stacks: z.array(z.object({ put: z.coerce.number(), merged: wire_number.nullish(),
@@ -804,10 +288,12 @@ const wire_line_hand = z.object({
     last: wire_number.nullish(), queued: wire_number.nullish(), held: wire_number.nullish(), crossed: wire_number.nullish(),
     join: wire_join.nullish(),
 });
+
 const wire_line_status = z.object({
     inserter: wire_number, copy: wire_number, status: z.enum(["graph", "hand", "fallback", "legacy"]),
     rule: z.string().optional(), reason: z.string().optional(), entity: wire_number.nullish(),
 });
+
 function handAt(hand: z.infer<typeof wire_line_hand>, to: number): HandAt {
     const by = (tick: unknown): number | null => typeof tick === "number" && tick < to ? tick : null;
     const stacks = hand.stacks.filter(it => it.put < to).map(it => {
@@ -818,6 +304,7 @@ function handAt(hand: z.infer<typeof wire_line_hand>, to: number): HandAt {
     return { inserter: hand.inserter, copy: hand.copy, line: hand.line, arrival: hand.arrival, stacks, last: by(hand.last),
         queued, held, join: queued === null && held === null ? null : hand.join ?? null, crossed: by(hand.crossed) };
 }
+
 
 /**
  * The hands of the core's member that met a queue before tick `to` (a queue refusal of a put, or a placed stack held before
@@ -832,6 +319,7 @@ export function queuedHandsOf(member: unknown, to: number): { inserter: number; 
         .map(hand => ({ inserter: hand.inserter, copy: hand.copy, puts: hand.stacks.map(it => it.put), crossed: hand.crossed }));
 }
 
+
 /** What the reader is given beside the member: the lines to route the planned hands by and the target rates; the keys judged missed */
 export interface OutputLinesReading {
     /** The config's `output_lines`, for the planned routing and the terminal lanes */
@@ -843,6 +331,7 @@ export interface OutputLinesReading {
     /** On a failed one-copy run, infer misses only from unfinished hands that met a queue. */
     infer_misses_from_waits?: boolean;
 }
+
 
 /**
  * The core's `output_lines` member read over the window `[from, to)`: every hand cut back to `to` from the ticks of its
@@ -937,16 +426,19 @@ export function outputLinesEvidenceOf(value: unknown, window: [number, number], 
     return { statuses, window, deliveries: [...deliveries.values()], waits, misses };
 }
 
+
 /**
  * The output lines of a one-copy run read by `builtRunOf`, where the answer gave them: a property of the run that no
  * enumeration sees (the run's copies, `withOwnStabilityCheck`, keep it with its other descriptors)
  */
 const BUILT_LINES = Symbol("output_lines");
 
+
 export function withOutputLinesOfRun<T extends object>(run: T, lines: OutputLinesEvidence | undefined): T {
     if (lines !== undefined) Object.defineProperty(run, BUILT_LINES, { value: lines });
     return run;
 }
+
 
 /**
  * The output lines of a run of one copy (`builtRunOf`): the core's member read over its own window, with the config's lines
@@ -955,6 +447,7 @@ export function withOutputLinesOfRun<T extends object>(run: T, lines: OutputLine
 export function outputLinesOfRun(run: BuildRun | TrialRun | ClockOnlyRun): OutputLinesEvidence | undefined {
     return (run as unknown as { [BUILT_LINES]?: OutputLinesEvidence })[BUILT_LINES];
 }
+
 
 /**
  * What `copyLaneTakes` reads of a run of the copies over (`recorded.read`, shared-lane-verdict.ts), from the core's `copies`
@@ -980,6 +473,7 @@ const wire_copies = z.object({
     output_belt: z.unknown().optional(),
 });
 
+
 export function copiesTakesOf(value: unknown): CopyLaneTakes {
     if (value !== null && typeof value === "object" && "refused" in value) {
         throw new Error(`the core's copies refused: ${String(value.refused)}`);
@@ -995,6 +489,7 @@ export function copiesTakesOf(value: unknown): CopyLaneTakes {
     };
 }
 
+
 /**
  * The run's window cycle as `runWindowCyclesOf` makes it (unclocked-run.ts): its ticks, and under the option `exact_window_cycle`
  * its `exact_ticks` the option's ratio (the composed case, a pair with neither option nor `window_cycle_ticks`, never reaches the
@@ -1006,8 +501,10 @@ function durationOf(window_cycle_ticks: number, options: RunOptions): Duration {
     return duration;
 }
 
+
 /** A pair `[numerator, denominator]` of the answer as a Fraction */
 const pairOf = ([n, d]: [number, number]): Fraction => new Fraction(n, d);
+
 
 function stabilityOf(registry: EntityRegistry, value: z.infer<typeof wire_stability>): BuildRun["stability_check"] {
     const { full_output_chests, ...stability } = value;
@@ -1023,6 +520,7 @@ function stabilityOf(registry: EntityRegistry, value: z.infer<typeof wire_stabil
         }),
     };
 }
+
 
 function parseRunFields(value: unknown) {
     const raw = decoded(value);
@@ -1212,6 +710,7 @@ export function builtRunOf(config: Config, options: RunOptions, value: unknown, 
     return built;
 }
 
+
 /**
  * The target rate of each output inserter of a run of one copy, by its number, from the plan's transfers: the setpoint item's
  * transfers of the output cycle in hands of the inserter's hand, over the cycle's ticks (the rate judge's `targetRatesOf`
@@ -1233,14 +732,17 @@ function plannedRatesOf(config: Config, entries: readonly [EntityId, EntityTrans
     return inserter => rates.get(inserter);
 }
 
+
 /** The core's loops of a run, through the ledger's own bookkeeping (`beginTickLoop`), one loop each as TypeScript's steps begin them */
 const LOOP_ORDER = [
     ["prepare_step", "prepare"], ["prepare_step", "backpressure_prepare"], ["prepare_step", "fill"],
     ["warmup_step", "warm_up"], ["simulate_step", "span"], ["simulate_step", "extra_span"], ["loss_trials", "loss"],
 ] as const satisfies readonly [TickLoop, string][];
 
+
 type WireLoopLedger = Partial<Record<typeof LOOP_ORDER[number][1], { stepped: number; left_out: number; continuation_credited?: number } | null>>
     & { cut_reasons?: CutReasons };
+
 
 export function feedTheLoops(loops: Record<string, number | null | undefined>, ledger?: WireLoopLedger, credited_loss = 0): void {
     for (const [loop, name] of LOOP_ORDER) {
@@ -1251,6 +753,7 @@ export function feedTheLoops(loops: Record<string, number | null | undefined>, l
     }
     countCutReasons(ledger?.cut_reasons);
 }
+
 
 /** The core's warm-up shadow, through the ledger's own `beginShadow`, where a ledger is open (as `shadowOfOutputs` begins it) */
 export function feedTheShadow(shadow: unknown): void {
@@ -1270,6 +773,7 @@ export function feedTheShadow(shadow: unknown): void {
     }
     watch.finish();
 }
+
 
 /** The core's fill reports, to whoever watches the fills (`reportFill`) */
 export function feedTheFills(fills: unknown[] | undefined): void {
