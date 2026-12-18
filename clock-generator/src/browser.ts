@@ -235,6 +235,7 @@ export type {
     LayoutInserterLines,
     LayoutLine,
     LayoutPiece,
+    LayoutRoutePiece,
     NoteCode,
     OutputEndAnswer,
     OutputLine,

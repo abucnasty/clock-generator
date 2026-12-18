@@ -1212,7 +1212,11 @@ function assemble(
     const outputFirsts = [...new Set(geometry.drops.map((d) => lineOfPiece.get(d.piece)).filter((n): n is number => n !== undefined))].sort(byNumber);
     const output_lines: OutputLine[] = outputFirsts.map((first) => ({ first, pieces: [...lineOf.get(first)!.pieces] }));
     // the lines, the drills and the inserters by number, and the rows the open questions keep out of the lists: built by the code of the written rows, with notes of no list
-    const numbered = questionLayoutOf({ world, geometry, flows, ids, places, entityOf, keptInserters, keptChests, omittedInserters: omittedSupplies });
+    const numbered = questionLayoutOf({
+        world, geometry, flows, ids, places, entityOf, keptInserters, keptChests,
+        omittedInserters: omittedSupplies,
+        includeRouteGeometry: cut === undefined && inputs.omitRouteGeometry !== true,
+    });
     // what the ids leave out gets its note at each ask, also while a question is open, unless an open question holds it back.
     // A drill can be waiting even when its target has no row to draw in the layout.
     const heldInserters = new Set(numbered.held.inserters.map((i) => i.entity_number));
@@ -1374,7 +1378,13 @@ function assemble(
         notes: notes.list(),
         read: READ_KINDS.filter((kind) => (counts.get(kind) ?? 0) > 0).map((name) => ({ name, count: counts.get(name)! })),
         ignored: [...ignored.entries()].sort((a, b) => compareText(a[0], b[0])).map(([name, count]) => ({ name, count })),
-        layout: { drop_lanes, drop_positions, output_lines, lines: numbered.lines, drills: numbered.drills, inserter_lines: numbered.inserter_lines, held_back, not_clocked: notClocked },
+        layout: {
+            drop_lanes, drop_positions, output_lines,
+            lines: numbered.lines, drills: numbered.drills, inserter_lines: numbered.inserter_lines,
+            held_back, not_clocked: notClocked,
+            ...(numbered.route_pieces !== undefined && { route_pieces: numbered.route_pieces }),
+            unpaired_output_entrances: lines.unpaired_entrances,
+        },
         entities: importEntities,
         speeds: importSpeeds,
         units: [],

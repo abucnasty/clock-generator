@@ -10,7 +10,7 @@ import type { ItemRef } from "../data/item-ref";
 import { knownLaneItem, type BuildFlows } from "./flows";
 import type { BuildGeometry } from "./geometry";
 import type { BuildIds, ChestId, DrillId, EndId, InserterId } from "./ids";
-import type { LayoutDrill, LayoutInserterLines, LayoutLine, LayoutPiece } from "./outcome";
+import type { LayoutDrill, LayoutInserterLines, LayoutLine, LayoutPiece, LayoutRoutePiece } from "./outcome";
 import type { BuildWorld, Point } from "./world";
 
 const byNumber = (a: number, b: number) => a - b;
@@ -53,6 +53,8 @@ export type QuestionLayoutParts = {
     keptChests: readonly ChestId[];
     /** Supply inserters the cut can leave out even when a lane is still open. */
     omittedInserters?: ReadonlySet<number>;
+    /** Include all placed belt-network pieces as `route_pieces` for full-route display. */
+    includeRouteGeometry?: boolean;
 };
 
 /** A line with an open lane, as a belt row of its own: the item of each lane, empty where the lane is asked */
@@ -62,6 +64,8 @@ export type QuestionLayout = {
     lines: LayoutLine[];
     drills: LayoutDrill[];
     inserter_lines: LayoutInserterLines[];
+    /** All placed belt-network pieces, sorted by entity_number, when requested. */
+    route_pieces?: LayoutRoutePiece[];
     /** The rows to build, in the layout view's numbers: inserters and drills as the ids steps give their kept ones */
     held: { belts: HeldBeltPlan[]; inserters: InserterId[]; drills: DrillId[] };
 };
@@ -147,5 +151,38 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
     }
     inserter_lines.sort((a, b) => a.id - b.id);
 
-    return { lines, drills, inserter_lines, held: { belts: heldBelts, inserters: heldInserters, drills: heldDrills } };
+    const route_pieces: LayoutRoutePiece[] | undefined = parts.includeRouteGeometry ? [...world.pieces]
+        .sort((a, b) => a.entity_number - b.entity_number)
+        .flatMap((piece): LayoutRoutePiece[] => {
+            const entity = world.entity(piece.entity_number);
+            const line = lineOfPiece.get(piece.entity_number);
+            if (entity === undefined || !entity.placed || entity.tiles.length === 0 || line === undefined) return [];
+            const width = entity.tiles.length === 1 ? 1 : new Set(entity.tiles.map((t) => t.x)).size;
+            const height = entity.tiles.length === 1 ? 1 : new Set(entity.tiles.map((t) => t.y)).size;
+            return [{
+                entity_number: piece.entity_number,
+                name: piece.name,
+                line,
+                kind: piece.kind,
+                x: entity.position.x,
+                y: entity.position.y,
+                width,
+                height,
+                direction: piece.direction,
+                ...(piece.shape !== null && { shape: piece.shape }),
+                ...(piece.end !== null && { end: piece.end }),
+                ...(piece.partner !== null && { partner: piece.partner }),
+                ...(piece.outputs.length > 0 && { outputs: [...piece.outputs].sort(byNumber) }),
+                ...(piece.inputs.length > 0 && { inputs: [...piece.inputs].sort(byNumber) }),
+                ...(reached.has(piece.entity_number) && entityOf.has(piece.entity_number) && { reached: true as const }),
+            }];
+        }) : undefined;
+
+    return {
+        lines,
+        drills,
+        inserter_lines,
+        ...(route_pieces !== undefined && { route_pieces }),
+        held: { belts: heldBelts, inserters: heldInserters, drills: heldDrills },
+    };
 }

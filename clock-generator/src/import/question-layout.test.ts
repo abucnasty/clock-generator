@@ -14,6 +14,7 @@ import { geometryDataOf, worldDataOf } from "./assemble";
 import { decodeBlueprint } from "./decode";
 import { geometryOf } from "./geometry";
 import { importBlueprint, type ImportBuild, type ImportInputs, type ImportOutcome } from "./index";
+import { placesOf, questionLayoutOf } from "./question-layout";
 import { worldOf } from "./world";
 
 const ENGINE = path.resolve(__dirname, "../..");
@@ -345,5 +346,162 @@ describe("the rows the questions hold back", () => {
             }
         }
         expect(checked).toBeGreaterThan(0);
+    });
+});
+
+describe("route_pieces and omitRouteGeometry", () => {
+    function stripRouteFields(outcome: ImportBuild) {
+        const stripLayout = (layout: ImportBuild["layout"]) => {
+            const { route_pieces: _rp, unpaired_output_entrances: _ue, ...rest } = layout;
+            void _rp;
+            void _ue;
+            return rest;
+        };
+        return {
+            ...outcome,
+            layout: stripLayout(outcome.layout),
+            whole: outcome.whole === null ? null : { ...outcome.whole, layout: stripLayout(outcome.whole.layout) },
+        };
+    }
+
+    it("emits straight runs, left/right curves, paired undergrounds, splitters (2x1 and 1x2, own line), loaders and reached flags", () => {
+        const entities = [
+            // Straight east run -> right curve south -> left curve east -> paired underground -> east splitter (1x2) -> belt -> east input loader (2x1) -> chest
+            { entity_number: 1, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+            { entity_number: 2, name: "transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+            { entity_number: 3, name: "transport-belt", position: { x: 2.5, y: 0.5 }, direction: 8 },
+            { entity_number: 4, name: "transport-belt", position: { x: 2.5, y: 1.5 }, direction: 4 },
+            { entity_number: 5, name: "underground-belt", position: { x: 3.5, y: 1.5 }, direction: 4, type: "input" },
+            { entity_number: 6, name: "underground-belt", position: { x: 6.5, y: 1.5 }, direction: 4, type: "output" },
+            { entity_number: 7, name: "fast-splitter", position: { x: 7.5, y: 2 }, direction: 4 },
+            { entity_number: 8, name: "transport-belt", position: { x: 8.5, y: 1.5 }, direction: 4 },
+            { entity_number: 9, name: "loader", position: { x: 10, y: 1.5 }, direction: 4, type: "input" },
+            { entity_number: 10, name: "infinity-chest", position: { x: 11.5, y: 1.5 }, infinity_settings: { remove_unfiltered_items: true } },
+            // North splitter (2x1) and north output loader (1x2)
+            { entity_number: 11, name: "splitter", position: { x: 2, y: 6.5 }, direction: 0 },
+            { entity_number: 12, name: "loader", position: { x: 5.5, y: 6 }, direction: 0, type: "output" },
+            // Inserter reaching only belt 1 into a gear machine
+            { entity_number: 13, name: "stack-inserter", position: { x: 0.5, y: -0.5 }, direction: 0 },
+            { entity_number: 14, name: "assembling-machine-3", position: { x: 0.5, y: -2.5 }, recipe: "iron-gear-wheel" },
+        ];
+        const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
+        const outcome = buildOf(importBlueprint(text, { research: TIER1[0].research, answers: {} }, DATA), "route geometry shapes");
+        const pieces = outcome.layout.route_pieces;
+        expect(pieces).toBeDefined();
+        expect(pieces).toEqual([
+            { entity_number: 1, name: "transport-belt", line: 1, kind: "belt", x: 0.5, y: 0.5, width: 1, height: 1, direction: 4, shape: "straight", outputs: [2], reached: true },
+            { entity_number: 2, name: "transport-belt", line: 1, kind: "belt", x: 1.5, y: 0.5, width: 1, height: 1, direction: 4, shape: "straight", inputs: [1], outputs: [3] },
+            { entity_number: 3, name: "transport-belt", line: 1, kind: "belt", x: 2.5, y: 0.5, width: 1, height: 1, direction: 8, shape: "right", inputs: [2], outputs: [4] },
+            { entity_number: 4, name: "transport-belt", line: 1, kind: "belt", x: 2.5, y: 1.5, width: 1, height: 1, direction: 4, shape: "left", inputs: [3], outputs: [5] },
+            { entity_number: 5, name: "underground-belt", line: 1, kind: "underground", x: 3.5, y: 1.5, width: 1, height: 1, direction: 4, end: "input", partner: 6, inputs: [4] },
+            { entity_number: 6, name: "underground-belt", line: 1, kind: "underground", x: 6.5, y: 1.5, width: 1, height: 1, direction: 4, end: "output", partner: 5, outputs: [7] },
+            { entity_number: 7, name: "fast-splitter", line: 7, kind: "splitter", x: 7.5, y: 2, width: 1, height: 2, direction: 4, inputs: [6], outputs: [8] },
+            { entity_number: 8, name: "transport-belt", line: 8, kind: "belt", x: 8.5, y: 1.5, width: 1, height: 1, direction: 4, shape: "straight", inputs: [7], outputs: [9] },
+            { entity_number: 9, name: "loader", line: 8, kind: "loader", x: 10, y: 1.5, width: 2, height: 1, direction: 4, end: "input", inputs: [8] },
+            { entity_number: 11, name: "splitter", line: 11, kind: "splitter", x: 2, y: 6.5, width: 2, height: 1, direction: 0 },
+            { entity_number: 12, name: "loader", line: 12, kind: "loader", x: 5.5, y: 6, width: 1, height: 2, direction: 0, end: "output" },
+        ]);
+        // LayoutLine.pieces remains strictly inserter-reached pieces
+        expect(outcome.layout.lines.find((l) => l.first === 1)?.pieces.map((p) => p.entity_number)).toEqual([1]);
+        expect(outcome.layout.lines.find((l) => l.first === 7)?.pieces).toEqual([]);
+        expect(outcome.layout.lines.find((l) => l.first === 8)?.pieces).toEqual([]);
+    });
+
+    it("keeps whole route_pieces on whole.layout in cuts, omits them on cut.layout and with omitRouteGeometry, and preserves all other fields", () => {
+        const unit = (dy: number, first: number) => [
+            { entity_number: first, name: "turbo-transport-belt", position: { x: 0.5, y: dy + 0.5 }, direction: 4 },
+            { entity_number: first + 1, name: "turbo-transport-belt", position: { x: 1.5, y: dy + 0.5 }, direction: 4 },
+            { entity_number: first + 2, name: "turbo-transport-belt", position: { x: 2.5, y: dy + 0.5 }, direction: 4 },
+            { entity_number: first + 3, name: "turbo-underground-belt", position: { x: 3.5, y: dy + 0.5 }, direction: 4, type: "input" },
+            { entity_number: first + 4, name: "turbo-transport-belt", position: { x: 1.5, y: dy + 1.5 }, direction: 0 },
+            { entity_number: first + 5, name: "stack-inserter", position: { x: 0.5, y: dy + 1.5 }, direction: 12 },
+            { entity_number: first + 6, name: "assembling-machine-3", position: { x: -1.5, y: dy + 1.5 }, recipe: "iron-gear-wheel" },
+            { entity_number: first + 7, name: "fast-inserter", position: { x: -3.5, y: dy + 1.5 }, direction: 12 },
+            {
+                entity_number: first + 8,
+                name: "infinity-chest",
+                position: { x: -4.5, y: dy + 1.5 },
+                infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: "iron-plate", count: 50, mode: "exactly" }] },
+            },
+        ];
+        const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities: [...unit(0, 1), ...unit(10, 20)] } });
+        const research: ImportInputs["research"] = {
+            ...TIER1[0].research,
+            bonuses: { ...TIER1[0].research.bonuses, belt_stack_size_bonus: 3 },
+        };
+
+        const whole = buildOf(importBlueprint(text, { research, answers: {} }, DATA), "whole");
+        const wholeOmitted = buildOf(importBlueprint(text, { research, answers: {}, omitRouteGeometry: true }, DATA), "whole omitted");
+        expect(whole.layout.route_pieces?.map((p) => p.entity_number)).toEqual([1, 2, 3, 4, 5, 20, 21, 22, 23, 24]);
+        expect(wholeOmitted.layout.route_pieces).toBeUndefined();
+        expect(whole.layout.unpaired_output_entrances).toEqual([4, 23]);
+        expect(wholeOmitted.layout.unpaired_output_entrances).toEqual([4, 23]);
+        expect(stripRouteFields(whole)).toEqual(stripRouteFields(wholeOmitted));
+
+        const cut = buildOf(importBlueprint(text, { research, answers: {}, selection: [7] }, DATA), "cut");
+        const cutOmitted = buildOf(importBlueprint(text, { research, answers: {}, selection: [7], omitRouteGeometry: true }, DATA), "cut omitted");
+        expect(cut.selection?.units).toEqual([7]);
+        expect(cut.layout.route_pieces).toBeUndefined();
+        expect(cut.whole?.layout.route_pieces).toEqual(whole.layout.route_pieces);
+        expect(cut.layout.unpaired_output_entrances).toEqual([4]);
+        expect(cut.whole?.layout.unpaired_output_entrances).toEqual([4, 23]);
+        expect(cutOmitted.layout.route_pieces).toBeUndefined();
+        expect(cutOmitted.whole?.layout.route_pieces).toBeUndefined();
+        expect(cutOmitted.layout.unpaired_output_entrances).toEqual([4]);
+        expect(cutOmitted.whole?.layout.unpaired_output_entrances).toEqual([4, 23]);
+        expect(stripRouteFields(cut)).toEqual(stripRouteFields(cutOmitted));
+
+        // LayoutLine.pieces matches reached route_pieces across all settled fixture builds
+        for (const asked of ASKED) {
+            const settled = asked.settled;
+            const omitted = buildOf(importBlueprint(asked.text, { research: settled.research, answers: {}, omitRouteGeometry: true }, DATA), asked.build.name);
+            expect(settled.layout.route_pieces).toBeDefined();
+            expect(omitted.layout.route_pieces).toBeUndefined();
+            const reachedFromRoute = settled.layout.route_pieces!.filter((p) => p.reached).map((p) => p.entity_number);
+            const reachedFromLines = settled.layout.lines.flatMap((l) => l.pieces.map((p) => p.entity_number)).sort((a, b) => a - b);
+            expect(reachedFromRoute, asked.build.name).toEqual(reachedFromLines);
+        }
+    });
+
+    it("omits unplaced, off-grid, non-cardinal and duplicate entities from route_pieces without throwing", () => {
+        const entities = [
+            { entity_number: 1, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+            { entity_number: 1, name: "transport-belt", position: { x: 5.5, y: 0.5 }, direction: 8 }, // duplicate number
+            { entity_number: 2, name: "not-a-known-belt", position: { x: 1.5, y: 0.5 }, direction: 4 }, // unknown prototype
+            { entity_number: 3, name: "transport-belt", position: { x: 2.5, y: 0.5 }, direction: 2 }, // non-cardinal direction
+            { entity_number: 5, name: "car", position: { x: 4.5, y: 0.5 }, direction: 0 }, // off-grid unplaced vehicle
+        ];
+        const text = pack({ blueprint: { item: "blueprint", version: VERSION_2, entities } });
+        const outcome = buildOf(importBlueprint(text, { research: TIER1[0].research, answers: {} }, DATA), "malformed entities");
+        expect(outcome.layout.route_pieces).toEqual([
+            { entity_number: 1, name: "transport-belt", line: 1, kind: "belt", x: 0.5, y: 0.5, width: 1, height: 1, direction: 4, shape: "straight" },
+        ]);
+
+        // Direct guard: questionLayoutOf skips a piece whose world entity is unplaced or missing tiles
+        const baseWorld = worldOf([
+            { entity_number: 1, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
+            { entity_number: 2, name: "transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
+        ], worldDataOf(DATA));
+        const syntheticWorld = {
+            ...baseWorld,
+            entity: (n: number) => n === 2 ? { ...baseWorld.entity(2)!, placed: false, tiles: [] } : baseWorld.entity(n),
+        };
+        const geometry = geometryOf(baseWorld, [
+            { entity_number: 1, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4, mirror: false, quality: "normal", filters: [], use_filters: false, requests: [] },
+            { entity_number: 2, name: "transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4, mirror: false, quality: "normal", filters: [], use_filters: false, requests: [] },
+        ], geometryDataOf(DATA));
+        const places = placesOf(syntheticWorld, geometry, ["mining-drill"]);
+        const layout = questionLayoutOf({
+            world: syntheticWorld,
+            geometry,
+            flows: { lanes: [], pieces: [], machines: [], chests: [], drills: [], left_out_drills: [], recyclers: [], circuit_set: [], unread: [], questions: [], no_product: [], drop_hands: [] },
+            ids: { machines: [], belts: [], chests: [], drills: [], inserters: [], left_out_inserters: [], left_out_drills: [], lines: [], differences: [], problems: [], final: true },
+            places,
+            entityOf: new Map([[1, { position: { x: 0.5, y: 0.5 }, direction: 4 }], [2, { position: { x: 1.5, y: 0.5 }, direction: 4 }]]),
+            keptInserters: [],
+            keptChests: [],
+            includeRouteGeometry: true,
+        });
+        expect(layout.route_pieces?.map((p) => p.entity_number)).toEqual([1]);
     });
 });

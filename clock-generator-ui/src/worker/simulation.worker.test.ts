@@ -2040,6 +2040,39 @@ describe('a pasted blueprint', () => {
             output_lines: { drops: [{ entity: 22 }] } });
     });
 
+    it('passes through layout.route_pieces, layout.unpaired_output_entrances and omitRouteGeometry on whole and cut imports', async () => {
+        const unit = (dy: number, first: number) => [
+            { entity_number: first, name: 'turbo-transport-belt', position: { x: 0.5, y: dy + 0.5 }, direction: 4 },
+            { entity_number: first + 1, name: 'turbo-transport-belt', position: { x: 1.5, y: dy + 0.5 }, direction: 4 },
+            { entity_number: first + 2, name: 'turbo-transport-belt', position: { x: 2.5, y: dy + 0.5 }, direction: 4 },
+            { entity_number: first + 3, name: 'turbo-underground-belt', position: { x: 3.5, y: dy + 0.5 }, direction: 4, type: 'input' },
+            { entity_number: first + 4, name: 'turbo-transport-belt', position: { x: 1.5, y: dy + 1.5 }, direction: 0 },
+            { entity_number: first + 5, name: 'stack-inserter', position: { x: 0.5, y: dy + 1.5 }, direction: 12 },
+            { entity_number: first + 6, name: 'assembling-machine-3', position: { x: -1.5, y: dy + 1.5 }, recipe: 'iron-gear-wheel' },
+            { entity_number: first + 7, name: 'fast-inserter', position: { x: -3.5, y: dy + 1.5 }, direction: 12 },
+            { entity_number: first + 8, name: 'infinity-chest', position: { x: -4.5, y: dy + 1.5 },
+                infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'exactly' }] } },
+        ];
+        const text = pack({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 20)], version: 562949954076673 } });
+        const research = { ...noResearch, bonuses: { ...noResearch.bonuses, belt_stack_size_bonus: 3 } };
+
+        const whole = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: {} } });
+        const recheck = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: { 'output-end:4': 'shut' }, omitRouteGeometry: true } });
+        const cut = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: {}, selection: [7] } });
+        if (whole.kind !== 'build' || recheck.kind !== 'build' || cut.kind !== 'build') throw new Error('no build');
+
+        expect(whole.layout.route_pieces?.map(piece => piece.entity_number)).toEqual([1, 2, 3, 4, 5, 20, 21, 22, 23, 24]);
+        expect(whole.layout.unpaired_output_entrances).toEqual([4, 23]);
+
+        expect(recheck.layout.route_pieces).toBeUndefined();
+        expect(recheck.layout.unpaired_output_entrances).toEqual([4, 23]);
+
+        expect(cut.layout.route_pieces).toBeUndefined();
+        expect(cut.whole?.layout.route_pieces).toEqual(whole.layout.route_pieces);
+        expect(cut.layout.unpaired_output_entrances).toEqual([4]);
+        expect(cut.whole?.layout.unpaired_output_entrances).toEqual([4, 23]);
+    });
+
     it('plans the output lines from the core module it was given: every drop of the iron plate lines eligible', async () => {
         // the engine module the worker loaded (a fresh one per test), whose planning reads the preflight the worker registered
         const engine = await import('clock-generator/browser');

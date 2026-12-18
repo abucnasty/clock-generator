@@ -5,7 +5,7 @@ import type { ResearchBlock } from "../config/research-block";
 import type { OutputLines } from "../config/output-lines";
 import type { SuggestedTarget } from "../config/suggested-target";
 import type { DecodeOutcome } from "./decode";
-import type { Point, WorldEntityIdentity } from "./world";
+import type { BeltShape, EndType, PieceKind, Point, WorldEntityIdentity } from "./world";
 
 /**
  * Why a pasted text gives no build: a problem of the decode (decode.ts), or one the import finds in the whole paste:
@@ -34,6 +34,8 @@ export interface ImportInputs {
     product?: ItemRef;
     /** The terminal product chosen within the manual selection, which still names the scope before narrowing. */
     sectionProduct?: ItemRef;
+    /** Skip building `layout.route_pieces` on rechecks of a paste whose static route geometry the caller already cached. */
+    omitRouteGeometry?: true;
 }
 
 export type QuestionKind = "drill-ore" | "lane-item" | "lane-export" | "lane-sharing" | "output-end";
@@ -167,6 +169,34 @@ export type OutputLine = { first: number; pieces: number[] };
 
 /** A belt piece that an inserter end reaches, as the blueprint places it: `shape` is a belt's, null for the other pieces */
 export type LayoutPiece = { entity_number: number; x: number; y: number; direction: number; shape: "straight" | "left" | "right" | null };
+/** A placed belt-network piece of the whole paste, for drawing continuous routes. Display-only. */
+export type LayoutRoutePiece = {
+    entity_number: number;
+    /** Prototype name ("transport-belt", "express-underground-belt", "fast-splitter", "loader") */
+    name: string;
+    /** First piece entity number of its `geometry.lines` entry (matches `LayoutLine.first`) */
+    line: number;
+    kind: PieceKind;
+    x: number;
+    y: number;
+    /** Placed footprint in tiles (1×1 belt/underground, 2×1 or 1×2 splitter/loader) */
+    width: number;
+    height: number;
+    /** 0 north, 4 east, 8 south, 12 west */
+    direction: number;
+    /** Curve turn on a transport belt; omitted when non-belt/null */
+    shape?: BeltShape;
+    /** Underground belt or loader side; omitted for belts/splitters */
+    end?: EndType;
+    /** Paired underground partner entity number when known; omitted otherwise */
+    partner?: number;
+    /** Adjacent downstream belt pieces (`world.piece(n).outputs`, sorted); omitted when empty */
+    outputs?: number[];
+    /** Adjacent upstream belt pieces (`world.piece(n).inputs`, sorted); omitted when empty */
+    inputs?: number[];
+    /** True when reached by an inserter pickup or drop (matches `LayoutLine.pieces`) */
+    reached?: true;
+};
 /**
  * A belt line with the number the questions call it by (`place`, from 1) and the belt id the configuration gives it, null
  * where it has none. `lane_lines` is the transport line of each entry of that belt's `lanes` (null where the lanes are not
@@ -222,6 +252,10 @@ export interface ImportLayout {
     held_back: LayoutHeldBack;
     /** By entity number: every crafting machine that gets no row */
     not_clocked: LayoutNotClocked[];
+    /** All placed belt-network pieces of the whole paste, sorted by entity_number. Display-only. */
+    route_pieces?: LayoutRoutePiece[];
+    /** Sorted entity numbers of unpaired underground entrances ending walked output lines (from `output-walk.ts`, before `outputEndAnswers` filtering). */
+    unpaired_output_entrances?: number[];
 }
 
 /** The lists of the configuration that an entity of the blueprint can be a row of */
@@ -308,6 +342,8 @@ export interface ImportCutLane {
     supply_key?: string;
     /** True for a `drops` lane that carries the setpoint's item */
     target: boolean;
+    /** Terminal output lanes reached from a walked `drops` cut lane, sorted by belt place then physical lane. */
+    terminal_lanes?: { place: number; lane: number; capacity: number }[];
 }
 
 /** What a selection took, as the engine normalised it */

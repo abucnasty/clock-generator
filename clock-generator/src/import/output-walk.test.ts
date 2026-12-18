@@ -536,3 +536,85 @@ describe("the flying robot frame's two output lines", () => {
         expect(graph.lines.filter((l) => l.end !== undefined).map((l) => l.end)).toEqual(["loader", "loader", "loader", "loader"]);
     });
 });
+
+describe("unpaired_output_entrances and route_pieces for output ends", () => {
+    it("lists g2's unpaired output underground entrance in unpaired_output_entrances and route_pieces before and after answering shut or drain", () => {
+        const g2Default = build(fixture("g2"));
+        const g2Shut = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "shut" } });
+        const g2Drain = build(fixture("g2"), { ...IRON, answers: { "output-end:4": "drain" } });
+
+        for (const outcome of [g2Default, g2Shut, g2Drain]) {
+            expect(outcome.layout.unpaired_output_entrances).toEqual([4]);
+            const piece = outcome.layout.route_pieces?.find((p) => p.entity_number === 4);
+            expect(piece).toEqual({
+                entity_number: 4,
+                name: "turbo-underground-belt",
+                line: 1,
+                kind: "underground",
+                x: 3.5,
+                y: 0.5,
+                width: 1,
+                height: 1,
+                direction: 4,
+                end: "input",
+                inputs: [3],
+            });
+            expect("partner" in piece!).toBe(false);
+            expect(outcome.layout.lines.find((l) => l.first === piece!.line)?.place).toBe(1);
+        }
+        expect(g2Default.questions.map((q) => q.key)).toEqual(["output-end:4"]);
+        expect(g2Shut.questions).toEqual([]);
+        expect(g2Drain.questions).toEqual([]);
+    });
+
+    it("resolves unpaired output underground entrances downstream of a splitter and a side-load via route_pieces and keeps them in unpaired_output_entrances after answering", () => {
+        const splitterWithUnpairedEnds = edited(fixture("j"), "splitter outputs ending in unpaired underground entrances", (es) =>
+            es.filter((e) => ![8, 10].includes(e.entity_number)).map((e) => {
+                if (e.entity_number === 4) return { ...e, input_priority: "left", output_priority: "left" };
+                if (e.entity_number === 7) return { entity_number: 7, name: "turbo-underground-belt", position: { x: 5.5, y: 0.5 }, direction: 4, type: "input" };
+                if (e.entity_number === 9) return { entity_number: 9, name: "turbo-underground-belt", position: { x: 5.5, y: 1.5 }, direction: 4, type: "input" };
+                return e;
+            }));
+
+        const open = build(splitterWithUnpairedEnds);
+        const answered = build(splitterWithUnpairedEnds, { ...IRON, answers: { "output-end:7": "shut", "output-end:9": "drain" } });
+
+        expect(open.questions.map((q) => q.key)).toEqual(["output-end:7", "output-end:9"]);
+        expect(answered.questions).toEqual([]);
+
+        for (const outcome of [open, answered]) {
+            expect(outcome.layout.unpaired_output_entrances).toEqual([7, 9]);
+            const splitter = outcome.layout.route_pieces?.find((p) => p.entity_number === 4);
+            expect(splitter).toMatchObject({ kind: "splitter", line: 4, width: 1, height: 2, inputs: [3], outputs: [5, 6] });
+            for (const [entrance, expectedLine] of [[7, 5], [9, 6]] as const) {
+                const piece = outcome.layout.route_pieces?.find((p) => p.entity_number === entrance);
+                expect(piece).toMatchObject({ entity_number: entrance, kind: "underground", end: "input", line: expectedLine });
+                expect("partner" in piece!).toBe(false);
+                // Unreached entrance is absent from LayoutLine.pieces but resolvable via route_pieces
+                const layoutLine = outcome.layout.lines.find((l) => l.first === piece!.line);
+                expect(layoutLine).toBeDefined();
+                expect(layoutLine!.pieces.some((p) => p.entity_number === entrance)).toBe(false);
+                const question = open.questions.find((q) => q.key === `output-end:${entrance}`);
+                expect(question?.subject.label).toBe(`Belt ${layoutLine!.place}`);
+            }
+        }
+
+        // Side-load lane change (fixture e) ending in an unpaired underground entrance
+        const sideLoadWithUnpairedEnd = edited(fixture("e"), "lane change ending in an unpaired underground entrance", (es) =>
+            es.filter((e) => e.entity_number !== 14).map((e) =>
+                e.entity_number === 13 ? { entity_number: 13, name: "turbo-underground-belt", position: { x: 5.5, y: -2.5 }, direction: 0, type: "input" } : e));
+        const eOpen = build(sideLoadWithUnpairedEnd);
+        const eShut = build(sideLoadWithUnpairedEnd, { ...IRON, answers: { "output-end:13": "shut" } });
+        expect(eOpen.questions.map((q) => q.key)).toEqual(["output-end:13"]);
+        expect(eShut.questions).toEqual([]);
+        for (const outcome of [eOpen, eShut]) {
+            expect(outcome.layout.unpaired_output_entrances).toEqual([13]);
+            const piece = outcome.layout.route_pieces?.find((p) => p.entity_number === 13);
+            expect(piece).toMatchObject({ entity_number: 13, kind: "underground", end: "input", direction: 0, line: 1 });
+            expect("partner" in piece!).toBe(false);
+            const layoutLine = outcome.layout.lines.find((l) => l.first === piece!.line);
+            expect(layoutLine!.place).toBe(1);
+            expect(layoutLine!.pieces.some((p) => p.entity_number === 13)).toBe(false);
+        }
+    });
+});
