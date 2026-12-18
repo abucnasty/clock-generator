@@ -39,6 +39,7 @@ export const MAKER_REASON_CODES = {
     output_share_limit: ["hands_required", "window_cycle_ticks"],
     primitive_grouped_hand_limit: ["inserter", "machine", "hands_required", "hands_fit"],
     observed_window_cycle_limit: ["window_cycle_ticks", "limit_ticks"],
+    time_study_missing_window: ["inserter", "lcm", "window_cycle_ticks"],
     time_study_smaller_refused: ["terminal_swing_count", "lcm", "cause"],
     lcm_repeat_plan_changed: ["expected_ticks", "planned_ticks", "expected_swings", "planned_swings",
         "expected_computed_lcm", "planned_computed_lcm"],
