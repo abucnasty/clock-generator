@@ -8,12 +8,12 @@ import utilityCheck from '../test/worker-reference/utility-check.json';
 import chemicalCheck from '../test/worker-reference/chemical-check.json';
 import electromagneticCheck from '../test/worker-reference/electromagnetic-check.json';
 import { watchRequests } from '../test/coreGeneration';
-import { coreModule } from '../test/coreWasm';
+import { core_module } from '../test/coreWasm';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { openCoreJob } from './coreSession';
 import type { CoreAssets, WorkerRequest, WorkerResponse } from './types';
 
-const module = coreModule;
+const module = core_module;
 
 // the example as the page sends it: read into the form, and the build made from the form
 const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse(sample) as Config));

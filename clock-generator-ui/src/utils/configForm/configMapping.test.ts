@@ -109,9 +109,9 @@ describe('canonical repeated-unit form application', () => {
         const corrupted = structuredClone(plan);
         corrupted.candidate.machines[0].recipe = { name: 'electronic-circuit', quality: 'normal' as const };
         expect(applyRepeatedUnitConversion(form, corrupted)).toBeNull();
-        const incorrectMap = structuredClone(plan);
-        incorrectMap.retained.machines[2].sourceIndex = 5;
-        expect(applyRepeatedUnitConversion(form, incorrectMap)).toBeNull();
+        const incorrect_map = structuredClone(plan);
+        incorrect_map.retained.machines[2].source_index = 5;
+        expect(applyRepeatedUnitConversion(form, incorrect_map)).toBeNull();
         expect(applyRepeatedUnitConversion({ ...form, setpoint: { ...form.setpoint, items_per_second: 5 } }, plan)).toBeNull();
         expect(form).toEqual(before);
     });
@@ -400,9 +400,9 @@ describe('what goes through the form and back as the config gave it', () => {
                 ],
             }, c => c.chests, false],
         ];
-        for (const [, fields, kept, inForm] of cases) {
+        for (const [, fields, kept, in_form] of cases) {
             const config = importedWith(fields), expected = structuredClone(kept(config)), form = configToFormData(config);
-            if (inForm) expect(kept(form)).toEqual(expected);
+            if (in_form) expect(kept(form)).toEqual(expected);
             expect(kept(formDataToConfig(form))).toEqual(expected);
         }
     });
@@ -566,11 +566,11 @@ describe('recycler output and destroyed-item targets', () => {
     FactorioDataService.initialize(JSON.parse(data));
 
     // one recycler voiding iron ore: four infinity-chest inserters in, a car for its results, two inserters from the car back in
-    const recyclerConfig = ConfigSchema.parse(exact);
+    const recycler_config = ConfigSchema.parse(exact);
 
     describe('a target that counts the item destroyed, and a recycler\'s result target', () => {
         it('are read from the sample as they are written', () => {
-            const form = configToFormData(recyclerConfig);
+            const form = configToFormData(recycler_config);
             expect(form.setpoint).toEqual({ item: fixtureItem("iron-ore"), items_per_second: 400, copies: 1, counts: 'destroyed' });
             expect(form.machines[0].result_target).toEqual({ type: 'chest', id: 1 });
             expect(form.chests.map(chest => [chest.id, chest.type])).toEqual([[1, 'car'], [2, 'infinity-chest']]);
@@ -599,7 +599,7 @@ describe('recycler output and destroyed-item targets', () => {
         });
 
         it('are edited as other fields are: Counts set, and cleared back to the default', () => {
-            const form = configToFormData(recyclerConfig);
+            const form = configToFormData(recycler_config);
             const made = updateSetpoint(form, 'counts', undefined);
             expect('counts' in made.setpoint).toBe(false);
             expect(updateSetpoint(made, 'counts', 'destroyed').setpoint.counts).toBe('destroyed');
@@ -612,29 +612,29 @@ describe('recycler output and destroyed-item targets', () => {
 
     describe('the container a machine puts its results into', () => {
         it('is unset, as a drill\'s target is, when the container is deleted, and kept when another is', () => {
-            const form = configToFormData(recyclerConfig);
+            const form = configToFormData(recycler_config);
             expect(removeChest(form, 0).machines[0].result_target).toEqual({ type: 'chest', id: 0 });
             expect(removeChest(form, 1).machines[0].result_target).toEqual({ type: 'chest', id: 1 });
-            expect(removeMachine(configToFormData({ ...recyclerConfig, machines: [...recyclerConfig.machines, { ...recyclerConfig.machines[0], id: 2, result_target: undefined }] }), 1)
+            expect(removeMachine(configToFormData({ ...recycler_config, machines: [...recycler_config.machines, { ...recycler_config.machines[0], id: 2, result_target: undefined }] }), 1)
                 .machines[0].result_target).toEqual({ type: 'chest', id: 1 });
         });
 
         it('follows the container when the containers are put in another order', () => {
-            const form = configToFormData(recyclerConfig);
+            const form = configToFormData(recycler_config);
             const moved = reorderChests(form, 0, 1);
             expect(moved.chests.map(chest => chest.type)).toEqual(['infinity-chest', 'car']);
             expect(moved.machines[0].result_target).toEqual({ type: 'chest', id: 2 });
         });
 
         it('is named in the message that says what deleting its container did', () => {
-            const form = configToFormData(recyclerConfig);
+            const form = configToFormData(recycler_config);
             expect(removalMessage(form, 'chests', 0)).toBe('Deleted Car 1. Chest 2 is now 1. Inserters 1–2 have no Source now. Machine 1 has no Direct output target now.');
             expect(removalMessage(form, 'chests', 1)).toBe('Deleted Chest 2. Inserters 3–6 have no Source now.');
         });
     });
 
     describe('Counts in the messages of an edit and of the changes since the clocks were made', () => {
-        const form = configToFormData(recyclerConfig);
+        const form = configToFormData(recycler_config);
         it('is named when it is the field that changed', () => {
             expect(describeConfigEdit(form, updateSetpoint(form, 'counts', undefined)).message).toBe('Updated Counts.');
             expect(describeConfigEdit(form, updateSetpoint(form, 'counts', undefined)).key).toBe('target:counts');
@@ -642,14 +642,14 @@ describe('recycler output and destroyed-item targets', () => {
 
         it('is listed with the words of its choices', () => {
             const made = formDataToConfig(updateSetpoint(form, 'counts', undefined));
-            expect(buildChangesOf(recyclerConfig, made)).toEqual(['Counts (Items destroyed → Items made)']);
-            expect(buildChangesOf(made, recyclerConfig)).toEqual(['Counts (Items made → Items destroyed)']);
-            expect(buildChangesOf(recyclerConfig, recyclerConfig)).toEqual([]);
+            expect(buildChangesOf(recycler_config, made)).toEqual(['Counts (Items destroyed → Items made)']);
+            expect(buildChangesOf(made, recycler_config)).toEqual(['Counts (Items made → Items destroyed)']);
+            expect(buildChangesOf(recycler_config, recycler_config)).toEqual([]);
         });
 
         it('lists a result target that changed as the machine', () => {
             const other = formDataToConfig(patchMachine(form, 0, { result_target: { type: 'chest', id: 2 } }));
-            expect(buildChangesOf(recyclerConfig, other)).toEqual(['Machine 1']);
+            expect(buildChangesOf(recycler_config, other)).toEqual(['Machine 1']);
         });
     });
 
@@ -678,6 +678,6 @@ it('keeps ground inserter notes out of exported configs and ignores them when op
     const form = { ...createDefaultConfig(), _ground_inserters: [...ground] };
     const exported = formDataToConfig(form);
     expect(exported).not.toHaveProperty('_ground_inserters');
-    const withNotes = { ...exported, _ground_inserters: ground };
-    expect(configToFormData(withNotes)).not.toHaveProperty('_ground_inserters');
+    const with_notes = { ...exported, _ground_inserters: ground };
+    expect(configToFormData(with_notes)).not.toHaveProperty('_ground_inserters');
 });

@@ -382,12 +382,12 @@ export const createDefaultConfig = (): ConfigFormData => ({
 /** Keep only pickup path positions that fit the target and the belt's current lanes. */
 export function sanitizePickupPathPositions(form: ConfigFormData): ConfigFormData {
     const repeated = (form.setpoint.copies ?? 1) > 1;
-    const laneCounts = new Map(form.belts.map(belt => [belt.id, belt.lanes.length]));
+    const lane_counts = new Map(form.belts.map(belt => [belt.id, belt.lanes.length]));
     let changed = false;
     const inserters = form.inserters.map(row => {
         const { path_position, ...source } = row.source;
         if (path_position === undefined) return row;
-        const count = row.source.type === 'belt' && !repeated ? laneCounts.get(source.id) ?? 0 : 0;
+        const count = row.source.type === 'belt' && !repeated ? lane_counts.get(source.id) ?? 0 : 0;
         const first = count >= 1 ? path_position['1'] : undefined;
         const second = count >= 2 ? path_position['2'] : undefined;
         if ((first !== undefined || second !== undefined) && first === path_position['1'] && second === path_position['2']) return row;

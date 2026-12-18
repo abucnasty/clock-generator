@@ -26,39 +26,39 @@ interface StatusConditionRowProps {
     condition: Condition;
     onChange: (condition: Condition) => void;
     onDelete: () => void;
-    sourceType: SourceSinkType;
-    sinkType: SourceSinkType;
-    canDelete: boolean;
+    source_type: SourceSinkType;
+    sink_type: SourceSinkType;
+    can_delete: boolean;
 }
 
 export function StatusConditionRow({
     condition,
     onChange,
     onDelete,
-    sourceType,
-    sinkType,
-    canDelete,
+    source_type,
+    sink_type,
+    can_delete,
 }: StatusConditionRowProps) {
-    const isFullscreen = useFullscreen();
+    const is_fullscreen = useFullscreen();
     
     // Responsive sizing
-    const isNotSelectWidth = isFullscreen ? 100 : 80;
-    const statusSelectWidth = isFullscreen ? 220 : 160;
+    const is_not_select_width = is_fullscreen ? 100 : 80;
+    const status_select_width = is_fullscreen ? 220 : 160;
 
     // Extract current values from the MACHINE_STATUS condition
-    const currentEntity = condition.left.type === ValueReferenceType.MACHINE_STATUS 
+    const current_entity = condition.left.type === ValueReferenceType.MACHINE_STATUS 
         ? condition.left.entity 
         : EntityReference.SOURCE;
-    const currentStatus = condition.left.type === ValueReferenceType.MACHINE_STATUS 
+    const current_status = condition.left.type === ValueReferenceType.MACHINE_STATUS 
         ? condition.left.status 
         : MachineStatus.OUTPUT_FULL;
-    const isNegated = condition.operator === ComparisonOperator.NOT_EQUAL;
+    const is_negated = condition.operator === ComparisonOperator.NOT_EQUAL;
 
-    const handleEntityChange = (_: React.MouseEvent<HTMLElement>, newEntity: EntityReference | null) => {
-        if (newEntity && condition.left.type === ValueReferenceType.MACHINE_STATUS) {
+    const handleEntityChange = (_: React.MouseEvent<HTMLElement>, new_entity: EntityReference | null) => {
+        if (new_entity && condition.left.type === ValueReferenceType.MACHINE_STATUS) {
             onChange({
                 ...condition,
-                left: { ...condition.left, entity: newEntity },
+                left: { ...condition.left, entity: new_entity },
             });
         }
     };
@@ -78,8 +78,8 @@ export function StatusConditionRow({
     };
 
     const entityDisabled = (entity: EntityReference) => {
-        const entityType = entity === EntityReference.SOURCE ? sourceType : sinkType;
-        return entityType !== TargetType.MACHINE;
+        const entity_type = entity === EntityReference.SOURCE ? source_type : sink_type;
+        return entity_type !== TargetType.MACHINE;
     };
 
     return (
@@ -93,7 +93,7 @@ export function StatusConditionRow({
             }}
         >
             <ToggleButtonGroup
-                value={currentEntity}
+                value={current_entity}
                 exclusive
                 onChange={handleEntityChange}
                 size="small"
@@ -107,16 +107,16 @@ export function StatusConditionRow({
                 </ToggleButton>
             </ToggleButtonGroup>
 
-            <SelectField inputAriaLabel={SELECT_NAMES.isOrIsNot} value={isNegated ? 'is-not' : 'is'} sx={{ minWidth: isNotSelectWidth }}
+            <SelectField input_aria_label={SELECT_NAMES.isOrIsNot} value={is_negated ? 'is-not' : 'is'} sx={{ minWidth: is_not_select_width }}
                 options={['is', 'is-not']} render={value => value === 'is' ? 'is' : 'is not'}
                 onChange={value => handleNegationChange(value === 'is-not')} />
 
-            <SelectField inputAriaLabel={SELECT_NAMES.machineStatus} value={currentStatus} sx={{ minWidth: statusSelectWidth }}
+            <SelectField input_aria_label={SELECT_NAMES.machineStatus} value={current_status} sx={{ minWidth: status_select_width }}
                 options={MACHINE_STATUSES} render={status => STATUS_LABELS[status]} onChange={handleStatusChange} />
 
             <IconButton
                 onClick={onDelete}
-                disabled={!canDelete}
+                disabled={!can_delete}
                 size="small"
                 color="error"
                 aria-label={BUTTON_NAMES.removeStatusCheck}

@@ -76,7 +76,7 @@ export function installFactsOf(
     const wiring = ordered(result.schedule.inserter_combinators.map(combinator => combinator.inserter_ids));
     // each combinator's line is the first of its description: the schedule names the entity of an inserter's combinator
     const lines: Record<string, string> = {};
-    const outputItemsByGroup: Record<string, ItemRef[]> = {};
+    const output_items_by_group: Record<string, ItemRef[]> = {};
     const keep = (kind: 'inserter' | 'drill', ids: number[], entity: BlueprintEntity | undefined) => {
         const description = entity?.player_description;
         if (description !== undefined && description !== '' && ids.length > 0) {
@@ -90,9 +90,9 @@ export function installFactsOf(
                 const item = wiringItemOf(signal);
                 if (item !== null) items.add(item);
             }
-            const namedItems = new ItemSet(itemsInWiringLine(line));
-            const outputItems = [...items];
-            if (outputItems.some(item => !namedItems.has(item))) outputItemsByGroup[key] = outputItems;
+            const named_items = new ItemSet(itemsInWiringLine(line));
+            const output_items = [...items];
+            if (output_items.some(item => !named_items.has(item))) output_items_by_group[key] = output_items;
         }
     };
     for (const combinator of result.schedule.inserter_combinators) {
@@ -114,7 +114,7 @@ export function installFactsOf(
         wiring,
         drills: ordered(drills),
         lines,
-        ...(Object.keys(outputItemsByGroup).length > 0 ? { outputItemsByGroup } : {}),
+        ...(Object.keys(output_items_by_group).length > 0 ? { outputItemsByGroup: output_items_by_group } : {}),
         letters: Object.fromEntries(given),
     };
 }

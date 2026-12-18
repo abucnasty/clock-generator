@@ -50,8 +50,8 @@ function Text({ x, y, size = 12, fill, anchor = 'start', weight = 400, children 
 }
 
 /** Picture one: one chip for each copy, in their order from the entry; a row for all the copies and one for one copy alone */
-function CopiesPicture({ cause, copies, width, narrow, laneItems, label, named, along }: {
-    cause: SharedLaneCause; copies: number; width: number; narrow: boolean; laneItems: string[]; label: string; named: InserterNamer | null;
+function CopiesPicture({ cause, copies, width, narrow, lane_items, label, named, along }: {
+    cause: SharedLaneCause; copies: number; width: number; narrow: boolean; lane_items: string[]; label: string; named: InserterNamer | null;
     /** A build of one copy: the inserters on the lanes that miss swings in order along the belt, and the tiles between each and the next where known */
     along: { ids: number[]; tiles: number[] | null };
 }) {
@@ -66,7 +66,7 @@ function CopiesPicture({ cause, copies, width, narrow, laneItems, label, named, 
     const parts: ReactNode[] = [];
     const lane = cause.kind === 'lane';
     parts.push(<Text key="entry" x={L} y={11} size={11} fill={c.muted}>
-        {lane ? (narrow ? MISSED_SWINGS_COPY.entry : MISSED_SWINGS_COPY.entryOfLanes(laneItems)) : MISSED_SWINGS_COPY.entryOfInputLanes}</Text>);
+        {lane ? (narrow ? MISSED_SWINGS_COPY.entry : MISSED_SWINGS_COPY.entryOfLanes(lane_items)) : MISSED_SWINGS_COPY.entryOfInputLanes}</Text>);
     let y = 14;
     if (lane) {
         parts.push(<Text key="flows" x={right} y={11} size={11} fill={c.muted} anchor="end">{MISSED_SWINGS_COPY.beltFlows}</Text>);
@@ -161,7 +161,7 @@ function HatchDef({ id }: { id: string }) {
 /** Picture two: a row for each inserter (or, at a full join, each copy) that misses, one cell for each window cycle */
 function WindowCyclesPicture({ rows, width, narrow, label, hatch }: { rows: StripRow[]; width: number; narrow: boolean; label: string; hatch: string }) {
     const c = useColours();
-    const span = Math.max(...rows.map(it => it.windowCycles));
+    const span = Math.max(...rows.map(it => it.window_cycles));
     // the row labels stand left of the cells where they fit, else above them
     const longest = Math.max(...rows.flatMap(row => [row.label.length * 6.4, ...row.sub.map(it => it.length * 5.6)]));
     const L = narrow || longest > 220 ? 0 : Math.max(130, Math.ceil(longest) + 14);
@@ -190,10 +190,10 @@ function WindowCyclesPicture({ rows, width, narrow, label, hatch }: { rows: Stri
             parts.push(<Text key={`${row.key}-l`} x={0} y={y + 9} fill={c.text}>{row.label}</Text>);
             row.sub.forEach((it, i) => parts.push(<Text key={`${row.key}-s${i}`} x={0} y={y + 23 + 14 * i} size={11} fill={c.muted}>{it}</Text>));
         }
-        const marks = new Map(row.marks.map(it => [it.windowCycle, it]));
+        const marks = new Map(row.marks.map(it => [it.window_cycle, it]));
         // a direct label that would run into the one before it goes on a second line
-        let lastEnd = -Infinity, second = false;
-        for (let i = 0; i < row.windowCycles; i++) {
+        let last_end = -Infinity, second = false;
+        for (let i = 0; i < row.window_cycles; i++) {
             const x = L + i * pitch, w = Math.max(0.5, pitch - gap);
             const mark = marks.get(i + 1);
             if (mark === undefined) {
@@ -204,9 +204,9 @@ function WindowCyclesPicture({ rows, width, narrow, label, hatch }: { rows: Stri
             if (direct) {
                 const words = mark.kind === 'fewer' ? MISSED_SWINGS_COPY.joinLabel : CAUSE_WORDS[mark.kind].label;
                 const half = words.length * 3.2;
-                const low = x + w / 2 - half < lastEnd + 4;
+                const low = x + w / 2 - half < last_end + 4;
                 second ||= low;
-                if (!low) lastEnd = x + w / 2 + half;
+                if (!low) last_end = x + w / 2 + half;
                 parts.push(<Text key={`${row.key}-${i}-d`} x={x + w / 2} y={y + (low ? 45 : 32)} size={11} fill={c.muted} anchor="middle">{words}</Text>);
             }
         }
@@ -226,9 +226,9 @@ function Figure({ title, children, caption, extra }: { title: string; children: 
     </Box>;
 }
 
-function Legend({ swings, hatch, oneCopy }: { swings: MissedSwings; hatch: string; oneCopy: boolean }) {
+function Legend({ swings, hatch, one_copy }: { swings: MissedSwings; hatch: string; one_copy: boolean }) {
     return <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.75, fontSize: 12 }} data-legend="">
-        {legendOf(swings, oneCopy).map(entry => <Box component="span" key={entry.kind} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
+        {legendOf(swings, one_copy).map(entry => <Box component="span" key={entry.kind} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.75 }}>
             <Swatch kind={entry.kind} hatch={hatch} /><span>{entry.text}</span>
         </Box>)}
     </Box>;
@@ -260,26 +260,26 @@ export function MissedSwingsPictures({ checked, cause, lanes, assumptions, onSel
     const copies = checked.line.copies;
     const missing = cause.headline.data.copies.map(it => it.copy);
     const labels = pictureLabelsOf(cause, named ? { named, itemLabel: id => itemLabel(id) } : undefined);
-    const shortItems = [...new ItemSet(checked.rows.filter(row => row.state.kind === 'short').map(row => laneOf(lanes, row)?.item).filter(isItemRef))];
-    const laneItems = shortItems.map(item => nameInText(itemLabel(item)));
+    const short_items = [...new ItemSet(checked.rows.filter(row => row.state.kind === 'short').map(row => laneOf(lanes, row)?.item).filter(isItemRef))];
+    const lane_items = short_items.map(item => nameInText(itemLabel(item)));
     const caption = named ? oneCopyCaptionOf(cause) : cause.kind === 'join'
         ? MISSED_SWINGS_COPY.joinCaption(missing, cause.swings?.kind === 'join' ? cause.swings.side_belt : true)
         : MISSED_SWINGS_COPY.laneCaption(missing, cause.alone.data.missed);
     const swings = cause.swings;
     const takers = takersOf(cause);
     // a build of one copy: every inserter on the lanes that miss swings, in order along the belt
-    const missedLanes = checked.rows.filter(row => row.state.kind === 'short').map(row => ({ belt_id: row.belt_id, lane: row.lane }));
-    const along = takersAlongOf(assumptions?.laneTakers, missedLanes, takers.map(it => it.inserter_id));
+    const missed_lanes = checked.rows.filter(row => row.state.kind === 'short').map(row => ({ belt_id: row.belt_id, lane: row.lane }));
+    const along = takersAlongOf(assumptions?.laneTakers, missed_lanes, takers.map(it => it.inserter_id));
     const rows = swings === undefined ? [] : stripRowsOf(swings, itemLabel, named, takers[0]?.inserter_id ?? 0);
-    const span = Math.max(0, ...rows.map(it => it.windowCycles));
+    const span = Math.max(0, ...rows.map(it => it.window_cycles));
     const other = cause.changes?.data.other_clock ?? null;
     return <Box ref={ref} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2.25, minWidth: 0 }} data-missed-swings={cause.kind}>
         <Figure title={named ? ONE_COPY_WORDS.pictureOne : MISSED_SWINGS_COPY.pictureOne} caption={caption}>
-            <CopiesPicture cause={cause} copies={copies} width={width} narrow={narrow} laneItems={laneItems} label={labels.one} named={named} along={along} />
+            <CopiesPicture cause={cause} copies={copies} width={width} narrow={narrow} lane_items={lane_items} label={labels.one} named={named} along={along} />
         </Figure>
         {swings !== undefined && rows.length > 0 && <Figure title={named ? ONE_COPY_WORDS.pictureTwo(span, takers.map(it => it.inserter_id > 0 ? named(it.inserter_id) : ONE_COPY_WORDS.outputInserter)) : MISSED_SWINGS_COPY.pictureTwo(span, missing)}
             caption={swings.kind === 'join' ? MISSED_SWINGS_COPY.joinCaptionTwo(swings.copies[0]?.gives ?? 0) : MISSED_SWINGS_COPY.laneCaptionTwo}
-            extra={<Legend swings={swings} hatch={hatch} oneCopy={named !== null} />}>
+            extra={<Legend swings={swings} hatch={hatch} one_copy={named !== null} />}>
             <WindowCyclesPicture rows={rows} width={width} narrow={narrow} label={labels.two} hatch={hatch} />
         </Figure>}
         {other !== null && <Typography variant="body2" data-other-clock="">

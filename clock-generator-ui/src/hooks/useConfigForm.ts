@@ -51,11 +51,11 @@ export { readConfigFile } from './usePersistedConfigForm';
 interface UseConfigFormResult {
     config: ConfigFormData;
     /** False until the config saved in localStorage is checked and loaded */
-    isLoaded: boolean;
+    is_loaded: boolean;
     /** Why the saved config could not be checked, so it is never loaded; null otherwise */
-    loadError: string | null;
+    load_error: string | null;
     /** Tells the user the saved config could not be loaded and where it was backed up; null when there is no news */
-    loadNotice: string | null;
+    load_notice: string | null;
     dismissLoadNotice: () => void;
     /** Your builds: the builds kept in this browser, and the one open in this tab */
     library: BuildLibrary;
@@ -108,12 +108,12 @@ interface UseConfigFormResult {
     // Import/Export
     importConfig: (config: Config, prototypeSource?: MachineFormData['_prototype_source']) => void;
     /** Engine config derived once for this form revision, shared by validation and generation. */
-    engineConfig: Config;
+    engine_config: Config;
     /**
      * The config Export gives: until the saved config is loaded, that one rather than the defaults, so it can be saved
      * even when the engine's worker fails to start; null when it cannot be turned into a config
      */
-    exportableConfig: Config | null;
+    exportable_config: Config | null;
     resetConfig: () => void;
 
     // Inserter fix auto-fill
@@ -160,28 +160,28 @@ export function useConfigForm(): UseConfigFormResult {
     }, [setConfig]);
 
     // Import/Export
-    const importConfig = useCallback((imported: Config, prototypeSource?: MachineFormData['_prototype_source']) => {
-        setConfig(configToFormData(imported, prototypeSource));
+    const importConfig = useCallback((imported: Config, prototype_source?: MachineFormData['_prototype_source']) => {
+        setConfig(configToFormData(imported, prototype_source));
     }, [setConfig]);
 
-    const engineConfig = useMemo(() => formDataToConfig(config), [config]);
+    const engine_config = useMemo(() => formDataToConfig(config), [config]);
 
-    const exportableConfig = useMemo((): Config | null => {
+    const exportable_config = useMemo((): Config | null => {
         if (unchecked === null) {
-            return engineConfig;
+            return engine_config;
         }
         try {
             return formDataToConfig(unchecked);
         } catch {
             return null;
         }
-    }, [unchecked, engineConfig]);
+    }, [unchecked, engine_config]);
 
     return {
         config,
-        isLoaded,
-        loadError,
-        loadNotice,
+        is_loaded: isLoaded,
+        load_error: loadError,
+        load_notice: loadNotice,
         dismissLoadNotice,
         library,
         setConfig,
@@ -189,8 +189,8 @@ export function useConfigForm(): UseConfigFormResult {
         commitBuildReplacement,
         ...edits,
         importConfig,
-        engineConfig,
-        exportableConfig,
+        engine_config,
+        exportable_config,
         resetConfig,
     };
 }

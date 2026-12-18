@@ -7,13 +7,13 @@ import type { FlowPort } from '../utils/flowRouting';
  */
 export function FlowNodeHandles({ data }: { data: Node['data'] }) {
     const ports = (data.routePorts as FlowPort[] | undefined) ?? [];
-    const entity = 'entityType' in data, drill = 'drillId' in data;
+    const entity = 'entity_type' in data, drill = 'drill_id' in data;
     const defaults: (Omit<FlowPort, 'id'> & { id?: string })[] = [];
     if ((!entity || data.half !== 'in') && !drill) defaults.push({ type: 'target', id: data.vertical ? 'in' : undefined,
         position: data.vertical ? data.vertical === 'down' ? Position.Top : Position.Bottom : Position.Left, fraction: 0.5 });
     if (!entity || data.half !== 'out') defaults.push({ type: 'source', id: data.vertical ? 'out' : undefined,
         position: data.vertical ? data.vertical === 'down' ? Position.Bottom : Position.Top : Position.Right, fraction: 0.5 });
-    if (data.verticalHandles) defaults.push(
+    if (data.vertical_handles) defaults.push(
         { type: 'target', id: 'top-in', position: Position.Top, fraction: 0.35 },
         { type: 'source', id: 'top-out', position: Position.Top, fraction: 0.65 },
         { type: 'source', id: 'bottom-out', position: Position.Bottom, fraction: 0.35 },

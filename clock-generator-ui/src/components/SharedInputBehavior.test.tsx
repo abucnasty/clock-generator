@@ -30,7 +30,7 @@ it('shows the quality pip on the selected Near lane and in its menu', async () =
 it('announces the Delete shortcut on filled chest filter slots', async () => {
     const onRemoveFilter = vi.fn();
     const { user } = show(<ChestFilterSlotSelector filters={[{ item_name: itemRef('iron-plate'), quantity: 5 }]}
-        itemNames={['iron-plate']} onFilterChange={vi.fn()} onRemoveFilter={onRemoveFilter} />);
+        item_names={['iron-plate']} onFilterChange={vi.fn()} onRemoveFilter={onRemoveFilter} />);
     const filled = screen.getByRole('button', { name: /^Filter 1:/ });
     const empty = screen.getByRole('button', { name: 'Configure filter 2' });
     expect(filled.getAttribute('aria-keyshortcuts')).toBe('Delete');

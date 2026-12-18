@@ -12,7 +12,7 @@ const paletteColor = ({ main, light, dark, on }: ThemeTokens['role'][keyof Theme
  */
 function grammarComponents(theme: Theme): ThemeOptions['components'] {
     const { surface: SURFACE, role: ROLE, text: TEXT, control: CONTROL, hover: HOVER } = theme.factorio;
-    const titleBand = { backgroundColor: SURFACE.titleBar };
+    const title_band = { backgroundColor: SURFACE.titleBar };
     const edge = `1px solid ${CONTROL.edge}`;
     const light = theme.palette.mode === 'light';
     return {
@@ -46,7 +46,7 @@ function grammarComponents(theme: Theme): ThemeOptions['components'] {
         MuiDialogTitle: {
             styleOverrides: {
                 root: {
-                    ...titleBand,
+                    ...title_band,
                     fontWeight: 600,
                     paddingTop: theme.spacing(1),
                     paddingBottom: theme.spacing(1),
@@ -74,7 +74,7 @@ function grammarComponents(theme: Theme): ThemeOptions['components'] {
         MuiAccordionSummary: {
             styleOverrides: {
                 root: {
-                    ...titleBand,
+                    ...title_band,
                     minHeight: 40,
                     '&.Mui-expanded': { minHeight: 40 },
                 },
@@ -216,10 +216,10 @@ function buildTheme(mode: ResolvedColorScheme): Theme {
 
     // three steps, so that each set of components reads the palette above: 1.11's accessibility rules (the focus ring),
     // then the colour roles and shapes; `createTheme` merges them, so a component in both keeps the rules of each
-    const withA11y = createTheme(base, { components: a11yThemeComponents(base) });
+    const with_a11y = createTheme(base, { components: a11yThemeComponents(base) });
 
     /** The site's one theme */
-    return createTheme(withA11y, { components: grammarComponents(withA11y) });
+    return createTheme(with_a11y, { components: grammarComponents(with_a11y) });
 }
 
 const themes = new Map<ResolvedColorScheme, Theme>();
@@ -231,4 +231,4 @@ export function createAppTheme(mode: ResolvedColorScheme): Theme {
 }
 
 /** Backward-compatible reference for existing dark-theme contract tests. */
-export const appTheme = createAppTheme('dark');
+export const app_theme = createAppTheme('dark');

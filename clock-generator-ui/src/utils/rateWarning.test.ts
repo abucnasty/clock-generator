@@ -8,10 +8,10 @@ import { AUTOMATION_240, viewOf } from '../test/checkedLanesFixtures';
 type Clock = Pick<ClockAlternativeView, 'verdict' | 'assessment' | 'ranking' | 'deadlockRisk'>;
 
 /** A clock running at `itemsPerSecond`, `offTarget` from the target (negative: short of it) */
-const clock = (itemsPerSecond: number, offTarget: number, meetsTarget = offTarget === 0): Clock => ({
+const clock = (items_per_second: number, off_target: number, meets_target = off_target === 0): Clock => ({
     verdict: 'stable',
-    assessment: { items_per_second: itemsPerSecond } as ClockAlternativeView['assessment'],
-    ranking: { meets_target_rate: meetsTarget, rate_off_target: offTarget } as ClockAlternativeView['ranking'],
+    assessment: { items_per_second } as ClockAlternativeView['assessment'],
+    ranking: { meets_target_rate: meets_target, rate_off_target: off_target } as ClockAlternativeView['ranking'],
     deadlockRisk: null,
 });
 
@@ -50,11 +50,11 @@ describe('copyBlueprintLabelOf', () => {
     });
 
     it('agrees with the warning said when the blueprint is copied', () => {
-        const short = clock(192, -48), atTarget = clock(240, 0, true);
+        const short = clock(192, -48), at_target = clock(240, 0, true);
         expect(rateWarningOf(short)).not.toBeNull();
         expect(copyBlueprintLabelOf(short, false)).toBe('Copy blueprint (192/s, below setpoint)');
-        expect(rateWarningOf(atTarget)).toBeNull();
-        expect(copyBlueprintLabelOf(atTarget, false)).toBe('Copy blueprint');
+        expect(rateWarningOf(at_target)).toBeNull();
+        expect(copyBlueprintLabelOf(at_target, false)).toBe('Copy blueprint');
     });
 
     it('uses fluid units for a missed fluid setpoint', () => {
@@ -260,11 +260,11 @@ describe('warnings on a selected No clock card', () => {
     it('keeps the expected-output warning without an ordinary rate comparison', () => {
         const view = { ...windowed, ranking: { ...windowed.ranking, rate_off_target: -48 },
             assessment: { ...windowed.assessment, items_per_second: 192 } };
-        const windowedWarning = 'This clock’s output rate differs from the setpoint: it runs at 192/s; requested 240/s in the simulator. '
+        const windowed_warning = 'This clock’s output rate differs from the setpoint: it runs at 192/s; requested 240/s in the simulator. '
             + 'This clock does not hold its expected output in the modeled clock checks.';
         const unclocked = withNoWindows(view);
-        expect(cardWarningOf(view)).toBe(windowedWarning);
-        expect(rateWarningOf(unclocked)).toBe(windowedWarning);
+        expect(cardWarningOf(view)).toBe(windowed_warning);
+        expect(rateWarningOf(unclocked)).toBe(windowed_warning);
         expect(cardWarningOf(unclocked)).toBe('The unclocked run does not hold its expected output in the simulator.');
     });
 

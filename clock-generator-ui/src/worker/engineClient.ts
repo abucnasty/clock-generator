@@ -8,11 +8,11 @@ import type { EngineAnswers, EngineQuery, WorkerRequest, WorkerResponse } from '
 
 const FACTORIO_DATA_URL = '/data-filtered.json';
 
-let factorioData: Promise<string> | null = null;
+let factorio_data: Promise<string> | null = null;
 
 /** The text of the game data, fetched once and handed to every worker */
 export function loadFactorioData(): Promise<string> {
-    factorioData ??= fetch(FACTORIO_DATA_URL)
+    factorio_data ??= fetch(FACTORIO_DATA_URL)
         .then((response) => {
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
@@ -20,10 +20,10 @@ export function loadFactorioData(): Promise<string> {
             return response.text();
         })
         .catch((error) => {
-            factorioData = null;
+            factorio_data = null;
             throw new Error(`Failed to fetch the game data: ${error instanceof Error ? error.message : String(error)}`);
         });
-    return factorioData;
+    return factorio_data;
 }
 
 export function createSimulationWorker(): Worker {
@@ -33,11 +33,11 @@ export function createSimulationWorker(): Worker {
 interface QueryWorker {
     worker: Worker;
     ready: Promise<void>;
-    sentCore: boolean;
+    sent_core: boolean;
 }
 
-let queryWorker: QueryWorker | null = null;
-let nextRequestId = 0;
+let query_worker: QueryWorker | null = null;
+let next_request_id = 0;
 const pending = new Map<number, { resolve: (answer: unknown) => void; reject: (error: Error) => void }>();
 
 /** The worker that answers the queries, started on the first one; it lives until it crashes */
@@ -69,8 +69,8 @@ function startQueryWorker(): QueryWorker {
             }
             pending.clear();
             worker.terminate();
-            if (queryWorker?.worker === worker) {
-                queryWorker = null;
+            if (query_worker?.worker === worker) {
+                query_worker = null;
             }
         };
         loadFactorioData().then(
@@ -81,29 +81,29 @@ function startQueryWorker(): QueryWorker {
     ready.catch(() => {
         // the next query starts a new worker
         worker.terminate();
-        if (queryWorker?.worker === worker) queryWorker = null;
+        if (query_worker?.worker === worker) query_worker = null;
     });
-    return { worker, ready, sentCore: false };
+    return { worker, ready, sent_core: false };
 }
 
 /** Asks the engine, once its worker has the game data; rejects with the message of what the engine threw */
 export async function askEngine<Q extends EngineQuery>(query: Q): Promise<EngineAnswers[Q['kind']]> {
-    queryWorker ??= startQueryWorker();
-    const current = queryWorker;
+    query_worker ??= startQueryWorker();
+    const current = query_worker;
     const { worker } = current;
     await current.ready;
     const simulates = query.kind === 'repeated-unit-conversion' || query.kind === 'timeline-recording';
-    const assets = simulates && !current.sentCore ? await generationCore() : undefined;
-    if (current !== queryWorker) throw new Error('Engine worker stopped.');
-    const core = current.sentCore ? undefined : assets;
-    const requestId = ++nextRequestId;
+    const assets = simulates && !current.sent_core ? await generationCore() : undefined;
+    if (current !== query_worker) throw new Error('Engine worker stopped.');
+    const core = current.sent_core ? undefined : assets;
+    const request_id = ++next_request_id;
     return new Promise((resolve, reject) => {
-        pending.set(requestId, { resolve: resolve as (answer: unknown) => void, reject });
+        pending.set(request_id, { resolve: resolve as (answer: unknown) => void, reject });
         try {
-            worker.postMessage({ type: 'query', requestId, query, ...(core && { core }) } satisfies WorkerRequest);
-            if (core) current.sentCore = true;
+            worker.postMessage({ type: 'query', requestId: request_id, query, ...(core && { core }) } satisfies WorkerRequest);
+            if (core) current.sent_core = true;
         } catch (error) {
-            pending.delete(requestId);
+            pending.delete(request_id);
             reject(error);
         }
     });

@@ -4,14 +4,14 @@ import type { ClockAlternativeView } from '../worker/types';
 import { assumptionsText, freeLaneDropText, modeledDetails, modeledStartText, phaseChecksText } from './modelAssumptions';
 
 describe('assumptionsText', () => {
-    const none = { count: 4, missingType: 0, missingQuality: 0, automatic: 0, unavailable: 0 };
+    const none = { count: 4, missing_type: 0, missing_quality: 0, automatic: 0, unavailable: 0 };
 
     it('says nothing was assumed when the build sets every type, quality and hand size', () => {
         expect(assumptionsText(none)).toBe('Inserter types, qualities and hand sizes are all set in your build; none were assumed.');
     });
 
     it('says what was assumed, and how many inserters it is for', () => {
-        expect(assumptionsText({ ...none, missingType: 2, missingQuality: 1, automatic: 3, unavailable: 1 }))
+        expect(assumptionsText({ ...none, missing_type: 2, missing_quality: 1, automatic: 3, unavailable: 1 }))
             .toBe('2 inserters have no type set, so stack inserter timing is assumed. 1 inserter has no quality set, so legendary timing is assumed. '
                 + 'Hand sizes: 1 are set in your build and 3 follow your research (1 unavailable: supported types assume full research).');
     });
@@ -43,10 +43,10 @@ describe('the model texts', () => {
         expect(modeledDetails({ assumptions: before } as unknown as ClockAlternativeView, item => words(item.name), words)[0]).toMatch(/^Machine 3 gets a kick start/);
     });
     it('names the belt and the inserters of an output drop by their items, from the names the engine carried', () => {
-        const outputDrops = [{ beltId: 1, inserterIds: [1, 2], mode: 'shared-lanes' as const }, { beltId: 2, inserterIds: [3], mode: 'free-lane' as const }];
-        const entityNames = { 'belt:1': 'grenade belt', 'inserter:1': 'inserter (inserter 1) that drops grenade', 'inserter:2': 'inserter (inserter 2) that drops grenade',
+        const output_drops = [{ beltId: 1, inserterIds: [1, 2], mode: 'shared-lanes' as const }, { beltId: 2, inserterIds: [3], mode: 'free-lane' as const }];
+        const entity_names = { 'belt:1': 'grenade belt', 'inserter:1': 'inserter (inserter 1) that drops grenade', 'inserter:2': 'inserter (inserter 2) that drops grenade',
             'belt:2': 'coal belt' };
-        const assumptions = { kickStarts: [], outputDrops, overrides: undefined, machineFuel: [], entityNames };
+        const assumptions = { kickStarts: [], outputDrops: output_drops, overrides: undefined, machineFuel: [], entityNames: entity_names };
         expect(modeledDetails({ assumptions } as unknown as ClockAlternativeView)).toEqual([
             'The grenade belt: the drop positions you gave are used to space the drops of the inserter (inserter 1) that drops grenade, '
                 + 'the inserter (inserter 2) that drops grenade on the belt.',

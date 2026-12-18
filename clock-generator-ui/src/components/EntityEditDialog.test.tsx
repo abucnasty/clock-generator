@@ -38,7 +38,7 @@ async function dirtyMachineDraft(user: UserEvent) {
     await user.type(speed, '2');
 }
 const frames = new Map<number, FrameRequestCallback>();
-let nextFrame = 0;
+let next_frame = 0;
 const flushFrames = () => {
     const pending = [...frames.values()];
     frames.clear();
@@ -51,19 +51,19 @@ const actions = [
 
 beforeEach(() => {
     frames.clear();
-    nextFrame = 0;
+    next_frame = 0;
     vi.stubGlobal('requestAnimationFrame', vi.fn((callback: FrameRequestCallback) => {
-        frames.set(++nextFrame, callback);
-        return nextFrame;
+        frames.set(++next_frame, callback);
+        return next_frame;
     }));
     vi.stubGlobal('cancelAnimationFrame', vi.fn((frame: number) => { frames.delete(frame); }));
     const config = createDefaultConfig();
     const machine = { ...config.machines[0], recipe: fixtureItem('iron-gear-wheel'), prototype: 'assembling-machine-1' };
     props = {
-        open: true, onClose: vi.fn(), entityType: 'machine', entityId: 1, machines: [machine], inserters: [], belts: [], chests: [],
-        recipeNames: ['iron-gear-wheel'], itemNames: [], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('current-fallback')] }),
+        open: true, onClose: vi.fn(), entity_type: 'machine', entity_id: 1, machines: [machine], inserters: [], belts: [], chests: [],
+        recipe_names: ['iron-gear-wheel'], item_names: [], mined_item_names: [], getRecipeInfo: () => ({ ingredients: [], results: [fixtureItem('current-fallback')] }),
         onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(),
-        outputTransfers: [{ source: { type: 'machine', id: 1 }, physical_target: { type: 'chest', id: 1 }, mechanism: 'result-placement', status: 'known', results: [
+        output_transfers: [{ source: { type: 'machine', id: 1 }, physical_target: { type: 'chest', id: 1 }, mechanism: 'result-placement', status: 'known', results: [
             { item_name: { name: "iron-gear-wheel", quality: "normal" }, direct: 'accepted', inserters: [{ inserter_id: 7, target: { type: 'chest', id: 1 } }], coverage: 'covered' },
             { item_name: { name: "missing-product", quality: "normal" }, direct: 'rejected', inserters: [], coverage: 'missing' },
         ] }],
@@ -74,7 +74,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 it('clears unsaved changes when a drill returns to its original machine', async () => {
     const { user } = Render({
-        entityType: 'drill',
+        entity_type: 'drill',
         onUpdateDrill: vi.fn(),
         machines: [props.machines[0], { ...props.machines[0], id: 2, _uuid: 'other-machine' }],
         drills: [{
@@ -176,7 +176,7 @@ describe('EntityEditDialog route actions', () => {
     });
 
     it('withholds stale machine facts while updating and shows the recipe fallback items', () => {
-        Render({ outputTransfers: null });
+        Render({ output_transfers: null });
         expect(screen.getByRole('group', { name: 'current-fallback' })).toBeDefined();
         expect(screen.queryByRole('group', { name: 'stale-fact' })).toBeNull();
     });
@@ -187,7 +187,7 @@ describe('a belt edited from the diagram', () => {
     const roles = [{ belt_id: 1, lane: 1 as const, role: 'input' as const }, { belt_id: 1, lane: 2 as const, role: 'input' as const }];
 
     it('shows the Lanes fields of the Belts section, with the engine\'s values in grey', () => {
-        Render({ entityType: 'belt', entityId: 1, belts: [belt], copies: 9, laneFactsOf: draft => draftLaneFactsOf(draft, [belt], roles, undefined) });
+        Render({ entity_type: 'belt', entity_id: 1, belts: [belt], copies: 9, laneFactsOf: draft => draftLaneFactsOf(draft, [belt], roles, undefined) });
         const dialog = screen.getByRole('dialog');
         expect(within(dialog).getByRole('combobox', { name: 'Lane end, Belt 1, lane 1' }).textContent).toBe('Dead end, not stated');
         expect(within(dialog).getByRole('combobox', { name: 'Lane end, Belt 1, lane 2' }).textContent).toBe('Infinite');
@@ -199,7 +199,7 @@ describe('a belt edited from the diagram', () => {
     it('opens on the belt after the dialog showed a machine, never reading the machine\'s draft as the belt', async () => {
         const { close, rerender } = Render({ belts: [belt], laneFactsOf: draft => draftLaneFactsOf(draft, [belt], roles, undefined) });
         await close();
-        rerender({ open: true, entityType: 'belt', entityId: 1 });
+        rerender({ open: true, entity_type: 'belt', entity_id: 1 });
         expect(screen.getByRole('dialog', { name: 'Belt 1' })).toBeDefined();
     });
 
@@ -215,7 +215,7 @@ describe('EntityEditDialog of an infinity chest that a belt pickup fills', () =>
     it('offers no Enable removal once removal is turned off', async () => {
         const belt: BeltFormData = { id: 1, _uuid: 'belt-1', type: 'turbo-transport-belt', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }] };
         const { user } = Render({
-            entityType: 'chest', entityId: 1, belts: [belt],
+            entity_type: 'chest', entity_id: 1, belts: [belt],
             chests: [{ id: 1, _uuid: 'chest-1', type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
             inserters: [
                 { id: 1, _uuid: 'inserter-1', stack_size: 16, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 } },

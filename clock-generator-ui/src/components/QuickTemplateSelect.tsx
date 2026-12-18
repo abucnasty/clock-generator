@@ -31,18 +31,18 @@ const STEP_COPY = {
 } as const;
 
 interface QuickTemplateSelectProps {
-    sourceType: EndType;
-    sinkType: EndType;
+    source_type: EndType;
+    sink_type: EndType;
     /** The items the inserter moves, the first of which the item picker starts on */
-    movedItems: ItemRef[];
+    moved_items: ItemRef[];
     /** The items of the inserter's two ends, which the item picker offers */
-    availableItems: ItemRef[];
-    stackSize?: number;
+    available_items: ItemRef[];
+    stack_size?: number;
     /** The rule set and latch a template would replace */
-    ruleSet: RuleSet;
-    latchEnabled: boolean;
+    rule_set: RuleSet;
+    latch_enabled: boolean;
     /** The prefix of the form's field ids */
-    idPrefix: string;
+    id_prefix: string;
     /** Called on Replace, with the template's rule, its name and whether it replaced a rule of the player's */
     onApply: (ruleSet: RuleSet, release: RuleSet | undefined, templateName: string, replaced: boolean) => void;
 }
@@ -52,45 +52,45 @@ interface QuickTemplateSelectProps {
  * template needs and says what it replaces; nothing changes until Replace conditions.
  */
 export function QuickTemplateSelect({
-    sourceType,
-    sinkType,
-    movedItems,
-    availableItems,
-    stackSize,
-    ruleSet,
-    latchEnabled,
-    idPrefix,
+    source_type,
+    sink_type,
+    moved_items,
+    available_items,
+    stack_size,
+    rule_set,
+    latch_enabled,
+    id_prefix,
     onApply,
 }: QuickTemplateSelectProps) {
-    const templates = templatesFor(sourceType, sinkType);
+    const templates = templatesFor(source_type, sink_type);
     const [chosen, setChosen] = useState<RuleTemplate | null>(null);
     const [item, setItem] = useState<ItemRef | null>(null);
     const [amount, setAmount] = useState('');
     const [tried, setTried] = useState(false);
     // the Select's handle, whose focus() focuses the list button
-    const selectRef = useRef<HTMLInputElement>(null);
-    const replaceRef = useRef<HTMLButtonElement>(null);
+    const select_ref = useRef<HTMLInputElement>(null);
+    const replace_ref = useRef<HTMLButtonElement>(null);
     // where the focus goes after the render that shows (or hides) the step
-    const focusAfterRender = useRef<'step' | 'select' | null>(null);
+    const focus_after_render = useRef<'step' | 'select' | null>(null);
 
-    const itemId = `${idPrefix}-template-item`;
-    const amountId = `${idPrefix}-template-amount`;
-    const headingId = `${idPrefix}-template-heading`;
+    const item_id = `${id_prefix}-template-item`;
+    const amount_id = `${id_prefix}-template-amount`;
+    const heading_id = `${id_prefix}-template-heading`;
 
-    const amountNumber = wholeTicksOf(amount);
-    const itemProblem = chosen?.needsItem && !item ? PROBLEM_TEXT.pickItem : undefined;
-    const amountProblem = chosen?.needsAmount && (amountNumber === null || amountNumber < 1) ? STEP_COPY.amountProblem : undefined;
+    const amount_number = wholeTicksOf(amount);
+    const item_problem = chosen?.needs_item && !item ? PROBLEM_TEXT.pickItem : undefined;
+    const amount_problem = chosen?.needs_amount && (amount_number === null || amount_number < 1) ? STEP_COPY.amountProblem : undefined;
 
     useEffect(() => {
-        const target = focusAfterRender.current;
+        const target = focus_after_render.current;
         if (target === null) return;
-        focusAfterRender.current = null;
+        focus_after_render.current = null;
         if (target === 'select') {
-            selectRef.current?.focus();
+            select_ref.current?.focus();
         } else if (chosen) {
-            const first = chosen.needsItem ? itemId : chosen.needsAmount ? amountId : null;
+            const first = chosen.needs_item ? item_id : chosen.needs_amount ? amount_id : null;
             if (first) document.getElementById(first)?.focus();
-            else replaceRef.current?.focus();
+            else replace_ref.current?.focus();
         }
     });
 
@@ -100,73 +100,73 @@ export function QuickTemplateSelect({
         const template = templates.find((t) => t.id === id);
         if (!template) return;
         setChosen(template);
-        setItem(movedItems.find((moved) => availableItems.some(available => sameItem(available, moved))) ?? null);
-        setAmount(`${defaultAmount(stackSize)}`);
+        setItem(moved_items.find((moved) => available_items.some(available => sameItem(available, moved))) ?? null);
+        setAmount(`${defaultAmount(stack_size)}`);
         setTried(false);
-        focusAfterRender.current = 'step';
+        focus_after_render.current = 'step';
     };
 
     const cancel = () => {
         setChosen(null);
-        focusAfterRender.current = 'select';
+        focus_after_render.current = 'select';
     };
 
     // nothing of the player's is lost: the rule is the untouched default and has no latch
-    const untouched = isDefaultRuleSet(ruleSet) && !latchEnabled;
+    const untouched = isDefaultRuleSet(rule_set) && !latch_enabled;
 
     const replace = () => {
         if (!chosen) return;
-        if (itemProblem || amountProblem) {
+        if (item_problem || amount_problem) {
             setTried(true);
-            document.getElementById(itemProblem ? itemId : amountId)?.focus();
+            document.getElementById(item_problem ? item_id : amount_id)?.focus();
             return;
         }
-        const rule = templateRule(chosen.id, { item, amount: amountNumber ?? 0 });
+        const rule = templateRule(chosen.id, { item, amount: amount_number ?? 0 });
         setChosen(null);
-        onApply(rule.ruleSet, rule.release, chosen.name, !untouched);
+        onApply(rule.rule_set, rule.release, chosen.name, !untouched);
     };
 
 
     return (
         <Box sx={{ mb: 2 }}>
-            <SelectField label="Quick templates" inputAriaLabel={SELECT_NAMES.quickTemplates} inputRef={selectRef} fullWidth
+            <SelectField label="Quick templates" input_aria_label={SELECT_NAMES.quickTemplates} input_ref={select_ref} fullWidth
                 placeholder="Select a template to apply..." options={templates.map(template => template.id)} onChange={choose}
                 renderOption={id => { const template = templates.find(t => t.id === id)!; return <OptionWithNote label={template.name} note={template.description} />; }} />
 
             {chosen && (
                 <Box
                     role="group"
-                    aria-labelledby={headingId}
+                    aria-labelledby={heading_id}
                     data-template-step=""
                     sx={{ mt: 1.5, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}
                 >
-                    <Typography id={headingId} variant="subtitle2" component="h3">
+                    <Typography id={heading_id} variant="subtitle2" component="h3">
                         {STEP_COPY.heading(chosen.name)}
                     </Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
                         {chosen.description}
                     </Typography>
                     <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                        {chosen.needsItem && (
+                        {chosen.needs_item && (
                             <ItemPickerField
                                 value={item}
-                                options={[...new Set(availableItems.map(available => available.name))]}
+                                options={[...new Set(available_items.map(available => available.name))]}
                                 onChange={(value) => setItem(value)}
                                 label={STEP_COPY.item}
-                                inputAriaLabel={STEP_COPY.item}
-                                inputId={itemId}
+                                input_aria_label={STEP_COPY.item}
+                                input_id={item_id}
                                 sx={{ width: { xs: '100%', sm: 300 } }}
-                                errorText={tried ? itemProblem : undefined}
+                                error_text={tried ? item_problem : undefined}
                             />
                         )}
-                        {chosen.needsAmount && (
+                        {chosen.needs_amount && (
                             <NumberField
-                                id={amountId}
+                                id={amount_id}
                                 label={STEP_COPY.amount}
                                 size="small"
                                 draft={{ text: amount, onChange: setAmount }}
-                                error={tried && amountProblem !== undefined}
-                                helperText={tried ? amountProblem : undefined}
+                                error={tried && amount_problem !== undefined}
+                                helper_text={tried ? amount_problem : undefined}
                                 sx={{ width: 180 }}
                                 min={1} inputMode="numeric"
                             />
@@ -174,12 +174,12 @@ export function QuickTemplateSelect({
                     </Box>
                     {!untouched && (
                         <Typography variant="body2" sx={{ mt: 1.5 }}>
-                            {STEP_COPY.replaces(replacedCount(ruleSet), latchEnabled)}
+                            {STEP_COPY.replaces(replacedCount(rule_set), latch_enabled)}
                         </Typography>
                     )}
                     <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 1.5 }}>
                         <Button onClick={cancel} color="inherit">Cancel</Button>
-                        <Button ref={replaceRef} onClick={replace} variant="contained" color="secondary">
+                        <Button ref={replace_ref} onClick={replace} variant="contained" color="secondary">
                             {untouched ? BUTTON_NAMES.useTemplate : BUTTON_NAMES.replaceConditions}
                         </Button>
                     </Box>

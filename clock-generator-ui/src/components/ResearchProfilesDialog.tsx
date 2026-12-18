@@ -26,7 +26,7 @@ import { NumberField } from './NumberField';
 import { ResearchProfileSelect } from './ResearchProfileSelect';
 
 /** The page's localStorage, reached only inside the calls: in some browsers merely reading `localStorage` throws */
-const pageStorage: StorageLike = {
+const page_storage: StorageLike = {
     getItem: key => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
     removeItem: key => window.localStorage.removeItem(key),
@@ -82,7 +82,7 @@ interface ResearchProfilesDialogProps {
     open: boolean;
     onClose: () => void;
     /** The recipe ids the picker offers for a recipe's productivity */
-    recipeOptions: string[];
+    recipe_options: string[];
     /** Where the profiles are kept; this page's localStorage by default */
     storage?: StorageLike;
     /** Makes the id of a new profile */
@@ -90,16 +90,16 @@ interface ResearchProfilesDialogProps {
 }
 
 /** The research profiles: a list to choose from, the actions on it, and the numbers of the one chosen */
-export function ResearchProfilesDialog({ open, onClose, recipeOptions, storage, newId }: ResearchProfilesDialogProps) {
-    return <AppDialog open={open} onClose={onClose} title="Research profiles" maxWidth="md" cancel="Close"
+export function ResearchProfilesDialog({ open, onClose, recipe_options, storage, newId }: ResearchProfilesDialogProps) {
+    return <AppDialog open={open} onClose={onClose} title="Research profiles" max_width="md" cancel="Close"
         description="The research numbers of your game, kept in this browser under a name.">
-        <ProfilesPanel recipeOptions={recipeOptions} storage={storage ?? pageStorage} newId={newId} />
+        <ProfilesPanel recipe_options={recipe_options} storage={storage ?? page_storage} newId={newId} />
     </AppDialog>;
 }
 
 type Action = 'new' | 'rename' | 'remove' | 'revert' | null;
 
-function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: string[]; storage: StorageLike; newId?: () => string }) {
+function ProfilesPanel({ recipe_options, storage, newId }: { recipe_options: string[]; storage: StorageLike; newId?: () => string }) {
     const { recipeLabel } = useGameNames();
     const [store] = useState(() => openProfileStore(storage, newId));
     // the store changes in place: a counter makes the panel read it again
@@ -107,8 +107,8 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
     const refresh = () => setReads(reads => reads + 1);
     const [chosen, setChosen] = useState(() => store.startingId());
     const [action, setAction] = useState<Action>(null);
-    const [draftName, setDraftName] = useState('');
-    const [draftTemplate, setDraftTemplate] = useState<TemplateId>('all-finite-research');
+    const [draft_name, setDraftName] = useState('');
+    const [draft_template, setDraftTemplate] = useState<TemplateId>('all-finite-research');
     const [refusal, setRefusal] = useState<string | null>(null);
     const [problems, setProblems] = useState<Record<string, string>>({});
     const [adding, setAdding] = useState(false);
@@ -128,8 +128,8 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
     const entry = store.find(chosen) ?? store.find(STARTING_TEMPLATE_ID)!;
     const template = entry.template === null ? undefined : templateOf(entry.template);
     // the template whose numbers the rows show: the chosen one, or the one the chosen profile was made from
-    const shown = entry.isTemplate ? templateOf(entry.id) : template;
-    const readOnly = entry.isTemplate;
+    const shown = entry.is_template ? templateOf(entry.id) : template;
+    const read_only = entry.is_template;
 
     const choose = (id: string) => {
         store.select(id);
@@ -154,7 +154,7 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
     };
     const start = (next: Exclude<Action, null>) => {
         setDraftName(next === 'rename' ? entry.name : '');
-        setDraftTemplate(entry.isTemplate ? templateOf(entry.id)!.id : entry.template ?? 'all-finite-research');
+        setDraftTemplate(entry.is_template ? templateOf(entry.id)!.id : entry.template ?? 'all-finite-research');
         setRefusal(null);
         setAction(next);
     };
@@ -165,7 +165,7 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
             setProblems(shown => ({ ...shown, [key]: `${name} ${RULES[problem.field]}.` }));
             return;
         }
-        setProblems(shown => Object.fromEntries(Object.entries(shown).filter(([shownKey]) => shownKey !== key)));
+        setProblems(shown => Object.fromEntries(Object.entries(shown).filter(([shown_key]) => shown_key !== key)));
         store.setBonuses(entry.id, next);
         refresh();
     };
@@ -196,10 +196,10 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
 
     const bonuses = entry.bonuses;
     const recipes = Object.keys(bonuses.recipes);
-    const atTemplate = template !== undefined && sameBonuses(bonuses, template.bonuses);
-    const markYours = {
-        mining: shown?.setYours.mining === true && bonuses.mining_drill_productivity_bonus === shown.bonuses.mining_drill_productivity_bonus,
-        recipes: shown?.setYours.recipes === true && sameRecipes(bonuses, shown.bonuses),
+    const at_template = template !== undefined && sameBonuses(bonuses, template.bonuses);
+    const mark_yours = {
+        mining: shown?.set_yours.mining === true && bonuses.mining_drill_productivity_bonus === shown.bonuses.mining_drill_productivity_bonus,
+        recipes: shown?.set_yours.recipes === true && sameRecipes(bonuses, shown.bonuses),
     };
     const yours = (<Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>Set yours</Typography>);
 
@@ -210,76 +210,76 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
                 <ResearchProfileSelect entries={entries} value={entry.id} onChange={choose} />
             </Box>
             <Button onClick={() => start('new')}>New</Button>
-            <Button onClick={() => start('rename')} disabled={readOnly}>Rename</Button>
-            <Button onClick={() => finish(store.copy(entry.id), choose)} disabled={readOnly}>Copy</Button>
-            <Button onClick={() => start('remove')} disabled={readOnly} color="error">Remove</Button>
+            <Button onClick={() => start('rename')} disabled={read_only}>Rename</Button>
+            <Button onClick={() => finish(store.copy(entry.id), choose)} disabled={read_only}>Copy</Button>
+            <Button onClick={() => start('remove')} disabled={read_only} color="error">Remove</Button>
         </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', justifyContent: 'space-between' }}>
             <Typography variant="body2" color="text.secondary">
-                {readOnly ? 'A template. Its numbers cannot be changed.'
+                {read_only ? 'A template. Its numbers cannot be changed.'
                     : template ? `Started from the template: ${template.name}` : 'Not started from a template.'}
             </Typography>
-            {readOnly
+            {read_only
                 ? <Button onClick={() => start('new')}>New profile from this template</Button>
                 : null}
-            <Button onClick={() => start('revert')} disabled={readOnly || template === undefined || atTemplate}>Revert to template</Button>
+            <Button onClick={() => start('revert')} disabled={read_only || template === undefined || at_template}>Revert to template</Button>
         </Box>
 
         <Box key={entry.id} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 18rem) auto', justifyContent: 'start', columnGap: 1.5, rowGap: 1.5, alignItems: 'start' }}>
-            <ForceRow icon="electric-mining-drill" label={LABELS.mining} note={markYours.mining ? yours : null}>
-                <NumberField inputAriaLabel={LABELS.mining} value={bonuses.mining_drill_productivity_bonus} readOnly={readOnly} min={0} step={1} size="small" displayDecimals={4}
+            <ForceRow icon="electric-mining-drill" label={LABELS.mining} note={mark_yours.mining ? yours : null}>
+                <NumberField input_aria_label={LABELS.mining} value={bonuses.mining_drill_productivity_bonus} readOnly={read_only} min={0} step={1} size="small" display_decimals={4}
                     onValueCommitted={setNumber('mining_drill_productivity_bonus', LABELS.mining)} problem={problems.mining_drill_productivity_bonus} sx={{ width: 140 }} />
                 <Unit>%</Unit>
             </ForceRow>
             <ForceRow icon="inserter" label={LABELS.inserter} note={<Gives>{`gives an inserter ${inserterHand('inserter', bonuses)}`}</Gives>}>
-                <NumberField inputAriaLabel={LABELS.inserter} value={bonuses.inserter_stack_size_bonus} readOnly={readOnly} min={0} step={1} size="small"
+                <NumberField input_aria_label={LABELS.inserter} value={bonuses.inserter_stack_size_bonus} readOnly={read_only} min={0} step={1} size="small"
                     onValueCommitted={setNumber('inserter_stack_size_bonus', LABELS.inserter)} problem={problems.inserter_stack_size_bonus} sx={{ width: 140 }} />
             </ForceRow>
             <ForceRow icon="bulk-inserter" label={LABELS.bulk}
                 note={<Gives>{`gives a bulk inserter ${inserterHand('bulk-inserter', bonuses)}, a stack inserter ${inserterHand('stack-inserter', bonuses)}`}</Gives>}>
-                <NumberField inputAriaLabel={LABELS.bulk} value={bonuses.bulk_inserter_capacity_bonus} readOnly={readOnly} min={0} max={254} step={1} size="small"
+                <NumberField input_aria_label={LABELS.bulk} value={bonuses.bulk_inserter_capacity_bonus} readOnly={read_only} min={0} max={254} step={1} size="small"
                     onValueCommitted={setNumber('bulk_inserter_capacity_bonus', LABELS.bulk)} problem={problems.bulk_inserter_capacity_bonus} sx={{ width: 140 }} />
             </ForceRow>
             <ForceRow icon="transport-belt" label={LABELS.belt} note={<Gives>{`gives stacks of ${laneStack(bonuses)}`}</Gives>}>
-                <NumberField inputAriaLabel={LABELS.belt} value={bonuses.belt_stack_size_bonus} readOnly={readOnly} min={0} step={1} size="small"
+                <NumberField input_aria_label={LABELS.belt} value={bonuses.belt_stack_size_bonus} readOnly={read_only} min={0} step={1} size="small"
                     onValueCommitted={setNumber('belt_stack_size_bonus', LABELS.belt)} problem={problems.belt_stack_size_bonus} sx={{ width: 140 }} />
             </ForceRow>
         </Box>
 
         <Box component="section" aria-labelledby="research-profile-recipes" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Typography id="research-profile-recipes" variant="subtitle2" component="h3">
-                Recipe productivity{markYours.recipes && yours}
+                Recipe productivity{mark_yours.recipes && yours}
             </Typography>
             {recipes.map(recipe => <Box key={recipe} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flex: '0 1 18rem', width: '18rem', minWidth: 0 }}>
                     <FactorioIcon name={recipe} recipe size={24} alt="" />
                     <Typography variant="body2" noWrap>{recipeLabel(recipe)}</Typography>
                 </Box>
-                <NumberField inputAriaLabel={recipeLabel(recipe)} value={bonuses.recipes[recipe].productivity_bonus} readOnly={readOnly} min={0} step={1} size="small"
-                    displayDecimals={4} onValueCommitted={value => setRecipe(recipe, value)} problem={problems[`recipe:${recipe}`]} sx={{ width: 140 }} />
+                <NumberField input_aria_label={recipeLabel(recipe)} value={bonuses.recipes[recipe].productivity_bonus} readOnly={read_only} min={0} step={1} size="small"
+                    display_decimals={4} onValueCommitted={value => setRecipe(recipe, value)} problem={problems[`recipe:${recipe}`]} sx={{ width: 140 }} />
                 <Unit>%</Unit>
-                {!readOnly && <IconButton size="small" aria-label={`Remove ${recipeLabel(recipe)}`} onClick={() => removeRecipe(recipe)}><Close fontSize="small" /></IconButton>}
+                {!read_only && <IconButton size="small" aria-label={`Remove ${recipeLabel(recipe)}`} onClick={() => removeRecipe(recipe)}><Close fontSize="small" /></IconButton>}
             </Box>)}
             {recipes.length === 0 && <Typography variant="body2" color="text.secondary">No recipe has research productivity.</Typography>}
-            {!readOnly && (adding
-                ? <ItemPickerField kind="recipe-name" label="Recipe to add" inputAriaLabel="Recipe to add" value={null} options={recipeOptions.filter(recipe => !(recipe in bonuses.recipes))}
+            {!read_only && (adding
+                ? <ItemPickerField kind="recipe-name" label="Recipe to add" input_aria_label="Recipe to add" value={null} options={recipe_options.filter(recipe => !(recipe in bonuses.recipes))}
                     onChange={addRecipe} sx={{ minWidth: 200 }} />
                 : <Box><Button onClick={() => setAdding(true)}>Add a recipe</Button></Box>)}
         </Box>
 
-        {(action === 'new' || action === 'rename') && <AppDialog onClose={closeAction} maxWidth="xs" cancel="Cancel"
+        {(action === 'new' || action === 'rename') && <AppDialog onClose={closeAction} max_width="xs" cancel="Cancel"
             title={action === 'new' ? 'New research profile' : 'Rename research profile'}
             onSubmit={() => {
-                if (action === 'new') finish(store.create(draftName, draftTemplate), id => { closeAction(); choose(id); });
-                else if (finish(store.rename(entry.id, draftName))) closeAction();
+                if (action === 'new') finish(store.create(draft_name, draft_template), id => { closeAction(); choose(id); });
+                else if (finish(store.rename(entry.id, draft_name))) closeAction();
             }}
             actions={<Button type="submit" variant="contained">{action === 'new' ? 'Create' : 'Rename'}</Button>}>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
-                <TextField label="Name" value={draftName} onChange={event => { setDraftName(event.target.value); setRefusal(null); }} autoFocus size="small" fullWidth
+                <TextField label="Name" value={draft_name} onChange={event => { setDraftName(event.target.value); setRefusal(null); }} autoFocus size="small" fullWidth
                     error={refusal !== null} helperText={refusal ?? undefined} />
                 {action === 'new' && <FormControl>
                     <FormLabel id="research-profile-start">Start from</FormLabel>
-                    <RadioGroup aria-labelledby="research-profile-start" value={draftTemplate} onChange={event => setDraftTemplate(event.target.value as TemplateId)}>
+                    <RadioGroup aria-labelledby="research-profile-start" value={draft_template} onChange={event => setDraftTemplate(event.target.value as TemplateId)}>
                         {TEMPLATES.map(choice => <FormControlLabel key={choice.id} value={choice.id} control={<Radio size="small" />} label={choice.name} />)}
                     </RadioGroup>
                     <FormHelperText>You can change every number after.</FormHelperText>
@@ -287,14 +287,14 @@ function ProfilesPanel({ recipeOptions, storage, newId }: { recipeOptions: strin
             </Box>
         </AppDialog>}
 
-        {action === 'remove' && <AppDialog onClose={closeAction} maxWidth="xs" title={`Remove "${entry.name}"?`} focusCancel cancel="Cancel"
+        {action === 'remove' && <AppDialog onClose={closeAction} max_width="xs" title={`Remove "${entry.name}"?`} focus_cancel cancel="Cancel"
             description="The profile is deleted from this browser. This cannot be undone."
             actions={<Button color="error" onClick={() => {
                 finish(store.remove(entry.id), () => { setChosen(store.startingId()); setProblems({}); setAdding(false); });
                 closeAction();
             }}>Remove</Button>} />}
 
-        {action === 'revert' && template && <AppDialog onClose={closeAction} maxWidth="xs" title={`Revert "${entry.name}" to "${template.name}"?`} focusCancel cancel="Cancel"
+        {action === 'revert' && template && <AppDialog onClose={closeAction} max_width="xs" title={`Revert "${entry.name}" to "${template.name}"?`} focus_cancel cancel="Cancel"
             description="Every number goes back to the template's. A recipe you added is removed."
             actions={<Button color="error" onClick={() => { finish(store.revert(entry.id)); closeAction(); }}>Revert</Button>} />}
     </Box>;

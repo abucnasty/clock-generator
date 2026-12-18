@@ -36,14 +36,14 @@ function useMachineChoices(machine: Pick<MachineFormData, 'prototype' | 'quality
  * in the picker the recipe has (groups, search, an icon grid); the engine works out how it is simulated from it. A row
  * without one (an older build's) shows no machine until one is chosen.
  */
-export function MachinePrototypeField({ machine, onPatch, inputAriaLabel, sx }: {
-    machine: MachineFormData; onPatch: Patch; inputAriaLabel: string; sx?: SxProps<Theme>;
+export function MachinePrototypeField({ machine, onPatch, input_aria_label, sx }: {
+    machine: MachineFormData; onPatch: Patch; input_aria_label: string; sx?: SxProps<Theme>;
 }) {
     const { itemLabel } = useGameNames();
     const { names, detailOf, data } = useMachineChoices(machine);
     return <Tooltip title={machine.prototype ? `${itemLabel(machine.prototype)}, ${prototypeSourceText(machine._prototype_source)}` : ''} describeChild placement="top">
         <Box sx={[{ display: 'flex', minWidth: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}>
-            <ItemPickerField kind="machine" label="Machine" inputAriaLabel={inputAriaLabel} value={machine.prototype ?? null} options={names} detailOf={detailOf}
+            <ItemPickerField kind="machine" label="Machine" input_aria_label={input_aria_label} value={machine.prototype ?? null} options={names} detailOf={detailOf}
                 icon={machine.prototype ? <MachineIcon machine={machine} size={20} /> : undefined}
                 onChange={value => { if (value) onPatch(machineChoicePatch(value, machine, data)); }} />
         </Box>
@@ -54,19 +54,19 @@ export function MachinePrototypeField({ machine, onPatch, inputAriaLabel, sx }: 
  * A row's machine icon as the button that opens the Machine picker, the one the Machine field has: picking a machine
  * there and here is the same
  */
-export function MachineIconPicker({ machine, onPatch, buttonName, rowName, children }: {
-    machine: MachineFormData; onPatch: Patch; buttonName: string; rowName: string; children: ReactNode;
+export function MachineIconPicker({ machine, onPatch, button_name, row_name, children }: {
+    machine: MachineFormData; onPatch: Patch; button_name: string; row_name: string; children: ReactNode;
 }) {
     const { names, detailOf, data } = useMachineChoices(machine);
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const close = () => setAnchor(null);
     return <>
-        <ButtonBase aria-label={buttonName} aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)}
+        <ButtonBase aria-label={button_name} aria-haspopup="dialog" aria-expanded={anchor !== null} onClick={event => setAnchor(event.currentTarget)}
             sx={{ pointerEvents: 'auto', display: 'inline-flex', borderRadius: 0.5 }}>
             {children}
         </ButtonBase>
-        {anchor && <FilterItemPicker anchor={anchor} label={`Choose a machine for ${rowName}`} kind="machine" initialItem={machine.prototype ? { name: machine.prototype, quality: 'normal' } : null}
-            itemNames={names} detailOf={detailOf} onClose={close} onApply={({ name }) => { onPatch(machineChoicePatch(name, machine, data)); close(); }} />}
+        {anchor && <FilterItemPicker anchor={anchor} label={`Choose a machine for ${row_name}`} kind="machine" initial_item={machine.prototype ? { name: machine.prototype, quality: 'normal' } : null}
+            item_names={names} detailOf={detailOf} onClose={close} onApply={({ name }) => { onPatch(machineChoicePatch(name, machine, data)); close(); }} />}
     </>;
 }
 
@@ -93,17 +93,17 @@ export function RecipeNotMadeNote({ machine, sx }: { machine: Pick<MachineFormDa
  * The machine's quality, a label only: the game's pip on its icon. Its help says it changes neither speed nor clock. A
  * machine without one (an older build's) is Normal, as every entity in the game is unless built otherwise.
  */
-export function MachineQualityField({ machine, onPatch, inputAriaLabel, sx }: {
-    machine: MachineFormData; onPatch: Patch; inputAriaLabel: string; sx?: SxProps<Theme>;
+export function MachineQualityField({ machine, onPatch, input_aria_label, sx }: {
+    machine: MachineFormData; onPatch: Patch; input_aria_label: string; sx?: SxProps<Theme>;
 }) {
     return <Box sx={[{ display: 'flex', alignItems: 'center', gap: 0.5 }, ...(Array.isArray(sx) ? sx : [sx])]}>
-        <QualityField value={machine.quality} inputAriaLabel={inputAriaLabel} onChange={quality => onPatch({ quality })} sx={{ flex: 1, minWidth: 0 }} />
+        <QualityField value={machine.quality} input_aria_label={input_aria_label} onChange={quality => onPatch({ quality })} sx={{ flex: 1, minWidth: 0 }} />
         <HelpButton label="About machine quality"><Typography variant="body2">{MACHINE_QUALITY_HELP}</Typography></HelpButton>
     </Box>;
 }
 
 type MachineNumberProps = Pick<React.ComponentProps<typeof NumberField>,
-    'label' | 'value' | 'defaultValue' | 'placeholder' | 'inputAriaLabel' | 'sx' | 'onValueChange' | 'onValueCommitted'>;
+    'label' | 'value' | 'defaultValue' | 'placeholder' | 'input_aria_label' | 'sx' | 'onValueChange' | 'onValueCommitted'>;
 
 /** Speed inputs share a tenth-step. Values read from blueprints may be smaller than the editor minimum. */
 export function CraftingSpeedField({ label = 'Crafting Speed', imported = false, ...props }: MachineNumberProps & { imported?: boolean }) {

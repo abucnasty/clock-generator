@@ -14,12 +14,12 @@ const STATE_ICON: Record<TestState, (name: string) => ReactNode> = {
 };
 
 /** A box's edge: a failed test and an error stand out; a test that did not run is dashed */
-const EDGE: Record<TestState, { borderColor: string; borderStyle: string }> = {
-    passed: { borderColor: 'divider', borderStyle: 'solid' },
-    failed: { borderColor: 'error.light', borderStyle: 'solid' },
-    error: { borderColor: 'error.main', borderStyle: 'solid' },
-    'not-run': { borderColor: 'divider', borderStyle: 'dashed' },
-    'does-not-apply': { borderColor: 'divider', borderStyle: 'dashed' },
+const EDGE: Record<TestState, { border_color: string; border_style: string }> = {
+    passed: { border_color: 'divider', border_style: 'solid' },
+    failed: { border_color: 'error.light', border_style: 'solid' },
+    error: { border_color: 'error.main', border_style: 'solid' },
+    'not-run': { border_color: 'divider', border_style: 'dashed' },
+    'does-not-apply': { border_color: 'divider', border_style: 'dashed' },
 };
 
 /**

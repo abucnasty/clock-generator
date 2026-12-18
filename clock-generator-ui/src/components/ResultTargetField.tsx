@@ -11,10 +11,10 @@ import { EntitySelector } from './EntitySelector';
 /**
  * The physical receiver at a recycler's output, or no receiver. Empty, and marked, when its container was deleted.
  */
-export function ResultTargetField({ machine, machineLabel, build, getRecipeInfo, onChange, sx }: {
+export function ResultTargetField({ machine, machine_label, build, getRecipeInfo, onChange, sx }: {
     machine: Pick<MachineFormData, 'id' | 'result_target'>;
     /** "Machine 1", which the field's accessible name ends in */
-    machineLabel: string;
+    machine_label: string;
     build: ResultTargetBuild;
     getRecipeInfo?: RecipeLookup;
     onChange: (resultTarget: MachineFormData['result_target']) => void;
@@ -27,10 +27,10 @@ export function ResultTargetField({ machine, machineLabel, build, getRecipeInfo,
     const named = machine.result_target;
     const chosen = named === undefined ? undefined : options.find(option => option.type === named.type && option.id === named.id);
     return <Box sx={[{ display: 'flex', alignItems: 'center', gap: 0.5 }, ...(Array.isArray(sx) ? sx : [sx])]}>
-        <EntitySelector id={focusIdOf({ kind: 'machine-result-target', machineId: machine.id })}
-            label={RESULT_TARGET_TEXT.label} ariaLabel={resultTargetName(machineLabel)}
+        <EntitySelector id={focusIdOf({ kind: 'machine-result-target', machine_id: machine.id })}
+            label={RESULT_TARGET_TEXT.label} aria_label={resultTargetName(machine_label)}
             options={options} value={chosen} error={named !== undefined && !chosen}
-            namedChoice={{ label: RESULT_TARGET_TEXT.none, selected: named === undefined, onSelect: () => onChange(undefined) }}
+            named_choice={{ label: RESULT_TARGET_TEXT.none, selected: named === undefined, onSelect: () => onChange(undefined) }}
             sx={{ flex: 1, minWidth: 0 }}
             onChange={option => onChange({ type: option.type, id: option.id })} />
         <HelpButton label={RESULT_TARGET_TEXT.helpLabel}>

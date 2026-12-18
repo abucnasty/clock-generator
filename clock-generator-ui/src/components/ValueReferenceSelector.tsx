@@ -28,16 +28,16 @@ type SourceSinkType = typeof TargetType[keyof typeof TargetType];
 interface ValueReferenceSelectorProps {
     value: ValueReference;
     onChange: (value: ValueReference) => void;
-    availableItems: ItemRef[];
-    sourceType: SourceSinkType;
-    sinkType: SourceSinkType;
+    available_items: ItemRef[];
+    source_type: SourceSinkType;
+    sink_type: SourceSinkType;
     compact?: boolean;
     /** The element id of the item picker, which a problem with it points at */
-    itemFieldId?: string;
+    item_field_id?: string;
     /** The item picker's accessible name, which says which condition it belongs to: "Item, condition 2" */
-    itemAriaLabel?: string;
+    item_aria_label?: string;
     /** The problem with the item picker, shown under it */
-    itemError?: string;
+    item_error?: string;
 }
 
 function getDefaultValueReference(type: ValueReference['type']): ValueReference {
@@ -65,77 +65,77 @@ function getDefaultValueReference(type: ValueReference['type']): ValueReference 
 }
 
 function needsEntity(type: ValueReference['type']): boolean {
-    const typesNeedingEntity: readonly ValueReference['type'][] = [
+    const types_needing_entity: readonly ValueReference['type'][] = [
         ValueReferenceType.INVENTORY_ITEM,
         ValueReferenceType.AUTOMATED_INSERTION_LIMIT,
         ValueReferenceType.OUTPUT_BLOCK,
         ValueReferenceType.CRAFTING_PROGRESS,
         ValueReferenceType.BONUS_PROGRESS
     ];
-    return typesNeedingEntity.includes(type);
+    return types_needing_entity.includes(type);
 }
 
 function needsItemName(type: ValueReference['type']): boolean {
-    const typesNeedingItem: readonly ValueReference['type'][] = [
+    const types_needing_item: readonly ValueReference['type'][] = [
         ValueReferenceType.INVENTORY_ITEM,
         ValueReferenceType.AUTOMATED_INSERTION_LIMIT
     ];
-    return typesNeedingItem.includes(type);
+    return types_needing_item.includes(type);
 }
 
-function isValidForEntityType(type: ValueReference['type'], entityType: SourceSinkType): boolean {
-    if (entityType === TargetType.MACHINE) return true;
-    const machineOnlyTypes: ValueReference['type'][] = [
+function isValidForEntityType(type: ValueReference['type'], entity_type: SourceSinkType): boolean {
+    if (entity_type === TargetType.MACHINE) return true;
+    const machine_only_types: ValueReference['type'][] = [
         ValueReferenceType.CRAFTING_PROGRESS,
         ValueReferenceType.BONUS_PROGRESS,
         ValueReferenceType.AUTOMATED_INSERTION_LIMIT,
         ValueReferenceType.OUTPUT_BLOCK
     ];
-    return !machineOnlyTypes.includes(type);
+    return !machine_only_types.includes(type);
 }
 
 export function ValueReferenceSelector({
     value,
     onChange,
-    availableItems,
-    sourceType,
-    sinkType,
+    available_items,
+    source_type,
+    sink_type,
     compact = false,
-    itemFieldId,
-    itemError,
-    itemAriaLabel,
+    item_field_id,
+    item_error,
+    item_aria_label,
 }: ValueReferenceSelectorProps) {
-    const isFullscreen = useFullscreen();
+    const is_fullscreen = useFullscreen();
     
     // Responsive sizing based on fullscreen mode
-    const typeSelectWidth = isFullscreen ? 200 : (compact ? 120 : 160);
-    const itemSelectorWidth = isFullscreen ? 300 : 180;
-    const constantFieldWidth = isFullscreen ? 150 : 100;
+    const type_select_width = is_fullscreen ? 200 : (compact ? 120 : 160);
+    const item_selector_width = is_fullscreen ? 300 : 180;
+    const constant_field_width = is_fullscreen ? 150 : 100;
 
-    const handleTypeChange = (newType: ValueReference['type']) => {
-        onChange(getDefaultValueReference(newType));
+    const handleTypeChange = (new_type: ValueReference['type']) => {
+        onChange(getDefaultValueReference(new_type));
     };
 
-    const handleEntityChange = (_: React.MouseEvent<HTMLElement>, newEntity: EntityReference | null) => {
-        if (newEntity && 'entity' in value) {
-            onChange({ ...value, entity: newEntity } as ValueReference);
+    const handleEntityChange = (_: React.MouseEvent<HTMLElement>, new_entity: EntityReference | null) => {
+        if (new_entity && 'entity' in value) {
+            onChange({ ...value, entity: new_entity } as ValueReference);
         }
     };
 
-    const filteredTypes = VALUE_TYPES.filter(vt => {
+    const filtered_types = VALUE_TYPES.filter(vt => {
         if (!needsEntity(vt.value)) return true;
-        return isValidForEntityType(vt.value, sourceType) || isValidForEntityType(vt.value, sinkType);
+        return isValidForEntityType(vt.value, source_type) || isValidForEntityType(vt.value, sink_type);
     });
 
     const entityDisabled = (entity: EntityReference) => {
-        const entityType = entity === EntityReference.SOURCE ? sourceType : sinkType;
-        return !isValidForEntityType(value.type, entityType);
+        const entity_type = entity === EntityReference.SOURCE ? source_type : sink_type;
+        return !isValidForEntityType(value.type, entity_type);
     };
 
     return (
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-            <SelectField label="Type" inputAriaLabel={SELECT_NAMES.valueType} value={value.type} sx={{ minWidth: typeSelectWidth }}
-                options={filteredTypes.map(vt => vt.value)} render={type => VALUE_TYPES.find(vt => vt.value === type)?.label ?? type} onChange={handleTypeChange} />
+            <SelectField label="Type" input_aria_label={SELECT_NAMES.valueType} value={value.type} sx={{ minWidth: type_select_width }}
+                options={filtered_types.map(vt => vt.value)} render={type => VALUE_TYPES.find(vt => vt.value === type)?.label ?? type} onChange={handleTypeChange} />
 
             {needsEntity(value.type) && 'entity' in value && (
                 <ToggleButtonGroup
@@ -161,35 +161,35 @@ export function ValueReferenceSelector({
                     onValueChange={next => { if (next !== null) onChange({ ...value, value: next }); }}
                     onValueCommitted={next => { if (next === null) onChange({ ...value, value: 0 }); }}
                     size="small"
-                    sx={{ width: constantFieldWidth }}
+                    sx={{ width: constant_field_width }}
                     label="Value"
-                    inputAriaLabel={SELECT_NAMES.constantValue}
+                    input_aria_label={SELECT_NAMES.constantValue}
                 />
             )}
 
             {needsItemName(value.type) && 'item_name' in value && (
                 <ItemPickerField
                     value={value.item_name ?? null}
-                    options={[...new Set(availableItems.map(item => item.name))]}
-                    onChange={(newValue) => onChange({ ...value, item_name: newValue } as ValueReference)}
+                    options={[...new Set(available_items.map(item => item.name))]}
+                    onChange={(new_value) => onChange({ ...value, item_name: new_value } as ValueReference)}
                     label="Item"
-                    sx={{ width: value.item_name ? 80 : itemSelectorWidth, flexShrink: 0 }}
-                    iconOnly
-                    inputId={itemFieldId}
-                    errorText={itemError}
-                    inputAriaLabel={itemAriaLabel ?? 'Item'}
+                    sx={{ width: value.item_name ? 80 : item_selector_width, flexShrink: 0 }}
+                    icon_only
+                    input_id={item_field_id}
+                    error_text={item_error}
+                    input_aria_label={item_aria_label ?? 'Item'}
                 />
             )}
 
             {value.type === ValueReferenceType.HAND_QUANTITY && (
                 <ItemPickerField
                     value={value.item_name ?? null}
-                    options={[...new Set(availableItems.map(item => item.name))]}
-                    onChange={(newValue) => onChange({ ...value, item_name: newValue || undefined })}
+                    options={[...new Set(available_items.map(item => item.name))]}
+                    onChange={(new_value) => onChange({ ...value, item_name: new_value || undefined })}
                     label="Item (optional)"
-                    sx={{ width: value.item_name ? 80 : itemSelectorWidth, flexShrink: 0 }}
-                    iconOnly
-                    inputAriaLabel="Item (optional)"
+                    sx={{ width: value.item_name ? 80 : item_selector_width, flexShrink: 0 }}
+                    icon_only
+                    input_aria_label="Item (optional)"
                 />
             )}
         </Box>

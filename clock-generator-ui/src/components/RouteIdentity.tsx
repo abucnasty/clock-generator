@@ -18,15 +18,15 @@ export function RouteBadge({ option }: { option: EntitySelectorOption }) {
     </Box>;
 }
 
-export function ContentIcons({ option, size = 18, maxIcons = 2 }: { option: EntitySelectorOption; size?: number; maxIcons?: number }) {
+export function ContentIcons({ option, size = 18, max_icons = 2 }: { option: EntitySelectorOption; size?: number; max_icons?: number }) {
     // a machine's is its recipe, any other entity's are items
-    const icons = option.ingredientIcons ?? [];
+    const icons = option.ingredient_icons ?? [];
     if (!icons.length) return null;
     return <Box component="span" aria-hidden sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25, flexShrink: 0 }}>
-        {icons.slice(0, maxIcons).map((item, i) => isItemRef(item) && option.type !== 'machine'
+        {icons.slice(0, max_icons).map((item, i) => isItemRef(item) && option.type !== 'machine'
             ? <ItemIcon key={i} item={item} size={size} alt="" />
             : <FactorioIcon key={i} name={item} recipe={option.type === 'machine'} size={size} alt="" />)}
-        {icons.length > maxIcons && <Typography component="span" variant="caption">+{icons.length - maxIcons}</Typography>}
+        {icons.length > max_icons && <Typography component="span" variant="caption">+{icons.length - max_icons}</Typography>}
     </Box>;
 }
 

@@ -1,5 +1,6 @@
 import { qualityLabel } from './machinePrototype';
 import type { ItemRef } from 'clock-generator/light';
+import type { CheckedRepeatedUnitConversion } from '../worker/types';
 import type { Config } from 'clock-generator/browser';
 import type { InserterFormData } from './configForm/formData';
 import { effectiveInserterStackSize } from './inserterMetadata';
@@ -68,7 +69,7 @@ function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plu
     const missing = [inserter.prototype === undefined && 'type', inserter.quality === undefined && 'quality'].filter(Boolean);
     const assumed = missing.length ? ` (${missing.join(' and ')} not in the blueprint; assumed)` : '';
     const capacity = effectiveInserterStackSize(inserter);
-    const capacityText = !Number.isFinite(capacity) ? 'capacity not known for this type'
+    const capacity_text = !Number.isFinite(capacity) ? 'capacity not known for this type'
         : `${capacity} items at a time${inserter.stack_size === undefined ? ' (assumes all inserter capacity research)' : ''}`;
     const listed = inserter.filters ?? [];
     const blacklisting = usesBlacklist(inserter);
@@ -78,7 +79,7 @@ function inserterDescription(inserter: DetailedInserter, itemLabel: Labeler, plu
         : `${verb} ${listed.map(id => nameInSentence(itemLabel(id))).join(', ')}`;
     const mode = inserter.overrides?.enable_control?.mode;
     const rule = mode !== undefined && mode !== 'AUTO' ? `, enable rule ${mode}` : '';
-    return `${quality} ${name}${plural ? 's' : ''}${assumed}, ${capacityText}, ${filters}${rule}`;
+    return `${quality} ${name}${plural ? 's' : ''}${assumed}, ${capacity_text}, ${filters}${rule}`;
 }
 
 /** The import details' inserter lines: inserters with the same settings together, "Inserters 1 to 4: ..." */
@@ -95,11 +96,7 @@ export function inserterDetailLines(inserters: readonly DetailedInserter[], item
 }
 
 /** The refusal the box gives for an export that holds several copies, what the conversion check answered */
-interface UnavailableConversion {
-    stage: 'proof' | 'check';
-    reason: { code: string; message: string };
-    repeatedGroups: number;
-}
+type UnavailableConversion = Pick<Extract<CheckedRepeatedUnitConversion, { kind: 'unavailable' }>, 'stage' | 'reason' | 'repeatedGroups'>;
 
 const withoutWindowCycle = (text: string) => text.trim().replace(/\.$/, '');
 

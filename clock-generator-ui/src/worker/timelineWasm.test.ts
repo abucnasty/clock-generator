@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ConfigSchema } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import stoneBrick from '../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.json?raw';
-import { coreModule } from '../test/coreWasm';
+import { core_module } from '../test/coreWasm';
 import { openCoreJob } from './coreSession';
 
 function runTimeline(options: object, copies?: object) {
@@ -17,7 +17,7 @@ function runTimeline(options: object, copies?: object) {
         inserters: [{ ...sample.inserters[0], overrides: { enable_control: { mode: 'ALWAYS' } } }],
         drills: { configs: [{ ...sample.drills.configs[0], overrides: { enable_control: { mode: 'ALWAYS' } } }] },
     });
-    const job = openCoreJob(coreModule, factorioData);
+    const job = openCoreJob(core_module, factorioData);
     try {
         const result = JSON.parse(job.run(JSON.stringify({
             config: JSON.stringify(config),
@@ -61,13 +61,13 @@ describe('WASM timeline recording', () => {
             'machine:1', 'chest:1', 'inserter:1', 'drill:1',
             'machine:100001', 'chest:100001', 'inserter:100001', 'drill:100001',
         ]);
-        const byTick = new Map<number, string[]>();
+        const by_tick = new Map<number, string[]>();
         for (const [id, , tick] of timeline.events) {
-            const at = byTick.get(tick) ?? [];
+            const at = by_tick.get(tick) ?? [];
             at.push(id);
-            byTick.set(tick, at);
+            by_tick.set(tick, at);
         }
-        const tie = [...byTick.values()].find(at => at.includes('inserter:1') && at.includes('machine:100001'));
+        const tie = [...by_tick.values()].find(at => at.includes('inserter:1') && at.includes('machine:100001'));
         expect(tie).toBeDefined();
         expect(tie!.lastIndexOf('inserter:1')).toBeLessThan(tie!.indexOf('machine:100001'));
     });

@@ -4,7 +4,7 @@ import type { WorkerRequest, WorkerResponse } from './types';
 /** Stands in for the query worker: it answers 'initialize' when told to, and never answers a query */
 class FakeWorker {
     static last: FakeWorker;
-    static startsUp = true;
+    static starts_up = true;
     onmessage: ((event: { data: WorkerResponse }) => void) | null = null;
     onerror: ((event: { message?: string }) => void) | null = null;
     requests: WorkerRequest[] = [];
@@ -16,7 +16,7 @@ class FakeWorker {
 
     postMessage(request: WorkerRequest) {
         this.requests.push(request);
-        if (request.type === 'initialize' && FakeWorker.startsUp) {
+        if (request.type === 'initialize' && FakeWorker.starts_up) {
             queueMicrotask(() => this.onmessage?.({ data: { type: 'initialized' } }));
         }
     }
@@ -39,7 +39,7 @@ async function freshEngineClient() {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
-    FakeWorker.startsUp = true;
+    FakeWorker.starts_up = true;
     vi.stubGlobal('Worker', FakeWorker);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
 });
@@ -67,7 +67,7 @@ describe('askEngine', () => {
     });
 
     it('fails when the worker cannot start', async () => {
-        FakeWorker.startsUp = false;
+        FakeWorker.starts_up = false;
         const { askEngine } = await freshEngineClient();
         const answer = askEngine({ kind: 'lookups' });
         await settle();

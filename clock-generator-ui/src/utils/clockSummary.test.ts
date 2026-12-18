@@ -24,7 +24,7 @@ type Loss = NonNullable<SummaryClock['assessment']['disturbance_trial']>;
 
 interface ClockOptions extends Partial<ClockRanking> {
     verdict?: ClockVerdict;
-    beltLabel?: string;
+    belt_label?: string;
     deadlock?: boolean;
     deciders?: number;
     /** Over the recovery result its verdict gives; null when its recovery was not tried */
@@ -33,7 +33,7 @@ interface ClockOptions extends Partial<ClockRanking> {
 
 /** A stable clock at the target rate, made for the belt asked for, with 10 wake-ups, 4 windows and 4 deciders, unless told otherwise */
 function clock(id: string, options: ClockOptions = {}): SummaryClock {
-    const { verdict = 'stable', beltLabel = 'moving (+4 ticks)', deadlock = false, deciders = 4, loss, ...ranking } = options;
+    const { verdict = 'stable', belt_label = 'moving (+4 ticks)', deadlock = false, deciders = 4, loss, ...ranking } = options;
     const full: ClockRanking = {
         meets_target_rate: true,
         rate_off_target: 0,
@@ -46,7 +46,7 @@ function clock(id: string, options: ClockOptions = {}): SummaryClock {
         survives: verdict === 'stable', broken_by: verdict === 'no recovery' ? ['an input stops arriving'] : [], recovered_after_window_cycles: verdict === 'stable' ? 1 : null,
     };
     return {
-        id, label: `Engine name of ${id}`, verdict, beltLabel, deciders,
+        id, label: `Engine name of ${id}`, verdict, beltLabel: belt_label, deciders,
         deadlockRisk: deadlock ? 'Deadlock risk: inserters 1 and 2 both bring the same item.' : null,
         ranking: full,
         assessment: {
@@ -240,10 +240,10 @@ describe('recoversOf', () => {
         expect(result.detail).toContain('coal stops arriving, or after iron plate is not taken away');
         expect(recoversOf(clock('b', { verdict: 'no recovery' })).detail).toContain('an input stops arriving');
 
-        const notTried = ' Not tried, since one failure is enough: iron plate stops arriving, iron gear wheel is not taken away.';
+        const not_tried = ' Not tried, since one failure is enough: iron plate stops arriving, iron gear wheel is not taken away.';
         const stopped = clock('a', { verdict: 'no recovery', loss: { broken_by: ['coal stops arriving'], not_tried: ['iron plate stops arriving', 'iron gear wheel is not taken away'] } });
-        expect(recoversOf(stopped).detail).toBe(`${SUMMARY_COPY.recoversNoDetail('coal stops arriving')}${notTried}`);
-        expect(rateWarningOf(stopped)).toContain(`after coal stops arriving for a while, the build does not go back to its rate by itself in the simulator.${notTried}`);
+        expect(recoversOf(stopped).detail).toBe(`${SUMMARY_COPY.recoversNoDetail('coal stops arriving')}${not_tried}`);
+        expect(rateWarningOf(stopped)).toContain(`after coal stops arriving for a while, the build does not go back to its rate by itself in the simulator.${not_tried}`);
         // all tried: nothing is said
         expect(recoversOf(clock('b', { verdict: 'no recovery', loss: { broken_by: ['coal stops arriving'] } })).detail).not.toContain('Not tried');
 
@@ -422,9 +422,9 @@ describe('the rate of a clock with a loss on a shared lane: what all the copies 
 });
 
 const made = (items_per_second: number): CheckedLanes => ({ copies_made: { items_per_second, window_cycles: 63 } }) as CheckedLanes;
-const rated = (losses: number, checkedLanes?: CheckedLanes): RatedClock => ({
+const rated = (losses: number, checked_lanes?: CheckedLanes): RatedClock => ({
     assessment: { items_per_second: 240, shared_lane_losses: Array.from({ length: losses }, () => ({}) as never) },
-    ...(checkedLanes !== undefined && { checkedLanes }),
+    ...(checked_lanes !== undefined && { checkedLanes: checked_lanes }),
 });
 
 describe('shownRateOf', () => {

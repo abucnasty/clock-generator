@@ -10,7 +10,7 @@ import { EntityEditDialog } from './components/EntityEditDialog';
 import { MessageProvider } from './components/Messages';
 import { serializeConfig } from './hooks/usePersistedConfigForm';
 import { AUTOMATION_240, viewsOf } from './test/checkedLanesFixtures';
-import { coreAssets } from './test/coreWasm';
+import { core_assets } from './test/coreWasm';
 import { belt, build, infinityChest, inserter, machine, names, show } from './test/fixtures';
 import { straightTurboPickup } from './test/straightTurboPickup';
 import { TARGET_ITEM_NAME } from './utils/a11yLabels';
@@ -26,8 +26,8 @@ type Validate = Extract<WorkerRequest, { type: 'validate' }>;
 let worker: (request: WorkerRequest) => Promise<WorkerResponse>;
 let answerQuery: ((query: EngineQuery) => Promise<unknown>) | undefined;
 let validate: (request: Validate) => WorkerResponse | Promise<WorkerResponse>;
-let plannedView: ClockAlternativeView | undefined;
-let plannedShortView: ClockAlternativeView | undefined;
+let planned_view: ClockAlternativeView | undefined;
+let planned_short_view: ClockAlternativeView | undefined;
 let publishOrdinary: (() => void) | undefined;
 const planBuild = vi.fn<(request: Extract<WorkerRequest, { type: 'plan' }>) => void>();
 const validateBuild = vi.fn((request: Validate) => worker(request));
@@ -61,11 +61,11 @@ vi.mock('./worker/engineClient', () => ({
                 if (message.type === 'validate') void Promise.resolve(validate(message)).then(send);
                 if (message.type === 'short-period') {
                     send({ type: 'short-period-completed', runId: message.runId,
-                        run: plannedShortView ? { signature: 'short', alternatives: [plannedShortView] } : null });
+                        run: planned_short_view ? { signature: 'short', alternatives: [planned_short_view] } : null });
                 }
                 if (message.type === 'plan') {
                     planBuild(message);
-                    if (plannedShortView) {
+                    if (planned_short_view) {
                         publishOrdinary = () => {
                             const ordinary = { ...clock(false), id: 'ordinary', blueprintString: 'ordinary-blueprint' };
                             send({ type: 'planned', runId: message.runId, primarySignature: 'primary',
@@ -75,11 +75,11 @@ vi.mock('./worker/engineClient', () => ({
                             send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [ordinary] } });
                         };
                     }
-                    if (plannedView) {
+                    if (planned_view) {
                         send({ type: 'planned', runId: message.runId, primarySignature: 'primary',
                             context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
                             assumptions: { startDependenceRequested: false }, tasks: [] });
-                        send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [plannedView] } });
+                        send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [planned_view] } });
                     }
                 }
             },
@@ -114,12 +114,12 @@ beforeAll(async () => {
         responses.delete(key);
         return response;
     };
-    expect(await worker({ type: 'initialize', factorioData, core: coreAssets })).toEqual({ type: 'initialized' });
+    expect(await worker({ type: 'initialize', factorioData, core: core_assets })).toEqual({ type: 'initialized' });
 });
 
-let nextQueryId = 0;
+let next_query_id = 0;
 async function queryWorker<K extends EngineQuery['kind']>(query: Extract<EngineQuery, { kind: K }>): Promise<EngineAnswers[K]> {
-    const response = await worker({ type: 'query', requestId: --nextQueryId, query });
+    const response = await worker({ type: 'query', requestId: --next_query_id, query });
     if (response.type !== 'answer') throw new Error(JSON.stringify(response));
     return response.answer as EngineAnswers[K];
 }
@@ -129,8 +129,8 @@ beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     answerQuery = undefined;
-    plannedView = undefined;
-    plannedShortView = undefined;
+    planned_view = undefined;
+    planned_short_view = undefined;
     publishOrdinary = undefined;
     validate = request => ({ type: 'validated', requestId: request.requestId, validation: VALIDATION });
     validateBuild.mockClear();
@@ -163,7 +163,7 @@ function saveGearBuild() {
 /** Opens the page on its saved build and generates; gives once the clock is on screen */
 async function generated(view: ClockAlternativeView) {
     saveGearBuild();
-    plannedView = view;
+    planned_view = view;
     const page = render(<MessageProvider><App /></MessageProvider>);
     await act(async () => {});
     const header = within(page.container.querySelector('header')!);
@@ -190,7 +190,7 @@ describe('the page\'s blueprint of a selected clock with no enable windows', () 
 
 it('copies the best ordinary clock from the bar while the short clock is open', async () => {
     saveGearBuild();
-    plannedShortView = { ...clock(false), id: 'short_period', label: 'Short-period clock (simulator only)', blueprintString: 'short-blueprint' };
+    planned_short_view = { ...clock(false), id: 'short_period', label: 'Short-period clock (simulator only)', blueprintString: 'short-blueprint' };
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     const page = render(<MessageProvider><App /></MessageProvider>);
     const header = within(page.container.querySelector('header')!);
@@ -230,7 +230,7 @@ describe('the page footer', () => {
             expect(screen.queryByRole('region', { name: 'Make a clock for your build' }) !== null).toBe(stage === 'Paste');
         }
         const footer = within(screen.getByRole('contentinfo'));
-        const changelog = footer.getByRole('button', { name: `v${__APP_VERSION__} · Changelog` });
+        const changelog = footer.getByRole('button', { name: `v${APP_VERSION} · Changelog` });
         expect(footer.getByText(/Created by/).textContent).toBe('Created by abucnasty');
         expect(footer.getByRole('link', { name: 'abucnasty' }).getAttribute('href')).toBe('https://www.youtube.com/@abucnasty');
         expect(footer.getByRole('link', { name: 'Support me on Ko-fi' }).getAttribute('href')).toBe('https://ko-fi.com/J6D4284EZ5');
@@ -308,9 +308,9 @@ async function chooseMenuItem(name: string) {
 
 /** Save configuration file, read back */
 async function saved(): Promise<SavedInserter[]> {
-    const previousCount = blobs.length;
+    const previous_count = blobs.length;
     await chooseMenuItem('Save configuration file');
-    expect(blobs.length).toBeGreaterThan(previousCount);
+    expect(blobs.length).toBeGreaterThan(previous_count);
     return (JSON.parse(await blobs.at(-1)!.text()) as { inserters: SavedInserter[] }).inserters;
 }
 function pick(editor: HTMLElement, name: string, choice: string) {
@@ -358,10 +358,10 @@ describe('a build file whose inserters omit kind and quality', { timeout: 20_000
         fireEvent.click(details(2));
         await pick(row(2), 'Type, Inserter 2', 'Fast inserter');
         expect(rowIcon(2)).toEqual(assetOf('Fast inserter', 'legendary'));
-        const listRows = await saved();
-        expect(listRows[1].prototype).toBe('fast-inserter');
-        expect(keysOf(listRows[1])).toEqual({ prototype: true, quality: false });
-        expect(keysOf(listRows[0])).toEqual({ prototype: false, quality: false });
+        const list_rows = await saved();
+        expect(list_rows[1].prototype).toBe('fast-inserter');
+        expect(keysOf(list_rows[1])).toEqual({ prototype: true, quality: false });
+        expect(keysOf(list_rows[0])).toEqual({ prototype: false, quality: false });
 
         const dialog = await openInserterDialog(2);
         await pick(dialog, 'Type, Inserter 2', 'Automatic');
@@ -371,9 +371,9 @@ describe('a build file whose inserters omit kind and quality', { timeout: 20_000
         await saveDialog(dialog, 2);
         showView('List view');
         expect(rowIcon(2)).toEqual(icon);
-        const dialogRows = await saved();
-        expect(dialogRows[1].quality).toBe('rare');
-        expect(keysOf(dialogRows[1])).toEqual({ prototype: false, quality: true });
+        const dialog_rows = await saved();
+        expect(dialog_rows[1].quality).toBe('rare');
+        expect(keysOf(dialog_rows[1])).toEqual({ prototype: false, quality: true });
     });
 
     it('saves an explicit pair, and omits both again after a return to Automatic', async () => {
@@ -521,10 +521,10 @@ it.each([
 describe('qualified items', { timeout: 20_000 }, () => {
     const normal = { name: 'iron-plate', quality: 'normal' } as const;
     const uncommon = { name: 'iron-plate', quality: 'uncommon' } as const;
-    const coProduct = { name: 'jellynut-seed', quality: 'uncommon' } as const;
-    const gameNames = names({ 'iron-plate': 'Iron plate', 'jellynut-seed': 'Jellynut seed' });
+    const co_product = { name: 'jellynut-seed', quality: 'uncommon' } as const;
+    const game_names = names({ 'iron-plate': 'Iron plate', 'jellynut-seed': 'Jellynut seed' });
     const recipe = 'iron-plate';
-    const reason = { code: 'not-counted-yet' as const, item: coProduct, choice: uncommon };
+    const reason = { code: 'not-counted-yet' as const, item: co_product, choice: uncommon };
     const diagnostics: NonNullable<ValidationFailedResponse['diagnostics']> = [
         { kind: 'field', path: ['setpoint', 'item'], message: reasonString(reason), reason },
         { kind: 'refusal', opening: 'Check refused Uncommon jellynut seed.', problems: ['The build makes Uncommon iron plate.'] },
@@ -627,9 +627,9 @@ describe('qualified items', { timeout: 20_000 }, () => {
     it('returns on-demand worker facts for normal and uncommon recipes', async () => {
         const params = { recipe: { name: recipe, quality: 'uncommon' as const }, crafting_speed: 1, productivity: 0 };
         const qualified = await queryWorker({ kind: 'machine-facts', params });
-        const normalFacts = await queryWorker({ kind: 'machine-facts', params: { ...params, recipe: fixtureItem(recipe) } });
+        const normal_facts = await queryWorker({ kind: 'machine-facts', params: { ...params, recipe: fixtureItem(recipe) } });
         expect(qualified).toMatchObject({ recipe, output_item: uncommon, inputs: [{ item_name: { name: "iron-ore", quality: "uncommon" } }] });
-        expect(normalFacts).toMatchObject({ recipe, output_item: normal, inputs: [{ item_name: { name: "iron-ore", quality: "normal" } }] });
+        expect(normal_facts).toMatchObject({ recipe, output_item: normal, inputs: [{ item_name: { name: "iron-ore", quality: "normal" } }] });
         const { recipeVariants } = await queryWorker({ kind: 'lookups' });
         expect(recipeVariants.get('molten-iron-from-lava')?.get('uncommon')?.output).toMatchObject({
             item: { name: "stone", quality: "uncommon" }, choices: [{ name: "molten-iron", quality: "normal" }, { name: "stone", quality: "uncommon" }], fluid_choice: { name: "molten-iron", quality: "normal" },
@@ -642,9 +642,9 @@ describe('qualified items', { timeout: 20_000 }, () => {
     });
 
     it('keeps the edited draft current with or without a configured lookup', async () => {
-        for (const variantAvailable of [true, false]) {
-            const row = machine(1, { recipe: fixtureItem(recipe, 'uncommon'), prototype: 'electric-furnace', crafting_speed: variantAvailable ? 4 : 6 });
-            const editedPrototype = 'steel-furnace';
+        for (const variant_available of [true, false]) {
+            const row = machine(1, { recipe: fixtureItem(recipe, 'uncommon'), prototype: 'electric-furnace', crafting_speed: variant_available ? 4 : 6 });
+            const edited_prototype = 'steel-furnace';
             const facts: SerializableMachineFacts = {
                 recipe, crafting_speed: row.crafting_speed, productivity: 0, type: 'furnace', output_item: normal,
                 output_per_craft: 1, output_rate_per_second: 1, output_block_size: 1, overload_multiplier: 1,
@@ -652,18 +652,18 @@ describe('qualified items', { timeout: 20_000 }, () => {
             };
             let resolveFacts!: (facts: SerializableMachineFacts) => void;
             const pending = new Promise<SerializableMachineFacts>(resolve => { resolveFacts = resolve; });
-            answerQuery = async query => query.kind === 'machine-facts' && query.params.prototype === editedPrototype ? pending : facts;
+            answerQuery = async query => query.kind === 'machine-facts' && query.params.prototype === edited_prototype ? pending : facts;
             const props = {
-                open: true, entityType: 'machine' as const, entityId: 1, onClose: vi.fn(),
-                machines: [row], belts: [], chests: [], inserters: [], recipeNames: [recipe], itemNames: [], minedItemNames: [],
+                open: true, entity_type: 'machine' as const, entity_id: 1, onClose: vi.fn(),
+                machines: [row], belts: [], chests: [], inserters: [], recipe_names: [recipe], item_names: [], mined_item_names: [],
                 getRecipeInfo: ({ quality }: import('clock-generator/light').RecipeRef) => quality === 'uncommon'
-                    ? variantAvailable ? { ingredients: [], results: [uncommon] } : null : { ingredients: [], results: [normal] },
+                    ? variant_available ? { ingredients: [], results: [uncommon] } : null : { ingredients: [], results: [normal] },
                 onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(),
-                outputTransfers: [transfer(normal, 7)], onEditInserter: vi.fn(),
+                output_transfers: [transfer(normal, 7)], onEditInserter: vi.fn(),
             };
             const { rerender, unmount } = show(<EntityEditDialog {...props} />, {
-                names: names({ ...gameNames.item, 'electric-furnace': 'Electric furnace', 'steel-furnace': 'Steel furnace' }),
-                craftingMachines: {
+                names: names({ ...game_names.item, 'electric-furnace': 'Electric furnace', 'steel-furnace': 'Steel furnace' }),
+                crafting_machines: {
                     machines: ['electric-furnace', 'steel-furnace'].map(name => ({
                         name, type: 'furnace', crafting_speed: 2, crafting_categories: ['smelting'], burner_fuel_categories: [],
                     })),
@@ -679,14 +679,14 @@ describe('qualified items', { timeout: 20_000 }, () => {
             expect(dialog.queryByRole('button', { name: 'Edit Inserter 7' })).toBeNull();
             expect(dialog.queryByRole('group', { name: 'Iron plate' })).toBeNull();
             expect(dialog.queryAllByText('Output routes unavailable').length).toBeGreaterThan(0);
-            expect(Boolean(dialog.queryByRole('group', { name: 'Uncommon iron plate' }))).toBe(variantAvailable);
+            expect(Boolean(dialog.queryByRole('group', { name: 'Uncommon iron plate' }))).toBe(variant_available);
 
             await act(async () => resolveFacts({ ...facts, output_item: uncommon }));
             expect(dialog.getByRole('group', { name: 'Uncommon iron plate' })).toBeDefined();
             fireEvent.click(dialog.getByRole('button', { name: /Machine Facts/i }));
             expect(dialog.getAllByText('Uncommon iron plate')).toHaveLength(3);
-            rerender(<EntityEditDialog {...props} machines={[{ ...row, prototype: editedPrototype }]}
-                outputTransfers={[transfer(uncommon, 8)]} />);
+            rerender(<EntityEditDialog {...props} machines={[{ ...row, prototype: edited_prototype }]}
+                output_transfers={[transfer(uncommon, 8)]} />);
             expect(dialog.getByRole('button', { name: 'Edit Inserter 8' })).toBeDefined();
             expect(dialog.queryByRole('button', { name: 'Edit Inserter 7' })).toBeNull();
             unmount();
@@ -720,7 +720,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         const { container } = render(<MessageProvider><App /></MessageProvider>);
         await act(async () => {});
         const config = {
-            format: 2, setpoint: { item: coProduct, items_per_second: 1, copies: 1 },
+            format: 2, setpoint: { item: co_product, items_per_second: 1, copies: 1 },
             machines: [{ id: 1, recipe: { name: recipe, quality: 'normal' as const }, prototype: 'electric-furnace', crafting_speed: 1, productivity: 0 }],
             belts: [], inserters: [{ id: 1, source: { type: 'machine', id: 1 }, sink: { type: 'chest', id: 1 } }],
             chests: [{ id: 1, type: 'infinity-chest', item_filter: [], remove_unfiltered_items: true }],
@@ -745,7 +745,7 @@ describe('qualified items', { timeout: 20_000 }, () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(200); });
         expect(document.activeElement).toBe(screen.getByRole('button', { name: TARGET_ITEM_NAME }));
         expect(checked.mock.results[0].value.diagnostics?.[0]).toMatchObject({
-            path: ['setpoint', 'item'], reason: { item: coProduct, choice: uncommon },
+            path: ['setpoint', 'item'], reason: { item: co_product, choice: uncommon },
         });
     });
 });

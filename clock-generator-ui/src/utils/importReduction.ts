@@ -3,10 +3,10 @@ import type { Config, RepeatedUnitConversionPlan, ResearchBlock, RetainedConvers
 /** Keep research attached to the original retained entity, then write the candidate's new id. */
 export function researchForPlan(block: ResearchBlock, plan: RepeatedUnitConversionPlan): ResearchBlock {
     const mapped = <T extends { id: number }>(rows: readonly T[], retained: readonly RetainedConversionEntity[]): T[] => {
-        const byId = new Map(rows.map(row => [row.id, row]));
+        const by_id = new Map(rows.map(row => [row.id, row]));
         return retained.flatMap(entry => {
-            const source = byId.get(entry.sourceId ?? entry.sourceIndex + 1);
-            return source ? [{ ...source, id: entry.resultId }] : [];
+            const source = by_id.get(entry.source_id ?? entry.source_index + 1);
+            return source ? [{ ...source, id: entry.result_id }] : [];
         });
     };
     return { ...block, base: {

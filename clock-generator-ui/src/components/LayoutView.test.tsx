@@ -4,7 +4,7 @@ import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { FactorioDataService, regionOrbitsOfConfig, type Config, type FoundOrbit } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
+import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { belt, bufferChest, build, containerChest, drill, inserter, machine, show } from '../test/fixtures';
 import { configToFormData } from '../utils/configForm/configMapping';
@@ -19,15 +19,15 @@ import { type LaneEditor, type LaneEditorBelt, tileKey } from '../utils/layoutLa
 import { installOf, UTILITY_320_WIRING } from '../test/utilityWiring';
 import { COMBINATOR_COLOURS } from '../utils/combinatorColours';
 
-let utilityConfig: Config;
+let utility_config: Config;
 let utility: ConfigFormData;
 let orbits: FoundOrbit[] | null;
 beforeAll(async () => {
     FactorioDataService.initialize(JSON.parse(factorioData));
-    utilityConfig = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
-    utility = configToFormData(utilityConfig);
+    utility_config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
+    utility = configToFormData(utility_config);
     // the finder's own answer for utility 320, as the worker gives it
-    orbits = regionOrbitsOfConfig(utilityConfig);
+    orbits = regionOrbitsOfConfig(utility_config);
 });
 
 const draw = (form: ConfigFormData, props: Partial<Parameters<typeof LayoutView>[0]> = {}) => show(
@@ -45,17 +45,17 @@ describe('the Layout view of utility 320', () => {
         // the number of each inserter (1 to 21) and each machine (1 to 9) is drawn in native SVG text
         const numbers = [...container.querySelectorAll('svg text:not([data-box-number])')].map(text => text.textContent ?? '').filter(text => /^\d+$/.test(text));
         expect(numbers.map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: 21 }, (_, index) => index + 1));
-        const boxNumbers = [...container.querySelectorAll('svg text[data-box-number]')].map(text => Number(text.textContent));
-        expect(boxNumbers.sort((a, b) => a - b)).toEqual(Array.from({ length: 9 }, (_, index) => index + 1));
+        const box_numbers = [...container.querySelectorAll('svg text[data-box-number]')].map(text => Number(text.textContent));
+        expect(box_numbers.sort((a, b) => a - b)).toEqual(Array.from({ length: 9 }, (_, index) => index + 1));
         const tiles = buttons(container, /^Belt \d+$/);
         expect(tiles).toHaveLength(13);
-        const perBelt = new Map<number, number>();
+        const per_belt = new Map<number, number>();
         for (const tile of tiles) {
             const belt = Number(/\d+/.exec(tile.getAttribute('aria-label')!)![0]);
-            perBelt.set(belt, (perBelt.get(belt) ?? 0) + 1);
+            per_belt.set(belt, (per_belt.get(belt) ?? 0) + 1);
             expect(tile.querySelector('rect')!.getAttribute('fill')).toBe(beltColour(belt));
         }
-        expect([...perBelt.entries()].sort((a, b) => a[0] - b[0])).toEqual([[1, 1], [2, 3], [3, 3], [4, 3], [5, 3]]);
+        expect([...per_belt.entries()].sort((a, b) => a[0] - b[0])).toEqual([[1, 1], [2, 3], [3, 3], [4, 3], [5, 3]]);
     });
 
     it('draws the belt direction on the drop tiles of inserters 1, 4, 11, 13, 18 and 19 and on no pickup tile', () => {
@@ -65,7 +65,7 @@ describe('the Layout view of utility 320', () => {
             return arrow ? [{ belt: tile.getAttribute('aria-label'), turn: rotation(arrow) }] : [];
         });
         // the belt direction of each of those drops (0 north, 8 south, 12 west) times 22.5 degrees; belt 4 takes arms 1, 4 and 13, belt 3 arms 11, 18 and 19
-        const direction = (id: number) => utilityConfig.inserters.find(it => it.id === id)!.sink as { belt_direction?: number };
+        const direction = (id: number) => utility_config.inserters.find(it => it.id === id)!.sink as { belt_direction?: number };
         const expected = [1, 4, 13].map(id => ['Belt 4', direction(id).belt_direction! * 22.5]).concat([11, 18, 19].map(id => ['Belt 3', direction(id).belt_direction! * 22.5]));
         expect(arrows.map(it => [it.belt, it.turn]).sort()).toEqual(expected.sort());
         expect(arrows).toHaveLength(6);
@@ -100,7 +100,7 @@ describe('the Layout view of utility 320', () => {
 
 it('draws non-selectable ground inserters at their real centres with their numbers beside imported inserters', () => {
     const { container } = draw(build({ inserters: [inserter(1, { position: { x: 3.5, y: 0 }, direction: 12 })] }), {
-        groundInserters: [
+        ground_inserters: [
             { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true,
                 position: { x: 2.5, y: -0.5 }, pickup: { x: 1.5, y: -0.5 }, drop: { x: 3.7, y: -0.5 } },
             { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true,
@@ -131,17 +131,17 @@ describe('the pictures of the Layout view', () => {
         const machine = utility.machines.find(it => it.id === 3)!;
         const box = within(container).getByRole('button', { name: 'Machine 3' });
         const footprint = box.querySelector('rect:not([data-box-number-bg])')!;
-        const boxX = Number(footprint.getAttribute('x')), boxY = Number(footprint.getAttribute('y'));
-        const boxW = Number(footprint.getAttribute('width')), boxH = Number(footprint.getAttribute('height'));
+        const box_x = Number(footprint.getAttribute('x')), box_y = Number(footprint.getAttribute('y'));
+        const box_w = Number(footprint.getAttribute('width')), box_h = Number(footprint.getAttribute('height'));
         const images = [...box.querySelectorAll('image')];
         expect(images.map(it => it.getAttribute('href'))).toEqual([`/icons/${machine.recipe?.name}.png`, `/icons/${machine.prototype}.png`]);
         for (const image of images) {
             const x = Number(image.getAttribute('x')), y = Number(image.getAttribute('y'));
             const w = Number(image.getAttribute('width')), h = Number(image.getAttribute('height'));
-            expect(x).toBeGreaterThanOrEqual(boxX);
-            expect(y).toBeGreaterThanOrEqual(boxY);
-            expect(x + w).toBeLessThanOrEqual(boxX + boxW);
-            expect(y + h).toBeLessThanOrEqual(boxY + boxH);
+            expect(x).toBeGreaterThanOrEqual(box_x);
+            expect(y).toBeGreaterThanOrEqual(box_y);
+            expect(x + w).toBeLessThanOrEqual(box_x + box_w);
+            expect(y + h).toBeLessThanOrEqual(box_y + box_h);
         }
         const badge = box.querySelector('[data-box-number]')!;
         expect(badge.textContent).toBe('3');
@@ -263,11 +263,11 @@ describe('playback and docked layout', () => {
     });
 
     it('puts working zoom controls in the dock header with larger belt labels and shorter help', () => {
-        const zoomSlot = document.createElement('div');
+        const zoom_slot = document.createElement('div');
         const box = { onPreview: vi.fn(), onCommit: vi.fn() };
-        const view = draw(form, { zoomSlot, box });
+        const view = draw(form, { zoom_slot, box });
         const canvas = within(view.container).getByRole('group', { name: 'The layout of the build' }).parentElement!;
-        const controls = within(zoomSlot);
+        const controls = within(zoom_slot);
         const button = (name: string) => controls.getByRole('button', { name });
         for (const name of ['Zoom in', 'Zoom out', 'Fit View', 'Draw a box']) {
             expect(button(name)).toBeTruthy();
@@ -279,33 +279,33 @@ describe('playback and docked layout', () => {
         fireEvent.click(button('Zoom in'));
         expect(transform()).not.toBe(fitted);
         fireEvent.click(button('Zoom out'));
-        const zoomedOut = transform();
+        const zoomed_out = transform();
         fireEvent.click(button('Zoom out'));
-        expect(transform()).not.toBe(zoomedOut);
+        expect(transform()).not.toBe(zoomed_out);
         fireEvent.click(button('Fit View'));
         expect(transform()).toBe(fitted);
         fireEvent.click(button('Draw a box'));
         expect(button('Draw a box').getAttribute('aria-pressed')).toBe('true');
         expect(view.container.querySelector('[data-belt-label]')?.getAttribute('font-size')).toBe('11.5');
-        const compactHelp = 'Numbers match the List. Inserters pick up at the dot and drop at the arrow. Belt arrows show travel direction.';
-        expect(view.container.querySelector('[data-layout-legend]')?.textContent).toContain(compactHelp);
+        const compact_help = 'Numbers match the List. Inserters pick up at the dot and drop at the arrow. Belt arrows show travel direction.';
+        expect(view.container.querySelector('[data-layout-legend]')?.textContent).toContain(compact_help);
         expect(view.container.querySelector('[data-layout-legend]')?.textContent).not.toContain('Click or press Enter to edit.');
         view.unmount();
 
         const edit: NonNullable<Parameters<typeof LayoutView>[0]['edit']> = {
             machines: form.machines, inserters: form.inserters, belts: form.belts, chests: form.chests, drills: [],
-            recipeNames: [], itemNames: [], minedItemNames: [], getRecipeInfo: () => ({ ingredients: [], results: [] }),
+            recipe_names: [], item_names: [], mined_item_names: [], getRecipeInfo: () => ({ ingredients: [], results: [] }),
             onPatchMachine: vi.fn(), onUpdateInserter: vi.fn(), onUpdateBelt: vi.fn(), onUpdateChest: vi.fn(), onSwitchChestType: vi.fn(), onUpdateDrill: vi.fn(),
             onDeleteMachine: vi.fn(), onDeleteInserter: vi.fn(), onDeleteBelt: vi.fn(), onDeleteChest: vi.fn(), onDeleteDrill: vi.fn(),
         };
-        const editable = draw(form, { zoomSlot, edit });
-        expect(editable.container.querySelector('[data-layout-legend]')?.textContent).toContain(`${compactHelp} Click or press Enter to edit.`);
+        const editable = draw(form, { zoom_slot, edit });
+        expect(editable.container.querySelector('[data-layout-legend]')?.textContent).toContain(`${compact_help} Click or press Enter to edit.`);
         expect(controls.queryByRole('button', { name: 'Draw a box' })).toBeNull();
         editable.unmount();
 
         const undocked = draw(form, { box });
-        const undockedCanvas = within(undocked.container).getByRole('group', { name: 'The layout of the build' }).parentElement!;
-        const strip = within(undockedCanvas).getByRole('button', { name: 'Zoom in' }).parentElement!;
+        const undocked_canvas = within(undocked.container).getByRole('group', { name: 'The layout of the build' }).parentElement!;
+        const strip = within(undocked_canvas).getByRole('button', { name: 'Zoom in' }).parentElement!;
         const position = getComputedStyle(strip);
         expect([position.position, position.left, position.bottom, position.flexDirection]).toEqual(['absolute', '8px', '8px', 'column']);
         expect(undocked.container.querySelector('[data-belt-label]')?.getAttribute('font-size')).toBe('8.5');
@@ -526,7 +526,7 @@ describe('the box mode of the Layout view', () => {
 describe('a machine that is not clocked', () => {
     it('is drawn at its place and size, marked, with the reason as its name, and a click on it selects nothing', () => {
         const onSelectionChange = vi.fn();
-        const props = { notClocked: [{ entity_number: 7, name: 'assembling-machine-2', position: { x: 5.5, y: 1.5 }, direction: 0, words: 'not clocked: it has no recipe.' }] };
+        const props = { not_clocked: [{ entity_number: 7, name: 'assembling-machine-2', position: { x: 5.5, y: 1.5 }, direction: 0, words: 'not clocked: it has no recipe.' }] };
         const { container } = show(<LayoutView machines={[]} inserters={[]} belts={[]} chests={[]} drills={[]} orbits={null} selection={null} onSelectionChange={onSelectionChange} {...props} />);
         const mark = within(container).queryByRole('img', { name: /not clocked: it has no recipe/ });
         expect(mark).not.toBeNull();
@@ -558,11 +558,11 @@ describe("Layout lane editing", () => {
         lanes: [{ id: 1, side: 'left', item: null, candidates: candidates?.map(name => fixtureItem(name)) ?? null }, { id: 2, side: 'right', item: { name: "iron-plate", quality: "normal" }, candidates: null }],
         directions,
     });
-    const editor = (belts: ReadonlyMap<number, LaneEditorBelt>, onEdit: LaneEditor['onEdit'] = () => {}, markedLane: number | null = null): LaneEditor =>
-        ({ belts, itemNames: ['iron-plate', 'copper-plate', 'steel-plate'], markedLane, onEdit });
+    const editor = (belts: ReadonlyMap<number, LaneEditorBelt>, onEdit: LaneEditor['onEdit'] = () => {}, marked_lane: number | null = null): LaneEditor =>
+        ({ belts, item_names: ['iron-plate', 'copper-plate', 'steel-plate'], marked_lane, onEdit });
 
-    const draw = (laneEditor: LaneEditor | null | undefined, props: Partial<Parameters<typeof LayoutView>[0]> = {}, shown = lists()) => show(
-        <LayoutView {...shown} orbits={null} selection={null} onSelectionChange={() => {}} laneEditor={laneEditor} {...props} />,
+    const draw = (lane_editor: LaneEditor | null | undefined, props: Partial<Parameters<typeof LayoutView>[0]> = {}, shown = lists()) => show(
+        <LayoutView {...shown} orbits={null} selection={null} onSelectionChange={() => {}} lane_editor={lane_editor} {...props} />,
     );
     const lane = (tile: Element, side: 'left' | 'right') => tile.querySelector(`[data-lane-side="${side}"]`)!;
     const centre = (element: Element): [number, number] =>
@@ -618,8 +618,8 @@ for (const direction of [0, 4, 8, 12]) {
         });
 
         it('shows a fixed lane item with its pip and plain name', () => {
-            const beltLanes = lanesOf(new Map([[tileKey(0.5, 0.5), 4]]));
-            const fixed = { ...beltLanes, lanes: beltLanes.lanes.map(lane =>
+            const belt_lanes = lanesOf(new Map([[tileKey(0.5, 0.5), 4]]));
+            const fixed = { ...belt_lanes, lanes: belt_lanes.lanes.map(lane =>
                 lane.id === 2 ? { ...lane, item: fixtureItem('iron-plate', 'uncommon') } : lane) };
             const { container } = draw(editor(new Map([[1, fixed]])), { selection: { kind: 'belt', id: 1 } });
             const row = container.querySelector('[data-lane-editor="2"]')!;
@@ -714,12 +714,12 @@ describe('the Layout view of a clock that is current for the build (utility 320)
 
     it('is exactly the view of the build alone while there is no clock, a stale one, or one with no letters', () => {
         const alone = draw(utility, { orbits });
-        const withNull = draw(utility, { orbits, install: null });
-        const noLetters = draw(utility, { orbits, install: { ...install, letters: undefined } });
+        const with_null = draw(utility, { orbits, install: null });
+        const no_letters = draw(utility, { orbits, install: { ...install, letters: undefined } });
         // the ground's pattern has an id of its own in each render
         const html = (container: HTMLElement) => container.innerHTML.replace(/(:r[0-9a-z]+:|_r_[0-9a-z]+_)/g, ':id:');
-        expect(html(withNull.container)).toBe(html(alone.container));
-        expect(html(noLetters.container)).toBe(html(alone.container));
+        expect(html(with_null.container)).toBe(html(alone.container));
+        expect(html(no_letters.container)).toBe(html(alone.container));
         expect(tags(alone.container)).toHaveLength(0);
         expect(alone.container.querySelectorAll('[data-twin-label]').length).toBeGreaterThan(0);
         expect(alone.container.textContent).toContain('=N: the matching inserter of another region');

@@ -267,13 +267,13 @@ describe('shared builds through the real file and worker boundary', () => {
             { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4, lane_end: { kind: 'infinite' } },
         ];
         // what leaves the end of an export lane is its consumption: it states no lane end beside it
-        const exportLane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, consumption_per_second: 5, sharing: 'shared' };
-        const secondLane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, sharing: 'shared' };
+        const export_lane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, consumption_per_second: 5, sharing: 'shared' };
+        const second_lane = { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4, sharing: 'shared' };
         const build = smallBuild();
         const config = { ...build, inserters: [{ source: { type: 'belt', id: 1 }, sink: { type: 'machine', id: 1 }, stack_size: 16 }, ...build.inserters],
             belts: [
                 { id: 1, type: 'turbo-transport-belt', flow_direction: 12, lanes },
-                { id: 2, type: 'turbo-transport-belt', strategy: 'export', lanes: [exportLane, secondLane] },
+                { id: 2, type: 'turbo-transport-belt', strategy: 'export', lanes: [export_lane, second_lane] },
             ] } as unknown as Config;
         /** The form of a link as the site opens it: decoded, read as a file, checked against the config schema at the worker boundary */
         const open = async (link: { version: string; data: string }) => {
@@ -292,9 +292,9 @@ describe('shared builds through the real file and worker boundary', () => {
         const saved = readSavedConfig(serializeConfig(edited));
         expect(saved).not.toBeNull();
         const reopened = formDataToConfig(await open(await linkTo(formDataToConfig(saved!), 'Lanes')));
-        const { consumption_per_second: _c, ...normalLane } = exportLane;
+        const { consumption_per_second: _c, ...normal_lane } = export_lane;
         void _c;
-        expect(reopened.belts.map(belt => belt.lanes)).toEqual([lanes, [normalLane, secondLane]]);
+        expect(reopened.belts.map(belt => belt.lanes)).toEqual([lanes, [normal_lane, second_lane]]);
         expect(reopened.belts.map(belt => belt.flow_direction)).toEqual([12, undefined]);
         expect(reopened.machines.every(machine => machine.crafting_speed === 3)).toBe(true);
     });

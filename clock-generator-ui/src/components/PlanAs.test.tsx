@@ -69,7 +69,7 @@ it('counts the two kept units framed by a composite plan instead of dividing its
     const checked: CheckedRepeatedUnitConversion = { kind: 'available', plan, validation, splits: [{ kind: 'available', split: 2, plan, validation }] };
     const form = configToFormData(config);
     const { container } = render(<><PlanAs config={config} selected={plan} onSelect={() => {}} checked={checked} />
-        <LayoutView {...form} drills={[]} orbits={null} selection={null} onSelectionChange={() => {}} unitOutline={planUnitOutline(checked, plan)} /></>);
+        <LayoutView {...form} drills={[]} orbits={null} selection={null} onSelectionChange={() => {}} unit_outline={planUnitOutline(checked, plan)} /></>);
     expect.soft(screen.getByRole('radio', { name: '2 groups × 2 copies: 2 machines' })).toBeDefined();
     expect(container.querySelectorAll('[data-unit-frame][data-kept="true"]')).toHaveLength(2);
 });
@@ -105,11 +105,11 @@ it('preserves distinct research values through real contiguous composite maps an
     if (plan.kind !== 'available') throw new Error(plan.reason.message);
     const bonuses = { mining_drill_productivity_bonus: 20, inserter_stack_size_bonus: 2, bulk_inserter_capacity_bonus: 3,
         belt_stack_size_bonus: 1, recipes: { 'iron-plate': { productivity_bonus: 15 } } };
-    const baseRows = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', productivity: (i + 1) * 10 }));
+    const base_rows = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, recipe: 'iron-plate', productivity: (i + 1) * 10 }));
     const block: ResearchBlock = { profile: 'Original', template: null, bonuses, base: {
-        machines: baseRows, drills: baseRows.map(({ id, productivity }) => ({ id, productivity })),
+        machines: base_rows, drills: base_rows.map(({ id, productivity }) => ({ id, productivity })),
         // Silo bases use the retained chest namespace even when this fixture's chests are buffers.
-        silos: baseRows, inserters: config.inserters.map(row => ({ id: row.id!, stack_size: row.id! })), belts: [{ id: 1 }],
+        silos: base_rows, inserters: config.inserters.map(row => ({ id: row.id!, stack_size: row.id! })), belts: [{ id: 1 }],
     } };
     const mapped = researchForPlan(block, plan);
     expect(mapped.base.machines).toEqual([{ id: 1, recipe: 'iron-plate', productivity: 10 }, { id: 2, recipe: 'iron-plate', productivity: 20 }, { id: 3, recipe: 'iron-plate', productivity: 50 }]);

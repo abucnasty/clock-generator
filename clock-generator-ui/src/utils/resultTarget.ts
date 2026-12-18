@@ -12,7 +12,7 @@ export const RESULT_TARGET_TEXT = {
 } as const;
 
 /** The accessible name of the field of one machine: "Direct output target, Machine 1" */
-export const resultTargetName = (machineLabel: string) => `${RESULT_TARGET_TEXT.label}, ${machineLabel}`;
+export const resultTargetName = (machine_label: string) => `${RESULT_TARGET_TEXT.label}, ${machine_label}`;
 
 /** The parts of the build the direct output target picker names and infers a container's items from */
 export interface ResultTargetBuild {

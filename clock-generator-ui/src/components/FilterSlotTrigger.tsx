@@ -3,7 +3,7 @@ import { insetSlotSx } from './insetSlot';
 
 interface FilterSlotTriggerProps extends Omit<ButtonBaseProps<'button'>, 'onClick' | 'onContextMenu' | 'onAuxClick' | 'title'> {
     tooltip: TooltipProps['title'];
-    tooltipOptions?: Pick<TooltipProps, 'disableInteractive' | 'enterDelay' | 'disableHoverListener'>;
+    tooltip_options?: Pick<TooltipProps, 'disableInteractive' | 'enterDelay' | 'disableHoverListener'>;
     open?: boolean;
     auto?: boolean;
     onOpen: (anchor: HTMLButtonElement) => void;
@@ -12,22 +12,22 @@ interface FilterSlotTriggerProps extends Omit<ButtonBaseProps<'button'>, 'onClic
     onActivate?: ButtonBaseProps<'button'>['onClick'];
     onShiftActivate?: () => void;
     onCopy?: () => void;
-    openOnMiddleClick?: boolean;
+    open_on_middle_click?: boolean;
 }
 
 /** A filter slot that opens its item picker and clears by right-click or keyboard. */
-export function FilterSlotTrigger({ tooltip, tooltipOptions, open, auto, onOpen, onClear, onActivate, onShiftActivate, onCopy,
-    openOnMiddleClick, onKeyDown, sx, ...buttonProps }: FilterSlotTriggerProps) {
+export function FilterSlotTrigger({ tooltip, tooltip_options, open, auto, onOpen, onClear, onActivate, onShiftActivate, onCopy,
+    open_on_middle_click, onKeyDown, sx, ...button_props }: FilterSlotTriggerProps) {
     const base = insetSlotSx({ open, auto });
-    return <Tooltip title={tooltip} {...tooltipOptions}>
-        <ButtonBase {...buttonProps}
+    return <Tooltip title={tooltip} {...tooltip_options}>
+        <ButtonBase {...button_props}
             aria-haspopup={onActivate ? undefined : 'dialog'}
-            aria-keyshortcuts={buttonProps['aria-keyshortcuts'] ?? (onClear ? 'Delete' : undefined)}
+            aria-keyshortcuts={button_props['aria-keyshortcuts'] ?? (onClear ? 'Delete' : undefined)}
             onClick={onActivate ?? (event => {
                 if (event.shiftKey && onShiftActivate) onShiftActivate();
                 else onOpen(event.currentTarget);
             })}
-            onAuxClick={openOnMiddleClick ? event => {
+            onAuxClick={open_on_middle_click ? event => {
                 if (event.button === 1) { event.preventDefault(); onOpen(event.currentTarget); }
             } : undefined}
             onContextMenu={event => {

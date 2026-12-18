@@ -10,7 +10,7 @@ import { ClockDiagnostics } from './ClockDiagnostics';
 import { oscillatingOf } from '../test/oscillationFixture';
 import { NINE_APART_HOLDS, NINE_APART_MISSES, rowView, SIX_APART_MISSES } from '../test/oneCopyBuild';
 
-const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
+const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
     'military-science-pack': 'Military science pack', 'stone-wall': 'Stone wall', 'piercing-rounds-magazine': 'Piercing rounds magazine', 'iron-plate': 'Iron plate' });
 
 /** What the tab holds, by the marks of its parts, in the page's order */
@@ -40,7 +40,7 @@ describe('the Diagnostics tab of a build of one copy', () => {
 
     it('uses inserter wording in each single-copy diagnostic state', () => {
         for (const [scenario, clock] of clocks) {
-            const { container } = show(<ClockDiagnostics clock={{ ...clock, insights: [] }} />, { names: gameNames });
+            const { container } = show(<ClockDiagnostics clock={{ ...clock, insights: [] }} />, { names: game_names });
             const details = container.querySelector('details') as HTMLDetailsElement | null;
             if (details) details.open = true;
             const labels = [...container.querySelectorAll('[aria-label]')].map(it => it.getAttribute('aria-label'));
@@ -55,34 +55,34 @@ describe('the Diagnostics tab of a build of one copy', () => {
 describe('the Diagnostics tab holds exactly what each clock has', () => {
     it('a clock with a cause and a cause part: the headline, both pictures, the other clock, "Read this as text", the table', () => {
         const view = viewOf(AUTOMATION_240, 'euclidean_swings');
-        const { container } = show(<ClockDiagnostics clock={view} />, { names: gameNames });
+        const { container } = show(<ClockDiagnostics clock={view} />, { names: game_names });
         expect(partsOf(container)).toEqual(['test-pipeline', 'cause-headline', 'picture copies', 'picture window-cycles', 'other-clock', 'read-as-text', 'table']);
         expect(afterTests(container).startsWith(view.checkedLanes!.cause!.headline.text)).toBe(true);
         expect(container.textContent).not.toContain('Made for');
     });
 
     it('a clock with a cause and no cause part: the headline, the copy-by-copy picture, the other clock, "Read this as text", the table', () => {
-        const { container } = show(<ClockDiagnostics clock={withoutCausePart(viewOf(AUTOMATION_240, 'euclidean_swings'))} />, { names: gameNames });
+        const { container } = show(<ClockDiagnostics clock={withoutCausePart(viewOf(AUTOMATION_240, 'euclidean_swings'))} />, { names: game_names });
         expect(partsOf(container)).toEqual(['test-pipeline', 'cause-headline', 'picture copies', 'other-clock', 'read-as-text', 'table']);
         expect(container.textContent).toContain(MISSED_SWINGS_COPY.pictureOne);
     });
 
     it('a clock with no cause where every test passes: no line, the table open', () => {
-        const { container } = show(<ClockDiagnostics clock={viewOf(AUTOMATION_240, 'time_study_windows')} />, { names: gameNames });
+        const { container } = show(<ClockDiagnostics clock={viewOf(AUTOMATION_240, 'time_study_windows')} />, { names: game_names });
         expect(partsOf(container)).toEqual(['test-pipeline', 'table']);
         expect(afterTests(container)).not.toContain(checkedOf(AUTOMATION_240, 'time_study_windows').line.sentence);
         expect(screen.queryByRole('button')).toBeNull();
     });
 
     it('a clock with no cause that drops into chests: the sentence of the chests, then the table', () => {
-        const { container } = show(<ClockDiagnostics clock={viewOf(ELECTROMAGNETIC_330, 'takt_batches_observed')} />, { names: gameNames });
+        const { container } = show(<ClockDiagnostics clock={viewOf(ELECTROMAGNETIC_330, 'takt_batches_observed')} />, { names: game_names });
         expect(partsOf(container)).toEqual(['test-pipeline', 'checked-line', 'table']);
         expect(afterTests(container).startsWith(checkedOf(ELECTROMAGNETIC_330, 'takt_batches_observed').line.output_chests_text!)).toBe(true);
     });
 
     it('a clock with the note on why it is not stable: the note first, as the notes show it, then the table; no line, as one copy alone does not hold', async () => {
         const view = viewOf(MILITARY_240, 'takt_batches_observed_swings_4');
-        const { container, user } = show(<ClockDiagnostics clock={view} />, { names: gameNames });
+        const { container, user } = show(<ClockDiagnostics clock={view} />, { names: game_names });
         expect(partsOf(container)).toEqual(['test-pipeline', 'note unstable', 'table']);
         const note = container.querySelector<HTMLElement>('[data-insight="unstable"]')!;
         expect(within(note).getByRole('heading', { level: 3, name: 'This clock underproduces' })).toBeTruthy();
@@ -104,7 +104,7 @@ describe('the tests of the clock, first on the tab', () => {
             ['pitch_pickups', ['passed', 'passed', 'failed']],
         ] as const;
         for (const [id, states] of cases) {
-            const { container } = show(<ClockDiagnostics clock={viewOf(AUTOMATION_240, id)} />, { names: gameNames });
+            const { container } = show(<ClockDiagnostics clock={viewOf(AUTOMATION_240, id)} />, { names: game_names });
             const graphic = screen.getByRole('list', { name: 'Tests of this clock' });
             expect(container.querySelector('[data-diagnostics]')!.firstElementChild).toBe(graphic);
             const boxes = within(graphic).getAllByRole('listitem');
@@ -127,7 +127,7 @@ describe('the tests of the clock, first on the tab', () => {
         const counted = { ...pitch, assessment: { ...pitch.assessment, disturbance_trial: { ...trial, on_copies: { ...trial.on_copies!, trial_counts: [{
             loss: { kind: 'supply', items: [{ name: "copper-plate", quality: "normal" }] }, planned: 16, run: 16, recovered: 14, first_not_recovered: { cut_at: 0, loss_ticks: 1371, until_stopped: false } }] } } } } as ClockAlternativeView;
         const line = 'Recovers from 14 of 16 copper plate supply stops. Not from the stop at tick 0 of the window cycle, for 1371 ticks.';
-        const { container } = show(<ClockDiagnostics clock={counted} />, { names: gameNames });
+        const { container } = show(<ClockDiagnostics clock={counted} />, { names: game_names });
         const losses = container.querySelector('[data-test="losses"]')!;
         expect([...losses.querySelectorAll('[data-test-count]')].map(it => it.textContent)).toEqual([line]);
         // under the result, before the line that says one copy alone recovers: the count is of the copies
@@ -135,7 +135,7 @@ describe('the tests of the clock, first on the tab', () => {
         expect(losses.querySelector('[data-test-count]')!.nextElementSibling!.hasAttribute('data-test-detail')).toBe(true);
         expect(container.textContent!.split(line)).toHaveLength(2);
         cleanup();
-        const stable = show(<ClockDiagnostics clock={viewOf(AUTOMATION_240, 'time_study_windows')} />, { names: gameNames });
+        const stable = show(<ClockDiagnostics clock={viewOf(AUTOMATION_240, 'time_study_windows')} />, { names: game_names });
         expect(stable.container.querySelector('[data-test-count]')).toBeNull();
     });
 });
@@ -143,7 +143,7 @@ describe('the tests of the clock, first on the tab', () => {
 describe('the chart of a clock whose status is Oscillates, after the tests', () => {
     it('a bar for each window cycle, the two off it with their items above them, the expected output as a labelled line, and the numbers as text', () => {
         const view = oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'));
-        const { container } = show(<ClockDiagnostics clock={view} />, { names: gameNames });
+        const { container } = show(<ClockDiagnostics clock={view} />, { names: game_names });
         const figure = container.querySelector<HTMLElement>('[data-oscillation]')!;
         expect(container.querySelector('[data-test-pipeline]')!.nextElementSibling).toBe(figure);
         expect(figure.textContent).toContain('Output in each window cycle of the repeating run');
@@ -160,7 +160,7 @@ describe('the chart of a clock whose status is Oscillates, after the tests', () 
     });
 
     it('the first box says the status', () => {
-        const { container } = show(<ClockDiagnostics clock={oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'))} />, { names: gameNames });
+        const { container } = show(<ClockDiagnostics clock={oscillatingOf(viewOf(AUTOMATION_240, 'time_study_windows'))} />, { names: game_names });
         expect(container.querySelector('[data-test="one-copy"] [data-test-result]')!.textContent).toBe('Oscillates');
     });
 
@@ -177,7 +177,7 @@ describe('the chart of a clock whose status is Oscillates, after the tests', () 
     };
 
     it('the note on why it is not stable keeps its title and its Why?, without the sentence of the items moved', async () => {
-        const { container, user } = show(<ClockDiagnostics clock={oscillatingWith(doesNotHold(MOVED))} />, { names: gameNames });
+        const { container, user } = show(<ClockDiagnostics clock={oscillatingWith(doesNotHold(MOVED))} />, { names: game_names });
         const note = container.querySelector<HTMLElement>('[data-insight="unstable"]')!;
         expect(within(note).getByRole('heading', { level: 3, name: 'This clock does not hold the setpoint' })).toBeTruthy();
         expect(note.textContent).not.toContain('Driven only by its enable windows');
@@ -188,7 +188,7 @@ describe('the chart of a clock whose status is Oscillates, after the tests', () 
     });
 
     it('no chart for a clock without the engine\'s reason', () => {
-        const { container } = show(<ClockDiagnostics clock={viewOf(AUTOMATION_240, 'takt_batches_observed_swings_4')} />, { names: gameNames });
+        const { container } = show(<ClockDiagnostics clock={viewOf(AUTOMATION_240, 'takt_batches_observed_swings_4')} />, { names: game_names });
         expect(container.querySelector('[data-oscillation]')).toBeNull();
     });
 });

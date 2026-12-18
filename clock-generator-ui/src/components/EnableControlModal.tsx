@@ -66,23 +66,23 @@ type SourceSinkType = typeof TargetType[keyof typeof TargetType];
 interface EnableControlModalProps {
     open: boolean;
     onClose: () => void;
-    entityType: 'inserter' | 'drill';
+    entity_type: 'inserter' | 'drill';
     /** The entity's id, by which the clock on Results keys its wake windows */
-    entityId: number;
-    entityLabel: string;
-    currentOverride?: EnableControlOverride;
+    entity_id: number;
+    entity_label: string;
+    current_override?: EnableControlOverride;
     /** A mixed bulk selection can apply its initial Auto draft to every selected row. */
-    applyUnchanged?: boolean;
+    apply_unchanged?: boolean;
     onSave: (override: EnableControlOverride | undefined) => void;
-    sourceType?: SourceSinkType;
-    sinkType?: SourceSinkType;
-    availableItems?: ItemRef[];
+    source_type?: SourceSinkType;
+    sink_type?: SourceSinkType;
+    available_items?: ItemRef[];
     /** The inserter's stack size, for the latched template's amount */
-    stackSize?: number;
+    stack_size?: number;
     /** The items the inserter moves, which a template's item picker starts on */
-    movedItems?: ItemRef[];
+    moved_items?: ItemRef[];
     /** Other entities with configured overrides that can be copied from */
-    copyFromOptions?: CopyFromOption[];
+    copy_from_options?: CopyFromOption[];
 }
 
 const MODE_DESCRIPTIONS: Record<EnableControlMode, string> = {
@@ -100,17 +100,17 @@ const MODES: EnableControlMode[] = [
 ];
 
 const DRILL_NO_CONDITIONAL = "Not available for mining drills: conditions read an inserter's source, destination and hand.";
-const REPEAT_HELPER = (cycleTicks: number | null) =>
-    cycleTicks === null
+const repeatHelper = (cycle_ticks: number | null) =>
+    cycle_ticks === null
         ? 'Leave empty to repeat every output cycle.'
-        : `Leave empty to repeat every output cycle (${ticksText(cycleTicks)} ticks).`;
-const PLANNED_CAPTION = (label: string, ranges: { start: number; end: number }[]) =>
+        : `Leave empty to repeat every output cycle (${ticksText(cycle_ticks)} ticks).`;
+const plannedCaption = (label: string, ranges: { start: number; end: number }[]) =>
     `In the clock on Results, ${label} is on at ${ranges.length === 1 && ranges[0].start === ranges[0].end ? 'tick' : 'ticks'} ${joinRanges(ranges)}.`;
-const NO_PLANNED_CAPTION = (label: string) => `The clock on Results has no enable windows for ${label}.`;
-const COPY_FROM_QUESTION = (label: string, summary: string) => `Replace this rule with ${label}'s (${summary})?`;
+const noPlannedCaption = (label: string) => `The clock on Results has no enable windows for ${label}.`;
+const copyFromQuestion = (label: string, summary: string) => `Replace this rule with ${label}'s (${summary})?`;
 const COPIED = (label: string) => `Rule copied from ${label}.`;
-const TEMPLATE_REPLACED = (name: string) => `Conditions replaced with the template ${name}.`;
-const TEMPLATE_APPLIED = (name: string) => `Template ${name} applied.`;
+const templateReplaced = (name: string) => `Conditions replaced with the template ${name}.`;
+const templateApplied = (name: string) => `Template ${name} applied.`;
 
 function joinRanges(ranges: { start: number; end: number }[]): string {
     const parts = ranges.map((r) => (r.start === r.end ? `${r.start}` : `${r.start}–${r.end}`));
@@ -128,83 +128,83 @@ export interface EnableControlFormState {
 }
 
 interface EnableControlFormContentProps {
-    entityType: 'inserter' | 'drill';
+    entity_type: 'inserter' | 'drill';
     /** The entity's id, by which the clock on Results keys its wake windows */
-    entityId: number;
-    currentOverride?: EnableControlOverride;
+    entity_id: number;
+    current_override?: EnableControlOverride;
     /** Not called when `hideActions` is set, as there is no Save button then */
     onSave?: (override: EnableControlOverride | undefined) => void;
     onCancel?: () => void;
     /** Told what the form would save, as it changes; pass a stable function (a state setter) */
     onDraftChange?: (state: EnableControlFormState) => void;
     /** Hides Clear rule, Cancel and Save, for a host with a Save of its own */
-    hideActions?: boolean;
-    isFullscreen?: boolean;
-    sourceType?: SourceSinkType;
-    sinkType?: SourceSinkType;
-    availableItems?: ItemRef[];
+    hide_actions?: boolean;
+    is_fullscreen?: boolean;
+    source_type?: SourceSinkType;
+    sink_type?: SourceSinkType;
+    available_items?: ItemRef[];
     /** The inserter's stack size, for the latched template's amount */
-    stackSize?: number;
+    stack_size?: number;
     /** The items the inserter moves, which a template's item picker starts on */
-    movedItems?: ItemRef[];
-    copyFromOptions?: CopyFromOption[];
+    moved_items?: ItemRef[];
+    copy_from_options?: CopyFromOption[];
     /** A host with its own Save raises this when that Save is refused, so that every problem shows */
-    revealProblems?: number;
+    reveal_problems?: number;
 }
 
 export function EnableControlFormContent({
-    entityType,
-    entityId,
-    currentOverride,
+    entity_type,
+    entity_id,
+    current_override,
     onSave,
     onCancel,
     onDraftChange,
-    hideActions = false,
-    isFullscreen = false,
-    sourceType = TargetType.MACHINE,
-    sinkType = TargetType.MACHINE,
-    availableItems = [],
-    stackSize,
-    movedItems = [],
-    copyFromOptions = [],
-    revealProblems = 0,
+    hide_actions = false,
+    is_fullscreen = false,
+    source_type = TargetType.MACHINE,
+    sink_type = TargetType.MACHINE,
+    available_items = [],
+    stack_size,
+    moved_items = [],
+    copy_from_options = [],
+    reveal_problems = 0,
 }: EnableControlFormContentProps) {
-    const idPrefix = useId();
+    const id_prefix = useId();
     const timing = useRuleTiming();
     const { itemLabel } = useGameNames();
     const announce = useAnnounce();
-    const entityName = labelOf(entityType, entityId);
-    const planned = plannedWindowsOf(timing, entityKey(entityType, entityId));
+    const entity_name = labelOf(entity_type, entity_id);
+    const planned = plannedWindowsOf(timing, entityKey(entity_type, entity_id));
 
     // Initialize state from currentOverride, once: what the form was opened with. A rule that is not Clocked starts its
     // Clocked fields from the clock's wake windows for this entity, when Results are for this build
     const [initial] = useState(() =>
-        enableControlDraftOf(currentOverride, planned && timing.windowCycleTicks !== null ? { ranges: planned, windowCycleTicks: timing.windowCycleTicks } : null),
+        enableControlDraftOf(current_override, planned && timing.window_cycle_ticks !== null ? { ranges: planned, window_cycle_ticks: timing.window_cycle_ticks } : null),
     );
 
     const [mode, setMode] = useState<EnableControlMode>(initial.mode);
     const [ranges, setRanges] = useState<DraftWindow[]>(initial.ranges);
-    const [windowCycleDuration, setWindowCycleDuration] = useState<string>(initial.windowCycleDuration);
-    const [ruleSet, setRuleSet] = useState<RuleSet>(initial.ruleSet);
-    const [latchEnabled, setLatchEnabled] = useState<boolean>(initial.latchEnabled);
-    const [releaseCondition, setReleaseCondition] = useState<RuleSet | undefined>(initial.releaseCondition);
+    const [window_cycle_duration, setWindowCycleDuration] = useState<string>(initial.window_cycle_duration);
+    const [rule_set, setRuleSet] = useState<RuleSet>(initial.rule_set);
+    const [latch_enabled, setLatchEnabled] = useState<boolean>(initial.latch_enabled);
+    const [release_condition, setReleaseCondition] = useState<RuleSet | undefined>(initial.release_condition);
     // whether Save was pressed while there were problems: the summary shows beside it until they are fixed
-    const [saveRefused, setSaveRefused] = useState(false);
+    const [save_refused, setSaveRefused] = useState(false);
     // the rule a "Copy from" choice would copy, while its confirm step is open
-    const [copyCandidate, setCopyCandidate] = useState<CopyFromOption | null>(null);
+    const [copy_candidate, setCopyCandidate] = useState<CopyFromOption | null>(null);
     // the element to focus after the next render: a new field, a heading, a select
-    const focusAfterRender = useRef<string | null>(null);
-    const copySelectRef = useRef<HTMLInputElement>(null);
+    const focus_after_render = useRef<string | null>(null);
+    const copy_select_ref = useRef<HTMLInputElement>(null);
 
     // the rule the form would save, and whether it differs from the one it was opened with
     const draft = useMemo(
-        () => ({ mode, ranges, windowCycleDuration, ruleSet, latchEnabled, releaseCondition }),
-        [mode, ranges, windowCycleDuration, ruleSet, latchEnabled, releaseCondition],
+        () => ({ mode, ranges, window_cycle_duration, rule_set, latch_enabled, release_condition }),
+        [mode, ranges, window_cycle_duration, rule_set, latch_enabled, release_condition],
     );
     const override = useMemo(() => buildEnableControlOverride(draft), [draft]);
     const changed = useMemo(() => enableControlDraftChanged(draft, initial), [draft, initial]);
-    const problems = useMemo(() => ruleProblemsOf(draft, { entityType, timing, idPrefix }), [draft, entityType, timing, idPrefix]);
-    const problemMap = useMemo(() => new Map(problems.map((p) => [p.fieldId, p])), [problems]);
+    const problems = useMemo(() => ruleProblemsOf(draft, { entity_type, timing, id_prefix }), [draft, entity_type, timing, id_prefix]);
+    const problem_map = useMemo(() => new Map(problems.map((p) => [p.field_id, p])), [problems]);
     const warnings = useMemo(() => ruleWarningsOf(draft, timing), [draft, timing]);
 
     // A field's problem shows once the field has lost focus, or after a refused Save, not while it is still untouched
@@ -214,35 +214,35 @@ export function EnableControlFormContent({
         setTouched((previous) => (ids.every((id) => previous.has(id)) ? previous : new Set([...previous, ...ids])));
     // the host's refused Save (the Diagram dialog's) asks for every problem to show: adjusted while rendering, as React
     // recommends for state that follows a prop
-    const [revealSeen, setRevealSeen] = useState(revealProblems);
-    if (revealProblems !== revealSeen) {
-        setRevealSeen(revealProblems);
-        touchAll(problems.map((p) => p.fieldId));
+    const [reveal_seen, setRevealSeen] = useState(reveal_problems);
+    if (reveal_problems !== reveal_seen) {
+        setRevealSeen(reveal_problems);
+        touchAll(problems.map((p) => p.field_id));
     }
-    const modeId = modeFieldId(idPrefix, EnableControlMode.CONDITIONAL);
-    const shownProblems = useMemo(
+    const mode_id = modeFieldId(id_prefix, EnableControlMode.CONDITIONAL);
+    const shown_problems = useMemo(
         // the drill's problem is the stored rule's, not a field's: it always shows
-        () => new Map(problems.filter((p) => p.fieldId === modeId || touched.has(p.fieldId)).map((p) => [p.fieldId, p])),
-        [problems, touched, modeId],
+        () => new Map(problems.filter((p) => p.field_id === mode_id || touched.has(p.field_id)).map((p) => [p.field_id, p])),
+        [problems, touched, mode_id],
     );
 
     // the rule in words: a wake window with a problem is left out, and the sentence says so; one with nothing typed in it
     // is just not there yet
     const sentence = useMemo(() => {
         if (mode !== EnableControlMode.CLOCKED || override?.mode !== EnableControlMode.CLOCKED) {
-            return ruleSentenceOf(override, { itemLabel, cycleTicks: timing.cycleTicks });
+            return ruleSentenceOf(override, { itemLabel, cycle_ticks: timing.cycle_ticks });
         }
-        const withProblem = (i: number) => problemMap.has(ruleFieldId(idPrefix, 'start', i)) || problemMap.has(ruleFieldId(idPrefix, 'end', i));
+        const withProblem = (i: number) => problem_map.has(ruleFieldId(id_prefix, 'start', i)) || problem_map.has(ruleFieldId(id_prefix, 'end', i));
         const blank = (window: DraftWindow) => window.start.trim() === '' && window.end.trim() === '';
         const valid = ranges
             .filter((_, i) => !withProblem(i))
             .map((window) => ({ start: wholeTicksOf(window.start)!, end: wholeTicksOf(window.end)! }));
         return ruleSentenceOf({ ...override, ranges: valid }, {
             itemLabel,
-            cycleTicks: timing.cycleTicks,
-            invalidWindows: ranges.flatMap((window, i) => (withProblem(i) && !blank(window) ? [i + 1] : [])),
+            cycle_ticks: timing.cycle_ticks,
+            invalid_windows: ranges.flatMap((window, i) => (withProblem(i) && !blank(window) ? [i + 1] : [])),
         });
-    }, [mode, override, ranges, problemMap, idPrefix, itemLabel, timing.cycleTicks]);
+    }, [mode, override, ranges, problem_map, id_prefix, itemLabel, timing.cycle_ticks]);
 
     // a layout effect, so that the host knows of a change before it handles the next key (an Esc right after a click)
     useLayoutEffect(() => {
@@ -250,28 +250,28 @@ export function EnableControlFormContent({
     }, [override, changed, problems, onDraftChange]);
 
     useEffect(() => {
-        const target = focusAfterRender.current;
+        const target = focus_after_render.current;
         if (target === null) return;
-        focusAfterRender.current = null;
-        if (target === 'copy-select') copySelectRef.current?.focus();
+        focus_after_render.current = null;
+        if (target === 'copy-select') copy_select_ref.current?.focus();
         else document.getElementById(target)?.focus();
     });
 
-    const conditionsHeadingId = `${idPrefix}-conditions`;
-    const sentenceId = `${idPrefix}-sentence`;
-    const legendId = `${idPrefix}-legend`;
-    const copyQuestionId = `${idPrefix}-copy-question`;
-    const copyReplaceId = `${idPrefix}-copy-replace`;
+    const conditions_heading_id = `${id_prefix}-conditions`;
+    const sentence_id = `${id_prefix}-sentence`;
+    const legend_id = `${id_prefix}-legend`;
+    const copy_question_id = `${id_prefix}-copy-question`;
+    const copy_replace_id = `${id_prefix}-copy-replace`;
 
     const handleAddRange = () => {
-        focusAfterRender.current = ruleFieldId(idPrefix, 'start', ranges.length);
+        focus_after_render.current = ruleFieldId(id_prefix, 'start', ranges.length);
         setRanges([...ranges, { ...EMPTY_WINDOW }]);
     };
 
     const handleRemoveRange = (index: number) => {
         if (ranges.length > 1) {
             // the focus goes to the window before, or to the one that takes this one's place
-            focusAfterRender.current = ruleFieldId(idPrefix, 'start', Math.max(0, index - 1));
+            focus_after_render.current = ruleFieldId(id_prefix, 'start', Math.max(0, index - 1));
             setRanges(ranges.filter((_, i) => i !== index));
         }
     };
@@ -281,33 +281,33 @@ export function EnableControlFormContent({
     };
 
     const handleUseClockWindows = () => {
-        if (!planned || timing.windowCycleTicks === null) return;
+        if (!planned || timing.window_cycle_ticks === null) return;
         setRanges(draftWindowsOf(planned));
-        setWindowCycleDuration(`${timing.windowCycleTicks}`);
+        setWindowCycleDuration(`${timing.window_cycle_ticks}`);
     };
 
     const handleSave = () => {
         if (problems.length > 0) {
             setSaveRefused(true);
-            touchAll(problems.map((p) => p.fieldId));
-            document.getElementById(problems[0].fieldId)?.focus();
+            touchAll(problems.map((p) => p.field_id));
+            document.getElementById(problems[0].field_id)?.focus();
             announce(blockedSummaryOf(problems));
             return;
         }
         onSave?.(override);
     };
 
-    const handleApplyTemplate = (templateRuleSet: RuleSet, templateRelease: RuleSet | undefined, templateName: string, replaced: boolean) => {
-        setRuleSet(templateRuleSet);
-        if (templateRelease) {
+    const handleApplyTemplate = (template_rule_set: RuleSet, template_release: RuleSet | undefined, template_name: string, replaced: boolean) => {
+        setRuleSet(template_rule_set);
+        if (template_release) {
             setLatchEnabled(true);
-            setReleaseCondition(templateRelease);
+            setReleaseCondition(template_release);
         } else {
             setLatchEnabled(false);
             setReleaseCondition(undefined);
         }
-        focusAfterRender.current = conditionsHeadingId;
-        announce(replaced ? TEMPLATE_REPLACED(templateName) : TEMPLATE_APPLIED(templateName));
+        focus_after_render.current = conditions_heading_id;
+        announce(replaced ? templateReplaced(template_name) : templateApplied(template_name));
     };
 
     const applyCopy = (option: CopyFromOption) => {
@@ -329,7 +329,7 @@ export function EnableControlFormContent({
         if (mode === EnableControlMode.AUTO) {
             applyCopy(option);
         } else {
-            focusAfterRender.current = copyReplaceId;
+            focus_after_render.current = copy_replace_id;
             setCopyCandidate(option);
         }
     };
@@ -338,62 +338,62 @@ export function EnableControlFormContent({
         onSave?.(undefined);
     };
 
-    const hasOverride = currentOverride && currentOverride.mode !== EnableControlMode.AUTO;
+    const has_override = current_override && current_override.mode !== EnableControlMode.AUTO;
     // a drill can't run a Conditional rule (the engine needs an inserter for it); a stored one stays pickable, with its
     // problem, so that the player sees what it is
-    const conditionalOff = entityType === 'drill' && currentOverride?.mode !== EnableControlMode.CONDITIONAL;
-    const modeProblems: Partial<Record<EnableControlMode, RuleProblem>> = { [EnableControlMode.CONDITIONAL]: shownProblems.get(modeId) };
+    const conditional_off = entity_type === 'drill' && current_override?.mode !== EnableControlMode.CONDITIONAL;
+    const mode_problems: Partial<Record<EnableControlMode, RuleProblem>> = { [EnableControlMode.CONDITIONAL]: shown_problems.get(mode_id) };
 
-    const ruleWindowCycle = mode === EnableControlMode.CLOCKED ? ruleWindowCycleOf(draft, timing) : null;
-    const reference = planned && ruleWindowCycle === timing.windowCycleTicks ? planned : null;
-    const stripWindows = override?.mode === EnableControlMode.CLOCKED
+    const rule_window_cycle = mode === EnableControlMode.CLOCKED ? ruleWindowCycleOf(draft, timing) : null;
+    const reference = planned && rule_window_cycle === timing.window_cycle_ticks ? planned : null;
+    const strip_windows = override?.mode === EnableControlMode.CLOCKED
         ? ranges
             .map((window, i) => ({ window, i }))
-            .filter(({ i }) => !problemMap.has(ruleFieldId(idPrefix, 'start', i)) && !problemMap.has(ruleFieldId(idPrefix, 'end', i)))
+            .filter(({ i }) => !problem_map.has(ruleFieldId(id_prefix, 'start', i)) && !problem_map.has(ruleFieldId(id_prefix, 'end', i)))
             .map(({ window }) => ({ start: wholeTicksOf(window.start)!, end: wholeTicksOf(window.end)! }))
         : [];
-    const repeatProblem = shownProblems.get(ruleFieldId(idPrefix, 'repeat'));
+    const repeat_problem = shown_problems.get(ruleFieldId(id_prefix, 'repeat'));
 
     return (
-        <FullscreenProvider value={isFullscreen}>
+        <FullscreenProvider value={is_fullscreen}>
             {/* a field that loses focus shows its problem from then on (focusout bubbles to here) */}
             <Box onBlur={(e) => { if (e.target.id) touchAll([e.target.id]); }}>
                 {/* Copy From dropdown */}
-                {copyFromOptions.length > 0 && (
+                {copy_from_options.length > 0 && (
                     <Box sx={{ mb: 3 }}>
-                        <SelectField label={`Copy from another ${entityType}`} inputRef={copySelectRef} placeholder="Select a rule to copy..."
-                            startAdornment={<ContentCopy sx={{ mr: 1, color: 'action.active' }} fontSize="small" />} sx={{ minWidth: 250, maxWidth: '100%' }}
-                            options={copyFromOptions.map((_, index) => `${index}`)} onChange={index => handleCopyFrom(copyFromOptions[Number(index)])}
-                            renderOption={index => { const option = copyFromOptions[Number(index)]; return <OptionWithNote label={option.label}
+                        <SelectField label={`Copy from another ${entity_type}`} input_ref={copy_select_ref} placeholder="Select a rule to copy..."
+                            start_adornment={<ContentCopy sx={{ mr: 1, color: 'action.active' }} fontSize="small" />} sx={{ minWidth: 250, maxWidth: '100%' }}
+                            options={copy_from_options.map((_, index) => `${index}`)} onChange={index => handleCopyFrom(copy_from_options[Number(index)])}
+                            renderOption={index => { const option = copy_from_options[Number(index)]; return <OptionWithNote label={option.label}
                                 note={<>{ENABLE_MODE_LABELS[option.override.mode]}{option.override.mode === EnableControlMode.CONDITIONAL && option.override.latch && ' (latched)'}</>} />; }} />
-                        {copyCandidate && (
+                        {copy_candidate && (
                             <Box
                                 role="group"
-                                aria-labelledby={copyQuestionId}
+                                aria-labelledby={copy_question_id}
                                 data-copy-step=""
                                 sx={{ mt: 1.5, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 1 }}
                             >
-                                <Typography id={copyQuestionId} variant="body2">
-                                    {COPY_FROM_QUESTION(copyCandidate.label, describeEnableRule(copyCandidate.override).summary)}
+                                <Typography id={copy_question_id} variant="body2">
+                                    {copyFromQuestion(copy_candidate.label, describeEnableRule(copy_candidate.override).summary)}
                                 </Typography>
                                 <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', mt: 1.5 }}>
                                     <Button
                                         color="inherit"
                                         onClick={() => {
-                                            focusAfterRender.current = 'copy-select';
+                                            focus_after_render.current = 'copy-select';
                                             setCopyCandidate(null);
                                         }}
                                     >
                                         Cancel
                                     </Button>
                                     <Button
-                                        id={copyReplaceId}
+                                        id={copy_replace_id}
                                         variant="contained"
                                         color="secondary"
                                         onClick={() => {
-                                            applyCopy(copyCandidate);
+                                            applyCopy(copy_candidate);
                                             setCopyCandidate(null);
-                                            focusAfterRender.current = sentenceId;
+                                            focus_after_render.current = sentence_id;
                                         }}
                                     >
                                         {BUTTON_NAMES.replaceRule}
@@ -405,18 +405,18 @@ export function EnableControlFormContent({
                 )}
 
                 <FormControl component="fieldset" fullWidth>
-                    <FormLabel component="legend" id={legendId} sx={{ mb: 1 }}>
-                        {RULE_COPY.legend(entityType)}
+                    <FormLabel component="legend" id={legend_id} sx={{ mb: 1 }}>
+                        {RULE_COPY.legend(entity_type)}
                     </FormLabel>
                     <RadioGroup
-                        aria-labelledby={legendId}
+                        aria-labelledby={legend_id}
                         value={mode}
                         onChange={(e) => setMode(e.target.value as EnableControlMode)}
                     >
                         {MODES.map((m) => {
-                            const off = m === EnableControlMode.CONDITIONAL && conditionalOff;
-                            const problem = modeProblems[m];
-                            const captionId = `${idPrefix}-mode-${m}-caption`;
+                            const off = m === EnableControlMode.CONDITIONAL && conditional_off;
+                            const problem = mode_problems[m];
+                            const caption_id = `${id_prefix}-mode-${m}-caption`;
                             return (
                                 <FormControlLabel
                                     key={m}
@@ -424,15 +424,15 @@ export function EnableControlFormContent({
                                     disabled={off}
                                     control={
                                         <Radio
-                                            id={modeFieldId(idPrefix, m)}
-                                            slotProps={{ input: { 'aria-describedby': captionId } }}
+                                            id={modeFieldId(id_prefix, m)}
+                                            slotProps={{ input: { 'aria-describedby': caption_id } }}
                                         />
                                     }
                                     label={
                                         <Box>
                                             <Typography variant="body1">{ENABLE_MODE_LABELS[m]}</Typography>
                                             <Typography
-                                                id={captionId}
+                                                id={caption_id}
                                                 variant="caption"
                                                 color={problem ? 'error' : 'text.secondary'}
                                                 sx={{ display: 'block' }}
@@ -451,12 +451,12 @@ export function EnableControlFormContent({
                 {/* the rule in words, and what of it reaches the blueprint: plain text, read when reached */}
                 <Box sx={{ mt: 2 }} data-rule-preview="">
                     <Typography variant="caption" color="text.secondary" component="div">{RULE_COPY.sentenceLabel}</Typography>
-                    <Typography variant="body1" id={sentenceId} tabIndex={-1} data-rule-sentence="" sx={{ outline: 'none' }}>
+                    <Typography variant="body1" id={sentence_id} tabIndex={-1} data-rule-sentence="" sx={{ outline: 'none' }}>
                         {sentence}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>{RULE_COPY.blueprintLabel}</Typography>
                     <Typography variant="body2" color="text.secondary" data-rule-blueprint="">
-                        {blueprintNoteOf(mode, entityType)}
+                        {blueprintNoteOf(mode, entity_type)}
                     </Typography>
                 </Box>
 
@@ -472,35 +472,35 @@ export function EnableControlFormContent({
 
                         {ranges.map((range, index) => {
                             const n = index + 1;
-                            const startId = ruleFieldId(idPrefix, 'start', index);
-                            const endId = ruleFieldId(idPrefix, 'end', index);
-                            const startProblem = shownProblems.get(startId);
-                            const endProblem = shownProblems.get(endId);
+                            const start_id = ruleFieldId(id_prefix, 'start', index);
+                            const end_id = ruleFieldId(id_prefix, 'end', index);
+                            const start_problem = shown_problems.get(start_id);
+                            const end_problem = shown_problems.get(end_id);
                             // narrower fields at phone width, and the End field keeps its remove button beside it
-                            const fieldSx = { width: { xs: 104, sm: 130 } };
+                            const field_sx = { width: { xs: 104, sm: 130 } };
                             return (
                                 <Box key={index} sx={{ display: 'flex', gap: { xs: 1, sm: 1.5 }, alignItems: 'flex-start', flexWrap: 'wrap', mb: 1.5 }}>
                                     <NumberField
-                                        id={startId}
+                                        id={start_id}
                                         label="Start tick"
                                         draft={{ text: range.start, onChange: text => handleUpdateRange(index, 'start', text) }}
                                         size="small"
-                                        sx={fieldSx}
-                                        error={startProblem !== undefined}
-                                        helperText={startProblem?.text}
-                                        min={0} inputMode="numeric" inputAriaLabel={windowFieldName('start', n)}
+                                        sx={field_sx}
+                                        error={start_problem !== undefined}
+                                        helper_text={start_problem?.text}
+                                        min={0} inputMode="numeric" input_aria_label={windowFieldName('start', n)}
                                     />
                                     <Typography variant="body2" color="text.secondary" sx={{ pt: 1 }}>to</Typography>
                                     <Box sx={{ display: 'flex', gap: { xs: 0.5, sm: 1.5 }, alignItems: 'flex-start' }}>
                                         <NumberField
-                                            id={endId}
+                                            id={end_id}
                                             label="End tick"
                                             draft={{ text: range.end, onChange: text => handleUpdateRange(index, 'end', text) }}
                                             size="small"
-                                            sx={fieldSx}
-                                            error={endProblem !== undefined}
-                                            helperText={endProblem?.text}
-                                            min={0} inputMode="numeric" inputAriaLabel={windowFieldName('end', n)}
+                                            sx={field_sx}
+                                            error={end_problem !== undefined}
+                                            helper_text={end_problem?.text}
+                                            min={0} inputMode="numeric" input_aria_label={windowFieldName('end', n)}
                                         />
                                         <IconButton
                                             onClick={() => handleRemoveRange(index)}
@@ -527,28 +527,28 @@ export function EnableControlFormContent({
                                     {BUTTON_NAMES.useClockWindows}
                                 </Button>
                                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }} data-rule-planned="">
-                                    {PLANNED_CAPTION(entityName, planned)}
+                                    {plannedCaption(entity_name, planned)}
                                 </Typography>
                             </Box>
-                        ) : timing.from === 'results' && timing.windowCycleTicks !== null && Number.isInteger(timing.windowCycleTicks) ? (
+                        ) : timing.from === 'results' && timing.window_cycle_ticks !== null && Number.isInteger(timing.window_cycle_ticks) ? (
                             <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }} data-rule-planned="">
-                                {NO_PLANNED_CAPTION(entityName)}
+                                {noPlannedCaption(entity_name)}
                             </Typography>
                         ) : null}
 
-                        {ruleWindowCycle !== null && (
-                            <RuleWindowCycleStrip windowCycleTicks={ruleWindowCycle} windows={stripWindows} reference={reference} />
+                        {rule_window_cycle !== null && (
+                            <RuleWindowCycleStrip window_cycle_ticks={rule_window_cycle} windows={strip_windows} reference={reference} />
                         )}
 
                         <Box sx={{ mt: 3 }}>
                             <NumberField
-                                id={ruleFieldId(idPrefix, 'repeat')}
+                                id={ruleFieldId(id_prefix, 'repeat')}
                                 label={REPEAT_LABEL}
-                                draft={{ text: windowCycleDuration, onChange: setWindowCycleDuration }}
+                                draft={{ text: window_cycle_duration, onChange: setWindowCycleDuration }}
                                 size="small"
                                 sx={{ width: 240, maxWidth: '100%' }}
-                                error={repeatProblem !== undefined}
-                                helperText={repeatProblem?.text ?? REPEAT_HELPER(timing.cycleTicks)}
+                                error={repeat_problem !== undefined}
+                                helper_text={repeat_problem?.text ?? repeatHelper(timing.cycle_ticks)}
                                 min={1} inputMode="numeric"
                             />
                             {warnings.map((warning) => (
@@ -565,22 +565,22 @@ export function EnableControlFormContent({
                 {mode === EnableControlMode.CONDITIONAL && (
                     <Box sx={{ mt: 3, pl: { xs: 0, sm: 2 } }}>
                         {/* the templates read an inserter's ends; a drill's stored Conditional rule gets none */}
-                        {entityType === 'inserter' && <QuickTemplateSelect
-                            sourceType={sourceType}
-                            sinkType={sinkType}
-                            movedItems={movedItems}
-                            availableItems={availableItems}
-                            stackSize={stackSize}
-                            ruleSet={ruleSet}
-                            latchEnabled={latchEnabled}
-                            idPrefix={idPrefix}
+                        {entity_type === 'inserter' && <QuickTemplateSelect
+                            source_type={source_type}
+                            sink_type={sink_type}
+                            moved_items={moved_items}
+                            available_items={available_items}
+                            stack_size={stack_size}
+                            rule_set={rule_set}
+                            latch_enabled={latch_enabled}
+                            id_prefix={id_prefix}
                             onApply={handleApplyTemplate}
                         />}
 
                         <Typography
                             variant="subtitle2"
                             component="h3"
-                            id={conditionsHeadingId}
+                            id={conditions_heading_id}
                             tabIndex={-1}
                             sx={{ mb: 2, outline: 'none' }}
                         >
@@ -588,43 +588,43 @@ export function EnableControlFormContent({
                         </Typography>
 
                         <RuleSetEditor
-                            ruleSet={ruleSet}
+                            rule_set={rule_set}
                             onChange={setRuleSet}
-                            availableItems={availableItems}
-                            sourceType={sourceType}
-                            sinkType={sinkType}
+                            available_items={available_items}
+                            source_type={source_type}
+                            sink_type={sink_type}
                             path="rule"
-                            idPrefix={idPrefix}
-                            problems={shownProblems}
+                            id_prefix={id_prefix}
+                            problems={shown_problems}
                         />
 
                         <LatchConfigEditor
-                            enabled={latchEnabled}
-                            releaseCondition={releaseCondition}
+                            enabled={latch_enabled}
+                            release_condition={release_condition}
                             onToggle={setLatchEnabled}
                             onReleaseChange={setReleaseCondition}
-                            availableItems={availableItems}
-                            sourceType={sourceType}
-                            sinkType={sinkType}
-                            entityType={entityType}
-                            idPrefix={idPrefix}
-                            problems={shownProblems}
+                            available_items={available_items}
+                            source_type={source_type}
+                            sink_type={sink_type}
+                            entity_type={entity_type}
+                            id_prefix={id_prefix}
+                            problems={shown_problems}
                         />
                     </Box>
                 )}
 
                 {/* Action buttons */}
-                {!hideActions && (
+                {!hide_actions && (
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1, pt: 3, mt: 1 }}>
                         <Box>
-                            {hasOverride && (
+                            {has_override && (
                                 <Button onClick={handleClear} color="error">
                                     Clear rule
                                 </Button>
                             )}
                         </Box>
                         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                            {saveRefused && problems.length > 0 && (
+                            {save_refused && problems.length > 0 && (
                                 <Typography variant="body2" color="error" data-rule-blocked="">
                                     {blockedSummaryOf(problems)}
                                 </Typography>
@@ -645,27 +645,27 @@ export function EnableControlFormContent({
 
 function EnableControlModalContent({
     onClose,
-    entityType,
-    entityId,
-    entityLabel,
-    currentOverride,
-    applyUnchanged = false,
+    entity_type,
+    entity_id,
+    entity_label,
+    current_override,
+    apply_unchanged = false,
     onSave,
-    sourceType,
-    sinkType,
-    availableItems,
-    stackSize,
-    movedItems,
-    copyFromOptions,
+    source_type,
+    sink_type,
+    available_items,
+    stack_size,
+    moved_items,
+    copy_from_options,
 }: Omit<EnableControlModalProps, 'open'>) {
-    const [isFullscreen, setIsFullscreen] = useState(false);
-    const [formState, setFormState] = useState<EnableControlFormState | null>(null);
-    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [is_fullscreen, setIsFullscreen] = useState(false);
+    const [form_state, setFormState] = useState<EnableControlFormState | null>(null);
+    const [confirm_open, setConfirmOpen] = useState(false);
 
     // Esc and the X ask first when the rule was changed; Cancel is an explicit discard. A Save that changes nothing
     // closes like Cancel. A mixed bulk selection explicitly applies its initial Auto draft through applyUnchanged.
     const requestClose = () => {
-        if (formState?.changed) {
+        if (form_state?.changed) {
             setConfirmOpen(true);
         } else {
             onClose();
@@ -683,24 +683,24 @@ function EnableControlModalContent({
                     if (reason === 'backdropClick') return;
                     requestClose();
                 }}
-                maxWidth={isFullscreen ? false : 'md'}
+                maxWidth={is_fullscreen ? false : 'md'}
                 fullWidth
-                fullScreen={isFullscreen}
+                fullScreen={is_fullscreen}
                 // named by the heading and the entity, not by the title bar with its buttons: "Enable control override Inserter 1"
                 aria-labelledby="enable-control-title enable-control-entity"
             >
                 <DialogTitle component="div" id="enable-control-bar" sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Box>
                         <Typography variant="h6" component="h2" id="enable-control-title">Enable control override</Typography>
-                        <Typography variant="body2" color="text.secondary" id="enable-control-entity">{entityLabel}</Typography>
+                        <Typography variant="body2" color="text.secondary" id="enable-control-entity">{entity_label}</Typography>
                     </Box>
                     <Box sx={{ display: 'flex', flexShrink: 0 }}>
-                        <Tooltip title={isFullscreen ? BUTTON_NAMES.exitFullscreen : BUTTON_NAMES.fullscreen}>
+                        <Tooltip title={is_fullscreen ? BUTTON_NAMES.exitFullscreen : BUTTON_NAMES.fullscreen}>
                             <IconButton
-                                onClick={() => setIsFullscreen(!isFullscreen)}
-                                aria-label={isFullscreen ? BUTTON_NAMES.exitFullscreen : BUTTON_NAMES.fullscreen}
+                                onClick={() => setIsFullscreen(!is_fullscreen)}
+                                aria-label={is_fullscreen ? BUTTON_NAMES.exitFullscreen : BUTTON_NAMES.fullscreen}
                             >
-                                {isFullscreen ? <FullscreenExit /> : <Fullscreen />}
+                                {is_fullscreen ? <FullscreenExit /> : <Fullscreen />}
                             </IconButton>
                         </Tooltip>
                         <IconButton onClick={requestClose} edge="end" aria-label={BUTTON_NAMES.close}>
@@ -710,28 +710,28 @@ function EnableControlModalContent({
                 </DialogTitle>
                 <DialogContent dividers>
                     <EnableControlFormContent
-                        entityType={entityType}
-                        entityId={entityId}
-                        currentOverride={currentOverride}
+                        entity_type={entity_type}
+                        entity_id={entity_id}
+                        current_override={current_override}
                         onSave={(override) => {
-                            if (applyUnchanged || enableControlOverrideChanged(override, currentOverride)) onSave(override);
+                            if (apply_unchanged || enableControlOverrideChanged(override, current_override)) onSave(override);
                             onClose();
                         }}
                         onCancel={onClose}
                         onDraftChange={setFormState}
-                        isFullscreen={isFullscreen}
-                        sourceType={sourceType}
-                        sinkType={sinkType}
-                        availableItems={availableItems}
-                        stackSize={stackSize}
-                        movedItems={movedItems}
-                        copyFromOptions={copyFromOptions}
+                        is_fullscreen={is_fullscreen}
+                        source_type={source_type}
+                        sink_type={sink_type}
+                        available_items={available_items}
+                        stack_size={stack_size}
+                        moved_items={moved_items}
+                        copy_from_options={copy_from_options}
                     />
                 </DialogContent>
             </Dialog>
             <DiscardChangesDialog
-                open={confirmOpen}
-                title={`Discard changes to ${entityLabel}'s rule?`}
+                open={confirm_open}
+                title={`Discard changes to ${entity_label}'s rule?`}
                 onKeepEditing={() => setConfirmOpen(false)}
                 onDiscard={() => {
                     setConfirmOpen(false);

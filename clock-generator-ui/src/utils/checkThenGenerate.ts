@@ -57,11 +57,11 @@ export function checkKeyOf(config: Config): string {
 }
 
 /** Where the last check stands for the build with `currentCheckKey` */
-export function checkStatusOf(validation: ValidationState, currentCheckKey: string): CheckStatus {
+export function checkStatusOf(validation: ValidationState, current_check_key: string): CheckStatus {
     if (validation.status === 'none' || validation.status === 'running') {
         return validation.status;
     }
-    return checkKeyOf(validation.config) !== currentCheckKey ? 'out-of-date' : validation.status;
+    return checkKeyOf(validation.config) !== current_check_key ? 'out-of-date' : validation.status;
 }
 
 /** How a check ended; `dropped` when Import, Paste, Reset or a newer check replaced it */
@@ -81,23 +81,23 @@ interface DecisionInput {
     initialized: boolean;
     /** A generation, or a check started by Generate, is running */
     generating: boolean;
-    checkStatus: CheckStatus;
+    check_status: CheckStatus;
     problems: Problem[];
     /** The last check ended because its worker crashed, not because of the build: Generate checks again */
-    lastCheckCrashed?: boolean;
+    last_check_crashed?: boolean;
 }
 
 /** What pressing Generate does. First match wins */
-export function decideGenerate({ initialized, generating, checkStatus, problems, lastCheckCrashed = false }: DecisionInput): GenerateDecision {
-    if (!initialized || generating || checkStatus === 'running') {
+export function decideGenerate({ initialized, generating, check_status, problems, last_check_crashed = false }: DecisionInput): GenerateDecision {
+    if (!initialized || generating || check_status === 'running') {
         return { kind: 'wait' };
     }
     if (problems.length > 0) {
         return { kind: 'go-to-problem', problem: problems[0] };
     }
-    switch (checkStatus) {
+    switch (check_status) {
         case 'invalid':
-            return lastCheckCrashed ? { kind: 'check-first' } : { kind: 'go-to-check-error' };
+            return last_check_crashed ? { kind: 'check-first' } : { kind: 'go-to-check-error' };
         case 'valid':
             return { kind: 'generate' };
         case 'none':
@@ -109,8 +109,8 @@ export function decideGenerate({ initialized, generating, checkStatus, problems,
 type CheckOnlyDecision = { kind: 'wait' } | { kind: 'show-problems' } | { kind: 'check' };
 
 /** What pressing Check only does; the page focuses blocking issues instead of starting an invalid check. */
-export function decideCheckOnly({ initialized, generating, checkStatus, problems }: DecisionInput): CheckOnlyDecision {
-    if (!initialized || generating || checkStatus === 'running') {
+export function decideCheckOnly({ initialized, generating, check_status, problems }: DecisionInput): CheckOnlyDecision {
+    if (!initialized || generating || check_status === 'running') {
         return { kind: 'wait' };
     }
     if (problems.length > 0) {
@@ -153,14 +153,14 @@ export function afterCheck(outcome: CheckOutcome): 'generate' | 'go-to-check-err
  * The chip in the workflow bar: a failed check, or a passed one while no clocks for this build are on screen (with
  * them, the check has plainly passed). Null otherwise.
  */
-export function checkChipOf({ checkStatus, clocksAreForThisBuild }: {
-    checkStatus: CheckStatus;
-    clocksAreForThisBuild: boolean;
+export function checkChipOf({ check_status, clocks_are_for_this_build }: {
+    check_status: CheckStatus;
+    clocks_are_for_this_build: boolean;
 }): { label: string; color: 'success' | 'error' } | null {
-    if (checkStatus === 'invalid') {
+    if (check_status === 'invalid') {
         return { label: CHECK_TEXT.chipFailed, color: 'error' };
     }
-    if (checkStatus === 'valid' && !clocksAreForThisBuild) {
+    if (check_status === 'valid' && !clocks_are_for_this_build) {
         return { label: CHECK_TEXT.chipPassed, color: 'success' };
     }
     return null;
@@ -171,17 +171,17 @@ export function checkChipOf({ checkStatus, clocksAreForThisBuild }: {
  * one. Every promise resolves, never rejects.
  */
 export class PendingChecks {
-    private pending: { requestId: number; resolve: (outcome: CheckOutcome) => void } | null = null;
+    private pending: { request_id: number; resolve: (outcome: CheckOutcome) => void } | null = null;
 
-    begin(requestId: number): Promise<CheckOutcome> {
+    begin(request_id: number): Promise<CheckOutcome> {
         this.dropAll();
         return new Promise((resolve) => {
-            this.pending = { requestId, resolve };
+            this.pending = { request_id, resolve };
         });
     }
 
-    settle(requestId: number, outcome: CheckOutcome): void {
-        if (this.pending?.requestId !== requestId) return;
+    settle(request_id: number, outcome: CheckOutcome): void {
+        if (this.pending?.request_id !== request_id) return;
         const { resolve } = this.pending;
         this.pending = null;
         resolve(outcome);

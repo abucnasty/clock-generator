@@ -18,7 +18,7 @@ import { InserterFlowNode } from './InserterFlowNode';
 
 const pictures = (root: Element) => [...root.querySelectorAll('img')].map(img => img.getAttribute('src'));
 const assetOf = (kind: string, grade: string) => [`/icons/${kind}.png`, `/images/inserter-preview/badge-${grade}.png`];
-const fastRare = assetOf('fast-inserter', 'rare');
+const fast_rare = assetOf('fast-inserter', 'rare');
 // The second row has no ID in the saved build, so it is inserter 2.
 const route = { source: { type: 'chest', id: 1 }, sink: { type: 'machine', id: 1 } } as const;
 const config: Config = {
@@ -54,24 +54,24 @@ function showTimeline(build: Config = config, changes: Partial<ClockAlternativeV
         stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: 120 },
         transferHistory: { entities: [], total_duration_ticks: 120 }, ...changes,
     };
-    return show(<TimingResults config={build} alternatives={[selected]} selectedIndex={0} onSelect={() => {}}
-        recommendedIndex={0} running={false} details={null} search={null} pending={[]} />);
+    return show(<TimingResults config={build} alternatives={[selected]} selected_index={0} onSelect={() => {}}
+        recommended_index={0} running={false} details={null} search={null} pending={[]} />);
 }
 
 describe("a run's saved inserters", () => {
     it('draws the replay node from the saved config', async () => {
         show(<FlowReplay config={config} recording={recording} tick={0} inspection={{ ...DEFAULT_INSPECTION, view: 'flow' }}
-            cycleTicks={120} onTick={() => {}} onChange={() => {}} onInspectActivity={() => {}} />);
-        expect(pictures((await screen.findByText('Inserter 2')).parentElement!)).toEqual(fastRare);
+            cycle_ticks={120} onTick={() => {}} onChange={() => {}} onInspectActivity={() => {}} />);
+        expect(pictures((await screen.findByText('Inserter 2')).parentElement!)).toEqual(fast_rare);
     });
 
     it.each([
-        { id: 2, shown: fastRare },
+        { id: 2, shown: fast_rare },
         { id: 9, shown: assetOf('stack-inserter', 'epic') },
         { id: 3, shown: assetOf('stack-inserter', 'legendary') },
     ])('draws the saved or default badge on the row of inserter $id', ({ id, shown }) => {
-        const clockWindows = { 'inserter:2': [{ start: 1, end: 4 }], 'inserter:3': [{ start: 6, end: 9 }] };
-        const { container } = showTimeline(config, { clockWindows });
+        const clock_windows = { 'inserter:2': [{ start: 1, end: 4 }], 'inserter:3': [{ start: 6, end: 9 }] };
+        const { container } = showTimeline(config, { clockWindows: clock_windows });
         const row = container.querySelector('[data-row="inserter:' + id + '"]')!;
         expect(pictures(row).slice(0, 2)).toEqual(shown);
     });
@@ -101,11 +101,11 @@ describe("a run's saved inserters", () => {
     });
 
     it("draws the fuel timeline row by the fuel plan's inserter number", async () => {
-        const { user } = show(<DetailsPanel insights={[]} shiftOptions={null} swingBackoffReport={null}
-            fuelView={fuel} inserters={config.inserters} />);
+        const { user } = show(<DetailsPanel insights={[]} shift_options={null} swing_backoff_report={null}
+            fuel_view={fuel} inserters={config.inserters} />);
         await user.click(screen.getByText('Fuel use'));
         const timeline = within(screen.getByRole('region', { name: 'Fuel timeline' }));
-        expect(pictures(timeline.getByText('Inserter 2').parentElement!).slice(0, 2)).toEqual(fastRare);
+        expect(pictures(timeline.getByText('Inserter 2').parentElement!).slice(0, 2)).toEqual(fast_rare);
     });
 });
 
@@ -123,11 +123,11 @@ describe('the Diagram', () => {
 });
 
 describe('the Build check', () => {
-    const sideLoaded: Advisory = { kind: 'side-loaded-drop', drops: [{ inserter_id: 2, tiles: 2 }, { inserter_id: 3, tiles: 2 }] } as Advisory;
+    const side_loaded: Advisory = { kind: 'side-loaded-drop', drops: [{ inserter_id: 2, tiles: 2 }, { inserter_id: 3, tiles: 2 }] } as Advisory;
 
     it('keeps an inserter sprite without emitting a broken pip for an unknown quality', async () => {
         const rows = [inserter(2, { prototype: 'fast-inserter', quality: 'unknown' as never }), inserter(3)];
-        const { user } = show(<AdvisoryLine advisory={sideLoaded} severity="info" inserters={rows} machines={[]} />);
+        const { user } = show(<AdvisoryLine advisory={side_loaded} severity="info" inserters={rows} machines={[]} />);
         await user.click(screen.getByRole('button', { name: /Details/ }));
         const drawing = screen.getByRole('img', { name: /side-load|Inserters? 2/i });
         const mark = drawing.querySelector('[data-kind="fast-inserter"]')!;
@@ -136,8 +136,8 @@ describe('the Build check', () => {
 
     it('renders a fallback reason without a side-load drawing', async () => {
         const reason = 'The cover of an underground belt blocks the lane where these drops feed onto it from the side.';
-        const issues = buildValidationIssues({ fieldProblems: [], coverage: [], chestIssues: [], machines: [], chests: [], inserters: [], coverageText: () => "",
-            outputLineFallbacks: [{ inserter: 2, copy: 1, kind: 'shut-lane' }] });
+        const issues = buildValidationIssues({ field_problems: [], coverage: [], chest_issues: [], machines: [], chests: [], inserters: [], coverageText: () => "",
+            output_line_fallbacks: [{ inserter: 2, copy: 1, kind: 'shut-lane' }] });
         const advice = issues.find(issue => issue.advisory?.kind === 'output-line-blocked')?.advisory;
         expect(advice).toBeDefined();
         const { user } = show(<AdvisoryLine advisory={advice!} severity="warning" inserters={ROWS} machines={[machine()]} />);
@@ -147,7 +147,7 @@ describe('the Build check', () => {
     });
 
     it('draws a mixed group in the side-load drawing with its own kinds and pips, and the other inserters as a schematic mark', async () => {
-        const { user } = show(<AdvisoryLine advisory={sideLoaded} severity="info" inserters={ROWS} machines={[machine()]} />);
+        const { user } = show(<AdvisoryLine advisory={side_loaded} severity="info" inserters={ROWS} machines={[machine()]} />);
         await user.click(screen.getByRole('button', { name: /Details/ }));
         const drawing = screen.getByRole('img', { name: /side-load|Inserters? 2/i });
         const kinds = [...drawing.querySelectorAll('[data-kind]')].map(mark => mark.getAttribute('data-kind'));

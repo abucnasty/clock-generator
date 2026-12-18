@@ -7,14 +7,14 @@ type SwingSpan =
     | { kind: 'output cycle'; ticks?: number }
     | { kind: 'recording'; ticks: number; each?: boolean };
 
-const tickFigure = (ticks: number, maxDecimals = TICK_DECIMALS) => formatNumberText(ticks, { maxDecimals });
+const tickFigure = (ticks: number, max_decimals = TICK_DECIMALS) => formatNumberText(ticks, { max_decimals });
 
 function ticksText(ticks: number): string {
     return `${tickFigure(ticks)} ${ticks === 1 ? 'tick' : 'ticks'}`;
 }
 
-function shortTicks(ticks: number, maxDecimals?: number): string {
-    return `${tickFigure(ticks, maxDecimals)}t`;
+function shortTicks(ticks: number, max_decimals?: number): string {
+    return `${tickFigure(ticks, max_decimals)}t`;
 }
 
 export function swingQuantityText(count: number, unit: SwingUnit = 'swing'): string {
@@ -75,13 +75,13 @@ export function windowCycleTicksOf(clock: Pick<OutputWindows, 'roundedWindowCycl
     return clock.roundedWindowCycleTicks ?? clock.simulationDurationTicks;
 }
 
-function openingCounts(windows: readonly WakeWindow[], outputCycles: number, windowCycleTicks: number): number[] {
+function openingCounts(windows: readonly WakeWindow[], output_cycles: number, window_cycle_ticks: number): number[] {
     const counts = new Map<number, number>();
     for (const window of windows) {
-        const cycle = Math.floor(window.start * outputCycles / windowCycleTicks);
+        const cycle = Math.floor(window.start * output_cycles / window_cycle_ticks);
         counts.set(cycle, (counts.get(cycle) ?? 0) + 1);
     }
-    return counts.size < outputCycles ? [0, ...counts.values()] : [...counts.values()];
+    return counts.size < output_cycles ? [0, ...counts.values()] : [...counts.values()];
 }
 
 function evenSpacing(windows: readonly WakeWindow[], ticks: number): number | null {
@@ -96,9 +96,9 @@ function evenSpacing(windows: readonly WakeWindow[], ticks: number): number | nu
 /** Count openings in each output cycle, including the opening of a wrapped window just once. */
 export function outputEnableWindowsText(clock: OutputWindows): string | null {
     if (!clock.outputInserterIds?.length || !(clock.cycleTicks > 0)) return null;
-    const outputCycles = Math.round(clock.simulationDurationTicks / clock.cycleTicks);
+    const output_cycles = Math.round(clock.simulationDurationTicks / clock.cycleTicks);
     const ticks = windowCycleTicksOf(clock);
-    if (!(outputCycles > 0) || !(ticks > 0)) return null;
+    if (!(output_cycles > 0) || !(ticks > 0)) return null;
 
     const wired = new Set(clock.install.wiring.flat().map(id => `inserter:${id}`));
     const schedules = clock.outputInserterIds.filter(id => wired.has(id)).map(id =>
@@ -109,7 +109,7 @@ export function outputEnableWindowsText(clock: OutputWindows): string | null {
     let min = Infinity;
     let max = 0;
     for (const windows of schedules) {
-        for (const count of openingCounts(windows, outputCycles, ticks)) {
+        for (const count of openingCounts(windows, output_cycles, ticks)) {
             min = Math.min(min, count);
             max = Math.max(max, count);
         }

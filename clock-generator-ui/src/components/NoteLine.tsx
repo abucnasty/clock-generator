@@ -13,16 +13,16 @@ type NoteMark ='warning' | 'info' | 'error';
  * A note as one line: its mark, what it is, the entities it is about as chips, and Details, which opens a window with the
  * rest. The Build check's advisories and the notes on the selected clock are each one of these.
  */
-export function NoteLine({ mark, markLabel, title, chips, details, maxWidth = 'sm', children }: {
+export function NoteLine({ mark, mark_label, title, chips, details, max_width = 'sm', children }: {
     mark: NoteMark;
     /** What the mark says to a screen reader */
-    markLabel: string;
+    mark_label: string;
     title: string;
     /** The entities the note is about, after its title */
     chips?: ReactNode;
     /** The label of the button that opens the window */
     details: string;
-    maxWidth?: DialogProps['maxWidth'];
+    max_width?: DialogProps['maxWidth'];
     /** The window's content: the rest of the note */
     children: ReactNode;
 }) {
@@ -32,14 +32,14 @@ export function NoteLine({ mark, markLabel, title, chips, details, maxWidth = 's
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 1 }}>
             {/* the mark stays beside the title when a narrow window wraps it */}
             <Box sx={{ display: 'flex', alignItems: 'flex-start', columnGap: 1.5, flex: '0 1 auto', minWidth: 0 }}>
-                <Mark sx={{ color: `${mark}.main`, flexShrink: 0 }} titleAccess={markLabel} />
+                <Mark sx={{ color: `${mark}.main`, flexShrink: 0 }} titleAccess={mark_label} />
                 <Typography variant="body1" sx={{ fontWeight: 600 }}>{title}</Typography>
             </Box>
             {chips}
             <Box sx={{ flexGrow: 1 }} />
             <Button size="small" color="inherit" variant="outlined" onClick={() => setOpen(true)}>{details}</Button>
         </Box>
-        <AppDialog open={open} onClose={() => setOpen(false)} title={title} closeButton maxWidth={maxWidth}>
+        <AppDialog open={open} onClose={() => setOpen(false)} title={title} close_button max_width={max_width}>
             {children}
         </AppDialog>
     </Box>;

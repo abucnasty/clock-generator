@@ -23,7 +23,7 @@ export type ValidationDiagnostic =
 export interface BuildValidationIssue extends Problem {
     id: string;
     severity: 'error' | 'warning' | 'info';
-    blocksGeneration: boolean;
+    blocks_generation: boolean;
     /**
      * 'calibration': the engine's warning that a belt pickup's timing is not tested; 'lanes': its warning that the copies
      * summed would ask a lane for more than it carries; 'machine': its warning that a machine's prototype disagrees with its
@@ -33,7 +33,7 @@ export interface BuildValidationIssue extends Problem {
      * 'copies': the note that the build holds several identical copies, which it is clocked as.
      */
     source: 'field' | 'coverage' | 'chest' | 'engine' | 'calibration' | 'lanes' | 'drop' | 'machine' | 'refusal' | 'copies' | 'import' | 'splitter';
-    fieldTarget?: FocusTarget;
+    field_target?: FocusTarget;
     /** The sentence that opens the problems of one refusal, shown once above them */
     lead?: string;
     coverage?: InserterCoverageIssue;
@@ -45,8 +45,8 @@ export interface BuildValidationIssue extends Problem {
 }
 
 /** The ids of the inserters the engine's refusal names, whose rows are outlined for as long as it stands: none once the build no longer has the problem */
-export const refusedInserterIdsOf = (issues: readonly Pick<BuildValidationIssue, 'blocksGeneration' | 'inserters'>[]): ReadonlySet<number> =>
-    new Set(issues.filter(issue => issue.blocksGeneration).flatMap(issue => issue.inserters ?? []));
+export const refusedInserterIdsOf = (issues: readonly Pick<BuildValidationIssue, 'blocks_generation' | 'inserters'>[]): ReadonlySet<number> =>
+    new Set(issues.filter(issue => issue.blocks_generation).flatMap(issue => issue.inserters ?? []));
 
 /** Whether the engine refuses the build as it stands: the issues come from the last check only while it is for this build */
 export const isRefused = (issues: readonly Pick<BuildValidationIssue, 'source'>[]) => issues.some(issue => issue.source === 'refusal');
@@ -57,26 +57,26 @@ export function chestValidationIssue(chest: OutputChestIssue): BuildValidationIs
     const id = `chest:${chest.chest.id}:${chest.kind}`;
     const blocking = chest.kind === 'removal-disabled';
     return { id, source: 'chest', text: outputChestIssueTitle(chest), severity: blocking ? 'error' : 'warning',
-        blocksGeneration: blocking, target: { kind: 'validation-issue', id }, chest };
+        blocks_generation: blocking, target: { kind: 'validation-issue', id }, chest };
 }
 
 /** Find the visible validation destination that subsumes a missing output route, if any. */
-export function outputRouteRepairTarget(issue: Pick<InserterCoverageIssue, 'kind' | 'machine_id' | 'item_name'>, visibleIssues: BuildValidationIssue[], chestIssues: OutputChestIssue[], inserters: InserterFormData[]): FocusTarget | null {
+export function outputRouteRepairTarget(issue: Pick<InserterCoverageIssue, 'kind' | 'machine_id' | 'item_name'>, visible_issues: BuildValidationIssue[], chest_issues: OutputChestIssue[], inserters: InserterFormData[]): FocusTarget | null {
     if (issue.kind !== 'missing_output_inserter') return null;
-    const visibleCoverage = visibleIssues.find(candidate => candidate.coverage?.kind === issue.kind
+    const visible_coverage = visible_issues.find(candidate => candidate.coverage?.kind === issue.kind
         && candidate.coverage.machine_id === issue.machine_id && sameItem(candidate.coverage.item_name, issue.item_name));
-    if (visibleCoverage) return { kind: 'validation-issue', id: visibleCoverage.id };
+    if (visible_coverage) return { kind: 'validation-issue', id: visible_coverage.id };
 
-    const cause = chestIssues.find(chest => coverageHandledByChestIssue(issue, [chest], inserters));
+    const cause = chest_issues.find(chest => coverageHandledByChestIssue(issue, [chest], inserters));
     if (!cause) return null;
-    const visibleChest = visibleIssues.find(candidate => candidate.chest?.chest.id === cause.chest.id && candidate.chest.kind === cause.kind);
-    return visibleChest ? { kind: 'validation-issue', id: visibleChest.id } : null;
+    const visible_chest = visible_issues.find(candidate => candidate.chest?.chest.id === cause.chest.id && candidate.chest.kind === cause.kind);
+    return visible_chest ? { kind: 'validation-issue', id: visible_chest.id } : null;
 }
 
 /** Exit diagram fullscreen before focusing the existing rendered repair issue. */
-export function navigateToOutputRouteRepair(issue: Pick<InserterCoverageIssue, 'kind' | 'machine_id' | 'item_name'>, visibleIssues: BuildValidationIssue[], chestIssues: OutputChestIssue[],
+export function navigateToOutputRouteRepair(issue: Pick<InserterCoverageIssue, 'kind' | 'machine_id' | 'item_name'>, visible_issues: BuildValidationIssue[], chest_issues: OutputChestIssue[],
     inserters: InserterFormData[], exitFullscreen: (fullscreen: boolean) => void, navigate: (target: FocusTarget) => void): boolean {
-    const target = outputRouteRepairTarget(issue, visibleIssues, chestIssues, inserters);
+    const target = outputRouteRepairTarget(issue, visible_issues, chest_issues, inserters);
     if (!target) return false;
     exitFullscreen(false);
     navigate(target);
@@ -119,40 +119,40 @@ function fieldLocation(path: (string | number)[], input: Pick<Input, 'machines' 
 
 interface Input {
     names?: GameNames;
-    fieldProblems: Problem[];
+    field_problems: Problem[];
     coverage: InserterCoverageIssue[];
     chests: ChestFormData[];
     inserters: InserterFormData[];
     machines: { id: number }[];
     /** Named by id in the location of a schema error; left out, a belt is named by its place in the list */
     belts?: { id: number }[];
-    chestIssues: OutputChestIssue[];
+    chest_issues: OutputChestIssue[];
     coverageText: (issue: InserterCoverageIssue) => string;
     /** The live refusal of an inserter that is out of scope, shown in place of its coverage */
-    scopeRefusal?: string | null;
+    scope_refusal?: string | null;
     /** The ids of the inserters the live refusal names, if it names any */
-    scopeRefusalInserters?: readonly number[];
+    scope_refusal_inserters?: readonly number[];
     /** The live belt pickups outside 16-item hands on 4-item belt stacks: advice, never blocking */
-    pickupsNotTested?: readonly UncalibratedBeltPickup[];
+    pickups_not_tested?: readonly UncalibratedBeltPickup[];
     /** The live warning for lanes the copies would ask too much of if they shared them: advice, never blocking */
-    laneSharedByCopies?: string | null;
+    lane_shared_by_copies?: string | null;
     /** The inserters that drop onto those lanes */
-    laneSharedByCopiesInserters?: readonly number[];
+    lane_shared_by_copies_inserters?: readonly number[];
     /** The live drops marked as side-loading onto another belt: a known limit, never blocking */
-    sideLoadedDrops?: readonly SideLoadedDropFact[];
-    outputLineFallbacks?: readonly OutputLineFallbackFact[];
-    splitterRouteNote?: string;
-    groundInserters?: readonly GroundInserterNote[];
+    side_loaded_drops?: readonly SideLoadedDropFact[];
+    output_line_fallbacks?: readonly OutputLineFallbackFact[];
+    splitter_route_note?: string;
+    ground_inserters?: readonly GroundInserterNote[];
     /** The live note for drops that fill the lanes of a belt exactly: a note, never blocking */
-    lanesExactlyFull?: string | null;
+    lanes_exactly_full?: string | null;
     /** The inserters whose drops fill those lanes */
-    lanesExactlyFullInserters?: readonly number[];
+    lanes_exactly_full_inserters?: readonly number[];
     /** The live note that the gap between copies is needed to check their drops onto a belt: a note, never blocking */
-    copyGapNeeded?: string | null;
+    copy_gap_needed?: string | null;
     /** The live warnings for machines whose prototype disagrees with their type or cannot make their recipe: advice, never blocking */
-    machinePrototypes?: readonly MachinePrototypeIssue[];
+    machine_prototypes?: readonly MachinePrototypeIssue[];
     /** The live note that the build holds several identical copies, clocked as given: its words. Never blocking */
-    repeatedCopies?: string | null;
+    repeated_copies?: string | null;
     failure?: { message: string; diagnostics?: ValidationDiagnostic[] };
 }
 
@@ -160,23 +160,23 @@ interface Input {
 export function buildValidationIssues(input: Input): BuildValidationIssue[] {
     const found = new Map<string, BuildValidationIssue>();
     const add = (issue: BuildValidationIssue) => { if (!found.has(issue.id)) found.set(issue.id, issue); };
-    const field = (id: string, text: string, fieldTarget?: FocusTarget): BuildValidationIssue => ({
-        id, text, severity: 'error', blocksGeneration: true, source: 'field', fieldTarget,
+    const field = (id: string, text: string, field_target?: FocusTarget): BuildValidationIssue => ({
+        id, text, severity: 'error', blocks_generation: true, source: 'field', field_target,
         target: { kind: 'validation-issue', id },
     });
-    for (const problem of input.fieldProblems) {
+    for (const problem of input.field_problems) {
         if (problem.target) add(field(focusIdOf(problem.target), problem.text, problem.target));
     }
-    input.chestIssues.forEach(issue => add(chestValidationIssue(issue)));
+    input.chest_issues.forEach(issue => add(chestValidationIssue(issue)));
     const addCoverage = (issue: InserterCoverageIssue) => {
-        if (coverageHandledByChestIssue(issue, input.chestIssues, input.inserters)) return;
+        if (coverageHandledByChestIssue(issue, input.chest_issues, input.inserters)) return;
         const id = coverageIssueElementId(issue);
-        add({ id, text: input.coverageText(issue), source: 'coverage', coverage: issue, severity: 'error', blocksGeneration: true,
+        add({ id, text: input.coverageText(issue), source: 'coverage', coverage: issue, severity: 'error', blocks_generation: true,
             target: { kind: 'validation-issue', id } });
     };
-    if (input.scopeRefusal) {
-        add({ id: 'inserter-scope', text: input.scopeRefusal, severity: 'error', blocksGeneration: true, source: 'engine',
-            inserters: input.scopeRefusalInserters?.length ? [...input.scopeRefusalInserters] : undefined,
+    if (input.scope_refusal) {
+        add({ id: 'inserter-scope', text: input.scope_refusal, severity: 'error', blocks_generation: true, source: 'engine',
+            inserters: input.scope_refusal_inserters?.length ? [...input.scope_refusal_inserters] : undefined,
             target: { kind: 'validation-issue', id: 'inserter-scope' } });
     }
     input.coverage.forEach(addCoverage);
@@ -184,7 +184,7 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
         if (diagnostic.kind === 'coverage') { addCoverage(diagnostic.issue); continue; }
         if (diagnostic.kind === 'inserters') {
             // the same issue as the live refusal when it says the same, which keeps the first
-            add({ id: 'inserter-scope', text: diagnostic.message, severity: 'error', blocksGeneration: true, source: 'engine',
+            add({ id: 'inserter-scope', text: diagnostic.message, severity: 'error', blocks_generation: true, source: 'engine',
                 inserters: diagnostic.ids, target: { kind: 'validation-issue', id: 'inserter-scope' } });
             continue;
         }
@@ -192,75 +192,75 @@ export function buildValidationIssues(input: Input): BuildValidationIssue[] {
             // each problem counts and is listed on its own; none has a field of its own to point at
             diagnostic.problems.forEach((text, position) => {
                 const id = `refusal:${position}`;
-                add({ id, text, severity: 'error', blocksGeneration: true, source: 'refusal', lead: diagnostic.opening,
+                add({ id, text, severity: 'error', blocks_generation: true, source: 'refusal', lead: diagnostic.opening,
                     target: { kind: 'validation-issue', id } });
             });
             continue;
         }
         const [group, index, key] = diagnostic.path;
-        let fieldTarget: FocusTarget | undefined;
+        let field_target: FocusTarget | undefined;
         if (group === 'setpoint') {
-            if (index === 'item') fieldTarget = { kind: 'target-item' };
-            if (index === 'items_per_second') fieldTarget = { kind: 'target-rate' };
-            if (index === 'copies') fieldTarget = { kind: 'target-copies' };
+            if (index === 'item') field_target = { kind: 'target-item' };
+            if (index === 'items_per_second') field_target = { kind: 'target-rate' };
+            if (index === 'copies') field_target = { kind: 'target-copies' };
         }
         if (group === 'machines' && typeof index === 'number' && key === 'recipe' && input.machines[index])
-            fieldTarget = { kind: 'machine-recipe', machineId: input.machines[index].id };
-        if (group === 'machines' && diagnostic.path.length === 1 && !input.machines.length) fieldTarget = { kind: 'add-machine' };
+            field_target = { kind: 'machine-recipe', machine_id: input.machines[index].id };
+        if (group === 'machines' && diagnostic.path.length === 1 && !input.machines.length) field_target = { kind: 'add-machine' };
         const chest = group === 'chests' && typeof index === 'number' ? input.chests[index] : undefined;
-        if (chest && key === 'item_filter' && input.chestIssues.some(issue => issue.chest.id === chest.id && issue.kind === 'removal-disabled')) continue;
-        const stablePath = diagnostic.path.map((part, position) => position === 1 && typeof part === 'number'
+        if (chest && key === 'item_filter' && input.chest_issues.some(issue => issue.chest.id === chest.id && issue.kind === 'removal-disabled')) continue;
+        const stable_path = diagnostic.path.map((part, position) => position === 1 && typeof part === 'number'
             ? group === 'chests' ? input.chests[part]?.id ?? part : group === 'machines' ? input.machines[part]?.id ?? part : part : part);
-        add(field(fieldTarget ? focusIdOf(fieldTarget) : `field:${stablePath.join('.')}`, `${fieldLocation(diagnostic.path, input)}: ${diagnostic.reason ? setpointRefusalWords(diagnostic.reason, input.names) : diagnostic.message}`, fieldTarget));
+        add(field(field_target ? focusIdOf(field_target) : `field:${stable_path.join('.')}`, `${fieldLocation(diagnostic.path, input)}: ${diagnostic.reason ? setpointRefusalWords(diagnostic.reason, input.names) : diagnostic.message}`, field_target));
     }
     // a Check that stopped at the refusal shown live says the same: one issue per cause
-    if (input.failure && !input.failure.diagnostics?.length && input.failure.message !== input.scopeRefusal) {
+    if (input.failure && !input.failure.diagnostics?.length && input.failure.message !== input.scope_refusal) {
         const id = 'engine-check';
-        add({ id, text: input.failure.message, severity: 'error', blocksGeneration: true, source: 'engine',
+        add({ id, text: input.failure.message, severity: 'error', blocks_generation: true, source: 'engine',
             target: { kind: 'validation-issue', id } });
     }
     // each advisory is one line, named by its kind: the line's words are the issue's text
     const advise = (id: string, severity: 'warning' | 'info', source: BuildValidationIssue['source'], advisory: Advisory) =>
-        add({ id, text: advisoryLine(advisory), severity, blocksGeneration: false, source, advisory, target: { kind: 'validation-issue', id } });
-    if (input.pickupsNotTested?.length) {
-        advise('belt-pickup-not-tested', 'warning', 'calibration', { kind: 'pickup-not-tested', pickups: [...input.pickupsNotTested] });
+        add({ id, text: advisoryLine(advisory), severity, blocks_generation: false, source, advisory, target: { kind: 'validation-issue', id } });
+    if (input.pickups_not_tested?.length) {
+        advise('belt-pickup-not-tested', 'warning', 'calibration', { kind: 'pickup-not-tested', pickups: [...input.pickups_not_tested] });
     }
-    if (input.splitterRouteNote) {
-        advise('splitter-route-unchecked', 'warning', 'splitter', { kind: 'splitter-route-unchecked', text: input.splitterRouteNote });
+    if (input.splitter_route_note) {
+        advise('splitter-route-unchecked', 'warning', 'splitter', { kind: 'splitter-route-unchecked', text: input.splitter_route_note });
     }
-    if (input.laneSharedByCopies) {
+    if (input.lane_shared_by_copies) {
         advise('lanes-shared-by-copies', 'warning', 'lanes',
-            { kind: 'lanes-shared-by-copies', inserters: [...input.laneSharedByCopiesInserters ?? []], text: input.laneSharedByCopies });
+            { kind: 'lanes-shared-by-copies', inserters: [...input.lane_shared_by_copies_inserters ?? []], text: input.lane_shared_by_copies });
     }
-    if (input.sideLoadedDrops?.length) {
-        advise('side-loaded-drop', 'warning', 'drop', { kind: 'side-loaded-drop', drops: [...input.sideLoadedDrops] });
+    if (input.side_loaded_drops?.length) {
+        advise('side-loaded-drop', 'warning', 'drop', { kind: 'side-loaded-drop', drops: [...input.side_loaded_drops] });
     }
-    const outputGroups = outputLineAdvisoryGroups(input.outputLineFallbacks ?? []);
-    const blocked = outputGroups.filter(group => group.kind === 'shut-lane');
-    const limits = outputGroups.filter(group => group.kind !== 'shut-lane');
+    const output_groups = outputLineAdvisoryGroups(input.output_line_fallbacks ?? []);
+    const blocked = output_groups.filter(group => group.kind === 'shut-lane');
+    const limits = output_groups.filter(group => group.kind !== 'shut-lane');
     if (blocked.length) {
         advise('output-line-blocked', 'warning', 'drop', { kind: 'output-line-blocked', groups: blocked });
     }
     if (limits.length) {
         advise('output-line-fallback', 'info', 'drop', { kind: 'output-line-fallback', groups: limits });
     }
-    if (input.groundInserters?.length) {
-        advise('ground-inserters', 'warning', 'import', { kind: 'ground-inserters', inserters: input.groundInserters });
+    if (input.ground_inserters?.length) {
+        advise('ground-inserters', 'warning', 'import', { kind: 'ground-inserters', inserters: input.ground_inserters });
     }
-    if (input.lanesExactlyFull) {
+    if (input.lanes_exactly_full) {
         advise('lanes-exactly-full', 'info', 'lanes',
-            { kind: 'lanes-exactly-full', inserters: [...input.lanesExactlyFullInserters ?? []], text: input.lanesExactlyFull });
+            { kind: 'lanes-exactly-full', inserters: [...input.lanes_exactly_full_inserters ?? []], text: input.lanes_exactly_full });
     }
-    if (input.repeatedCopies) {
-        add({ id: 'repeated-copies', text: input.repeatedCopies, severity: 'info', blocksGeneration: false, source: 'copies',
+    if (input.repeated_copies) {
+        add({ id: 'repeated-copies', text: input.repeated_copies, severity: 'info', blocks_generation: false, source: 'copies',
             target: { kind: 'validation-issue', id: 'repeated-copies' } });
     }
-    if (input.copyGapNeeded) {
-        advise('copy-gap-needed', 'info', 'drop', { kind: 'copy-gap-needed', text: input.copyGapNeeded });
+    if (input.copy_gap_needed) {
+        advise('copy-gap-needed', 'info', 'drop', { kind: 'copy-gap-needed', text: input.copy_gap_needed });
     }
     // the machines of one kind of prototype warning are one line, in the order the engine gives them
     const prototypes = new Map<MachinePrototypeIssue['kind'], { machine_id: number; message: string }[]>();
-    for (const issue of input.machinePrototypes ?? []) {
+    for (const issue of input.machine_prototypes ?? []) {
         prototypes.set(issue.kind, [...(prototypes.get(issue.kind) ?? []), { machine_id: issue.machine_id, message: issue.message }]);
     }
     for (const [problem, machines] of prototypes) {

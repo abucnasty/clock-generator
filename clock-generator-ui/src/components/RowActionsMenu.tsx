@@ -8,11 +8,11 @@ interface RowActionsMenuProps {
     onDuplicate: () => void;
     onMoveUp?: () => void;
     onMoveDown?: () => void;
-    showReorder?: boolean;
+    show_reorder?: boolean;
 }
 
 /** The keyboard and single-pointer alternative to dragging a row. */
-export function RowActionsMenu({ label, onDuplicate, onMoveUp, onMoveDown, showReorder = true }: RowActionsMenuProps) {
+export function RowActionsMenu({ label, onDuplicate, onMoveUp, onMoveDown, show_reorder = true }: RowActionsMenuProps) {
     const menu = useMenuAnchor();
     return <>
         <IconButton size="small" {...menu.button} aria-label={rowActionsName(label)}
@@ -21,8 +21,8 @@ export function RowActionsMenu({ label, onDuplicate, onMoveUp, onMoveDown, showR
         </IconButton>
         <Menu {...menu.menu} slotProps={{ paper: { role: 'region', 'aria-label': rowActionsName(label) }, list: { 'aria-label': rowActionsName(label) } }}>
             <MenuItem onClick={menu.choose(onDuplicate)}>Duplicate</MenuItem>
-            {showReorder && <MenuItem disabled={!onMoveUp} onClick={onMoveUp && menu.choose(onMoveUp)}>Move up</MenuItem>}
-            {showReorder && <MenuItem disabled={!onMoveDown} onClick={onMoveDown && menu.choose(onMoveDown)}>Move down</MenuItem>}
+            {show_reorder && <MenuItem disabled={!onMoveUp} onClick={onMoveUp && menu.choose(onMoveUp)}>Move up</MenuItem>}
+            {show_reorder && <MenuItem disabled={!onMoveDown} onClick={onMoveDown && menu.choose(onMoveDown)}>Move down</MenuItem>}
         </Menu>
     </>;
 }

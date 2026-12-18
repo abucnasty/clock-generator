@@ -16,15 +16,15 @@ import { durationText } from '../utils/numberText';
 import { STALE_BLUEPRINT_NOTE, STALE_COPY_LABEL, type GeneratedFor } from '../utils/resultsStaleness';
 
 interface BlueprintOutputProps {
-    blueprintString: string | null;
-    simulationDurationTicks?: number;
+    blueprint_string: string | null;
+    simulation_duration_ticks?: number;
     /** Shown over the blueprint: the selected clock does not hold the target rate. Null when it does */
-    rateWarning?: string | null;
+    rate_warning?: string | null;
     /**
      * What the clocks were made for, while the build has changed since. The string is then hidden, so it cannot be
      * copied by hand, and copying asks first. Null when not
      */
-    staleFor?: GeneratedFor | null;
+    stale_for?: GeneratedFor | null;
     /** Every Copy button says "Copied" for a moment after any of them copied */
     copied: boolean;
     /** The copy every Copy button shares: it asks first for the clock of an earlier build */
@@ -40,22 +40,22 @@ const CLOCK_WINDOW_CYCLE_LABEL = 'Window cycle time:';
  * The selected clock's blueprint string, for reading or copying by hand. Its disclosure in Install names it, so it has
  * no heading of its own.
  */
-export function BlueprintOutput({ blueprintString, simulationDurationTicks, rateWarning, staleFor, copied, onCopy }: BlueprintOutputProps) {
-    if (!blueprintString) {
+export function BlueprintOutput({ blueprint_string, simulation_duration_ticks, rate_warning, stale_for, copied, onCopy }: BlueprintOutputProps) {
+    if (!blueprint_string) {
         return null;
     }
 
     return (
         <Box>
-            {simulationDurationTicks !== undefined && (
+            {simulation_duration_ticks !== undefined && (
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                    {CLOCK_WINDOW_CYCLE_LABEL} {durationText(simulationDurationTicks)}
+                    {CLOCK_WINDOW_CYCLE_LABEL} {durationText(simulation_duration_ticks)}
                 </Typography>
             )}
-            {rateWarning && (
-                <Alert severity="warning" sx={{ mb: 1 }}>{rateWarning}</Alert>
+            {rate_warning && (
+                <Alert severity="warning" sx={{ mb: 1 }}>{rate_warning}</Alert>
             )}
-            {staleFor ? (
+            {stale_for ? (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
                     <Typography variant="body2" color="text.secondary">
                         {STALE_BLUEPRINT_NOTE}
@@ -77,7 +77,7 @@ export function BlueprintOutput({ blueprintString, simulationDurationTicks, rate
                         multiline
                         rows={6}
                         fullWidth
-                        value={blueprintString}
+                        value={blueprint_string}
                         slotProps={{
                             htmlInput: { 'aria-label': FIELD_NAMES.blueprintString },
                             // an inset box, as the game draws a text field
@@ -94,7 +94,7 @@ export function BlueprintOutput({ blueprintString, simulationDurationTicks, rate
                     </IconButton>
                 </Box>
             )}
-            {!staleFor && (
+            {!stale_for && (
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
                     {STRING_CAPTION}
                 </Typography>

@@ -12,7 +12,7 @@ describe('the install dialog\'s line', () => {
     /** The dialog open on `selected`: the line under its title */
     const lineOf = (selected: ClockAlternativeView, scheduled: Partial<ClockAlternativeView> = {}) => {
         show(<InstallClockDialog open onClose={() => {}} selected={{ ...selected, install: { book: false, wiring: [], drills: [], lines: {} }, stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: 0 }, clockWindows: {}, ...scheduled } as unknown as ClockAlternativeView}
-            blueprintString={null} staleFor={null} copyLabel="Copy blueprint" copied={false} onCopy={() => {}} />);
+            blueprint_string={null} stale_for={null} copy_label="Copy blueprint" copied={false} onCopy={() => {}} />);
         return screen.getByText(/ wakeups\/min/).textContent;
     };
 
@@ -46,7 +46,7 @@ describe('the install dialog\'s line', () => {
 describe('the install dialog\'s caption and warning', () => {
     const clock = viewsOf(MILITARY_240)[MILITARY_240.selected_index];
     const open = (selected: ClockAlternativeView) => show(<InstallClockDialog open onClose={() => {}} selected={{ ...selected, install: { book: false, wiring: [], drills: [], lines: {} }, stateTransitionHistory: { entities: [], reasons: [], total_duration_ticks: 0 }, clockWindows: {} } as unknown as ClockAlternativeView}
-        blueprintString={null} staleFor={null} copyLabel="Copy blueprint" copied={false} onCopy={() => {}} />);
+        blueprint_string={null} stale_for={null} copy_label="Copy blueprint" copied={false} onCopy={() => {}} />);
 
     it('names the clock in full with its chips, and leaves the Factorio version to the import step', () => {
         open(clock);

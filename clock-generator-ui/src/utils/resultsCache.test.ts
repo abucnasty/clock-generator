@@ -78,8 +78,8 @@ describe('afterCancel', () => {
             ['brings back a stopped run of the same build when no clock was made', 0, stopped, { kind: 'previous', shown: stopped }],
             ['leaves nothing when nothing was made and nothing was on screen', 0, null, { kind: 'none' }],
         ] satisfies [unknown, unknown, unknown, unknown, ...unknown[]][];
-        for (const [, clocksMade, previous, left] of cases) {
-            expect(afterCancel({ runKey: 'k', clocksMade, previous })).toEqual(left);
+        for (const [, clocks_made, previous, left] of cases) {
+            expect(afterCancel({ run_key: 'k', clocks_made, previous })).toEqual(left);
         }
     });
 });
@@ -112,8 +112,8 @@ describe('evictionOrder', () => {
             ['never removes a kept key', ['a'], 2, 1000, ['b']],
             ['never removes a kept key', ['a', 'b', 'c'], 0, 0, []],
         ];
-        for (const [, keep, maxKept, totalBytes, removed] of cases) {
-            expect(evictionOrder(entries, { keep, maxKept, totalBytes })).toEqual(removed);
+        for (const [, keep, max_kept, total_bytes, removed] of cases) {
+            expect(evictionOrder(entries, { keep, max_kept, total_bytes })).toEqual(removed);
         }
     });
 });
@@ -156,17 +156,17 @@ describe('keyToShow', () => {
     // build 'c', replacing, with nothing set aside, unless the row says otherwise
     it('chooses a visible result from its generation and stale state', () => {
         const cases: [string, Partial<Parameters<typeof keyToShow>[0]>, ReturnType<typeof keyToShow>][] = [
-            ['takes the results kept for the build over the ones set aside', { currentKey: 'a', dropped: { formKey: 'a' } }, { from: 'kept', key: 'a' }],
-            ['takes the ones set aside for the build they were set aside from', { dropped: { formKey: 'c' } }, { from: 'dropped' }],
-            ['takes the ones set aside only for the build they were set aside from', { dropped: { formKey: 'd' } }, null],
-            ['falls back on load to the ones on screen when the page was left', { mode: 'load', shownKey: 'a' }, { from: 'kept', key: 'a' }],
-            ['falls back on load only to the ones still kept', { mode: 'load', entries: [], shownKey: 'a' }, null],
-            ['shows nothing on load when nothing was on screen (after Reset, New build, or a build never generated)', { mode: 'load', shownKey: null }, null],
+            ['takes the results kept for the build over the ones set aside', { current_key: 'a', dropped: { form_key: 'a' } }, { from: 'kept', key: 'a' }],
+            ['takes the ones set aside for the build they were set aside from', { dropped: { form_key: 'c' } }, { from: 'dropped' }],
+            ['takes the ones set aside only for the build they were set aside from', { dropped: { form_key: 'd' } }, null],
+            ['falls back on load to the ones on screen when the page was left', { mode: 'load', shown_key: 'a' }, { from: 'kept', key: 'a' }],
+            ['falls back on load only to the ones still kept', { mode: 'load', entries: [], shown_key: 'a' }, null],
+            ['shows nothing on load when nothing was on screen (after Reset, New build, or a build never generated)', { mode: 'load', shown_key: null }, null],
             ['shows nothing on load when nothing was on screen, by default', { mode: 'load' }, null],
-            ['does not fall back when replacing', { shownKey: 'a' }, null],
+            ['does not fall back when replacing', { shown_key: 'a' }, null],
         ];
         for (const [, args, shown] of cases) {
-            expect(keyToShow({ currentKey: 'c', mode: 'replace', entries, dropped: null, ...args })).toEqual(shown);
+            expect(keyToShow({ current_key: 'c', mode: 'replace', entries, dropped: null, ...args })).toEqual(shown);
         }
     });
 });
@@ -176,10 +176,10 @@ describe('selectionAfterRun', () => {
 
     it('selects the picked or recommended clock after a run and reports when the pick is gone', () => {
         const cases = [
-            ['selects the pick when it was made', clocks, { id: 'c', label: 'C' }, 0, { index: 2, pickGone: false }],
-            ['selects the recommended clock and says the pick is gone when it was not made', clocks, { id: 'z', label: 'Z' }, 1, { index: 1, pickGone: true }],
-            ['selects the recommended clock without a pick', clocks, null, 1, { index: 1, pickGone: false }],
-            ['selects the first clock without a pick or a recommended one', [], null, null, { index: 0, pickGone: false }],
+            ['selects the pick when it was made', clocks, { id: 'c', label: 'C' }, 0, { index: 2, pick_gone: false }],
+            ['selects the recommended clock and says the pick is gone when it was not made', clocks, { id: 'z', label: 'Z' }, 1, { index: 1, pick_gone: true }],
+            ['selects the recommended clock without a pick', clocks, null, 1, { index: 1, pick_gone: false }],
+            ['selects the first clock without a pick or a recommended one', [], null, null, { index: 0, pick_gone: false }],
         ] satisfies [unknown, unknown, unknown, unknown, unknown, ...unknown[]][];
         for (const [, alternatives, pick, recommended, selection] of cases) {
             expect(selectionAfterRun(alternatives, pick, recommended)).toEqual(selection);
@@ -245,11 +245,11 @@ describe('generatedForOf', () => {
     it('keeps the recipe, rate and key of the config it was given, whatever the form does later', () => {
         let config = form();
         const snapshot = formDataToConfig(config);
-        const generatedFor = generatedForOf(snapshot, 1_000);
+        const generated_for = generatedForOf(snapshot, 1_000);
         const key = keyOf(config);
         config = edits.updateSetpoint(config, 'items_per_second', 200);
         config = edits.updateSetpoint(config, 'item', itemRef('automation-science-pack'));
-        expect(generatedFor).toEqual({
+        expect(generated_for).toEqual({
             key,
             config: snapshot,
             item: itemRef('logistic-science-pack'),
@@ -290,7 +290,7 @@ describe('madeAtText', () => {
 
 describe('staleResultsMessage', () => {
     const options = { now: LATER_THAT_DAY, locale: 'en-GB' };
-    const message = (itemsPerSecond: number, changes: string[] = []) => staleResultsMessage(madeFor({ itemsPerSecond }), changes, options);
+    const message = (items_per_second: number, changes: string[] = []) => staleResultsMessage(madeFor({ itemsPerSecond: items_per_second }), changes, options);
 
     it('formats the stale-results message with the changes since generation', () => {
         const cases: [string, string[], string][] = [

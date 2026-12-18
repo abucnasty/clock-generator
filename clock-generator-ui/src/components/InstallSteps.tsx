@@ -64,7 +64,7 @@ interface InstallStepsProps {
     /** The clocks are for an earlier build: the wiring list would name inserters of a build that has changed */
     stale: boolean;
     /** The Install context already supplies the disclosure, so all steps stay visible. */
-    alwaysOpen?: boolean;
+    always_open?: boolean;
     /** Open the shared wiring reference instead of repeating it in the guide. */
     onShowWiring?: () => void;
 }
@@ -162,21 +162,21 @@ function WiringEntryText({ entry, region }: { entry: WiringRow['entries'][number
  * One combinator. Its diagram and summary lead when the build has positions. The details keep the game's description
  * header and every inserter or drill to wire, with an option to fold them away.
  */
-function WiringItem({ row, pictures, drawLayout }: { row: WiringRow; pictures?: WiringPictures; drawLayout: boolean }) {
+function WiringItem({ row, pictures, draw_layout }: { row: WiringRow; pictures?: WiringPictures; draw_layout: boolean }) {
     const regionOf = (index: number) => pictures?.regions?.of.get(`${row.kind}:${row.ids[index]}`);
     const swatch = row.letter !== undefined && <CombinatorTag letter={row.letter} />;
     const letter = row.letter;
-    const hasPicture = drawLayout && pictures !== undefined && letter !== undefined;
-    const startsOpen = row.entries.length <= WIRING_DETAILS_OPEN_LIMIT;
-    const hasDisclosure = hasPicture || !startsOpen;
-    const inlineSwatch = !hasDisclosure && swatch;
-    const notDrawn = hasPicture ? pictures.layout.leftOut.filter(entity => entity.kind === row.kind && row.ids.includes(entity.id)) : [];
+    const has_picture = draw_layout && pictures !== undefined && letter !== undefined;
+    const starts_open = row.entries.length <= WIRING_DETAILS_OPEN_LIMIT;
+    const has_disclosure = has_picture || !starts_open;
+    const inline_swatch = !has_disclosure && swatch;
+    const not_drawn = has_picture ? pictures.layout.left_out.filter(entity => entity.kind === row.kind && row.ids.includes(entity.id)) : [];
     const single = row.line === undefined && row.entries.length === 1;
     let body;
     if (single) {
         body = (
-            <Box component="span" {...(hasDisclosure ? { 'data-wiring-entry': '' } : {})}>
-                {inlineSwatch}{inlineSwatch && ' '}
+            <Box component="span" {...(has_disclosure ? { 'data-wiring-entry': '' } : {})}>
+                {inline_swatch}{inline_swatch && ' '}
                 <WiringEntryText entry={row.entries[0]} region={regionOf(0)} />
             </Box>
         );
@@ -185,14 +185,14 @@ function WiringItem({ row, pictures, drawLayout }: { row: WiringRow; pictures?: 
             <>
                 {row.line === undefined ? (
                     <>
-                        {inlineSwatch}{inlineSwatch && ' '}
+                        {inline_swatch}{inline_swatch && ' '}
                         <Box component="span" sx={{ fontWeight: 600 }}>{row.combinator}</Box>
                         {row.letter === undefined && <Box component="span" sx={{ color: 'text.secondary' }}> ({INSTALL_COPY.oneCombinator})</Box>}
                     </>
                 ) : (
-                    <Box component="span" data-wiring-line="">{inlineSwatch}{inlineSwatch && ' '}<RichText text={row.line} /></Box>
+                    <Box component="span" data-wiring-line="">{inline_swatch}{inline_swatch && ' '}<RichText text={row.line} /></Box>
                 )}
-                {hasDisclosure && row.line !== undefined && !startsOpen && !row.line.includes(`(${row.ids.join(', ')})`) && (
+                {has_disclosure && row.line !== undefined && !starts_open && !row.line.includes(`(${row.ids.join(', ')})`) && (
                     <Box component="div" sx={{ fontWeight: 600 }}>{row.combinator}</Box>
                 )}
                 <Box component="ul" sx={{ m: 0, pl: 2.5, ...(row.line === undefined ? {} : { color: 'text.secondary' }) }}>
@@ -203,7 +203,7 @@ function WiringItem({ row, pictures, drawLayout }: { row: WiringRow; pictures?: 
             </>
         );
     }
-    if (!hasDisclosure) {
+    if (!has_disclosure) {
         return <Box component="li" sx={{ py: 0.5 }} data-wiring-row={row.combinator} {...(single ? { 'data-wiring-entry': '' } : {})}>{body}</Box>;
     }
     const summary = wiringGroupSummary(row.kind, row.entries.length, row.entries.map(entry => ({ from: entry.from?.label, to: entry.to?.label })));
@@ -212,15 +212,15 @@ function WiringItem({ row, pictures, drawLayout }: { row: WiringRow; pictures?: 
             <Typography component="p" variant="body2" sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75, mb: 1, fontWeight: 600 }}>
                 {swatch}<span>{swatch && '· '}{summary}</span>
             </Typography>
-            {hasPicture && (
+            {has_picture && (
                 <LayoutRowPicture layout={pictures.layout} kind={row.kind} ids={row.ids} colour={combinatorColour(letter)}
                     label={`Where ${row.combinator.charAt(0).toLowerCase()}${row.combinator.slice(1)} ${row.ids.length > 1 ? 'are' : 'is'} in the build`} />
             )}
-            <Disclosure summary={`Show the ${wiringGroupCount(row.kind, row.entries.length)}`} open={startsOpen} sx={{ mt: 0.5 }}>
+            <Disclosure summary={`Show the ${wiringGroupCount(row.kind, row.entries.length)}`} open={starts_open} sx={{ mt: 0.5 }}>
                 {body}
-                {notDrawn.length > 0 && (
+                {not_drawn.length > 0 && (
                     <Typography variant="caption" component="p" sx={{ m: 0, mt: 0.5 }} data-wiring-not-drawn>
-                        Not drawn, no position: {notDrawn.map(entity => `${entity.kind === 'inserter' ? 'Inserter' : 'Drill'} ${entity.id}`).join(', ')}.
+                        Not drawn, no position: {not_drawn.map(entity => `${entity.kind === 'inserter' ? 'Inserter' : 'Drill'} ${entity.id}`).join(', ')}.
                     </Typography>
                 )}
             </Disclosure>
@@ -230,11 +230,11 @@ function WiringItem({ row, pictures, drawLayout }: { row: WiringRow; pictures?: 
 
 /** What to wire to each combinator: what each inserter carries and between which ends */
 export function WiringList({ install, movesOf, pictures }: Pick<InstallStepsProps, 'install' | 'movesOf'> & { pictures?: WiringPictures }) {
-    const captionId = useId();
+    const caption_id = useId();
     const rows = wiringList(install, movesOf);
     // a row that carries a picture is tall: the list is no box of its own then, and the dialog's body scrolls
-    const carriesPictures = pictures !== undefined && boundsOf(pictures.layout) !== null && rows.some(row => row.letter !== undefined);
-    const scrolls = !carriesPictures && !rows.some(row => row.entries.length > WIRING_DETAILS_OPEN_LIMIT) && linesOf(rows) > WIRING_ROWS_SHOWN;
+    const carries_pictures = pictures !== undefined && boundsOf(pictures.layout) !== null && rows.some(row => row.letter !== undefined);
+    const scrolls = !carries_pictures && !rows.some(row => row.entries.length > WIRING_DETAILS_OPEN_LIMIT) && linesOf(rows) > WIRING_ROWS_SHOWN;
     return (
         <Box
             role="region"
@@ -253,15 +253,15 @@ export function WiringList({ install, movesOf, pictures }: Pick<InstallStepsProp
             }}
             data-wiring-list
         >
-            <Typography id={captionId} variant="body2" color="text.secondary" data-wiring-caption>{INSTALL_COPY.wiringCaption}</Typography>
+            <Typography id={caption_id} variant="body2" color="text.secondary" data-wiring-caption>{INSTALL_COPY.wiringCaption}</Typography>
             <Typography
                 component="ul"
                 role="list"
                 variant="body2"
-                aria-labelledby={captionId}
-                sx={{ m: 0, mt: 0.5, pl: carriesPictures ? 0 : 2.5, listStylePosition: carriesPictures ? 'inside' : undefined, overflowWrap: 'anywhere' }}
+                aria-labelledby={caption_id}
+                sx={{ m: 0, mt: 0.5, pl: carries_pictures ? 0 : 2.5, listStylePosition: carries_pictures ? 'inside' : undefined, overflowWrap: 'anywhere' }}
             >
-                {rows.map(row => <WiringItem key={row.combinator} row={row} pictures={pictures} drawLayout={carriesPictures} />)}
+                {rows.map(row => <WiringItem key={row.combinator} row={row} pictures={pictures} draw_layout={carries_pictures} />)}
             </Typography>
         </Box>
     );
@@ -271,10 +271,10 @@ export function WiringList({ install, movesOf, pictures }: Pick<InstallStepsProp
  * The numbered steps that put the clock into the game, with the list of what to wire to each combinator. Open unless
  * the player folded it away; while the clocks are for an earlier build, only one line.
  */
-export function InstallSteps({ install, movesOf, stale, alwaysOpen = false, onShowWiring }: InstallStepsProps) {
+export function InstallSteps({ install, movesOf, stale, always_open = false, onShowWiring }: InstallStepsProps) {
     const [expanded, setExpanded] = useState(() => !readCollapsed());
-    const summaryId = useId();
-    const detailsId = useId();
+    const summary_id = useId();
+    const details_id = useId();
     const steps = installSteps(install);
 
     const content = stale ? (
@@ -292,7 +292,7 @@ export function InstallSteps({ install, movesOf, stale, alwaysOpen = false, onSh
             ))}
         </Box>
     );
-    if (alwaysOpen) {
+    if (always_open) {
         return <Box data-install-steps sx={{ mt: 1 }}>{content}</Box>;
     }
     return (
@@ -306,12 +306,12 @@ export function InstallSteps({ install, movesOf, stale, alwaysOpen = false, onSh
             variant="outlined"
             sx={{ mt: 2, bgcolor: 'background.paper' }}
             data-install-steps
-            slotProps={{ region: { 'aria-labelledby': summaryId } }}
+            slotProps={{ region: { 'aria-labelledby': summary_id } }}
         >
-            <AccordionSummary expandIcon={<ExpandMoreIcon />} id={summaryId} aria-controls={detailsId}>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />} id={summary_id} aria-controls={details_id}>
                 <Typography component="span" variant="subtitle1" sx={{ fontWeight: 600 }}>{INSTALL_COPY.heading}</Typography>
             </AccordionSummary>
-            <AccordionDetails id={detailsId} sx={{ pt: 0 }}>
+            <AccordionDetails id={details_id} sx={{ pt: 0 }}>
                 {content}
             </AccordionDetails>
         </Accordion>

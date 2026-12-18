@@ -6,7 +6,7 @@ import { askEngine } from '../worker/engineClient';
 interface Result {
     key: string;
     transfers: OutputTransferSummary[];
-    generationIssues: OutputTransferGenerationIssue[];
+    generation_issues: OutputTransferGenerationIssue[];
     error: string | null;
 }
 
@@ -23,10 +23,10 @@ export function useOutputTransfers(config: Config, enabled = true) {
         const timer = setTimeout(() => {
             askEngine({ kind: 'output-transfers', config: asked }).then(
                 answer => {
-                    if (current) setResult({ key, transfers: answer.transfers, generationIssues: answer.generation_issues, error: null });
+                    if (current) setResult({ key, transfers: answer.transfers, generation_issues: answer.generation_issues, error: null });
                 },
                 error => {
-                    if (current) setResult({ key, transfers: [], generationIssues: [], error: error instanceof Error ? error.message : 'Could not check output routes.' });
+                    if (current) setResult({ key, transfers: [], generation_issues: [], error: error instanceof Error ? error.message : 'Could not check output routes.' });
                 },
             );
         }, 180);
@@ -36,7 +36,7 @@ export function useOutputTransfers(config: Config, enabled = true) {
     const current = result?.key === key ? result : null;
     return {
         transfers: current?.transfers ?? null,
-        generationIssues: current?.generationIssues ?? EMPTY_ISSUES,
+        generationIssues: current?.generation_issues ?? EMPTY_ISSUES,
         error: current?.error ?? null,
         updating: current === null,
     };

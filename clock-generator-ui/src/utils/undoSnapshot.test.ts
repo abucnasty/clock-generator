@@ -61,7 +61,7 @@ function deepFreeze<T>(value: T): T {
 
 describe('Undo', () => {
     /** A gear wheel build, as a file or a paste brings one */
-    const otherConfig = build() as unknown as Config;
+    const other_config = build() as unknown as Config;
 
     it('restores the previous form and clocks for each undoable action', () => {
         const cases: { action: string; edit: Edit }[] = [
@@ -71,7 +71,7 @@ describe('Undo', () => {
             { action: 'deleting Chest 2', edit: (c) => edits.removeChest(c, 1) },
             { action: 'deleting Drill 1', edit: (c) => edits.removeDrill(c, 0) },
             { action: 'Reset', edit: () => createDefaultConfig() },
-            { action: 'Import', edit: () => configToFormData(otherConfig) },
+            { action: 'Import', edit: () => configToFormData(other_config) },
         ];
         for (const { edit } of cases) {
             const original = form();
@@ -96,10 +96,10 @@ describe('Undo', () => {
 
     it('puts back the form from before an atomic paste, including retained categories', () => {
         const original = form();
-        const incoming = { ...otherConfig, chests: [], drills: [], guidance: Option.none, suggested_target: Option.none };
+        const incoming = { ...other_config, chests: [], drills: [], guidance: Option.none, suggested_target: Option.none };
         const selections = { target: true, machines: true, drills: true, inserters: true, belts: true, chests: true };
-        const { after, entry } = act(original, config => applyPaste(config, incoming, selections, otherConfig.setpoint));
-        expect(after.setpoint).toEqual(otherConfig.setpoint);
+        const { after, entry } = act(original, config => applyPaste(config, incoming, selections, other_config.setpoint));
+        expect(after.setpoint).toEqual(other_config.setpoint);
         expect(after.machines[0].recipe).toEqual({ name: 'iron-gear-wheel', quality: 'normal' });
         expect(after.inserters).toBe(original.inserters);
         expect(after.drills).toBe(original.drills);
@@ -180,8 +180,8 @@ describe('settleUndoEntry', () => {
     // entries made before an action, with and without Undo, and each settled with the form its action made
     const unsettled = createUndoEntry(1, 'x', form(), true);
     const settled = settleUndoEntry(unsettled, edits.removeInserter(unsettled.before, 0))!;
-    const unsettledWithoutUndo = createUndoEntry(1, 'x', form(), false);
-    const settledWithoutUndo = settleUndoEntry(unsettledWithoutUndo, createDefaultConfig())!;
+    const unsettled_without_undo = createUndoEntry(1, 'x', form(), false);
+    const settled_without_undo = settleUndoEntry(unsettled_without_undo, createDefaultConfig())!;
 
     it('settles an entry only while the corresponding edit is current', () => {
         const cases: { why: string; entry: UndoEntry | null; now: ConfigFormData; kept: UndoEntry | null }[] = [
@@ -190,8 +190,8 @@ describe('settleUndoEntry', () => {
             { why: 'keeps a settled entry while the form stays equal to what the action made', entry: settled, now: structuredClone(settled.after!), kept: settled },
             { why: 'withdraws it once the form is edited after the action', entry: settled, now: edits.updateSetpoint(settled.after!, 'items_per_second', 9), kept: null },
             { why: 'keeps no entry as none', entry: null, now: form(), kept: null },
-            { why: 'keeps an entry without Undo whose action has not shown yet as it is', entry: unsettledWithoutUndo, now: unsettledWithoutUndo.before, kept: unsettledWithoutUndo },
-            { why: 'withdraws an entry without Undo once the form is edited after its action', entry: settledWithoutUndo, now: edits.addMachine(settledWithoutUndo.after!), kept: null },
+            { why: 'keeps an entry without Undo whose action has not shown yet as it is', entry: unsettled_without_undo, now: unsettled_without_undo.before, kept: unsettled_without_undo },
+            { why: 'withdraws an entry without Undo once the form is edited after its action', entry: settled_without_undo, now: edits.addMachine(settled_without_undo.after!), kept: null },
         ];
         for (const { entry, now, kept } of cases) {
             expect(settleUndoEntry(entry, now)).toBe(kept);
@@ -199,7 +199,7 @@ describe('settleUndoEntry', () => {
     });
 
     it('learns the form the action produced whether Undo is available or not', () => {
-        for (const { entry } of [{ why: 'with Undo', entry: unsettled }, { why: 'without Undo', entry: unsettledWithoutUndo }]) {
+        for (const { entry } of [{ why: 'with Undo', entry: unsettled }, { why: 'without Undo', entry: unsettled_without_undo }]) {
             const after = edits.removeInserter(entry.before, 0);
             expect(settleUndoEntry(entry, after)).toEqual({ ...entry, after });
         }
@@ -208,7 +208,7 @@ describe('settleUndoEntry', () => {
 
 describe('the messages', () => {
     /** The form with Inserter 1 taking from Machine 3 too, so that two inserters lose the same end */
-    const twoFromMachine3 = edits.updateInserter(form(), 0, { source: { type: 'machine', id: 3 }, sink: { type: 'belt', id: 1 } });
+    const two_from_machine3 = edits.updateInserter(form(), 0, { source: { type: 'machine', id: 3 }, sink: { type: 'belt', id: 1 } });
 
     it('describes affected references by their stored row IDs', () => {
         const cases: { deleting: string; config: ConfigFormData; kind: EntityKind; index: number; message: string | null }[] = [
@@ -217,7 +217,7 @@ describe('the messages', () => {
             { deleting: 'Machine 2', config: form(), kind: 'machines', index: 1, message: 'Deleted Machine 2. Machine 3 is now 2. Inserter 3 has no Destination now.' },
             { deleting: 'Machine 3', config: form(), kind: 'machines', index: 2,
                 message: 'Deleted Machine 3. Inserter 2 has no Source and Inserter 1 has no Destination now. Drill 2 has no Target now.' },
-            { deleting: 'Machine 3, naming the inserters that lost the same end together', config: twoFromMachine3, kind: 'machines', index: 2,
+            { deleting: 'Machine 3, naming the inserters that lost the same end together', config: two_from_machine3, kind: 'machines', index: 2,
                 message: 'Deleted Machine 3. Inserters 1–2 have no Source now. Drill 2 has no Target now.' },
             { deleting: 'Inserter 1', config: form(), kind: 'inserters', index: 0, message: 'Deleted Inserter 1. Inserters 2–3 are now 1–2.' },
             { deleting: 'the last row after the middle of three is deleted, by its stored id', config: edits.removeInserter(form(), 1), kind: 'inserters', index: 1,
@@ -296,13 +296,13 @@ describe('undoMessageInput', () => {
     it('sets toast timer, hint and action according to whether Undo is offered', () => {
         const cases = [
             { why: 'has no timer while it offers Undo: it stays until an edit, another action, Close or Escape', canUndo: true,
-                durationMs: null, hint: extras.hint, action: { label: 'Undo', onClick: extras.onUndo, keyShortcuts: 'Control+Z Meta+Z' } },
+                durationMs: null, hint: extras.hint, action: { label: 'Undo', onClick: extras.onUndo, key_shortcuts: 'Control+Z Meta+Z' } },
             { why: 'is a notice for 8 seconds, without Undo or its key, when it does not offer Undo', canUndo: false, durationMs: 8000, hint: undefined, action: undefined },
         ];
         for (const { canUndo, durationMs, hint, action } of cases) {
             const input = undoMessageInput(createUndoEntry(1, UNDO_RESET_MESSAGE, form(), canUndo), extras);
             expect(input).toMatchObject({ severity: 'info', text: UNDO_RESET_MESSAGE, onClose: extras.onClose, returnFocus: extras.returnFocus });
-            expect(input.durationMs).toBe(durationMs);
+            expect(input.duration_ms).toBe(durationMs);
             expect(input.hint).toBe(hint);
             expect(input.action).toEqual(action);
         }

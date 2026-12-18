@@ -92,7 +92,7 @@ describe('automatic filters through containers', () => {
         expect(inferInserterItems(form.inserters[1], form.machines, form.belts, form.chests, recipeInfo, form.inserters)).toEqual(items('lithium'));
         const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id.name,
             { inserters: form.inserters, getRecipeInfo: recipeInfo });
-        expect(findOption(options, 'chest', 1)).toMatchObject({ icon: type, ingredientIcons: items('lithium') });
+        expect(findOption(options, 'chest', 1)).toMatchObject({ icon: type, ingredient_icons: items('lithium') });
         expect(form.chests[0]).not.toHaveProperty('slot_filters');
         expect(form.chests[0]).not.toHaveProperty('contents');
     });
@@ -101,11 +101,11 @@ describe('automatic filters through containers', () => {
         const form = build('car');
         const option = () => findOption(entityOptionsOf(form.machines, form.belts, form.chests, id => id.name,
             { inserters: form.inserters, getRecipeInfo: recipeInfo }), 'chest', 1);
-        expect(option()?.ingredientIcons).toEqual(items('lithium'));
+        expect(option()?.ingredient_icons).toEqual(items('lithium'));
         form.inserters[0].source = { type: 'belt', id: 1 };
-        expect(option()?.ingredientIcons).toEqual(items('copper-plate'));
+        expect(option()?.ingredient_icons).toEqual(items('copper-plate'));
         form.inserters.splice(0, 1);
-        expect(option()).toMatchObject({ sublabel: 'No items inferred', ingredientIcons: undefined });
+        expect(option()).toMatchObject({ sublabel: 'No items inferred', ingredient_icons: undefined });
     });
 
     it('shows the current route in the selected silo field, separating incoming ingredients from outgoing cargo', () => {
@@ -117,34 +117,34 @@ describe('automatic filters through containers', () => {
         form.belts[0].lanes[0].ingredient = fixtureItem("processing-unit");
         show(<>{form.inserters.map((value, index) => <InserterEditor key={value.id} value={value} label={`Inserter ${index + 1}`}
             layout="stacked" machines={form.machines} belts={form.belts} chests={form.chests} inserters={form.inserters}
-            itemNames={['lithium', 'copper-plate', 'processing-unit']} getRecipeInfo={recipeInfo} onChange={vi.fn()} />)}</>);
+            item_names={['lithium', 'copper-plate', 'processing-unit']} getRecipeInfo={recipeInfo} onChange={vi.fn()} />)}</>);
         const field = (name: string) => screen.getByRole<HTMLInputElement>('combobox', { name }).value;
         expect(field('Destination, Inserter 1')).toBe('Rocket silo 1 - processing-unit');
         expect(field('Source, Inserter 2')).toBe('Rocket silo 1 - lithium');
     });
 
     const silo = containerChest(1, 'rocket-silo');
-    const blockedCar = containerChest(1, 'car', { slot_filters: [{ slot: 1, blocked: true, _marker: 'deconstruction-planner' }, { slot: 2, blocked: true }] });
-    const stockedCar = containerChest(1, 'car', { slot_filters: [{ slot: 1, item: fixtureItem("lithium") }], contents: [{ slot: 2, item: fixtureItem("copper-plate"), count: 10 }] });
-    const rocketPartFilters = { filters: items('lithium', 'processing-unit') };
+    const blocked_car = containerChest(1, 'car', { slot_filters: [{ slot: 1, blocked: true, _marker: 'deconstruction-planner' }, { slot: 2, blocked: true }] });
+    const stocked_car = containerChest(1, 'car', { slot_filters: [{ slot: 1, item: fixtureItem("lithium") }], contents: [{ slot: 2, item: fixtureItem("copper-plate"), count: 10 }] });
+    const rocket_part_filters = { filters: items('lithium', 'processing-unit') };
 
     // Each row puts in its own container 1 and changes inserter 1 as given; `routes` says whether the inserters (the incoming
     // routes) are known. `supply` is what the container offers inserter 2, `inferred` what inserter 2 takes for machine 2.
     it('infers items and provenance for the supported chest supply states', () => {
         const cases: { why: string; chest: ContainerChestFormData; incoming?: Partial<InserterFormData>; routes: boolean; supply: string[]; inferred: string[] }[] = [
-            { why: 'never advertises blocked slots as available items', chest: blockedCar, routes: false, supply: [], inferred: [] },
-            { why: 'never advertises blocked slots as automatic filters, following the incoming route alone', chest: blockedCar, routes: true, supply: ['lithium'], inferred: ['lithium'] },
+            { why: 'never advertises blocked slots as available items', chest: blocked_car, routes: false, supply: [], inferred: [] },
+            { why: 'never advertises blocked slots as automatic filters, following the incoming route alone', chest: blocked_car, routes: true, supply: ['lithium'], inferred: ['lithium'] },
             { why: 'does not invent supply from the destination when the container has no contents or incoming route', chest: silo, routes: false, supply: [], inferred: [] },
             { why: 'follows an incoming route from a belt', chest: silo, incoming: { source: { type: 'belt', id: 1 } }, routes: true, supply: ['copper-plate'], inferred: [] },
             { why: 'follows the cargo that survives an incoming blacklist', chest: silo, incoming: { source: { type: 'belt', id: 1 },
                 filters: [fixtureItem("iron-plate")], filter_mode: 'blacklist' }, routes: true, supply: ['copper-plate'], inferred: [] },
             { why: 'follows the filters of the incoming inserter', chest: silo, incoming: { source: { type: 'belt', id: 1 }, filters: [fixtureItem("lithium")] }, routes: true,
                 supply: ['lithium'], inferred: ['lithium'] },
-            { why: 'keeps rocket-part ingredients in the input inventory at normal recipe quality', chest: silo, incoming: rocketPartFilters, routes: true,
+            { why: 'keeps rocket-part ingredients in the input inventory at normal recipe quality', chest: silo, incoming: rocket_part_filters, routes: true,
                 supply: ['lithium'], inferred: ['lithium'] },
-            { why: 'offers rocket-part ingredients at a higher recipe quality', chest: containerChest(1, 'rocket-silo', { recipe_quality: 'rare' }), incoming: rocketPartFilters,
+            { why: 'offers rocket-part ingredients at a higher recipe quality', chest: containerChest(1, 'rocket-silo', { recipe_quality: 'rare' }), incoming: rocket_part_filters,
                 routes: true, supply: ['lithium', 'processing-unit'], inferred: ['lithium'] },
-            { why: 'includes slot filters and starting contents, restricted to the destination recipe', chest: stockedCar, routes: false,
+            { why: 'includes slot filters and starting contents, restricted to the destination recipe', chest: stocked_car, routes: false,
                 supply: ['copper-plate', 'lithium'], inferred: ['lithium'] },
             { why: 'handles a container feeding itself without recursing or inventing stock', chest: silo, incoming: { source: { type: 'chest', id: 1 } }, routes: true,
                 supply: [], inferred: [] },
@@ -161,7 +161,7 @@ describe('automatic filters through containers', () => {
 });
 
 it('explains empty automatic slots without labelling explicit filters as uninferred', () => {
-    const slots = (filters?: string[]) => <FilterSlotSelector filters={filters && items(...filters)} itemNames={[]} onFilterChange={vi.fn()} onRemoveFilter={vi.fn()} />;
+    const slots = (filters?: string[]) => <FilterSlotSelector filters={filters && items(...filters)} item_names={[]} onFilterChange={vi.fn()} onRemoveFilter={vi.fn()} />;
     const { rerender } = show(slots());
     expect(screen.getByText('No items inferred. Choose an item to set an explicit filter.')).toBeDefined();
     rerender(slots(['lithium']));
@@ -208,8 +208,8 @@ describe('a container filled by drills', () => {
         const form = car(), drills = form.drills!.configs;
         for (const context of [{ inserters: form.inserters, getRecipeInfo: smeltingInfo, drills }, { drills }]) {
             const options = entityOptionsOf(form.machines, form.belts, form.chests, id => id.name, context);
-            expect(findOption(options, 'chest', 1)).toMatchObject({ icon: 'car', ingredientIcons: items('iron-ore') });
-            expect(findOption(options, 'chest', 2)).toMatchObject({ sublabel: 'No items inferred', ingredientIcons: undefined });
+            expect(findOption(options, 'chest', 1)).toMatchObject({ icon: 'car', ingredient_icons: items('iron-ore') });
+            expect(findOption(options, 'chest', 2)).toMatchObject({ sublabel: 'No items inferred', ingredient_icons: undefined });
         }
     });
 
@@ -226,7 +226,7 @@ describe('a container filled by drills', () => {
         const form = car();
         const { nodes } = buildFlowGraph(form.machines, form.inserters, form.belts, form.chests, form.drills!.configs, smeltingInfo);
         const icons = (type: string, id: number) => nodes.filter(node => flowNodeEntity(node).type === type && flowNodeEntity(node).id === id)
-            .map(node => (node.data as { filterIcons?: ItemRef[] }).filterIcons);
+            .map(node => (node.data as { filter_icons?: ItemRef[] }).filter_icons);
         expect(icons('chest', 1)).toContainEqual(items('iron-ore'));
         expect(icons('inserter', 1)).toEqual([items('iron-ore')]);
     });
@@ -234,7 +234,7 @@ describe('a container filled by drills', () => {
 
 const data = JSON.parse(factorioData) as FactorioData;
 const ALL_RESEARCH = JSON.parse(allResearchJson) as ImportInputs['research'];
-const craftingMachines: CraftingMachineData = {
+const crafting_machines: CraftingMachineData = {
     machines: Object.values(data.crafting_machine),
     recipeCategories: Object.fromEntries(Object.entries(data.recipe).map(([name, recipe]) => [name, recipe.categories])),
 };
@@ -301,7 +301,7 @@ describe('the inserters that take a pasted belt\'s nutrients into biochambers', 
         const belt1 = build.layout.lines.find(l => l.place === 1)!.belt;
         const takers = form.inserters.filter(i => i.source.type === 'belt' && i.source.id !== belt1 && i.sink.type === 'machine');
         expect(takers).toHaveLength(3);
-        const moved = takers.map(i => inferInserterItems(i, form.machines, form.belts, form.chests, getRecipeInfo, form.inserters, craftingMachines, form.drills?.configs ?? []));
+        const moved = takers.map(i => inferInserterItems(i, form.machines, form.belts, form.chests, getRecipeInfo, form.inserters, crafting_machines, form.drills?.configs ?? []));
         expect(moved).toEqual([items('nutrients'), items('nutrients'), items('nutrients')]);
     });
 });

@@ -1,10 +1,10 @@
 import fractionalLoss from "../../../clock-generator-core/crates/core/tests/fixtures/fractional-loss.json";
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { describe, expect, it } from 'vitest';
-import { coreModule } from '../test/coreWasm';
+import { core_module } from '../test/coreWasm';
 import { coreOf, openCoreJob } from './coreSession';
 
-const module = coreModule;
+const module = core_module;
 
 describe('the WebAssembly simulator session', () => {
     it('opens a job on the game data, and refuses a request it cannot read, as an answer', () => {
@@ -35,7 +35,7 @@ describe('the WebAssembly simulator session', () => {
         expect(() => openCoreJob(module, factorioData, 'not a table')).toThrow("the core refused the job");
         const job = openCoreJob(module, factorioData);
         expect(JSON.parse(job.run('{}'))).toMatchObject({ ok: false });
-        expect(job.stats().memoryBytes).toBeGreaterThan(0);
+        expect(job.stats().memory_bytes).toBeGreaterThan(0);
         job.close();
     });
 });

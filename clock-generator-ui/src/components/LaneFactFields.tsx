@@ -15,38 +15,38 @@ const NOT_STATED = 'not-stated';
  * and writes nothing; choosing a value writes it, and "not stated" takes it away again. `unknown` is a stated value that
  * cannot be chosen: it shows with its note until another value is chosen.
  */
-function FactSelect<T extends string>({ label, inputAriaLabel, value, options, defaultText, onChange, unknown, sx }: {
+function FactSelect<T extends string>({ label, input_aria_label, value, options, default_text, onChange, unknown, sx }: {
     label: string;
-    inputAriaLabel: string;
+    input_aria_label: string;
     value: T | undefined;
     options: readonly { value: T; label: string }[];
     /** The engine's value of a fact the config does not state; none where the engine cannot tell */
-    defaultText?: string;
+    default_text?: string;
     onChange: (value: T | undefined) => void;
     /** The stated value that cannot be chosen, with what it shows and the sentence under it */
     unknown?: { value: T; text: string; note: string };
     sx?: SxProps<Theme>;
 }) {
-    const isUnknown = unknown !== undefined && value === unknown.value;
-    const first = isUnknown ? unknown.value : NOT_STATED;
-    const labelOf = (it: string) => isUnknown && it === first ? unknown.text : options.find(option => option.value === it)?.label ?? it;
+    const is_unknown = unknown !== undefined && value === unknown.value;
+    const first = is_unknown ? unknown.value : NOT_STATED;
+    const labelOf = (it: string) => is_unknown && it === first ? unknown.text : options.find(option => option.value === it)?.label ?? it;
     // an end the Sidecar could not tell is outlined in the warning colour until the user sets one
-    const warned = isUnknown ? { '& .MuiOutlinedInput-notchedOutline, &:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'warning.main', borderWidth: 2 },
+    const warned = is_unknown ? { '& .MuiOutlinedInput-notchedOutline, &:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'warning.main', borderWidth: 2 },
         '& .MuiInputLabel-root': { color: 'warning.main' } } : {};
-    return <SelectField<T | typeof NOT_STATED> label={label} shrink value={value ?? NOT_STATED} inputAriaLabel={inputAriaLabel}
+    return <SelectField<T | typeof NOT_STATED> label={label} shrink value={value ?? NOT_STATED} input_aria_label={input_aria_label}
         sx={[warned, ...(Array.isArray(sx) ? sx : [sx])]} options={[first, ...options.map(option => option.value)]}
-        disabled={option => isUnknown && option === first}
-        helperText={isUnknown ? unknown.note : undefined} helperTextSx={{ mx: 0, color: 'warning.main' }}
+        disabled={option => is_unknown && option === first}
+        helper_text={is_unknown ? unknown.note : undefined} helper_text_sx={{ mx: 0, color: 'warning.main' }}
         onChange={selected => onChange(selected === NOT_STATED ? undefined : selected as T)}
         render={selected => selected === NOT_STATED
             // the engine's value in grey, said as not stated; with none (a fact the engine has no default for), "Not stated" itself
             ? <Typography variant="body2" component="span" color="text.secondary">
-                {defaultText === undefined ? LANE_FACT_COPY.notStated
-                    : <>{defaultText}<Box component="span" sx={VISUALLY_HIDDEN}>, {LANE_FACT_COPY.notStated.toLowerCase()}</Box></>}
+                {default_text === undefined ? LANE_FACT_COPY.notStated
+                    : <>{default_text}<Box component="span" sx={VISUALLY_HIDDEN}>, {LANE_FACT_COPY.notStated.toLowerCase()}</Box></>}
             </Typography>
             : labelOf(selected)}
         renderOption={selected => selected === NOT_STATED
-            ? <>{LANE_FACT_COPY.notStated}{defaultText && <Typography variant="body2" component="span" color="text.secondary">&nbsp;({defaultText})</Typography>}</>
+            ? <>{LANE_FACT_COPY.notStated}{default_text && <Typography variant="body2" component="span" color="text.secondary">&nbsp;({default_text})</Typography>}</>
             : labelOf(selected)} />;
 }
 
@@ -54,40 +54,40 @@ const END_OPTIONS = (['dead_end', 'infinite'] as const).map(value => ({ value, l
 const SHARING_OPTIONS = (['shared', 'per_copy'] as const).map(value => ({ value, label: LANE_FACT_COPY.sharings[value] }));
 
 /** A lane's end: Dead end or Infinite, or not stated with the engine's end in grey; a pasted Unknown until one is chosen */
-export function LaneEndField({ value, engineEnd, ownerName, onChange, sx }: {
+export function LaneEndField({ value, engine_end, owner_name, onChange, sx }: {
     value: LaneEnd['kind'] | undefined;
     /** The end the engine reads for the lane when it states none */
-    engineEnd: LaneEnd['kind'] | undefined;
+    engine_end: LaneEnd['kind'] | undefined;
     /** "Belt 1, lane 2": whose field it is, for its name */
-    ownerName: string;
+    owner_name: string;
     onChange: (value: LaneEnd['kind'] | undefined) => void;
     sx?: SxProps<Theme>;
 }) {
-    return <FactSelect<LaneEnd['kind']> label={LANE_FACT_COPY.laneEnd} inputAriaLabel={`${LANE_FACT_COPY.laneEnd}, ${ownerName}`} value={value}
-        options={END_OPTIONS} defaultText={engineEnd === undefined ? undefined : LANE_FACT_COPY.ends[engineEnd]} onChange={onChange}
+    return <FactSelect<LaneEnd['kind']> label={LANE_FACT_COPY.laneEnd} input_aria_label={`${LANE_FACT_COPY.laneEnd}, ${owner_name}`} value={value}
+        options={END_OPTIONS} default_text={engine_end === undefined ? undefined : LANE_FACT_COPY.ends[engine_end]} onChange={onChange}
         unknown={{ value: 'unknown', text: LANE_FACT_COPY.unknownChoice, note: LANE_FACT_COPY.unknownNote }} sx={sx} />;
 }
 
 /** Shared radio confirmation group for import questions with a fixed set of named choices. */
-export function ConfirmationChoiceField<T extends string>({ value, options, ownerName, onChange, description, defaultState, onReset }: {
+export function ConfirmationChoiceField<T extends string>({ value, options, owner_name, onChange, description, default_state, onReset }: {
     value: T | undefined;
     options: readonly { value: T; label: string }[];
-    ownerName: string;
+    owner_name: string;
     onChange: (value: T) => void;
     /** What the choices mean, read out with the group */
     description?: ReactNode;
     /** The import's default: marked Default while it applies (`active`, nothing answered), else it can be restored */
-    defaultState?: { value: T; active: boolean };
+    default_state?: { value: T; active: boolean };
     /** Takes the answer away so the default applies again; offered while another answer is chosen */
     onReset?: () => void;
 }) {
     const id = useId();
-    const describedBy = description === undefined ? undefined : `${id}-description`;
-    const resettable = defaultState !== undefined && !defaultState.active && onReset !== undefined;
-    const group = <RadioGroup row aria-label={ownerName} aria-describedby={describedBy} value={value ?? ''}
+    const described_by = description === undefined ? undefined : `${id}-description`;
+    const resettable = default_state !== undefined && !default_state.active && onReset !== undefined;
+    const group = <RadioGroup row aria-label={owner_name} aria-describedby={described_by} value={value ?? ''}
         onChange={(_, answer) => onChange(answer as T)}>
         {options.map(({ value: option, label }) => <FormControlLabel key={option} value={option} control={<Radio size="small" />}
-            label={defaultState?.active && defaultState.value === option
+            label={default_state?.active && default_state.value === option
                 ? <Box component="span" sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'center' }}>{label}<Chip size="small" variant="outlined" label="Default" /></Box>
                 : label} />)}
     </RadioGroup>;
@@ -95,37 +95,37 @@ export function ConfirmationChoiceField<T extends string>({ value, options, owne
     return <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
         {group}
         {resettable && <Button size="small" onClick={onReset}>Use default</Button>}
-        {description !== undefined && <Typography id={describedBy} variant="caption" color="text.secondary" sx={{ flexBasis: '100%' }}>{description}</Typography>}
+        {description !== undefined && <Typography id={described_by} variant="caption" color="text.secondary" sx={{ flexBasis: '100%' }}>{description}</Typography>}
     </Box>;
 }
 
 /** Whether the copies share the lane: Shared or Per copy, or not stated with the engine's default in grey */
-export function LaneSharingField({ value, engineSharing, ownerName, onChange, sx, confirmation }: {
+export function LaneSharingField({ value, engine_sharing, owner_name, onChange, sx, confirmation }: {
     value: LaneSharing | undefined;
-    engineSharing?: LaneSharing;
-    ownerName: string;
+    engine_sharing?: LaneSharing;
+    owner_name: string;
     onChange: (value: LaneSharing | undefined) => void;
     sx?: SxProps<Theme>;
     /** Paste confirms a stated answer and leaves the question text outside the controls. */
     confirmation?: Record<LaneSharing, string>;
 }) {
     if (confirmation) {
-        return <ConfirmationChoiceField value={value} ownerName={ownerName}
+        return <ConfirmationChoiceField value={value} owner_name={owner_name}
             options={SHARING_OPTIONS.map(({ value }) => ({ value, label: confirmation[value] }))} onChange={onChange} />;
     }
-    return <FactSelect<LaneSharing> label={LANE_FACT_COPY.sharing} inputAriaLabel={`${LANE_FACT_COPY.sharing}, ${ownerName}`} value={value}
-        options={SHARING_OPTIONS} defaultText={engineSharing === undefined ? undefined : LANE_FACT_COPY.sharings[engineSharing]} onChange={onChange} sx={sx} />;
+    return <FactSelect<LaneSharing> label={LANE_FACT_COPY.sharing} input_aria_label={`${LANE_FACT_COPY.sharing}, ${owner_name}`} value={value}
+        options={SHARING_OPTIONS} default_text={engine_sharing === undefined ? undefined : LANE_FACT_COPY.sharings[engine_sharing]} onChange={onChange} sx={sx} />;
 }
 
 /**
  * Supply or consumption in items per second. Save the decimal on Enter or when leaving the field. With `onDraftChange`, the
  * owner keeps the entry and its problem (`draft`), so an entry that is not passed on survives the field being unmounted.
  */
-export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, inputAriaLabel, onChange, mode = 'optional', sx, draft: kept, onDraftChange }: {
+export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRate, input_aria_label, onChange, mode = 'optional', sx, draft: kept, onDraftChange }: {
     value: number | undefined;
     capacity?: number;
     label?: string;
-    inputAriaLabel?: string;
+    input_aria_label?: string;
     onChange: (value: number | undefined) => void;
     /** A confirmation question requires a positive answer. Optional rates can be cleared. */
     mode?: 'optional' | 'positive';
@@ -155,8 +155,8 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
         if (next !== null && next > 0) onChange(next);
         else if (mode === 'optional') onChange(undefined);
     };
-    return <NumberField label={label} inputAriaLabel={inputAriaLabel} value={value ?? null} min={0} size="small"
-        shrinkLabel={label === LANE_FACT_COPY.supplyRate} placeholder={capacity === undefined ? undefined : formatNumberText(capacity, { maxDecimals: 2 })}
+    return <NumberField label={label} input_aria_label={input_aria_label} value={value ?? null} min={0} size="small"
+        shrink_label={label === LANE_FACT_COPY.supplyRate} placeholder={capacity === undefined ? undefined : formatNumberText(capacity, { max_decimals: 2 })}
         problem={current?.committed ? (controlled ? kept?.error ?? problem : problem) : null} inputMode="text"
         draft={{
             // Keep the numerator in the draft while the user is still entering the fraction.
@@ -175,13 +175,13 @@ export function LaneRateField({ value, capacity, label = LANE_FACT_COPY.supplyRa
 const FLOW_OPTIONS = FLOW_DIRECTIONS.map(direction => ({ value: String(direction.value), label: direction.label }));
 
 /** The way the items on the belt move along the copies, or not stated */
-export function FlowDirectionField({ value, ownerName, onChange, sx }: {
+export function FlowDirectionField({ value, owner_name, onChange, sx }: {
     value: FlowDirectionValue | undefined;
-    ownerName: string;
+    owner_name: string;
     onChange: (value: FlowDirectionValue | undefined) => void;
     sx?: SxProps<Theme>;
 }) {
-    return <FactSelect<string> label={LANE_FACT_COPY.flowDirection} inputAriaLabel={`${LANE_FACT_COPY.flowDirection}, ${ownerName}`}
+    return <FactSelect<string> label={LANE_FACT_COPY.flowDirection} input_aria_label={`${LANE_FACT_COPY.flowDirection}, ${owner_name}`}
         value={value === undefined ? undefined : String(value)} options={FLOW_OPTIONS}
         onChange={it => onChange(it === undefined ? undefined : Number(it) as FlowDirectionValue)} sx={sx} />;
 }

@@ -232,8 +232,8 @@ it('saves and reopens the total rate when Copies makes it too precise to run', (
 
 const setpoint = { item: { name: "electromagnetic-science-pack", quality: "normal" }, items_per_second: 240, copies: 5 };
 /** The native metadata of a steel chest, besides its id and position */
-const steelChest = { storage_size: 48, item_filter: { name: "electromagnetic-science-pack", quality: "normal" }, prototype: 'steel-chest' };
-const typedChest = { type: ChestType.BUFFER_CHEST, id: 3, ...steelChest, position: { x: -598.5, y: 0 } };
+const steel_chest = { storage_size: 48, item_filter: { name: "electromagnetic-science-pack", quality: "normal" }, prototype: 'steel-chest' };
+const typed_chest = { type: ChestType.BUFFER_CHEST, id: 3, ...steel_chest, position: { x: -598.5, y: 0 } };
 
 function serializedConfig(chest: object): string {
     return JSON.stringify({ ...formDataToConfig(createDefaultConfig()), setpoint, chests: [chest] });
@@ -247,27 +247,27 @@ function onlyChest<T>(chests: T[] | undefined): T {
 
 describe('saved buffer chest metadata', () => {
     it('takes a typed buffer chest as a valid buffer chest config as it is', () => {
-        expect(BufferChestConfigSchema.parse(typedChest)).toEqual(typedChest);
+        expect(BufferChestConfigSchema.parse(typed_chest)).toEqual(typed_chest);
     });
 
     it('through saved-form round trips, with a UI-only UUID', () => {
-        const inForm = { ...typedChest, _uuid: expect.any(String) };
-        const first = readSavedConfig(serializedConfig(typedChest))!;
-        expect(onlyChest(first.chests)).toStrictEqual(inForm);
-        expect(BufferChestConfigSchema.parse(onlyChest(formDataToConfig(first).chests))).toEqual(typedChest);
+        const in_form = { ...typed_chest, _uuid: expect.any(String) };
+        const first = readSavedConfig(serializedConfig(typed_chest))!;
+        expect(onlyChest(first.chests)).toStrictEqual(in_form);
+        expect(BufferChestConfigSchema.parse(onlyChest(formDataToConfig(first).chests))).toEqual(typed_chest);
 
         const saved = serializeConfig(first);
         expect(JSON.parse(saved).chests[0]).not.toHaveProperty('_uuid');
         const reopened = readSavedConfig(saved)!;
-        expect(onlyChest(reopened.chests)).toStrictEqual(inForm);
+        expect(onlyChest(reopened.chests)).toStrictEqual(in_form);
 
         const exported = onlyChest(formDataToConfig(reopened).chests);
         expect(exported).not.toHaveProperty('_uuid');
-        expect(BufferChestConfigSchema.parse(exported)).toEqual(typedChest);
+        expect(BufferChestConfigSchema.parse(exported)).toEqual(typed_chest);
     });
 
     it('from an imported config file', () => {
-        const imported = readConfigFile(serializedConfig(typedChest)) as { chests: unknown[] };
-        expect(BufferChestConfigSchema.parse(imported.chests[0])).toEqual(typedChest);
+        const imported = readConfigFile(serializedConfig(typed_chest)) as { chests: unknown[] };
+        expect(BufferChestConfigSchema.parse(imported.chests[0])).toEqual(typed_chest);
     });
 });

@@ -10,19 +10,19 @@ const SHARED: MessageInput = {
     text: 'Shared build opened: Science.',
     hint: 'Or press Cmd+Z to undo.',
     action: { label: 'Undo', onClick: () => {} },
-    durationMs: null,
-    deferAnnouncement: true,
+    duration_ms: null,
+    defer_announcement: true,
 };
 /** The opening, its shortcut and the restored clocks, read out together */
 const SHARED_SPOKEN = 'Shared build opened: Science. Or press Cmd+Z to undo. Its clocks are back.';
 /** The clocks of message 1 are back */
 const complete = (state: MessageState, id = 2) => messagesReducer(state, {
-    type: 'announce-message', id, messageId: 1, suffix: 'Its clocks are back.',
+    type: 'announce-message', id, message_id: 1, suffix: 'Its clocks are back.',
 });
 
 describe('messagesReducer', () => {
     it('shows a notified message with its text and id, as info when no severity is given', () => {
-        expect(notify(NO_MESSAGE, 1, { text: 'Hello' }).current).toEqual({ id: 1, text: 'Hello', severity: 'info', durationMs: 6000 });
+        expect(notify(NO_MESSAGE, 1, { text: 'Hello' }).current).toEqual({ id: 1, text: 'Hello', severity: 'info', duration_ms: 6000 });
     });
 
     it('keeps each message severity for its default duration', () => {
@@ -32,14 +32,14 @@ describe('messagesReducer', () => {
             ['warning', 10000],
             ['error', null],
         ] as const;
-        for (const [severity, durationMs] of cases) {
-            expect(notify(NO_MESSAGE, 1, { text: 'x', severity }).current?.durationMs).toBe(durationMs);
+        for (const [severity, duration_ms] of cases) {
+            expect(notify(NO_MESSAGE, 1, { text: 'x', severity }).current?.duration_ms).toBe(duration_ms);
         }
     });
 
     it('takes a duration given with the message over the default, including none at all', () => {
-        expect(notify(NO_MESSAGE, 1, { text: 'x', durationMs: 10000, action: { label: 'Undo', onClick: () => {} } }).current?.durationMs).toBe(10000);
-        expect(notify(NO_MESSAGE, 2, { text: 'x', severity: 'success', durationMs: null }).current?.durationMs).toBeNull();
+        expect(notify(NO_MESSAGE, 1, { text: 'x', duration_ms: 10000, action: { label: 'Undo', onClick: () => {} } }).current?.duration_ms).toBe(10000);
+        expect(notify(NO_MESSAGE, 2, { text: 'x', severity: 'success', duration_ms: null }).current?.duration_ms).toBeNull();
     });
 
     it('keeps the action and the callbacks as given', () => {
@@ -117,7 +117,7 @@ describe('a shared build waiting for its kept clocks', () => {
     const waiting = notify(NO_MESSAGE, 1, SHARED);
 
     it('offers Undo immediately, then announces the opening, shortcut and restored clocks together once', () => {
-        expect(waiting.current).toMatchObject({ text: SHARED.text, action: SHARED.action, durationMs: null });
+        expect(waiting.current).toMatchObject({ text: SHARED.text, action: SHARED.action, duration_ms: null });
         expect(waiting.announcement).toBeNull();
         const completed = complete(waiting);
         expect(completed.current).toBe(waiting.current);
@@ -188,15 +188,15 @@ describe('owned speech waiting for a dialog to close', () => {
 
     it('reroutes still-current speech when a newly opened menu hides the queued spare', () => {
         queue();
-        const [hiddenSpare] = appended;
-        hiddenSpare.hidden = true;
+        const [hidden_spare] = appended;
+        hidden_spare.hidden = true;
         vi.advanceTimersByTime(100);
-        expect(hiddenSpare.textContent).toBe('');
+        expect(hidden_spare.textContent).toBe('');
         expect(appended).toHaveLength(2);
         const replacement = appended[1];
         expect(replacement).toMatchObject({ hidden: false, isConnected: true, textContent: '' });
         vi.advanceTimersByTime(100);
-        expect(hiddenSpare.textContent).toBe('');
+        expect(hidden_spare.textContent).toBe('');
         expect(replacement.textContent).toBe(SHARED_SPOKEN);
         expect(main.textContent).toBe('');
     });

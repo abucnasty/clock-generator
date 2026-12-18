@@ -5,14 +5,14 @@ import { inserterTimingLabels } from '../utils/inserterMetadata';
 import { FactorioIcon } from './FactorioIcon';
 import { WithQuality } from './QualityBadge';
 
-export function InserterIcon({ value = {}, size = 24, chip = false, named = false, svgPosition }: {
-    value?: { prototype?: string; quality?: string }; size?: number; chip?: boolean; named?: boolean; svgPosition?: { x: number; y: number };
+export function InserterIcon({ value = {}, size = 24, chip = false, named = false, svg_position }: {
+    value?: { prototype?: string; quality?: string }; size?: number; chip?: boolean; named?: boolean; svg_position?: { x: number; y: number };
 }) {
     const { prototype = 'stack-inserter', quality = 'legendary' } = value;
     const { itemLabel } = useGameNames();
-    if (svgPosition) {
+    if (svg_position) {
         const href = factorioIconPath(prototype);
-        return <WithQuality quality={quality} size={size} svgPosition={svgPosition}>
+        return <WithQuality quality={quality} size={size} svg_position={svg_position}>
             {href && <image href={href} width={size} height={size} />}
         </WithQuality>;
     }

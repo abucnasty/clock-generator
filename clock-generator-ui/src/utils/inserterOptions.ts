@@ -19,21 +19,21 @@ export interface EntityOption extends EntitySelectorOption {
 export function entityOptionsOf(machines: MachineFormData[], belts: BeltFormData[], chests: ChestFormData[], recipeLabel: (recipe: NonNullable<MachineFormData['recipe']>) => string,
     context?: { inserters?: InserterFormData[]; getRecipeInfo?: RecipeLookup; drills?: readonly DrillFormData[] }): EntityOption[] {
     return [
-        ...machines.map(m => ({ type: TargetType.MACHINE, id: m.id, label: entityLabel('machine', m.id), icon: machineIconName(m), sublabel: m.recipe ? recipeLabel(m.recipe) : 'No recipe', ingredientIcons: m.recipe ? [m.recipe] : undefined })),
-        ...belts.map(b => ({ type: TargetType.BELT, id: b.id, label: entityLabel('belt', b.id), icon: b.type, ingredientIcons: b.lanes.map(l => l.ingredient).filter(isItemRef), belt: b })),
+        ...machines.map(m => ({ type: TargetType.MACHINE, id: m.id, label: entityLabel('machine', m.id), icon: machineIconName(m), sublabel: m.recipe ? recipeLabel(m.recipe) : 'No recipe', ingredient_icons: m.recipe ? [m.recipe] : undefined })),
+        ...belts.map(b => ({ type: TargetType.BELT, id: b.id, label: entityLabel('belt', b.id), icon: b.type, ingredient_icons: b.lanes.map(l => l.ingredient).filter(isItemRef), belt: b })),
         ...chests.map(c => {
             const held = context?.inserters ? beltBufferItemOf(c, { inserters: context.inserters, belts }) : null;
             const items = held ? [held] : isBufferChest(c) ? (c.item_filter ? [c.item_filter] : []) : isInfinityChest(c) ? c.item_filter.map(f => f.item_name).filter(isItemRef)
                 : context?.getRecipeInfo ? sourceItemsOf({ type: 'chest', id: c.id }, machines, belts, chests, context.getRecipeInfo, context.inserters, context.drills)
                 : [...new ItemSet([...containerItems(c), ...drillItemsInto(c.id, context?.drills)])];
-            const removesUnfiltered = isInfinityChest(c) && c.remove_unfiltered_items;
-            const emptyLabel = removesUnfiltered ? 'Removes all incoming items' : isBufferChest(c) ? 'No item filter'
+            const removes_unfiltered = isInfinityChest(c) && c.remove_unfiltered_items;
+            const empty_label = removes_unfiltered ? 'Removes all incoming items' : isBufferChest(c) ? 'No item filter'
                 : isContainerChest(c) ? 'No items inferred' : 'No filters';
             return { type: TargetType.CHEST, id: c.id, label: chestLabel(c),
                 icon: isInfinityChest(c) ? 'infinity-chest' : isContainerChest(c) ? c.type : 'steel-chest',
-                ingredientIcons: items.length ? items : undefined,
-                sublabel: items.length ? undefined : emptyLabel,
-                itemSuffix: items.length && removesUnfiltered ? 'removes unfiltered items' : undefined };
+                ingredient_icons: items.length ? items : undefined,
+                sublabel: items.length ? undefined : empty_label,
+                item_suffix: items.length && removes_unfiltered ? 'removes unfiltered items' : undefined };
         }),
     ];
 }

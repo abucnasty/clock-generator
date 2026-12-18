@@ -7,29 +7,29 @@ import { contextKeyOf, defaultBuildViewContext, readBuildViewContext, writeBuild
 import { serializeConfig } from './usePersistedConfigForm';
 import { useBuildViewContext } from './useBuildViewContext';
 
-let options: Omit<Parameters<typeof useBuildViewContext>[0], 'formKey'>;
-let frames: Map<number, FrameRequestCallback>, nextFrame: number;
-let scrollTo: ReturnType<typeof vi.fn>, visible: boolean;
+let options: Omit<Parameters<typeof useBuildViewContext>[0], 'form_key'>;
+let frames: Map<number, FrameRequestCallback>, next_frame: number;
+let scroll_to: ReturnType<typeof vi.fn>, visible: boolean;
 // StrictMode replays the effects on mount; hiding and showing the Activity replays them later in the hook's life.
 const wrapper = ({ children }: { children: ReactNode }) => createElement(Activity, { mode: visible ? 'visible' : 'hidden', children });
-const mount = () => renderHook(() => useBuildViewContext({ ...options, formKey: serializeConfig(options.form) }), { wrapper, reactStrictMode: true });
+const mount = () => renderHook(() => useBuildViewContext({ ...options, form_key: serializeConfig(options.form) }), { wrapper, reactStrictMode: true });
 const replay = (hook: ReturnType<typeof mount>) => { visible = false; hook.rerender(); visible = true; hook.rerender(); };
 const complete = (hook: ReturnType<typeof mount>) => {
-    options = { ...options, ready: { buildId: options.buildId, formKey: serializeConfig(options.form), replacementRevision: options.replacementRevision } };
+    options = { ...options, ready: { build_id: options.build_id, form_key: serializeConfig(options.form), replacement_revision: options.replacement_revision } };
     hook.rerender(); return hook.result.current;
 };
 const runFrames = () => { for (let round = 0; round < 2; round++) { const pending = [...frames.values()]; frames.clear(); pending.forEach(frame => frame(round)); } };
 beforeEach(() => {
-    localStorage.clear(); frames = new Map(); nextFrame = 0; visible = true;
-    scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    localStorage.clear(); frames = new Map(); next_frame = 0; visible = true;
+    scroll_to = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     vi.stubGlobal('innerHeight', 700);
     vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(3000);
     const anchor = { dataset: { buildAnchor: 'build' }, getClientRects: () => [1], getBoundingClientRect: () => ({ top: 400, height: 800 }) };
     vi.spyOn(document, 'querySelectorAll').mockReturnValue([anchor] as unknown as NodeListOf<Element>);
     vi.spyOn(window, 'getComputedStyle').mockReturnValue({ getPropertyValue: () => '80' } as unknown as CSSStyleDeclaration);
-    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { frames.set(++nextFrame, frame); return nextFrame; });
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { frames.set(++next_frame, frame); return next_frame; });
     vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id); });
-    options = { buildId: 'one', ready: null, form: createDefaultConfig(), hasResults: true, hasFuel: false, replacementRevision: 0, insightIds: [] };
+    options = { build_id: 'one', ready: null, form: createDefaultConfig(), has_results: true, has_fuel: false, replacement_revision: 0, insight_ids: [] };
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -40,16 +40,16 @@ describe('working-context hydration and pending restoration', () => {
         const original = localStorage.getItem(contextKeyOf('one'));
         const hook = mount(); hook.rerender();
         expect(localStorage.getItem(contextKeyOf('one'))).toBe(original);
-        options.ready = { buildId: 'other', formKey: serializeConfig(options.form), replacementRevision: 0 };
+        options.ready = { build_id: 'other', form_key: serializeConfig(options.form), replacement_revision: 0 };
         hook.rerender(); expect(localStorage.getItem(contextKeyOf('one'))).toBe(original);
-        options.ready = { buildId: 'one', formKey: 'wrong-form', replacementRevision: 0 };
+        options.ready = { build_id: 'one', form_key: 'wrong-form', replacement_revision: 0 };
         hook.rerender(); expect(localStorage.getItem(contextKeyOf('one'))).toBe(original);
         // A deliberate pre-ready navigation wins while unrelated saved choices still hydrate.
         act(() => hook.result.current.patch({ view: 'results' }));
         expect(complete(hook).context).toMatchObject({ view: 'results', configView: 'diagram', resultDetail: 'timeline' });
         replay(hook);
         localStorage.setItem(contextKeyOf('two'), JSON.stringify({ ...saved, configView: 'list', resultDetail: 'wake' }));
-        options = { ...options, buildId: 'two' }; // The form is intentionally identical.
+        options = { ...options, build_id: 'two' }; // The form is intentionally identical.
         hook.rerender(); expect(readBuildViewContext(localStorage, 'two').resultDetail).toBe('timeline');
         expect(complete(hook).context).toMatchObject({ configView: 'list', resultDetail: 'timeline' });
     });
@@ -58,25 +58,25 @@ describe('working-context hydration and pending restoration', () => {
         const saved = { ...defaultBuildViewContext(), entityConfigKey: serializeConfig(options.form), position: { configure: { anchor: 'build' as const, offset: 20 } } };
         writeBuildViewContext(localStorage, 'one', saved);
         const hook = mount();
-        complete(hook); runFrames(); expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 332, behavior: 'instant' });
-        hook.rerender(); runFrames(); expect(scrollTo).toHaveBeenCalledOnce();
+        complete(hook); runFrames(); expect(scroll_to).toHaveBeenCalledExactlyOnceWith({ top: 332, behavior: 'instant' });
+        hook.rerender(); runFrames(); expect(scroll_to).toHaveBeenCalledOnce();
         window.dispatchEvent(new Event('scroll'));
         act(() => hook.result.current.patch({ view: 'results' }));
         act(() => hook.result.current.patch({ resultDetail: 'timeline' }));
         expect(readBuildViewContext(localStorage, 'one').position).toEqual({ configure: { anchor: 'build', offset: -312 }, results: { anchor: 'build', offset: -312 } });
-        options = { ...options, buildId: 'two', ready: null };
+        options = { ...options, build_id: 'two', ready: null };
         writeBuildViewContext(localStorage, 'two', saved); hook.rerender(); complete(hook);
-        window.dispatchEvent(new Event('wheel')); runFrames(); expect(scrollTo).toHaveBeenCalledOnce();
-        options = { ...options, buildId: 'three', ready: null };
+        window.dispatchEvent(new Event('wheel')); runFrames(); expect(scroll_to).toHaveBeenCalledOnce();
+        options = { ...options, build_id: 'three', ready: null };
         writeBuildViewContext(localStorage, 'three', saved); hook.rerender(); complete(hook);
         act(() => hook.result.current.patch({ configView: 'diagram' }));
-        runFrames(); expect(scrollTo).toHaveBeenCalledOnce();
+        runFrames(); expect(scroll_to).toHaveBeenCalledOnce();
         expect(readBuildViewContext(localStorage, 'three').configView).toBe('diagram');
         // A fresh destination has no saved offset: it starts at the containing heading, once, instead of leaking the previous page position.
-        options = { ...options, buildId: 'fresh', ready: null }; hook.rerender(); complete(hook); runFrames();
-        expect(scrollTo).toHaveBeenLastCalledWith({ top: 312, behavior: 'instant' });
-        expect(scrollTo).toHaveBeenCalledTimes(2);
-        hook.rerender(); runFrames(); expect(scrollTo).toHaveBeenCalledTimes(2);
+        options = { ...options, build_id: 'fresh', ready: null }; hook.rerender(); complete(hook); runFrames();
+        expect(scroll_to).toHaveBeenLastCalledWith({ top: 312, behavior: 'instant' });
+        expect(scroll_to).toHaveBeenCalledTimes(2);
+        hook.rerender(); runFrames(); expect(scroll_to).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -87,7 +87,7 @@ describe('the view of the build', () => {
         act(() => hook.result.current.patch({ configView: 'layout' }));
         expect(readBuildViewContext(localStorage, 'one').configView).toBe('layout');
         // reopening the same build opens on it
-        options = { ...options, buildId: 'again', ready: null };
+        options = { ...options, build_id: 'again', ready: null };
         writeBuildViewContext(localStorage, 'again', { ...defaultBuildViewContext(), configView: 'layout', entityConfigKey: serializeConfig(options.form) });
         hook.rerender();
         expect(complete(hook).context.configView).toBe('layout');

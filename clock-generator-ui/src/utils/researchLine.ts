@@ -5,7 +5,7 @@ import { formatNumberText } from './numberText';
 import type { openProfileStore, TemplateId } from './researchProfiles';
 
 /** The page's localStorage, reached only inside the calls: in some browsers merely reading `localStorage` throws */
-export const pageStorage: StorageLike = {
+export const page_storage: StorageLike = {
     getItem: key => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
     removeItem: key => window.localStorage.removeItem(key),
@@ -19,7 +19,7 @@ type ProfileEntry = NonNullable<ReturnType<ReturnType<typeof openProfileStore>['
 
 /** What the engine is given of a stored profile or a template: its name, the template it came from and its numbers */
 export function researchChoiceOf(entry: ProfileEntry): ResearchChoice {
-    return { profile: entry.name, template: entry.isTemplate ? entry.id as TemplateId : entry.template, bonuses: entry.bonuses };
+    return { profile: entry.name, template: entry.is_template ? entry.id as TemplateId : entry.template, bonuses: entry.bonuses };
 }
 
 export const RESEARCH_LINE = {

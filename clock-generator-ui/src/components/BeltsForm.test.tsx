@@ -26,9 +26,9 @@ it('uses the same row labels in a belt-to-wagon refusal and the rendered forms',
         inserters: [inserter(3, { source: { type: 'belt', id: 2 }, sink: { type: 'chest', id: 2 } })],
     });
     show(<>
-        <BeltsForm belts={form.belts} itemNames={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()}
+        <BeltsForm belts={form.belts} item_names={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()}
             onDuplicate={vi.fn()} copies={form.setpoint.copies} />
-        <ChestsForm chests={form.chests} itemNames={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onSwitchType={vi.fn()} onRemove={vi.fn()}
+        <ChestsForm chests={form.chests} item_names={[]} onAdd={vi.fn()} onUpdate={vi.fn()} onSwitchType={vi.fn()} onRemove={vi.fn()}
             onReorder={vi.fn()} onDuplicate={vi.fn()} />
     </>);
     expect(screen.getByRole('button', { name: 'Entity details for Belt 2' })).toBeDefined();
@@ -61,9 +61,9 @@ const withoutEnds = (form: ConfigFormData): ConfigFormData => ({ ...form, belts:
 
 function showBelts(form: ConfigFormData, facts: FormLaneFacts | null = factsOf(form)) {
     const onUpdate = vi.fn();
-    const view = show(<BeltsForm belts={form.belts} itemNames={[]} onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()}
-        onDuplicate={vi.fn()} laneFacts={facts}
-        copies={form.setpoint.copies} outputBelt={form.output_belt} />);
+    const view = show(<BeltsForm belts={form.belts} item_names={[]} onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()}
+        onDuplicate={vi.fn()} lane_facts={facts}
+        copies={form.setpoint.copies} output_belt={form.output_belt} />);
     return { ...view, onUpdate };
 }
 async function openLanes(user: ReturnType<typeof show>['user'], belt: number) {
@@ -77,7 +77,7 @@ const combo = (name: string) => screen.queryByRole('combobox', { name });
 describe('the Belts section', () => {
     it('shows No item in the empty lane of a read-only belt row', () => {
         const belt = beltRow(2, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: null, stack_size: 4 }] });
-        show(<BeltsForm belts={[belt]} geometryBeltIds={[2]} itemNames={[]} onAdd={vi.fn()} onUpdate={vi.fn()}
+        show(<BeltsForm belts={[belt]} geometry_belt_ids={[2]} item_names={[]} onAdd={vi.fn()} onUpdate={vi.fn()}
             onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} />);
         expect(screen.getByRole('textbox', { name: 'Ingredient, Belt 2, lane 2' }).getAttribute('placeholder')).toBe('No item');
     });
@@ -88,10 +88,10 @@ describe('the Belts section', () => {
         expect(screen.queryByRole('group', { name: 'At your input pickups, items are:' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Moving' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Backed up' })).toBeNull();
-        const outputBelt = screen.getByRole('note');
-        expect(outputBelt.textContent).toBe('Output belt: stated in the file.5 stretches, 1 splitter, 1 infinite end. The page keeps it as it is stated. Change it in the configuration file.');
-        expect(within(outputBelt).queryByRole('textbox')).toBeNull();
-        expect(within(outputBelt).queryByRole('spinbutton')).toBeNull();
+        const output_belt = screen.getByRole('note');
+        expect(output_belt.textContent).toBe('Output belt: stated in the file.5 stretches, 1 splitter, 1 infinite end. The page keeps it as it is stated. Change it in the configuration file.');
+        expect(within(output_belt).queryByRole('textbox')).toBeNull();
+        expect(within(output_belt).queryByRole('spinbutton')).toBeNull();
     });
 
     it('shows each taken lane\'s stated end, its capacity in grey, and the sharing of 9 copies; a lane the build only drops onto has no end or supply field', async () => {
@@ -289,7 +289,7 @@ describe('lane fields follow the engine across different belt setups', () => {
             const engine = laneFactsOfConfig(config);
             const facts = factsOf(form);
             for (const belt of form.belts) {
-                const { unmount } = show(<BeltLaneFields belt={belt} itemNames={[]} readOnly={false} facts={facts} copies={form.setpoint.copies} onChange={vi.fn()} />);
+                const { unmount } = show(<BeltLaneFields belt={belt} item_names={[]} read_only={false} facts={facts} copies={form.setpoint.copies} onChange={vi.fn()} />);
                 belt.lanes.forEach((lane, index) => {
                     const fact = engine.of(belt.id, index + 1 as 1 | 2);
                     const taken = fact.role === 'input' || fact.role === 'buffer';
@@ -311,11 +311,11 @@ describe('no control of the Lanes tab is empty', () => {
     it.each([
         ['the engine gives the facts', false],
         ['a machine has no recipe, so the engine gives no facts', true],
-    ])('%s: every field shows a value, a grey default or "Not stated"', async (_name, noRecipe) => {
+    ])('%s: every field shows a value, a grey default or "Not stated"', async (_name, no_recipe) => {
         const form = withoutEnds(exampleForm(AUTOMATION));
         form.belts[0].lanes[1] = { ...form.belts[0].lanes[1]!, sharing: 'per_copy', lane_end: { kind: 'dead_end' } };
         form.belts[1] = { ...form.belts[1], flow_direction: undefined };
-        if (noRecipe) form.machines.push({ ...form.machines[0], id: 9, _uuid: 'm9', recipe: null });
+        if (no_recipe) form.machines.push({ ...form.machines[0], id: 9, _uuid: 'm9', recipe: null });
         const { user } = showBelts(form, pageFactsOf(form));
         for (const belt of [1, 2]) {
             const panel = await openLanes(user, belt);
@@ -327,7 +327,7 @@ describe('no control of the Lanes tab is empty', () => {
                 expect(input.value !== '' || (input.getAttribute('placeholder') ?? '') !== '', input.getAttribute('aria-label') ?? input.id).toBe(true);
             }
         }
-        if (noRecipe) {
+        if (no_recipe) {
             expect(combo('Sharing, Belt 1, lane 1')).toBeNull();
             expect(combo('Sharing, Belt 1, lane 2')!.textContent).toBe('Per copy');
             expect(combo('Flow direction (the way items pass the copies), Belt 2')!.textContent).toBe('Not stated');
@@ -370,7 +370,7 @@ describe('the item+quality picker on a belt row', () => {
 
     it('writes uncommon iron ore picked on lane 1 with its quality', async () => {
         const onUpdate = vi.fn();
-        const { user } = show(<BeltsForm belts={[beltRow(1, { lanes: lanes('', '') })]} itemNames={['iron-ore', 'iron-plate']} onAdd={vi.fn()}
+        const { user } = show(<BeltsForm belts={[beltRow(1, { lanes: lanes('', '') })]} item_names={['iron-ore', 'iron-plate']} onAdd={vi.fn()}
             onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} copies={1} />,
         { names: names({ 'iron-ore': 'Iron ore', 'iron-plate': 'Iron plate' }) });
         await user.click(screen.getByRole('button', { name: 'Ingredient, Belt 1, lane 1' }));

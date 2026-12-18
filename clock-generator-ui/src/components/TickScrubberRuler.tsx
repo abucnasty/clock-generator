@@ -11,14 +11,14 @@ interface TickScrubberRulerProps {
     onSeek(tick: number): void;
     label?: string;
     columns?: string;
-    leftControls?: ReactNode;
+    left_controls?: ReactNode;
     profile?: ReactNode;
-    rightSlot?: ReactNode;
+    right_slot?: ReactNode;
 }
 
 export function TickScrubberRuler({
     domain, tick, onSeek, label = 'Route / Inserter · ticks', columns = '190px minmax(0, 1fr) 6px',
-    leftControls, profile, rightSlot,
+    left_controls, profile, right_slot,
 }: TickScrubberRulerProps) {
     const scrub = useTickScrub(domain, onSeek);
     const down = useTheme().breakpoints.down('md');
@@ -30,9 +30,9 @@ export function TickScrubberRuler({
     }
     const current = clampTick(tick, domain);
     const last = Math.max(domain.start, domain.end - 1);
-    const tickFraction = span > 0 ? (current - domain.start) / span : 0;
-    const left = `${tickFraction * 100}%`;
-    const hasProfile = profile !== undefined && profile !== null;
+    const tick_fraction = span > 0 ? (current - domain.start) / span : 0;
+    const left = `${tick_fraction * 100}%`;
+    const has_profile = profile !== undefined && profile !== null;
 
     const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
         let next: number;
@@ -56,15 +56,15 @@ export function TickScrubberRuler({
         px: 1, py: 0.4, bgcolor: 'var(--studio-ruler)', borderBottom: '1px solid var(--studio-rule)' }}>
         <div>
             <Typography variant="caption" sx={{ color: 'var(--studio-muted)', fontSize: 12, fontWeight: 600 }}>{label}</Typography>
-            {leftControls}
+            {left_controls}
         </div>
         <Box role="slider" aria-label="Playhead tick scrubber" aria-valuemin={domain.start} aria-valuemax={last} aria-valuenow={current}
             tabIndex={0} title="Click or drag along the ruler to scrub ticks" onKeyDown={onKeyDown} {...scrub}
-            sx={{ position: 'relative', height: hasProfile ? 52 : 38, cursor: 'ew-resize', userSelect: 'none', touchAction: 'none', [down]: { touchAction: 'pan-y' },
+            sx={{ position: 'relative', height: has_profile ? 52 : 38, cursor: 'ew-resize', userSelect: 'none', touchAction: 'none', [down]: { touchAction: 'pan-y' },
                 '&:focus-visible': { outline: '2px solid var(--studio-accent)', outlineOffset: 2 } }}>
             <Box aria-hidden data-scrubber-track="" sx={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2,
                 bgcolor: 'var(--studio-control)', borderRadius: 1, pointerEvents: 'none' }} />
-            {hasProfile && <Box sx={{ position: 'absolute', inset: 'auto 0 2px' }}>{profile}</Box>}
+            {has_profile && <Box sx={{ position: 'absolute', inset: 'auto 0 2px' }}>{profile}</Box>}
             {axis.map(mark => {
                 const fraction = (mark - domain.start) / span;
                 return <Box key={mark} aria-hidden data-axis-mark="" sx={{ position: 'absolute', left: `${fraction * 100}%`, top: 1,
@@ -76,13 +76,13 @@ export function TickScrubberRuler({
             })}
             <Box aria-hidden data-playhead-line="" sx={{ position: 'absolute', left, top: 18, bottom: 0, zIndex: 1, ...PLAYHEAD_KEYLINE_SX }} />
             <Box aria-hidden data-tick-pill="" sx={{ position: 'absolute', left, top: 18,
-                transform: tickFraction > 0.92 ? 'translateX(-90%)' : tickFraction < 0.08 ? 'translateX(-10%)' : 'translateX(-50%)',
+                transform: tick_fraction > 0.92 ? 'translateX(-90%)' : tick_fraction < 0.08 ? 'translateX(-10%)' : 'translateX(-50%)',
                 px: 0.55, py: '1px', borderRadius: '3px', bgcolor: 'var(--studio-accent)', color: 'var(--studio-on-accent)',
                 fontFamily: MONO, fontSize: 12, fontWeight: 800, lineHeight: 1.15,
                 boxShadow: '0 2px 6px color-mix(in srgb, var(--studio-shadow) 60%, transparent)', pointerEvents: 'none', zIndex: 2 }}>
                 t={current}
             </Box>
         </Box>
-        <div>{rightSlot}</div>
+        <div>{right_slot}</div>
     </Box>;
 }

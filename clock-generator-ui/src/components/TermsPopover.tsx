@@ -53,7 +53,7 @@ function TermsList({ focus = [] }: { focus?: readonly GlossaryId[] }) {
 
 interface TermsPopoverProps {
     /** What it opens by; null while closed */
-    anchorEl: HTMLElement | null;
+    anchor_el: HTMLElement | null;
     onClose: () => void;
 }
 
@@ -61,12 +61,12 @@ interface TermsPopoverProps {
  * Every term of the UI and what it means (⋮ > Terms). A dialog: the focus moves in, Esc closes it, and the focus goes
  * back to the button it opened by.
  */
-export function TermsPopover({ anchorEl, onClose }: TermsPopoverProps) {
-    const headingId = useId();
+export function TermsPopover({ anchor_el, onClose }: TermsPopoverProps) {
+    const heading_id = useId();
     return (
         <Popover
-            open={anchorEl !== null}
-            anchorEl={anchorEl}
+            open={anchor_el !== null}
+            anchorEl={anchor_el}
             onClose={onClose}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
             transformOrigin={{ vertical: 'top', horizontal: 'right' }}
@@ -74,14 +74,14 @@ export function TermsPopover({ anchorEl, onClose }: TermsPopoverProps) {
             slotProps={{
                 paper: {
                     role: 'dialog',
-                    'aria-labelledby': headingId,
+                    'aria-labelledby': heading_id,
                     sx: { width: 480, maxWidth: 'calc(100vw - 32px)', p: 2, pt: 0 },
                 },
             }}
         >
             {/* the heading and its Close stay in view while the list scrolls; a finger has no Esc */}
             <Box sx={{ position: 'sticky', top: 0, zIndex: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, pt: 2, pb: 1, bgcolor: 'background.paper' }}>
-                <Typography id={headingId} component="h2" variant="h6">{TERMS_COPY.heading}</Typography>
+                <Typography id={heading_id} component="h2" variant="h6">{TERMS_COPY.heading}</Typography>
                 <IconButton size="small" aria-label={TERMS_COPY.close} onClick={onClose}>
                     <Close fontSize="small" />
                 </IconButton>

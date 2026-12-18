@@ -6,7 +6,7 @@ const logistic: ExampleBuild = { id: 'logistic-science', file: 'logistic-science
     items_per_second: 240, copies: 11, machines: 1, inserters: 2, belts: 2, chests: 0 };
 /** A second example, `logistic` under another id with these Copies */
 const chemical = (copies: number): ExampleBuild => ({ ...logistic, id: 'chemical-science', copies });
-const { chests: _chests, ...missingChests } = logistic;
+const { chests: _chests, ...missing_chests } = logistic;
 void _chests;
 
 describe('readExampleManifest', () => {
@@ -27,7 +27,7 @@ describe('readExampleManifest', () => {
             { why: 'the HTML page the dev server answers', text: '<!doctype html><html><body></body></html>' },
             { why: 'broken JSON', text: '[{"id": ' },
             { why: 'an object instead of a list', text: JSON.stringify({ examples: [logistic] }) },
-            { why: 'a list with a row missing a field', text: JSON.stringify([logistic, missingChests]) },
+            { why: 'a list with a row missing a field', text: JSON.stringify([logistic, missing_chests]) },
             { why: 'a rate of 0', text: JSON.stringify([{ ...logistic, items_per_second: 0 }]) },
             { why: 'a fraction that is not reduced', text: JSON.stringify([{ ...logistic, items_per_second: { numerator: 960, denominator: 22 } }]) },
             ...[0, 0.0001, 1 / 3, -1].map(copies => ({ why: `unsupported Copies ${copies}`, text: JSON.stringify([{ ...logistic, copies }]) })),

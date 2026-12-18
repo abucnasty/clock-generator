@@ -3,8 +3,8 @@ import type { DisplayScheme } from '../utils/displayPreferences';
 import type { ResolvedColorScheme } from '../theme/tokens';
 import { useDisplayPreferences } from './useDisplayPreferences';
 
-export function resolveColorScheme(scheme: DisplayScheme, systemDark: boolean): ResolvedColorScheme {
-    return scheme === 'system' ? (systemDark ? 'dark' : 'light') : scheme;
+export function resolveColorScheme(scheme: DisplayScheme, system_dark: boolean): ResolvedColorScheme {
+    return scheme === 'system' ? (system_dark ? 'dark' : 'light') : scheme;
 }
 
 function systemMedia(): MediaQueryList | null {
@@ -15,7 +15,7 @@ function systemMedia(): MediaQueryList | null {
 export function useResolvedColorScheme(): ResolvedColorScheme {
     const { scheme } = useDisplayPreferences();
     const [media] = useState(systemMedia);
-    const [systemDark, setSystemDark] = useState(() => media?.matches ?? false);
+    const [system_dark, setSystemDark] = useState(() => media?.matches ?? false);
     useEffect(() => {
         if (!media) return;
         const update = () => setSystemDark(media.matches);
@@ -28,5 +28,5 @@ export function useResolvedColorScheme(): ResolvedColorScheme {
             try { media.addListener(update); return () => media.removeListener(update); } catch { return; }
         }
     }, [media]);
-    return resolveColorScheme(scheme, systemDark);
+    return resolveColorScheme(scheme, system_dark);
 }

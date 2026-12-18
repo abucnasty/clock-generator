@@ -32,18 +32,18 @@ function coverageKey(config: Config): string {
 /** Check connections after edits settle; never display results belonging to different routes/settings. */
 export function useInserterValidation(
     config: Config,
-    isInitialized: boolean,
+    is_initialized: boolean,
 ): LiveCoverage | null {
     const key = useMemo(() => coverageKey(config), [config]);
-    const latestConfig = useRef(config);
+    const latest_config = useRef(config);
     const [result, setResult] = useState<{ key: string; coverage: LiveCoverage } | null>(null);
-    useEffect(() => { latestConfig.current = config; }, [config]);
+    useEffect(() => { latest_config.current = config; }, [config]);
 
     useEffect(() => {
-        if (!isInitialized) return;
+        if (!is_initialized) return;
         let current = true;
         const timer = setTimeout(() => {
-            askEngine({ kind: 'inserter-coverage', config: latestConfig.current }).then(
+            askEngine({ kind: 'inserter-coverage', config: latest_config.current }).then(
                 found => {
                     if (current) setResult(previous => previous?.key === key && JSON.stringify(previous.coverage) === JSON.stringify(found) ? previous : { key, coverage: found });
                 },
@@ -51,7 +51,7 @@ export function useInserterValidation(
             );
         }, 200);
         return () => { current = false; clearTimeout(timer); };
-    }, [isInitialized, key]);
+    }, [is_initialized, key]);
 
     return result?.key === key ? result.coverage : null;
 }

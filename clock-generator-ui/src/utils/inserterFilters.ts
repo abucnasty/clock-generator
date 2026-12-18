@@ -20,10 +20,10 @@ export function filtersLabel(inserter: { filters?: ItemRef[]; filter_mode?: stri
     return usesAutomaticFilters(inserter.filters) ? automatic : usesBlacklist(inserter) ? 'Blacklist' : explicit;
 }
 
-function result(filters: ItemRef[], wasAutomatic: boolean) {
+function result(filters: ItemRef[], was_automatic: boolean) {
     // Compact empty entries too: a slot can never put a null hole in exported JSON.
     const kept = filters.filter(Boolean);
-    return { filters: kept.length ? kept : undefined, becameExplicit: wasAutomatic && kept.length > 0 };
+    return { filters: kept.length ? kept : undefined, becameExplicit: was_automatic && kept.length > 0 };
 }
 
 export function setFilterSlot(filters: ItemRef[] | undefined, inferred: ItemRef[], slot: number, item: ItemRef) {

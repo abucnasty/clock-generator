@@ -141,7 +141,7 @@ export function shareLinkNotice(length: number): 'ok' | 'long' | 'too-long' {
  * Without `withItem` it starts at the rate, for a build already named after its setpoint item in the line above.
  */
 export function sharedBuildSummary(config: Config, itemLabel: (item: ItemRef) => string, { withItem = true } = {}): string {
-    const { item, items_per_second, copies, counts: targetCounts } = config.setpoint;
+    const { item, items_per_second, copies, counts: target_counts } = config.setpoint;
     const counts = [
         [config.machines.length, 'machine', 'machines'],
         [config.drills?.configs.length ?? 0, 'drill', 'drills'],
@@ -149,7 +149,7 @@ export function sharedBuildSummary(config: Config, itemLabel: (item: ItemRef) =>
         [config.belts.length, 'belt', 'belts'],
         [config.chests?.length ?? 0, 'chest', 'chests'],
     ] as const;
-    const rate = `${formatRateText(items_per_second, { productKind: productKindOf(item) })}${targetCounts === 'destroyed' ? ' destroyed' : ''}`;
+    const rate = `${formatRateText(items_per_second, { product_kind: productKindOf(item) })}${target_counts === 'destroyed' ? ' destroyed' : ''}`;
     const parts = [
         withItem ? `${item === null ? 'No setpoint item' : itemTitle(item, itemLabel)} at ${rate}` : rate,
         copiesText(copies),
@@ -177,8 +177,8 @@ export function shareLongMessage(length: number): string {
         + 'Save configuration file is the safer way to share it.';
 }
 
-export function shareInvalidMessage(engineMessage: string): string {
-    return `The build in this share link has a problem, so nothing was opened: ${engineMessage}`;
+export function shareInvalidMessage(engine_message: string): string {
+    return `The build in this share link has a problem, so nothing was opened: ${engine_message}`;
 }
 
 /** A link whose build states a removed setting: retiredPeriodSettingsSentence of the engine, said of the link */
@@ -191,8 +191,8 @@ export function sharedOpenedMessage(name: string): string {
 }
 
 /** Where the shared build goes, said in the dialog that asks first */
-export function sharedPlaceNote(replacesBlank: boolean, currentTitle: string): string {
-    return replacesBlank
+export function sharedPlaceNote(replaces_blank: boolean, current_title: string): string {
+    return replaces_blank
         ? 'It takes the place of your empty build.'
-        : `It is added to Your configurations. The build open now, ${currentTitle}, stays as it is.`;
+        : `It is added to Your configurations. The build open now, ${current_title}, stays as it is.`;
 }

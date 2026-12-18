@@ -10,10 +10,10 @@ export const px = (tiles: number) => tiles * PX;
 export const MARK_HEIGHT = 15;
 
 /** Where an inserter's number badge is, with the matching inserter's number beside it, in picture units */
-export function badgeBox(inserter: LayoutInserter, twins: readonly number[] | undefined): Box & { badgeWidth: number } {
-    const badgeWidth = 8 + String(inserter.number).length * 7;
-    const twinWidth = twins !== undefined && twins.length > 0 ? 2 + 5.8 * `=${twins.join(',')}`.length : 0;
-    return { x: px(inserter.x) - PX * 0.5 - badgeWidth * 0.45, y: px(inserter.y) - PX * 0.5 - 6, width: badgeWidth + twinWidth, height: MARK_HEIGHT, badgeWidth };
+export function badgeBox(inserter: LayoutInserter, twins: readonly number[] | undefined): Box & { badge_width: number } {
+    const badge_width = 8 + String(inserter.number).length * 7;
+    const twin_width = twins !== undefined && twins.length > 0 ? 2 + 5.8 * `=${twins.join(',')}`.length : 0;
+    return { x: px(inserter.x) - PX * 0.5 - badge_width * 0.45, y: px(inserter.y) - PX * 0.5 - 6, width: badge_width + twin_width, height: MARK_HEIGHT, badge_width };
 }
 
 export const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
@@ -23,7 +23,7 @@ export const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.width, b
  * the tile reaches over the tile's own corner, so the four corners are tried and the one with the least cover is taken
  */
 function beltLabelAt(tile: LayoutBeltTile, covers: readonly Box[]): { x: number; y: number; width: number } {
-    const width = 5.4 * `b${tile.beltId}`.length + 2, height = 9;
+    const width = 5.4 * `b${tile.belt_id}`.length + 2, height = 9;
     const left = px(tile.x - 0.5), top = px(tile.y - 0.5);
     const corners = [[left + 2, top + PX - 3], [left + PX - 2 - width, top + PX - 3], [left + PX - 2 - width, top + 9], [left + 2, top + 9]];
     const covered = (corner: number[]) => covers.reduce((sum, box) => sum + overlap({ x: corner[0], y: corner[1] - height + 1, width, height }, box), 0);
@@ -77,26 +77,26 @@ function placeTags(wishes: readonly TagWish[], obstacles: readonly Box[]): Map<s
 }
 
 /** The corner badge of a box (machine, drill, chest), where its number is drawn: the badge's width is the number's */
-function boxBadge(box: { x: number; y: number; width: number; height: number; freeFacing: boolean; unsized: boolean }, id: number): Box {
-    const small = box.freeFacing || box.unsized;
-    const span = small ? 1 : box.width, spanHeight = small ? 1 : box.height;
-    return { x: px(box.x - span / 2) + 2, y: px(box.y - spanHeight / 2) + 2, width: Math.max(12, 6.2 * String(id).length + 8), height: MARK_HEIGHT };
+function boxBadge(box: { x: number; y: number; width: number; height: number; free_facing: boolean; unsized: boolean }, id: number): Box {
+    const small = box.free_facing || box.unsized;
+    const span = small ? 1 : box.width, span_height = small ? 1 : box.height;
+    return { x: px(box.x - span / 2) + 2, y: px(box.y - span_height / 2) + 2, width: Math.max(12, 6.2 * String(id).length + 8), height: MARK_HEIGHT };
 }
 
 /** Everything the picture writes over the build: the badges, the belt labels and the tags, as boxes */
 export interface LayoutMarks {
-    groundBadges: Box[];
-    beltLabels: Box[];
+    ground_badges: Box[];
+    belt_labels: Box[];
     tags: Map<string, Box>;
 }
 
 /** Keep the omitted inserters' numbers near their bodies and clear of the existing numbers. */
 function groundBadgesOf(layout: Layout, obstacles: readonly Box[]): Box[] {
-    if (layout.groundInserters.length === 0) return [];
-    const taken = [...obstacles, ...layout.groundInserters.map(({ position }) => ({
+    if (layout.ground_inserters.length === 0) return [];
+    const taken = [...obstacles, ...layout.ground_inserters.map(({ position }) => ({
         x: px(position.x) - 11, y: px(position.y) - 11, width: 22, height: 22,
     }))];
-    return layout.groundInserters.map(({ position, entity_number }) => {
+    return layout.ground_inserters.map(({ position, entity_number }) => {
         const x = px(position.x), y = px(position.y);
         const width = 8 + String(entity_number).length * 7, height = MARK_HEIGHT, gap = 2;
         const candidates = [
@@ -123,24 +123,24 @@ function groundBadgesOf(layout: Layout, obstacles: readonly Box[]): Box[] {
  */
 export function layoutMarks(layout: Layout, twins: ReadonlyMap<number, number[]> | undefined, lettered: ReadonlyMap<string, string> | null): LayoutMarks {
     const badges = layout.inserters.map(inserter => badgeBox(inserter, lettered === null ? twins?.get(inserter.id) : undefined));
-    const boxBadges = lettered !== null || layout.groundInserters.length > 0 ? layout.boxes.map(box => boxBadge(box, box.id)) : [];
-    const groundBadges = groundBadgesOf(layout, [...badges, ...boxBadges]);
-    const allInserterBadges = [...badges, ...groundBadges];
-    const beltLabels = layout.beltTiles.map(tile => beltLabelBox(beltLabelAt(tile, allInserterBadges)));
+    const box_badges = lettered !== null || layout.ground_inserters.length > 0 ? layout.boxes.map(box => boxBadge(box, box.id)) : [];
+    const ground_badges = groundBadgesOf(layout, [...badges, ...box_badges]);
+    const all_inserter_badges = [...badges, ...ground_badges];
+    const belt_labels = layout.belt_tiles.map(tile => beltLabelBox(beltLabelAt(tile, all_inserter_badges)));
     const tags = new Map<string, Box>();
     if (lettered !== null) {
-        const inserterWishes = layout.inserters.flatMap((inserter, index) => {
+        const inserter_wishes = layout.inserters.flatMap((inserter, index) => {
             const key = `inserter:${inserter.number}`, letter = lettered.get(key);
             return letter === undefined ? [] : [{ key, number: inserter.number, letter, badge: badges[index] }];
         });
-        const drillWishes = layout.boxes.flatMap((box, index) => {
+        const drill_wishes = layout.boxes.flatMap((box, index) => {
             const key = `drill:${box.id}`, letter = box.kind === 'drill' ? lettered.get(key) : undefined;
-            return letter === undefined ? [] : [{ key, number: box.id, letter, badge: boxBadges[index] }];
+            return letter === undefined ? [] : [{ key, number: box.id, letter, badge: box_badges[index] }];
         });
         // by number, the inserters and then the drills, so that the same build always gives the same places
         const byNumber = (a: { number: number }, b: { number: number }) => a.number - b.number;
-        const wishes: TagWish[] = [...inserterWishes.sort(byNumber), ...drillWishes.sort(byNumber)];
-        for (const [key, box] of placeTags(wishes, [...allInserterBadges, ...boxBadges, ...beltLabels])) tags.set(key, box);
+        const wishes: TagWish[] = [...inserter_wishes.sort(byNumber), ...drill_wishes.sort(byNumber)];
+        for (const [key, box] of placeTags(wishes, [...all_inserter_badges, ...box_badges, ...belt_labels])) tags.set(key, box);
     }
-    return { groundBadges, beltLabels, tags };
+    return { ground_badges, belt_labels, tags };
 }

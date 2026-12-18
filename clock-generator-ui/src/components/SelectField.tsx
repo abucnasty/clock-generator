@@ -17,20 +17,20 @@ interface SelectFieldProps<T extends string | number> extends Omit<FormControlPr
     value?: T;
     placeholder?: string;
     /** The field's name when its label alone does not say whose it is: "Belt type, Belt 2" */
-    inputAriaLabel?: string;
-    describedBy?: string;
-    helperText?: ReactNode;
-    helperTextSx?: SxProps<Theme>;
-    fieldDisabled?: boolean;
+    input_aria_label?: string;
+    described_by?: string;
+    helper_text?: ReactNode;
+    helper_text_sx?: SxProps<Theme>;
+    field_disabled?: boolean;
     onOpen?: () => void;
     onClose?: () => void;
-    readOnly?: boolean;
+    read_only?: boolean;
     /** The label always above the field, as for a field with a picture in it */
     shrink?: boolean;
-    startAdornment?: ReactNode;
+    start_adornment?: ReactNode;
     /** The first field of a row of the build, which the focus goes to when the row is added */
     first?: boolean;
-    inputRef?: Ref<HTMLInputElement>;
+    input_ref?: Ref<HTMLInputElement>;
 }
 
 /** A choice in a dropdown's list with a line under it that says what it does */
@@ -43,26 +43,26 @@ export function OptionWithNote({ label, note }: { label: ReactNode; note: ReactN
 
 /** A small dropdown of a few choices, with a visible label when supplied. */
 export function SelectField<T extends string | number>({ label, options, render = String, renderOption = render, disabled, onChange, value, placeholder,
-    inputAriaLabel, describedBy, helperText, helperTextSx, fieldDisabled, onOpen, onClose, readOnly = false,
-    shrink = placeholder !== undefined, startAdornment, first = false, inputRef, ...rootProps }: SelectFieldProps<T>) {
+    input_aria_label, described_by, helper_text, helper_text_sx, field_disabled, onOpen, onClose, read_only = false,
+    shrink = placeholder !== undefined, start_adornment, first = false, input_ref, ...root_props }: SelectFieldProps<T>) {
     const id = useId();
-    const labelId = label ? `${id}-label` : undefined;
-    const helpId = helperText ? `${id}-help` : undefined;
+    const label_id = label ? `${id}-label` : undefined;
+    const help_id = helper_text ? `${id}-help` : undefined;
     const action = value === undefined;
-    return <FormControl {...rootProps} data-row-first={first ? '' : undefined} size="small" disabled={fieldDisabled}>
-        {label && <InputLabel id={labelId} shrink={shrink || undefined}>{label}</InputLabel>}
-        <Select<T | ''> value={value ?? ''} label={label} labelId={labelId} readOnly={readOnly} notched={shrink || undefined} inputRef={inputRef}
+    return <FormControl {...root_props} data-row-first={first ? '' : undefined} size="small" disabled={field_disabled}>
+        {label && <InputLabel id={label_id} shrink={shrink || undefined}>{label}</InputLabel>}
+        <Select<T | ''> value={value ?? ''} label={label} labelId={label_id} readOnly={read_only} notched={shrink || undefined} inputRef={input_ref}
             onOpen={onOpen} onClose={onClose} onChange={event => {
                 const selected = options.find(option => String(option) === String(event.target.value));
                 if (selected !== undefined) onChange(selected);
             }}
-            SelectDisplayProps={inputAriaLabel ? { 'aria-labelledby': undefined, 'aria-label': inputAriaLabel } : undefined}
-            inputProps={{ 'aria-describedby': [describedBy, helpId].filter(Boolean).join(' ') || undefined }} startAdornment={startAdornment}
+            SelectDisplayProps={input_aria_label ? { 'aria-labelledby': undefined, 'aria-label': input_aria_label } : undefined}
+            inputProps={{ 'aria-describedby': [described_by, help_id].filter(Boolean).join(' ') || undefined }} startAdornment={start_adornment}
             displayEmpty={action} renderValue={selected => selected === ''
                 ? action ? <Typography variant="body2" color="text.secondary">{placeholder}</Typography> : null
                 : render(selected)}>
             {options.map(option => <MenuItem key={option} value={option} disabled={disabled?.(option)}>{renderOption(option)}</MenuItem>)}
         </Select>
-        {helpId && <FormHelperText id={helpId} sx={helperTextSx}>{helperText}</FormHelperText>}
+        {help_id && <FormHelperText id={help_id} sx={helper_text_sx}>{helper_text}</FormHelperText>}
     </FormControl>;
 }

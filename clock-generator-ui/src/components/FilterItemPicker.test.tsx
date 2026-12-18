@@ -7,8 +7,8 @@ import { FilterItemPicker } from './FilterItemPicker';
 it('opens with the saved quality and applies the full item reference', () => {
     const item = { name: 'iron-ore', quality: 'uncommon' } as const;
     const apply = vi.fn();
-    show(<FilterItemPicker anchor={document.body} label="Choose an item" itemNames={['iron-ore', 'iron-plate']}
-        initialItem={item} onClose={() => {}} onApply={apply} />,
+    show(<FilterItemPicker anchor={document.body} label="Choose an item" item_names={['iron-ore', 'iron-plate']}
+        initial_item={item} onClose={() => {}} onApply={apply} />,
     { names: names({ 'iron-ore': 'Iron ore', 'iron-plate': 'Iron plate' }) });
     const picker = within(screen.getByRole('dialog'));
     expect(picker.getAllByRole('button', { name: 'Iron ore' })).toHaveLength(1);
@@ -18,8 +18,8 @@ it('opens with the saved quality and applies the full item reference', () => {
 
 it('uses the selected quality for a custom machine recipe ID', () => {
     const apply = vi.fn();
-    show(<FilterItemPicker anchor={document.body} label="Choose a recipe" kind="recipe" allowCustom
-        itemNames={['automation-science-pack']} onClose={() => {}} onApply={apply} />);
+    show(<FilterItemPicker anchor={document.body} label="Choose a recipe" kind="recipe" allow_custom
+        item_names={['automation-science-pack']} onClose={() => {}} onApply={apply} />);
     const picker = within(screen.getByRole('dialog'));
     expect(picker.getByRole('radiogroup', { name: 'Quality' })).toBeDefined();
     fireEvent.click(picker.getByRole('radio', { name: 'Uncommon' }));
@@ -30,8 +30,8 @@ it('uses the selected quality for a custom machine recipe ID', () => {
 
 it('locks a recipe that disallows quality to Normal', () => {
     show(<FilterItemPicker anchor={document.body} label="Choose a recipe" kind="recipe"
-        itemNames={['advanced-oil-processing']} lockedNames={['advanced-oil-processing']}
-        initialItem={{ name: 'advanced-oil-processing', quality: 'uncommon' }} onClose={() => {}} onApply={vi.fn()} />);
+        item_names={['advanced-oil-processing']} locked_names={['advanced-oil-processing']}
+        initial_item={{ name: 'advanced-oil-processing', quality: 'uncommon' }} onClose={() => {}} onApply={vi.fn()} />);
     const picker = within(screen.getByRole('dialog'));
     expect(picker.getByText('This recipe has no quality')).toBeDefined();
     expect(picker.getByRole('radio', { name: 'Normal' }).getAttribute('aria-checked')).toBe('true');

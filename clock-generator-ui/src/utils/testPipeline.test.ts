@@ -96,14 +96,14 @@ describe('the tests of a clock, from the result\'s data', () => {
 
     it('a build of one copy where no lane they take from is run: the second test says so in the words of inserters', () => {
         const stable = { ...clock('time_study_windows'), copies: 1 };
-        const notRun = { ...stable, checkedLanes: { ...stable.checkedLanes!, line: { ...stable.checkedLanes!.line, run_with_copies: false } } };
-        expect(said(notRun)[1]).toBe('does-not-apply: Does not apply | No lane several inserters take from is run.');
+        const not_run = { ...stable, checkedLanes: { ...stable.checkedLanes!, line: { ...stable.checkedLanes!.line, run_with_copies: false } } };
+        expect(said(not_run)[1]).toBe('does-not-apply: Does not apply | No lane several inserters take from is run.');
     });
 
     it('no run with the copies where no lane they take from is run: the second test does not apply', () => {
         const stable = clock('time_study_windows');
-        const notRun = { ...stable, checkedLanes: { ...stable.checkedLanes!, line: { ...stable.checkedLanes!.line, run_with_copies: false } } };
-        expect(said(notRun)[1]).toBe('does-not-apply: Does not apply | No lane the copies take from is run with them.');
+        const not_run = { ...stable, checkedLanes: { ...stable.checkedLanes!, line: { ...stable.checkedLanes!.line, run_with_copies: false } } };
+        expect(said(not_run)[1]).toBe('does-not-apply: Does not apply | No lane the copies take from is run with them.');
     });
 
     it('reports the reason when loss trials end without a result', () => {

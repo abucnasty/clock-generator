@@ -12,7 +12,7 @@ it('keeps pointer moves within the domain at pointerdown until that pointer stop
     vi.spyOn(ruler, 'getBoundingClientRect').mockReturnValue(new DOMRect(300, 0, 200, 38));
     const capture = vi.fn();
     Object.defineProperty(ruler, 'setPointerCapture', { value: capture });
-    const move = (clientX: number, pointerId = 7) => fireEvent.pointerMove(ruler, { pointerId, clientX });
+    const move = (client_x: number, pointer_id = 7) => fireEvent.pointerMove(ruler, { pointerId: pointer_id, clientX: client_x });
 
     fireEvent.pointerDown(ruler, { button: 2, pointerId: 7, clientX: 400 });
     expect(onSeek).not.toHaveBeenCalled();

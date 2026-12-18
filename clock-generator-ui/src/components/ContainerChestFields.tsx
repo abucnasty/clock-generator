@@ -19,7 +19,7 @@ import { qualityLabel } from '../utils/machinePrototype';
 
 interface Props {
     chest: ContainerChestFormData;
-    itemNames: string[];
+    item_names: string[];
     onChange: (update: Partial<ChestFormData>) => void;
     dialog?: boolean;
 }
@@ -30,7 +30,7 @@ export function ContainerChestSummary({ chest }: { chest: ContainerChestFormData
     const items = contents.reduce((total, row) => total + row.count, 0);
     const stock = items === 0 ? 'Starts empty' : `Starts with ${items} ${items === 1 ? 'item' : 'items'}`;
     const details = isRocketSilo(chest)
-        ? [`Speed ${formatNumberText(chest.crafting_speed ?? 1, { maxDecimals: 3 })}×`, `Productivity ${formatNumberText(chest.productivity ?? 0)}%`, `Recipe quality: ${qualityLabel(chest.recipe_quality ?? 'normal')}`, stock]
+        ? [`Speed ${formatNumberText(chest.crafting_speed ?? 1, { max_decimals: 3 })}×`, `Productivity ${formatNumberText(chest.productivity ?? 0)}%`, `Recipe quality: ${qualityLabel(chest.recipe_quality ?? 'normal')}`, stock]
         : [
             ...(chest.type === ChestType.CARGO_WAGON ? [`${qualityLabel(chest.quality ?? 'normal')} quality`] : []),
             // the same count as the grid's
@@ -45,34 +45,34 @@ export function ContainerChestSummary({ chest }: { chest: ContainerChestFormData
  * contents of a car, a tank or a wagon, and a silo's recipe quality, crafting speed, productivity and starting contents.
  * What is wrong with a value (a slot past the last, more than a stack) is the generator's to say, on Check.
  */
-export function ContainerChestFields({ chest, itemNames, onChange, dialog = false }: Props) {
+export function ContainerChestFields({ chest, item_names, onChange, dialog = false }: Props) {
     const name = chestLabel(chest);
-    const fieldSx = dialog ? { flex: '1 1 160px', minWidth: 0 } : { minWidth: 0, flex: '1 1 140px' };
+    const field_sx = dialog ? { flex: '1 1 160px', minWidth: 0 } : { minWidth: 0, flex: '1 1 140px' };
     return <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0, width: '100%', flexBasis: '100%' }}>
-        {isRocketSilo(chest) ? <SiloFields chest={chest} itemNames={itemNames} onChange={onChange} name={name} fieldSx={fieldSx} />
-            : <SlotFields chest={chest} itemNames={itemNames} onChange={onChange} name={name} fieldSx={fieldSx} />}
+        {isRocketSilo(chest) ? <SiloFields chest={chest} item_names={item_names} onChange={onChange} name={name} field_sx={field_sx} />
+            : <SlotFields chest={chest} item_names={item_names} onChange={onChange} name={name} field_sx={field_sx} />}
     </Box>;
 }
 
-function SlotFields({ chest, itemNames, onChange, name, fieldSx }: {
-    chest: SlotContainerFormData; itemNames: string[]; onChange: Props['onChange']; name: string; fieldSx: object;
+function SlotFields({ chest, item_names, onChange, name, field_sx }: {
+    chest: SlotContainerFormData; item_names: string[]; onChange: Props['onChange']; name: string; field_sx: object;
 }) {
     const contents = chest.contents ?? [];
     const nextSlot = (taken: { slot: number }[]) => Math.max(0, ...taken.map(row => row.slot)) + 1;
     const setContents = (rows: SlotContentFormData[]) => onChange({ contents: rows } as Partial<ChestFormData>);
     return <>
         {chest.type === ChestType.CARGO_WAGON && <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
-            <QualityField value={chest.quality} inputAriaLabel={`Quality, ${name}`} sx={fieldSx}
+            <QualityField value={chest.quality} input_aria_label={`Quality, ${name}`} sx={field_sx}
                 onChange={quality => onChange({ quality } as Partial<ChestFormData>)} />
         </Box>}
-        <ContainerFilterGrid chest={chest} itemNames={itemNames} onChange={slot_filters => onChange({ slot_filters } as Partial<ChestFormData>)} />
+        <ContainerFilterGrid chest={chest} item_names={item_names} onChange={slot_filters => onChange({ slot_filters } as Partial<ChestFormData>)} />
         <RowList title="Contents" note="What each slot holds when the build starts, at most a stack."
-            addLabel="Add contents" onAdd={() => setContents([...contents, { slot: nextSlot(contents), item: null, count: 1 }])}>
-            {contents.map((row, index) => <Row key={index} removeLabel={`Remove contents ${index + 1}, ${name}`}
+            add_label="Add contents" onAdd={() => setContents([...contents, { slot: nextSlot(contents), item: null, count: 1 }])}>
+            {contents.map((row, index) => <Row key={index} remove_label={`Remove contents ${index + 1}, ${name}`}
                 onRemove={() => setContents(contents.filter((_, i) => i !== index))}>
                 <NumberField label="Slot" value={row.slot} min={1} step={1} size="small" sx={{ width: 96, flexShrink: 0 }}
                     onValueChange={value => setContents(contents.map((it, i) => i === index ? { ...it, slot: value ?? 1 } : it))} />
-                <ItemPickerField value={row.item} options={itemNames} label="Item" inputAriaLabel={`Item of contents ${index + 1}, ${name}`}
+                <ItemPickerField value={row.item} options={item_names} label="Item" input_aria_label={`Item of contents ${index + 1}, ${name}`}
                     onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: value } : it))}
                     sx={{ flex: '1 1 180px', minWidth: 0 }} />
                 <NumberField label="Count" value={row.count} min={1} step={1} size="small" sx={{ width: 110, flexShrink: 0 }}
@@ -82,20 +82,20 @@ function SlotFields({ chest, itemNames, onChange, name, fieldSx }: {
     </>;
 }
 
-function SiloFields({ chest, itemNames, onChange, name, fieldSx }: {
-    chest: RocketSiloFormData; itemNames: string[]; onChange: Props['onChange']; name: string; fieldSx: object;
+function SiloFields({ chest, item_names, onChange, name, field_sx }: {
+    chest: RocketSiloFormData; item_names: string[]; onChange: Props['onChange']; name: string; field_sx: object;
 }) {
     const contents = chest.contents ?? [];
     const set = (update: Partial<RocketSiloFormData>) => onChange(update as Partial<ChestFormData>);
     const setContents = (rows: ItemCountFormData[]) => set({ contents: rows });
     return <>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
-            <QualityField label="Recipe quality" value={chest.recipe_quality} inputAriaLabel={`Recipe quality, ${name}`} sx={fieldSx}
+            <QualityField label="Recipe quality" value={chest.recipe_quality} input_aria_label={`Recipe quality, ${name}`} sx={field_sx}
                 onChange={recipe_quality => set({ recipe_quality })} />
             <CraftingSpeedField value={chest.crafting_speed ?? null} placeholder="1"
-                onValueChange={value => set({ crafting_speed: value ?? undefined })} sx={fieldSx} />
+                onValueChange={value => set({ crafting_speed: value ?? undefined })} sx={field_sx} />
             <ProductivityField value={chest.productivity ?? null} placeholder="0"
-                onValueChange={value => set({ productivity: value ?? undefined })} sx={fieldSx} />
+                onValueChange={value => set({ productivity: value ?? undefined })} sx={field_sx} />
         </Box>
         <Typography variant="caption" color="text.secondary">
             The rocket part&apos;s ingredients go into the input slots, up to the insertion limit its crafting speed sets; any other
@@ -103,10 +103,10 @@ function SiloFields({ chest, itemNames, onChange, name, fieldSx }: {
             built, so productivity changes nothing yet.
         </Typography>
         <RowList title="Contents" note="What it holds when the build starts, placed as an inserter would place it."
-            addLabel="Add contents" onAdd={() => setContents([...contents, { item: null, count: 1 }])}>
-            {contents.map((row, index) => <Row key={index} removeLabel={`Remove contents ${index + 1}, ${name}`}
+            add_label="Add contents" onAdd={() => setContents([...contents, { item: null, count: 1 }])}>
+            {contents.map((row, index) => <Row key={index} remove_label={`Remove contents ${index + 1}, ${name}`}
                 onRemove={() => setContents(contents.filter((_, i) => i !== index))}>
-                <ItemPickerField value={row.item} options={itemNames} label="Item" inputAriaLabel={`Item of contents ${index + 1}, ${name}`}
+                <ItemPickerField value={row.item} options={item_names} label="Item" input_aria_label={`Item of contents ${index + 1}, ${name}`}
                     onChange={value => setContents(contents.map((it, i) => i === index ? { ...it, item: value } : it))}
                     sx={{ flex: '1 1 180px', minWidth: 0 }} />
                 <NumberField label="Count" value={row.count} min={1} step={1} size="small" sx={{ width: 110, flexShrink: 0 }}
@@ -116,22 +116,22 @@ function SiloFields({ chest, itemNames, onChange, name, fieldSx }: {
     </>;
 }
 
-function RowList({ title, note, addLabel, onAdd, children }: {
-    title: string; note: string; addLabel: string; onAdd: () => void; children: ReactNode;
+function RowList({ title, note, add_label, onAdd, children }: {
+    title: string; note: string; add_label: string; onAdd: () => void; children: ReactNode;
 }) {
     return <Box role="group" aria-label={title} sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
             <Typography variant="subtitle2" component="span">{title}</Typography>
             <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 200px' }}>{note}</Typography>
-            <Button size="small" color="inherit" startIcon={<Add />} onClick={onAdd}>{addLabel}</Button>
+            <Button size="small" color="inherit" startIcon={<Add />} onClick={onAdd}>{add_label}</Button>
         </Box>
         {children}
     </Box>;
 }
 
-function Row({ removeLabel, onRemove, children }: { removeLabel: string; onRemove: () => void; children: ReactNode }) {
+function Row({ remove_label, onRemove, children }: { remove_label: string; onRemove: () => void; children: ReactNode }) {
     return <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
         {children}
-        <IconButton size="small" color="error" aria-label={removeLabel} onClick={onRemove}><Delete fontSize="small" /></IconButton>
+        <IconButton size="small" color="error" aria-label={remove_label} onClick={onRemove}><Delete fontSize="small" /></IconButton>
     </Box>;
 }

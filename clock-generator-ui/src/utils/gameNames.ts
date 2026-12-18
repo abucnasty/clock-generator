@@ -98,12 +98,12 @@ export function matchesQuery(query: string, id: string, name: string): boolean {
 
 /** How good a match is, lower is better: the whole name or id, the name's start, the id's start, a later word of the name, anywhere */
 function matchTier(query: string, id: string, name: string): number {
-    const normalizedName = normalizeForSearch(name);
-    const normalizedId = normalizeForSearch(id);
-    if (normalizedName === query || normalizedId === query) return 0;
-    if (normalizedName.startsWith(query)) return 1;
-    if (normalizedId.startsWith(query)) return 2;
-    if (` ${normalizedName}`.includes(` ${query}`)) return 3;
+    const normalized_name = normalizeForSearch(name);
+    const normalized_id = normalizeForSearch(id);
+    if (normalized_name === query || normalized_id === query) return 0;
+    if (normalized_name.startsWith(query)) return 1;
+    if (normalized_id.startsWith(query)) return 2;
+    if (` ${normalized_name}`.includes(` ${query}`)) return 3;
     return 4;
 }
 

@@ -11,7 +11,7 @@ import { CauseHeadline, LaneDiagnostics, SharedLanesTable } from './CheckedLanes
 import { NINE_APART_MISSES, rowView, SIX_APART_MISSES } from '../test/oneCopyBuild';
 import { ONE_COPY_WORDS } from '../utils/missedSwings';
 
-const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
+const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
     'accumulator': 'Accumulator', 'supercapacitor': 'Supercapacitor', 'military-science-pack': 'Military science pack', 'stone-wall': 'Stone wall',
     'piercing-rounds-magazine': 'Piercing rounds magazine', 'iron-plate': 'Iron plate' });
 
@@ -27,7 +27,7 @@ const placesIn = (text: string, parts: string[]) => parts.map(part => text.index
 describe('a clock without a cause', () => {
     it('uses the lane roles to label an assumed end and shows each checked lane once', () => {
         const stable = checkedOf(AUTOMATION_240, 'time_study_windows');
-        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'time_study_windows')} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'time_study_windows')} />, { names: game_names });
         expect(container.querySelector('[data-checked-line]')).toBeNull();
         expect(screen.queryByRole('button')).toBeNull();
         const rows = bodyRows(screen.getByRole('table', { name: 'Shared lanes' }));
@@ -42,9 +42,9 @@ describe('a clock without a cause', () => {
 
 
     it('that was not run with the copies as one copy alone does not hold: no line, the rows\' label alone, and never "holds"', async () => {
-        const notRun = checkedOf(AUTOMATION_240, 'takt_batches_observed_swings_4');
-        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'takt_batches_observed_swings_4')} />, { names: gameNames });
-        expect(container.textContent).not.toContain(notRun.line.sentence);
+        const not_run = checkedOf(AUTOMATION_240, 'takt_batches_observed_swings_4');
+        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'takt_batches_observed_swings_4')} />, { names: game_names });
+        expect(container.textContent).not.toContain(not_run.line.sentence);
         expect(container.querySelector('[data-checked-line]')).toBeNull();
         const rows = bodyRows(screen.getByRole('table'));
         expect(rows).toHaveLength(3);
@@ -55,7 +55,7 @@ describe('a clock without a cause', () => {
 
     it('drops into chests: the line is only the engine\'s sentence that names the chest, and no output lane has a row', async () => {
         const chests = checkedOf(ELECTROMAGNETIC_330, 'takt_batches_observed');
-        const { container } = show(<LaneDiagnostics clock={viewOf(ELECTROMAGNETIC_330, 'takt_batches_observed')} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={viewOf(ELECTROMAGNETIC_330, 'takt_batches_observed')} />, { names: game_names });
         expect(container.querySelector('[data-checked-line]')!.textContent).toBe(chests.line.output_chests_text);
         expect(container.textContent).not.toContain(chests.line.sentence);
         const rows = bodyRows(screen.getByRole('table', { name: 'Shared lanes' }));
@@ -65,7 +65,7 @@ describe('a clock without a cause', () => {
 
     it('drops onto two plain output belts: no line, and two rows whose rate fits, each with the engine\'s sentence', async () => {
         const plain = checkedOf(MILITARY_240, 'coordinated_sources');
-        const { container } = show(<LaneDiagnostics clock={viewOf(MILITARY_240, 'coordinated_sources')} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={viewOf(MILITARY_240, 'coordinated_sources')} />, { names: game_names });
         expect(container.querySelector('[data-checked-line]')).toBeNull();
         expect(container.textContent).not.toContain(plain.line.sentence);
         const fits = bodyRows(screen.getByRole('table')).filter(row => row.getAttribute('data-lane-state') === 'rate_fits');
@@ -80,7 +80,7 @@ describe('a clock without a cause', () => {
 
     it('of a build of one copy says that it shares no lane, and has no table', () => {
         const one = { ...viewOf(AUTOMATION_240, 'time_study_windows'), copies: 1, checkedLanes: undefined };
-        const { container } = show(<LaneDiagnostics clock={one} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={one} />, { names: game_names });
         expect(container.textContent).toBe('A build of one copy shares no lane.');
         expect(screen.queryByRole('button')).toBeNull();
         expect(screen.queryByRole('table')).toBeNull();
@@ -89,7 +89,7 @@ describe('a clock without a cause', () => {
     it('of a result kept before the engine checked the shared lanes says so, and has no table', () => {
         const view = viewOf(AUTOMATION_240, 'time_study_windows');
         const kept = { ...view, checkedLanes: undefined, assumptions: { ...view.assumptions, lanes: undefined } };
-        const { container } = show(<LaneDiagnostics clock={kept} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={kept} />, { names: game_names });
         expect(container.textContent).toBe(DIAGNOSTICS_COPY.keptBefore);
         expect(screen.queryByRole('table')).toBeNull();
     });
@@ -99,7 +99,7 @@ describe('a clock with a cause', () => {
     it('of 72 ticks shows its headline and pictures, then the table open without a click', () => {
         const short = checkedOf(AUTOMATION_240, 'euclidean_swings');
         const cause = short.cause!;
-        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'euclidean_swings')} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'euclidean_swings')} />, { names: game_names });
         const text = container.textContent!;
         const parts = [cause.headline.text, 'Missed swings, copy by copy', 'The 65 window cycles of copy 2', 'Read this as text', 'Shared lanes'];
         const places = placesIn(text, parts);
@@ -115,7 +115,7 @@ describe('a clock with a cause', () => {
         const join = checkedOf(AUTOMATION_240, 'takt_batches_observed');
         const cause = join.cause!;
         expect(cause.spacing).toBeNull();
-        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'takt_batches_observed')} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'takt_batches_observed')} />, { names: game_names });
         const text = container.textContent!;
         expect(text).not.toContain('Travel between copies');
         const places = placesIn(text, [cause.headline.text, 'Missed swings, copy by copy', 'The 63 window cycles of copies 4 and 8', 'Read this as text', 'Shared lanes']);
@@ -128,7 +128,7 @@ describe('a clock with a cause', () => {
 describe('on a narrow page', () => {
     it('gives each lane a block: the lane and its state first, then the columns as names and values, with nothing beside it', () => {
         const short = checkedOf(AUTOMATION_240, 'euclidean_swings');
-        show(<SharedLanesTable checked={short} lanes={AUTOMATION_240.lanes} level={4} narrow />, { names: gameNames });
+        show(<SharedLanesTable checked={short} lanes={AUTOMATION_240.lanes} level={4} narrow />, { names: game_names });
         expect(screen.queryByRole('table')).toBeNull();
         const list = screen.getByRole('list', { name: 'Shared lanes' });
         const blocks = within(list).getAllByRole('listitem');
@@ -150,7 +150,7 @@ describe('on a narrow page', () => {
 it('shows each checked lane state with its engine label and sentence', () => {
     for (const [key, { row, lanes, copies }] of Object.entries(STATES)) {
         const checked = { line: { copies }, rows: [row], cause: null } as unknown as CheckedLanes;
-        const { unmount } = show(<SharedLanesTable checked={checked} lanes={lanes} level={4} />, { names: gameNames });
+        const { unmount } = show(<SharedLanesTable checked={checked} lanes={lanes} level={4} />, { names: game_names });
         const [shown] = bodyRows(screen.getByRole('table', { name: 'Shared lanes' }));
         expect(within(shown).getByRole('rowheader').textContent).toBe(`Belt ${row.belt_id}, lane ${row.lane}`);
         const state = within(shown).getAllByRole('cell').at(-1)!;
@@ -164,7 +164,7 @@ it('shows "copy spacing assumed" with the step beside a labelled row\'s state, o
     const labelled = { ...row, copy_spacing_assumed: { step_tiles: 19 } };
     for (const narrow of [false, true]) {
         const checked = { line: { copies }, rows: [labelled, { ...row, lane: row.lane === 1 ? 2 : 1 }], cause: null } as unknown as CheckedLanes;
-        const { container, unmount } = show(<SharedLanesTable checked={checked} lanes={lanes} level={4} narrow={narrow} />, { names: gameNames });
+        const { container, unmount } = show(<SharedLanesTable checked={checked} lanes={lanes} level={4} narrow={narrow} />, { names: game_names });
         const shown = [...container.querySelectorAll('[data-copy-spacing-assumed]')];
         expect(shown.map(it => it.textContent)).toEqual(['Copy spacing assumed: copies 19 tiles apart']);
         unmount();
@@ -172,7 +172,7 @@ it('shows "copy spacing assumed" with the step beside a labelled row\'s state, o
 });
 
 describe("Lane diagnostics for one copy", () => {
-    const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack' });
+    const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack' });
 
     /** The text a sighted reader sees: the container's text without what a closed disclosure folds away (its summary stays) */
     function visibleText(container: HTMLElement): string {
@@ -202,14 +202,14 @@ describe("Lane diagnostics for one copy", () => {
 
     describe('Diagnostics of a build of one copy that misses swings on a lane its inserters share', () => {
         it('names the inserter and its machine, and has no word about a copy anywhere on the lane parts', () => {
-            const { container } = show(<LaneDiagnostics clock={missing} />, { names: gameNames });
+            const { container } = show(<LaneDiagnostics clock={missing} />, { names: game_names });
             const text = everyWord(container);
             expect(text).toContain('Inserter 3 into machine 2 misses 16 of 130 swings');
             expect(text).not.toMatch(COPY_WORD);
         });
 
         it('draws a bar for each inserter on the lane, in order along the belt, with the tiles between them', () => {
-            const { container } = show(<LaneDiagnostics clock={missing} />, { names: gameNames });
+            const { container } = show(<LaneDiagnostics clock={missing} />, { names: game_names });
             expect(visibleText(container)).toContain(ONE_COPY_WORDS.pictureOne);
             const { chips, heads } = chipsOf(container);
             expect(chips).toEqual(['0', '16', '0', '0', '0', '0', '0', '0', '0']);
@@ -225,7 +225,7 @@ describe("Lane diagnostics for one copy", () => {
 
         it('names two inserters that miss swings: two bars, the others 0, and a headline with each count', () => {
             const two = rowView(SIX_APART_MISSES, 6);
-            const { container } = show(<LaneDiagnostics clock={two} />, { names: gameNames });
+            const { container } = show(<LaneDiagnostics clock={two} />, { names: game_names });
             expect(chipsOf(container).chips).toEqual(['0', '0', '64', '38', '0', '0', '0', '0', '0']);
             expect(container.querySelector('[data-cause-headline]')!.textContent).toBe('Inserter 5 into machine 3 misses 64 of 378 swings, and inserter 7 into machine 4 misses 38 of 378');
             expect(container.querySelector('[data-picture="inserters"]')!.textContent).toContain('6 tiles between inserters');
@@ -234,7 +234,7 @@ describe("Lane diagnostics for one copy", () => {
         });
 
         it('"Read this as text" says each inserter that misses, with the share of each item, in the page\'s words', () => {
-            const { container } = show(<LaneDiagnostics clock={missing} />, { names: gameNames });
+            const { container } = show(<LaneDiagnostics clock={missing} />, { names: game_names });
             fireEvent.click(screen.getByText('Read this as text'));
             const details = container.querySelector('[data-read-as-text]') as HTMLDetailsElement;
             details.open = true;
@@ -253,13 +253,13 @@ describe("Lane diagnostics for one copy", () => {
 
 it('names each specialized output container by its type and ID', () => {
     const clock = viewOf(ELECTROMAGNETIC_330, 'takt_batches_observed');
-    const checkedLanes = clock.checkedLanes!;
-    const line = { ...checkedLanes.line, copies: 1, output_chests: [
+    const checked_lanes = clock.checkedLanes!;
+    const line = { ...checked_lanes.line, copies: 1, output_chests: [
         { chest_id: 4, kind: 'car', items: [] },
         { chest_id: 5, kind: 'cargo-wagon', items: [] },
         { chest_id: 6, kind: '', items: [] },
     ] };
-    const { container } = show(<LaneDiagnostics clock={{ ...clock, copies: 1, checkedLanes: { ...checkedLanes, line } }} />);
+    const { container } = show(<LaneDiagnostics clock={{ ...clock, copies: 1, checkedLanes: { ...checked_lanes, line } }} />);
     expect(container.querySelector('[data-checked-line]')?.textContent).toContain('The output goes into car 4, cargo wagon 5 and chest 6.');
 });
 
@@ -282,12 +282,12 @@ describe('the feeds of each copy', () => {
 
     it('are shown below the table as not modelled, with the engine\'s sentence, and change neither the table nor its count of lanes', () => {
         const view = viewOf(AUTOMATION_240, 'time_study_windows');
-        const plain = show(<LaneDiagnostics clock={view} />, { names: gameNames });
+        const plain = show(<LaneDiagnostics clock={view} />, { names: game_names });
         const count = plain.container.querySelector('[data-lanes-count]')!.textContent;
         const table = screen.getByRole('table', { name: 'Shared lanes' }).textContent;
         expect(plain.container.querySelector('[data-local-feeds]')).toBeNull();
         plain.unmount();
-        const { container } = show(<LaneDiagnostics clock={withFeeds(view)} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={withFeeds(view)} />, { names: game_names });
         expect(feedsShown(container)).toEqual(expected);
         expect([...container.querySelectorAll('[data-local-feed-item]')].map(item => item.textContent)).toEqual(['Copper plate', 'Iron gear wheel']);
         expect(within(container.querySelector('[data-local-feeds]') as HTMLElement).getByText('Local per-copy feeds')).toBeTruthy();
@@ -299,7 +299,7 @@ describe('the feeds of each copy', () => {
     it('are shown under the one sentence of a clock with no table', () => {
         const view = viewOf(AUTOMATION_240, 'time_study_windows');
         const kept = { ...view, checkedLanes: undefined, assumptions: { ...view.assumptions, lanes: undefined, localFeeds: LOCAL_FEEDS } };
-        const { container } = show(<LaneDiagnostics clock={kept} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={kept} />, { names: game_names });
         expect(container.querySelector('[data-lanes-sentence]')!.textContent).toBe(DIAGNOSTICS_COPY.keptBefore);
         expect(feedsShown(container)).toEqual(expected);
         expect(screen.queryByRole('table')).toBeNull();

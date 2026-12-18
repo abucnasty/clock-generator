@@ -19,65 +19,65 @@ import {
 type SourceSinkType = typeof TargetType[keyof typeof TargetType];
 
 interface RuleSetEditorProps {
-    ruleSet: RuleSet;
+    rule_set: RuleSet;
     onChange: (ruleSet: RuleSet) => void;
-    availableItems: ItemRef[];
-    sourceType: SourceSinkType;
-    sinkType: SourceSinkType;
+    available_items: ItemRef[];
+    source_type: SourceSinkType;
+    sink_type: SourceSinkType;
     depth?: number;
     label?: string;
     /** The set's place in the rule: "rule" or "release" at the top, then the index of each group ("rule.2") */
     path: string;
-    idPrefix: string;
+    id_prefix: string;
     /** The form's problems by field id */
     problems: ReadonlyMap<string, RuleProblem>;
 }
 
 export function RuleSetEditor({
-    ruleSet,
+    rule_set,
     onChange,
-    availableItems,
-    sourceType,
-    sinkType,
+    available_items,
+    source_type,
+    sink_type,
     depth = 0,
     label,
     path,
-    idPrefix,
+    id_prefix,
     problems,
 }: RuleSetEditorProps) {
-    const handleOperatorChange = (_: React.MouseEvent<HTMLElement>, newOperator: RuleOperator | null) => {
-        if (newOperator) {
-            onChange({ ...ruleSet, operator: newOperator });
+    const handleOperatorChange = (_: React.MouseEvent<HTMLElement>, new_operator: RuleOperator | null) => {
+        if (new_operator) {
+            onChange({ ...rule_set, operator: new_operator });
         }
     };
 
     const handleRuleChange = (index: number, rule: Condition | RuleSet) => {
-        const newRules = [...ruleSet.rules];
-        newRules[index] = rule;
-        onChange({ ...ruleSet, rules: newRules });
+        const new_rules = [...rule_set.rules];
+        new_rules[index] = rule;
+        onChange({ ...rule_set, rules: new_rules });
     };
 
     const handleDeleteRule = (index: number) => {
-        if (ruleSet.rules.length > 1) {
-            const newRules = ruleSet.rules.filter((_, i) => i !== index);
-            onChange({ ...ruleSet, rules: newRules });
+        if (rule_set.rules.length > 1) {
+            const new_rules = rule_set.rules.filter((_, i) => i !== index);
+            onChange({ ...rule_set, rules: new_rules });
         }
     };
 
     const handleAddCondition = () => {
-        onChange({ ...ruleSet, rules: [...ruleSet.rules, createDefaultCondition()] });
+        onChange({ ...rule_set, rules: [...rule_set.rules, createDefaultCondition()] });
     };
 
     const handleAddStatusCondition = () => {
-        onChange({ ...ruleSet, rules: [...ruleSet.rules, createDefaultStatusCondition()] });
+        onChange({ ...rule_set, rules: [...rule_set.rules, createDefaultStatusCondition()] });
     };
 
     const handleAddGroup = () => {
-        onChange({ ...ruleSet, rules: [...ruleSet.rules, createDefaultRuleSet()] });
+        onChange({ ...rule_set, rules: [...rule_set.rules, createDefaultRuleSet()] });
     };
 
-    const borderColor = depth % 2 === 0 ? 'primary.main' : 'secondary.main';
-    const canAddStatusCondition = sourceType === TargetType.MACHINE || sinkType === TargetType.MACHINE;
+    const border_color = depth % 2 === 0 ? 'primary.main' : 'secondary.main';
+    const can_add_status_condition = source_type === TargetType.MACHINE || sink_type === TargetType.MACHINE;
 
     return (
         <Paper
@@ -85,7 +85,7 @@ export function RuleSetEditor({
             sx={{
                 p: 1.5,
                 borderLeft: 3,
-                borderLeftColor: borderColor,
+                borderLeftColor: border_color,
                 bgcolor: "background.paper",
             }}
         >
@@ -96,7 +96,7 @@ export function RuleSetEditor({
                     </Typography>
                 )}
                 <ToggleButtonGroup
-                    value={ruleSet.operator}
+                    value={rule_set.operator}
                     exclusive
                     onChange={handleOperatorChange}
                     size="small"
@@ -107,40 +107,40 @@ export function RuleSetEditor({
                     <ToggleButton value={RuleOperator.OR}>OR</ToggleButton>
                 </ToggleButtonGroup>
                 <Typography variant="caption" color="text.secondary">
-                    {ruleSet.operator === RuleOperator.AND ? 'All conditions must be true' : 'Any condition can be true'}
+                    {rule_set.operator === RuleOperator.AND ? 'All conditions must be true' : 'Any condition can be true'}
                 </Typography>
             </Box>
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                {ruleSet.rules.map((rule, index) => (
+                {rule_set.rules.map((rule, index) => (
                     <Box key={index}>
                         {isCondition(rule) ? (
                             <ConditionRow
                                 condition={rule}
                                 onChange={(c) => handleRuleChange(index, c)}
                                 onDelete={() => handleDeleteRule(index)}
-                                availableItems={availableItems}
-                                sourceType={sourceType}
-                                sinkType={sinkType}
-                                canDelete={ruleSet.rules.length > 1}
+                                available_items={available_items}
+                                source_type={source_type}
+                                sink_type={sink_type}
+                                can_delete={rule_set.rules.length > 1}
                                 path={`${path}.${index}`}
-                                idPrefix={idPrefix}
+                                id_prefix={id_prefix}
                                 problems={problems}
                             />
                         ) : (
                             <Box sx={{ position: 'relative' }}>
                                 <RuleSetEditor
-                                    ruleSet={rule}
+                                    rule_set={rule}
                                     onChange={(r) => handleRuleChange(index, r)}
-                                    availableItems={availableItems}
-                                    sourceType={sourceType}
-                                    sinkType={sinkType}
+                                    available_items={available_items}
+                                    source_type={source_type}
+                                    sink_type={sink_type}
                                     depth={depth + 1}
                                     path={`${path}.${index}`}
-                                    idPrefix={idPrefix}
+                                    id_prefix={id_prefix}
                                     problems={problems}
                                 />
-                                {ruleSet.rules.length > 1 && (
+                                {rule_set.rules.length > 1 && (
                                     <Button
                                         size="small"
                                         color="error"
@@ -165,7 +165,7 @@ export function RuleSetEditor({
                 >
                     Add condition
                 </Button>
-                {canAddStatusCondition && (
+                {can_add_status_condition && (
                     <Button
                         size="small"
                         color="inherit" startIcon={<Add />}

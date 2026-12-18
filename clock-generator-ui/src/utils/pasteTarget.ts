@@ -41,7 +41,7 @@ export function targetToFill(suggestion: SuggestedTarget): TargetValues<number, 
  * science pack, up to 22.968/s, 1 copy"
  */
 export function targetRowLabel(target: TargetValues, name: (item: ItemRef) => string): string {
-    const rate = formatRateText(target.items_per_second, { maxDecimals: TARGET_DECIMALS, productKind: productKindOf(target.item) });
+    const rate = formatRateText(target.items_per_second, { max_decimals: TARGET_DECIMALS, product_kind: productKindOf(target.item) });
     return `Setpoint: ${target.item === null ? 'No item' : name(target.item)}, up to ${rate}, ${copiesText(target.copies)}`;
 }
 
@@ -50,24 +50,24 @@ export function targetRowLabel(target: TargetValues, name: (item: ItemRef) => st
  * carries, it says so, with what the machines make. Where it is lowered to the most the build can hold, it gives the
  * engine's words for the limit that decided it (`targetRateMaxOf`'s `limit`), or what the machines make where it has none.
  */
-export function targetRowCaption(source: SuggestedTarget['source'], beltLimit?: SuggestedTarget['belt_limit'],
-    buildLimit?: SuggestedTarget['build_limit']): string {
+export function targetRowCaption(source: SuggestedTarget['source'], belt_limit?: SuggestedTarget['belt_limit'],
+    build_limit?: SuggestedTarget['build_limit']): string {
     const from = source === 'mod' ? 'From the Factorio export' : 'Estimated from the imported machines';
     const after = source === 'mod' ? 'You can lower the rate after importing.' : 'You can lower the rate in the Setpoint panel after importing.';
-    if (buildLimit !== undefined) {
-        return buildLimit.text !== null
-            ? `${from}, lowered to the most the build can hold. ${buildLimit.text}`
+    if (build_limit !== undefined) {
+        return build_limit.text !== null
+            ? `${from}, lowered to the most the build can hold. ${build_limit.text}`
             : `${from}, lowered to the most the build can hold. The machines make up to `
-                + `${formatNumberText(buildLimit.machines_per_second, { maxDecimals: TARGET_DECIMALS })}/s. ${after}`;
+                + `${formatNumberText(build_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${after}`;
     }
-    if (beltLimit !== undefined) {
-        if (beltLimit.lanes?.length) {
-            const lanes = beltLimit.lanes.map(lane => `Lane ${lane.lane} of belt ${lane.belt} carries at most ${formatNumberText(lane.capacity)} a second.`).join(' ');
+    if (belt_limit !== undefined) {
+        if (belt_limit.lanes?.length) {
+            const lanes = belt_limit.lanes.map(lane => `Lane ${lane.lane} of belt ${lane.belt} carries at most ${formatNumberText(lane.capacity)} a second.`).join(' ');
             return `${from}, lowered to what the output lanes carry. ${lanes} The machines make up to `
-                + `${formatNumberText(beltLimit.machines_per_second, { maxDecimals: TARGET_DECIMALS })}/s. ${after}`;
+                + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s. ${after}`;
         }
-        const lowered = `lowered to what ${entityLabel('belt', beltLimit.belt_id)} carries. The machines make up to `
-            + `${formatNumberText(beltLimit.machines_per_second, { maxDecimals: TARGET_DECIMALS })}/s.`;
+        const lowered = `lowered to what ${entityLabel('belt', belt_limit.belt_id)} carries. The machines make up to `
+            + `${formatNumberText(belt_limit.machines_per_second, { max_decimals: TARGET_DECIMALS })}/s.`;
         return source === 'mod'
             ? `From the Factorio export, ${lowered} You can lower the rate after importing.`
             : `Estimated from the imported machines, ${lowered} You can lower the rate in the Setpoint panel after importing.`;
@@ -87,7 +87,7 @@ export function maximumTargetNote(source: SuggestedTarget['source']): string | n
 
 /** Said under the row when Target Output is already set, so the row starts unticked */
 export function replacesTargetNote(current: TargetValues, name: (item: ItemRef) => string): string {
-    const rate = formatRateText(current.items_per_second, { productKind: productKindOf(current.item) });
+    const rate = formatRateText(current.items_per_second, { product_kind: productKindOf(current.item) });
     return `Tick to replace your current target (${current.item === null ? 'no item' : nameInSentence(name(current.item))} at ${rate}).`;
 }
 

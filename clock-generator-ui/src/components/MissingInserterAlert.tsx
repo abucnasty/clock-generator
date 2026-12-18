@@ -22,11 +22,11 @@ interface Props {
     chests?: ChestFormData[];
     /** The build's inserters: an empty infinity chest that a belt pickup fills is named by its item, and is not offered removal */
     inserters?: InserterFormData[];
-    outputTransfers?: readonly OutputTransferSummary[] | null;
+    output_transfers?: readonly OutputTransferSummary[] | null;
     onEnableRemoval?: (chestIndex: number) => void;
     onApplyFix: (issue: InserterCoverageIssue, fix: InserterFixOption) => void;
     fixUnavailable?: (fix: InserterFixOption, issue: InserterCoverageIssue) => string | null;
-    focusTargets?: boolean;
+    focus_targets?: boolean;
     embedded?: boolean;
 }
 
@@ -62,10 +62,10 @@ function repairLabel({ issue, fix }: Repair): string {
     }
 }
 
-const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, fixUnavailable, focusTargets = true, options, chests = [], belts, inserters = [], outputTransfers, onEnableRemoval }: Props & { options: EntityOption[] }) {
+const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, fixUnavailable, focus_targets = true, options, chests = [], belts, inserters = [], output_transfers, onEnableRemoval }: Props & { options: EntityOption[] }) {
     const { itemLabel, plainItemLabel } = useGameNames();
-    const [menu, setMenu] = useState<{ anchor: HTMLElement; choices: Repair[]; label: string; includeReceiverRepairs: boolean } | null>(null);
-    const menuId = useId();
+    const [menu, setMenu] = useState<{ anchor: HTMLElement; choices: Repair[]; label: string; include_receiver_repairs: boolean } | null>(null);
+    const menu_id = useId();
     const choices = useMemo(() => {
         const repairs = new Map<string, Repair>();
         for (const issue of issues) for (const fix of issue.fix_options) {
@@ -80,7 +80,7 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
     const connections = choices.filter(choice => choice.fix.type === 'existing_connection' || choice.fix.type === 'machine_to_machine');
     const preferred = reviews.length ? reviews : connections;
     const other = choices.filter(choice => !preferred.includes(choice));
-    const receiverRepairs = onEnableRemoval ? directReceiverRemovalOptions(issues, outputTransfers, chests, { inserters, belts }) : [];
+    const receiver_repairs = onEnableRemoval ? directReceiverRemovalOptions(issues, output_transfers, chests, { inserters, belts }) : [];
     const input = issues[0].kind === 'missing_input_inserter';
     const itemText = (repair: Repair) => repair.items.map(item => nameInSentence(itemLabel(item))).join(', ');
     const detail = (repair: Repair) => repair.fix.type === 'review_filters'
@@ -117,14 +117,14 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
         setMenu(null);
         onApplyFix(repair.issue, repair.fix);
     };
-    const openChoices = (anchor: HTMLElement, list: Repair[], label: string, includeReceiverRepairs = false) => setMenu({ anchor, choices: list, label, includeReceiverRepairs });
+    const openChoices = (anchor: HTMLElement, list: Repair[], label: string, include_receiver_repairs = false) => setMenu({ anchor, choices: list, label, include_receiver_repairs });
     return <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1.5, rowGap: 0.5, minWidth: 0 }}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, flex: '1 1 200px', minWidth: 0 }}>
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>{input ? 'In' : 'Out'}</Typography>
-            {issues.map(issue => <Box key={coverageIssueElementId(issue)} id={focusTargets ? coverageIssueElementId(issue) : undefined} tabIndex={focusTargets ? -1 : undefined}
+            {issues.map(issue => <Box key={coverageIssueElementId(issue)} id={focus_targets ? coverageIssueElementId(issue) : undefined} tabIndex={focus_targets ? -1 : undefined}
                 sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, minWidth: 0, '&:focus': { outline: '2px solid', outlineColor: 'error.main', outlineOffset: 2 } }}>
                 <ItemIcon item={issue.item_name} size={20} alt="" />
-                <Typography variant="body2"><GameName id={issue.item_name} withQualityPip /></Typography>
+                <Typography variant="body2"><GameName id={issue.item_name} with_quality_pip /></Typography>
                 {issue.is_fuel && <Typography variant="caption">(fuel)</Typography>}
             </Box>)}
         </Box>
@@ -133,18 +133,18 @@ const ConnectionRepairs = memo(function ConnectionRepairs({ issues, onApplyFix, 
                 <Button size="small" variant="outlined" color="inherit" disabled={Boolean(fixUnavailable?.(preferred[0].fix, preferred[0].issue))} aria-label={actionLabel(preferred[0])} title={actionLabel(preferred[0])} sx={{ textTransform: 'none' }} onClick={() => apply(preferred[0])}>{actionContent(preferred[0])}</Button>
                 {fixUnavailable?.(preferred[0].fix, preferred[0].issue) && <Typography variant="caption" sx={{ display: 'block', mt: 0.5 }}>{fixUnavailable(preferred[0].fix, preferred[0].issue)}</Typography>}
             </Box>}
-            {preferred.length > 1 && <Button size="small" variant="outlined" color="inherit" aria-haspopup="menu" aria-controls={menu ? menuId : undefined}
+            {preferred.length > 1 && <Button size="small" variant="outlined" color="inherit" aria-haspopup="menu" aria-controls={menu ? menu_id : undefined}
                 onClick={event => openChoices(event.currentTarget, preferred, reviews.length ? 'Review filters' : input ? 'Choose a source' : 'Choose a destination')}>
                 {reviews.length ? 'Review connection…' : input ? 'Choose source…' : 'Choose destination…'}
             </Button>}
-            {(other.length > 0 || receiverRepairs.length > 0) && <Button size="small" color="inherit" aria-haspopup="menu" aria-controls={menu ? menuId : undefined}
+            {(other.length > 0 || receiver_repairs.length > 0) && <Button size="small" color="inherit" aria-haspopup="menu" aria-controls={menu ? menu_id : undefined}
                 onClick={event => openChoices(event.currentTarget, other, 'Other connection options', true)}>
-                {preferred.length || receiverRepairs.length ? 'Other options…' : input ? 'Add source…' : 'Add destination…'}
+                {preferred.length || receiver_repairs.length ? 'Other options…' : input ? 'Add source…' : 'Add destination…'}
             </Button>}
         </Box>
-        <Menu id={menuId} anchorEl={menu?.anchor ?? null} open={menu !== null} onClose={() => setMenu(null)}
+        <Menu id={menu_id} anchorEl={menu?.anchor ?? null} open={menu !== null} onClose={() => setMenu(null)}
             slotProps={{ list: { 'aria-label': menu?.label }, paper: { sx: { maxWidth: 'calc(100vw - 24px)', maxHeight: 'min(420px, calc(100dvh - 32px))' } } }}>
-            {menu?.includeReceiverRepairs && receiverRepairs.map(({ chest, index }) => <MenuItem key={`removal:${chest.id}`}
+            {menu?.include_receiver_repairs && receiver_repairs.map(({ chest, index }) => <MenuItem key={`removal:${chest.id}`}
                 onClick={() => { setMenu(null); onEnableRemoval?.(index); }} sx={{ whiteSpace: 'normal', py: 1 }}>
                 <Box>
                     <Typography variant="body2">Enable “Also remove unfiltered items” on {chestLabel(chest)}</Typography>
@@ -174,8 +174,8 @@ export const MissingInserterAlert = memo(function MissingInserterAlert({ issues,
             if (!group.some(item => item.kind === issue.kind && sameItem(item.item_name, issue.item_name))) group.push(issue);
             groups.set(issue.machine_id, group);
         }
-        return [...groups].map(([machineId, missing]) => ({
-            machineId, missing,
+        return [...groups].map(([machine_id, missing]) => ({
+            machineId: machine_id, missing,
             directions: (['missing_input_inserter', 'missing_output_inserter'] as const)
                 .map(kind => missing.filter(issue => issue.kind === kind)).filter(direction => direction.length > 0),
         }));

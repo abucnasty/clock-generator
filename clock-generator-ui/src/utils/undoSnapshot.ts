@@ -46,8 +46,8 @@ export interface UndoEntry {
     after?: ConfigFormData;
 }
 
-export function createUndoEntry(id: number, message: string, before: ConfigFormData, canUndo: boolean): UndoEntry {
-    return { id, message, before, snapshot: canUndo ? before : null };
+export function createUndoEntry(id: number, message: string, before: ConfigFormData, can_undo: boolean): UndoEntry {
+    return { id, message, before, snapshot: can_undo ? before : null };
 }
 
 /** Equal by value: a field that commits on blur may give a new object with the same values */
@@ -77,13 +77,13 @@ export function undoMessageInput(
     entry: UndoEntry,
     { hint, onUndo, onClose, returnFocus }: { hint: string; onUndo: () => void; onClose: () => void; returnFocus: () => HTMLElement | null },
 ): MessageInput {
-    const canUndo = entry.snapshot !== null;
+    const can_undo = entry.snapshot !== null;
     return {
         severity: 'info',
         text: entry.message,
-        durationMs: canUndo ? null : UNDO_NOTICE_DURATION_MS,
-        action: canUndo ? { label: UNDO_LABEL, onClick: onUndo, keyShortcuts: UNDO_KEY_SHORTCUTS } : undefined,
-        hint: canUndo ? hint : undefined,
+        duration_ms: can_undo ? null : UNDO_NOTICE_DURATION_MS,
+        action: can_undo ? { label: UNDO_LABEL, onClick: onUndo, key_shortcuts: UNDO_KEY_SHORTCUTS } : undefined,
+        hint: can_undo ? hint : undefined,
         onClose,
         returnFocus,
     };
@@ -156,17 +156,17 @@ export function describeRemoval(before: ConfigFormData, after: ConfigFormData, k
     }
     const sentences = [`Deleted ${rowLabel(kind, removed)}.`];
 
-    const newIds = new Map(itemsOf(after, kind).map((item) => [item._uuid, item.id]));
-    const moved = itemsOf(before, kind).filter((item) => newIds.has(item._uuid) && newIds.get(item._uuid) !== item.id);
+    const new_ids = new Map(itemsOf(after, kind).map((item) => [item._uuid, item.id]));
+    const moved = itemsOf(before, kind).filter((item) => new_ids.has(item._uuid) && new_ids.get(item._uuid) !== item.id);
     if (moved.length > 0) {
-        const to = idList(moved.map((item) => newIds.get(item._uuid)!));
+        const to = idList(moved.map((item) => new_ids.get(item._uuid)!));
         sentences.push(`${named(kind, moved.map((item) => item.id))} ${moved.length === 1 ? 'is' : 'are'} now ${to}.`);
     }
 
     // the inserters and drills that pointed at something before and at nothing after, numbered as they are now
-    const insertersBefore = new Map(before.inserters.map((ins) => [ins._uuid, ins]));
+    const inserters_before = new Map(before.inserters.map((ins) => [ins._uuid, ins]));
     const lost = (end: 'source' | 'sink') => ascending(after.inserters.filter((ins) => {
-        const was = insertersBefore.get(ins._uuid);
+        const was = inserters_before.get(ins._uuid);
         return was !== undefined && was[end].id !== 0 && ins[end].id === 0;
     }).map((ins) => ins.id));
     const ends = ([['Source', lost('source')], ['Destination', lost('sink')]] as const)
@@ -175,22 +175,22 @@ export function describeRemoval(before: ConfigFormData, after: ConfigFormData, k
     if (ends.length > 0) {
         sentences.push(`${ends.join(' and ')} now.`);
     }
-    const drillsBefore = new Map((before.drills?.configs ?? []).map((drill) => [drill._uuid, drill]));
+    const drills_before = new Map((before.drills?.configs ?? []).map((drill) => [drill._uuid, drill]));
     const unset = ascending((after.drills?.configs ?? []).filter((drill) => {
-        const was = drillsBefore.get(drill._uuid);
+        const was = drills_before.get(drill._uuid);
         return was !== undefined && was.target.id !== 0 && drill.target.id === 0;
     }).map((drill) => drill.id));
     if (unset.length > 0) {
         sentences.push(`${named('drills', unset)} ${hasOrHave(unset)} no Target now.`);
     }
     // a machine that places its results itself, whose container went
-    const machinesBefore = new Map(before.machines.map((machine) => [machine._uuid, machine]));
-    const unsetResults = ascending(after.machines.filter((machine) => {
-        const was = machinesBefore.get(machine._uuid);
+    const machines_before = new Map(before.machines.map((machine) => [machine._uuid, machine]));
+    const unset_results = ascending(after.machines.filter((machine) => {
+        const was = machines_before.get(machine._uuid);
         return was?.result_target !== undefined && was.result_target.id !== 0 && machine.result_target?.id === 0;
     }).map((machine) => machine.id));
-    if (unsetResults.length > 0) {
-        sentences.push(`${named('machines', unsetResults)} ${hasOrHave(unsetResults)} no Direct output target now.`);
+    if (unset_results.length > 0) {
+        sentences.push(`${named('machines', unset_results)} ${hasOrHave(unset_results)} no Direct output target now.`);
     }
     return sentences.join(' ');
 }
@@ -215,13 +215,13 @@ export function removedDeleteLabel(form: ConfigFormData, kind: EntityKind, index
 }
 
 /** "Chest 2 changed to Infinity chest."; null when the chest is already of that type or there is none */
-export function describeChestSwitch(form: ConfigFormData, index: number, newType: ChestType): string | null {
+export function describeChestSwitch(form: ConfigFormData, index: number, new_type: ChestType): string | null {
     const chest = form.chests[index];
     if (!chest) {
         return null;
     }
     const type = chest.type ?? ChestType.BUFFER_CHEST;
-    return type === newType ? null : `${chestLabel(chest)} changed to ${CHEST_TYPE_LABELS[newType]}.`;
+    return type === new_type ? null : `${chestLabel(chest)} changed to ${CHEST_TYPE_LABELS[new_type]}.`;
 }
 
 /** "Imported 3 machines, 1 inserter from Factorio." */
@@ -230,15 +230,15 @@ export function describePaste(parts: string[]): string {
 }
 
 /** What a move renumbered, excluding the moved row from the following sentence. */
-export function describeReorder(before: ConfigFormData, after: ConfigFormData, kind: EntityKind, fromIndex: number, toIndex: number): string | null {
-    const moved = itemsOf(before, kind)[fromIndex];
-    if (fromIndex === toIndex || !moved) return null;
-    const newIds = new Map(itemsOf(after, kind).map(item => [item._uuid, item.id]));
-    const destination = newIds.get(moved._uuid);
+export function describeReorder(before: ConfigFormData, after: ConfigFormData, kind: EntityKind, from_index: number, to_index: number): string | null {
+    const moved = itemsOf(before, kind)[from_index];
+    if (from_index === to_index || !moved) return null;
+    const new_ids = new Map(itemsOf(after, kind).map(item => [item._uuid, item.id]));
+    const destination = new_ids.get(moved._uuid);
     if (destination === undefined || destination === moved.id) return null;
     const sentences = [`Moved ${rowLabel(kind, moved)} to ${destination}.`];
-    const others = itemsOf(before, kind).filter(item => item._uuid !== moved._uuid && newIds.has(item._uuid) && newIds.get(item._uuid) !== item.id);
-    if (others.length > 0) sentences.push(`${named(kind, others.map(item => item.id))} ${others.length === 1 ? 'is' : 'are'} now ${idList(others.map(item => newIds.get(item._uuid)!))}.`);
+    const others = itemsOf(before, kind).filter(item => item._uuid !== moved._uuid && new_ids.has(item._uuid) && new_ids.get(item._uuid) !== item.id);
+    if (others.length > 0) sentences.push(`${named(kind, others.map(item => item.id))} ${others.length === 1 ? 'is' : 'are'} now ${idList(others.map(item => new_ids.get(item._uuid)!))}.`);
     return sentences.join(' ');
 }
 

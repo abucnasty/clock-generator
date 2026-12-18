@@ -130,14 +130,14 @@ export function shouldReplace(existing: Pick<KeptEntry, 'stopped'> | null | unde
  */
 export function evictionOrder(
     entries: Pick<KeptEntry, 'key' | 'shownAt' | 'bytes'>[],
-    { keep, maxKept, totalBytes }: { keep: string[]; maxKept: number; totalBytes: number },
+    { keep, max_kept, total_bytes }: { keep: string[]; max_kept: number; total_bytes: number },
 ): string[] {
     let count = entries.length;
     let bytes = entries.reduce((sum, entry) => sum + entry.bytes, 0);
     const evicted: string[] = [];
-    const oldestFirst = [...entries].sort((a, b) => a.shownAt - b.shownAt).filter((entry) => !keep.includes(entry.key));
-    for (const entry of oldestFirst) {
-        if (count <= maxKept && bytes <= totalBytes) {
+    const oldest_first = [...entries].sort((a, b) => a.shownAt - b.shownAt).filter((entry) => !keep.includes(entry.key));
+    for (const entry of oldest_first) {
+        if (count <= max_kept && bytes <= total_bytes) {
             break;
         }
         evicted.push(entry.key);
@@ -148,14 +148,14 @@ export function evictionOrder(
 }
 
 /** Whether an entry can be shown: kept by this version of the page, in this shape */
-export function usableEntry(entry: Pick<KeptEntry, 'schema' | 'appVersion'>, appVersion: string): boolean {
-    return entry.schema === RESULTS_SCHEMA_VERSION && entry.appVersion === appVersion;
+export function usableEntry(entry: Pick<KeptEntry, 'schema' | 'appVersion'>, app_version: string): boolean {
+    return entry.schema === RESULTS_SCHEMA_VERSION && entry.appVersion === app_version;
 }
 
 /** The results set aside when the build was replaced as a whole (Import, Paste, Reset), for an Undo to bring back */
 export interface DroppedResults {
     /** The key of the form that was replaced */
-    formKey: string;
+    form_key: string;
     shown: ShownResults;
 }
 
@@ -165,22 +165,22 @@ export interface DroppedResults {
  * that were on screen when the page was left (`shownKey`), as they were (stale when the build changed since). Null
  * when none: a page left with nothing on screen opens with nothing.
  */
-export function keyToShow({ currentKey, mode, entries, dropped, shownKey = null }: {
-    currentKey: string;
+export function keyToShow({ current_key, mode, entries, dropped, shown_key = null }: {
+    current_key: string;
     mode: 'load' | 'replace';
     entries: Pick<KeptEntry, 'key' | 'shownAt'>[];
-    dropped: Pick<DroppedResults, 'formKey'> | null;
+    dropped: Pick<DroppedResults, 'form_key'> | null;
     /** The key of the results on screen when the page was left; null when nothing was */
-    shownKey?: string | null;
+    shown_key?: string | null;
 }): { from: 'kept'; key: string } | { from: 'dropped' } | null {
-    if (entries.some((entry) => entry.key === currentKey)) {
-        return { from: 'kept', key: currentKey };
+    if (entries.some((entry) => entry.key === current_key)) {
+        return { from: 'kept', key: current_key };
     }
-    if (dropped !== null && dropped.formKey === currentKey) {
+    if (dropped !== null && dropped.form_key === current_key) {
         return { from: 'dropped' };
     }
-    if (mode === 'load' && shownKey !== null && entries.some((entry) => entry.key === shownKey)) {
-        return { from: 'kept', key: shownKey };
+    if (mode === 'load' && shown_key !== null && entries.some((entry) => entry.key === shown_key)) {
+        return { from: 'kept', key: shown_key };
     }
     return null;
 }
@@ -190,15 +190,15 @@ export function keyToShow({ currentKey, mode, entries, dropped, shownKey = null 
  * they were complete and for the same build (a cancelled regenerate or Search deeper loses nothing); the clocks made so
  * far; the results shown before it, whatever they were; nothing.
  */
-export function afterCancel({ runKey, clocksMade, previous }: {
-    runKey: string;
-    clocksMade: number;
+export function afterCancel({ run_key, clocks_made, previous }: {
+    run_key: string;
+    clocks_made: number;
     previous: ShownResults | null;
 }): { kind: 'previous'; shown: ShownResults } | { kind: 'partial' } | { kind: 'none' } {
-    if (previous && previous.results.generatedFor.key === runKey && !previous.results.stopped) {
+    if (previous && previous.results.generatedFor.key === run_key && !previous.results.stopped) {
         return { kind: 'previous', shown: previous };
     }
-    if (clocksMade > 0) {
+    if (clocks_made > 0) {
         return { kind: 'partial' };
     }
     if (previous) {
@@ -214,11 +214,11 @@ export function afterCancel({ runKey, clocksMade, previous }: {
 export function selectionAfterRun(
     alternatives: Pick<ClockAlternativeView, 'id'>[],
     pick: KeptPick,
-    recommendedIndex: number | null,
-): { index: number; pickGone: boolean } {
+    recommended_index: number | null,
+): { index: number; pick_gone: boolean } {
     const picked = pick === null ? -1 : alternatives.findIndex((clock) => clock.id === pick.id);
     if (picked >= 0) {
-        return { index: picked, pickGone: false };
+        return { index: picked, pick_gone: false };
     }
-    return { index: recommendedIndex ?? (alternatives.length === 0 ? 0 : -1), pickGone: pick !== null };
+    return { index: recommended_index ?? (alternatives.length === 0 ? 0 : -1), pick_gone: pick !== null };
 }

@@ -44,14 +44,14 @@ const withOverrides = (overrides: Overrides): Edit => (config) =>
 
 const problems = (...texts: string[]): Problem[] => texts.map((text) => ({ text, target: { kind: 'target-item' } }));
 
-const idle = { initialized: true, generating: false, checkStatus: 'none' as CheckStatus, problems: [] as Problem[] };
+const idle = { initialized: true, generating: false, check_status: 'none' as CheckStatus, problems: [] as Problem[] };
 
 describe('decideGenerate and decideCheckOnly', () => {
     it('waits for pending work even with problems', () => {
         const cases = [
             ['the page starts', { initialized: false }],
             ['a generation runs', { generating: true }],
-            ['a check runs', { checkStatus: 'running' }],
+            ['a check runs', { check_status: 'running' }],
         ] as const;
         for (const [, running] of cases) {
             for (const listed of [[], problems('a')]) {
@@ -61,16 +61,16 @@ describe('decideGenerate and decideCheckOnly', () => {
         }
     });
 
-    const rateAboveMax: Problem = { text: PROBLEM_TEXT.rateAboveMax(252.656), target: { kind: 'target-rate' } };
+    const rate_above_max: Problem = { text: PROBLEM_TEXT.rateAboveMax(252.656), target: { kind: 'target-rate' } };
     it('sends Generate to the problem and lets Check show it', () => {
         const cases = [
             ['the first problem', problems('first', 'second')],
-            ['Items per Second for a target more than the machines can make', [rateAboveMax]],
+            ['Items per Second for a target more than the machines can make', [rate_above_max]],
         ] satisfies [unknown, unknown, ...unknown[]][];
         for (const [, listed] of cases) {
-            for (const checkStatus of ['none', 'valid', 'invalid', 'out-of-date'] as const) {
-                expect(decideGenerate({ ...idle, checkStatus, problems: listed })).toEqual({ kind: 'go-to-problem', problem: listed[0] });
-                expect(decideCheckOnly({ ...idle, checkStatus, problems: listed })).toEqual({ kind: 'show-problems' });
+            for (const check_status of ['none', 'valid', 'invalid', 'out-of-date'] as const) {
+                expect(decideGenerate({ ...idle, check_status, problems: listed })).toEqual({ kind: 'go-to-problem', problem: listed[0] });
+                expect(decideCheckOnly({ ...idle, check_status, problems: listed })).toEqual({ kind: 'show-problems' });
             }
         }
     });
@@ -78,12 +78,12 @@ describe('decideGenerate and decideCheckOnly', () => {
     // with no problems; Check only checks again whatever the last check said, a passed one or a crash included
     it('chooses the next generation action from the Check state', () => {
         const cases = [
-            ['no check for this build', { checkStatus: 'none' }, 'check-first'],
-            ['an out-of-date check', { checkStatus: 'out-of-date' }, 'check-first'],
-            ['a passed check for this build', { checkStatus: 'valid' }, 'generate'],
-            ['a failed check', { checkStatus: 'invalid' }, 'go-to-check-error'],
-            ['a failed check whose worker did not crash', { checkStatus: 'invalid', lastCheckCrashed: false }, 'go-to-check-error'],
-            ['a check whose worker crashed', { checkStatus: 'invalid', lastCheckCrashed: true }, 'check-first'],
+            ['no check for this build', { check_status: 'none' }, 'check-first'],
+            ['an out-of-date check', { check_status: 'out-of-date' }, 'check-first'],
+            ['a passed check for this build', { check_status: 'valid' }, 'generate'],
+            ['a failed check', { check_status: 'invalid' }, 'go-to-check-error'],
+            ['a failed check whose worker did not crash', { check_status: 'invalid', last_check_crashed: false }, 'go-to-check-error'],
+            ['a check whose worker crashed', { check_status: 'invalid', last_check_crashed: true }, 'check-first'],
         ] as const;
         for (const [, check, kind] of cases) {
             expect(decideGenerate({ ...idle, ...check })).toEqual({ kind });
@@ -97,12 +97,12 @@ describe('startsRun', () => {
     // the build (its table is typed by both decisions' kinds), and belongs in this list
     it('matches the action to the current and pending Check results', () => {
         const cases = [
-            ['Generate', 'generate', decideGenerate({ ...idle, checkStatus: 'valid' }), true],
-            ['Generate', 'check-first (no check)', decideGenerate({ ...idle, checkStatus: 'none' }), true],
+            ['Generate', 'generate', decideGenerate({ ...idle, check_status: 'valid' }), true],
+            ['Generate', 'check-first (no check)', decideGenerate({ ...idle, check_status: 'none' }), true],
             ['Generate', 'wait (generating)', decideGenerate({ ...idle, generating: true }), false],
             ['Generate', 'go-to-problem', decideGenerate({ ...idle, problems: problems('a') }), false],
-            ['Generate', 'go-to-check-error', decideGenerate({ ...idle, checkStatus: 'invalid' }), false],
-            ['Check only', 'check', decideCheckOnly({ ...idle, checkStatus: 'valid' }), true],
+            ['Generate', 'go-to-check-error', decideGenerate({ ...idle, check_status: 'invalid' }), false],
+            ['Check only', 'check', decideCheckOnly({ ...idle, check_status: 'valid' }), true],
             ['Check only', 'show-problems', decideCheckOnly({ ...idle, problems: problems('a') }), false],
         ] as const;
         for (const [, , decision, expected] of cases) {
@@ -173,11 +173,11 @@ describe('checkStatusOf', () => {
 
 describe('checkChipOf', () => {
     it('shows a failed check, and a passed one only while no clocks for this build are on screen', () => {
-        expect(checkChipOf({ checkStatus: 'invalid', clocksAreForThisBuild: false })).toEqual({ label: CHECK_TEXT.chipFailed, color: 'error' });
-        expect(checkChipOf({ checkStatus: 'valid', clocksAreForThisBuild: false })).toEqual({ label: CHECK_TEXT.chipPassed, color: 'success' });
-        expect(checkChipOf({ checkStatus: 'valid', clocksAreForThisBuild: true })).toBeNull();
-        for (const checkStatus of ['none', 'running', 'out-of-date'] as const) {
-            expect(checkChipOf({ checkStatus, clocksAreForThisBuild: false })).toBeNull();
+        expect(checkChipOf({ check_status: 'invalid', clocks_are_for_this_build: false })).toEqual({ label: CHECK_TEXT.chipFailed, color: 'error' });
+        expect(checkChipOf({ check_status: 'valid', clocks_are_for_this_build: false })).toEqual({ label: CHECK_TEXT.chipPassed, color: 'success' });
+        expect(checkChipOf({ check_status: 'valid', clocks_are_for_this_build: true })).toBeNull();
+        for (const check_status of ['none', 'running', 'out-of-date'] as const) {
+            expect(checkChipOf({ check_status, clocks_are_for_this_build: false })).toBeNull();
         }
     });
 });
@@ -265,22 +265,22 @@ it('names the sections an older data file lacks', () => {
 });
 
 it('puts the error, its stack and the page version in the bug report', () => {
-    expect(bugReportText({ message: 'boom', stack: 'at x', dataMismatch: false }, '1.2.3')).toBe('boom\nat x\nPage version: 1.2.3');
+    expect(bugReportText({ message: 'boom', stack: 'at x', data_mismatch: false }, '1.2.3')).toBe('boom\nat x\nPage version: 1.2.3');
 });
 
-const ALL_DONE: StartupProgress = { dataLoaded: true, engineReady: true, workersReady: true, configLoaded: true, storeOpened: true, resultsRestored: true };
+const ALL_DONE: StartupProgress = { data_loaded: true, engine_ready: true, workers_ready: true, config_loaded: true, store_opened: true, results_restored: true };
 
 describe('pendingStartupStep', () => {
     it('finds the first unfinished startup step among those listed', () => {
-        expect(pendingStartupStep({ ...ALL_DONE, dataLoaded: false, storeOpened: false })).toBe('loading the game data');
-        expect(pendingStartupStep({ ...ALL_DONE, engineReady: false, resultsRestored: false })).toBe('starting the engine');
-        expect(pendingStartupStep({ ...ALL_DONE, storeOpened: false, resultsRestored: false })).toBe('opening the kept clocks');
-        expect(pendingStartupStep({ ...ALL_DONE, resultsRestored: false })).toBe('restoring the kept clocks');
+        expect(pendingStartupStep({ ...ALL_DONE, data_loaded: false, store_opened: false })).toBe('loading the game data');
+        expect(pendingStartupStep({ ...ALL_DONE, engine_ready: false, results_restored: false })).toBe('starting the engine');
+        expect(pendingStartupStep({ ...ALL_DONE, store_opened: false, results_restored: false })).toBe('opening the kept clocks');
+        expect(pendingStartupStep({ ...ALL_DONE, results_restored: false })).toBe('restoring the kept clocks');
 
         expect(pendingStartupStep(ALL_DONE)).toBeNull();
 
-        expect(pendingStartupStep({ dataLoaded: true, engineReady: true, workersReady: false })).toBe('starting the simulator workers');
-        expect(pendingStartupStep({ dataLoaded: true, engineReady: true, workersReady: true })).toBeNull();
+        expect(pendingStartupStep({ data_loaded: true, engine_ready: true, workers_ready: false })).toBe('starting the simulator workers');
+        expect(pendingStartupStep({ data_loaded: true, engine_ready: true, workers_ready: true })).toBeNull();
     });
 });
 

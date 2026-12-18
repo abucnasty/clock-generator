@@ -5,7 +5,7 @@ export interface MessageAction {
     label: string;
     onClick: () => void;
     /** The keys that do the same, as `aria-keyshortcuts` gives them ("Control+Z Meta+Z") */
-    keyShortcuts?: string;
+    key_shortcuts?: string;
 }
 
 export interface MessageInput {
@@ -13,12 +13,12 @@ export interface MessageInput {
     /** Info when left out */
     severity?: MessageSeverity;
     /** How long the message stays, by its severity when left out; null keeps it until it is closed */
-    durationMs?: number | null;
+    duration_ms?: number | null;
     action?: MessageAction;
     /** Read out after the text, and not shown: what a screen reader user needs besides, such as a key to press */
     hint?: string;
     /** Show the message now, but let its owner announce it once an asynchronous outcome is known */
-    deferAnnouncement?: boolean;
+    defer_announcement?: boolean;
     /** Called once when the message goes, however it goes: closed, timed out, or replaced by another */
     onClose?: () => void;
     /** Where focus goes when the player closes the message, or uses its action, from inside it; none leaves it be */
@@ -28,7 +28,7 @@ export interface MessageInput {
 export interface Message extends Omit<MessageInput, 'severity' | 'durationMs' | 'deferAnnouncement'> {
     id: number;
     severity: MessageSeverity;
-    durationMs: number | null;
+    duration_ms: number | null;
 }
 
 /** Text for the page's one polite live region; a new id writes it again, so the same text is read out twice */
@@ -36,7 +36,7 @@ export interface Announcement {
     id: number;
     text: string;
     /** A deferred completion remains valid only while this message is still offered */
-    ownerMessageId?: number;
+    owner_message_id?: number;
 }
 
 export interface MessageState {
@@ -48,7 +48,7 @@ type MessageEvent =
     | { type: 'notify'; id: number; message: MessageInput }
     | { type: 'dismiss'; id: number }
     | { type: 'announce'; id: number; text: string }
-    | { type: 'announce-message'; id: number; messageId: number; suffix?: string };
+    | { type: 'announce-message'; id: number; message_id: number; suffix?: string };
 
 export const NO_MESSAGE: MessageState = { current: null, announcement: null };
 
@@ -71,15 +71,15 @@ export const isUrgent = (severity: MessageSeverity) => severity === 'error' || s
 export function messagesReducer(state: MessageState, event: MessageEvent): MessageState {
     switch (event.type) {
         case 'notify': {
-            const { severity = 'info', durationMs, deferAnnouncement, ...rest } = event.message;
+            const { severity = 'info', duration_ms, defer_announcement, ...rest } = event.message;
             return {
                 current: {
                     ...rest,
                     id: event.id,
                     severity,
-                    durationMs: durationMs !== undefined ? durationMs : DEFAULT_DURATION_MS[severity],
+                    duration_ms: duration_ms !== undefined ? duration_ms : DEFAULT_DURATION_MS[severity],
                 },
-                announcement: deferAnnouncement ? state.announcement : { id: event.id, text: [rest.text, rest.hint].filter(Boolean).join(' ') },
+                announcement: defer_announcement ? state.announcement : { id: event.id, text: [rest.text, rest.hint].filter(Boolean).join(' ') },
             };
         }
         case 'dismiss':
@@ -90,14 +90,14 @@ export function messagesReducer(state: MessageState, event: MessageEvent): Messa
             // Closing/replacing the offer, or newer workflow news, makes this completion obsolete. A successful
             // completion has a newer id too, so the same callback cannot read the offer out twice.
             const message = state.current;
-            if (message?.id !== event.messageId || (state.announcement?.id ?? 0) > event.messageId) return state;
-            return { ...state, announcement: { id: event.id, text: [message.text, message.hint, event.suffix].filter(Boolean).join(' '), ownerMessageId: message.id } };
+            if (message?.id !== event.message_id || (state.announcement?.id ?? 0) > event.message_id) return state;
+            return { ...state, announcement: { id: event.id, text: [message.text, message.hint, event.suffix].filter(Boolean).join(' '), owner_message_id: message.id } };
         }
     }
 }
 
 /** Rechecked at delivery: dismissal, newer news or an unmounted host can invalidate a queued completion. */
 export function canDeliverAnnouncement(state: MessageState | null, announcement: Announcement): boolean {
-    return announcement.ownerMessageId === undefined || (state?.current?.id === announcement.ownerMessageId
+    return announcement.owner_message_id === undefined || (state?.current?.id === announcement.owner_message_id
         && state?.announcement?.id === announcement.id);
 }

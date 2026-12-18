@@ -15,25 +15,25 @@ const listsOnlyStable = (run: ClockAlternativeRunView): boolean => run.alternati
  * wrote at the address `input_alloc` gave). Undone by `vi.unstubAllGlobals()`.
  */
 export function watchRequests(onRequest: (request: string) => void): void {
-    const Real = WebAssembly.Instance;
+    const real_instance = WebAssembly.Instance;
     const decoder = new TextDecoder();
     const watched = Object.create(WebAssembly) as typeof WebAssembly;
     watched.Instance = class {
         exports: WebAssembly.Exports;
         constructor(module: WebAssembly.Module, imports?: WebAssembly.Imports) {
-            const real = new Real(module, imports).exports as Record<string, unknown> & { memory: WebAssembly.Memory };
-            const input_alloc = real.input_alloc as (len: number) => number;
-            const run_job = real.run_job as (handle: number) => number;
+            const real = new real_instance(module, imports).exports as Record<string, unknown> & { memory: WebAssembly.Memory };
+            const inputAlloc = real.input_alloc as (len: number) => number;
+            const runJob = real.run_job as (handle: number) => number;
             let input = { at: 0, len: 0 };
             this.exports = { ...real,
                 input_alloc: (len: number) => {
-                    const at = input_alloc(len);
+                    const at = inputAlloc(len);
                     input = { at: at >>> 0, len };
                     return at;
                 },
                 run_job: (handle: number) => {
                     onRequest(decoder.decode(new Uint8Array(real.memory.buffer, input.at, input.len)));
-                    return run_job(handle);
+                    return runJob(handle);
                 } };
         }
     } as unknown as typeof WebAssembly.Instance;
@@ -91,7 +91,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
     const send = await startWorker(given, onRequest);
     const results: unknown[][] = [];
     const counts: CoreTaskCounts[][] = [];
-    for (let runId = 1; runId <= generations; runId++) {
+    for (let run_id = 1; run_id <= generations; run_id++) {
         // the results without their generation's number, so that two generations can be compared
         const made: unknown[] = [];
         const counted: CoreTaskCounts[] = [];
@@ -106,18 +106,18 @@ export async function generate(config: Config, given?: CoreAssets, generations =
                 }
             }
         };
-        const planning = await send({ type: 'plan', runId, config, streamLogs: false });
+        const planning = await send({ type: 'plan', runId: run_id, config, streamLogs: false });
         take(planning);
         const planned = planning.find(it => it.type === 'planned') as PlannedResponse;
         const primary = planning.find(it => it.type === 'primary-completed');
         const tasks = planned.tasks;
-        const smallerTimeStudySlot = 1 + tasks.filter(task => !task.coordinated_sources && !task.region_layer).length;
-        const runSlotOf = (taskId: string) => {
-            const slot = 1 + tasks.findIndex(it => it.id === taskId);
-            return slot >= smallerTimeStudySlot ? slot + 1 : slot;
+        const smaller_time_study_slot = 1 + tasks.filter(task => !task.coordinated_sources && !task.region_layer).length;
+        const runSlotOf = (task_id: string) => {
+            const slot = 1 + tasks.findIndex(it => it.id === task_id);
+            return slot >= smaller_time_study_slot ? slot + 1 : slot;
         };
         let runs: (ClockAlternativeRunView | null)[] = [primary?.type === 'primary-completed' ? primary.primary : null, ...tasks.map(() => null), null];
-        const compositionParts: (CheckedGroupedPart[] | undefined)[] = [primary?.compositionParts];
+        const composition_parts: (CheckedGroupedPart[] | undefined)[] = [primary?.compositionParts];
         // a search is sent the stable clock on offer when the stage of searches starts, as the page does
         const run = async (task: typeof tasks[number], incumbent?: ReturnType<typeof stableClockOnOffer>) => {
             const index = runSlotOf(task.id);
@@ -126,13 +126,13 @@ export async function generate(config: Config, given?: CoreAssets, generations =
                 .flatMap(it => task.coordinated_sources === true || task.region_layer === true ? (it === null ? [] : signaturesOf(it)) : it?.alternatives.length ? [it.signature] : [])])];
             const ranked = combineClockAlternativeRuns(runs, it => it.ranking);
             const so_far = ranked.alternatives[ranked.selected_index];
-            const request: Extract<WorkerRequest, { type: 'task' }> = { type: 'task', runId, config, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
+            const request: Extract<WorkerRequest, { type: 'task' }> = { type: 'task', runId: run_id, config, streamLogs: false, context: planned.context, taskId: task.id, assessedSignatures: assessed,
                 ...(incumbent !== undefined && { confirmationCut: { incumbent,
                     stableSignatures: [...new Set(before.flatMap(it => it !== null && it.alternatives.length > 0 && listsOnlyStable(it) ? [it.signature] : []))] } }),
                 ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(runs.map(it => it === null ? null : {
                     signature: it.signature, parts: it.parts, wider_composition: it.wider_composition,
                     alternatives: it.alternatives.flatMap(({ id, strategy, ranking }) => strategy === undefined ? [] : [{ id, strategy, ranking }]) }),
-                ranked.order.map(at => ranked.alternatives[at].id), compositionParts) }),
+                ranked.order.map(at => ranked.alternatives[at].id), composition_parts) }),
                 ...(task.region_layer === true && { regionLayer: { regions: planned.context.regions!, recommended: { id: so_far.id, wake_ups: so_far.assessment.wake_ups_per_minute,
                     window_cycle_ticks: so_far.simulationDurationTicks, windows: so_far.clockWindows } } }),
             };
@@ -141,10 +141,10 @@ export async function generate(config: Config, given?: CoreAssets, generations =
             take(answer);
             const completed = answer.find(it => it.type === 'task-completed');
             runs[index] = completed?.run ?? null;
-            compositionParts[index] = completed?.compositionParts;
+            composition_parts[index] = completed?.compositionParts;
             if (completed?.smallerTimeStudy !== undefined) {
-                runs[smallerTimeStudySlot] = completed.smallerTimeStudy.run;
-                compositionParts[smallerTimeStudySlot] = completed.smallerTimeStudy.compositionParts;
+                runs[smaller_time_study_slot] = completed.smallerTimeStudy.run;
+                composition_parts[smaller_time_study_slot] = completed.smallerTimeStudy.compositionParts;
             }
         };
         const waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
@@ -166,7 +166,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const combined = () => combineClockAlternativeRuns(runs, it => it.ranking);
         let ranked = combined();
         if (taktWitnessTaskOf(config, ranked.alternatives) !== null) {
-            const answer = await send({ type: 'takt-witness', runId, config, streamLogs: false,
+            const answer = await send({ type: 'takt-witness', runId: run_id, config, streamLogs: false,
                 assessedSignatures: [...new Set(runs.flatMap(it => it === null ? [] : signaturesOf(it)))] });
             take(answer);
             const completed = answer.find(it => it.type === 'task-completed');
@@ -177,7 +177,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const merged = selected === undefined ? undefined : mergedWindowReplacementOf(runs, selected);
         const tighten = tightenSelectedTaskOf(selected, merged?.windowMergeCost);
         if (tighten !== null) {
-            const answer = await send({ type: 'tighten-selected', runId, config, streamLogs: false, input: tighten.input });
+            const answer = await send({ type: 'tighten-selected', runId: run_id, config, streamLogs: false, input: tighten.input });
             take(answer);
             const completed = answer.find(it => it.type === 'task-completed');
             if (completed?.run) {

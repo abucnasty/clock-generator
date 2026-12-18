@@ -152,7 +152,7 @@ describe('switching chest types', () => {
 
 describe('the fields of each type', () => {
     const showFields = (chest: ChestFormData, dialog = false, onChange = vi.fn()) =>
-        ({ ...show(<ChestFields chest={chest} itemNames={['iron-plate', 'coal']} dialog={dialog} onChange={onChange} onSwitchType={vi.fn()} />), onChange });
+        ({ ...show(<ChestFields chest={chest} item_names={['iron-plate', 'coal']} dialog={dialog} onChange={onChange} onSwitchType={vi.fn()} />), onChange });
     const slots = () => screen.getAllByRole('button', { name: /^Slot \d+: / });
 
     it.each([
@@ -262,7 +262,7 @@ describe('belt-fed buffer chests', () => {
         it('shows its item on its node in the flow graph, and says it holds it', () => {
             const form = beltBufferForm();
             const node = buildFlowGraph(form.machines, form.inserters, form.belts, form.chests).nodes.find(it => it.id === 'chest-1')!;
-            expect(node.data.filterIcons).toEqual([fixtureItem("iron-plate")]);
+            expect(node.data.filter_icons).toEqual([fixtureItem("iron-plate")]);
             expect(node.ariaLabel).toContain('holds iron-plate');
         });
 
@@ -270,7 +270,7 @@ describe('belt-fed buffer chests', () => {
             const form = beltBufferForm();
             const option = entityOptionsOf(form.machines, form.belts, form.chests, id => id.name,
                 { inserters: form.inserters }).find(it => it.type === 'chest' && it.id === 1)!;
-            expect(option.ingredientIcons).toEqual([fixtureItem("iron-plate")]);
+            expect(option.ingredient_icons).toEqual([fixtureItem("iron-plate")]);
         });
 
         describe('the items the timeline gives the chest', () => {
@@ -428,8 +428,8 @@ describe('infinity chests', () => {
         const buffer = switchedChest(form.chests[0], ChestType.BUFFER_CHEST);
         const restored = switchedChest(buffer, ChestType.INFINITY_CHEST);
         expect(restored).toMatchObject({ item_filter: [], remove_unfiltered_items: true });
-        const oldBuffer = bufferChest(2, { item_filter: fixtureItem("iron-plate") });
-        expect(switchedChest(switchedChest(oldBuffer, ChestType.INFINITY_CHEST, true), ChestType.BUFFER_CHEST)).toMatchObject(oldBuffer);
+        const old_buffer = bufferChest(2, { item_filter: fixtureItem("iron-plate") });
+        expect(switchedChest(switchedChest(old_buffer, ChestType.INFINITY_CHEST, true), ChestType.BUFFER_CHEST)).toMatchObject(old_buffer);
     });
 
     const stock = [{ item_name: fixtureItem("iron-plate"), request_count: 100 }];

@@ -15,34 +15,34 @@ interface DetailsPanelProps {
     insights: ClockInsight[];
     /** What the clock's notes say when it has none here */
     nothing?: string;
-    shiftOptions: ShiftOptionsView | null;
-    swingBackoffReport: SwingBackoffReport | null;
-    fuelView: FuelViewData | null;
+    shift_options: ShiftOptionsView | null;
+    swing_backoff_report: SwingBackoffReport | null;
+    fuel_view: FuelViewData | null;
     /** The saved configuration's inserters, which the notes' chips draw */
     inserters?: readonly NoteInserter[];
     onReviewInserter?: (id: number) => void;
     /** What the requests that made this clock simulated */
-    madeBy?: readonly RequestStats[];
+    made_by?: readonly RequestStats[];
 }
 
 /** Findings are part of Overview directly, without another set of tabs. */
 export function DetailsPanel(props: DetailsPanelProps) {
-    const rows = nerdStatsRows(props.madeBy);
-    const notes = nerdStatsLines(props.madeBy);
+    const rows = nerdStatsRows(props.made_by);
+    const notes = nerdStatsLines(props.made_by);
     return <Box sx={{ mt: 2 }} data-details="" data-build-anchor="details">
         {/* a back-off that found a swing count that holds is in Model and tested starts */}
-        <SwingBackoffReportDisplay report={props.swingBackoffReport} shows="failed" />
+        <SwingBackoffReportDisplay report={props.swing_backoff_report} shows="failed" />
         <InsightsPanel insights={props.insights} nothing={props.nothing} inserters={props.inserters} onReviewInserter={props.onReviewInserter}>
-            {props.shiftOptions && hasShiftPlaces(props.shiftOptions) && <ShiftRangePanel options={props.shiftOptions} />}
+            {props.shift_options && hasShiftPlaces(props.shift_options) && <ShiftRangePanel options={props.shift_options} />}
         </InsightsPanel>
-        {props.fuelView && <Disclosure summary="Fuel use" sx={{ mt: 2 }}>
-            <FuelPanel fuel={props.fuelView} inserters={props.inserters} />
+        {props.fuel_view && <Disclosure summary="Fuel use" sx={{ mt: 2 }}>
+            <FuelPanel fuel={props.fuel_view} inserters={props.inserters} />
         </Disclosure>}
         {rows.length > 0 && <Disclosure summary="Stats for nerds" sx={{ mt: 2 }} data-nerd-stats="">
-            <DataTable label="Clock statistics" hideColumnHeaders rows={rows} rowKey={row => row.label}
+            <DataTable label="Clock statistics" hide_column_headers rows={rows} rowKey={row => row.label}
                 sx={{ maxWidth: 320, '& th, & td': { px: 1, py: 0.5 }, '& td': { fontVariantNumeric: 'tabular-nums' } }}
                 columns={[
-                    { header: 'Metric', rowHeader: true, cell: row => row.label },
+                    { header: 'Metric', row_header: true, cell: row => row.label },
                     { header: 'Value', align: 'right', cell: row => row.value },
                 ]} />
             {notes.length > 0 && <Box sx={{ mt: 1 }}>

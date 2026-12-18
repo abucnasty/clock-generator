@@ -6,7 +6,7 @@ import { Box } from '@mui/material';
  * height is the one the sticky offsets measure.
  */
 export function PreviewBanner() {
-    const commit = typeof __PREVIEW_COMMIT__ !== 'undefined' ? __PREVIEW_COMMIT__ : '';
+    const commit = typeof PREVIEW_COMMIT !== 'undefined' ? PREVIEW_COMMIT : '';
     if (commit === '') return null;
     return (
         <Box

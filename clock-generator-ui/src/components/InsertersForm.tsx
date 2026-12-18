@@ -39,17 +39,17 @@ import { usesAutomaticFilters } from '../utils/inserterFilters';
 import { describeEnableRule } from '../utils/enableRuleLabel';
 
 interface InsertersFormProps {
-    focusRequest?: { id: number; filters: boolean; pickup?: boolean } | null;
+    focus_request?: { id: number; filters: boolean; pickup?: boolean } | null;
     onFocusHandled?: () => void;
     /** The ids of the inserters the engine's refusal names: their rows carry an outline for as long as it stands */
-    refusedIds?: ReadonlySet<number>;
+    refused_ids?: ReadonlySet<number>;
     inserters: InserterFormData[];
     machines: MachineFormData[];
     belts: BeltFormData[];
     chests: ChestFormData[];
     /** The drills: a container holds what the ones that drop into it mine */
     drills?: readonly DrillFormData[];
-    itemNames: string[];
+    item_names: string[];
     getRecipeInfo: RecipeLookup;
     onAdd: () => void;
     onUpdate: (index: number, updates: Partial<InserterFormData>) => void;
@@ -61,8 +61,8 @@ interface InsertersFormProps {
 
 type RuleCopySource = CopyFromOption & { uuid: string };
 
-const InserterRow = memo(function InserterRow({ focusRequest, refused, value, index, onUpdate, onRemove, ruleCopySources, count, onDuplicate, onReorder, selecting, checked, onSelect, ...editor }: Omit<InserterEditorProps, 'layout' | 'label' | 'onChange' | 'rowActions'> & {
-    focusRequest?: InsertersFormProps['focusRequest'];
+const InserterRow = memo(function InserterRow({ focus_request, refused, value, index, onUpdate, onRemove, rule_copy_sources, count, onDuplicate, onReorder, selecting, checked, onSelect, ...editor }: Omit<InserterEditorProps, 'layout' | 'label' | 'onChange' | 'rowActions'> & {
+    focus_request?: InsertersFormProps['focus_request'];
     refused: boolean;
     index: number;
     count: number;
@@ -73,20 +73,20 @@ const InserterRow = memo(function InserterRow({ focusRequest, refused, value, in
     onSelect: (uuid: string, event: MouseEvent<HTMLButtonElement>) => void;
     onUpdate: InsertersFormProps['onUpdate'];
     onRemove: (index: number) => void;
-    ruleCopySources: RuleCopySource[];
+    rule_copy_sources: RuleCopySource[];
 }) {
     const onChange = useCallback((updates: Partial<InserterFormData>) => onUpdate(index, updates), [index, onUpdate]);
-    const [ruleRevision, setRuleRevision] = useState(0);
-    const ruleCopyOptions = useMemo(() => ruleCopySources.filter(source => source.uuid !== value._uuid), [ruleCopySources, value._uuid]);
+    const [rule_revision, setRuleRevision] = useState(0);
+    const rule_copy_options = useMemo(() => rule_copy_sources.filter(source => source.uuid !== value._uuid), [rule_copy_sources, value._uuid]);
     const label = entityLabel('inserter', value.id);
-    const craftingMachines = useCraftingMachines();
-    const detailsRequest = useMemo(() => focusRequest?.pickup ? { tab: 'General' } : undefined, [focusRequest]);
-    const selectedRow = selecting && checked;
-    const namedFilters = value.filters?.filter(Boolean) ?? [];
-    const filterItems = usesAutomaticFilters(value.filters) || value.filter_mode === 'blacklist'
-        ? inferInserterItems(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, craftingMachines, editor.drills).filter(item => !namedFilters.some(entry => sameItem(entry, item)))
-        : namedFilters;
-    return <EntityRow kind="inserter" row={value} label={label} icon={<InserterIcon value={value} size={28} />} data-selected={selectedRow ? 'true' : undefined} data-refused={refused ? 'true' : undefined}
+    const crafting_machines = useCraftingMachines();
+    const details_request = useMemo(() => focus_request?.pickup ? { tab: 'General' } : undefined, [focus_request]);
+    const selected_row = selecting && checked;
+    const named_filters = value.filters?.filter(Boolean) ?? [];
+    const filter_items = usesAutomaticFilters(value.filters) || value.filter_mode === 'blacklist'
+        ? inferInserterItems(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, crafting_machines, editor.drills).filter(item => !named_filters.some(entry => sameItem(entry, item)))
+        : named_filters;
+    return <EntityRow kind="inserter" row={value} label={label} icon={<InserterIcon value={value} size={28} />} data-selected={selected_row ? 'true' : undefined} data-refused={refused ? 'true' : undefined}
         // its editor lays out its own lines, and the closed details after them take no room
         sx={[refused && {
             // the red of the alert that names it; in forced colors the system text colour, drawn double so it still stands out.
@@ -96,31 +96,31 @@ const InserterRow = memo(function InserterRow({ focusRequest, refused, value, in
                 outlineOffset: 0,
                 '@media (forced-colors: active)': { outline: '3px double CanvasText' },
             },
-        }, selectedRow && {
+        }, selected_row && {
             bgcolor: (theme: Theme) => themeTokens(theme).hover.row,
             boxShadow: (theme: Theme) => `inset 0 0 0 1px ${themeTokens(theme).control.border}, inset 4px 0 0 ${themeTokens(theme).text.secondary}`,
         }]}>
-        {dragHandle =>
+        {drag_handle =>
             <InserterEditor {...editor} value={value} label={label} layout="workbench" onChange={onChange}
-                routeSummary={<Typography variant="caption" sx={{ display: 'block', lineHeight: 1.35, fontSize: 12.5 }}>
+                route_summary={<Typography variant="caption" sx={{ display: 'block', lineHeight: 1.35, fontSize: 12.5 }}>
                     Stack {Number.isFinite(effectiveInserterStackSize(value)) ? effectiveInserterStackSize(value) : 'unavailable'} · {describeEnableRule(value.overrides?.enable_control).chip}
                 </Typography>}
                 identity={<>
                     {selecting && <Checkbox checked={checked} onClick={event => onSelect(value._uuid, event)}
                         slotProps={{ input: { 'aria-label': selectRowName(label) } }} sx={{ p: 0.5 }} />}
-                    {dragHandle}
+                    {drag_handle}
                     <Box sx={{ display: 'flex', flexDirection: 'column', ml: 0.25 }}>
                         <Tooltip title="Move up"><span><IconButton size="small" disabled={index === 0} aria-label={`Move ${label} up`} onClick={() => onReorder(index, index - 1)} sx={{ p: 0.375 }}><ArrowUpward sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
                         <Tooltip title="Move down"><span><IconButton size="small" disabled={index === count - 1} aria-label={`Move ${label} down`} onClick={() => onReorder(index, index + 1)} sx={{ p: 0.375 }}><ArrowDownward sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
                     </Box>
                 </>}
-                routeActions={<EntityRowActions kind="inserter" id={value.id} label={label} index={index} count={count} onDuplicate={onDuplicate} onDelete={onRemove} />}
-                rowSettings={fields => <EntitySettings actionContainerId={settingsSlotId('inserter', value.id)} label={label} request={detailsRequest}
+                route_actions={<EntityRowActions kind="inserter" id={value.id} label={label} index={index} count={count} onDuplicate={onDuplicate} onDelete={onRemove} />}
+                rowSettings={fields => <EntitySettings action_container_id={settingsSlotId('inserter', value.id)} label={label} request={details_request}
                 tabs={[{ label: 'Enable control override', content:
-                    <EnableControlFormContent key={ruleRevision + JSON.stringify(value.overrides?.enable_control)} entityType="inserter" entityId={value.id}
-                        currentOverride={value.overrides?.enable_control} sourceType={value.source.type} sinkType={value.sink.type}
-                        availableItems={itemsAround(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, craftingMachines, editor.drills)}
-                        movedItems={filterItems} stackSize={effectiveInserterStackSize(value)} copyFromOptions={ruleCopyOptions}
+                    <EnableControlFormContent key={rule_revision + JSON.stringify(value.overrides?.enable_control)} entity_type="inserter" entity_id={value.id}
+                        current_override={value.overrides?.enable_control} source_type={value.source.type} sink_type={value.sink.type}
+                        available_items={itemsAround(value, editor.machines, editor.belts, editor.chests, editor.getRecipeInfo, editor.inserters, crafting_machines, editor.drills)}
+                        moved_items={filter_items} stack_size={effectiveInserterStackSize(value)} copy_from_options={rule_copy_options}
                         onCancel={() => setRuleRevision(previous => previous + 1)}
                         onSave={override => {
                             if (enableControlOverrideChanged(override, value.overrides?.enable_control)) onChange({ overrides: { ...value.overrides, enable_control: override } });
@@ -134,15 +134,15 @@ const InserterRow = memo(function InserterRow({ focusRequest, refused, value, in
 });
 
 function InsertersFormComponent({
-    focusRequest,
+    focus_request,
     onFocusHandled,
-    refusedIds,
+    refused_ids,
     inserters,
     machines,
     belts,
     chests,
     drills,
-    itemNames,
+    item_names,
     getRecipeInfo,
     onAdd,
     onUpdate,
@@ -154,14 +154,14 @@ function InsertersFormComponent({
     const { itemLabel, recipeLabel } = useGameNames();
     const typeText = (row: InserterFormData) => `Type: ${row.prototype === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row, itemLabel).type}`;
     const qualityText = (row: InserterFormData) => `Quality: ${row.quality === undefined ? 'Automatic' : 'Explicit'} ${inserterTimingLabels(row, itemLabel).quality}`;
-    const commonType = inserters.length > 0 && inserters.every(row => row.prototype === inserters[0].prototype);
-    const commonQuality = inserters.length > 0 && inserters.every(row => row.quality === inserters[0].quality);
-    const commonMetadata = inserters.length === 0 ? [] : [commonType ? typeText(inserters[0]) : null, commonQuality ? qualityText(inserters[0]) : null].filter(Boolean);
-    const missingTypes = inserters.filter(row => row.prototype === undefined).length;
-    const missingQualities = inserters.filter(row => row.quality === undefined).length;
-    const automaticStacks = inserters.filter(row => row.stack_size === undefined).length;
-    const automaticFilters = inserters.filter(row => usesAutomaticFilters(row.filters)).length;
-    const automaticRules = inserters.filter(row => row.overrides?.enable_control === undefined).length;
+    const common_type = inserters.length > 0 && inserters.every(row => row.prototype === inserters[0].prototype);
+    const common_quality = inserters.length > 0 && inserters.every(row => row.quality === inserters[0].quality);
+    const common_metadata = inserters.length === 0 ? [] : [common_type ? typeText(inserters[0]) : null, common_quality ? qualityText(inserters[0]) : null].filter(Boolean);
+    const missing_types = inserters.filter(row => row.prototype === undefined).length;
+    const missing_qualities = inserters.filter(row => row.quality === undefined).length;
+    const automatic_stacks = inserters.filter(row => row.stack_size === undefined).length;
+    const automatic_filters = inserters.filter(row => usesAutomaticFilters(row.filters)).length;
+    const automatic_rules = inserters.filter(row => row.overrides?.enable_control === undefined).length;
 
     const options = useMemo(() => entityOptionsOf(machines, belts, chests, recipeLabel, { inserters, getRecipeInfo, drills }), [machines, belts, chests, recipeLabel, inserters, getRecipeInfo, drills]);
 
@@ -175,43 +175,43 @@ function InsertersFormComponent({
     const selected = pruneSelection(selection, inserters.map(row => row._uuid));
     if (selected !== selection) setSelection(selected);
     const anchor = useRef<string | null>(null);
-    const selectRef = useRef<HTMLButtonElement>(null);
+    const select_ref = useRef<HTMLButtonElement>(null);
     useEffect(() => {
-        if (!focusRequest) return;
+        if (!focus_request) return;
         const frame = requestAnimationFrame(() => {
-            const row = document.getElementById(`entity-inserter-${focusRequest.id}`);
-            const control = row?.querySelector<HTMLElement>(focusRequest.pickup ? '[data-pickup-type] [role="combobox"]'
-                : focusRequest.filters ? 'button[aria-haspopup="dialog"]' : '[role="combobox"]');
+            const row = document.getElementById(`entity-inserter-${focus_request.id}`);
+            const control = row?.querySelector<HTMLElement>(focus_request.pickup ? '[data-pickup-type] [role="combobox"]'
+                : focus_request.filters ? 'button[aria-haspopup="dialog"]' : '[role="combobox"]');
             control?.focus();
             row?.scrollIntoView({ block: 'center' });
             onFocusHandled?.();
         });
         return () => cancelAnimationFrame(frame);
-    }, [focusRequest, onFocusHandled]);
-    const selectedRows = useMemo(() => inserters.filter(row => selected.has(row._uuid)), [inserters, selected]);
-    const craftingMachines = useCraftingMachines();
-    const priorityIds = useMemo(() => itemsUnion(selectedRows.map(row => sourceItemsOf(row.source, machines, belts, chests, getRecipeInfo, inserters, drills))), [selectedRows, machines, belts, chests, getRecipeInfo, inserters, drills]);
-    const bulkItems = useMemo(() => itemsUnion(selectedRows.map(row => itemsAround(row, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills))), [selectedRows, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills]);
-    const itemKeys = useMemo(() => inserters.map(row => row._uuid), [inserters]);
-    const rowOrder = useRef(itemKeys);
-    useEffect(() => { rowOrder.current = itemKeys; }, [itemKeys]);
+    }, [focus_request, onFocusHandled]);
+    const selected_rows = useMemo(() => inserters.filter(row => selected.has(row._uuid)), [inserters, selected]);
+    const crafting_machines = useCraftingMachines();
+    const priority_ids = useMemo(() => itemsUnion(selected_rows.map(row => sourceItemsOf(row.source, machines, belts, chests, getRecipeInfo, inserters, drills))), [selected_rows, machines, belts, chests, getRecipeInfo, inserters, drills]);
+    const bulk_items = useMemo(() => itemsUnion(selected_rows.map(row => itemsAround(row, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills))), [selected_rows, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills]);
+    const item_keys = useMemo(() => inserters.map(row => row._uuid), [inserters]);
+    const row_order = useRef(item_keys);
+    useEffect(() => { row_order.current = item_keys; }, [item_keys]);
     const selectRow = useCallback((uuid: string, event: MouseEvent<HTMLButtonElement>) => {
         setSelection(current => {
-            if (event.shiftKey) return rangeSelect(rowOrder.current, anchor.current, uuid, current);
+            if (event.shiftKey) return rangeSelect(row_order.current, anchor.current, uuid, current);
             const next = new Set(current);
             if (next.has(uuid)) next.delete(uuid); else next.add(uuid);
             return next;
         });
         if (!event.shiftKey) anchor.current = uuid;
     }, []);
-    const returnSelectionFocus = useCallback(() => { selectRef.current?.focus(); }, []);
+    const returnSelectionFocus = useCallback(() => { select_ref.current?.focus(); }, []);
     const clearSelection = () => { returnSelectionFocus(); setSelection(new Set()); anchor.current = null; };
     const finishBulkEdit = () => { clearSelection(); setSelecting(false); };
     const apply = (updates: Partial<InserterFormData>, kind: BulkEditKind) => {
-        if (selectedRows.length === 0) return;
+        if (selected_rows.length === 0) return;
         const detail = kind === 'stack' ? updates.stack_size ?? 'Automatic'
             : kind === 'rule' ? describeEnableRule(updates.overrides?.enable_control).chip.replace(/^Enable: /, '') : undefined;
-        onBulkUpdate(selectedRows.map(row => row._uuid), updates, describeBulkEdit(kind, selectedRows.map(row => row.id), detail));
+        onBulkUpdate(selected_rows.map(row => row._uuid), updates, describeBulkEdit(kind, selected_rows.map(row => row.id), detail));
     };
     const add = () => addRow(onAdd);
     // Appending a route must not replace every row's action props or copy-from options.
@@ -219,7 +219,7 @@ function InsertersFormComponent({
         const override = row.overrides?.enable_control;
         return override && override.mode !== 'AUTO' ? [{ uuid: row._uuid, label: entityLabel('inserter', row.id), override }] : [];
     });
-    const ruleCopySources = useKeyedSnapshot(JSON.stringify(copyable), copyable);
+    const rule_copy_sources = useKeyedSnapshot(JSON.stringify(copyable), copyable);
 
     return (
         <PanelSection
@@ -232,30 +232,30 @@ function InsertersFormComponent({
                     Automatic filters follow the source and destination; clearing the last explicit filter returns to Automatic.
                     Open Entity details to edit an inserter's stack size and enable rule, or use Bulk edit for several inserters.
                 </Typography>
-                {commonMetadata.length > 0 && <Typography variant="body2" sx={{ mb: 1 }}>All {inserters.length} inserters: {commonMetadata.join(' · ')}.</Typography>}
-                {(missingTypes > 0 || missingQualities > 0) && <Typography variant="body2" sx={{ mb: 1 }}>
-                    Timing defaults: {missingTypes} missing type → Stack inserter; {missingQualities} missing quality → Legendary.
+                {common_metadata.length > 0 && <Typography variant="body2" sx={{ mb: 1 }}>All {inserters.length} inserters: {common_metadata.join(' · ')}.</Typography>}
+                {(missing_types > 0 || missing_qualities > 0) && <Typography variant="body2" sx={{ mb: 1 }}>
+                    Timing defaults: {missing_types} missing type → Stack inserter; {missing_qualities} missing quality → Legendary.
                 </Typography>}
-                {automaticStacks > 0 && <Typography variant="body2" sx={{ mb: 1 }}>Automatic stack capacity uses all capacity research ({automaticStacks} of {inserters.length} inserters). Explicit values stay set by hand.</Typography>}
-                {(automaticFilters === inserters.length || automaticRules === inserters.length) && inserters.length > 0 && <Typography variant="body2">
-                    {automaticFilters === inserters.length && 'All filters: Automatic, from source and destination. '}
-                    {automaticRules === inserters.length && 'All enable rules: Auto.'}
+                {automatic_stacks > 0 && <Typography variant="body2" sx={{ mb: 1 }}>Automatic stack capacity uses all capacity research ({automatic_stacks} of {inserters.length} inserters). Explicit values stay set by hand.</Typography>}
+                {(automatic_filters === inserters.length || automatic_rules === inserters.length) && inserters.length > 0 && <Typography variant="body2">
+                    {automatic_filters === inserters.length && 'All filters: Automatic, from source and destination. '}
+                    {automatic_rules === inserters.length && 'All enable rules: Auto.'}
                 </Typography>}
             </> }}
             actions={(
                 <>
-                    <Button ref={selectRef} aria-pressed={selecting} color="inherit" variant={selecting ? 'outlined' : 'text'} size="small" sx={{ bgcolor: selecting ? 'action.selected' : undefined }}
+                    <Button ref={select_ref} aria-pressed={selecting} color="inherit" variant={selecting ? 'outlined' : 'text'} size="small" sx={{ bgcolor: selecting ? 'action.selected' : undefined }}
                         onClick={() => { if (selecting) finishBulkEdit(); else setSelecting(true); }}>Bulk edit</Button>
                     <AddButton id="add-inserter" label="Add Inserter" onClick={add} />
                 </>
             )}
         >
 
-            {selecting && <BulkEditBar selected={selectedRows} total={inserters.length} priorityIds={priorityIds} availableItems={bulkItems} itemNames={itemNames}
+            {selecting && <BulkEditBar selected={selected_rows} total={inserters.length} priority_ids={priority_ids} available_items={bulk_items} item_names={item_names}
                 onSelectAll={() => setSelection(new Set(inserters.map(row => row._uuid)))} onClear={clearSelection} onDone={finishBulkEdit} onReturnFocus={returnSelectionFocus} onApply={apply} />}
-            <SortableList itemKeys={itemKeys} onReorder={onReorder}>
+            <SortableList item_keys={item_keys} onReorder={onReorder}>
             {inserters.map((inserter, index) => (
-                <InserterRow key={inserter._uuid} refused={refusedIds?.has(inserter.id) ?? false} focusRequest={focusRequest?.id === inserter.id ? focusRequest : null} value={inserter} index={index} inserters={inserters} machines={machines} belts={belts} chests={chests} drills={drills} itemNames={itemNames} getRecipeInfo={getRecipeInfo} options={options} onUpdate={onUpdate} onRemove={remove} ruleCopySources={ruleCopySources}
+                <InserterRow key={inserter._uuid} refused={refused_ids?.has(inserter.id) ?? false} focus_request={focus_request?.id === inserter.id ? focus_request : null} value={inserter} index={index} inserters={inserters} machines={machines} belts={belts} chests={chests} drills={drills} item_names={item_names} getRecipeInfo={getRecipeInfo} options={options} onUpdate={onUpdate} onRemove={remove} rule_copy_sources={rule_copy_sources}
                     count={inserters.length} onDuplicate={duplicate} onReorder={onReorder}
                     selecting={selecting} checked={selected.has(inserter._uuid)} onSelect={selectRow} />
             ))}

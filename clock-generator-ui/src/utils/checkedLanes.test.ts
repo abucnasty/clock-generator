@@ -111,8 +111,8 @@ describe('the words of a lane not checked or not run with the copies', () => {
         expect(rowSentenceShown(row)).toBe(sentence);
         expect(stateTone(row.state)).toBe('quiet');
 
-        const olderRow = { state: { kind: 'not_checked', reason: 'The check of the shared lanes does not run this lane.' }, sentence: 'The check of the shared lanes does not run this lane.' };
-        expect(stateSentence(olderRow as unknown as Parameters<typeof stateSentence>[0])).toBe(olderRow.sentence);
+        const older_row = { state: { kind: 'not_checked', reason: 'The check of the shared lanes does not run this lane.' }, sentence: 'The check of the shared lanes does not run this lane.' };
+        expect(stateSentence(older_row as unknown as Parameters<typeof stateSentence>[0])).toBe(older_row.sentence);
     });
 });
 

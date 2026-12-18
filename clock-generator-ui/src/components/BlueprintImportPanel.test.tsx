@@ -21,7 +21,7 @@ import { BLUEPRINT_COPY_STEPS } from '../utils/blueprintPaste';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
 
 const ITEMS = ['iron-plate', 'copper-plate', 'inserter', 'transport-belt'];
-const PROFILES = [{ id: 'none', name: 'No research', isTemplate: true }];
+const PROFILES = [{ id: 'none', name: 'No research', is_template: true }];
 
 /** The belt line of a lane question: its pieces run south at x, with an inserter at its west side that takes into a machine */
 const lineAt = (first: number, place: number, x: number, belt: number | null = null) =>
@@ -78,11 +78,11 @@ const LANES = (places: [number, number] = [1, 2]) => [laneQuestion(14, places[0]
 it('shows the proof numbered unit and named config belt on its layout line place without a question', () => {
     const pasted = pastedOf({ places: [7, 9], written: true });
     pasted.machines[0].id = 25;
-    const { container } = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}}
-        answers={{}} onAnswer={() => {}} itemNames={ITEMS} showLayout unitOutline={{
+    const { container } = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profile_id="none" onProfileChange={() => {}}
+        answers={{}} onAnswer={() => {}} item_names={ITEMS} show_layout unit_outline={{
             of: new Map([['machine:25', 3]]), twins: new Map(), count: 1,
-            frames: [{ unit: 3, kept: null, label: 'Group 3: a different near lane' }], namedBelts: new Set([1]),
-            beltLabel: 'Belt 1: filled from chests, no group takes from it',
+            frames: [{ unit: 3, kept: null, label: 'Group 3: a different near lane' }], named_belts: new Set([1]),
+            belt_label: 'Belt 1: filled from chests, no group takes from it',
         }} />);
     expect(within(container).getByRole('group', { name: 'The layout of the build' })).toBeDefined();
     expect(container.querySelector('[data-unit-frame="3"]')).not.toBeNull();
@@ -95,9 +95,9 @@ type ImportProps = Pick<ComponentProps<typeof BlueprintImportPanel>, 'answers' |
 
 function draw(pasted: PastedBlueprint, props: Partial<ImportProps> = {}) {
     const onAnswer = props.onAnswer ?? vi.fn();
-    const shown = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={props.answers ?? {}} onAnswer={onAnswer} itemNames={ITEMS} />);
+    const shown = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profile_id="none" onProfileChange={() => {}} answers={props.answers ?? {}} onAnswer={onAnswer} item_names={ITEMS} />);
     const again = (next: PastedBlueprint, answers: ImportProps['answers'] = props.answers ?? {}) =>
-        shown.rerender(<BlueprintImportPanel pasted={next} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={answers} onAnswer={onAnswer} itemNames={ITEMS} />);
+        shown.rerender(<BlueprintImportPanel pasted={next} profiles={PROFILES} profile_id="none" onProfileChange={() => {}} answers={answers} onAnswer={onAnswer} item_names={ITEMS} />);
     return { ...shown, onAnswer, again };
 }
 const row = (container: HTMLElement, key: string) => container.querySelector<HTMLElement>(`[data-question="${key}"]`);
@@ -115,9 +115,9 @@ it('shows the machine quality beside its values in the paste confirmation', () =
 it('asks what a drill mines among the solid resources at normal quality only', async () => {
     const onAnswer = vi.fn();
     const game = JSON.parse(factorioData) as FactorioData;
-    const { user } = show(<BlueprintImportPanel pasted={pastedOf({ drill: true, questions: [drillQuestion()] })} profiles={PROFILES} profileId="none"
-        onProfileChange={() => {}} answers={{}} onAnswer={onAnswer} itemNames={[...ITEMS, 'iron-ore', 'copper-ore', 'stone']}
-        minedItemNames={['coal', 'copper-ore', 'iron-ore', 'stone']} />, { names: game.names });
+    const { user } = show(<BlueprintImportPanel pasted={pastedOf({ drill: true, questions: [drillQuestion()] })} profiles={PROFILES} profile_id="none"
+        onProfileChange={() => {}} answers={{}} onAnswer={onAnswer} item_names={[...ITEMS, 'iron-ore', 'copper-ore', 'stone']}
+        mined_item_names={['coal', 'copper-ore', 'iron-ore', 'stone']} />, { names: game.names });
     await user.click(screen.getByRole('button', { name: 'Drill 2 mines' }));
     const picker = screen.getByRole('dialog');
     const tiles: string[] = [];
@@ -137,14 +137,14 @@ it('asks what a drill mines among the solid resources at normal quality only', a
 
 describe('the layout view of the import dialog', () => {
     it('opens a drawing for ground inserters even without questions or an explicit request', () => {
-        const groundInserters = [
+        const ground_inserters = [
             { entity_number: 8, name: 'stack-inserter', end: 'drop', chained: true,
                 position: { x: 5.5, y: -0.5 }, pickup: { x: 4.5, y: -0.5 }, drop: { x: 6.7, y: -0.5 } },
             { entity_number: 9, name: 'stack-inserter', end: 'pickup', chained: true,
                 position: { x: 6.5, y: 0.5 }, pickup: { x: 6.5, y: -0.5 }, drop: { x: 6.5, y: 1.7 } },
         ] as const;
-        const { container } = show(<BlueprintImportPanel pasted={pastedOf()} groundInserters={groundInserters}
-            profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} />);
+        const { container } = show(<BlueprintImportPanel pasted={pastedOf()} ground_inserters={ground_inserters}
+            profiles={PROFILES} profile_id="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} item_names={ITEMS} />);
         expect([...view(container)!.querySelectorAll('[data-ground-inserter] text')].map(text => text.textContent)).toEqual(['8', '9']);
     });
 
@@ -215,18 +215,18 @@ describe('the layout view of the import dialog', () => {
         filled.layout.lines[0] = { ...filled.layout.lines[0], filled_lanes: [2] };
         again(filled, { 'lane-item:14:1': fixtureItem("inserter") });
         expect(row(container, 'lane-item:14:1')!.getAttribute('data-answered')).toBe('');
-        const inferredRow = row(container, 'lane-item:14:2');
-        expect(inferredRow).not.toBeNull();
-        expect(inferredRow!.getAttribute('data-answered')).toBeNull();
-        expect(inferredRow!.textContent).not.toContain('Answered');
-        expect(within(inferredRow!).getByRole('button', { name: 'transport-belt' }).getAttribute('aria-pressed')).toBe('true');
-        await user.click(within(inferredRow!).getByRole('button', { name: 'inserter' }));
+        const inferred_row = row(container, 'lane-item:14:2');
+        expect(inferred_row).not.toBeNull();
+        expect(inferred_row!.getAttribute('data-answered')).toBeNull();
+        expect(inferred_row!.textContent).not.toContain('Answered');
+        expect(within(inferred_row!).getByRole('button', { name: 'transport-belt' }).getAttribute('aria-pressed')).toBe('true');
+        await user.click(within(inferred_row!).getByRole('button', { name: 'inserter' }));
         expect(onAnswer).toHaveBeenLastCalledWith('lane-item:14:2', fixtureItem('inserter'));
 
         fireEvent.click(within(container).getByRole('button', { name: 'Belt 1' }));
-        const popoverLane = container.querySelector<HTMLElement>('[data-lane-editor="2"]')!;
-        expect(within(popoverLane).getByRole('button', { name: 'transport-belt for lane 2' }).getAttribute('aria-pressed')).toBe('true');
-        await user.click(within(popoverLane).getByRole('button', { name: 'inserter for lane 2' }));
+        const popover_lane = container.querySelector<HTMLElement>('[data-lane-editor="2"]')!;
+        expect(within(popover_lane).getByRole('button', { name: 'transport-belt for lane 2' }).getAttribute('aria-pressed')).toBe('true');
+        await user.click(within(popover_lane).getByRole('button', { name: 'inserter for lane 2' }));
         expect(onAnswer).toHaveBeenLastCalledWith('lane-item:14:2', fixtureItem('inserter'));
     });
 
@@ -339,9 +339,9 @@ describe('a paste cut into parts', () => {
     const whole = settledMadeBuild();
     const cut = settledMadeBuild({ selection: [100, 105, 110] });
     const wholeId = (pasted: PastedBlueprint, number: number) => Number(pictureKeyOf(pictureOf(pasted), number)!.split(':')[1]);
-    function drawParts(pasted: PastedBlueprint, props: { unitOutline?: Parameters<typeof BlueprintImportPanel>[0]['unitOutline'] } = {}) {
+    function drawParts(pasted: PastedBlueprint, props: { unit_outline?: Parameters<typeof BlueprintImportPanel>[0]['unit_outline'] } = {}) {
         const onSelectUnits = vi.fn();
-        const shown = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS}
+        const shown = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profile_id="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} item_names={ITEMS}
             onSelectUnits={onSelectUnits} {...props} />, { names: NAMES });
         return { ...shown, onSelectUnits };
     }
@@ -401,7 +401,7 @@ describe('a paste cut into parts', () => {
     it('draws the outlines of a plan, which carry cut rows, on the whole ids of the machines of those units', () => {
         const outline = { of: new Map([['machine:1', 1], ['machine:2', 2], ['machine:3', 3]]), twins: new Map(), count: 3,
             frames: [1, 2, 3].map(unit => ({ unit, kept: unit === 1 ? true : false, label: `Unit ${unit}` })) };
-        const { container } = drawParts(cut, { unitOutline: outline });
+        const { container } = drawParts(cut, { unit_outline: outline });
         const frames = [...container.querySelectorAll('[data-unit-frame]')];
         expect(frames).toHaveLength(3);
         // unit 1 of the plan is the cut's machine 1, which is the whole's machine 5: its frame stands on machine 5's box
@@ -437,7 +437,7 @@ describe('a paste cut into parts', () => {
 
         it('is offered in the tool strip with the picker, and a box over one machine takes its whole unit and says what is taken, live and after', () => {
             const onSelectUnits = vi.fn();
-            const view = show(<BlueprintImportPanel pasted={whole} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />, { names: NAMES });
+            const view = show(<BlueprintImportPanel pasted={whole} profiles={PROFILES} profile_id="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} item_names={ITEMS} onSelectUnits={onSelectUnits} />, { names: NAMES });
             const { centre, toggle, pointer } = boxer(view.container);
             toggle();
             const at = centre(5);
@@ -453,7 +453,7 @@ describe('a paste cut into parts', () => {
             expect(onSelectUnits).toHaveBeenCalledWith([100]);
             expect(count()).toBe('');
             // the engine's answer for that set: the count stays, from the engine's selection, with the stroke on the unit and the box gone
-            view.rerender(<BlueprintImportPanel pasted={settledMadeBuild({ selection: [100] })} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
+            view.rerender(<BlueprintImportPanel pasted={settledMadeBuild({ selection: [100] })} profiles={PROFILES} profile_id="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} item_names={ITEMS} onSelectUnits={onSelectUnits} />);
             expect(count()).toBe('The selection takes 1 of 7 machines (1 copy)');
             expect(view.container.querySelectorAll('[data-taken-unit]')).toHaveLength(1);
             expect(view.container.querySelector('[data-layout-box]')).toBeNull();
@@ -490,7 +490,7 @@ describe('the machines that are not clocked', () => {
         const pasted = workerAnswerOfEntities([MIXED_UNIT[0], MIXED_UNIT[3],
             { ...MIXED_UNIT[2], position: { x: 20.5, y: 1.5 } },
         ]);
-        const { container } = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} itemNames={ITEMS} onSelectUnits={onSelectUnits} />);
+        const { container } = show(<BlueprintImportPanel pasted={pasted} profiles={PROFILES} profile_id="none" onProfileChange={() => {}} answers={{}} onAnswer={() => {}} item_names={ITEMS} onSelectUnits={onSelectUnits} />);
         const panel = within(container);
         expect(panel.getAllByRole('radio')).toHaveLength(3);
         fireEvent.click(panel.getByRole('img', { name: /not clocked: it has no recipe/ }));
@@ -524,17 +524,17 @@ describe('the machines that are not clocked', () => {
     it('names the machine the world keeps where a chest shares its entity number, in its box and in what is not read', () => {
         const { container } = draw(workerAnswerOfEntities(SHARED_NUMBER));
         expect(within(container).queryByRole('img', { name: /not clocked: it has no recipe/ })).not.toBeNull();
-        const notRead = /Not read: 1 × ([^(]*) \(it has no recipe\)/.exec(container.textContent ?? '');
-        expect(notRead?.[1]).toMatch(/^assembling.machine.2$/i);
+        const not_read = /Not read: 1 × ([^(]*) \(it has no recipe\)/.exec(container.textContent ?? '');
+        expect(not_read?.[1]).toMatch(/^assembling.machine.2$/i);
     });
 
     it('renders the real kept and dropped identities after an invalid entry, through a section cut', async () => {
         const kept = { ...SHARED_NUMBER[0], recipe: 'iron-gear-wheel' };
-        const samePlace = { ...kept, recipe: 'advanced-circuit' };
+        const same_place = { ...kept, recipe: 'advanced-circuit' };
         const chest = SHARED_NUMBER[1];
         const bad = { ...chest, name: 'iron-chest', position: { x: 'non-finite', y: 0.5 } };
         const other = { ...kept, entity_number: 2, recipe: 'copper-cable', position: { x: 10.5, y: 1.5 } };
-        const raw = JSON.stringify({ blueprint: { entities: [bad, kept, chest, other, samePlace] } }).replace('"non-finite"', '1e400');
+        const raw = JSON.stringify({ blueprint: { entities: [bad, kept, chest, other, same_place] } }).replace('"non-finite"', '1e400');
         const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'));
         const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
         const text = '0' + btoa(String.fromCharCode(...bytes));
@@ -544,10 +544,10 @@ describe('the machines that are not clocked', () => {
             return { ...build, guidance: Option.none, suggested_target: Option.fromNullable(build.suggested_target) };
         };
         const cut = read([1]);
-        const otherCut = read([2]);
+        const other_cut = read([2]);
         expect(cut.selection?.units).toEqual([1]);
-        expect(otherCut.selection?.units).toEqual([2]);
-        for (const selected of [cut, otherCut]) expect(selected.whole?.machines).toHaveLength(2);
+        expect(other_cut.selection?.units).toEqual([2]);
+        for (const selected of [cut, other_cut]) expect(selected.whole?.machines).toHaveLength(2);
         for (const pasted of [read(), cut]) {
             const { container } = show(<BlueprintNotes pasted={pasted} />);
             const group = container.querySelector('[data-note="world:duplicate-number"]')!;
@@ -559,7 +559,7 @@ describe('the machines that are not clocked', () => {
             ]);
             expect(container.querySelector('[data-note="world:bad-entity"]')?.textContent).toMatch(/^iron.chest: not read:/i);
         }
-        const { container } = show(<BlueprintNotes pasted={otherCut} />);
+        const { container } = show(<BlueprintNotes pasted={other_cut} />);
         expect(container.querySelector('[data-note="world:duplicate-number"]')).toBeNull();
     });
 
@@ -635,7 +635,7 @@ describe('the note on dropped circuit conditions', () => {
 
 describe('the Paste from Factorio guide', () => {
     it('says how to copy a blueprint, and leads to no mod', () => {
-        show(<PasteFromFactorioDialog prompt={null} promptId={0} onSubmit={vi.fn()} onClose={vi.fn()} />);
+        show(<PasteFromFactorioDialog prompt={null} prompt_id={0} onSubmit={vi.fn()} onClose={vi.fn()} />);
         const dialog = screen.getByRole('dialog');
         const text = dialog.textContent ?? '';
         for (const step of BLUEPRINT_COPY_STEPS) expect(text).toContain(step);
@@ -647,7 +647,7 @@ describe('the Paste from Factorio guide', () => {
 
     it('sends a blueprint pasted into its box at once', async () => {
         const onSubmit = vi.fn();
-        const { user } = show(<PasteFromFactorioDialog prompt={null} promptId={0} onSubmit={onSubmit} onClose={vi.fn()} />);
+        const { user } = show(<PasteFromFactorioDialog prompt={null} prompt_id={0} onSubmit={onSubmit} onClose={vi.fn()} />);
         await user.click(screen.getByRole('textbox'));
         await user.paste('0eNqblueprint');
         expect(onSubmit).toHaveBeenCalledWith('0eNqblueprint');
@@ -690,35 +690,35 @@ describe('non-blocking questions with a default answer', () => {
         const question = outputEndQuestion(14, 1);
         const onAnswer = vi.fn();
         const { user, container, again } = draw(pastedOf({ questions: [question] }), { onAnswer });
-        const qRow = row(container, question.key)!;
-        expect(qRow).not.toBeNull();
-        expect(qRow.getAttribute('data-answered')).toBeNull();
-        const group = within(qRow).getByRole('radiogroup', { name: /underground entrance/i });
-        const drainRadio = within(group).getByRole<HTMLInputElement>('radio', { name: /drains/i });
-        const shutRadio = within(group).getByRole<HTMLInputElement>('radio', { name: /stops here/i });
-        expect(drainRadio.checked).toBe(true);
-        expect(shutRadio.checked).toBe(false);
+        const q_row = row(container, question.key)!;
+        expect(q_row).not.toBeNull();
+        expect(q_row.getAttribute('data-answered')).toBeNull();
+        const group = within(q_row).getByRole('radiogroup', { name: /underground entrance/i });
+        const drain_radio = within(group).getByRole<HTMLInputElement>('radio', { name: /drains/i });
+        const shut_radio = within(group).getByRole<HTMLInputElement>('radio', { name: /stops here/i });
+        expect(drain_radio.checked).toBe(true);
+        expect(shut_radio.checked).toBe(false);
 
-        await user.click(shutRadio);
+        await user.click(shut_radio);
         expect(onAnswer).toHaveBeenLastCalledWith(question.key, 'shut');
 
         // After the import accepts the answer and drops the question from pasted.questions, the row remains editable
         again(pastedOf({ questions: [] }), { [question.key]: 'shut' });
-        const answeredRow = row(container, question.key)!;
-        expect(answeredRow).not.toBeNull();
-        expect(answeredRow.getAttribute('data-answered')).toBe('');
-        const answeredGroup = within(answeredRow).getByRole('radiogroup', { name: /underground entrance/i });
-        expect(within(answeredGroup).getByRole<HTMLInputElement>('radio', { name: /stops here/i }).checked).toBe(true);
-        await user.click(within(answeredGroup).getByRole('radio', { name: /drains/i }));
+        const answered_row = row(container, question.key)!;
+        expect(answered_row).not.toBeNull();
+        expect(answered_row.getAttribute('data-answered')).toBe('');
+        const answered_group = within(answered_row).getByRole('radiogroup', { name: /underground entrance/i });
+        expect(within(answered_group).getByRole<HTMLInputElement>('radio', { name: /stops here/i }).checked).toBe(true);
+        await user.click(within(answered_group).getByRole('radio', { name: /drains/i }));
         expect(onAnswer).toHaveBeenLastCalledWith(question.key, 'drain');
     });
 
     it('supports default_answer on the shared question model (e.g. a lane-sharing question with a default)', () => {
         const question: ImportQuestion = { ...sharingQuestion(38, 2), default_answer: 'shared' };
         const { container } = draw(pastedOf({ questions: [question] }));
-        const qRow = row(container, question.key)!;
-        expect(qRow.getAttribute('data-answered')).toBeNull();
-        const group = within(qRow).getByRole('radiogroup', { name: /share|copies/i });
+        const q_row = row(container, question.key)!;
+        expect(q_row.getAttribute('data-answered')).toBeNull();
+        const group = within(q_row).getByRole('radiogroup', { name: /share|copies/i });
         expect(within(group).getByRole<HTMLInputElement>('radio', { name: /one belt/i }).checked).toBe(true);
     });
 });
@@ -734,7 +734,7 @@ describe('setting both lanes of an unfed input belt to the same item with qualit
 
     // Minimal mock blueprint: one uncommon-grenade assembler taking from an unfed turbo belt (coal + iron-plate)
     // and dropping onto a side-loaded turbo output belt that drains at the blueprint edge.
-    const grenadeMock = encodeBlueprintFileBrowser({
+    const grenade_mock = encodeBlueprintFileBrowser({
         blueprint: {
             item: 'blueprint',
             label: 'minimal uncommon grenade lanes',
@@ -754,7 +754,7 @@ describe('setting both lanes of an unfed input belt to the same item with qualit
     } as never);
 
     const importMock = (answers: Record<string, string | ReturnType<typeof fixtureItem> | null>) => {
-        const outcome = importBlueprint(grenadeMock, { research: RESEARCH, answers }, GAME);
+        const outcome = importBlueprint(grenade_mock, { research: RESEARCH, answers }, GAME);
         if (outcome.kind !== 'build') throw new Error(`import failed: ${JSON.stringify(outcome)}`);
         return { ...outcome, guidance: Option.none, suggested_target: outcome.suggested_target ? Option.some(outcome.suggested_target) : Option.none } as unknown as PastedBlueprint;
     };
@@ -762,10 +762,10 @@ describe('setting both lanes of an unfed input belt to the same item with qualit
     it.each([
         ['lane 1 first', 1, 2],
         ['lane 2 first', 2, 1],
-    ] as const)('allows setting both lanes to uncommon coal (%s), preserves format-2 round trip, and supports form edits afterwards', async (_, firstLane, otherLane) => {
+    ] as const)('allows setting both lanes to uncommon coal (%s), preserves format-2 round trip, and supports form edits afterwards', async (_, first_lane, other_lane) => {
         const answers: Record<string, string | ReturnType<typeof fixtureItem> | null> = {};
-        const firstKey = `lane-item:1:${firstLane}`;
-        const otherKey = `lane-item:1:${otherLane}`;
+        const first_key = `lane-item:1:${first_lane}`;
+        const other_key = `lane-item:1:${other_lane}`;
         const onAnswer = vi.fn((key: string, value: string | ReturnType<typeof fixtureItem> | null) => {
             answers[key] = value;
         });
@@ -773,69 +773,69 @@ describe('setting both lanes of an unfed input belt to the same item with qualit
         const initial = importMock(answers);
         expect(initial.questions.map(q => q.key)).toEqual(['lane-item:1:1', 'lane-item:1:2']);
         const { container, user, rerender } = show(
-            <BlueprintImportPanel pasted={initial} profiles={PROFILES} profileId="none" onProfileChange={() => {}}
-                answers={{ ...answers }} onAnswer={onAnswer} itemNames={['coal', 'iron-plate', 'grenade']} />,
+            <BlueprintImportPanel pasted={initial} profiles={PROFILES} profile_id="none" onProfileChange={() => {}}
+                answers={{ ...answers }} onAnswer={onAnswer} item_names={['coal', 'iron-plate', 'grenade']} />,
             { names: GAME.names },
         );
 
         // Answer the first lane with uncommon coal -> engine infers the other lane as uncommon iron plate
-        await user.click(within(row(container, firstKey)!).getByRole('button', { name: 'Uncommon coal' }));
-        expect(answers[firstKey]).toEqual(UNCOMMON_COAL);
-        const splitPasted = importMock(answers);
-        expect(splitPasted.questions).toEqual([]);
-        expect(splitPasted.belts[0].lanes.map(l => l.ingredient)).toEqual(
-            firstLane === 1 ? [UNCOMMON_COAL, UNCOMMON_IRON] : [UNCOMMON_IRON, UNCOMMON_COAL],
+        await user.click(within(row(container, first_key)!).getByRole('button', { name: 'Uncommon coal' }));
+        expect(answers[first_key]).toEqual(UNCOMMON_COAL);
+        const split_pasted = importMock(answers);
+        expect(split_pasted.questions).toEqual([]);
+        expect(split_pasted.belts[0].lanes.map(l => l.ingredient)).toEqual(
+            first_lane === 1 ? [UNCOMMON_COAL, UNCOMMON_IRON] : [UNCOMMON_IRON, UNCOMMON_COAL],
         );
 
         rerender(
-            <BlueprintImportPanel pasted={splitPasted} profiles={PROFILES} profileId="none" onProfileChange={() => {}}
-                answers={{ ...answers }} onAnswer={onAnswer} itemNames={['coal', 'iron-plate', 'grenade']} />,
+            <BlueprintImportPanel pasted={split_pasted} profiles={PROFILES} profile_id="none" onProfileChange={() => {}}
+                answers={{ ...answers }} onAnswer={onAnswer} item_names={['coal', 'iron-plate', 'grenade']} />,
         );
 
         // Inferred sibling row stays visible with uncommon iron plate preselected and not marked Answered
-        const siblingRow = row(container, otherKey);
-        expect(siblingRow).not.toBeNull();
-        expect(siblingRow!.getAttribute('data-answered')).toBeNull();
-        expect(siblingRow!.textContent).not.toContain('Answered');
-        expect(within(siblingRow!).getByRole('button', { name: 'Uncommon iron plate' }).getAttribute('aria-pressed')).toBe('true');
+        const sibling_row = row(container, other_key);
+        expect(sibling_row).not.toBeNull();
+        expect(sibling_row!.getAttribute('data-answered')).toBeNull();
+        expect(sibling_row!.textContent).not.toContain('Answered');
+        expect(within(sibling_row!).getByRole('button', { name: 'Uncommon iron plate' }).getAttribute('aria-pressed')).toBe('true');
 
         // Layout popover also keeps the inferred sibling editable with both candidates
         fireEvent.click(within(container).getByRole('button', { name: 'Belt 1' }));
-        const popoverLane = container.querySelector<HTMLElement>(`[data-lane-editor="${otherLane}"]`)!;
-        expect(within(popoverLane).getByRole('button', { name: `Uncommon iron plate for lane ${otherLane}` }).getAttribute('aria-pressed')).toBe('true');
+        const popover_lane = container.querySelector<HTMLElement>(`[data-lane-editor="${other_lane}"]`)!;
+        expect(within(popover_lane).getByRole('button', { name: `Uncommon iron plate for lane ${other_lane}` }).getAttribute('aria-pressed')).toBe('true');
 
         // Pick uncommon coal on the inferred sibling lane -> dispatches lane-item:1:<other>
-        await user.click(within(popoverLane).getByRole('button', { name: `Uncommon coal for lane ${otherLane}` }));
-        expect(answers[otherKey]).toEqual(UNCOMMON_COAL);
+        await user.click(within(popover_lane).getByRole('button', { name: `Uncommon coal for lane ${other_lane}` }));
+        expect(answers[other_key]).toEqual(UNCOMMON_COAL);
 
         // Re-import yields both lanes as uncommon coal, survives format-2 export/reload, and keeps output_lines
-        const bothCoal = importMock(answers);
-        expect(bothCoal.questions).toEqual([]);
-        expect(bothCoal.belts[0].lanes.map(l => l.ingredient)).toEqual([UNCOMMON_COAL, UNCOMMON_COAL]);
-        expect(bothCoal.output_lines).not.toBeNull();
+        const both_coal = importMock(answers);
+        expect(both_coal.questions).toEqual([]);
+        expect(both_coal.belts[0].lanes.map(l => l.ingredient)).toEqual([UNCOMMON_COAL, UNCOMMON_COAL]);
+        expect(both_coal.output_lines).not.toBeNull();
 
         const config: Config = {
-            machines: bothCoal.machines,
-            inserters: bothCoal.inserters,
-            belts: bothCoal.belts,
-            chests: bothCoal.chests,
-            output_lines: bothCoal.output_lines!,
+            machines: both_coal.machines,
+            inserters: both_coal.inserters,
+            belts: both_coal.belts,
+            chests: both_coal.chests,
+            output_lines: both_coal.output_lines!,
             setpoint: { item: UNCOMMON_GRENADE, items_per_second: 0.1, copies: 1 },
         };
         const form = configToFormData(config);
         const reloaded = ConfigSchema.parse(formDataToConfig(readSavedConfig(serializeConfig(form))!));
         expect(reloaded.belts[0].lanes.map(l => l.ingredient)).toEqual([UNCOMMON_COAL, UNCOMMON_COAL]);
-        expect(reloaded.output_lines).toEqual(bothCoal.output_lines);
+        expect(reloaded.output_lines).toEqual(both_coal.output_lines);
 
         // Editing lane 2 in the form afterwards preserves output_lines, pickup capture and other fields
-        const editedForm = updateBelt(form, 0, {
+        const edited_form = updateBelt(form, 0, {
             lanes: [form.belts[0].lanes[0], { ...form.belts[0].lanes[1], ingredient: UNCOMMON_IRON }],
         });
-        const editedConfig = ConfigSchema.parse(formDataToConfig(editedForm));
-        expect(editedConfig.belts[0].lanes.map(l => l.ingredient)).toEqual([UNCOMMON_COAL, UNCOMMON_IRON]);
-        expect(editedConfig.output_lines).toEqual(bothCoal.output_lines);
-        expect(editedConfig.inserters).toEqual(config.inserters);
+        const edited_config = ConfigSchema.parse(formDataToConfig(edited_form));
+        expect(edited_config.belts[0].lanes.map(l => l.ingredient)).toEqual([UNCOMMON_COAL, UNCOMMON_IRON]);
+        expect(edited_config.output_lines).toEqual(both_coal.output_lines);
+        expect(edited_config.inserters).toEqual(config.inserters);
         // Check only accepts the edited configuration
-        expect(() => validateConfig(editedConfig)).not.toThrow();
+        expect(() => validateConfig(edited_config)).not.toThrow();
     });
 });

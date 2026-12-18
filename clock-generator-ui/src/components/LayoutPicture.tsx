@@ -78,19 +78,19 @@ const OUTLINE = '#FFA600';
 /** What the picture draws of the lanes of the belts of a lane editor */
 interface LaneDrawing {
     belts: ReadonlyMap<number, LaneEditorBelt>;
-    anchorBelt: number | null;
+    anchor_belt: number | null;
     onAnchor(element: SVGGElement | null): void;
 }
 
 /** An entity of the picture that a click or Enter selects */
-function Pickable({ label, description, selected, onPick, anchorRef, onPoint, children }: { label: string; description?: string; selected: boolean; onPick(): void; anchorRef?: Ref<SVGGElement>; onPoint?(on: boolean): void; children: ReactNode }) {
+function Pickable({ label, description, selected, onPick, anchor_ref, onPoint, children }: { label: string; description?: string; selected: boolean; onPick(): void; anchor_ref?: Ref<SVGGElement>; onPoint?(on: boolean): void; children: ReactNode }) {
     const onKeyDown = (event: KeyboardEvent<SVGGElement>) => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick(); }
     };
     // a ring for a keyboard user only: a pointer click focuses the entity too, and the selection shows that
     const [focused, setFocused] = useState(false);
     return (
-        <g ref={anchorRef} role="button" tabIndex={0} aria-label={label} aria-description={description} aria-pressed={selected} onClick={onPick} onKeyDown={onKeyDown}
+        <g ref={anchor_ref} role="button" tabIndex={0} aria-label={label} aria-description={description} aria-pressed={selected} onClick={onPick} onKeyDown={onKeyDown}
             onFocus={event => setFocused(event.currentTarget.matches(':focus-visible'))} onBlur={() => setFocused(false)}
             onMouseEnter={onPoint && (() => onPoint(true))} onMouseLeave={onPoint && (() => onPoint(false))}
             data-focused={focused ? '' : undefined}
@@ -103,22 +103,22 @@ function Pickable({ label, description, selected, onPick, anchorRef, onPoint, ch
 /** Frames and fading are drawn over the original entities, so the selected units keep their places. */
 function UnitFrames({ layout, tints }: { layout: Layout; tints: RegionTints }) {
     return <g pointerEvents="none" data-unit-frames>
-        {layout.beltTiles.filter(tile => tints.namedBelts?.has(tile.beltId)).map(tile =>
-            <Rect key={`named-${tile.beltId}-${tile.x}-${tile.y}`} data-named-belt={tile.beltId} x={tile.x} y={tile.y} width={1.1} height={1.1} fill="none" stroke={WARNING} strokeWidth={3} />)}
+        {layout.belt_tiles.filter(tile => tints.named_belts?.has(tile.belt_id)).map(tile =>
+            <Rect key={`named-${tile.belt_id}-${tile.x}-${tile.y}`} data-named-belt={tile.belt_id} x={tile.x} y={tile.y} width={1.1} height={1.1} fill="none" stroke={WARNING} strokeWidth={3} />)}
         {(tints.frames ?? []).map(frame => {
             const parts = [
                 ...layout.boxes.filter(box => tints.of.get(`${box.kind}:${box.id}`) === frame.unit).map(box => ({ x: box.x, y: box.y, w: Math.max(box.width, box.height), h: Math.max(box.width, box.height) })),
                 ...layout.inserters.filter(inserter => tints.of.get(`inserter:${inserter.id}`) === frame.unit).map(inserter => ({ x: inserter.x, y: inserter.y, w: 1, h: 1 })),
             ];
             if (parts.length === 0) return null;
-            const minX = Math.min(...parts.map(p => p.x - p.w / 2)) - 0.4, maxX = Math.max(...parts.map(p => p.x + p.w / 2)) + 0.4;
-            const minY = Math.min(...parts.map(p => p.y - p.h / 2)) - 0.4, maxY = Math.max(...parts.map(p => p.y + p.h / 2)) + 0.4;
-            const bounds = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, width: maxX - minX, height: maxY - minY };
+            const min_x = Math.min(...parts.map(p => p.x - p.w / 2)) - 0.4, max_x = Math.max(...parts.map(p => p.x + p.w / 2)) + 0.4;
+            const min_y = Math.min(...parts.map(p => p.y - p.h / 2)) - 0.4, max_y = Math.max(...parts.map(p => p.y + p.h / 2)) + 0.4;
+            const bounds = { x: (min_x + max_x) / 2, y: (min_y + max_y) / 2, width: max_x - min_x, height: max_y - min_y };
             const colour = frame.kept === true ? '#ffc400' : frame.kept === false ? '#9e9e9e' : WARNING;
             return <g key={frame.unit} data-unit-frame={frame.unit} data-kept={frame.kept === null ? undefined : String(frame.kept)}>
                 {frame.kept === false && <Rect {...bounds} fill={LAYOUT_GROUND} fillOpacity={0.62} rx={6} />}
                 <Rect {...bounds} fill="none" stroke={colour} strokeWidth={frame.kept === true ? 4 : 2} strokeDasharray={frame.kept === false ? '6 4' : undefined} rx={6} />
-                <text x={px(minX) + 4} y={px(minY) + 14} fontSize={12} fontWeight={700} fill={colour} stroke={INK} strokeWidth={3} paintOrder="stroke">{frame.label}</text>
+                <text x={px(min_x) + 4} y={px(min_y) + 14} fontSize={12} fontWeight={700} fill={colour} stroke={INK} strokeWidth={3} paintOrder="stroke">{frame.label}</text>
             </g>;
         })}
     </g>;
@@ -133,11 +133,11 @@ function TakenFrames({ layout, taken }: { layout: Layout; taken: ReadonlyMap<str
                 ...layout.inserters.filter(inserter => taken.get(`inserter:${inserter.id}`) === unit).map(inserter => ({ x: inserter.x, y: inserter.y, w: 1, h: 1 })),
             ];
             if (parts.length === 0) return null;
-            const minX = Math.min(...parts.map(p => p.x - p.w / 2)) - 0.7, maxX = Math.max(...parts.map(p => p.x + p.w / 2)) + 0.7;
-            const minY = Math.min(...parts.map(p => p.y - p.h / 2)) - 0.7, maxY = Math.max(...parts.map(p => p.y + p.h / 2)) + 0.7;
+            const min_x = Math.min(...parts.map(p => p.x - p.w / 2)) - 0.7, max_x = Math.max(...parts.map(p => p.x + p.w / 2)) + 0.7;
+            const min_y = Math.min(...parts.map(p => p.y - p.h / 2)) - 0.7, max_y = Math.max(...parts.map(p => p.y + p.h / 2)) + 0.7;
             return <g key={unit} data-taken-unit={unit}>
-                <Rect x={(minX + maxX) / 2} y={(minY + maxY) / 2} width={maxX - minX} height={maxY - minY} fill="none" stroke={INK} strokeWidth={6} rx={7} />
-                <Rect x={(minX + maxX) / 2} y={(minY + maxY) / 2} width={maxX - minX} height={maxY - minY} fill="none" stroke={TAKEN} strokeWidth={3} rx={7} />
+                <Rect x={(min_x + max_x) / 2} y={(min_y + max_y) / 2} width={max_x - min_x} height={max_y - min_y} fill="none" stroke={INK} strokeWidth={6} rx={7} />
+                <Rect x={(min_x + max_x) / 2} y={(min_y + max_y) / 2} width={max_x - min_x} height={max_y - min_y} fill="none" stroke={TAKEN} strokeWidth={3} rx={7} />
             </g>;
         })}
     </g>;
@@ -150,7 +150,7 @@ function Rect({ x, y, width, height, ...props }: { x: number; y: number; width: 
 function Footprint({ box, tint, selected }: { box: LayoutBox; tint: number | undefined; selected: boolean }) {
     const outline = selected ? { stroke: SELECTED, strokeWidth: 3.5 } : { stroke: INK, strokeWidth: 1.5 };
     const halo = tint === undefined ? null : <Rect x={box.x} y={box.y} width={box.width + 1} height={box.height + 1} fill={regionColour(tint)} rx={6} />;
-    if (box.freeFacing) {
+    if (box.free_facing) {
         // no orientation in the config: both footprints, drawn as outlines, and the place of its middle
         return (
             <>
@@ -177,7 +177,7 @@ function NotClockedBox({ box }: { box: LayoutNotClocked }) {
     const hatch = useId();
     const machine = entityLabel('machine', box.entity_number);
     const label = `${machine}, ${box.words}`;
-    const fontSize = Math.min(box.width, box.height) >= 3 ? 10 : 7;
+    const font_size = Math.min(box.width, box.height) >= 3 ? 10 : 7;
     return (
         <g role="img" aria-label={label} data-not-clocked={box.entity_number}>
             <title>{label}</title>
@@ -188,9 +188,9 @@ function NotClockedBox({ box }: { box: LayoutNotClocked }) {
                     <path d="M0 0V8" stroke={NOT_CLOCKED_HATCH} strokeWidth={3} />
                 </pattern>
             </defs>
-            <text x={px(box.x)} y={px(box.y) - fontSize / 2} textAnchor="middle" dominantBaseline="middle" fontSize={fontSize} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none">
+            <text x={px(box.x)} y={px(box.y) - font_size / 2} textAnchor="middle" dominantBaseline="middle" fontSize={font_size} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none">
                 <tspan>{machine}</tspan>
-                <tspan x={px(box.x)} dy={fontSize + 2}>not clocked</tspan>
+                <tspan x={px(box.x)} dy={font_size + 2}>not clocked</tspan>
             </text>
         </g>
     );
@@ -216,49 +216,49 @@ export interface BoxName {
 function SvgIcon({ name, recipe = false, x, y, size, fallback = null }: {
     name: string | ItemRef | undefined; recipe?: boolean; x: number; y: number; size: number; fallback?: ReactNode;
 }) {
-    const [failedPath, setFailedPath] = useState<string | null>(null);
-    const iconPath = name === undefined ? null : factorioIconPath(name, recipe);
+    const [failed_path, setFailedPath] = useState<string | null>(null);
+    const icon_path = name === undefined ? null : factorioIconPath(name, recipe);
     const quality = isItemRef(name) && name.quality !== 'normal' ? name.quality : undefined;
-    if (iconPath === null || failedPath === iconPath) return <>
+    if (icon_path === null || failed_path === icon_path) return <>
         {fallback}
-        {quality !== undefined && <WithQuality quality={quality} size={size} svgPosition={{ x, y }}>{null}</WithQuality>}
+        {quality !== undefined && <WithQuality quality={quality} size={size} svg_position={{ x, y }}>{null}</WithQuality>}
     </>;
     const sprite = (
         <image
-            key={iconPath}
-            href={iconPath}
+            key={icon_path}
+            href={icon_path}
             x={quality === undefined ? x : 0}
             y={quality === undefined ? y : 0}
             width={size}
             height={size}
             preserveAspectRatio="xMidYMid meet"
             style={{ imageRendering: 'pixelated' }}
-            onError={() => setFailedPath(iconPath)}
+            onError={() => setFailedPath(icon_path)}
         />
     );
-    return quality === undefined ? sprite : <WithQuality quality={quality} size={size} svgPosition={{ x, y }}>{sprite}</WithQuality>;
+    return quality === undefined ? sprite : <WithQuality quality={quality} size={size} svg_position={{ x, y }}>{sprite}</WithQuality>;
 }
 
 function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {
     const { plainItemLabel } = useGameNames();
     const detail = !name.recipe && isItemRef(name.icon) ? plainItemLabel(name.icon) : name.detail;
     // a marker has no box of its own: its label is one tile around it
-    const small = box.freeFacing || box.unsized;
-    const span = small ? 1 : box.width, spanHeight = small ? 1 : box.height;
-    const left = px(box.x - span / 2), top = px(box.y - spanHeight / 2);
-    const width = px(span), height = px(spanHeight);
-    const side = Math.min(span, spanHeight) * PX;
-    const iconSize = Math.min(40, Math.round(side * 0.52)), cornerSize = Math.round(Math.min(24, side * 0.3));
-    const idText = String(name.id);
-    const badgeWidth = Math.max(14, idText.length * 7 + 6), badgeHeight = 15;
+    const small = box.free_facing || box.unsized;
+    const span = small ? 1 : box.width, span_height = small ? 1 : box.height;
+    const left = px(box.x - span / 2), top = px(box.y - span_height / 2);
+    const width = px(span), height = px(span_height);
+    const side = Math.min(span, span_height) * PX;
+    const icon_size = Math.min(40, Math.round(side * 0.52)), corner_size = Math.round(Math.min(24, side * 0.3));
+    const id_text = String(name.id);
+    const badge_width = Math.max(14, id_text.length * 7 + 6), badge_height = 15;
     return (
         <g pointerEvents="none" data-box-label="">
             <SvgIcon
                 name={name.icon}
                 recipe={name.recipe}
-                x={left + (width - iconSize) / 2}
-                y={top + (height - iconSize) / 2}
-                size={iconSize}
+                x={left + (width - icon_size) / 2}
+                y={top + (height - icon_size) / 2}
+                size={icon_size}
                 fallback={detail ? (
                     <text x={left + width / 2} y={top + height / 2} textAnchor="middle" dominantBaseline="central" fontSize={9.5} fill={INK}>
                         {detail}
@@ -266,11 +266,11 @@ function BoxLabel({ box, name }: { box: LayoutBox; name: BoxName }) {
                 ) : null}
             />
             {name.corner && !small && (
-                <SvgIcon name={name.corner} x={left + width - cornerSize - 2} y={top + height - cornerSize - 2} size={cornerSize} />
+                <SvgIcon name={name.corner} x={left + width - corner_size - 2} y={top + height - corner_size - 2} size={corner_size} />
             )}
-            <rect data-box-number-bg="" x={left + 2} y={top + 2} width={badgeWidth} height={badgeHeight} fill={INK} stroke={RIM} strokeWidth={1} />
-            <text data-box-number="" x={left + 2 + badgeWidth / 2} y={top + 2 + badgeHeight / 2 + 0.5} textAnchor="middle" dominantBaseline="central"
-                fontSize={10} fontWeight={700} fontFamily="sans-serif" fill="#ffffff">{idText}</text>
+            <rect data-box-number-bg="" x={left + 2} y={top + 2} width={badge_width} height={badge_height} fill={INK} stroke={RIM} strokeWidth={1} />
+            <text data-box-number="" x={left + 2 + badge_width / 2} y={top + 2 + badge_height / 2 + 0.5} textAnchor="middle" dominantBaseline="central"
+                fontSize={10} fontWeight={700} fontFamily="sans-serif" fill="#ffffff">{id_text}</text>
         </g>
     );
 }
@@ -309,12 +309,12 @@ function BeltLanes({ belt, direction }: { belt: LaneEditorBelt; direction: numbe
     );
 }
 
-function BeltTile({ tile, onPick, description, selected, lanes, anchorRef, onPoint }: { tile: LayoutBeltTile; onPick(): void; description?: string; selected: boolean; lanes?: LaneEditorBelt; anchorRef?: Ref<SVGGElement>; onPoint?(on: boolean): void }) {
-    const colour = beltColour(tile.beltId);
+function BeltTile({ tile, onPick, description, selected, lanes, anchor_ref, onPoint }: { tile: LayoutBeltTile; onPick(): void; description?: string; selected: boolean; lanes?: LaneEditorBelt; anchor_ref?: Ref<SVGGElement>; onPoint?(on: boolean): void }) {
+    const colour = beltColour(tile.belt_id);
     // a tile is drawn with its lanes where the mode knows the way the belt runs there
     const direction = lanes === undefined ? null : (lanes.directions.get(tileKey(tile.x, tile.y)) ?? tile.direction);
     return (
-        <Pickable label={entityLabel('belt', tile.beltId)} description={description} selected={selected} onPick={onPick} anchorRef={anchorRef} onPoint={onPoint}>
+        <Pickable label={entityLabel('belt', tile.belt_id)} description={description} selected={selected} onPick={onPick} anchor_ref={anchor_ref} onPoint={onPoint}>
             <Rect x={tile.x} y={tile.y} width={1} height={1} fill={colour} stroke={selected ? SELECTED : RIM} strokeWidth={selected ? 3.5 : 1.5} />
             {lanes !== undefined && direction !== null ? (
                 <g transform={`translate(${px(tile.x)} ${px(tile.y)})`}><BeltLanes belt={lanes} direction={direction} /></g>
@@ -371,7 +371,7 @@ function GroundInserterMark({ inserter, badge }: { inserter: GroundInserter; bad
 
 function InserterBadge({ inserter, twins, selected, on = false }: { inserter: LayoutInserter; twins: readonly number[] | undefined; selected: boolean; on?: boolean }) {
     const text = String(inserter.number);
-    const { x, y, badgeWidth: width } = badgeBox(inserter, twins);
+    const { x, y, badge_width: width } = badgeBox(inserter, twins);
     return (
         <g pointerEvents="none">
             <rect x={x} y={y} width={width} height={15} rx={5} fill={on ? ON_FILL : '#ffffff'} stroke={selected ? SELECTED : INK} strokeWidth={selected ? 3.5 : 1.5} data-inserter-badge data-on={on ? '' : undefined} />
@@ -425,11 +425,11 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
     const point = (kind: EntityClickType, id: number) => playback?.onPoint ? (on: boolean) => playback.onPoint?.(on ? { kind, id } : null) : undefined;
     const isSelected = (kind: EntityClickType, id: number) => selection?.kind === kind && selection.id === id;
     const tintOf = (kind: string, id: number) => tints?.of.get(`${kind}:${id}`);
-    const marked = (samePlace: readonly unknown[]) => samePlace.length > 0;
+    const marked = (same_place: readonly unknown[]) => same_place.length > 0;
     const selected = selection === null || combinators === null ? undefined : combinators.get(`${selection.kind}:${selection.id}`);
     const { itemLabel } = useGameNames();
     // the editor of a belt is anchored on its first tile
-    const anchorTile = lanes?.anchorBelt == null ? undefined : layout.beltTiles.find(tile => tile.beltId === lanes.anchorBelt);
+    const anchor_tile = lanes?.anchor_belt == null ? undefined : layout.belt_tiles.find(tile => tile.belt_id === lanes.anchor_belt);
     return (
         <g>
             {/* halos first, so no region tint covers an entity */}
@@ -437,7 +437,7 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
                 const tint = tintOf('inserter', inserter.id);
                 return tint === undefined ? null : <Rect key={`halo-${index}`} x={inserter.x} y={inserter.y} width={1.5} height={1.5} fill={regionColour(tint)} rx={6} />;
             })}
-            {layout.notClocked.map(box => <NotClockedBox key={`not-clocked-${box.entity_number}`} box={box} />)}
+            {layout.not_clocked.map(box => <NotClockedBox key={`not-clocked-${box.entity_number}`} box={box} />)}
             {layout.boxes.map(box => {
                 const key = `${box.kind}:${box.id}`;
                 const name: BoxName = names.get(key) ?? { title: entityLabel(box.kind, box.id), id: box.id, icon: box.name };
@@ -449,19 +449,19 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
                         <title>{detail ? `${name.title}: ${detail}` : name.title}</title>
                         <Footprint box={box} tint={tintOf(box.kind, box.id)} selected={isSelected(box.kind, box.id)} />
                         <BoxLabel box={box} name={name} />
-                        {marked(box.samePlace) && <Rect x={box.x} y={box.y} width={Math.min(box.width, 1.2) + 0.2} height={Math.min(box.height, 1.2) + 0.2} fill="none" stroke={WARNING} strokeWidth={2} strokeDasharray="3 2" data-same-place />}
+                        {marked(box.same_place) && <Rect x={box.x} y={box.y} width={Math.min(box.width, 1.2) + 0.2} height={Math.min(box.height, 1.2) + 0.2} fill="none" stroke={WARNING} strokeWidth={2} strokeDasharray="3 2" data-same-place />}
                     </Pickable>
                 );
             })}
-            {layout.beltTiles.map(tile => (
-                <BeltTile key={`${tile.beltId}|${tile.x}|${tile.y}`} tile={tile} selected={isSelected('belt', tile.beltId)} onPick={() => onSelect('belt', tile.beltId)} description={description}
-                    lanes={lanes?.belts.get(tile.beltId)} anchorRef={tile === anchorTile ? lanes?.onAnchor : undefined} onPoint={point('belt', tile.beltId)} />
+            {layout.belt_tiles.map(tile => (
+                <BeltTile key={`${tile.belt_id}|${tile.x}|${tile.y}`} tile={tile} selected={isSelected('belt', tile.belt_id)} onPick={() => onSelect('belt', tile.belt_id)} description={description}
+                    lanes={lanes?.belts.get(tile.belt_id)} anchor_ref={tile === anchor_tile ? lanes?.onAnchor : undefined} onPoint={point('belt', tile.belt_id)} />
             ))}
             {layout.inserters.map((inserter, index) => (
                 <Pickable key={`inserter-${index}`} label={entityLabel('inserter', inserter.id)} description={description} selected={isSelected('inserter', inserter.id)} onPick={() => onSelect('inserter', inserter.id)} onPoint={point('inserter', inserter.id)}>
                     <rect x={px(inserter.x) - PX * 0.5} y={px(inserter.y) - PX * 0.5} width={PX} height={PX} fill="transparent" />
                     <InserterBody inserter={inserter} />
-                    {marked(inserter.samePlace) && <Rect x={inserter.x} y={inserter.y} width={1} height={1} fill="none" stroke={WARNING} strokeWidth={2} strokeDasharray="3 2" data-same-place />}
+                    {marked(inserter.same_place) && <Rect x={inserter.x} y={inserter.y} width={1} height={1} fill="none" stroke={WARNING} strokeWidth={2} strokeDasharray="3 2" data-same-place />}
                 </Pickable>
             ))}
             {selected !== undefined && <JoinLine layout={layout} combinator={selected} />}
@@ -470,8 +470,8 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
                 {layout.boxes.map(box => playback.outlined.has(`${box.kind}:${box.id}`) && (
                     <Rect key={`o-${box.kind}-${box.id}`} x={box.x} y={box.y} width={box.width + 0.24} height={box.height + 0.24} fill="none" stroke={OUTLINE} strokeWidth={4} rx={4} />
                 ))}
-                {layout.beltTiles.map(tile => playback.outlined.has(`belt:${tile.beltId}`) && (
-                    <Rect key={`o-b-${tile.beltId}-${tile.x}-${tile.y}`} x={tile.x} y={tile.y} width={1.16} height={1.16} fill="none" stroke={OUTLINE} strokeWidth={3.5} rx={3} />
+                {layout.belt_tiles.map(tile => playback.outlined.has(`belt:${tile.belt_id}`) && (
+                    <Rect key={`o-b-${tile.belt_id}-${tile.x}-${tile.y}`} x={tile.x} y={tile.y} width={1.16} height={1.16} fill="none" stroke={OUTLINE} strokeWidth={3.5} rx={3} />
                 ))}
                 {layout.inserters.map((inserter, index) => playback.outlined.has(`inserter:${inserter.id}`) && (
                     <Rect key={`o-i-${inserter.id}-${index}`} x={inserter.x} y={inserter.y} width={1.16} height={1.16} fill="none" stroke={OUTLINE} strokeWidth={4} rx={4} />
@@ -480,15 +480,15 @@ function LayoutPictureComponent({ docked, layout, marks, names, tints, outline =
             {layout.inserters.map((inserter, index) => (
                 <InserterBadge key={`badge-${index}`} inserter={inserter} twins={combinators === null ? tints?.twins.get(inserter.id) : undefined} selected={isSelected('inserter', inserter.id)} on={playback?.on.has(inserter.id)} />
             ))}
-            {layout.groundInserters.map((inserter, index) => (
-                <GroundInserterMark key={inserter.entity_number} inserter={inserter} badge={marks.groundBadges[index]} />
+            {layout.ground_inserters.map((inserter, index) => (
+                <GroundInserterMark key={inserter.entity_number} inserter={inserter} badge={marks.ground_badges[index]} />
             ))}
             {/* the belt labels, each at a corner of its tile that no number covers */}
-            {layout.beltTiles.map((tile, index) => {
-                const label = { x: marks.beltLabels[index].x, y: marks.beltLabels[index].y + 8 };
+            {layout.belt_tiles.map((tile, index) => {
+                const label = { x: marks.belt_labels[index].x, y: marks.belt_labels[index].y + 8 };
                 return (
-                    <text key={`label-${tile.beltId}|${tile.x}|${tile.y}`} x={label.x} y={label.y} fontSize={docked ? 11.5 : 8.5} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none" data-belt-label>
-                        {`b${tile.beltId}`}
+                    <text key={`label-${tile.belt_id}|${tile.x}|${tile.y}`} x={label.x} y={label.y} fontSize={docked ? 11.5 : 8.5} fontWeight={700} fill="#ffffff" stroke={INK} strokeWidth={2} paintOrder="stroke" pointerEvents="none" data-belt-label>
+                        {`b${tile.belt_id}`}
                     </text>
                 );
             })}

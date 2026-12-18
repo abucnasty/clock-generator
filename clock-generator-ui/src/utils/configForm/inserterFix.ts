@@ -77,11 +77,11 @@ function hasItemConnection(config: ConfigFormData, issue: InserterCoverageIssue,
 
 /** Why an offered repair cannot change this build's imported geometry. */
 export function inserterFixProblem(config: Pick<ConfigFormData, 'inserters' | 'belts'>, fix: InserterFixOption, issue?: InserterCoverageIssue): string | null {
-    const beltId = fix.type === 'fill_empty_lane' ? fix.belt_id
+    const belt_id = fix.type === 'fill_empty_lane' ? fix.belt_id
         : fix.type === 'existing_connection' && fix.endpoint_type === 'belt' && issue?.kind === 'missing_output_inserter' ? fix.endpoint_id : null;
-    return beltId !== null && config.belts.some(belt => belt.id === beltId)
-        && hasImportedBeltDrops(config.inserters, beltId)
-        ? `${entityLabel('belt', beltId)}: ${DROP_BELT_READ_ONLY}` : null;
+    return belt_id !== null && config.belts.some(belt => belt.id === belt_id)
+        && hasImportedBeltDrops(config.inserters, belt_id)
+        ? `${entityLabel('belt', belt_id)}: ${DROP_BELT_READ_ONLY}` : null;
 }
 
 /** Adds the inserter, belt lane, belt or chest that the chosen fix calls for. */
@@ -110,42 +110,42 @@ export function applyInserterFix(
         if (!prev.machines.some(machine => machine.id === fix.source_machine_id)
             || prev.inserters.some(inserter => inserter.source.type === 'machine' && inserter.source.id === fix.source_machine_id
                 && inserter.sink.type === 'machine' && inserter.sink.id === issue.machine_id)) return prev;
-        const stackSize = inferStackSize(prev);
-        const newInserter: InserterFormData = {
+        const stack_size = inferStackSize(prev);
+        const new_inserter: InserterFormData = {
             id: nextId(prev, 'inserters'),
             _uuid: crypto.randomUUID(),
             source: { type: 'machine', id: fix.source_machine_id },
             sink: { type: 'machine', id: issue.machine_id },
-            stack_size: stackSize,
+            stack_size,
         };
         return {
             ...prev,
-            inserters: [...prev.inserters, newInserter],
+            inserters: [...prev.inserters, new_inserter],
         };
     }
 
     // ── the item on the empty lane of a belt that feeds the machine (input only, no new inserter needed) ─
     if (fix.type === 'fill_empty_lane') {
-        const beltIdx = prev.belts.findIndex((b) => b.id === fix.belt_id);
-        const empty = beltIdx === -1 ? -1 : prev.belts[beltIdx].lanes.findIndex(lane => lane.ingredient === null);
+        const belt_idx = prev.belts.findIndex((b) => b.id === fix.belt_id);
+        const empty = belt_idx === -1 ? -1 : prev.belts[belt_idx].lanes.findIndex(lane => lane.ingredient === null);
         if (empty === -1) return prev;
-        const belt = prev.belts[beltIdx];
+        const belt = prev.belts[belt_idx];
         const lanes = [...belt.lanes] as BeltFormData['lanes'];
         lanes[empty] = { ...lanes[empty], ingredient: fix.item_name };
         return {
             ...prev,
-            belts: prev.belts.map((b, i) => (i === beltIdx ? { ...belt, lanes } : b)),
+            belts: prev.belts.map((b, i) => (i === belt_idx ? { ...belt, lanes } : b)),
         };
     }
 
-    const stackSize = inferStackSize(prev);
+    const inferred_stack_size = inferStackSize(prev);
 
     // ── new belt + new inserter ───────────────────────────────────────
     if (fix.type === 'new_belt') {
         if (hasItemConnection(prev, issue, fix.item_name)) return prev;
-        const newBeltId = nextId(prev, 'belts');
-        const newBelt: BeltFormData = {
-            id: newBeltId,
+        const new_belt_id = nextId(prev, 'belts');
+        const new_belt: BeltFormData = {
+            id: new_belt_id,
             _uuid: crypto.randomUUID(),
             type: inferBeltType(prev),
             // a belt the machine takes from carries the item on lane 1; one it drops onto, on both lanes (no drop spot)
@@ -154,34 +154,34 @@ export function applyInserterFix(
                 { ingredient: issue.kind === 'missing_input_inserter' ? null : fix.item_name, stack_size: BELT_FORM_DEFAULT_STACK_SIZE },
             ],
         };
-        const newInserter: InserterFormData = issue.kind === 'missing_input_inserter'
-            ? { id: nextId(prev, 'inserters'), _uuid: crypto.randomUUID(), source: { type: 'belt', id: newBeltId }, sink: { type: 'machine', id: issue.machine_id }, stack_size: stackSize }
-            : { id: nextId(prev, 'inserters'), _uuid: crypto.randomUUID(), source: { type: 'machine', id: issue.machine_id }, sink: { type: 'belt', id: newBeltId }, stack_size: stackSize };
+        const new_inserter: InserterFormData = issue.kind === 'missing_input_inserter'
+            ? { id: nextId(prev, 'inserters'), _uuid: crypto.randomUUID(), source: { type: 'belt', id: new_belt_id }, sink: { type: 'machine', id: issue.machine_id }, stack_size: inferred_stack_size }
+            : { id: nextId(prev, 'inserters'), _uuid: crypto.randomUUID(), source: { type: 'machine', id: issue.machine_id }, sink: { type: 'belt', id: new_belt_id }, stack_size: inferred_stack_size };
         return {
             ...prev,
-            belts: [...prev.belts, newBelt],
-            inserters: [...prev.inserters, newInserter],
+            belts: [...prev.belts, new_belt],
+            inserters: [...prev.inserters, new_inserter],
         };
     }
 
     // ── infinity chest + new inserter ────────────────────────────────
     if (fix.type === 'infinity_chest') {
         if (hasItemConnection(prev, issue, fix.item_name)) return prev;
-        const newChestId = nextId(prev, 'chests');
-        const newChest: InfinityChestFormData = {
+        const new_chest_id = nextId(prev, 'chests');
+        const new_chest: InfinityChestFormData = {
             type: ChestType.INFINITY_CHEST,
-            id: newChestId,
+            id: new_chest_id,
             _uuid: crypto.randomUUID(),
             item_filter: issue.kind === 'missing_input_inserter' ? [{ item_name: fix.item_name, request_count: 100 }] : [],
             ...(issue.kind === 'missing_output_inserter' && { remove_unfiltered_items: true }),
         };
-        const newInserter: InserterFormData = issue.kind === 'missing_input_inserter'
-            ? { id: nextId(prev, 'inserters'), _uuid: crypto.randomUUID(), source: { type: 'chest', id: newChestId }, sink: { type: 'machine', id: issue.machine_id }, stack_size: stackSize }
-            : { id: nextId(prev, 'inserters'), _uuid: crypto.randomUUID(), source: { type: 'machine', id: issue.machine_id }, sink: { type: 'chest', id: newChestId }, stack_size: stackSize };
+        const new_inserter: InserterFormData = issue.kind === 'missing_input_inserter'
+            ? { id: nextId(prev, 'inserters'), _uuid: crypto.randomUUID(), source: { type: 'chest', id: new_chest_id }, sink: { type: 'machine', id: issue.machine_id }, stack_size: inferred_stack_size }
+            : { id: nextId(prev, 'inserters'), _uuid: crypto.randomUUID(), source: { type: 'machine', id: issue.machine_id }, sink: { type: 'chest', id: new_chest_id }, stack_size: inferred_stack_size };
         return {
             ...prev,
-            chests: [...prev.chests, newChest],
-            inserters: [...prev.inserters, newInserter],
+            chests: [...prev.chests, new_chest],
+            inserters: [...prev.inserters, new_inserter],
         };
     }
 

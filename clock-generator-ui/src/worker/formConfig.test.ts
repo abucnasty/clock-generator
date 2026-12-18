@@ -106,9 +106,9 @@ describe('parseFormConfig', () => {
         const cases = [1, 0.0001, 1 / 3];
         for (const copies of cases) {
             const config = formDataToConfig(edits.updateSetpoint(createDefaultConfig(), 'copies', copies));
-            const withoutMachines: Record<string, unknown> = { ...config };
-            delete withoutMachines.machines;
-            expect(parseFormConfig(ConfigSchema, withoutMachines).success, String(copies)).toBe(false);
+            const without_machines: Record<string, unknown> = { ...config };
+            delete without_machines.machines;
+            expect(parseFormConfig(ConfigSchema, without_machines).success, String(copies)).toBe(false);
             for (const malformed of [
                 { machines: 'broken' },
                 { machines: [{ ...config.machines[0], id: 1.5 }] },
@@ -194,9 +194,9 @@ it("defaults recipe quality only on top-level machine recipes and checks saved d
         fluid_topology: { machines: [{ recipe: 'casting-iron', recipe_quality: 'normal' }] },
         research: { base: { machines: [{ recipe: 'iron-gear-wheel' }] } },
     };
-    const withQuality = withFormItemQualities(draft);
-    expect(withQuality).toEqual({ ...draft, machines: [{ recipe: null }, { recipe: { name: 'iron-gear-wheel', quality: 'normal' as const } }] });
-    expect(hasFormItemRefs(withQuality)).toBe(true);
+    const with_quality = withFormItemQualities(draft);
+    expect(with_quality).toEqual({ ...draft, machines: [{ recipe: null }, { recipe: { name: 'iron-gear-wheel', quality: 'normal' as const } }] });
+    expect(hasFormItemRefs(with_quality)).toBe(true);
     expect(hasFormItemRefs({ ...draft, machines: [{ recipe: 'iron-gear-wheel' }] })).toBe(false);
 
     const config = formDataToConfig(createDefaultConfig());

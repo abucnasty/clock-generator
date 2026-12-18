@@ -95,7 +95,7 @@ it('offers removal only for an output infinity chest that needs it', () => {
 it('starts a compact machine row with its physical target visible and route details unmounted until disclosed', async () => {
     const summary = transfer(null, result('electronic-circuit', 'none', 'covered', { inserter_id: 4, target: { type: 'belt', id: 2 } }),
         result('advanced-circuit', 'none', 'covered', { inserter_id: 5, target: { type: 'belt', id: 3 } }));
-    const { user } = showPanel({ collapsible: true, summary, control: <ResultTargetField machine={{ id: 7 }} machineLabel="Machine 7"
+    const { user } = showPanel({ collapsible: true, summary, control: <ResultTargetField machine={{ id: 7 }} machine_label="Machine 7"
         build={{ machines: [], chests: [], belts: [], inserters: [], drills: [] }} onChange={vi.fn()} /> });
     expect(screen.getByRole<HTMLInputElement>('combobox', { name: resultTargetName('Machine 7') }).value).toBe(RESULT_TARGET_TEXT.none);
     const routes = screen.getByRole('button', { name: 'Output routes (2)' });
@@ -113,7 +113,7 @@ it('starts a compact machine row with its physical target visible and route deta
 });
 
 it('keeps missing-route counts and generation refusals visible while details are collapsed', () => {
-    showPanel({ collapsible: true, summary: transfer(MACHINE_8, REJECTED), generationIssues: [
+    showPanel({ collapsible: true, summary: transfer(MACHINE_8, REJECTED), generation_issues: [
         { code: 'no-accepted-results', machine_id: 7, target_machine_id: 8, accepted_items: [], message: 'This physical target cannot be clocked.' },
     ] });
     expect(screen.getByText('1 output needs a route')).toBeDefined();

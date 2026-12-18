@@ -58,14 +58,14 @@ export interface TimingRow {
     /** Programmed bars repeat every window cycle; recorded bars (swings, activity) stand once */
     repeats: boolean;
     /** Recorded rows: the recording covers ticks [0, recordedEnd) */
-    recordedEnd?: number;
+    recorded_end?: number;
     /** Said in place of bars: "Always on", "No windows" */
     note?: string;
     /** The row's programmed enable windows, for grouping and the compare notes */
-    windowsKey: string;
-    windowCount: number;
+    windows_key: string;
+    window_count: number;
     /** Recorded swings (hand loads delivered) in the recorded window cycle */
-    swingCount: number;
+    swing_count: number;
 }
 
 /** The build's ends, as a group names them: a belt or chest itself, a machine by its recipe */
@@ -110,8 +110,8 @@ function baseRows(config: Config | null | undefined, clock: ClockAlternativeView
         const windows = raw === undefined ? null : normalizeWindows(raw, W);
         const shared = {
             id, kind, number, bars: [], repeats: true,
-            windowsKey: windows === null ? 'always' : JSON.stringify(windows.map(window => window.segments.map(segment => [segment.start, segment.end]))),
-            windowCount: windows?.length ?? 0, swingCount: recording ? loadsOf(recording, id).filter(load => load.dropped > 0).length : 0,
+            windows_key: windows === null ? 'always' : JSON.stringify(windows.map(window => window.segments.map(segment => [segment.start, segment.end]))),
+            window_count: windows?.length ?? 0, swing_count: recording ? loadsOf(recording, id).filter(load => load.dropped > 0).length : 0,
         };
         if (kind === 'drill') {
             const drill = config?.drills?.configs?.find(it => it.id === number);
@@ -206,7 +206,7 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
         if (view === 'transfers') {
             if (!recording) return { ...row, repeats: false, note: 'Recording…' };
             const bars = swingBars(recording, row.id, styles, itemLabel);
-            return { ...row, bars, repeats: false, recordedEnd: recording.end_tick, note: bars.length ? undefined : 'No swings' };
+            return { ...row, bars, repeats: false, recorded_end: recording.end_tick, note: bars.length ? undefined : 'No swings' };
         }
         if (view === 'activity') return activityRow(row, recording, W);
         const raw = clock.clockWindows[row.id];
@@ -239,16 +239,16 @@ export function rowsOf(view: TimingView, config: Config | null | undefined, cloc
     const machines = (recording?.entities ?? []).filter(entity => entity.type === 'machine').map((entity): TimingRow => {
         const number = Number(entity.id.split(':')[1]);
         return activityRow({ id: entity.id, kind: 'machine', number, label: entityLabel('machine', number), items: [], recipe: entity.recipe ? recipeRef(entity.recipe) : undefined,
-            bars: [], repeats: false, windowsKey: 'machine', windowCount: 0, swingCount: 0 }, recording, W);
+            bars: [], repeats: false, windows_key: 'machine', window_count: 0, swing_count: 0 }, recording, W);
     });
     return [...rows, ...machines.sort((a, b) => a.number - b.number)];
 }
 
-function activityRow(row: TimingRow, recording: TimelineRecording | null, W: number): TimingRow {
+function activityRow(row: TimingRow, recording: TimelineRecording | null, w: number): TimingRow {
     const entity = recording?.entities.find(it => it.id === row.id);
     const state = entity?.signals.find(signal => signal.id === 'state');
-    if (!state) return { ...row, repeats: false, bars: [], recordedEnd: recording ? 0 : undefined, note: recording ? 'Not recorded' : 'Recording…' };
-    const end = recording?.end_tick ?? W;
+    if (!state) return { ...row, repeats: false, bars: [], recorded_end: recording ? 0 : undefined, note: recording ? 'Not recorded' : 'Recording…' };
+    const end = recording?.end_tick ?? w;
     const bars: Bar[] = [];
     for (let i = 0; i < state.ticks.length; i++) {
         const start = state.ticks[i], stop = Math.min(state.ticks[i + 1] ?? end, end);
@@ -256,7 +256,7 @@ function activityRow(row: TimingRow, recording: TimelineRecording | null, W: num
         if (stop <= start || isItemRef(value) || typeof value !== 'string') continue;
         bars.push({ start, end: stop, styles: [timelineStateStyle(value)], text: timelineStateLabel(value), state: value.toLowerCase() });
     }
-    return { ...row, bars, repeats: false, recordedEnd: end };
+    return { ...row, bars, repeats: false, recorded_end: end };
 }
 
 /** Number ranges: "1–2, 4" */
@@ -295,7 +295,7 @@ export interface RowGroup {
 
 /** The kind of an end, for "like entities": any belt, any chest, a machine of one recipe, any drill */
 const kindOf = (ends: End[]) => [...new Set(ends.map(end => end.type === 'machine' ? end.key : end.type))].sort().join('+');
-const windowsOfGroup = (group: RowGroup) => [...new Set(group.rows.map(row => row.windowsKey))].sort().join('|');
+const windowsOfGroup = (group: RowGroup) => [...new Set(group.rows.map(row => row.windows_key))].sort().join('|');
 
 /**
  * Rows grouped by where they take from and drop to, by item, or one group. By source → sink, groups whose sources are the
@@ -308,19 +308,19 @@ export function groupRows(rows: TimingRow[], by: GroupBy, itemLabel: (item: Item
     let groups: RowGroup[];
     if (by === 'none') groups = [{ key: 'all', title: '', sources: [], sinks: [], items: [], rows: [...movers] }];
     else {
-        const allItems = [...new ItemSet(movers.flatMap(row => row.items))].sort(compareItems);
-        const itemIndices = new ItemMap(allItems.map((item, index) => [item, index]));
-        const byKey = new Map<string, RowGroup>();
+        const all_items = [...new ItemSet(movers.flatMap(row => row.items))].sort(compareItems);
+        const item_indices = new ItemMap(all_items.map((item, index) => [item, index]));
+        const by_key = new Map<string, RowGroup>();
         for (const row of movers) {
-            const key = by === 'route' ? `${row.source?.key ?? '?'}>${row.sink?.key ?? '?'}` : [...new ItemSet(row.items)].sort(compareItems).map(item => itemIndices.get(item)).join('+') || '?';
-            const group = byKey.get(key) ?? { key, title: '', sources: [], sinks: [], items: [], rows: [] };
+            const key = by === 'route' ? `${row.source?.key ?? '?'}>${row.sink?.key ?? '?'}` : [...new ItemSet(row.items)].sort(compareItems).map(item => item_indices.get(item)).join('+') || '?';
+            const group = by_key.get(key) ?? { key, title: '', sources: [], sinks: [], items: [], rows: [] };
             group.rows.push(row);
             if (row.source) group.sources.push(row.source);
             if (row.sink) group.sinks.push(row.sink);
             for (const item of row.items) if (!group.items.some(entry => sameItem(entry, item))) group.items.push(item);
-            byKey.set(key, group);
+            by_key.set(key, group);
         }
-        groups = [...byKey.values()].sort((a, b) => a.rows[0].number - b.rows[0].number);
+        groups = [...by_key.values()].sort((a, b) => a.rows[0].number - b.rows[0].number);
         if (by === 'route') {
             const merged: RowGroup[] = [];
             for (const group of groups) {

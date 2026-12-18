@@ -19,13 +19,13 @@ import { nameInSentence } from './entityLabel';
 type EntityType = 'inserter' | 'drill';
 
 /** "inserter" or "mining drill", as the rule editor's sentences name the entity */
-export function entityNoun(entityType: EntityType): string {
-    return entityType === 'drill' ? 'mining drill' : 'inserter';
+export function entityNoun(entity_type: EntityType): string {
+    return entity_type === 'drill' ? 'mining drill' : 'inserter';
 }
 
 /** The words the rule editor shows, besides the problems (`ruleProblems.ts`) */
 export const RULE_COPY = {
-    legend: (entityType: EntityType) => `Choose when this ${entityNoun(entityType)} is switched on.`,
+    legend: (entity_type: EntityType) => `Choose when this ${entityNoun(entity_type)} is switched on.`,
     sentenceLabel: 'In words',
     blueprintLabel: 'In the blueprint',
     auto: 'Auto: the generator decides when it is on.',
@@ -115,9 +115,9 @@ function conditionText(condition: Condition, itemLabel: ItemLabel): string {
     return `${valueText(left, itemLabel)} ${OPERATOR_TEXT[condition.operator]} ${valueText(condition.right, itemLabel)}`;
 }
 
-function ruleSetText(ruleSet: RuleSet, itemLabel: ItemLabel): string {
-    const join = ruleSet.operator === RuleOperator.OR ? ' or ' : ' and ';
-    return ruleSet.rules
+function ruleSetText(rule_set: RuleSet, itemLabel: ItemLabel): string {
+    const join = rule_set.operator === RuleOperator.OR ? ' or ' : ' and ';
+    return rule_set.rules
         .map((rule) => (isCondition(rule) ? conditionText(rule, itemLabel) : `(${ruleSetText(rule, itemLabel)})`))
         .join(join);
 }
@@ -130,9 +130,9 @@ function windowsText(ranges: readonly { start: number; end: number }[]): string 
 interface SentenceContext {
     itemLabel: ItemLabel;
     /** The output cycle, which a Clocked rule with no "Repeat every" repeats with */
-    cycleTicks: number | null;
+    cycle_ticks: number | null;
     /** Numbers (from 1) of the wake windows left out of the rule for a problem; a window with nothing typed in it is not one */
-    invalidWindows?: number[];
+    invalid_windows?: number[];
 }
 
 /** The rule as the player would say it: "On at ticks 12–20 and 80–95 of every 264 ticks." */
@@ -144,10 +144,10 @@ export function ruleSentenceOf(override: EnableControlOverride | undefined, ctx:
             const clocked = override as Extract<EnableControlOverride, { mode: 'CLOCKED' }>;
             const every = clocked.window_cycle_ticks !== undefined
                 ? `${clocked.window_cycle_ticks} ticks`
-                : ctx.cycleTicks !== null
-                    ? `output cycle (${ticksText(ctx.cycleTicks)} ticks)`
+                : ctx.cycle_ticks !== null
+                    ? `output cycle (${ticksText(ctx.cycle_ticks)} ticks)`
                     : 'output cycle';
-            const invalid = ctx.invalidWindows ?? [];
+            const invalid = ctx.invalid_windows ?? [];
             if (clocked.ranges.length === 0 && invalid.length === 0) return RULE_COPY.noWindowsTyped;
             const on = clocked.ranges.length > 0 ? `On at ${windowsText(clocked.ranges)} of every ${every}.` : RULE_COPY.noWindows;
             return invalid.length > 0 ? `${on}${RULE_COPY.leftOut(invalid)}` : on;
@@ -165,19 +165,19 @@ export function ruleSentenceOf(override: EnableControlOverride | undefined, ctx:
 }
 
 /** What of the rule reaches the blueprint, for a mode */
-export function blueprintNoteOf(mode: EnableControlMode, entityType: EntityType): string {
-    return RULE_COPY.blueprint[mode](entityNoun(entityType));
+export function blueprintNoteOf(mode: EnableControlMode, entity_type: EntityType): string {
+    return RULE_COPY.blueprint[mode](entityNoun(entity_type));
 }
 
 /** The output cycle and the window cycle the editor checks the ticks against, and where they come from */
 export function windowCycleLineOf(timing: RuleTiming): string {
-    const { cycleTicks, windowCycleTicks, from } = timing;
-    if (from === null || cycleTicks === null || windowCycleTicks === null) return RULE_COPY.windowCycleUnknown;
+    const { cycle_ticks, window_cycle_ticks, from } = timing;
+    if (from === null || cycle_ticks === null || window_cycle_ticks === null) return RULE_COPY.windowCycleUnknown;
     const source = from === 'results' ? RULE_COPY.fromResults : RULE_COPY.fromCheck;
-    const cycle = `Output cycle: ${ticksText(cycleTicks)} ticks.`;
-    if (!Number.isInteger(windowCycleTicks)) {
-        return `${cycle} The window cycle time is ${ticksText(windowCycleTicks)} ticks, not a whole number, so a Clocked rule can't repeat with it.${source}`;
+    const cycle = `Output cycle: ${ticksText(cycle_ticks)} ticks.`;
+    if (!Number.isInteger(window_cycle_ticks)) {
+        return `${cycle} The window cycle time is ${ticksText(window_cycle_ticks)} ticks, not a whole number, so a Clocked rule can't repeat with it.${source}`;
     }
-    const cycles = Math.round(windowCycleTicks / cycleTicks);
-    return `${cycle} Window cycle time: ${windowCycleTicks} ticks (${cycles} output ${cycles === 1 ? 'cycle' : 'cycles'}).${source}`;
+    const cycles = Math.round(window_cycle_ticks / cycle_ticks);
+    return `${cycle} Window cycle time: ${window_cycle_ticks} ticks (${cycles} output ${cycles === 1 ? 'cycle' : 'cycles'}).${source}`;
 }

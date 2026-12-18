@@ -26,8 +26,8 @@ export interface LayoutLists {
     belts: readonly { id: number }[];
     chests: readonly { id: number; type: string; position?: Point }[];
     /** The machines of a pasted blueprint that are not clocked: drawn with a mark, and in no list */
-    notClocked?: readonly NotClockedRow[];
-    groundInserters?: readonly GroundInserterNote[];
+    not_clocked?: readonly NotClockedRow[];
+    ground_inserters?: readonly GroundInserterNote[];
 }
 
 /** A machine of a pasted blueprint that gets no row: as the blueprint places it, with the words of its reason */
@@ -73,9 +73,9 @@ export interface LayoutBox extends EntityRef {
     /** No size is known for the name: the box is one tile, a marker with its name */
     unsized: boolean;
     /** It has no orientation in the config (a vehicle, a silo): the view draws both footprints */
-    freeFacing: boolean;
+    free_facing: boolean;
     /** Other entities of the same kind at the same place */
-    samePlace: EntityRef[];
+    same_place: EntityRef[];
 }
 
 /**
@@ -109,12 +109,12 @@ export interface LayoutInserter {
     /** The side it picks from, 0 north, 4 east, 8 south, 12 west; null where the config has none of these */
     direction: 0 | 4 | 8 | 12 | null;
     ends: LayoutEnd[];
-    samePlace: EntityRef[];
+    same_place: EntityRef[];
 }
 
 /** A tile an inserter picks from or drops on, of one belt */
 export interface LayoutBeltTile {
-    beltId: number;
+    belt_id: number;
     /** The centre of the tile */
     x: number;
     y: number;
@@ -130,12 +130,12 @@ interface LayoutLeftOut extends EntityRef { number: number }
 export interface Layout {
     boxes: LayoutBox[];
     inserters: LayoutInserter[];
-    beltTiles: LayoutBeltTile[];
+    belt_tiles: LayoutBeltTile[];
     /** Each belt of the build and the number of tiles the picture holds of it */
     belts: { id: number; tiles: number }[];
-    leftOut: LayoutLeftOut[];
-    notClocked: LayoutNotClocked[];
-    groundInserters: GroundInserter[];
+    left_out: LayoutLeftOut[];
+    not_clocked: LayoutNotClocked[];
+    ground_inserters: GroundInserter[];
 }
 
 const VECTOR: Record<number, Point> = { 0: { x: 0, y: -1 }, 4: { x: 1, y: 0 }, 8: { x: 0, y: 1 }, 12: { x: -1, y: 0 } };
@@ -146,16 +146,16 @@ const placeKey = (point: Point) => `${point.x},${point.y}`;
 
 function inBox(box: LayoutBox, tile: Point): boolean {
     // an entity with no orientation in the config, or with unequal sides, is held in either one
-    const turnable = box.freeFacing || box.width !== box.height;
+    const turnable = box.free_facing || box.width !== box.height;
     const within = (width: number, height: number) => Math.abs(tile.x - box.x) <= width / 2 + EPSILON && Math.abs(tile.y - box.y) <= height / 2 + EPSILON;
     return within(box.width, box.height) || (turnable && within(box.height, box.width));
 }
 
 /** Gives each entity of a group the others of the group that stand at the same place */
 function samePlaceOf<T extends EntityRef>(entities: readonly (T & Point)[]): Map<T, EntityRef[]> {
-    const byPlace = new Map<string, (T & Point)[]>();
-    for (const entity of entities) byPlace.set(placeKey(entity), [...(byPlace.get(placeKey(entity)) ?? []), entity]);
-    return new Map(entities.map(entity => [entity, (byPlace.get(placeKey(entity)) ?? []).filter(other => other !== entity).map(({ kind, id }) => ({ kind, id }))]));
+    const by_place = new Map<string, (T & Point)[]>();
+    for (const entity of entities) by_place.set(placeKey(entity), [...(by_place.get(placeKey(entity)) ?? []), entity]);
+    return new Map(entities.map(entity => [entity, (by_place.get(placeKey(entity)) ?? []).filter(other => other !== entity).map(({ kind, id }) => ({ kind, id }))]));
 }
 
 /**
@@ -165,36 +165,36 @@ function samePlaceOf<T extends EntityRef>(entities: readonly (T & Point)[]): Map
  * its tiles at the ends of inserters, and an entity with no position is left out and named.
  */
 export function layoutOf(lists: LayoutLists, sizeOf: SizeOf): Layout {
-    const leftOut: LayoutLeftOut[] = [];
+    const left_out: LayoutLeftOut[] = [];
     const boxes: LayoutBox[] = [];
     const boxOf = (kind: LayoutBox['kind'], id: number, name: string, position: Point | undefined, number: number) => {
-        if (position === undefined) { leftOut.push({ kind, id, number }); return; }
+        if (position === undefined) { left_out.push({ kind, id, number }); return; }
         const size = sizeOf(name);
         boxes.push({ kind, id, name, x: position.x, y: position.y, width: size?.[0] ?? 1, height: size?.[1] ?? 1,
-            unsized: size === null, freeFacing: size !== null && facesFreely(name), samePlace: [] });
+            unsized: size === null, free_facing: size !== null && facesFreely(name), same_place: [] });
     };
     // a machine with no prototype has no size to claim
     lists.machines.forEach((machine, index) => boxOf('machine', machine.id, machine.prototype ?? '', machine.position, index + 1));
     lists.drills.forEach((drill, index) => boxOf('drill', drill.id, drill.type, drill.position, index + 1));
     lists.chests.forEach((chest, index) => boxOf('chest', chest.id, chest.type, chest.position, index + 1));
     for (const kind of ['machine', 'drill', 'chest'] as const) {
-        for (const [box, others] of samePlaceOf(boxes.filter(box => box.kind === kind))) box.samePlace = others;
+        for (const [box, others] of samePlaceOf(boxes.filter(box => box.kind === kind))) box.same_place = others;
     }
     const boxFor = (type: 'machine' | 'chest', id: number) => boxes.find(box => box.kind === type && box.id === id);
     const existsInConfig = (type: 'machine' | 'chest', id: number) => (type === 'machine' ? lists.machines : lists.chests).some(entity => entity.id === id);
 
-    const placedInserters: { id: number; position: Point; direction: LayoutInserter['direction']; entry: LayoutLists['inserters'][number] }[] = [];
+    const placed_inserters: { id: number; position: Point; direction: LayoutInserter['direction']; entry: LayoutLists['inserters'][number] }[] = [];
     lists.inserters.forEach((entry, index) => {
         const id = entry.id ?? index + 1;
-        if (entry.position === undefined) { leftOut.push({ kind: 'inserter', id, number: id }); return; }
+        if (entry.position === undefined) { left_out.push({ kind: 'inserter', id, number: id }); return; }
         const direction = entry.direction !== undefined && Object.hasOwn(VECTOR, entry.direction) ? entry.direction as LayoutInserter['direction'] : null;
-        placedInserters.push({ id, position: entry.position, direction, entry });
+        placed_inserters.push({ id, position: entry.position, direction, entry });
     });
-    const spots = placedInserters.map(it => ({ ...it.position, kind: 'inserter' as const, id: it.id }));
+    const spots = placed_inserters.map(it => ({ ...it.position, kind: 'inserter' as const, id: it.id }));
     const marks = samePlaceOf(spots);
 
     const tiles = new Map<string, LayoutBeltTile>();
-    const inserters: LayoutInserter[] = placedInserters.map((it, at) => {
+    const inserters: LayoutInserter[] = placed_inserters.map((it, at) => {
         const { entry, position, direction } = it;
         const reach = reachOf(entry.prototype);
         const vector = direction === null ? null : VECTOR[direction];
@@ -205,7 +205,7 @@ export function layoutOf(lists: LayoutLists, sizeOf: SizeOf): Layout {
                 if (tile !== null) {
                     const centre = tileOf(tile);
                     const key = `${end.id}|${centre.x}|${centre.y}`;
-                    const known = tiles.get(key) ?? { beltId: end.id, x: centre.x, y: centre.y, pickup: false, drop: false, direction: null };
+                    const known = tiles.get(key) ?? { belt_id: end.id, x: centre.x, y: centre.y, pickup: false, drop: false, direction: null };
                     tiles.set(key, { ...known, pickup: known.pickup || role === 'pickup', drop: known.drop || role === 'drop',
                         direction: known.direction ?? (role === 'drop' && end.belt_direction !== undefined ? end.belt_direction : null) });
                 }
@@ -220,24 +220,24 @@ export function layoutOf(lists: LayoutLists, sizeOf: SizeOf): Layout {
         return {
             number: it.id, id: it.id, x: position.x, y: position.y, direction,
             ends: [endOf('pickup', entry.source), endOf('drop', entry.sink)],
-            samePlace: marks.get(spots[at]) ?? [],
+            same_place: marks.get(spots[at]) ?? [],
         };
     });
-    const beltTiles = [...tiles.values()];
+    const belt_tiles = [...tiles.values()];
     // a machine that faces east or west has its sides turned
-    const notClocked = (lists.notClocked ?? []).map((row): LayoutNotClocked => {
+    const not_clocked = (lists.not_clocked ?? []).map((row): LayoutNotClocked => {
         const size = sizeOf(row.name);
         const turned = row.direction === 4 || row.direction === 12;
         const [width, height] = size === null ? [1, 1] : turned ? [size[1], size[0]] : [size[0], size[1]];
         return { entity_number: row.entity_number, name: row.name, x: row.position.x, y: row.position.y, width, height, unsized: size === null, words: row.words };
     });
-    const groundInserters = (lists.groundInserters ?? []).filter((row): row is GroundInserter =>
+    const ground_inserters = (lists.ground_inserters ?? []).filter((row): row is GroundInserter =>
         row.position !== undefined && row.pickup !== undefined && row.drop !== undefined);
     // one pass over the tiles, not one per belt
-    const tilesOfBelt = new Map<number, number>();
-    for (const tile of beltTiles) tilesOfBelt.set(tile.beltId, (tilesOfBelt.get(tile.beltId) ?? 0) + 1);
+    const tiles_of_belt = new Map<number, number>();
+    for (const tile of belt_tiles) tiles_of_belt.set(tile.belt_id, (tiles_of_belt.get(tile.belt_id) ?? 0) + 1);
     return {
-        boxes, inserters, beltTiles, leftOut, notClocked, groundInserters,
-        belts: lists.belts.map(belt => ({ id: belt.id, tiles: tilesOfBelt.get(belt.id) ?? 0 })),
+        boxes, inserters, belt_tiles, left_out, not_clocked, ground_inserters,
+        belts: lists.belts.map(belt => ({ id: belt.id, tiles: tiles_of_belt.get(belt.id) ?? 0 })),
     };
 }

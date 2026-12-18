@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { show } from '../test/fixtures';
 import { OverridesForm } from './OverridesForm';
 
-function showForm(judgedStart?: 'cold' | 'backpressure') {
+function showForm(judged_start?: 'cold' | 'backpressure') {
     const onUpdate = vi.fn();
-    const view = show(<OverridesForm judgedStart={judgedStart} onUpdate={onUpdate} expanded onExpandedChange={vi.fn()} setCount={0} />);
+    const view = show(<OverridesForm judged_start={judged_start} onUpdate={onUpdate} expanded onExpandedChange={vi.fn()} set_count={0} />);
     return { ...view, onUpdate, toggle: () => screen.getByRole<HTMLInputElement>('switch', { name: 'Judge from the cold start' }) };
 }
 

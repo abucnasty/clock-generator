@@ -25,13 +25,13 @@ interface ConditionRowProps {
     condition: Condition;
     onChange: (condition: Condition) => void;
     onDelete: () => void;
-    availableItems: ItemRef[];
-    sourceType: SourceSinkType;
-    sinkType: SourceSinkType;
-    canDelete: boolean;
+    available_items: ItemRef[];
+    source_type: SourceSinkType;
+    sink_type: SourceSinkType;
+    can_delete: boolean;
     /** The condition's place in the rule, "rule.0.1", which its fields' ids are made from */
     path: string;
-    idPrefix: string;
+    id_prefix: string;
     /** The form's problems by field id */
     problems: ReadonlyMap<string, RuleProblem>;
 }
@@ -40,16 +40,16 @@ export function ConditionRow({
     condition,
     onChange,
     onDelete,
-    availableItems,
-    sourceType,
-    sinkType,
-    canDelete,
+    available_items,
+    source_type,
+    sink_type,
+    can_delete,
     path,
-    idPrefix,
+    id_prefix,
     problems,
 }: ConditionRowProps) {
-    const leftId = itemFieldId(idPrefix, path, 'left');
-    const rightId = itemFieldId(idPrefix, path, 'right');
+    const left_id = itemFieldId(id_prefix, path, 'left');
+    const right_id = itemFieldId(id_prefix, path, 'right');
     // Use specialized row for MACHINE_STATUS enum conditions
     if (condition.left.type === ValueReferenceType.MACHINE_STATUS) {
         return (
@@ -57,9 +57,9 @@ export function ConditionRow({
                 condition={condition}
                 onChange={onChange}
                 onDelete={onDelete}
-                sourceType={sourceType}
-                sinkType={sinkType}
-                canDelete={canDelete}
+                source_type={source_type}
+                sink_type={sink_type}
+                can_delete={can_delete}
             />
         );
     }
@@ -98,34 +98,34 @@ export function ConditionRow({
             <ValueReferenceSelector
                 value={condition.left}
                 onChange={handleLeftChange}
-                availableItems={availableItems}
-                sourceType={sourceType}
-                sinkType={sinkType}
+                available_items={available_items}
+                source_type={source_type}
+                sink_type={sink_type}
                 compact
-                itemFieldId={leftId}
-                itemError={problems.get(leftId)?.text}
-                itemAriaLabel={itemFieldName(path, 'left')}
+                item_field_id={left_id}
+                item_error={problems.get(left_id)?.text}
+                item_aria_label={itemFieldName(path, 'left')}
             />
 
-            <SelectField inputAriaLabel={SELECT_NAMES.comparisonOperator} value={condition.operator} sx={{ minWidth: 60 }}
+            <SelectField input_aria_label={SELECT_NAMES.comparisonOperator} value={condition.operator} sx={{ minWidth: 60 }}
                 options={ALL_OPERATORS.map(op => op.value)} render={value => ALL_OPERATORS.find(op => op.value === value)?.label}
                 onChange={handleOperatorChange} />
 
             <ValueReferenceSelector
                 value={condition.right}
                 onChange={handleRightChange}
-                availableItems={availableItems}
-                sourceType={sourceType}
-                sinkType={sinkType}
+                available_items={available_items}
+                source_type={source_type}
+                sink_type={sink_type}
                 compact
-                itemFieldId={rightId}
-                itemError={problems.get(rightId)?.text}
-                itemAriaLabel={itemFieldName(path, 'right')}
+                item_field_id={right_id}
+                item_error={problems.get(right_id)?.text}
+                item_aria_label={itemFieldName(path, 'right')}
             />
 
             <IconButton
                 onClick={onDelete}
-                disabled={!canDelete}
+                disabled={!can_delete}
                 size="small"
                 color="error"
                 aria-label={BUTTON_NAMES.removeCondition}

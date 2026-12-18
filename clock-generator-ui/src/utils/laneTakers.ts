@@ -30,11 +30,11 @@ export function laneTakersOf(config: Pick<Config, 'belts' | 'inserters'>): LaneT
         const item = belt.lanes[lane - 1]?.ingredient;
         if (item === undefined || item === null) return [];
         const taking = config.inserters.flatMap((inserter, index) =>
-            inserter.source.type === 'belt' && inserter.source.id === belt.id && takesItem(inserter, item) ? [{ inserterId: inserter.id ?? index + 1, position: inserter.position }] : []);
+            inserter.source.type === 'belt' && inserter.source.id === belt.id && takesItem(inserter, item) ? [{ inserter_id: inserter.id ?? index + 1, position: inserter.position }] : []);
         if (taking.length === 0) return [];
         const flow = belt.flow_direction === undefined ? undefined : FLOW[belt.flow_direction];
         const placed = flow !== undefined && taking.every(it => it.position !== undefined);
-        const takers = taking.map(it => ({ inserterId: it.inserterId, along: placed ? it.position!.x * flow.x + it.position!.y * flow.y : null }));
+        const takers = taking.map(it => ({ inserterId: it.inserter_id, along: placed ? it.position!.x * flow.x + it.position!.y * flow.y : null }));
         return [{ beltId: belt.id, lane, takers: placed ? takers.sort((a, b) => a.along! - b.along!) : takers }];
     }));
 }
@@ -44,8 +44,8 @@ export function laneTakersOf(config: Pick<Config, 'belts' | 'inserters'>): LaneT
  * along the belt, each once, then any taker the engine names that the build's lanes do not (by number). Also the tiles between
  * each taker and the next, where the places of all are known.
  */
-export function takersAlongOf(laneTakers: readonly LaneTakers[] | undefined, lanes: readonly { belt_id: number; lane: number }[], named: readonly number[]): { ids: number[]; tiles: number[] | null } {
-    const found = (laneTakers ?? []).filter(it => lanes.some(lane => lane.belt_id === it.beltId && lane.lane === it.lane)).flatMap(it => it.takers);
+export function takersAlongOf(lane_takers: readonly LaneTakers[] | undefined, lanes: readonly { belt_id: number; lane: number }[], named: readonly number[]): { ids: number[]; tiles: number[] | null } {
+    const found = (lane_takers ?? []).filter(it => lanes.some(lane => lane.belt_id === it.beltId && lane.lane === it.lane)).flatMap(it => it.takers);
     const first = new Map<number, number | null>();
     for (const taker of found) if (!first.has(taker.inserterId)) first.set(taker.inserterId, taker.along);
     const known = [...first.values()].every(along => along !== null);

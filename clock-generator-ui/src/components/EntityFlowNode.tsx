@@ -14,7 +14,7 @@ import { formatRateText, machineNodeCraftLine } from '../utils/numberText';
 import { keyedItems } from '../utils/keyedItems';
 import { FLOW_NODE_BOX_CLASS, FLOW_NODE_FONT_SIZE } from './flowNodeStyle';
 
-const TYPE_LABELS: Record<EntityNodeData['entityType'], string> = {
+const TYPE_LABELS: Record<EntityNodeData['entity_type'], string> = {
     machine: 'M',
     belt: 'B',
     chest: 'C',
@@ -32,17 +32,17 @@ function MachineDetailsSection({ params }: { params: MachineNodeParams }) {
                 {outputs.length === 1 ? <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
                     <ItemIcon item={outputs[0].item_name} size={14} titled />
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: tokens.role.orange.main, lineHeight: 1.2 }}>
-                        {formatRateText(outputs[0].rate_per_second, { productKind: outputs[0].product_kind })} out
+                        {formatRateText(outputs[0].rate_per_second, { product_kind: outputs[0].product_kind })} out
                     </Typography>
                     {outputs[0].stochastic && <Typography variant="caption" color="text.secondary">Expected</Typography>}
                 </Box> : outputs.map((output, index) => <Box key={index} role="group" sx={{ display: 'grid', gridTemplateColumns: '16px minmax(0, 1fr) auto', alignItems: 'center', columnGap: 0.5, minHeight: 32, mb: 0.5 }}>
                     <ItemIcon item={output.item_name} size={14} alt="" />
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, lineHeight: '16px', overflowWrap: 'anywhere' }}>
-                        <GameName id={output.item_name} withQualityPip />
+                        <GameName id={output.item_name} with_quality_pip />
                     </Typography>
                     <Box sx={{ textAlign: 'right' }}>
                         <Typography variant="caption" component="div" sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: tokens.role.orange.main, lineHeight: '16px', whiteSpace: 'nowrap' }}>
-                            {formatRateText(output.rate_per_second, { productKind: output.product_kind })} out
+                            {formatRateText(output.rate_per_second, { product_kind: output.product_kind })} out
                         </Typography>
                         {output.stochastic && <Typography variant="caption" component="div" color="text.secondary" sx={{ fontSize: 11, lineHeight: '14px' }}>Expected</Typography>}
                     </Box>
@@ -52,7 +52,7 @@ function MachineDetailsSection({ params }: { params: MachineNodeParams }) {
                 <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.25 }}>
                     <ItemIcon item={inp.item_name} size={14} titled />
                     <Typography variant="caption" sx={{ fontSize: FLOW_NODE_FONT_SIZE, color: 'text.secondary', lineHeight: 1.2 }}>
-                        {formatRateText(inp.consumption_rate_per_second, { productKind: productKindOf(inp.item_name) })} in
+                        {formatRateText(inp.consumption_rate_per_second, { product_kind: productKindOf(inp.item_name) })} in
                     </Typography>
                 </Box>
             ))}
@@ -70,9 +70,9 @@ type EntityFlowNodeType = Node<EntityNodeData, 'entityNode'>;
 
 export function EntityFlowNode({ data }: NodeProps<EntityFlowNodeType>) {
     const tokens = themeTokens(useTheme());
-    const role = data.entityType === 'machine' ? 'orange' : data.entityType === 'belt' ? 'blue' : 'green';
-    const borderRole = tokens.role[role];
-    const borderColor = borderRole.main;
+    const role = data.entity_type === 'machine' ? 'orange' : data.entity_type === 'belt' ? 'blue' : 'green';
+    const border_role = tokens.role[role];
+    const border_color = border_role.main;
     return (
         <>
             <Box
@@ -81,24 +81,24 @@ export function EntityFlowNode({ data }: NodeProps<EntityFlowNodeType>) {
                     px: 1.5,
                     py: 1,
                     bgcolor: tokens.surface.page,
-                    border: `2px solid ${borderColor}`,
+                    border: `2px solid ${border_color}`,
                     borderRadius: 1,
                     display: 'flex',
                     flexDirection: 'column',
                     cursor: 'pointer',
-                    width: data.nodeWidth ?? ENTITY_NODE_WIDTH,
+                    width: data.node_width ?? ENTITY_NODE_WIDTH,
                     boxSizing: 'border-box',
                     '&:hover': { bgcolor: tokens.surface.page },
                 }}
             >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    {data.machineParams?.recipe ? <ItemIcon item={data.machineParams.recipe} recipe size={32} />
-                        : <FactorioIcon name={data.iconName} size={32} titled />}
+                    {data.machine_params?.recipe ? <ItemIcon item={data.machine_params.recipe} recipe size={32} />
+                        : <FactorioIcon name={data.icon_name} size={32} titled />}
                     <Box sx={{ minWidth: 0, flex: 1 }}>
                         <Typography
                             variant="caption"
                             className="flow-node-title"
-                            title={data.halfTitle}
+                            title={data.half_title}
                             sx={{
                                 fontWeight: 700,
                                 lineHeight: 1.2,
@@ -113,7 +113,7 @@ export function EntityFlowNode({ data }: NodeProps<EntityFlowNodeType>) {
                             <Typography
                                 variant="caption"
                                 className="flow-node-detail"
-                                title={data.entityType === 'machine' ? undefined : data.sublabel}
+                                title={data.entity_type === 'machine' ? undefined : data.sublabel}
                                 sx={{
                                     color: 'text.secondary',
                                     display: 'block',
@@ -124,35 +124,35 @@ export function EntityFlowNode({ data }: NodeProps<EntityFlowNodeType>) {
                                     whiteSpace: 'nowrap',
                                 }}
                             >
-                                {data.entityType === 'machine' && data.machineParams?.recipe
-                                    ? <GameName id={data.machineParams.recipe} kind="recipe" />
+                                {data.entity_type === 'machine' && data.machine_params?.recipe
+                                    ? <GameName id={data.machine_params.recipe} kind="recipe" />
                                     : data.sublabel}
                             </Typography>
                         )}
-                        {data.filterIcons && data.filterIcons.length > 0 && (
+                        {data.filter_icons && data.filter_icons.length > 0 && (
                             <Box sx={{ display: 'flex', gap: 0.25, mt: 0.25, flexWrap: 'wrap' }}>
-                                {keyedItems(data.filterIcons.slice(0, 4)).map(({ item, key }) => (
+                                {keyedItems(data.filter_icons.slice(0, 4)).map(({ item, key }) => (
                                     <ItemIcon key={key} item={item} size={14} titled />
                                 ))}
                             </Box>
                         )}
                     </Box>
                     <Chip
-                        label={TYPE_LABELS[data.entityType]}
+                        label={TYPE_LABELS[data.entity_type]}
                         size="small"
                         sx={{
                             height: 20,
                             fontSize: FLOW_NODE_FONT_SIZE,
-                            bgcolor: borderColor,
-                            color: borderRole.on,
+                            bgcolor: border_color,
+                            color: border_role.on,
                             fontWeight: 700,
                             flexShrink: 0,
                             '& .MuiChip-label': { px: 0.75 },
                         }}
                     />
                 </Box>
-                {data.detailed && data.machineParams && data.machineParams.recipe && (
-                    <MachineDetailsSection params={data.machineParams} />
+                {data.detailed && data.machine_params && data.machine_params.recipe && (
+                    <MachineDetailsSection params={data.machine_params} />
                 )}
             </Box>
             <FlowNodeHandles data={data} />

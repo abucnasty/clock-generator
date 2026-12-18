@@ -27,23 +27,23 @@ import { stageTicksOf, taskCountsOf, type StageTicks } from './coreTally';
 type ClockGenerator = typeof import('clock-generator/browser');
 
 // imported dynamically in the worker context
-let clockGenerator: ClockGenerator;
+let clock_generator: ClockGenerator;
 let liveCoverage: ReturnType<ClockGenerator['createInserterCoverageValidator']>;
 /** The data's in-game names, kept here so that the main thread does not parse the whole data for them */
-let gameNames: GameNames = NO_NAMES;
+let game_names: GameNames = NO_NAMES;
 /** The recipes the data marks hidden, which the pickers leave out */
-let hiddenRecipes: string[] = [];
+let hidden_recipes: string[] = [];
 /** The sections the loaded game data lacks, for telling a data file of another version from a bug */
-let missingSections: string[] = [];
+let missing_sections: string[] = [];
 /** The loaded game data, which the blueprint import and research read as an argument */
-let gameData: FactorioData;
-let coreAssets: CoreAssets | undefined;
-let gameDataText: string;
+let game_data: FactorioData;
+let core_assets: CoreAssets | undefined;
+let game_data_text: string;
 /** The core's job of the generation this worker is in: opened at its first plan or task, dropped when the generation ends */
-let coreJob: { runId: number; job: CoreJob } | undefined;
-let proofRunId: number | undefined;
-const proofLedgers = new Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>();
-const proofIdentities = new WeakMap<ClockAlternativeView, Promise<ProofIdentity | undefined>>();
+let core_job: { run_id: number; job: CoreJob } | undefined;
+let proof_run_id: number | undefined;
+const proof_ledgers = new Map<string, NonNullable<ClockAlternativeView['assessment']['proof_ledger']>>();
+const proof_identities = new WeakMap<ClockAlternativeView, Promise<ProofIdentity | undefined>>();
 
 const LOG_FLUSH_INTERVAL_MS = 100;
 
@@ -56,7 +56,7 @@ function postResponse(response: WorkerResponse): void {
     ctx.postMessage(response);
 }
 
-const screenText = (text: string) => nameIdsInText(gameNames, text);
+const screenText = (text: string) => nameIdsInText(game_names, text);
 const screenNote = (text: string | null) => text === null ? null : screenText(text);
 
 function insightView(insight: ClockInsight): ClockInsight {
@@ -71,25 +71,25 @@ function insightView(insight: ClockInsight): ClockInsight {
 
 const notMadeView = (clock: NotMadeClock): NotMadeClock => ({ ...clock, label: screenText(clock.label), reason: screenText(clock.reason) });
 
-async function handleInitialize(factorioData: string, assets: CoreAssets | undefined): Promise<void> {
+async function handleInitialize(factorio_data: string, assets: CoreAssets | undefined): Promise<void> {
     try {
         // Dynamically import the clock-generator browser module
-        clockGenerator = await import('clock-generator/browser');
+        clock_generator = await import('clock-generator/browser');
         dropCoreJob();
-        proofRunId = undefined;
-        proofLedgers.clear();
-        coreAssets = assets;
+        proof_run_id = undefined;
+        proof_ledgers.clear();
+        core_assets = assets;
         registerPreflight();
-        gameDataText = factorioData;
+        game_data_text = factorio_data;
 
-        const parsed = JSON.parse(factorioData);
-        clockGenerator.FactorioDataService.initialize(parsed);
-        clockGenerator.FactorioDataService.useQualityNamesInReports();
-        gameData = parsed as FactorioData;
-        liveCoverage = clockGenerator.createInserterCoverageValidator();
-        missingSections = missingDataSections(parsed);
-        gameNames = parsed.names ?? NO_NAMES;
-        hiddenRecipes = hiddenRecipeIds(parsed.recipe);
+        const parsed = JSON.parse(factorio_data);
+        clock_generator.FactorioDataService.initialize(parsed);
+        clock_generator.FactorioDataService.useQualityNamesInReports();
+        game_data = parsed as FactorioData;
+        liveCoverage = clock_generator.createInserterCoverageValidator();
+        missing_sections = missingDataSections(parsed);
+        game_names = parsed.names ?? NO_NAMES;
+        hidden_recipes = hiddenRecipeIds(parsed.recipe);
 
         gate.open();
         postResponse({ type: 'initialized' });
@@ -121,7 +121,7 @@ function shiftOptionsOf(result: ClockAlternativeRun['alternatives'][number]['res
         chosenIndex: search.picked.row,
         chosenShiftTicks: search.picked.setting,
         movedDescription: shifted
-            ? (search.moved ?? []).map(it => `${it.entity_id.type} ${it.entity_id.number}: ${it.item_names.map(clockGenerator.textWords().item).join(', ')}`).join('; ')
+            ? (search.moved ?? []).map(it => `${it.entity_id.type} ${it.entity_id.number}: ${it.item_names.map(clock_generator.textWords().item).join(', ')}`).join('; ')
             : `output swing ${search.picked.row}`,
         plannedTicks: shifted ? search.planned_ticks ?? null : null,
         rows: Array.from(rows.values()),
@@ -144,7 +144,7 @@ function fuelViewOf(result: ClockAlternativeRun['alternatives'][number]['result'
     return {
         plan: result.fuel_plan,
         machines: machinesToName(config),
-        entityNames: clockGenerator.entityNamesInSentence(config),
+        entityNames: clock_generator.entityNamesInSentence(config),
         run: view ? {
             window_cycles: view.window_cycles,
             durationTicks: view.duration_ticks,
@@ -163,31 +163,31 @@ function fuelViewOf(result: ClockAlternativeRun['alternatives'][number]['result'
 /** The lanes where each copy has its own feed (the engine's `localFeedsOf`); none where they cannot be read: they change no clock */
 function localFeedsOf(config: Config): LocalFeedEntry[] {
     try {
-        return clockGenerator.localFeedsOf(config);
+        return clock_generator.localFeedsOf(config);
     } catch (error) {
         console.error('The feeds of each copy could not be read', error);
         return [];
     }
 }
 
-function toRunView(run: ClockAlternativeRun | null, config: Config, runId: number, keepProofReplay = false): ClockAlternativeRunView | null {
+function toRunView(run: ClockAlternativeRun | null, config: Config, run_id: number, keep_proof_replay = false): ClockAlternativeRunView | null {
     if (!run) {
         return null;
     }
     // the belts, inserters, chests and drills as the texts name them, by their items (the engine's entity-name.ts)
-    const names = clockGenerator.buildToNameOf(config);
-    const entityNames = clockGenerator.entityNamesInSentence(config);
+    const names = clock_generator.buildToNameOf(config);
+    const entity_names = clock_generator.entityNamesInSentence(config);
     // every lane of the build once, which the rows of a clock's checked lanes are read with
-    const lanes = clockGenerator.buildLanesOf(config);
-    const localFeeds = localFeedsOf(config);
-    const outputInserterIds = clockGenerator.isFluidSetpoint(config) ? [] : [...clockGenerator.outputArmsOf(config)];
-    const priceSelected = proofRequested(config, {});
+    const lanes = clock_generator.buildLanesOf(config);
+    const local_feeds = localFeedsOf(config);
+    const output_inserter_ids = clock_generator.isFluidSetpoint(config) ? [] : [...clock_generator.outputArmsOf(config)];
+    const price_selected = proofRequested(config, {});
     const viewOf = ({ result, ...alternative }: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
-        const tightenInput = clockGenerator.tightenSelectedInputOf({ ...alternative, result });
+        const tighten_input = clock_generator.tightenSelectedInputOf({ ...alternative, result });
         const view: ClockAlternativeView = {
             id: alternative.id,
             ...(alternative.judged_output_wait !== undefined && { judged_output_wait: alternative.judged_output_wait }),
-            ...(tightenInput !== undefined && { tightenInput }),
+            ...(tighten_input !== undefined && { tightenInput: tighten_input }),
             label: screenText(alternative.label),
             description: screenText(alternative.description),
             inserterWindowCount: alternative.inserter_window_count,
@@ -196,24 +196,24 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
             assessment: alternative.assessment,
             assumptions: {
                 machines: machinesToName(config),
-                entityNames,
-                beltBufferChests: clockGenerator.beltBufferChestIdsOf(config),
+                entityNames: entity_names,
+                beltBufferChests: clock_generator.beltBufferChestIdsOf(config),
                 lanes,
-                ...(localFeeds.length > 0 && { localFeeds }),
+                ...(local_feeds.length > 0 && { localFeeds: local_feeds }),
                 laneTakers: laneTakersOf(config),
                 machineOfInserter: Object.fromEntries(config.inserters.flatMap((inserter, index) =>
                     inserter.sink.type === 'machine' ? [[inserter.id ?? index + 1, inserter.sink.id]] : [])),
                 kickStarts: result.machine_facts.flatMap(({ entity_id, facts }) => {
                     const outputs = new ItemSet(facts.outputs?.map(output => output.item_name)
-                        ?? clockGenerator.FactorioDataService.findRecipeOrThrow(facts.recipe).results.map(output => output.name));
+                        ?? clock_generator.FactorioDataService.findRecipeOrThrow(facts.recipe).results.map(output => output.name));
                     return facts.inputs.filter(input => outputs.has(input.item_name))
                         .map(input => ({ machineId: entity_id, item: input.item_name,
-                            items: config.overrides?.kick_start_items ?? clockGenerator.DEFAULT_KICK_START_ITEMS }));
+                            items: config.overrides?.kick_start_items ?? clock_generator.DEFAULT_KICK_START_ITEMS }));
                 }),
                 outputDrops: [...new Set(config.inserters.filter(ins => ins.sink.type === 'belt').map(ins => ins.sink.id))]
-                    .map(beltId => {
-                        const inserters = config.inserters.filter(ins => ins.sink.type === 'belt' && ins.sink.id === beltId);
-                        return { beltId, inserterIds: inserters.map(ins => ins.id ?? config.inserters.indexOf(ins) + 1),
+                    .map(belt_id => {
+                        const inserters = config.inserters.filter(ins => ins.sink.type === 'belt' && ins.sink.id === belt_id);
+                        return { beltId: belt_id, inserterIds: inserters.map(ins => ins.id ?? config.inserters.indexOf(ins) + 1),
                             mode: inserters.every(ins => ins.sink.type === 'belt' && ins.sink.drop !== undefined) ? 'shared-lanes' as const : 'free-lane' as const };
                     }),
                 overrides: config.overrides,
@@ -223,21 +223,21 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
             ...(config.setpoint.counts === 'destroyed' && { counts: 'destroyed' as const }),
             verdict: alternative.verdict,
             ranking: alternative.ranking,
-            deadlockRisk: clockGenerator.deadlockRiskNote(alternative.deadlock_risks, names),
+            deadlockRisk: clock_generator.deadlockRiskNote(alternative.deadlock_risks, names),
             ...(alternative.checked_lanes !== undefined && { checkedLanes: alternative.checked_lanes }),
             ...(alternative.shared_lane_loss_note !== undefined && { sharedLaneLossNote: screenText(alternative.shared_lane_loss_note) }),
-            beltLabel: clockGenerator.clockBeltLabel(alternative.belt),
+            beltLabel: clock_generator.clockBeltLabel(alternative.belt),
             belt: alternative.belt,
             asBuilt: result.stability_check.as_built ?? null,
             expectedOutputItems: result.stability_check.expected_output_items,
             terminalSwingCount: result.used_terminal_swing_count,
-            outputInserterIds,
+            outputInserterIds: output_inserter_ids,
             cycleTicks: result.output_cycle_plan.total_duration.ticks,
-            blueprintString: clockGenerator.encodeBlueprintFileBrowser(clockGenerator.blueprintFileFor(result)),
+            blueprintString: clock_generator.encodeBlueprintFileBrowser(clock_generator.blueprintFileFor(result)),
             install: installFactsOf(result),
             transferHistory: result.serializable_transfer_history,
             // the columns go as they are, copied by the structured clone (never transferred: alternatives share them)
-            stateTransitionHistory: clockGenerator.toPortable(result.serializable_state_transition_history),
+            stateTransitionHistory: clock_generator.toPortable(result.serializable_state_transition_history),
             fuelView: fuelViewOf(result, config),
             clockWindows: result.clock_windows,
             alwaysOnReasons: result.always_on_reasons ?? {},
@@ -253,30 +253,30 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, runId: numbe
             ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
         };
         const ledger = alternative.assessment.proof_ledger;
-        if ((priceSelected || keepProofReplay) && ledger !== undefined && clockGenerator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
-            const input = clockGenerator.clockIdentityInput(result.subtick ?? result);
-            const identity = JSON.stringify({ blueprint: clockGenerator.encodeBlueprintFileBrowser(input.blueprint), schedule: input.schedule });
-            proofIdentities.set(view, crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)).then(digest => {
-                if (proofRunId !== runId) return;
+        if ((price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
+            const input = clock_generator.clockIdentityInput(result.subtick ?? result);
+            const identity = JSON.stringify({ blueprint: clock_generator.encodeBlueprintFileBrowser(input.blueprint), schedule: input.schedule });
+            proof_identities.set(view, crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)).then(digest => {
+                if (proof_run_id !== run_id) return;
                 const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-                const proofIdentity = { id: alternative.id, clock_sha256: hash };
-                if (priceSelected) {
-                    view.proofIdentity = proofIdentity;
-                    proofLedgers.set(proofIdentityKey(proofIdentity), ledger);
+                const proof_identity = { id: alternative.id, clock_sha256: hash };
+                if (price_selected) {
+                    view.proofIdentity = proof_identity;
+                    proof_ledgers.set(proofIdentityKey(proof_identity), ledger);
                 }
-                return proofIdentity;
+                return proof_identity;
             }, () => undefined));
         }
         return view;
     };
     const alternatives = run.alternatives.map(viewOf);
     // the same clock made with shared windows, listed after it
-    const also = run.also?.flatMap(it => toRunView(it, config, runId, keepProofReplay) ?? []);
+    const also = run.also?.flatMap(it => toRunView(it, config, run_id, keep_proof_replay) ?? []);
     // the clocks the run made, for the per-branch clock that is made from them
     const merged_windows = run.merged_windows === undefined ? undefined
         : Object.fromEntries(Object.entries(run.merged_windows).map(([index, clock]) => {
             const view = viewOf(clock);
-            view.windowMergeCost = clockGenerator.windowMergeCostOf(clock);
+            view.windowMergeCost = clock_generator.windowMergeCostOf(clock);
             return [index, view];
         }));
     return { signature: run.signature, alternatives, ...(merged_windows === undefined ? {} : { merged_windows }),
@@ -290,9 +290,9 @@ async function runStreaming(
     work: (options: import('clock-generator/browser').GenerateClockOptions) => WorkerResponse,
 ): Promise<void> {
     try {
-        if (proofRunId !== runId) {
-            proofRunId = runId;
-            proofLedgers.clear();
+        if (proof_run_id !== runId) {
+            proof_run_id = runId;
+            proof_ledgers.clear();
         }
         // Logs arrive far faster than the UI needs them, so post them in batches
         let pending_logs: LogMessage[] = [];
@@ -305,20 +305,20 @@ async function runStreaming(
             last_flush = Date.now();
         };
         const logger: Logger = streamLogs
-            ? new clockGenerator.StreamingLogger((message) => {
+            ? new clock_generator.StreamingLogger((message) => {
                 pending_logs.push({ ...message, message: screenText(message.message) });
                 if (Date.now() - last_flush >= LOG_FLUSH_INTERVAL_MS) {
                     flushLogs();
                 }
             })
             : { log() { }, warn() { }, debug() { }, error: (message) => console.error(message) };
-        const stopFills = streamFills && clockGenerator.observeFills(report => postResponse({ type: 'fill-report', runId, report }));
+        const stopFills = streamFills && clock_generator.observeFills(report => postResponse({ type: 'fill-report', runId, report }));
         let response: WorkerResponse;
         try {
             response = work({
                 logger,
                 ...(keepProofReplay && { record_proof_replay: true }),
-                on_progress_detail: (detail) => {
+                onProgressDetail: (detail) => {
                     flushLogs();
                     postResponse({ type: 'progress', runId, detail });
                 },
@@ -333,12 +333,12 @@ async function runStreaming(
                 : response.type === 'task-completed'
                     ? [...proofClocksOf(response.run), ...proofClocksOf(response.smallerTimeStudy?.run ?? null)]
                     : proofClocksOf(response.run);
-            const identities = await Promise.all(clocks.map(clock => proofIdentities.get(clock)));
+            const identities = await Promise.all(clocks.map(clock => proof_identities.get(clock)));
             if (keepProofReplay) {
                 const replays = clocks.flatMap(({ assessment: { proof_ledger: ledger } }, index) => {
                     const identity = identities[index];
                     return identity === undefined || ledger === undefined ? []
-                        : [[index, { identity, recipes: clockGenerator.clockProofReplayOf(ledger) }] as const];
+                        : [[index, { identity, recipes: clock_generator.clockProofReplayOf(ledger) }] as const];
                 });
                 if (replays.length > 0) response.proofReplays = Object.fromEntries(replays);
             }
@@ -354,33 +354,33 @@ async function runStreaming(
     }
 }
 
-function handleValidate(requestId: number, given: Config): void {
+function handleValidate(request_id: number, given: Config): void {
     try {
         const config = requireValidConfig(engineBuildOf(given));
-        const validation = withCoreCheck(() => clockGenerator.validateConfig(config));
+        const validation = withCoreCheck(() => clock_generator.validateConfig(config));
         // a build of several identical copies is clocked as given; Build check notes it, with one copy where it can be offered
-        const repeated = clockGenerator.findRepeatedUnits(config);
+        const repeated = clock_generator.findRepeatedUnits(config);
         // the offer is of the build as the form holds it, which the page matches it with and writes the conversion into
         const recovery = repeated.gcd > 1 ? repeatedUnitsRecoveryOf(repeated.copies, given) : undefined;
-        postResponse({ type: 'validated', requestId, validation, ...(recovery && { recovery }) });
+        postResponse({ type: 'validated', requestId: request_id, validation, ...(recovery && { recovery }) });
     } catch (error) {
         const { message } = failureOf(error, 'Check failed');
         postResponse({
             type: 'validation-failed',
-            requestId,
+            requestId: request_id,
             message,
             internal: isEngineRefusal(error) ? undefined : internalErrorOf(error),
-            diagnostics: error instanceof clockGenerator.InserterCoverageError
+            diagnostics: error instanceof clock_generator.InserterCoverageError
                 ? error.issues.map(issue => ({ kind: 'coverage' as const, issue }))
                 // inserters that take from a belt and drop where a belt pickup cannot: the text once, and the inserters it names
-                : error instanceof clockGenerator.BeltPickupSinkError
+                : error instanceof clock_generator.BeltPickupSinkError
                     ? [{ kind: 'inserters' as const, ids: error.inserter_ids, message }]
-                : error instanceof clockGenerator.ConfigValidationError
-                    ? error.zodError.issues.map(issue => ({ kind: 'field' as const, path: issue.path as (string | number)[], message: screenText(issue.message), ...reasonOf(issue) }))
+                : error instanceof clock_generator.ConfigValidationError
+                    ? error.zod_error.issues.map(issue => ({ kind: 'field' as const, path: issue.path as (string | number)[], message: screenText(issue.message), ...reasonOf(issue) }))
                     // a build no clock can hold: its opening once, and each problem the engine found on its own
-                    : error instanceof clockGenerator.FeasibilityError
+                    : error instanceof clock_generator.FeasibilityError
                         ? [{ kind: 'refusal' as const, opening: screenText(error.opening), problems: error.problems.map(screenText) }]
-                        : error instanceof clockGenerator.FluidModelError
+                        : error instanceof clock_generator.FluidModelError
                             ? [{ kind: 'field' as const, path: ['fluid_topology'], message }]
                             : error instanceof Error && error.message.startsWith('The current configuration cannot meet the setpoint.')
                                 ? [{ kind: 'refusal' as const, problems: [message] }]
@@ -398,12 +398,12 @@ function handleValidate(requestId: number, given: Config): void {
  * another version. A typed base class for every engine refusal would make this exact instead of by exclusion.
  */
 function isEngineRefusal(error: unknown): boolean {
-    if (!(error instanceof Error) || error instanceof clockGenerator.SimulatorExecutionError) return false;
-    if (error instanceof clockGenerator.ConfigValidationError
-        || error instanceof clockGenerator.InserterCoverageError
-        || error instanceof clockGenerator.FeasibilityError
-        || error instanceof clockGenerator.LaneCapacityError
-        || error instanceof clockGenerator.AssertionError) return true;
+    if (!(error instanceof Error) || error instanceof clock_generator.SimulatorExecutionError) return false;
+    if (error instanceof clock_generator.ConfigValidationError
+        || error instanceof clock_generator.InserterCoverageError
+        || error instanceof clock_generator.FeasibilityError
+        || error instanceof clock_generator.LaneCapacityError
+        || error instanceof clock_generator.AssertionError) return true;
     return !BUILT_IN_ERRORS.some(builtIn => error instanceof builtIn);
 }
 
@@ -411,7 +411,7 @@ const BUILT_IN_ERRORS = [TypeError, ReferenceError, RangeError, SyntaxError, Eva
 
 function internalErrorOf(error: unknown): InternalError {
     return { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined,
-        dataMismatch: missingSections.length > 0 };
+        data_mismatch: missing_sections.length > 0 };
 }
 
 /**
@@ -424,26 +424,26 @@ function engineBuildOf(config: Config): Config {
 
 /** Planning and Check share the strict schema; editable persisted drafts do not bypass spatial constraints. */
 function requireValidConfig(config: Config): Config {
-    const parsed = clockGenerator.ConfigSchema.safeParse(config);
-    if (!parsed.success) throw new clockGenerator.ConfigValidationError(parsed.error, config);
+    const parsed = clock_generator.ConfigSchema.safeParse(config);
+    if (!parsed.success) throw new clock_generator.ConfigValidationError(parsed.error, config);
     return parsed.data;
 }
 
 /** One split of the build through the proof and then Check (the whole multiplicity, one unit, without a split) */
 function checkRepeatedUnitSplit(config: Config, split?: number): RepeatedUnitSplitCheck {
-    const plan = clockGenerator.planRepeatedUnitConversion(config, split === undefined ? {} : { split });
+    const plan = clock_generator.planRepeatedUnitConversion(config, split === undefined ? {} : { split });
     if (plan.kind === 'unavailable') return { kind: 'unavailable', stage: 'proof', reason: plan.reason };
     try {
         const candidate = requireValidConfig(engineBuildOf(plan.candidate));
-        return { kind: 'available', plan, validation: withCoreCheck(() => clockGenerator.validateConfig(candidate)) };
+        return { kind: 'available', plan, validation: withCoreCheck(() => clock_generator.validateConfig(candidate)) };
     } catch (error) {
         // Planning's existing assertion type includes target-capacity/period refusals, and the feasibility pass refuses
         // a target no clock could carry. Untyped errors and native programmer failures must remain query-failed, never a
         // structural diagnosis.
-        if (!(error instanceof clockGenerator.ConfigValidationError)
-            && !(error instanceof clockGenerator.InserterCoverageError)
-            && !(error instanceof clockGenerator.FeasibilityError)
-            && !(error instanceof clockGenerator.AssertionError)) throw error;
+        if (!(error instanceof clock_generator.ConfigValidationError)
+            && !(error instanceof clock_generator.InserterCoverageError)
+            && !(error instanceof clock_generator.FeasibilityError)
+            && !(error instanceof clock_generator.AssertionError)) throw error;
         return { kind: 'unavailable', stage: 'check', reason: { code: 'candidate-check-failed',
             message: error instanceof Error ? error.message : 'The check failed.' } };
     }
@@ -452,7 +452,7 @@ function checkRepeatedUnitSplit(config: Config, split?: number): RepeatedUnitSpl
 function checkRepeatedUnitConversion(config: Config): CheckedRepeatedUnitConversion {
     const one = checkRepeatedUnitSplit(config);
     // the test Check refuses a build with copies inside it by
-    const repeatedGroups = () => Math.max(1, clockGenerator.findRepeatedUnits(config).gcd);
+    const repeatedGroups = () => Math.max(1, clock_generator.findRepeatedUnits(config).gcd);
     if (one.kind === 'unavailable') return { ...one, repeatedGroups: repeatedGroups() };
     // each divisor of the copies found, above the whole build, as a split of its own; the last is the one unit above
     const { multiplicity } = one.plan;
@@ -475,13 +475,13 @@ function repeatedUnitsRecoveryOf(units: readonly { machine_ids: readonly number[
 
 /** The message of a failed Check or run, with its stack */
 function failureOf(error: unknown, fallback: string): { message: string; stack?: string } {
-    if (error instanceof clockGenerator.FluidModelError) {
-        return { message: fluidModelMessage[error.code] };
+    if (error instanceof clock_generator.FluidModelError) {
+        return { message: fluid_model_message[error.code] };
     }
     return { message: error instanceof Error ? screenText(error.message) : fallback, stack: error instanceof Error ? error.stack : undefined };
 }
 
-const fluidModelMessage: Record<FluidModelError['code'], string> = {
+const fluid_model_message: Record<FluidModelError['code'], string> = {
     InvalidPeriod: 'The fluid rate needs a different window cycle.',
     InvalidOpening: 'The starting fluid stock is outside the storage limits.',
     InvalidPort: 'Connect the foundry ports for the selected fluid.',
@@ -504,39 +504,39 @@ function reasonOf(issue: object): { reason?: SetpointReason } {
 }
 
 function lookups(): FactorioLookups {
-    const data = clockGenerator.FactorioDataService;
-    const recipeNames = data.getAllRecipeNames();
-    const noQualityRecipes: string[] = [];
-    const recipeVariants: FactorioLookups['recipeVariants'] = new Map();
-    for (const name of recipeNames) {
+    const data = clock_generator.FactorioDataService;
+    const recipe_names = data.getAllRecipeNames();
+    const no_quality_recipes: string[] = [];
+    const recipe_variants: FactorioLookups['recipeVariants'] = new Map();
+    for (const name of recipe_names) {
         try {
             const raw = data.findRecipe(name);
             if (raw === null) continue;
-            if (raw.allow_quality === false) noQualityRecipes.push(name);
-            const variants = new Map<typeof clockGenerator.ITEM_QUALITIES[number], RecipeInfo>();
+            if (raw.allow_quality === false) no_quality_recipes.push(name);
+            const variants = new Map<typeof clock_generator.ITEM_QUALITIES[number], RecipeInfo>();
             const itemNames = (parts: ReturnType<ClockGenerator["recipeWithItemQuality"]>["ingredients"]) => Array.isArray(parts)
                 ? parts.filter(part => part.type !== 'fluid').map(part => part.name) : [];
-            for (const quality of clockGenerator.ITEM_QUALITIES) {
+            for (const quality of clock_generator.ITEM_QUALITIES) {
                 try {
-                    const variant = clockGenerator.recipeWithItemQuality(raw, quality);
+                    const variant = clock_generator.recipeWithItemQuality(raw, quality);
                     variants.set(quality, {
                         ingredients: itemNames(variant.ingredients),
                         results: itemNames(variant.results),
-                        output: clockGenerator.setpointOutputOfRecipe(variant),
+                        output: clock_generator.setpointOutputOfRecipe(variant),
                     });
                 } catch {
                     // This quality or an override on a recipe part is unavailable.
                 }
             }
-            recipeVariants.set(name, variants);
+            recipe_variants.set(name, variants);
         } catch {
             // a recipe the generator cannot use has no info
         }
     }
-    const recipeCategories: Record<string, string[]> = {};
-    for (const recipe of data.getAllRecipes()) recipeCategories[recipe.name] = recipe.categories;
-    const craftingMachines = { machines: data.getAllCraftingMachines(), recipeCategories };
-    return { recipeNames, noQualityRecipes, itemNames: data.getAllItemNames(), resourceNames: data.getAllResourceNames(), recipeVariants, names: gameNames, hiddenRecipes, craftingMachines };
+    const recipe_categories: Record<string, string[]> = {};
+    for (const recipe of data.getAllRecipes()) recipe_categories[recipe.name] = recipe.categories;
+    const crafting_machines = { machines: data.getAllCraftingMachines(), recipeCategories: recipe_categories };
+    return { recipeNames: recipe_names, noQualityRecipes: no_quality_recipes, itemNames: data.getAllItemNames(), resourceNames: data.getAllResourceNames(), recipeVariants: recipe_variants, names: game_names, hiddenRecipes: hidden_recipes, craftingMachines: crafting_machines };
 }
 
 /** Validate each entry of a pasted list, throwing on the first one the schema rejects */
@@ -556,15 +556,15 @@ function validateEntries<T>(schema: z.ZodType<T>, entries: unknown, label: strin
  * pickup's capture itself.
  */
 function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint' }>): EngineAnswers['pasted-blueprint'] {
-    const outcome = clockGenerator.importBlueprint(pasted.text, pasted.inputs, gameData);
+    const outcome = clock_generator.importBlueprint(pasted.text, pasted.inputs, game_data);
     if (outcome.kind === 'problem') return outcome;
     return {
         kind: 'build',
-        machines: validateEntries(clockGenerator.MachineConfigurationSchema, outcome.machines, 'machine'),
-        drills: validateEntries(clockGenerator.MiningDrillConfigSchema, outcome.drills, 'drill'),
-        inserters: validateEntries(clockGenerator.InserterConfigSchema, outcome.inserters, 'inserter'),
-        belts: validateEntries(clockGenerator.BeltConfigSchema, outcome.belts, 'belt'),
-        chests: validateEntries(clockGenerator.ChestConfigSchema, outcome.chests, 'chest'),
+        machines: validateEntries(clock_generator.MachineConfigurationSchema, outcome.machines, 'machine'),
+        drills: validateEntries(clock_generator.MiningDrillConfigSchema, outcome.drills, 'drill'),
+        inserters: validateEntries(clock_generator.InserterConfigSchema, outcome.inserters, 'inserter'),
+        belts: validateEntries(clock_generator.BeltConfigSchema, outcome.belts, 'belt'),
+        chests: validateEntries(clock_generator.ChestConfigSchema, outcome.chests, 'chest'),
         guidance: Option.none,
         suggested_target: Option.fromNullable(outcome.suggested_target),
         ...(outcome.setpoint_refusal && { setpoint_refusal: outcome.setpoint_refusal }),
@@ -592,11 +592,11 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
         selection: outcome.selection,
         // the whole paste, where a selection cut it: its lists are checked as the cut's are
         whole: outcome.whole === null ? null : {
-            machines: validateEntries(clockGenerator.MachineConfigurationSchema, outcome.whole.machines, 'machine'),
-            drills: validateEntries(clockGenerator.MiningDrillConfigSchema, outcome.whole.drills, 'drill'),
-            inserters: validateEntries(clockGenerator.InserterConfigSchema, outcome.whole.inserters, 'inserter'),
-            belts: validateEntries(clockGenerator.BeltConfigSchema, outcome.whole.belts, 'belt'),
-            chests: validateEntries(clockGenerator.ChestConfigSchema, outcome.whole.chests, 'chest'),
+            machines: validateEntries(clock_generator.MachineConfigurationSchema, outcome.whole.machines, 'machine'),
+            drills: validateEntries(clock_generator.MiningDrillConfigSchema, outcome.whole.drills, 'drill'),
+            inserters: validateEntries(clock_generator.InserterConfigSchema, outcome.whole.inserters, 'inserter'),
+            belts: validateEntries(clock_generator.BeltConfigSchema, outcome.whole.belts, 'belt'),
+            chests: validateEntries(clock_generator.ChestConfigSchema, outcome.whole.chests, 'chest'),
             ...(outcome.whole.ground_inserters && { ground_inserters: outcome.whole.ground_inserters }),
             layout: outcome.whole.layout,
             entities: outcome.whole.entities,
@@ -609,13 +609,13 @@ function pastedBlueprint(pasted: Extract<EngineQuery, { kind: 'pasted-blueprint'
 
 /** The saved form state, and why it cannot be loaded, or null when it can */
 function savedConfig(config: unknown): EngineAnswers['saved-config'] {
-    const refused = clockGenerator.configFormatProblem(config);
+    const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) return { problem: refused === 'old' ? 'made before this format' : 'made by a newer version of the site', form: config, refused };
     // the format is of the saved text; the form state loaded has none
     const { format: _format, ...form } = config as Record<string, unknown>;
     void _format;
     const editable = withoutDestroyedFluidSetpoint(form);
-    const result = parseFormConfig(clockGenerator.ConfigSchema, editable);
+    const result = parseFormConfig(clock_generator.ConfigSchema, editable);
     return result.success ? { problem: null, form: canonicalRate(withFormItemQualities(editable)) } : { problem: result.error.message, form };
 }
 
@@ -624,11 +624,11 @@ function savedConfig(config: unknown): EngineAnswers['saved-config'] {
  * format's `format` key, or with a newer one, is refused before any check.
  */
 function configFile(config: unknown): EngineAnswers['config-file'] {
-    const refused = clockGenerator.configFormatProblem(config);
+    const refused = clock_generator.configFormatProblem(config);
     if (refused !== null) throw new Error(REFUSED_CONFIG_ERRORS[refused]);
-    const result = parseFormConfig(clockGenerator.ConfigSchema, withoutDestroyedFluidSetpoint(config));
+    const result = parseFormConfig(clock_generator.ConfigSchema, withoutDestroyedFluidSetpoint(config));
     if (!result.success) {
-        throw new clockGenerator.ConfigValidationError(result.error);
+        throw new clock_generator.ConfigValidationError(result.error);
     }
     return result.data;
 }
@@ -659,12 +659,12 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
         ? { ...asked, config: engineBuildOf(asked.config as Config) } : asked;
     switch (query.kind) {
         case 'timeline-recording':
-            return withCoreCheck(() => clockGenerator.recordSimulationTimeline(query.request));
+            return withCoreCheck(() => clock_generator.recordSimulationTimeline(query.request));
         case 'lookups':
             return lookups();
         case 'machine-facts':
             try {
-                return clockGenerator.computeMachineFacts(query.params);
+                return clock_generator.computeMachineFacts(query.params);
             } catch {
                 return null;
             }
@@ -673,7 +673,7 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
             for (const machine of query.config.machines) {
                 if (machine.fuel !== undefined || !machine.recipe) continue;
                 try {
-                    const fuel = clockGenerator.machineFuelOf(machine, query.config);
+                    const fuel = clock_generator.machineFuelOf(machine, query.config);
                     if (fuel !== undefined) fuels[machine.id] = fuel;
                 } catch {
                     // An invalid draft still goes through the row's usual unavailable-facts handling.
@@ -684,53 +684,53 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
         case 'inserter-coverage': {
             // what is out of scope is refused before coverage, as Check does: read as built, a blacklist or a side stream
             // would be explained as a missing inserter
-            const refusal = clockGenerator.insertersScopeProblem(query.config);
+            const refusal = clock_generator.insertersScopeProblem(query.config);
             // the data of the side-loaded drops and the untested pickups, which the site words; the words of the others, with
             // the inserters they are about
-            const pickupsNotTested = clockGenerator.uncalibratedBeltPickups(query.config);
-            const laneSharedByCopies = clockGenerator.laneSharedByCopiesWarning(query.config);
-            const laneSharedByCopiesInserters = laneSharedByCopies === null ? [] : insertersOf(() => clockGenerator.lanesSharedByCopies(query.config));
-            const sideLoadedDrops = clockGenerator.sideLoadedDrops(query.config);
+            const pickups_not_tested = clock_generator.uncalibratedBeltPickups(query.config);
+            const lane_shared_by_copies = clock_generator.laneSharedByCopiesWarning(query.config);
+            const lane_shared_by_copies_inserters = lane_shared_by_copies === null ? [] : insertersOf(() => clock_generator.lanesSharedByCopies(query.config));
+            const side_loaded_drops = clock_generator.sideLoadedDrops(query.config);
             const fallbacks = new Map(query.config.output_lines?.fallbacks.map(row => [`${row.inserter}/${row.copy}`, outputLineFallbackFact(row)] as const));
-            for (const row of clockGenerator.outputLinesEligibilityOf(query.config) ?? []) {
+            for (const row of clock_generator.outputLinesEligibilityOf(query.config) ?? []) {
                 if (row.eligible === 'fallback' && row.rule === 'runtime-refused' && row.reason !== undefined) {
                     fallbacks.set(`${row.inserter}/${row.copy}`, outputLineFallbackFact({ ...row, rule: 'runtime-refused', reason: row.reason }));
                 }
             }
-            const lanesExactlyFull = clockGenerator.lanesExactlyFullWarning(query.config);
-            const lanesExactlyFullInserters = lanesExactlyFull === null ? [] : insertersOf(() => clockGenerator.lanesExactlyFull(query.config));
-            const copyGapNeeded = clockGenerator.copyGapNeededNote(query.config);
-            const dropRoom = clockGenerator.dropRoomNote(query.config);
-            const machinePrototypes = clockGenerator.machinePrototypeIssues(query.config);
-            const refusal_inserters = clockGenerator.beltPickupSinkRefusal(query.config)?.inserter_ids ?? [];
+            const lanes_exactly_full = clock_generator.lanesExactlyFullWarning(query.config);
+            const lanes_exactly_full_inserters = lanes_exactly_full === null ? [] : insertersOf(() => clock_generator.lanesExactlyFull(query.config));
+            const copy_gap_needed = clock_generator.copyGapNeededNote(query.config);
+            const drop_room = clock_generator.dropRoomNote(query.config);
+            const machine_prototypes = clock_generator.machinePrototypeIssues(query.config);
+            const refusal_inserters = clock_generator.beltPickupSinkRefusal(query.config)?.inserter_ids ?? [];
             return {
-                issues: refusal === null ? liveCoverage(query.config) : [], refusal: screenNote(refusal), refusal_inserters, pickupsNotTested,
-                laneSharedByCopies: screenNote(laneSharedByCopies), laneSharedByCopiesInserters, sideLoadedDrops,
+                issues: refusal === null ? liveCoverage(query.config) : [], refusal: screenNote(refusal), refusal_inserters, pickupsNotTested: pickups_not_tested,
+                laneSharedByCopies: screenNote(lane_shared_by_copies), laneSharedByCopiesInserters: lane_shared_by_copies_inserters, sideLoadedDrops: side_loaded_drops,
                 ...(fallbacks.size > 0 && { outputLineFallbacks: [...fallbacks.values()] }),
-                lanesExactlyFull: screenNote(lanesExactlyFull), lanesExactlyFullInserters,
-                copyGapNeeded: screenNote(copyGapNeeded), dropRoom: screenNote(dropRoom),
-                machinePrototypes: machinePrototypes.map(issue => ({ ...issue, message: screenText(issue.message) })),
+                lanesExactlyFull: screenNote(lanes_exactly_full), lanesExactlyFullInserters: lanes_exactly_full_inserters,
+                copyGapNeeded: screenNote(copy_gap_needed), dropRoom: screenNote(drop_room),
+                machinePrototypes: machine_prototypes.map(issue => ({ ...issue, message: screenText(issue.message) })),
             };
         }
         case 'paste-refusals':
-            return clockGenerator.pasteRefusals(query.config);
+            return clock_generator.pasteRefusals(query.config);
         case 'machine-target-rates':
-            return clockGenerator.computeMachineTargetRates(query.config);
+            return clock_generator.computeMachineTargetRates(query.config);
         case 'target-rate-max':
-            return clockGenerator.targetRateMaxOf(query.config);
+            return clock_generator.targetRateMaxOf(query.config);
         case 'output-transfers':
             return {
-                transfers: clockGenerator.deriveOutputTransfers(query.config),
-                generation_issues: clockGenerator.outputTransferGenerationIssues(query.config),
+                transfers: clock_generator.deriveOutputTransfers(query.config),
+                generation_issues: clock_generator.outputTransferGenerationIssues(query.config),
             };
         case 'region-orbits':
-            return clockGenerator.regionOrbitsOfConfig(query.config);
+            return clock_generator.regionOrbitsOfConfig(query.config);
         case 'repeated-unit-conversion':
             return checkRepeatedUnitConversion(query.config);
         case 'repeated-unit-structure':
-            return clockGenerator.repeatedUnitStructure(query.source);
+            return clock_generator.repeatedUnitStructure(query.source);
         case 'lane-roles':
-            return laneRolesAnswer(query.config, clockGenerator.laneFactsOfConfig(query.config));
+            return laneRolesAnswer(query.config, clock_generator.laneFactsOfConfig(query.config));
         case 'saved-config':
             return savedConfig(query.config);
         case 'config-file':
@@ -738,19 +738,19 @@ function answer(asked: EngineQuery): EngineAnswers[EngineQuery['kind']] {
         case 'pasted-blueprint':
             return pastedBlueprint(query);
         case 'apply-research':
-            return clockGenerator.applyResearch(query.build, query.base, query.choice, gameData);
+            return clock_generator.applyResearch(query.build, query.base, query.choice, game_data);
         case 'research-differences':
-            return clockGenerator.researchDifferences(query.build, gameData);
+            return clock_generator.researchDifferences(query.build, game_data);
     }
 }
 
-function handleQuery(requestId: number, query: EngineQuery): void {
+function handleQuery(request_id: number, query: EngineQuery): void {
     try {
-        postResponse({ type: 'answer', requestId, answer: answer(query) });
+        postResponse({ type: 'answer', requestId: request_id, answer: answer(query) });
     } catch (error) {
         postResponse({
             type: 'query-failed',
-            requestId,
+            requestId: request_id,
             message: error instanceof Error ? screenText(error.message) : 'The engine could not answer',
         });
     }
@@ -761,12 +761,12 @@ const now = () => performance.now();
 /** Drops the core's job: nothing holds its instance after this, so the module's memory goes back to the browser */
 /** Planning reads the output lines by the core's preflight (clock-generator config/output-lines-plan.ts), on a session of its own */
 function registerPreflight(): void {
-    clockGenerator.registerOutputLinesPreflight(coreAssets === undefined ? undefined : preflightOf(coreAssets.module));
+    clock_generator.registerOutputLinesPreflight(core_assets === undefined ? undefined : preflightOf(core_assets.module));
 }
 
 function dropCoreJob(): void {
-    const open = coreJob;
-    coreJob = undefined;
+    const open = core_job;
+    core_job = undefined;
     try {
         open?.job.close();
     } catch {
@@ -779,51 +779,51 @@ const CHECK_JOB = -1;
 
 /** Lookups share a generation's session when it is open. A standalone Check or recording releases its job. */
 function withCoreCheck<T>(work: () => T): T {
-    const runId = coreJob?.runId ?? CHECK_JOB;
+    const run_id = core_job?.run_id ?? CHECK_JOB;
     try {
-        return withCore(runId, work, false);
+        return withCore(run_id, work, false);
     } finally {
-        if (runId === CHECK_JOB) dropCoreJob();
+        if (run_id === CHECK_JOB) dropCoreJob();
     }
 }
 
-function withCore<T>(runId: number, work: () => T, report = true): T {
-    if (!coreAssets) throw new clockGenerator.SimulatorExecutionError('The simulator module was not supplied to this worker.');
+function withCore<T>(run_id: number, work: () => T, report = true): T {
+    if (!core_assets) throw new clock_generator.SimulatorExecutionError('The simulator module was not supplied to this worker.');
     const started = now();
     let open_ms = 0;
-    if (coreJob?.runId !== runId) {
+    if (core_job?.run_id !== run_id) {
         dropCoreJob();
         try {
-            coreJob = { runId, job: openCoreJob(coreAssets.module, gameDataText) };
+            core_job = { run_id, job: openCoreJob(core_assets.module, game_data_text) };
         } catch (error) {
-            throw new clockGenerator.SimulatorExecutionError(`The simulator job did not open: ${error instanceof Error ? error.message : String(error)}`);
+            throw new clock_generator.SimulatorExecutionError(`The simulator job did not open: ${error instanceof Error ? error.message : String(error)}`);
         }
         open_ms = now() - started;
     }
-    const { job } = coreJob;
-    clockGenerator.installRunBackend({ core: job, periodicStock: true });
+    const { job } = core_job;
+    clock_generator.installRunBackend({ core: job, periodic_stock: true });
     // the ticks of a plan or task, for "Stats for nerds"; the ledger reads no shadow, so no run asks the core for more
     let ticks: StageTicks | undefined;
     try {
-        return report ? clockGenerator.withTickLedger(count => { ticks = stageTicksOf(count.rows); }, work, { read_shadows: false }) : work();
+        return report ? clock_generator.withTickLedger(count => { ticks = stageTicksOf(count.rows); }, work, { read_shadows: false }) : work();
     } finally {
-        const counts = clockGenerator.runBackendCounts();
-        clockGenerator.installRunBackend(undefined);
+        const counts = clock_generator.runBackendCounts();
+        clock_generator.installRunBackend(undefined);
         let memory_bytes = 0;
         try {
-            memory_bytes = job.stats().memoryBytes;
+            memory_bytes = job.stats().memory_bytes;
         } catch {
             // the counts go without it
         }
-        if (report) postResponse({ type: 'core-counts', runId, counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }, ticks) });
+        if (report) postResponse({ type: 'core-counts', runId: run_id, counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }, ticks) });
     }
 }
 
 function withWorkerFind<T>({ runId, findPreviewPass, findConfirmationOnly }: Pick<TaskRequest, 'runId' | 'findPreviewPass' | 'findConfirmationOnly'>, task: string, work: () => T): T {
-    return clockGenerator.withFindPreview(findPreviewPass === undefined ? undefined : {
+    return clock_generator.withFindPreview(findPreviewPass === undefined ? undefined : {
         run: String(runId), pass: findPreviewPass, task,
-        on_preview: findConfirmationOnly ? undefined : preview => postResponse({ type: 'find-preview', runId, preview }),
-        on_confirmed: confirmation => postResponse({ type: 'find-confirmed', runId, confirmation }),
+        onPreview: findConfirmationOnly ? undefined : preview => postResponse({ type: 'find-preview', runId, preview }),
+        onConfirmed: confirmation => postResponse({ type: 'find-confirmed', runId, confirmation }),
     }, work);
 }
 
@@ -832,19 +832,19 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
     return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, 'primary', () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
-        const config = clockGenerator.withoutOutsideSupply(given);
-        const notMade: NotMadeClock[] = [];
-        const limit = outputSwingWait === null ? undefined : clockGenerator.outputSwingLimitOf(config);
+        const config = clock_generator.withoutOutsideSupply(given);
+        const not_made: NotMadeClock[] = [];
+        const limit = outputSwingWait === null ? undefined : clock_generator.outputSwingLimitOf(config);
         const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
         // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
         // where the build has repeated groups of machines, the region step is the last task
-        const plan = clockGenerator.planClockAlternatives(config, { ...options, on_not_made: clock => notMade.push(clock) }, (context, tasks, primarySignature) => {
-            const region = clockGenerator.regionLayerTaskOf(context);
-            const canCut = region !== null && !clockGenerator.isFluidSetpoint(config) && clockGenerator.regionCutOf(config, context.regions!) !== null;
-            postResponse({ type: 'planned', runId, context, tasks: canCut ? [...tasks, region] : tasks, primarySignature,
+        const plan = clock_generator.planClockAlternatives(config, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
+            const region = clock_generator.regionLayerTaskOf(context);
+            const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
+            postResponse({ type: 'planned', runId, context, tasks: can_cut ? [...tasks, region] : tasks, primarySignature: primary_signature,
                 assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
         }, pass);
-        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId, request.keepProofReplay), notMade: notMade.map(notMadeView),
+        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId, request.keepProofReplay), notMade: not_made.map(notMadeView),
             ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
     })));
 }
@@ -852,11 +852,11 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
 function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period' }>): Promise<void> {
     const { runId, config: asked } = request;
     return runStreaming(request, options => withCore(runId, () => {
-        const config = clockGenerator.withoutOutsideSupply(requireValidConfig(engineBuildOf(asked)));
+        const config = clock_generator.withoutOutsideSupply(requireValidConfig(engineBuildOf(asked)));
         let arrival: ClockAlternativeRunView | null = null;
-        clockGenerator.runShortPeriodClock(config, {
+        clock_generator.runShortPeriodClock(config, {
             ...options,
-            on_clock_arrival: run => { arrival = toRunView(run, config, runId, request.keepProofReplay); },
+            onClockArrival: run => { arrival = toRunView(run, config, runId, request.keepProofReplay); },
         });
         return { type: 'short-period-completed', runId, run: arrival };
     }));
@@ -867,48 +867,48 @@ function handleTask(request: TaskRequest): Promise<void> {
     return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, taskId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
-        const config = clockGenerator.withoutOutsideSupply(given);
-        const notMade: NotMadeClock[] = [];
+        const config = clock_generator.withoutOutsideSupply(given);
+        const not_made: NotMadeClock[] = [];
         // the per-branch clock is made from the parts of the runs before it, not from the context
-        const onNotMade = (clock: NotMadeClock) => notMade.push(clock);
+        const onNotMade = (clock: NotMadeClock) => not_made.push(clock);
         const cuts: ConfirmationCutEvent[] = [];
-        const smallerOptions = smallerTimeStudyAllowance === undefined && listedIds === undefined ? undefined : {
+        const smaller_options = smallerTimeStudyAllowance === undefined && listedIds === undefined ? undefined : {
             ...(smallerTimeStudyAllowance !== undefined && { allowance: smallerTimeStudyAllowance }),
             ...(listedIds !== undefined && { listed_ids: listedIds }),
         };
-        const taskResult: ReturnType<typeof clockGenerator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
-            ? { run: clockGenerator.runRegionLayerTask(config, regionLayer, { ...options, on_not_made: onNotMade }, assessedSignatures) }
+        const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
+            ? { run: clock_generator.runRegionLayerTask(config, regionLayer, { ...options, onNotMade }, assessedSignatures) }
             : coordinatedSources !== undefined
-                ? { run: clockGenerator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, on_not_made: onNotMade }, assessedSignatures, context.regions) }
+                ? { run: clock_generator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
                 // a search of the stage of searches is cut against the stable clock on offer when the stage started
-                : clockGenerator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, on_not_made: onNotMade,
-                    ...(reportCuts && { on_confirmation_cut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
+                : clock_generator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, onNotMade,
+                    ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                 confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
-                smallerOptions);
-        const { run, composition_parts, smaller_time_study, smaller_time_study_allowance } = taskResult;
-        clockGenerator.publishFindRun(run);
-        if (smaller_time_study !== undefined) clockGenerator.publishFindRun(smaller_time_study.run);
-        const smallerTimeStudy = smaller_time_study === undefined ? undefined : {
+                smaller_options);
+        const { run, composition_parts, smaller_time_study, smaller_time_study_allowance } = task_result;
+        clock_generator.publishFindRun(run);
+        if (smaller_time_study !== undefined) clock_generator.publishFindRun(smaller_time_study.run);
+        const smaller_time_study_view = smaller_time_study === undefined ? undefined : {
             run: toRunView(smaller_time_study.run, config, runId, request.keepProofReplay),
             ...(smaller_time_study.composition_parts !== undefined && { compositionParts: smaller_time_study.composition_parts }),
         };
-        return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId, request.keepProofReplay), notMade: notMade.map(notMadeView), ...(reportCuts && { cuts }),
+        return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId, request.keepProofReplay), notMade: not_made.map(notMadeView), ...(reportCuts && { cuts }),
             ...(composition_parts !== undefined && { compositionParts: composition_parts }),
-            ...(smallerTimeStudy !== undefined && { smallerTimeStudy }),
+            ...(smaller_time_study_view !== undefined && { smallerTimeStudy: smaller_time_study_view }),
             ...(context.output_swing_pass !== undefined && smaller_time_study_allowance !== undefined && { smallerTimeStudyAllowance: smaller_time_study_allowance }) };
     })));
 }
 
 function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness' }>): Promise<void> {
     const { runId, assessedSignatures } = request;
-    return runStreaming(request, options => withCore(runId, () => withWorkerFind(request, clockGenerator.TAKT_WITNESS_MAKER, () => {
+    return runStreaming(request, options => withCore(runId, () => withWorkerFind(request, clock_generator.TAKT_WITNESS_MAKER, () => {
         const config = requireValidConfig(engineBuildOf(request.config));
-        const notMade: NotMadeClock[] = [];
-        const run = clockGenerator.isFluidSetpoint(config) ? null : clockGenerator.runTaktWitnessTask(config,
-            { ...options, on_not_made: clock => notMade.push(clock) }, assessedSignatures);
-        clockGenerator.publishFindRun(run);
-        return { type: 'task-completed', runId, taskId: clockGenerator.TAKT_WITNESS_MAKER,
-            run: toRunView(run, clockGenerator.withoutOutsideSupply(config), runId), notMade: notMade.map(notMadeView) };
+        const not_made: NotMadeClock[] = [];
+        const run = clock_generator.isFluidSetpoint(config) ? null : clock_generator.runTaktWitnessTask(config,
+            { ...options, onNotMade: clock => not_made.push(clock) }, assessedSignatures);
+        clock_generator.publishFindRun(run);
+        return { type: 'task-completed', runId, taskId: clock_generator.TAKT_WITNESS_MAKER,
+            run: toRunView(run, clock_generator.withoutOutsideSupply(config), runId), notMade: not_made.map(notMadeView) };
     })));
 }
 
@@ -916,20 +916,20 @@ function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-
     const { runId, input } = request;
     return runStreaming(request, options => withCore(runId, () => {
         const config = requireValidConfig(engineBuildOf(request.config));
-        const run = clockGenerator.runTightenSelectedTask(config, input, options);
-        return { type: 'task-completed', runId, taskId: clockGenerator.TIGHTEN_SELECTED_MAKER,
-            run: toRunView(run, clockGenerator.withoutOutsideSupply(config), runId) };
+        const run = clock_generator.runTightenSelectedTask(config, input, options);
+        return { type: 'task-completed', runId, taskId: clock_generator.TIGHTEN_SELECTED_MAKER,
+            run: toRunView(run, clock_generator.withoutOutsideSupply(config), runId) };
     }));
 }
 
 function handlePricedProof({ runId, identity, replay }: PricedProofRequest): void {
-    if (replay === undefined && proofRunId !== runId) return;
-    const ledger = replay?.ledger ?? proofLedgers.get(proofIdentityKey(identity));
-    proofLedgers.clear();
+    if (replay === undefined && proof_run_id !== runId) return;
+    const ledger = replay?.ledger ?? proof_ledgers.get(proofIdentityKey(identity));
+    proof_ledgers.clear();
     const started = now();
     try {
-        if (replay !== undefined) clockGenerator.restoreClockProofReplay(replay.ledger, replay.recipes);
-        const proof = ledger === undefined ? undefined : withCore(runId, () => clockGenerator.priceClockLedger(ledger), false);
+        if (replay !== undefined) clock_generator.restoreClockProofReplay(replay.ledger, replay.recipes);
+        const proof = ledger === undefined ? undefined : withCore(runId, () => clock_generator.priceClockLedger(ledger), false);
         postResponse({ type: 'priced-proof-completed', runId, identity, proof, elapsed_ms: now() - started });
     } catch {
         postResponse({ type: 'priced-proof-completed', runId, identity });
@@ -965,8 +965,8 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     if (request.type === 'core-end') {
         dropCoreJob();
         if (!request.keepProof) {
-            proofRunId = undefined;
-            proofLedgers.clear();
+            proof_run_id = undefined;
+            proof_ledgers.clear();
         }
         return;
     }
@@ -1000,8 +1000,8 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             handlePricedProof(request);
             break;
         case 'query':
-            if (request.core && request.core !== coreAssets) {
-                coreAssets = request.core;
+            if (request.core && request.core !== core_assets) {
+                core_assets = request.core;
                 registerPreflight();
             }
             handleQuery(request.requestId, request.query);

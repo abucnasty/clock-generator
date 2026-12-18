@@ -6,5 +6,5 @@ import { FactorioIcon } from './FactorioIcon';
 export function ItemIcon({ item, size, alt, titled, fallback, recipe }: {
     item: ItemRef; size: number; alt?: string; titled?: boolean; fallback?: ReactNode; recipe?: boolean;
 }) {
-    return <FactorioIcon name={item} size={size} alt={alt} titled={titled} fallback={fallback} recipe={recipe} withQuality />;
+    return <FactorioIcon name={item} size={size} alt={alt} titled={titled} fallback={fallback} recipe={recipe} with_quality />;
 }

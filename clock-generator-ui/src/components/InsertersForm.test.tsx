@@ -14,9 +14,9 @@ import { InserterStackSizeControl } from './InserterStackSizeControl';
 
 const base = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }, { name: "copper-plate", quality: "normal" }] });
 // two items on its lanes, so an inserter taking from it has a pickup type and a nearest lane
-const mixedBelt = belt(1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }] });
+const mixed_belt = belt(1, { lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "copper-plate", quality: "normal" }, stack_size: 4 }] });
 const showForm = (fields: Partial<InserterFormData> = {}) => show(<InsertersForm inserters={[{ ...base, ...fields }]} machines={[machine()]}
-    belts={[mixedBelt]} chests={[infinityChest()]} itemNames={['iron-plate', 'copper-plate', 'iron-gear-wheel']} getRecipeInfo={() => null}
+    belts={[mixed_belt]} chests={[infinityChest()]} item_names={['iron-plate', 'copper-plate', 'iron-gear-wheel']} getRecipeInfo={() => null}
     onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />);
 const route = (side: 'Source' | 'Destination') => screen.getByRole<HTMLInputElement>('combobox', { name: `${side}, Inserter 2` });
 const slots = () => within(screen.getByRole('group', { name: 'Inserter filter slots' }));
@@ -55,7 +55,7 @@ it('shows the exclusions and explains how the blacklist works', () => {
 it('labels a blacklist once in the compact inserter row', () => {
     const value = { ...base, filter_mode: 'blacklist' as const };
     show(<InserterEditor value={value} label="Inserter 2" layout="row" machines={[machine()]}
-        inserters={[value]} belts={[mixedBelt]} chests={[infinityChest()]} itemNames={['iron-plate', 'copper-plate']}
+        inserters={[value]} belts={[mixed_belt]} chests={[infinityChest()]} item_names={['iron-plate', 'copper-plate']}
         getRecipeInfo={() => null} onChange={vi.fn()} />);
     expect(screen.getAllByText(/\bBlacklist\b/)).toHaveLength(1);
 });
@@ -107,8 +107,8 @@ it('retains unavailable endpoint identities in the editable route', () => {
 
 it('outlines the rows of the inserters the engine refuses (#650), in the theme error colour, and no other', () => {
     const rows = [inserter(2), inserter(3), inserter(4), inserter(5)];
-    show(<InsertersForm inserters={rows} refusedIds={new Set([3, 5])} machines={[machine()]}
-        belts={[mixedBelt]} chests={[infinityChest()]} itemNames={['iron-plate']} getRecipeInfo={() => null}
+    show(<InsertersForm inserters={rows} refused_ids={new Set([3, 5])} machines={[machine()]}
+        belts={[mixed_belt]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
         onAdd={vi.fn()} onUpdate={vi.fn()} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />);
     const row = (id: number) => document.getElementById(`entity-inserter-${id}`)!;
     expect([2, 3, 4, 5].map(id => row(id).getAttribute('data-refused'))).toEqual([null, 'true', null, 'true']);
@@ -122,8 +122,8 @@ it('outlines the rows of the inserters the engine refuses (#650), in the theme e
 describe("Editor layouts", () => {
     const value = inserter(2, { filters: [{ name: "iron-plate", quality: "normal" }] });
     const showEditor = (layout: 'workbench' | 'stacked') => show(<InserterEditor value={value} label="Inserter 2" layout={layout}
-        machines={[machine()]} inserters={[value]} belts={[]} chests={[infinityChest()]} itemNames={['iron-plate']} getRecipeInfo={() => null}
-        onChange={vi.fn()} identity={<span>Inserter identity</span>} routeActions={<button>Route actions</button>}
+        machines={[machine()]} inserters={[value]} belts={[]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
+        onChange={vi.fn()} identity={<span>Inserter identity</span>} route_actions={<button>Route actions</button>}
         rowSettings={fields => <section aria-label="General settings">{fields}</section>} />, { names: names() });
     // the route: where it picks up, where it drops, and what it moves
     const ROUTE = [['combobox', 'Source, Inserter 2'], ['combobox', 'Destination, Inserter 2'], ['group', 'Inserter filter slots']] as const;
@@ -172,7 +172,7 @@ describe("Inserter type and quality", () => {
         const showEditor = (fields: Partial<InserterFormData> = {}, onChange = vi.fn()) => {
             const value = inserter(2, fields);
             return { onChange, ...show(<InserterEditor value={value} label="Inserter 2" layout="workbench"
-                machines={[machine()]} inserters={[value]} belts={[]} chests={[infinityChest()]} itemNames={['iron-plate']} getRecipeInfo={() => null}
+                machines={[machine()]} inserters={[value]} belts={[]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
                 onChange={onChange} rowSettings={fields => <section aria-label="General settings">{fields}</section>} />, { names: GAME_NAMES }) };
         };
 
@@ -223,7 +223,7 @@ describe("Inserter type and quality", () => {
 
     describe('the List row', () => {
         const showRows = (rows: InserterFormData[], onUpdate = vi.fn()) => ({ onUpdate, ...show(<InsertersForm inserters={rows} machines={[machine()]}
-            belts={[]} chests={[infinityChest()]} itemNames={['iron-plate']} getRecipeInfo={() => null}
+            belts={[]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
             onAdd={vi.fn()} onUpdate={onUpdate} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />, { names: GAME_NAMES }) });
 
         it('puts Type and Quality in General beside the stack size, and commits a pick live', async () => {
@@ -249,8 +249,8 @@ describe("Inserter type and quality", () => {
         const showDialog = (row: Partial<InserterFormData> = {}) => {
             const onUpdateInserter = vi.fn();
             const onClose = vi.fn();
-            const view = show(<EntityEditDialog open onClose={onClose} entityType="inserter" entityId={2} machines={[machine()]}
-                inserters={[inserter(1), inserter(2, row)]} belts={[]} chests={[infinityChest()]} recipeNames={['iron-gear-wheel']} itemNames={['iron-plate']} minedItemNames={[]}
+            const view = show(<EntityEditDialog open onClose={onClose} entity_type="inserter" entity_id={2} machines={[machine()]}
+                inserters={[inserter(1), inserter(2, row)]} belts={[]} chests={[infinityChest()]} recipe_names={['iron-gear-wheel']} item_names={['iron-plate']} mined_item_names={[]}
                 getRecipeInfo={() => null} onPatchMachine={vi.fn()} onUpdateInserter={onUpdateInserter} onUpdateBelt={vi.fn()} onUpdateChest={vi.fn()}
                 onSwitchChestType={vi.fn()} />, { names: GAME_NAMES });
             const titleIcon = () => pictures(document.getElementById('entity-edit-bar')!);
@@ -351,9 +351,9 @@ describe("Stack size overrides", () => {
 it('shows a plain name and quality pip in the nearest-lane option', async () => {
     const ore = fixtureItem('copper-ore', 'uncommon');
     const value = inserter(2, { source: { type: 'belt', id: 1, near_lane: 1 } });
-    const qualifiedBelt = belt(1, { lanes: [{ ingredient: ore, stack_size: 1 }, mixedBelt.lanes[1]] });
+    const qualified_belt = belt(1, { lanes: [{ ingredient: ore, stack_size: 1 }, mixed_belt.lanes[1]] });
     const { user } = show(<InserterEditor value={value} label="Inserter 2" layout="stacked" machines={[]}
-        inserters={[value]} belts={[qualifiedBelt]} chests={[]} itemNames={['copper-ore']} getRecipeInfo={() => null} onChange={() => {}} />,
+        inserters={[value]} belts={[qualified_belt]} chests={[]} item_names={['copper-ore']} getRecipeInfo={() => null} onChange={() => {}} />,
         { names: names({ 'copper-ore': 'Copper ore' }) });
     await user.click(screen.getByRole('combobox', { name: 'Nearest lane of the belt, Inserter 2' }));
     const option = screen.getByRole('option', { name: 'Lane 1: Uncommon copper ore' });
@@ -366,7 +366,7 @@ it('shows qualified belt and chest contents in the Source picker', async () => {
     const value = inserter(2, { source: { type: 'chest', id: 1 } });
     const { user } = show(<InserterEditor value={value} label="Inserter 2" layout="stacked" machines={[]}
         inserters={[value]} belts={[belt(1, { lanes: [{ ingredient: ore, stack_size: 1 }, { ingredient: ore, stack_size: 1 }] })]}
-        chests={[bufferChest(1, { item_filter: ore })]} itemNames={['copper-ore']} getRecipeInfo={() => null} onChange={() => {}} />,
+        chests={[bufferChest(1, { item_filter: ore })]} item_names={['copper-ore']} getRecipeInfo={() => null} onChange={() => {}} />,
         { names: names({ 'copper-ore': 'Copper ore' }) });
     const source = route('Source');
     expect(source.value).toBe('Chest 1 - Copper ore');

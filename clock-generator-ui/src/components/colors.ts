@@ -39,12 +39,12 @@ const ITEM_COLORS = ['#E0298B', '#8BE3F9', '#E9C9C4', '#873DF5', '#8B92F9', '#BC
 export const ITEM_COLOR_COUNT = ITEM_COLORS.length;
 
 /** One colour per distinct item, in alphabetical order, repeating after ITEM_COLORS.length items */
-export function itemColorMap(itemNames: Iterable<string>): Map<string, string> {
-    const colorMap = new Map<string, string>();
-    [...new Set(itemNames)].sort().forEach((item, index) => {
-        colorMap.set(item, ITEM_COLORS[index % ITEM_COLORS.length]);
+export function itemColorMap(item_names: Iterable<string>): Map<string, string> {
+    const color_map = new Map<string, string>();
+    [...new Set(item_names)].sort().forEach((item, index) => {
+        color_map.set(item, ITEM_COLORS[index % ITEM_COLORS.length]);
     });
-    return colorMap;
+    return color_map;
 }
 
 // Status category colors (colorblind-friendly)
@@ -85,10 +85,10 @@ export const DRILL_STATUS_COLORS: Record<DrillStatus, string> = {
  * Get color for a specific status based on entity type (detailed view)
  */
 function getStatusColor(
-    entityType: EntityType,
+    entity_type: EntityType,
     status: string
 ): string {
-    switch (entityType) {
+    switch (entity_type) {
         case EntityType.INSERTER:
             return INSERTER_STATUS_COLORS[status as InserterStatus] ?? INSERTER_STATUS_COLORS.IDLE;
         case EntityType.MACHINE:

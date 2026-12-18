@@ -58,13 +58,13 @@ export function modeledDetails(clock: ClockAlternativeView, itemLabel: (item: It
 }
 
 /** What the clocks assumed of the inserters because the build does not say; one sentence when it says everything */
-export function assumptionsText({ count, missingType, missingQuality, automatic, unavailable }: {
-    count: number; missingType: number; missingQuality: number; automatic: number; unavailable: number;
+export function assumptionsText({ count, missing_type, missing_quality, automatic, unavailable }: {
+    count: number; missing_type: number; missing_quality: number; automatic: number; unavailable: number;
 }): string {
     const have = (n: number) => `${n} ${n === 1 ? 'inserter has' : 'inserters have'}`;
     const parts = [
-        missingType > 0 ? `${have(missingType)} no type set, so stack inserter timing is assumed.` : null,
-        missingQuality > 0 ? `${have(missingQuality)} no quality set, so legendary timing is assumed.` : null,
+        missing_type > 0 ? `${have(missing_type)} no type set, so stack inserter timing is assumed.` : null,
+        missing_quality > 0 ? `${have(missing_quality)} no quality set, so legendary timing is assumed.` : null,
         automatic > 0
             ? `Hand sizes: ${count - automatic} are set in your build and ${automatic} follow your research${unavailable > 0 ? ` (${unavailable} unavailable: supported types assume full research)` : ''}.`
             : null,

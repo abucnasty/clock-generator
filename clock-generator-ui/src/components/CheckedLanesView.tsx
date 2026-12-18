@@ -35,11 +35,11 @@ function Cell({ value, sub }: { value: ReactNode; sub?: string }) {
  * "copy spacing assumed" with the step where the row has it. For a build of one copy (`oneCopy`) the page's words in their place:
  * the engine's are about copies.
  */
-function State({ row, oneCopy }: { row: CheckedLaneRow; oneCopy: OneCopyRow | undefined }) {
-    const sentence = rowSentenceShown(row, oneCopy);
+function State({ row, one_copy }: { row: CheckedLaneRow; one_copy: OneCopyRow | undefined }) {
+    const sentence = rowSentenceShown(row, one_copy);
     return <>
         <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontWeight: 600 }} data-state-label="">
-            {TONE_ICON[stateTone(row.state)]}{stateLabelOf(row, oneCopy !== undefined)}
+            {TONE_ICON[stateTone(row.state)]}{stateLabelOf(row, one_copy !== undefined)}
         </Box>
         {sentence !== null && <Typography variant="caption" component="div" color="text.secondary" data-state-sentence="">{sentence}</Typography>}
         {row.copy_spacing_assumed !== undefined && <Typography variant="caption" component="div" color="text.secondary" data-copy-spacing-assumed="">
@@ -55,7 +55,7 @@ function laneCells(checked: CheckedLanes, lanes: readonly BuildLane[] | undefine
         const lane = laneOf(lanes, row);
         return [
             { name: columns.role, value: { value: roleText(lane) } },
-            { name: columns.item, value: { value: lane?.item ? <GameName id={lane.item} iconSize={16} /> : '—' } },
+            { name: columns.item, value: { value: lane?.item ? <GameName id={lane.item} icon_size={16} /> : '—' } },
             { name: columns.end, value: endText(lane), nowrap: true },
             { name: columns.together(checked.line.copies), value: togetherText(row), nowrap: true, right: true },
             { name: columns.supply, value: supplyText(row, lane), nowrap: true, right: true },
@@ -81,27 +81,27 @@ interface SharedLanesTableProps {
  * nothing scrolls sideways.
  */
 export function SharedLanesTable({ checked, lanes, assumptions, level, narrow }: SharedLanesTableProps) {
-    const headingId = useId();
+    const heading_id = useId();
     const named = inserterNamerOf(checked.line.copies, assumptions);
     // the row's words for a build of one copy: the inserters that miss swings on its lane, from the cause where there is one
     const oneCopyOf = (row: CheckedLaneRow): OneCopyRow | undefined => named
         ? { named, takers: checked.cause?.where.data.takers ?? [], item: laneOf(lanes, row)?.item } : undefined;
-    const narrowPage = useMediaQuery(useTheme().breakpoints.down('sm'), { noSsr: true });
+    const narrow_page = useMediaQuery(useTheme().breakpoints.down('sm'), { noSsr: true });
     const cellsOf = laneCells(checked, lanes);
     const { columns } = CHECKED_LANES_COPY;
-    const blocks = narrow ?? narrowPage;
+    const blocks = narrow ?? narrow_page;
     return <Box sx={{ minWidth: 0 }} data-shared-lanes={blocks ? 'blocks' : 'table'}>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1.5, mb: 0.5 }}>
-            <Typography component={`h${level}`} variant="subtitle2" id={headingId} sx={{ fontWeight: 600 }}>{CHECKED_LANES_COPY.heading}</Typography>
+            <Typography component={`h${level}`} variant="subtitle2" id={heading_id} sx={{ fontWeight: 600 }}>{CHECKED_LANES_COPY.heading}</Typography>
             <Typography variant="body2" color="text.secondary" data-lanes-count="">{lanesCountText(checked.rows, named !== null)}</Typography>
         </Box>
-        {blocks ? <Box component="ul" aria-labelledby={headingId} sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1 }}>
+        {blocks ? <Box component="ul" aria-labelledby={heading_id} sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1 }}>
             {checked.rows.map(row => <Box component="li" key={`${row.belt_id}-${row.lane}`} data-lane-state={row.state.kind}
                 sx={{ borderTop: 1, borderColor: 'divider', pt: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 0.5 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }} data-lane="">
                     <Box component="span" color="text.secondary" sx={{ fontWeight: 400 }}>{columns.lane} </Box>{laneText(row)}
                 </Typography>
-                <Box><State row={row} oneCopy={oneCopyOf(row)} /></Box>
+                <Box><State row={row} one_copy={oneCopyOf(row)} /></Box>
                 <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 1.5, rowGap: 0.25 }}>
                     {cellsOf(row).map(cell => <Box key={cell.name} sx={{ display: 'contents' }}>
                         <Typography component="dt" variant="body2" color="text.secondary">{cell.name}</Typography>
@@ -110,7 +110,7 @@ export function SharedLanesTable({ checked, lanes, assumptions, level, narrow }:
                 </Box>
             </Box>)}
         </Box> : <ScrollX label={CHECKED_LANES_COPY.heading}>
-            <Table size="small" aria-labelledby={headingId} sx={{ minWidth: 720, '& td, & th': { verticalAlign: 'top' } }}>
+            <Table size="small" aria-labelledby={heading_id} sx={{ minWidth: 720, '& td, & th': { verticalAlign: 'top' } }}>
                 <TableHead>
                     <TableRow>
                         <TableCell scope="col">{columns.lane}</TableCell>
@@ -124,7 +124,7 @@ export function SharedLanesTable({ checked, lanes, assumptions, level, narrow }:
                         <TableCell component="th" scope="row" sx={{ whiteSpace: 'nowrap' }}>{laneText(row)}</TableCell>
                         {cellsOf(row).map(cell => <TableCell key={cell.name} align={cell.right ? 'right' : undefined}
                             sx={cell.nowrap ? { whiteSpace: 'nowrap' } : undefined}><Cell {...cell.value} /></TableCell>)}
-                        <TableCell sx={{ minWidth: 200 }}><State row={row} oneCopy={oneCopyOf(row)} /></TableCell>
+                        <TableCell sx={{ minWidth: 200 }}><State row={row} one_copy={oneCopyOf(row)} /></TableCell>
                     </TableRow>)}
                 </TableBody>
             </Table>
@@ -175,7 +175,7 @@ function LocalFeeds({ feeds }: { feeds: readonly LocalFeedEntry[] | undefined })
         {feeds.map(feed => <Box key={`${feed.belt_id}-${feed.lane}`} data-local-feed={`${feed.belt_id}/${feed.lane}`}>
             <Typography variant="body2" sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }}>
                 <Box component="span" sx={{ fontWeight: 600 }}>{laneText(feed)}</Box>
-                <Box component="span" data-local-feed-item=""><GameName id={feed.item} iconSize={16} /></Box>
+                <Box component="span" data-local-feed-item=""><GameName id={feed.item} icon_size={16} /></Box>
                 <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontWeight: 600 }} data-local-feed-label="">
                     {TONE_ICON.quiet}{feed.label}
                 </Box>

@@ -13,7 +13,7 @@ import { PickupTypeSelect } from './PickupTypeSelect';
 type Source = InserterFormData['source'];
 const fromBelt = (fields: Partial<Source> = {}): Source => ({ type: 'belt', id: 1, ...fields });
 /** Inserter 8 picks up from a straight belt; inserter 3, saved before pickup types, from a belt of no known type */
-const twoInputs = { inserters: [inserter(8, { source: fromBelt({ pickup_length: 1 }) }), inserter(3, { source: fromBelt() })] };
+const two_inputs = { inserters: [inserter(8, { source: fromBelt({ pickup_length: 1 }) }), inserter(3, { source: fromBelt() })] };
 const underground = { inserters: [inserter(4, { source: fromBelt({ pickup_length: 0.5 }) })] };
 const bend = fromBelt({ pickup_layout: 'bend-right-upstream', pickup_length: 1, near_lane: 1, pickup_capture: { status: 'supported', model: 'belt',
     model_version: 3, entity_type: 'transport-belt' } });
@@ -25,7 +25,7 @@ const KNOWN_FOR_ALL = 'Pickup type known for all 1 belt-fed inserter.';
 
 /** The List row's picker and the diagram's, both of Inserter 3 */
 function showPickers(source: Source) {
-    const view = show(<>{[false, true].map(compact => <PickupTypeSelect key={String(compact)} source={source} compact={compact} entityLabel="Inserter 3" onChange={vi.fn()} />)}</>);
+    const view = show(<>{[false, true].map(compact => <PickupTypeSelect key={String(compact)} source={source} compact={compact} entity_label="Inserter 3" onChange={vi.fn()} />)}</>);
     return { ...view, pickers: screen.getAllByRole('combobox', { name: 'Picks up from, Inserter 3' }) };
 }
 /** What each picker described by `description` shows, and whether it is disabled */
@@ -34,17 +34,17 @@ const lockedPickers = (description: string) => screen.getAllByRole('combobox', {
 
 it('shows current and saved pickup assumptions without a repair action', () => {
     const cases = [
-        { why: 'a current build', build: twoInputs, savedRun: false, says: STRAIGHT_DEFAULT },
+        { why: 'a current build', build: two_inputs, savedRun: false, says: STRAIGHT_DEFAULT },
         // the form says what the engine reads of the build's lanes: every lane an inserter takes from a dead end
-        { why: 'a build whose taken lanes the engine reads as dead ends', build: twoInputs, savedRun: false, backedUp: true, says: BACKED_UP },
-        { why: 'a saved run of complete geometry', build: { inserters: [twoInputs.inserters[0]] }, savedRun: true, says: KNOWN_FOR_ALL },
+        { why: 'a build whose taken lanes the engine reads as dead ends', build: two_inputs, savedRun: false, backed_up: true, says: BACKED_UP },
+        { why: 'a saved run of complete geometry', build: { inserters: [two_inputs.inserters[0]] }, savedRun: true, says: KNOWN_FOR_ALL },
         // a saved run says what the engine's belt of the clock shown is, whatever the belt setting
-        { why: 'a saved run whose clock the engine made for a backed-up belt', build: { inserters: [twoInputs.inserters[0]] }, savedRun: true, backedUp: true, says: BACKED_UP },
-        { why: 'a saved run whose clock the engine made for a moving belt', build: { inserters: [twoInputs.inserters[0]] },
-        savedRun: true, backedUp: false, says: KNOWN_FOR_ALL },
+        { why: 'a saved run whose clock the engine made for a backed-up belt', build: { inserters: [two_inputs.inserters[0]] }, savedRun: true, backed_up: true, says: BACKED_UP },
+        { why: 'a saved run whose clock the engine made for a moving belt', build: { inserters: [two_inputs.inserters[0]] },
+        savedRun: true, backed_up: false, says: KNOWN_FOR_ALL },
     ];
     for (const { build, savedRun, says, ...clock } of cases) {
-        show(<PickupGeometrySummary build={build} savedRun={savedRun} onEdit={vi.fn()} backedUp={false} {...clock} />);
+        show(<PickupGeometrySummary build={build} saved_run={savedRun} onEdit={vi.fn()} backed_up={false} {...clock} />);
         expect(screen.getByText(says)).toBeDefined();
         expect(screen.queryByText(/missing|Saved results retain|input belts/)).toBeNull();
         expect(screen.queryByRole('button')).toBeNull();
@@ -54,13 +54,13 @@ it('shows current and saved pickup assumptions without a repair action', () => {
 
 it('offers a repair for the exact inserter with missing pickup geometry', async () => {
     const cases = [
-        { why: 'a legacy saved run', build: twoInputs, savedRun: true, backedUp: false, says: 'Pickup type known for 1 of 2 belt-fed inserters.', id: 3 },
-        { why: 'a moving underground pickup', build: underground, savedRun: false, backedUp: false, says: STRAIGHT_DEFAULT, id: 4 },
-        { why: 'a backed-up underground pickup', build: underground, savedRun: false, backedUp: true, says: BACKED_UP, id: 4 },
+        { why: 'a legacy saved run', build: two_inputs, savedRun: true, backed_up: false, says: 'Pickup type known for 1 of 2 belt-fed inserters.', id: 3 },
+        { why: 'a moving underground pickup', build: underground, savedRun: false, backed_up: false, says: STRAIGHT_DEFAULT, id: 4 },
+        { why: 'a backed-up underground pickup', build: underground, savedRun: false, backed_up: true, says: BACKED_UP, id: 4 },
     ];
-    for (const { build, savedRun, backedUp, says, id } of cases) {
+    for (const { build, savedRun, backed_up, says, id } of cases) {
         const onEdit = vi.fn();
-        const { user } = show(<PickupGeometrySummary build={build} savedRun={savedRun} onEdit={onEdit} backedUp={backedUp} />);
+        const { user } = show(<PickupGeometrySummary build={build} saved_run={savedRun} onEdit={onEdit} backed_up={backed_up} />);
         expect(screen.getByText(says)).toBeDefined();
         expect(screen.getByText('Pickup type is missing for 1 inserter. Choose a pickup layout before generating again. Saved results retain their original timing assumptions.')).toBeDefined();
         expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual([`Set pickup for Inserter ${id}`]);
@@ -87,7 +87,7 @@ it('shows straight, underground and curved pickups in the List and Diagram picke
 });
 
 it('shows no pickup picker for an inserter that does not take from a belt', () => {
-    const { container } = show(<PickupTypeSelect source={{ type: 'machine', id: 1 }} entityLabel="Inserter 3" onChange={vi.fn()} />);
+    const { container } = show(<PickupTypeSelect source={{ type: 'machine', id: 1 }} entity_label="Inserter 3" onChange={vi.fn()} />);
     expect(container.firstChild).toBeNull();
 });
 
@@ -95,7 +95,7 @@ it('sets front-end supply explicitly and clears it when the pickup layout change
     function Editor() {
         const [source, setSource] = useState(fromBelt({ near_lane: 2 }));
         return <>
-            <PickupTypeSelect source={source} entityLabel="Inserter 3" onChange={setSource} />
+            <PickupTypeSelect source={source} entity_label="Inserter 3" onChange={setSource} />
             <output aria-label="Configured source">{JSON.stringify(source)}</output>
         </>;
     }
@@ -128,8 +128,8 @@ it('keeps unsupported splitter and side-loaded pickups visible in the editor and
         const shown = `Not supported: ${label}`;
         expect(lockedPickers(`This imported pickup is not supported. ${detail} ${OUT_OF_SCOPE_PICKUP_SCOPE}`)).toEqual([[shown, 'true'], [shown, 'true']]);
         unmount();
-        for (const savedRun of [false, true]) {
-            const { unmount } = show(<PickupGeometrySummary build={{ inserters: [inserter(3, { source })] }} savedRun={savedRun} backedUp />);
+        for (const saved_run of [false, true]) {
+            const { unmount } = show(<PickupGeometrySummary build={{ inserters: [inserter(3, { source })] }} saved_run={saved_run} backed_up />);
             expect(screen.getByText('1 belt pickup is not supported and blocks generation.')).toBeDefined();
             // named by what puts it out of scope, never by its entity type
             expect(screen.getByText(`Not supported: Inserter 3 (${label}). ${OUT_OF_SCOPE_PICKUP_SCOPE}`)).toBeDefined();
@@ -147,7 +147,7 @@ it('keeps an unverified imported pickup apart from an out-of-scope one', () => {
         .toEqual([[shown, 'true'], [shown, 'true']]);
     expect(screen.queryByText(/out of scope/)).toBeNull();
     unmount();
-    show(<PickupGeometrySummary build={{ inserters: [inserter(4, { source: unsupported('bend') }), inserter(5, { source: unsupported('side-loaded') })] }} backedUp={null} />);
+    show(<PickupGeometrySummary build={{ inserters: [inserter(4, { source: unsupported('bend') }), inserter(5, { source: unsupported('side-loaded') })] }} backed_up={null} />);
     expect(screen.getByText('2 belt pickups need a supported capture before generation. Recorded unsupported or unclassified pickups are retained when this build is saved.')).toBeDefined();
     expect(screen.getByText(`Not supported: Inserter 5 (${OUT_OF_SCOPE_PICKUPS['side-loaded'].label}). ${OUT_OF_SCOPE_PICKUP_SCOPE}`)).toBeDefined();
     expect(screen.getByText('Unverified: Inserter 4 (transport-belt). Paste the blueprint again when the geometry is supported.')).toBeDefined();
@@ -155,7 +155,7 @@ it('keeps an unverified imported pickup apart from an out-of-scope one', () => {
 
 it('explains the fixed lane of a measured right bend in either editor', () => {
     const belts = [belt(1, { lanes: [{ ingredient: { name: "superconductor", quality: "normal" }, stack_size: 4 }, { ingredient: { name: "holmium-plate", quality: "normal" }, stack_size: 4 }] })];
-    show(<>{[false, true].map(compact => <NearLaneSelect key={String(compact)} source={bend} belts={belts} compact={compact} entityLabel="Inserter 4" onChange={vi.fn()} />)}</>);
+    show(<>{[false, true].map(compact => <NearLaneSelect key={String(compact)} source={bend} belts={belts} compact={compact} entity_label="Inserter 4" onChange={vi.fn()} />)}</>);
     expect(screen.getAllByRole('combobox', { name: 'Nearest lane of the belt, Inserter 4',
         description: 'This bend pickup takes from lane 1 first. Its supported layout fixes the lane.' })).toHaveLength(2);
 });

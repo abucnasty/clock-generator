@@ -2,9 +2,9 @@ import { Tune } from '@mui/icons-material';
 import { Box, IconButton, Portal, Tab, Tabs, Tooltip } from '@mui/material';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 
-export function EntitySettings({ label, summary, children, actionContainerId, first = false, tabs = [], request }: {
+export function EntitySettings({ label, summary, children, action_container_id, first = false, tabs = [], request }: {
     label: string;
-    actionContainerId: string;
+    action_container_id: string;
     summary: ReactNode | ((openTab: (label: string) => void) => ReactNode);
     children: ReactNode;
     first?: boolean;
@@ -13,13 +13,13 @@ export function EntitySettings({ label, summary, children, actionContainerId, fi
     request?: { tab: string };
 }) {
     const panels = [{ label: 'General', content: children }, ...tabs];
-    const requestedIndex = Math.max(0, panels.findIndex(panel => panel.label === request?.tab));
+    const requested_index = Math.max(0, panels.findIndex(panel => panel.label === request?.tab));
     const [open, setOpen] = useState(!!request);
     const [opened, setOpened] = useState(!!request);
-    const [active, setActive] = useState(request ? requestedIndex : 0);
-    const [visited, setVisited] = useState<Set<number>>(() => new Set([0, ...(request ? [requestedIndex] : [])]));
-    const [lastRequest, setLastRequest] = useState(request);
-    const [focusRevision, setFocusRevision] = useState(0);
+    const [active, setActive] = useState(request ? requested_index : 0);
+    const [visited, setVisited] = useState<Set<number>>(() => new Set([0, ...(request ? [requested_index] : [])]));
+    const [last_request, setLastRequest] = useState(request);
+    const [focus_revision, setFocusRevision] = useState(0);
     const id = useId();
     const openTab = (label: string) => {
         const index = panels.findIndex(panel => panel.label === label);
@@ -31,23 +31,23 @@ export function EntitySettings({ label, summary, children, actionContainerId, fi
         setFocusRevision(previous => previous + 1);
     };
     useEffect(() => {
-        if (!focusRevision) return;
+        if (!focus_revision) return;
         const tab = document.getElementById(`${id}-tab-${active}`);
         tab?.focus({ preventScroll: true });
         tab?.scrollIntoView({ block: 'center' });
-    }, [focusRevision, id, active]);
-    if (lastRequest !== request) {
+    }, [focus_revision, id, active]);
+    if (last_request !== request) {
         setLastRequest(request);
         if (request) {
             setOpened(true);
             setOpen(true);
-            setActive(requestedIndex);
-            setVisited(previous => new Set([...previous, requestedIndex]));
+            setActive(requested_index);
+            setVisited(previous => new Set([...previous, requested_index]));
         }
     }
     return <Box data-settings="" sx={{ minWidth: 0, gridColumn: '1 / -1' }}>
         {summary && <Box data-row-summary="" sx={{ minWidth: 0, color: 'text.secondary', overflowWrap: 'anywhere' }}>{typeof summary === 'function' ? summary(openTab) : summary}</Box>}
-        <Portal container={() => document.getElementById(actionContainerId)}>
+        <Portal container={() => document.getElementById(action_container_id)}>
             <Tooltip title={open ? 'Close entity details' : 'Entity details'}>
                 <IconButton aria-label={`Entity details for ${label}`} aria-expanded={open} aria-controls={`${id}-settings`}
                     data-row-first={first ? '' : undefined} onClick={() => { setOpened(true); setOpen(!open); }}

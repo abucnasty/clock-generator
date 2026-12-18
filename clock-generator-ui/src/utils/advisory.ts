@@ -120,10 +120,10 @@ export function dropsByTiles(drops: readonly SideLoadedDropFact[]): { tiles: num
 }
 
 /** The inserters' numbers in the drawing, six to a line, so that a long list stays inside it */
-export function idLines(ids: readonly number[], perLine = 6): string[] {
+export function idLines(ids: readonly number[], per_line = 6): string[] {
     const lines: string[] = [];
-    for (let start = 0; start < ids.length; start += perLine) {
-        const end = start + perLine;
+    for (let start = 0; start < ids.length; start += per_line) {
+        const end = start + per_line;
         lines.push(`${ids.slice(start, end).join(', ')}${end < ids.length ? ',' : ''}`);
     }
     return lines;

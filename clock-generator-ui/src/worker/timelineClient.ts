@@ -5,7 +5,7 @@ import { createSimulationWorker, loadFactorioData } from './engineClient';
 
 const MAX_CACHE_BYTES = 20_000_000;
 const cache = new Map<string, { value: TimelineRecording; bytes: number }>();
-let cachedBytes = 0;
+let cached_bytes = 0;
 
 /** All reproduction inputs, including the saved build and fuel clocks, are part of the identity. */
 export const timelineRecordingKey = (request: RecordTimelineRequest) => JSON.stringify(request);
@@ -14,15 +14,15 @@ function keep(key: string, value: TimelineRecording): void {
     const bytes = value.entities.reduce((sum, entity) => sum + entity.signals.reduce((n, signal) => n + signal.ticks.length * 32, 0), 0) + value.events.length * 128;
     if (bytes > MAX_CACHE_BYTES) return;
     const previous = cache.get(key);
-    cachedBytes -= previous?.bytes ?? 0;
+    cached_bytes -= previous?.bytes ?? 0;
     cache.delete(key);
-    while (cache.size && (cachedBytes + bytes > MAX_CACHE_BYTES || cache.size >= 4)) {
+    while (cache.size && (cached_bytes + bytes > MAX_CACHE_BYTES || cache.size >= 4)) {
         const oldest = cache.keys().next().value!;
-        cachedBytes -= cache.get(oldest)!.bytes;
+        cached_bytes -= cache.get(oldest)!.bytes;
         cache.delete(oldest);
     }
     cache.set(key, { value, bytes });
-    cachedBytes += bytes;
+    cached_bytes += bytes;
 }
 
 /** Dedicated, cancellable worker: recording cannot hold up form validation or generation. */
@@ -55,10 +55,10 @@ export function requestTimelineRecording(request: RecordTimelineRequest, signal:
             else if (message.type === 'error' || message.type === 'query-failed') finish(new Error(message.message));
         };
         worker.onerror = event => finish(new Error(event.message || 'Timeline recording worker stopped.'));
-        Promise.all([loadFactorioData(), generationCore()]).then(([factorioData, core]) => {
-            if (!ended) worker.postMessage({ type: 'initialize', factorioData, core } satisfies WorkerRequest);
+        Promise.all([loadFactorioData(), generationCore()]).then(([factorio_data, core]) => {
+            if (!ended) worker.postMessage({ type: 'initialize', factorioData: factorio_data, core } satisfies WorkerRequest);
         }, error => finish(error instanceof Error ? error : new Error(String(error))));
     });
 }
 
-export function clearTimelineRecordingCache(): void { cache.clear(); cachedBytes = 0; }
+export function clearTimelineRecordingCache(): void { cache.clear(); cached_bytes = 0; }

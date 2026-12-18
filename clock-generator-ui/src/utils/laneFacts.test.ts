@@ -84,8 +84,8 @@ describe('formLaneFactsOf', () => {
         const config = example('science/automation/automation-240.json');
         const stated = { ...config, belts: config.belts.map(belt => ({ ...belt, flow_direction: 8 as const, lanes: belt.lanes.map(lane => ({ ...lane, supply_rate: 10 })) })) } as Config;
         expect(laneRolesKeyOf(stated)).toBe(laneRolesKeyOf(config));
-        const otherItem = { ...config, belts: [{ ...config.belts[0], lanes: [{ ...config.belts[0].lanes[0], ingredient: { name: "iron-plate", quality: "normal" } }] }, ...config.belts.slice(1)] } as Config;
-        expect(laneRolesKeyOf(otherItem)).not.toBe(laneRolesKeyOf(config));
+        const other_item = { ...config, belts: [{ ...config.belts[0], lanes: [{ ...config.belts[0].lanes[0], ingredient: { name: "iron-plate", quality: "normal" } }] }, ...config.belts.slice(1)] } as Config;
+        expect(laneRolesKeyOf(other_item)).not.toBe(laneRolesKeyOf(config));
     });
 });
 
@@ -149,10 +149,10 @@ describe('the takers of a lane, from the build', () => {
     });
 
     it('are in the config\'s order, with no place, where an inserter has no position or the belt no flow', () => {
-        const noPosition = laneTakersOf(config([take(1, 5), { ...take(2, 12), position: undefined }, take(3, 8)], 4));
-        expect(noPosition[0].takers).toEqual([{ inserterId: 1, along: null }, { inserterId: 2, along: null }, { inserterId: 3, along: null }]);
-        const noFlow = laneTakersOf(config([take(1, 5), take(2, 12)]));
-        expect(noFlow[0].takers.map(it => it.along)).toEqual([null, null]);
+        const no_position = laneTakersOf(config([take(1, 5), { ...take(2, 12), position: undefined }, take(3, 8)], 4));
+        expect(no_position[0].takers).toEqual([{ inserterId: 1, along: null }, { inserterId: 2, along: null }, { inserterId: 3, along: null }]);
+        const no_flow = laneTakersOf(config([take(1, 5), take(2, 12)]));
+        expect(no_flow[0].takers.map(it => it.along)).toEqual([null, null]);
     });
 
     it('number an inserter with no id by its place in the list, as the engine does, and leave out a lane\'s item that an inserter\'s filter does not let through', () => {

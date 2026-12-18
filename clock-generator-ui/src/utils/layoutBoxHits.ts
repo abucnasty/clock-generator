@@ -2,7 +2,7 @@ import { LAYOUT_TILE_PX } from './layoutBounds';
 
 export interface PixelRect { x0: number; y0: number; x1: number; y1: number }
 interface ViewTransform { x: number; y: number; zoom: number }
-interface TileRect { minX: number; minY: number; maxX: number; maxY: number }
+interface TileRect { min_x: number; min_y: number; max_x: number; max_y: number }
 
 /** A drag shorter than this many pixels is a click */
 const MIN_BOX_PX = 4;
@@ -20,9 +20,9 @@ export const pixelRectIn = (frame: { left: number; top: number }, from: { x: num
  */
 export function tileRectOf({ x0, y0, x1, y1 }: PixelRect, { x, y, zoom }: ViewTransform): TileRect {
     const tileX = (pixel: number) => (pixel - x) / zoom / LAYOUT_TILE_PX, tileY = (pixel: number) => (pixel - y) / zoom / LAYOUT_TILE_PX;
-    return { minX: Math.min(tileX(x0), tileX(x1)), maxX: Math.max(tileX(x0), tileX(x1)), minY: Math.min(tileY(y0), tileY(y1)), maxY: Math.max(tileY(y0), tileY(y1)) };
+    return { min_x: Math.min(tileX(x0), tileX(x1)), max_x: Math.max(tileX(x0), tileX(x1)), min_y: Math.min(tileY(y0), tileY(y1)), max_y: Math.max(tileY(y0), tileY(y1)) };
 }
 
 /** The machines whose centre is inside the box, edges included; a box that holds only a machine's body holds nothing of it */
 export const machineIdsInBox = (machines: readonly { id: number; x: number; y: number }[], box: TileRect): number[] =>
-    machines.filter(({ x, y }) => x >= box.minX && x <= box.maxX && y >= box.minY && y <= box.maxY).map(machine => machine.id);
+    machines.filter(({ x, y }) => x >= box.min_x && x <= box.max_x && y >= box.min_y && y <= box.max_y).map(machine => machine.id);

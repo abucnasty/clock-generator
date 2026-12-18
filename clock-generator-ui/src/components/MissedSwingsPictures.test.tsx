@@ -7,7 +7,7 @@ import { AUTOMATION_240, CAUSES, checkedOf, viewOf } from '../test/checkedLanesF
 import { CAUSE_WORDS, MISSED_SWINGS_COPY } from '../utils/missedSwings';
 import { LaneDiagnostics, SharedLaneCauseParts } from './CheckedLanesView';
 
-const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack' });
+const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack' });
 
 /** The text a sighted reader sees: the container's text without what a closed disclosure folds away (its summary stays) */
 function visibleText(container: HTMLElement): string {
@@ -24,7 +24,7 @@ const textParts = (cause: SharedLaneCause) => [cause.cause?.text, cause.spacing?
 describe('the pictures in place of the sentences of a cause', () => {
     it.each(['euclidean_swings', 'takt_batches_observed'])('%s: the sentences are not seen beside the pictures, and "Read this as text" holds them, less the two said just above it', id => {
         const cause = checkedOf(AUTOMATION_240, id).cause!;
-        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, id)} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, id)} />, { names: game_names });
         const closed = visibleText(container);
         for (const part of textParts(cause)) expect(closed).not.toContain(part);
         expect(closed).toContain(cause.headline.text);
@@ -44,7 +44,7 @@ describe('the pictures in place of the sentences of a cause', () => {
 
     it.each(['euclidean_swings', 'takt_batches_observed'])('%s: each picture is an image for a screen reader with the sentences it stands for', id => {
         const cause = checkedOf(AUTOMATION_240, id).cause!;
-        show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, id)} />, { names: gameNames });
+        show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, id)} />, { names: game_names });
         const images = screen.getAllByRole('img').filter(it => it.hasAttribute('data-picture'));
         expect(images.map(it => it.getAttribute('data-picture'))).toEqual(['copies', 'window-cycles']);
         const labels = images.map(it => it.getAttribute('aria-label')!).join(' ');
@@ -52,7 +52,7 @@ describe('the pictures in place of the sentences of a cause', () => {
     });
 
     it('on the 72-tick clock: the chips of the copies, one copy alone, and six marked window cycles with their words', () => {
-        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'euclidean_swings')} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'euclidean_swings')} />, { names: game_names });
         const chips = [...container.querySelectorAll('[data-picture="copies"] [data-chip]')].map(it => it.getAttribute('data-chip'));
         expect(chips.slice(0, 9)).toEqual(['0', '6', '0', '0', '0', '0', '0', '0', '0']);
         expect(chips.slice(9)).toEqual(['0', ...Array(8).fill('absent')]);
@@ -72,7 +72,7 @@ describe('the pictures in place of the sentences of a cause', () => {
     });
 
     it('on the 216-tick clock: the join\'s caption with its hint, and 42 marked window cycles a copy', () => {
-        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'takt_batches_observed')} />, { names: gameNames });
+        const { container } = show(<LaneDiagnostics clock={viewOf(AUTOMATION_240, 'takt_batches_observed')} />, { names: game_names });
         expect(container.textContent).toContain('The side-loaded belts of copies 4 and 8 are full where they join the output belt. '
             + 'Usually the side-loaded belt is too short, or items from an upstream copy are passing on the output belt.');
         expect(container.textContent).toContain(MISSED_SWINGS_COPY.entryOfInputLanes);

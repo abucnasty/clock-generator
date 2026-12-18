@@ -15,36 +15,36 @@ import { ResultsWorkspace } from './ResultsWorkspace';
 import { ChangeButtons, NextChanges } from './timing/EnableOverview';
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '../utils/rateWarning';
 
-const gameNames = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
+const game_names = names({ 'iron-gear-wheel': 'Iron gear wheel', 'copper-plate': 'Copper plate', 'automation-science-pack': 'Automation science pack',
     'accumulator': 'Accumulator', 'supercapacitor': 'Supercapacitor', 'military-science-pack': 'Military science pack' });
 
 type Props = ComponentProps<typeof ResultsWorkspace>;
-type FixtureProps = Partial<Pick<Props, 'runStats' | 'generatedFor' | 'fuelView' | 'shiftOptions' | 'pending' | 'skippedSearches' | 'isRunning' | 'searchedDeeper' | 'onSearchDeeper'>>;
+type FixtureProps = Partial<Pick<Props, 'run_stats' | 'generated_for' | 'fuel_view' | 'shift_options' | 'pending' | 'skipped_searches' | 'is_running' | 'searched_deeper' | 'onSearchDeeper'>>;
 
 /** The results of a kept result as the page shows them, with the selection and the workspace's tab kept as the page keeps them */
-function Results({ alternatives, recommendedIndex, initialIndex, swingBackoffReport = null, isRunning = false, judgedStart, fixture }: {
-    alternatives: ClockAlternativeView[]; recommendedIndex: number | null; initialIndex: number;
-    swingBackoffReport?: Props['swingBackoffReport'];
-    isRunning?: boolean;
+function Results({ alternatives, recommended_index, initial_index, swing_backoff_report = null, is_running = false, judged_start, fixture }: {
+    alternatives: ClockAlternativeView[]; recommended_index: number | null; initial_index: number;
+    swing_backoff_report?: Props['swing_backoff_report'];
+    is_running?: boolean;
     /** The start the results were made for, in the config they were generated from; none names none */
-    judgedStart?: 'cold';
+    judged_start?: 'cold';
     fixture?: FixtureProps;
 }) {
-    const [selectedIndex, setSelectedIndex] = useState(initialIndex);
+    const [selected_index, setSelectedIndex] = useState(initial_index);
     const config: Config = { setpoint: { item: fixtureItem('automation-science-pack'), items_per_second: 4, copies: 1 },
-        machines: [], inserters: [], belts: [], chests: [], ...(judgedStart && { overrides: { judged_start: judgedStart } }) };
+        machines: [], inserters: [], belts: [], chests: [], ...(judged_start && { overrides: { judged_start } }) };
     const props: Props = {
-        installOpen: false, onInstallClose: () => {}, onInstall: () => {}, copyLabel: 'Copy blueprint',
-        generatedFor: judgedStart === undefined ? null
+        install_open: false, onInstallClose: () => {}, onInstall: () => {}, copy_label: 'Copy blueprint',
+        generated_for: judged_start === undefined ? null
             : { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
-        generationAssumptions: null, isRunning, error: null,
-        alternatives, selectedIndex, onSelect: setSelectedIndex, recommendedIndex,
-        pending: [], skippedSearches: [], searchedDeeper: false, keptOn: false, canSearchDeeper: true,
-        searchDeeperBlockedBy: null, onSearchDeeper: () => {}, blueprintString: null,
-        fuelView: null, shiftOptions: null, swingBackoffReport,
-        developerTools: false, logs: [], streamLogs: false,
-        onStreamLogsChange: () => {}, onClearLogs: () => {}, staleFor: null, changes: [], onGenerate: () => {}, canGenerate: true,
-        stoppedEarly: false, pickGone: null, copied: false, onCopy: () => {}, ...fixture,
+        generation_assumptions: null, is_running, error: null,
+        alternatives, selected_index, onSelect: setSelectedIndex, recommended_index,
+        pending: [], skipped_searches: [], searched_deeper: false, kept_on: false, can_search_deeper: true,
+        search_deeper_blocked_by: null, onSearchDeeper: () => {}, blueprint_string: null,
+        fuel_view: null, shift_options: null, swing_backoff_report,
+        developer_tools: false, logs: [], stream_logs: false,
+        onStreamLogsChange: () => {}, onClearLogs: () => {}, stale_for: null, changes: [], onGenerate: () => {}, can_generate: true,
+        stopped_early: false, pick_gone: null, copied: false, onCopy: () => {}, ...fixture,
     };
     return <ResultsWorkspace {...props} />;
 }
@@ -54,9 +54,9 @@ const withInstall = (clock: ClockAlternativeView): ClockAlternativeView => ({
     ...clock, stateTransitionHistory: { total_duration_ticks: clock.simulationDurationTicks, entities: [], reasons: [] },
     clockWindows: { 'inserter:1': [{ start: 2, end: 4 }] }, install: { book: false, wiring: [], drills: [], lines: {} } });
 
-function results(alternatives: ClockAlternativeView[], recommendedIndex: number | null, initialIndex: number,
-    swingBackoffReport: Props['swingBackoffReport'] = null, judgedStart?: 'cold', fixture?: FixtureProps) {
-    const view = show(<Results alternatives={alternatives.map(withInstall)} recommendedIndex={recommendedIndex} initialIndex={initialIndex} swingBackoffReport={swingBackoffReport} judgedStart={judgedStart} fixture={fixture} />, { names: gameNames });
+function results(alternatives: ClockAlternativeView[], recommended_index: number | null, initial_index: number,
+    swing_backoff_report: Props['swing_backoff_report'] = null, judged_start?: 'cold', fixture?: FixtureProps) {
+    const view = show(<Results alternatives={alternatives.map(withInstall)} recommended_index={recommended_index} initial_index={initial_index} swing_backoff_report={swing_backoff_report} judged_start={judged_start} fixture={fixture} />, { names: game_names });
     return view;
 }
 
@@ -114,7 +114,7 @@ describe('the shared timing workspace', () => {
                 madeBy: [{ ticks: { prepare: 0, warm_up: 0, judged: 50 }, ms: 100, clocks: 1 }] },
         ];
         const { user } = results(clocks, 0, 0, null, undefined, {
-            runStats: { ticks: { prepare: 9000, warm_up: 200_000, judged: 3_000_000 }, elapsed_ms: 2500, requests: 9 },
+            run_stats: { ticks: { prepare: 9000, warm_up: 200_000, judged: 3_000_000 }, elapsed_ms: 2500, requests: 9 },
         });
         const line = 'Generation · 3,209,000 ticks in 2.5 s (≈ 1,280,000 UPS)';
         const rail = screen.getByRole('listbox', { name: 'Clocks' });
@@ -130,7 +130,7 @@ describe('the shared timing workspace', () => {
 
     it('shows the generation total when counted work made no clocks', () => {
         results([], null, 0, null, undefined, {
-            runStats: { ticks: { prepare: 10, warm_up: 0, judged: 0 }, elapsed_ms: 100, requests: 1 },
+            run_stats: { ticks: { prepare: 10, warm_up: 0, judged: 0 }, elapsed_ms: 100, requests: 1 },
         });
         expect(screen.getByRole('listbox', { name: 'Clocks' }).nextElementSibling?.textContent)
             .toBe('Generation · 10 ticks in 0.10 s (≈ 100 UPS)');
@@ -215,7 +215,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
 
     it('shows a simulator-only clock with no selection and lets the user open it', async () => {
         const short = { ...military[0], id: 'short_period', label: 'Short-period clock (simulator only)' };
-        const { user } = results([short], null, -1, null, undefined, { isRunning: true });
+        const { user } = results([short], null, -1, null, undefined, { is_running: true });
         const row = screen.getByRole('option', { name: /Short-period clock \(simulator only\)/ });
         expect(row.getAttribute('aria-selected')).toBe('false');
         expect(screen.queryByTitle('Recommended')).toBeNull();
@@ -270,7 +270,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
 
         await user.tab();
         expect(document.activeElement).toBe(first);
-        const previewOnFocus = document.querySelector('[data-rail-preview]');
+        const preview_on_focus = document.querySelector('[data-rail-preview]');
         await user.keyboard('{ArrowDown}');
         await waitFor(() => expect(document.activeElement).toBe(second));
 
@@ -278,7 +278,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
         const timing = screen.getByRole('region', { name: 'Selected clock timing' });
         expect(within(timing).getByRole('heading', { level: 2 }).textContent).toBe(second.querySelector('[data-rail-name]')!.textContent);
         expect(document.querySelector('[data-rail-preview]')).toBeNull();
-        expect(previewOnFocus).toBeNull();
+        expect(preview_on_focus).toBeNull();
     });
 
     it('shows a preview on mouse hover and closes it on leave or arrow navigation', async () => {
@@ -345,7 +345,7 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
             outputInserterIds: ['inserter:1'], install: { ...clock.install, wiring: [[1]] },
             clockWindows: { 'inserter:1': Array.from({ length: 18 }, (_, i) => ({ start: i * 54, end: i * 54 })) },
         };
-        const { container } = show(<Results alternatives={[scheduled]} recommendedIndex={0} initialIndex={0} />, { names: gameNames });
+        const { container } = show(<Results alternatives={[scheduled]} recommended_index={0} initial_index={0} />, { names: game_names });
         const card = container.querySelector('[data-clock-header]')!;
         const tile = card.querySelector('[data-header-swings]')!;
         expect(tile.querySelector('dt')!.textContent).toBe('Output swings');
@@ -369,18 +369,18 @@ describe('the list of clocks in place of the workspace\'s clock selector', () =>
     });
 
     it.each([0, 8])('shows fluid results and retains counted feeder activity (%i wakeups/min)', wakeups => {
-        const itemClock = military[recommended];
-        const fluidClock: ClockAlternativeView = {
-            ...itemClock,
+        const item_clock = military[recommended];
+        const fluid_clock: ClockAlternativeView = {
+            ...item_clock,
             terminalSwingCount: 0,
-            strategy: itemClock.strategy && {
-                ...itemClock.strategy, settings: { ...itemClock.strategy.settings, output_count: { kind: 'output_swings', count: 0 } },
+            strategy: item_clock.strategy && {
+                ...item_clock.strategy, settings: { ...item_clock.strategy.settings, output_count: { kind: 'output_swings', count: 0 } },
             },
-            assessment: { ...itemClock.assessment, product_kind: 'fluid', items_per_second: 75, wake_ups_per_minute: wakeups, signals_per_minute: 12 },
+            assessment: { ...item_clock.assessment, product_kind: 'fluid', items_per_second: 75, wake_ups_per_minute: wakeups, signals_per_minute: 12 },
         };
-        const { container } = results([fluidClock], 0, 0);
+        const { container } = results([fluid_clock], 0, 0);
         const card = container.querySelector('[data-clock-header]')!;
-        const row = rowOf(fluidClock.id);
+        const row = rowOf(fluid_clock.id);
         expect(card.querySelector('[data-fact="rate"]')!.textContent).toContain('75 fluid/s');
         expect(card.querySelector('[data-fact="signals"]')!.textContent).toContain('12/min');
         expect.soft(card.querySelector('[data-header-swings]')).toBeNull();
@@ -446,8 +446,8 @@ describe('inline comparison', () => {
             expect(item.textContent).not.toContain('{count');
             expect(item.textContent).toMatch(/\b\d+ swings?\b/);
         }
-        const oneSwing = views.find((view, i) => i !== index && view.terminalSwingCount === 1);
-        if (oneSwing) {
+        const one_swing = views.find((view, i) => i !== index && view.terminalSwingCount === 1);
+        if (one_swing) {
             expect(items.some(item => item.textContent?.includes('1 swing') && !item.textContent?.includes('1 swings'))).toBe(true);
         }
         await user.keyboard('{Escape}');
@@ -455,11 +455,11 @@ describe('inline comparison', () => {
         expect(screen.queryByRole('menu')).toBeNull();
     });
     it('omits output-swing counts from Compare menu items for fluid builds', async () => {
-        const fluidViews = views.slice(0, 2).map(view => ({
+        const fluid_views = views.slice(0, 2).map(view => ({
             ...view,
             assessment: { ...view.assessment, product_kind: 'fluid' as const },
         }));
-        const { user } = results(fluidViews, 0, 0);
+        const { user } = results(fluid_views, 0, 0);
         await user.click(document.querySelector('[data-compare-button]')!);
         const [item] = screen.getAllByRole('menuitem');
         expect(item.textContent).not.toMatch(/\bswings?\b/);
@@ -494,7 +494,7 @@ describe('model details in diagnostics', () => {
     const index = AUTOMATION_240.selected_index;
     it('says a back-off that found a swing count that holds inside "Model and tested starts", in plain text, with its details', async () => {
         const report = { triggered: true, initial_terminal_swing_count: 4, stable_terminal_swing_count: 3, initial_attempt: { terminal_swing_count: 4, holds: false, actual_output_items: 320, expected_output_items: 336 }, attempts: [{ terminal_swing_count: 3, holds: true, actual_output_items: 336, expected_output_items: 336 }] };
-        const { user } = results(views, index, index, report satisfies Props['swingBackoffReport']);
+        const { user } = results(views, index, index, report satisfies Props['swing_backoff_report']);
         const fold = (await diagnostics(user)).querySelector<HTMLDetailsElement>('[data-model-assumptions]')!;
         const backoff = fold.querySelector('[data-swing-backoff]')!;
         expect(backoff.textContent).toContain('Output Swing Backoff Triggered');
@@ -523,9 +523,9 @@ describe('the list while a run goes', () => {
         const views = viewsOf(MILITARY_240).map(withInstall);
         const recommended = views[MILITARY_240.selected_index];
         const before = views.filter(view => view !== recommended);
-        const at = (clocks: ClockAlternativeView[], isRunning: boolean) => <Results alternatives={clocks} recommendedIndex={recommendedIndexOf(clocks)!}
-            initialIndex={0} isRunning={isRunning} />;
-        const { rerender } = show(at(before, true), { names: gameNames });
+        const at = (clocks: ClockAlternativeView[], is_running: boolean) => <Results alternatives={clocks} recommended_index={recommendedIndexOf(clocks)!}
+            initial_index={0} is_running={is_running} />;
+        const { rerender } = show(at(before, true), { names: game_names });
         const firstRow = () => document.querySelector<HTMLElement>('[data-clock-rail] [data-rail-clock]')!.dataset.railClock;
         const first = firstRow();
         rerender(at(views, true));
@@ -550,7 +550,7 @@ describe('timing and diagnostics with saved build data', () => {
         };
         const clock = { ...views[index], id: 'dense-build' };
         const { user } = results([clock], 0, 0, null, undefined, {
-            generatedFor: { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
+            generated_for: { key: JSON.stringify(config), config, item: config.setpoint.item, itemsPerSecond: 4, generatedAt: 0 },
         });
         const rows = document.querySelector<HTMLElement>('[data-timing-rows]')!;
         expect(getComputedStyle(rows).overflowY).toBe('auto');
@@ -575,20 +575,20 @@ describe('timing and diagnostics with saved build data', () => {
 
     it('reveals fuel and the shift range in Diagnostics and marks the Diagnostics button', async () => {
         const { user } = results(views, index, index, null, undefined, {
-            fuelView: {
+            fuel_view: {
                 plan: { window_cycle_ticks: 120, merged_clock_ticks: 120, machines: [], inserters: [] },
                 run: { window_cycles: 1, durationTicks: 120, fuelSwingsRecorded: false, ranOutOfFuel: false, levels: [], swings: {} },
             },
-            shiftOptions: {
+            shift_options: {
                 moved: 'output-swing', chosenIndex: 1, chosenShiftTicks: 0, movedDescription: 'Inserter 1',
                 plannedTicks: null, earliest: null, latest: null,
                 rows: [{ index: 1, shifts: [{ shift_ticks: 0, holds: true }] }],
             },
         });
-        const diagButton = screen.getByRole('button', { name: 'Diagnostics' });
-        expect(diagButton.querySelector('[data-diagnostics-indicator]')).toBeTruthy();
-        expect(diagButton.getAttribute('aria-description')).toBe('Additional findings');
-        expect(diagButton.getAttribute('title')).toMatch(/fuel or swing-backoff/i);
+        const diag_button = screen.getByRole('button', { name: 'Diagnostics' });
+        expect(diag_button.querySelector('[data-diagnostics-indicator]')).toBeTruthy();
+        expect(diag_button.getAttribute('aria-description')).toBe('Additional findings');
+        expect(diag_button.getAttribute('title')).toMatch(/fuel or swing-backoff/i);
         const dialog = await diagnostics(user);
         expect(within(dialog).getByText('Where the output swing can go')).toBeTruthy();
         await user.click(within(dialog).getByText('Fuel use', { exact: true }));
@@ -602,10 +602,10 @@ describe('timing and diagnostics with saved build data', () => {
             initial_attempt: { terminal_swing_count: 3, holds: false, actual_output_items: 11, expected_output_items: 12 },
             attempts: [],
         });
-        const diagButton = screen.getByRole('button', { name: 'Diagnostics' });
-        expect(diagButton.querySelector('[data-diagnostics-indicator]')).toBeTruthy();
-        expect(diagButton.getAttribute('aria-description')).toBe('Additional findings');
-        expect(diagButton.getAttribute('title')).toMatch(/fuel or swing-backoff/i);
+        const diag_button = screen.getByRole('button', { name: 'Diagnostics' });
+        expect(diag_button.querySelector('[data-diagnostics-indicator]')).toBeTruthy();
+        expect(diag_button.getAttribute('aria-description')).toBe('Additional findings');
+        expect(diag_button.getAttribute('title')).toMatch(/fuel or swing-backoff/i);
         const dialog = await diagnostics(user);
         expect(within(dialog).getByText('Output Swing Backoff Failed')).toBeTruthy();
         expect(dialog.querySelector('[data-oscillation]')).toBeTruthy();
@@ -650,7 +650,7 @@ describe('enable changes and deeper search', () => {
         const views = viewsOf(AUTOMATION_240);
         const index = AUTOMATION_240.selected_index;
         const onSearchDeeper = vi.fn();
-        const { user } = results(views, index, index, null, undefined, { skippedSearches: ['pitch_pickups'], onSearchDeeper });
+        const { user } = results(views, index, index, null, undefined, { skipped_searches: ['pitch_pickups'], onSearchDeeper });
         const summary = screen.getByText('Deeper search', { selector: 'summary' });
         expect(summary.closest('details')?.open).toBe(false);
         summary.focus();
@@ -663,7 +663,7 @@ describe('enable changes and deeper search', () => {
     });
 
     it('shows the pending rows and the search progress while waiting for the first clock', async () => {
-        const { user } = results([], 0, 0, null, undefined, { pending: ['Time-Study Windows'], isRunning: true, searchedDeeper: true });
+        const { user } = results([], 0, 0, null, undefined, { pending: ['Time-Study Windows'], is_running: true, searched_deeper: true });
         expect(within(screen.getByRole('listbox', { name: 'Clocks' })).getByText('Time-Study Windows · Computing…')).toBeTruthy();
         await user.click(screen.getByText('Deeper search', { selector: 'summary' }));
         expect(screen.getByRole('note')).toBeTruthy();

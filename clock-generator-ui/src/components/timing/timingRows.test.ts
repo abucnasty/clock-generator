@@ -40,11 +40,11 @@ describe('timing rows for a saved build', () => {
         const build: Config = { ...config, inserters: [{
             id: 1, source: { type: 'belt', id: 1 }, sink: { type: 'chest', id: 1 }, filter_mode: 'blacklist', filters: [{ name: "copper-plate", quality: "normal" }],
         }] };
-        const withTransfers = { ...clock, transferHistory: { total_duration_ticks: 120, entities: [{
+        const with_transfers = { ...clock, transferHistory: { total_duration_ticks: 120, entities: [{
             entity_id: 'inserter:1', entity_type: 'inserter' as const, label: 'Recorded transfers',
             transfers: [{ item_name: fixtureItem('iron-plate'), start_tick: 0, end_tick: 10, amount: 4 }],
         }] } };
-        expect(rowsOf('windows', build, withTransfers, new ItemMap(), null, itemLabel)[0].items).toEqual([{ name: "iron-plate", quality: "normal" }]);
+        expect(rowsOf('windows', build, with_transfers, new ItemMap(), null, itemLabel)[0].items).toEqual([{ name: "iron-plate", quality: "normal" }]);
         expect(rowsOf('windows', build, { ...clock, transferHistory: { total_duration_ticks: 120, entities: [] } },
             new ItemMap(), null, itemLabel)[0].items).toEqual([]);
     });

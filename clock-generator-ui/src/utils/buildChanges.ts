@@ -44,27 +44,27 @@ const withoutEnds = (belt: BeltOfConfig) => ({ ...belt, lanes: lanesOf(belt).map
  * lane by its item, and by its belt too where the item is on more than one lane; the belts whose only change is lane
  * ends, which are then not named again
  */
-function laneEndChanges(generated: BeltOfConfig[], current: BeltOfConfig[], itemLabel: (item: ItemRef) => string): { changes: string[]; beltsWithEndsOnly: Set<number> } {
+function laneEndChanges(generated: BeltOfConfig[], current: BeltOfConfig[], itemLabel: (item: ItemRef) => string): { changes: string[]; belts_with_ends_only: Set<number> } {
     const changes: string[] = [];
-    const beltsWithEndsOnly = new Set<number>();
+    const belts_with_ends_only = new Set<number>();
     const lanesWithItem = (item: ItemRef) => current.flatMap(lanesOf).filter(lane => sameItem(lane.ingredient, item)).length;
     current.forEach((belt, index) => {
         const before = generated[index];
         if (before === undefined || before.id !== belt.id) return;
         const lanes = lanesOf(belt);
         const own: string[] = [];
-        lanes.forEach((lane, laneIndex) => {
-            const was = lanesOf(before)[laneIndex];
+        lanes.forEach((lane, lane_index) => {
+            const was = lanesOf(before)[lane_index];
             if (was === undefined || !sameItem(was.ingredient, lane.ingredient) || was.lane_end?.kind === lane.lane_end?.kind) return;
-            const name = lane.ingredient === null ? `lane ${laneIndex + 1} of Belt ${belt.id}`
+            const name = lane.ingredient === null ? `lane ${lane_index + 1} of Belt ${belt.id}`
                 : `the ${nameInSentence(itemLabel(lane.ingredient))} lane${lanesWithItem(lane.ingredient) > 1 ? ` of Belt ${belt.id}` : ''}`;
             const text = (end?: { kind: string }) => end === undefined ? NOT_STATED : END_TEXT[end.kind] ?? end.kind;
             own.push(`Lane end of ${name} (${text(was.lane_end)} → ${text(lane.lane_end)})`);
         });
-        if (own.length > 0 && same(withoutEnds(before), withoutEnds(belt))) beltsWithEndsOnly.add(belt.id);
+        if (own.length > 0 && same(withoutEnds(before), withoutEnds(belt))) belts_with_ends_only.add(belt.id);
         changes.push(...own);
     });
-    return { changes, beltsWithEndsOnly };
+    return { changes, belts_with_ends_only };
 }
 const onOff = (on: boolean) => (on ? 'on' : 'off');
 
@@ -96,15 +96,15 @@ export function buildChangesOf(generated: Config, current: Config, itemLabel: (i
         changes.push(`Item (${nameInSentence(itemLabel(before.item))} → ${nameInSentence(itemLabel(after.item))})`);
     }
     if (!same(before.items_per_second, after.items_per_second)) {
-        const oldKind = productKindOf(before.item);
-        const newKind = productKindOf(after.item);
-        if (oldKind === newKind) {
-            const label = newKind === 'fluid' ? 'Fluid per second' : 'Items per second';
+        const old_kind = productKindOf(before.item);
+        const new_kind = productKindOf(after.item);
+        if (old_kind === new_kind) {
+            const label = new_kind === 'fluid' ? 'Fluid per second' : 'Items per second';
             changes.push(`${label} (${formatRateValue(before.items_per_second)} → ${formatRateValue(after.items_per_second)})`);
         } else {
-            const oldRate = formatRateText(before.items_per_second, { productKind: oldKind });
-            const newRate = formatRateText(after.items_per_second, { productKind: newKind });
-            changes.push(`Rate (${oldRate} → ${newRate})`);
+            const old_rate = formatRateText(before.items_per_second, { product_kind: old_kind });
+            const new_rate = formatRateText(after.items_per_second, { product_kind: new_kind });
+            changes.push(`Rate (${old_rate} → ${new_rate})`);
         }
     }
     if (before.copies !== after.copies) {
@@ -114,9 +114,9 @@ export function buildChangesOf(generated: Config, current: Config, itemLabel: (i
         changes.push(`${COUNTS_TEXT.label} (${countsLabel(countsOf(before))} → ${countsLabel(countsOf(after))})`);
     }
     const ends = generated.belts.length === current.belts.length ? laneEndChanges(generated.belts, current.belts, itemLabel)
-        : { changes: [], beltsWithEndsOnly: new Set<number>() };
+        : { changes: [], belts_with_ends_only: new Set<number>() };
     for (const { kind, many, of } of KINDS) {
-        const change = entityChanges(kind, many, of(generated), of(current), kind === 'belt' ? ends.beltsWithEndsOnly : undefined);
+        const change = entityChanges(kind, many, of(generated), of(current), kind === 'belt' ? ends.belts_with_ends_only : undefined);
         if (change) {
             changes.push(change);
         }
@@ -127,10 +127,10 @@ export function buildChangesOf(generated: Config, current: Config, itemLabel: (i
     if (Boolean(generated.drills) !== Boolean(current.drills) && !changes.some((it) => it.startsWith('Drills'))) {
         changes.push(`Mining drills (${onOff(Boolean(generated.drills))} → ${onOff(Boolean(current.drills))})`);
     }
-    const deeperBefore = generated.overrides?.search_for_fewer_wake_ups === true;
-    const deeperAfter = current.overrides?.search_for_fewer_wake_ups === true;
-    if (deeperBefore !== deeperAfter) {
-        changes.push(`Search for fewer wakeups (${onOff(deeperBefore)} → ${onOff(deeperAfter)})`);
+    const deeper_before = generated.overrides?.search_for_fewer_wake_ups === true;
+    const deeper_after = current.overrides?.search_for_fewer_wake_ups === true;
+    if (deeper_before !== deeper_after) {
+        changes.push(`Search for fewer wakeups (${onOff(deeper_before)} → ${onOff(deeper_after)})`);
     }
     const otherOverrides = (config: Config) => Object.fromEntries(Object.entries(config.overrides ?? {})
         .filter(([key, value]) => value !== undefined && !OWN_OVERRIDES.includes(key)));

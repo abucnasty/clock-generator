@@ -12,16 +12,16 @@ import type { Theme } from '@mui/material/styles';
 /** Holds the one message shown, for any component to raise with `useNotify()`; goes above `App`, which raises some */
 export function MessageProvider({ children }: { children: ReactNode }) {
     const [state, dispatch] = useReducer(messagesReducer, NO_MESSAGE);
-    const nextId = useRef(0);
+    const next_id = useRef(0);
     const notify = useCallback((input: MessageInput) => {
-        const id = ++nextId.current;
+        const id = ++next_id.current;
         dispatch({ type: 'notify', id, message: input });
         return id;
     }, []);
     const dismiss = useCallback((id: number) => dispatch({ type: 'dismiss', id }), []);
-    const announce = useCallback((text: string) => dispatch({ type: 'announce', id: ++nextId.current, text }), []);
-    const announceMessage = useCallback((messageId: number, suffix?: string) =>
-        dispatch({ type: 'announce-message', id: ++nextId.current, messageId, suffix }), []);
+    const announce = useCallback((text: string) => dispatch({ type: 'announce', id: ++next_id.current, text }), []);
+    const announceMessage = useCallback((message_id: number, suffix?: string) =>
+        dispatch({ type: 'announce-message', id: ++next_id.current, message_id, suffix }), []);
     const actions = useMemo(() => ({ notify, dismiss, announce, announceMessage }), [notify, dismiss, announce, announceMessage]);
 
     // a message that goes, however it goes (closed, timed out, replaced), is told so once
@@ -54,30 +54,30 @@ export function MessageHost() {
     const state = useMessageState();
     const { current, announcement } = state;
     const dismiss = useDismissMessage();
-    const regionRef = useRef<HTMLDivElement>(null);
+    const region_ref = useRef<HTMLDivElement>(null);
     // Delayed owned speech reads the latest committed offer, including dismissal without any newer announcement.
-    const committedStateRef = useRef<MessageState | null>(null);
+    const committed_state_ref = useRef<MessageState | null>(null);
     useLayoutEffect(() => {
-        committedStateRef.current = state;
-        return () => { committedStateRef.current = null; };
+        committed_state_ref.current = state;
+        return () => { committed_state_ref.current = null; };
     }, [state]);
     // written outside React: where it goes depends on the page at the moment it is written
     useEffect(() => {
         if (announcement) {
-            announceText(regionRef.current, announcement.text, announcement.ownerMessageId === undefined
+            announceText(region_ref.current, announcement.text, announcement.owner_message_id === undefined
                 ? undefined
-                : () => canDeliverAnnouncement(committedStateRef.current, announcement));
+                : () => canDeliverAnnouncement(committed_state_ref.current, announcement));
         }
     }, [announcement]);
 
     // read by the listener, so that it is added once
-    const currentRef = useRef(current);
+    const current_ref = useRef(current);
     useEffect(() => {
-        currentRef.current = current;
+        current_ref.current = current;
     }, [current]);
     useEffect(() => {
         const onFocusIn = (event: FocusEvent) => {
-            const shown = currentRef.current;
+            const shown = current_ref.current;
             const target = event.target instanceof Element ? event.target : null;
             if (shown && !shown.action && entersOtherDialog(target, event.relatedTarget)) {
                 dismiss(shown.id);
@@ -87,14 +87,14 @@ export function MessageHost() {
         return () => document.removeEventListener('focusin', onFocusIn);
     }, [dismiss]);
 
-    return <Box ref={regionRef} role="status" sx={VISUALLY_HIDDEN} {...{ [ANNOUNCER_ATTRIBUTE]: '' }} />;
+    return <Box ref={region_ref} role="status" sx={VISUALLY_HIDDEN} {...{ [ANNOUNCER_ATTRIBUTE]: '' }} />;
 }
 
 /**
  * Where the message is drawn, in the page's flow: the header, or the fullscreen diagram's title bar. Exactly one slot
  * is active at a time.
  */
-export function MessageSlot({ active, inBar = false }: { active: boolean; inBar?: boolean }) {
+export function MessageSlot({ active, in_bar = false }: { active: boolean; in_bar?: boolean }) {
     const { current } = useMessageState();
     const dismiss = useDismissMessage();
     if (!active || !current) {
@@ -102,7 +102,7 @@ export function MessageSlot({ active, inBar = false }: { active: boolean; inBar?
     }
     return (
         <Box
-            sx={inBar
+            sx={in_bar
                 // its own row under the title and Exit when narrow; between them from sm
                 ? { order: { xs: 3, sm: 0 }, flexBasis: { xs: '100%', sm: 'auto' }, minWidth: 0, mr: { sm: 1 } }
                 // the padding of the workflow bar's own rows
@@ -114,16 +114,16 @@ export function MessageSlot({ active, inBar = false }: { active: boolean; inBar?
 }
 
 function MessageSnackbar({ message, onDismiss }: { message: Message; onDismiss: (id: number) => void }) {
-    const rootRef = useRef<HTMLDivElement>(null);
+    const root_ref = useRef<HTMLDivElement>(null);
     const urgent = isUrgent(message.severity);
 
     /** Closes it, after `run`; from inside it, focus moves where the message says instead of falling to the page's top */
     const leave = (run?: () => void) => {
-        const focusWasInside = rootRef.current?.contains(document.activeElement) ?? false;
+        const focus_was_inside = root_ref.current?.contains(document.activeElement) ?? false;
         run?.();
         onDismiss(message.id);
         const { returnFocus } = message;
-        if (focusWasInside && returnFocus) {
+        if (focus_was_inside && returnFocus) {
             // once what `run` changed is drawn
             setTimeout(() => returnFocus()?.focus(), 0);
         }
@@ -131,13 +131,13 @@ function MessageSnackbar({ message, onDismiss }: { message: Message; onDismiss: 
 
     return (
         <Snackbar
-            ref={rootRef}
+            ref={root_ref}
             // for whoever needs to tell focus in the message from focus on the page
             data-message=""
             open
-            autoHideDuration={message.durationMs}
+            autoHideDuration={message.duration_ms}
             // hovering or focusing it pauses the timer; leaving gives it its full time again, not MUI's half
-            resumeHideDuration={message.durationMs ?? undefined}
+            resumeHideDuration={message.duration_ms ?? undefined}
             onClose={(event, reason) => {
                 // a click elsewhere on the page does not close it, nor an Escape that closes a list, menu or dialog
                 if (reason === 'clickaway') return;
@@ -180,7 +180,7 @@ function MessageSnackbar({ message, onDismiss }: { message: Message; onDismiss: 
                         <Button
                             color={urgent ? 'inherit' : 'primary'}
                             size="small"
-                            aria-keyshortcuts={message.action.keyShortcuts}
+                            aria-keyshortcuts={message.action.key_shortcuts}
                             // one line: the text beside it wraps instead
                             sx={{ whiteSpace: 'nowrap' }}
                             onClick={() => leave(message.action?.onClick)}

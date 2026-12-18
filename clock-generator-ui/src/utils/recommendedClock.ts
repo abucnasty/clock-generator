@@ -6,7 +6,7 @@ import type { TargetCounts } from './targetCounts';
 /** What the selection rule is given by the config a generation ran with */
 export interface PickRule {
     /** "Search for fewer wake-ups": the slower searches ran whether they were needed or not */
-    searchedForFewerWakeUps: boolean;
+    searched_for_fewer_wake_ups: boolean;
 }
 
 /** The fields of a clock the recommendation is worked out from, so the tests need not build a whole view */
@@ -25,7 +25,7 @@ interface ClockRow<T> {
 
 export function pickRuleOf(config: Config): PickRule {
     return {
-        searchedForFewerWakeUps: config.overrides?.search_for_fewer_wake_ups === true,
+        searched_for_fewer_wake_ups: config.overrides?.search_for_fewer_wake_ups === true,
     };
 }
 
@@ -61,8 +61,8 @@ export function heldOrderOf(held: readonly string[], alternatives: Pick<ClockAlt
     const ranked = rankOrderOf(alternatives).map(index => alternatives[index].id);
     const there = new Set(ranked);
     const kept = held.filter(id => there.has(id));
-    const keptIds = new Set(kept);
-    return [...kept, ...ranked.filter(id => !keptIds.has(id))];
+    const kept_ids = new Set(kept);
+    return [...kept, ...ranked.filter(id => !kept_ids.has(id))];
 }
 
 /**

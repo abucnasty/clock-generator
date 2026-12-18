@@ -71,34 +71,34 @@ export function SwingComparison({ data }: { data: SwingComparisonData }) {
     const theme = useTheme();
     const [width, setWidth] = useState(900);
     const lanes = groupLanes(data);
-    const svgWidth = Math.max(width, MIN_SVG_WIDTH);
-    const plotWidth = svgWidth - LABEL_WIDTH - PLOT_PADDING * 2;
-    const x = (tick: number) => LABEL_WIDTH + PLOT_PADDING + (tick / data.window_cycle_ticks) * plotWidth;
+    const svg_width = Math.max(width, MIN_SVG_WIDTH);
+    const plot_width = svg_width - LABEL_WIDTH - PLOT_PADDING * 2;
+    const x = (tick: number) => LABEL_WIDTH + PLOT_PADDING + (tick / data.window_cycle_ticks) * plot_width;
     const height = AXIS_HEIGHT + lanes.length * LANE_HEIGHT;
     const step = [10, 20, 25, 50, 100, 200].find(it => data.window_cycle_ticks / it <= 12) ?? 500;
     const ticks = Array.from({ length: Math.floor(data.window_cycle_ticks / step) + 1 }, (_, i) => i * step);
 
-    const planColor = theme.palette.text.secondary;
-    const okColor = theme.palette.success.main;
-    const movedColor = theme.palette.warning.main;
-    const extraColor = theme.palette.error.main;
+    const plan_color = theme.palette.text.secondary;
+    const ok_color = theme.palette.success.main;
+    const moved_color = theme.palette.warning.main;
+    const extra_color = theme.palette.error.main;
     const colorOf = (pair: Pair) => pair.planned === null || pair.clocked === null
-        ? extraColor
-        : Math.abs(pair.planned - pair.clocked) <= ON_PLAN_TICKS ? okColor : movedColor;
+        ? extra_color
+        : Math.abs(pair.planned - pair.clocked) <= ON_PLAN_TICKS ? ok_color : moved_color;
 
     return (
         <Box ref={(el: HTMLDivElement | null) => { if (el && Math.abs(el.clientWidth - width) > 1) setWidth(el.clientWidth); }}>
             <Box sx={{ display: 'flex', gap: 2.5, flexWrap: 'wrap', my: 1 }}>
-                <Legend color={planColor} hollow text="Plan" />
-                <Legend color={okColor} text="Clock, on plan" />
-                <Legend color={movedColor} text="Clock, moved (arrow points to where it drops)" />
-                <Legend color={extraColor} text="Only in one run" />
+                <Legend color={plan_color} hollow text="Plan" />
+                <Legend color={ok_color} text="Clock, on plan" />
+                <Legend color={moved_color} text="Clock, moved (arrow points to where it drops)" />
+                <Legend color={extra_color} text="Only in one run" />
             </Box>
             <ScrollX label={SCROLL_REGION_NAMES.swingComparison}>
-            <svg width={svgWidth} height={height} role="img" aria-label="Plan and blueprint clock drop ticks per inserter">
+            <svg width={svg_width} height={height} role="img" aria-label="Plan and blueprint clock drop ticks per inserter">
                 <defs>
                     <marker id="swing-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                        <path d="M0,0 L6,3 L0,6 z" fill={movedColor} />
+                        <path d="M0,0 L6,3 L0,6 z" fill={moved_color} />
                     </marker>
                 </defs>
                 {ticks.map(tick => (
@@ -109,11 +109,11 @@ export function SwingComparison({ data }: { data: SwingComparisonData }) {
                 ))}
                 {lanes.map((lane, index) => {
                     const top = AXIS_HEIGHT + index * LANE_HEIGHT;
-                    const planY = top + 13;
-                    const clockY = top + 33;
+                    const plan_y = top + 13;
+                    const clock_y = top + 33;
                     return (
                         <g key={index}>
-                            <line x1={0} x2={svgWidth} y1={top} y2={top} stroke={theme.palette.divider} />
+                            <line x1={0} x2={svg_width} y1={top} y2={top} stroke={theme.palette.divider} />
                             <text x={4} y={top + 20} fontSize={12} fill={theme.palette.text.primary}>
                                 <title>{lane.labels.join(', ')}</title>
                                 {laneName(lane.labels)}
@@ -123,19 +123,19 @@ export function SwingComparison({ data }: { data: SwingComparisonData }) {
                             </text>
                             {pairDrops(lane.planned, lane.clocked).map((pair, i) => {
                                 const color = colorOf(pair);
-                                const moved = color === movedColor;
+                                const moved = color === moved_color;
                                 return (
                                     <g key={i}>
                                         {pair.planned !== null && (
-                                            <circle cx={x(pair.planned)} cy={planY} r={4} fill="none" stroke={pair.clocked === null ? extraColor : planColor} strokeWidth={1.5}>
+                                            <circle cx={x(pair.planned)} cy={plan_y} r={4} fill="none" stroke={pair.clocked === null ? extra_color : plan_color} strokeWidth={1.5}>
                                                 <title>Plan: tick {pair.planned}</title>
                                             </circle>
                                         )}
                                         {moved && (
-                                            <line x1={x(pair.planned!)} y1={planY + 4} x2={x(pair.clocked!)} y2={clockY - 5} stroke={movedColor} strokeWidth={1.2} markerEnd="url(#swing-arrow)" />
+                                            <line x1={x(pair.planned!)} y1={plan_y + 4} x2={x(pair.clocked!)} y2={clock_y - 5} stroke={moved_color} strokeWidth={1.2} markerEnd="url(#swing-arrow)" />
                                         )}
                                         {pair.clocked !== null && (
-                                            <circle cx={x(pair.clocked)} cy={clockY} r={4} fill={color}>
+                                            <circle cx={x(pair.clocked)} cy={clock_y} r={4} fill={color}>
                                                 <title>
                                                     Clock: tick {pair.clocked}
                                                     {pair.planned !== null ? ` (plan ${pair.planned}, ${pair.clocked - pair.planned > 0 ? '+' : ''}${pair.clocked - pair.planned})` : ' (not in the plan)'}

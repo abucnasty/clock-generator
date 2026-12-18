@@ -77,18 +77,18 @@ function chestDrillWhyText(why: Extract<AlwaysOnReason, { kind: 'chest-drill' }>
 
 /** "Own clock: on 6 ticks every 400 (fuel)" */
 function ownClockText(clock: OwnClock): string {
-    return `Own clock: on ${ticksText(clock.windowTicks)} every ${num(clock.everyTicks)} (fuel)`;
+    return `Own clock: on ${ticksText(clock.window_ticks)} every ${num(clock.every_ticks)} (fuel)`;
 }
 
 /** The words that stand in for a row's bars, or null when it has bars */
-export function modeText(row: Pick<WakeWindowRow, 'mode' | 'ownClock' | 'alwaysOnReason' | 'alwaysOnNamed'>): string | null {
+export function modeText(row: Pick<WakeWindowRow, 'mode' | 'own_clock' | 'always_on_reason' | 'always_on_named'>): string | null {
     switch (row.mode) {
         case 'always-on':
-            return alwaysOnText(row.alwaysOnReason, row.alwaysOnNamed);
+            return alwaysOnText(row.always_on_reason, row.always_on_named);
         case 'never':
             return NEVER_TEXT;
         case 'own-clock':
-            return row.ownClock ? ownClockText(row.ownClock) : 'Own clock (fuel)';
+            return row.own_clock ? ownClockText(row.own_clock) : 'Own clock (fuel)';
         case 'windows':
             return null;
     }

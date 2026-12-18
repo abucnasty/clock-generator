@@ -81,5 +81,5 @@ export function outlineToWhole(pasted: PastedBlueprint, outline: UnitOutline): U
             if (row !== null) of.set(`${kind}:${row.id}`, unit);
         }
     }
-    return { ...outline, of, ...(outline.namedBelts && { namedBelts: new Set(pasted.layout.lines.filter(line => line.belt !== null && outline.namedBelts!.has(line.belt)).map(line => line.place)) }) };
+    return { ...outline, of, ...(outline.named_belts && { named_belts: new Set(pasted.layout.lines.filter(line => line.belt !== null && outline.named_belts!.has(line.belt)).map(line => line.place)) }) };
 }

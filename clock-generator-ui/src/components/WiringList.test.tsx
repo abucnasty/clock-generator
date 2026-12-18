@@ -8,7 +8,7 @@ import type { ClockInstallFacts } from '../worker/installFacts';
 import { WiringList, type WiringPictures } from './InstallSteps';
 import { FactorioDataService } from 'clock-generator/browser';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
-import { ConfigPaths } from '../../../clock-generator/dist/config/config-paths.js';
+import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { installOf, UTILITY_320_WIRING } from '../test/utilityWiring';
 import { COMBINATOR_COLOURS } from '../utils/combinatorColours';
@@ -22,8 +22,8 @@ import { EntityId, type ReadableEntityRegistry } from '../../../clock-generator/
 import { plannedDescriptionLines } from '../../../clock-generator/dist/crafting/descriptions.js';
 
 const noMoves = () => ({ items: [], route: '' });
-const gameNames = names({ car: 'Car', 'iron-ore': 'Iron ore', 'big-mining-drill': 'Big mining drill', 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' }, { 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' });
-const showList = (install: ClockInstallFacts, movesOf: (id: string) => WiringMoves = noMoves) => show(<WiringList install={install} movesOf={movesOf} />, { names: gameNames });
+const game_names = names({ car: 'Car', 'iron-ore': 'Iron ore', 'big-mining-drill': 'Big mining drill', 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' }, { 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' });
+const showList = (install: ClockInstallFacts, movesOf: (id: string) => WiringMoves = noMoves) => show(<WiringList install={install} movesOf={movesOf} />, { names: game_names });
 const list = () => screen.getByRole('list', { name: INSTALL_COPY.wiringCaption });
 // each tag's icon, by the name a screen reader hears and the picture it shows
 const icons = () => screen.queryAllByRole('img').map(icon => [icon.getAttribute('alt'), icon.getAttribute('src')]);
@@ -31,13 +31,13 @@ const icons = () => screen.queryAllByRole('img').map(icon => [icon.getAttribute(
 const pips = () => screen.queryAllByRole('presentation').map(pip => pip.getAttribute('src'));
 
 describe('the wiring list\'s rows', () => {
-    const drillLine = '1 drill [item=iron-ore] (1)';
-    const inserterLine = '1 inserter [item=iron-ore] (1)';
+    const drill_line = '1 drill [item=iron-ore] (1)';
+    const inserter_line = '1 inserter [item=iron-ore] (1)';
     const install: ClockInstallFacts = {
         book: false,
         wiring: [[1]],
         drills: [[1]],
-        lines: { 'inserter:1': inserterLine, 'drill:1': drillLine },
+        lines: { 'inserter:1': inserter_line, 'drill:1': drill_line },
     };
 
     it('shows each combinator\'s first line with its tags as the icons the game draws, drills included', () => {
@@ -81,8 +81,8 @@ describe('the wiring list\'s rows', () => {
 let utility: ConfigFormData;
 beforeAll(async () => {
     FactorioDataService.initialize(JSON.parse(factorioData));
-    const utilityConfig = await loadConfigFromFile(ConfigPaths.UTILITY_SCIENCE_320_METERED_TAKERS);
-    utility = configToFormData(utilityConfig);
+    const utility_config = await loadConfigFromFile(config_paths.UTILITY_SCIENCE_320_METERED_TAKERS);
+    utility = configToFormData(utility_config);
 });
 
 const omitPosition = <T extends object>(row: T) => Object.fromEntries(Object.entries(row).filter(([name]) => name !== 'position')) as T;
@@ -93,12 +93,12 @@ const rowOf = (container: HTMLElement, combinator: string) => container.querySel
 describe('wiring group summaries and details', () => {
     const first = [1, 2, 3, 4, 5, 6, 7];
     const second = [8, 9, 10, 11, 12, 13];
-    const firstKey = wiringRowKey('inserter', first);
-    const secondKey = wiringRowKey('inserter', second);
+    const first_key = wiringRowKey('inserter', first);
+    const second_key = wiringRowKey('inserter', second);
     const install: ClockInstallFacts = {
         book: false, wiring: [first, second], drills: [],
-        lines: { [firstKey]: '7 inserters (1, 2, 3, 4, 5, 6, 7) (A)' },
-        letters: { [firstKey]: { letter: 'A', colour: 0, round: false }, [secondKey]: { letter: 'B', colour: 1, round: false } },
+        lines: { [first_key]: '7 inserters (1, 2, 3, 4, 5, 6, 7) (A)' },
+        letters: { [first_key]: { letter: 'A', colour: 0, round: false }, [second_key]: { letter: 'B', colour: 1, round: false } },
     };
     const layout = layoutOf({
         machines: [{ id: 1, position: { x: 0, y: 0 } }],
@@ -177,15 +177,15 @@ describe('the rows of the wiring list of a clock with letters (utility 320)', ()
     });
 
     it('puts the swatch in place of the bare heading where the clock has no line, and keeps the earlier rows where it has no letter', () => {
-        const noLines = showWiringPictures({ ...install, lines: {} });
-        const row = rowOf(noLines.container, 'Inserters 5, 14');
+        const no_lines = showWiringPictures({ ...install, lines: {} });
+        const row = rowOf(no_lines.container, 'Inserters 5, 14');
         expect(row.textContent).toContain('E');
         expect(row.textContent).toContain('Inserters 5, 14');
         expect(row.textContent).not.toContain('one combinator for all of these');
-        noLines.unmount();
-        const noLetters = showWiringPictures({ ...install, lines: {}, letters: undefined });
-        expect(rowOf(noLetters.container, 'Inserters 5, 14').textContent).toBe('Inserters 5, 14 (one combinator for all of these)Inserter 5Inserter 14');
-        expect(noLetters.container.querySelector('[data-combinator-swatch]')).toBeNull();
+        no_lines.unmount();
+        const no_letters = showWiringPictures({ ...install, lines: {}, letters: undefined });
+        expect(rowOf(no_letters.container, 'Inserters 5, 14').textContent).toBe('Inserters 5, 14 (one combinator for all of these)Inserter 5Inserter 14');
+        expect(no_letters.container.querySelector('[data-combinator-swatch]')).toBeNull();
     });
 });
 

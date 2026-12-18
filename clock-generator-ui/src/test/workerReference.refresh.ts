@@ -8,12 +8,12 @@ import utilitySample from '../../../clock-generator/resources/config-samples/sci
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Config } from 'clock-generator/browser';
 import { generate } from './coreGeneration';
-import { coreModule } from './coreWasm';
+import { core_module } from './coreWasm';
 import { refreshReferenceFiles, type FreshReference } from './generationReference';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { openCoreJob } from '../worker/coreSession';
 
-const module = coreModule;
+const module = core_module;
 
 // the example as the page sends it: read into the form, and the build made from the form
 const example = (sample: string) => formDataToConfig(configToFormData(JSON.parse(sample) as Config));

@@ -16,7 +16,7 @@ interface Props {
     belts: BeltFormData[];
     onSwitchType: (index: number, type: ChestType, disposal?: boolean) => void;
     onEnableRemoval: (index: number) => void;
-    focusTargets?: boolean;
+    focus_targets?: boolean;
     embedded?: boolean;
 }
 
@@ -30,7 +30,7 @@ function containerText(chest: ContainerChestFormData): string {
 }
 
 /** The same warning and repair in list, diagram, fullscreen, and chest drafts. */
-export function OutputChestAlert({ chests, inserters, belts, onSwitchType, onEnableRemoval, focusTargets = true, embedded = false }: Props) {
+export function OutputChestAlert({ chests, inserters, belts, onSwitchType, onEnableRemoval, focus_targets = true, embedded = false }: Props) {
     const { itemLabel } = useGameNames();
     const issues = outputChestIssues(chests, inserters, belts);
     const beltItem = (id: number) => beltBufferItemsOf({ inserters, belts }, id)[0];
@@ -60,7 +60,7 @@ export function OutputChestAlert({ chests, inserters, belts, onSwitchType, onEna
         </>;
         return <Box key={chest.id}>{content}</Box>;
     };
-    return embedded ? <>{issues.map(renderIssue)}</> : <ValidationPanel issues={issues.map(chestValidationIssue)} focusTargets={focusTargets}>
+    return embedded ? <>{issues.map(renderIssue)}</> : <ValidationPanel issues={issues.map(chestValidationIssue)} focus_targets={focus_targets}>
         {issue => renderIssue(issue.chest!)}
     </ValidationPanel>;
 }

@@ -218,8 +218,8 @@ describe('the cut lanes in section and product pickers', () => {
             const product = fixtureItem('advanced-circuit');
             const pasted = { ...unit, questions, selection: { ...unit.selection!, product, lanes: [{ ...lane, ...fields }] } };
             const section = draw(pasted);
-            const byProduct = show(<ProductPicker pasted={pasted} requested={product} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} />, { names: NAMES });
-            for (const { container } of [section, byProduct]) {
+            const by_product = show(<ProductPicker pasted={pasted} requested={product} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} />, { names: NAMES });
+            for (const { container } of [section, by_product]) {
                 const row = within(container.querySelector<HTMLElement>('[data-cut-lane="drops:24:2"]')!);
                 expect(row.getByText('Takes from Belt 1, lane 2')).toBeDefined();
                 expect.soft(row.queryByText(label)).not.toBeNull();

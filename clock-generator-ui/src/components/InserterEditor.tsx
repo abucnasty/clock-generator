@@ -33,15 +33,15 @@ export interface InserterEditorProps {
     chests: ChestFormData[];
     /** The drills: a container holds what the ones that drop into it mine */
     drills?: readonly DrillFormData[];
-    itemNames: string[];
+    item_names: string[];
     getRecipeInfo: RecipeLookup;
     onChange: (updates: Partial<InserterFormData>) => void;
     /** Caller-owned rule controls, rendered alongside the row's capacity and filters. */
-    rowActions?: ReactNode;
+    row_actions?: ReactNode;
     /** Header actions follow the route fields in keyboard order, before expanded settings. */
-    routeActions?: ReactNode;
+    route_actions?: ReactNode;
     /** Stack and enable rule beside the route. */
-    routeSummary?: ReactNode;
+    route_summary?: ReactNode;
     rowSettings?: (fields: ReactNode) => ReactNode;
     /** A List card shares its memoized options across its rows. */
     options?: EntityOption[];
@@ -50,46 +50,46 @@ export interface InserterEditorProps {
 const NO_DRILLS: readonly DrillFormData[] = [];
 
 /** Stateless shared fields: the row commits changes live; the dialog passes a draft setter. */
-export const InserterEditor = memo(function InserterEditor({ value, label, layout, machines, inserters, belts, chests, drills = NO_DRILLS, itemNames, getRecipeInfo, onChange, rowActions, routeActions, routeSummary, rowSettings, options, identity }: InserterEditorProps) {
+export const InserterEditor = memo(function InserterEditor({ value, label, layout, machines, inserters, belts, chests, drills = NO_DRILLS, item_names, getRecipeInfo, onChange, row_actions, route_actions, route_summary, rowSettings, options, identity }: InserterEditorProps) {
     const row = layout !== 'stacked';
     const workbench = layout === 'workbench';
     const { recipeLabel } = useGameNames();
     const announce = useAnnounce();
-    const filtersRef = useRef<HTMLDivElement>(null);
-    const ownOptions = useMemo(() => options ?? entityOptionsOf(machines, belts, chests, recipeLabel, { inserters, getRecipeInfo, drills }), [options, machines, belts, chests, recipeLabel, inserters, getRecipeInfo, drills]);
-    const craftingMachines = useCraftingMachines();
-    const inferred = useMemo(() => inferInserterItems(value, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills), [value, machines, belts, chests, getRecipeInfo, inserters, craftingMachines, drills]);
-    const priority = useMemo(() => ({ label: `From ${findOption(ownOptions, value.source.type, value.source.id)?.label ?? 'source'}`, ids: sourceItemsOf(value.source, machines, belts, chests, getRecipeInfo, inserters, drills) }), [ownOptions, value.source, machines, belts, chests, getRecipeInfo, inserters, drills]);
+    const filters_ref = useRef<HTMLDivElement>(null);
+    const own_options = useMemo(() => options ?? entityOptionsOf(machines, belts, chests, recipeLabel, { inserters, getRecipeInfo, drills }), [options, machines, belts, chests, recipeLabel, inserters, getRecipeInfo, drills]);
+    const crafting_machines = useCraftingMachines();
+    const inferred = useMemo(() => inferInserterItems(value, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills), [value, machines, belts, chests, getRecipeInfo, inserters, crafting_machines, drills]);
+    const priority = useMemo(() => ({ label: `From ${findOption(own_options, value.source.type, value.source.id)?.label ?? 'source'}`, ids: sourceItemsOf(value.source, machines, belts, chests, getRecipeInfo, inserters, drills) }), [own_options, value.source, machines, belts, chests, getRecipeInfo, inserters, drills]);
     const filterChange = (result: ReturnType<typeof setFilterSlot>) => {
         onChange({ filters: result.filters });
         if (result.becameExplicit) announce(`${label}'s filters are now set by hand.`);
     };
     const routeOption = (side: 'source' | 'sink') => {
-        const option = findOption(ownOptions, value[side].type, value[side].id);
+        const option = findOption(own_options, value[side].type, value[side].id);
         const chest = option?.type === 'chest' ? chests.find(chest => chest.id === option.id) : undefined;
         if (!option || !chest || !isContainerChest(chest) || usesBlacklist(value)) return option;
         // Show this route's items in the field: a silo's incoming ingredients can differ from its outgoing cargo.
         const items = usesAutomaticFilters(value.filters) ? inferred : value.filters?.filter(Boolean) ?? [];
-        return { ...option, ingredientIcons: items.length ? items : undefined,
+        return { ...option, ingredient_icons: items.length ? items : undefined,
             sublabel: items.length ? undefined : 'No items inferred' };
     };
-    const dropNote = value.sink.drop && `Drop: ${value.sink.drop.lane === undefined ? 'either lane' : `lane ${value.sink.drop.lane}`}, position ${value.sink.drop.position}. ${DROP_ROUTE_READ_ONLY}`;
+    const drop_note = value.sink.drop && `Drop: ${value.sink.drop.lane === undefined ? 'either lane' : `lane ${value.sink.drop.lane}`}, position ${value.sink.drop.position}. ${DROP_ROUTE_READ_ONLY}`;
     const picker = (side: 'source' | 'sink', name: string) => (
-        <EntitySelector label={name} ariaLabel={`${name}, ${label}`} options={ownOptions}
-            compactValue={workbench}
-            showContentIcons={!workbench}
+        <EntitySelector label={name} aria_label={`${name}, ${label}`} options={own_options}
+            compact_value={workbench}
+            show_content_icons={!workbench}
             sx={row ? { flex: '1 1 160px', minWidth: 0 } : { width: '100%' }}
-            readOnly={value.sink.drop !== undefined} value={routeOption(side)}
-            error={!findOption(ownOptions, value[side].type, value[side].id)}
-            helperText={!workbench && dropNote && side === 'sink' ? dropNote
-                : !findOption(ownOptions, value[side].type, value[side].id) ? `${entityLabel(value[side].type, value[side].id)} is unavailable.` : undefined}
+            read_only={value.sink.drop !== undefined} value={routeOption(side)}
+            error={!findOption(own_options, value[side].type, value[side].id)}
+            helper_text={!workbench && drop_note && side === 'sink' ? drop_note
+                : !findOption(own_options, value[side].type, value[side].id) ? `${entityLabel(value[side].type, value[side].id)} is unavailable.` : undefined}
             onChange={option => onChange(endpointUpdate(value, side, { type: option.type, id: option.id }))}
-            rowFirst={side === 'source'} />
+            row_first={side === 'source'} />
     );
-    const filterFields = (
-            <Box ref={filtersRef} sx={row ? { alignSelf: 'start', minWidth: 0, flex: '1 1 180px' } : { mt: 2 }}>
+    const filter_fields = (
+            <Box ref={filters_ref} sx={row ? { alignSelf: 'start', minWidth: 0, flex: '1 1 180px' } : { mt: 2 }}>
                 {usesBlacklist(value) && <Typography variant="caption" component="div">{filtersLabel(value, 'Automatic', 'Explicit')}</Typography>}
-                <FilterSlotSelector compact={row} filters={value.filters} inferredFilters={inferred} itemNames={itemNames} priority={priority}
+                <FilterSlotSelector compact={row} filters={value.filters} inferred_filters={inferred} item_names={item_names} priority={priority}
                     onFilterChange={(slot, item) => filterChange(setFilterSlot(value.filters, inferred.slice(0, 5), slot, item))}
                     onRemoveFilter={slot => filterChange(removeFilterSlot(value.filters, inferred.slice(0, 5), slot))} />
                 {!row && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>{usesAutomaticFilters(value.filters) ? inferred.length ? 'Automatic filters · From source and destination' : 'Automatic · No items inferred' : usesBlacklist(value) ? BLACKLIST_NOTE : 'Explicit · Set by hand'}</Typography>}
@@ -97,22 +97,22 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
                 {!usesAutomaticFilters(value.filters) && <Box sx={{ mt: row ? 0 : 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}>
                     <Button size="small" color="inherit" onClick={() => {
                         // The return action disappears; slot zero survives the switch back to Automatic.
-                        filtersRef.current?.querySelector<HTMLElement>('button[aria-haspopup="dialog"]')?.focus();
+                        filters_ref.current?.querySelector<HTMLElement>('button[aria-haspopup="dialog"]')?.focus();
                         onChange({ filters: undefined });
                         announce(`${label}'s filters follow its source and destination again.`);
                     }}>Use automatic filters</Button>
                 </Box>}
             </Box>
     );
-    const advancedFields = (
+    const advanced_fields = (
         <Box sx={row ? { display: 'flex', gridColumn: '1 / -1', flexWrap: 'wrap', alignItems: 'start', gap: 1.5, minWidth: 0 } : { display: 'contents' }}>
-            {workbench && <PickupTypeSelect source={value.source} entityLabel={label} onChange={source => onChange({ source })} />}
-            {row && <NearLaneSelect compact source={value.source} belts={belts} entityLabel={label} onChange={source => onChange({ source })} />}
+            {workbench && <PickupTypeSelect source={value.source} entity_label={label} onChange={source => onChange({ source })} />}
+            {row && <NearLaneSelect compact source={value.source} belts={belts} entity_label={label} onChange={source => onChange({ source })} />}
             {row && <InserterKindFields value={value} label={label} compact onChange={onChange} />}
             <InserterStackSizeControl id={`${row ? '' : 'diagram-'}inserter-stack-size-${value.id}`}
-                value={value} label={label} compact={row} onChange={stackSize => onChange({ stack_size: stackSize })} />
-            {!workbench && filterFields}
-            {row && rowActions}
+                value={value} label={label} compact={row} onChange={stack_size => onChange({ stack_size })} />
+            {!workbench && filter_fields}
+            {row && row_actions}
         </Box>
     );
     if (workbench) return <>
@@ -130,28 +130,28 @@ export const InserterEditor = memo(function InserterEditor({ value, label, layou
             <Box data-workbench-identity="" sx={{ display: 'flex', alignItems: 'center' }}>{identity}</Box>
             <Box data-workbench-source="" sx={{ minWidth: 0 }}>{picker('source', 'Source')}</Box>
             <ArrowForward data-workbench-arrow="" aria-hidden sx={{ fontSize: 16, color: 'text.secondary' }} />
-            <Box data-workbench-filters="" sx={{ minWidth: 0, width: 'max-content', maxWidth: 190 }}>{filterFields}</Box>
+            <Box data-workbench-filters="" sx={{ minWidth: 0, width: 'max-content', maxWidth: 190 }}>{filter_fields}</Box>
             <ArrowForward data-workbench-arrow="" aria-hidden sx={{ fontSize: 16, color: 'text.secondary' }} />
             <Box data-workbench-sink="" sx={{ minWidth: 0 }}>{picker('sink', 'Destination')}</Box>
-            <Box data-workbench-status="" sx={{ color: 'text.secondary', overflowWrap: 'anywhere', lineHeight: 1.25 }}>{routeSummary}</Box>
-            <Box data-workbench-actions="" sx={{ display: 'flex', alignItems: 'center' }}>{routeActions}</Box>
+            <Box data-workbench-status="" sx={{ color: 'text.secondary', overflowWrap: 'anywhere', lineHeight: 1.25 }}>{route_summary}</Box>
+            <Box data-workbench-actions="" sx={{ display: 'flex', alignItems: 'center' }}>{route_actions}</Box>
         </Box>
-        {dropNote && <Typography variant="caption" color="text.secondary" sx={{ pl: { md: 1 }, mt: 0.25 }}>{dropNote}</Typography>}
-        {rowSettings ? rowSettings(advancedFields) : advancedFields}
+        {drop_note && <Typography variant="caption" color="text.secondary" sx={{ pl: { md: 1 }, mt: 0.25 }}>{drop_note}</Typography>}
+        {rowSettings ? rowSettings(advanced_fields) : advanced_fields}
     </>;
     const fields = <>
         {!row && <InserterKindFields value={value} label={label} compact={false} onChange={onChange} />}
         <Box sx={row ? { ...PICKER_GROUP_SX, flexWrap: 'wrap' } : { display: 'contents' }}>
             {picker('source', 'Source')}
-            <PickupTypeSelect compact={row} source={value.source} entityLabel={label} onChange={source => onChange({ source })} />
-            {!row && <NearLaneSelect compact={row} source={value.source} belts={belts} entityLabel={label} onChange={source => onChange({ source })} />}
+            <PickupTypeSelect compact={row} source={value.source} entity_label={label} onChange={source => onChange({ source })} />
+            {!row && <NearLaneSelect compact={row} source={value.source} belts={belts} entity_label={label} onChange={source => onChange({ source })} />}
         </Box>
         <Box sx={row ? PICKER_GROUP_SX : { display: 'contents' }}>
             {row && <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' } }}>→</Typography>}
             {picker('sink', 'Destination')}
         </Box>
-        {row && routeActions}
-        {row && rowSettings ? rowSettings(advancedFields) : advancedFields}
+        {row && route_actions}
+        {row && rowSettings ? rowSettings(advanced_fields) : advanced_fields}
     </>;
     return row ? fields : <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{fields}</Box>;
 });

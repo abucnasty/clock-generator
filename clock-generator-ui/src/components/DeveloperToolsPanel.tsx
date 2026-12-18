@@ -4,7 +4,7 @@ import { Panel } from './Panel';
 
 interface DeveloperToolsPanelProps {
     logs: LogMessage[];
-    streamLogs: boolean;
+    stream_logs: boolean;
     onStreamLogsChange: (stream: boolean) => void;
     onClearLogs: () => void;
 }

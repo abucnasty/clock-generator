@@ -181,11 +181,11 @@ export function entitiesByNumber<T extends Pick<ImportEntity, 'entity_number'>>(
  * of the lists is read, so a note of it is not a reason here (a recycler with a recipe can have a recycler note)
  */
 export function leftOutRows(notes: readonly Pick<ImportNote, 'code' | 'entity_number'>[], entities: readonly Pick<ImportEntity, 'entity_number' | 'name' | 'row'>[]): { name: string; count: number; reason: string }[] {
-    const entityOf = entitiesByNumber(entities);
+    const entity_of = entitiesByNumber(entities);
     const counts = new Map<string, { name: string; count: number; reason: string }>();
     for (const note of notes) {
         const reason = NOT_READ_REASONS[note.code];
-        const entity = entityOf.get(note.entity_number);
+        const entity = entity_of.get(note.entity_number);
         if (reason === undefined || entity === undefined || entity.row !== undefined) continue;
         const name = entity.name;
         const row = counts.get(`${name}\n${reason}`) ?? { name, count: 0, reason };
@@ -198,8 +198,8 @@ export function leftOutRows(notes: readonly Pick<ImportNote, 'code' | 'entity_nu
  * "Not read: 14 × Constant combinator, 2 × Infinity chest (no inserter takes from it or drops into it)." With the game's
  * names: what the import does not read, then what it leaves out with a reason (`leftOutRows`); null when all was read
  */
-export function notReadText(ignored: readonly { name: string; count: number }[], nameOf: (id: string) => string, leftOut: readonly { name: string; count: number; reason: string }[] = []): string | null {
-    const rows = [...ignored.map(row => `${row.count} × ${nameOf(row.name)}`), ...leftOut.map(row => `${row.count} × ${nameOf(row.name)} (${row.reason})`)];
+export function notReadText(ignored: readonly { name: string; count: number }[], nameOf: (id: string) => string, left_out: readonly { name: string; count: number; reason: string }[] = []): string | null {
+    const rows = [...ignored.map(row => `${row.count} × ${nameOf(row.name)}`), ...left_out.map(row => `${row.count} × ${nameOf(row.name)} (${row.reason})`)];
     return rows.length === 0 ? null : `Not read: ${rows.join(', ')}.`;
 }
 
@@ -380,19 +380,19 @@ export function leftOutLine(category: PasteCategory, pasted: Pick<PastedBlueprin
     const read = pasted.read.filter(row => READ_KINDS_OF[category].includes(row.name)).reduce((sum, row) => sum + row.count, 0);
     const missing = read - pasted[category].length;
     if (missing <= 0) return null;
-    const withRow = new Set(pasted.entities.filter(entity => entity.row !== undefined).map(entity => entity.entity_number));
-    const oreAsked = category === 'drills' ? new Set(pasted.questions.flatMap(question =>
-        question.kind === 'drill-ore' && !withRow.has(question.subject.entity_number) ? [question.subject.entity_number] : [])) : null;
-    const held = oreAsked?.size ?? (category === 'belts' || category === 'inserters' ? pasted.layout.held_back[category].length : 0);
+    const with_row = new Set(pasted.entities.filter(entity => entity.row !== undefined).map(entity => entity.entity_number));
+    const ore_asked = category === 'drills' ? new Set(pasted.questions.flatMap(question =>
+        question.kind === 'drill-ore' && !with_row.has(question.subject.entity_number) ? [question.subject.entity_number] : [])) : null;
+    const held = ore_asked?.size ?? (category === 'belts' || category === 'inserters' ? pasted.layout.held_back[category].length : 0);
     // each left-out part once, by the words of its note, in the order of the notes
-    const byWords = new Map<string, Set<number>>();
+    const by_words = new Map<string, Set<number>>();
     for (const note of pasted.notes) {
-        if (LEFT_OUT_CATEGORY[note.code] !== category || withRow.has(note.entity_number)) continue;
-        if (note.code === 'drill-left-out:no-ore' && oreAsked?.has(note.entity_number)) continue;
+        if (LEFT_OUT_CATEGORY[note.code] !== category || with_row.has(note.entity_number)) continue;
+        if (note.code === 'drill-left-out:no-ore' && ore_asked?.has(note.entity_number)) continue;
         const words = noteText(note).split('. ')[0].replace(/\.$/, '');
-        byWords.set(words, (byWords.get(words) ?? new Set()).add(note.entity_number));
+        by_words.set(words, (by_words.get(words) ?? new Set()).add(note.entity_number));
     }
-    const parts = [...(held > 0 ? [`${held} ${WAIT_FOR_AN_ANSWER}`] : []), ...[...byWords].map(([words, numbers]) => `${numbers.size} ${words}`)];
+    const parts = [...(held > 0 ? [`${held} ${WAIT_FOR_AN_ANSWER}`] : []), ...[...by_words].map(([words, numbers]) => `${numbers.size} ${words}`)];
     return `${missing} of the ${read} read are not imported: ${parts.join(', ')}.`;
 }
 
@@ -458,7 +458,7 @@ export interface BlueprintNoteValues {
     layout: { lines: readonly PastedBlueprint['layout']['lines'][number][] };
 }
 
-type NoteContext = { pasted: BlueprintNoteValues; copies: number; row?: ImportEntity['row']; entityNumber?: number };
+type NoteContext = { pasted: BlueprintNoteValues; copies: number; row?: ImportEntity['row']; entity_number?: number };
 type NoteWords = Pick<ImportNote, 'code' | 'lane' | 'value' | 'reason'>;
 
 /** The words of a note, after the name of its entity. An empty string leaves the note out of the import list. */
@@ -479,7 +479,7 @@ export function noteText(note: NoteWords, context?: NoteContext): string {
     return `${NOTE_WORDS[note.code as keyof typeof NOTE_WORDS]}${lane === '' ? '' : ` Lane ${note.lane}.`}`;
 }
 
-function unreadNoteText(note: NoteWords, { pasted, copies, row, entityNumber }: NoteContext): string {
+function unreadNoteText(note: NoteWords, { pasted, copies, row, entity_number }: NoteContext): string {
     switch (note.code) {
         case 'unread:copy-offset': {
             const offset = pasted.copy_offset;
@@ -507,7 +507,7 @@ function unreadNoteText(note: NoteWords, { pasted, copies, row, entityNumber }: 
                 return direction === undefined ? '' : `items flow ${direction.label.toLowerCase()}. Check Flow direction in the Layout view.`;
             }
             // Notes use the physical lane number. The editor numbers the lanes kept on the imported belt.
-            const line = pasted.layout.lines.find(line => line.first === entityNumber && line.belt === belt.id);
+            const line = pasted.layout.lines.find(line => line.first === entity_number && line.belt === belt.id);
             if (note.code === 'unread:lane-end' && line?.lane_lines === null && belt.lanes.some(lane => lane.lane_end?.kind === 'unknown')) {
                 return 'the lane end is unknown. Set Lane end in the Layout view.';
             }

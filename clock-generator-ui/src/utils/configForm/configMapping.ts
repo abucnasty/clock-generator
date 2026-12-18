@@ -45,7 +45,7 @@ function mapEnableControlOverride(ec: {
 }
 
 /** The form state of an imported config; `prototypeSource` says where its machines' prototypes came from (an example's are the sample's) */
-export function configToFormData(imported: Config, prototypeSource?: MachineFormData['_prototype_source']): ConfigFormData {
+export function configToFormData(imported: Config, prototype_source?: MachineFormData['_prototype_source']): ConfigFormData {
     return {
         setpoint: canonicalRate(imported).setpoint,
         machines: imported.machines.map((m) => ({
@@ -57,7 +57,7 @@ export function configToFormData(imported: Config, prototypeSource?: MachineForm
             energy_consumption_bonus: m.energy_consumption_bonus,
             ...(m.fuel !== undefined && { fuel: m.fuel }),
             ...(m.prototype !== undefined && { prototype: m.prototype }),
-            ...(m.prototype !== undefined && prototypeSource !== undefined && { _prototype_source: prototypeSource }),
+            ...(m.prototype !== undefined && prototype_source !== undefined && { _prototype_source: prototype_source }),
             ...(m.quality !== undefined && { quality: m.quality }),
             ...(m.position !== undefined && { position: m.position }),
             ...(m.direction !== undefined && { direction: m.direction }),
@@ -182,10 +182,10 @@ function containerConfig(chest: ContainerChestFormData): ContainerChestFormData 
 /** The config of the form state, for export, validation and generation */
 export function formDataToConfig(form: ConfigFormData): Config {
     const config = sanitizePickupPathPositions(form);
-    const { fluid_topology: topology, _ground_inserters: groundInserters, ...canonical } = canonicalRate(config);
-    void groundInserters;
+    const { fluid_topology: topology, _ground_inserters: ground_inserters, ...canonical } = canonicalRate(config);
+    void ground_inserters;
     const machines = new Map(config.machines.map(machine => [machine.id, machine]));
-    const layoutMatches = topology?.machines.every(profile => {
+    const layout_matches = topology?.machines.every(profile => {
         const row = machines.get(profile.machine_id);
         return row?.recipe?.name === profile.recipe && row.prototype === profile.prototype && (row.quality ?? 'normal') === profile.quality
             && (row.recipe.quality) === profile.recipe_quality
@@ -193,14 +193,14 @@ export function formDataToConfig(form: ConfigFormData): Config {
             // Older saved builds give the orientation only in the topology profile.
             && (row.direction ?? profile.direction) === profile.direction && (row.mirror ?? profile.mirror) === profile.mirror;
     });
-    const fluidTopology = topology && layoutMatches ? { ...topology, machines: topology.machines.map(profile => {
+    const fluid_topology = topology && layout_matches ? { ...topology, machines: topology.machines.map(profile => {
         const row = machines.get(profile.machine_id)!;
         return { ...profile, crafting_speed: row.crafting_speed, productivity: row.productivity };
     }) } : undefined;
     // Strip the UI-only fields (every entity's _uuid) before handing the config to any external consumer.
     return {
         ...canonical,
-        ...(fluidTopology !== undefined && { fluid_topology: fluidTopology }),
+        ...(fluid_topology !== undefined && { fluid_topology }),
         machines: config.machines.map(({ _prototype_source: _s, ...machine }) => { void _s; return toConfig(machine); }),
         inserters: config.inserters.map(ins => {
             const listed = ins.source.type === 'belt' && config.belts.some(belt => belt.id === ins.source.id);

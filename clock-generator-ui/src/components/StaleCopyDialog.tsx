@@ -7,7 +7,7 @@ import { staleCopyMessage, type GeneratedFor } from '../utils/resultsStaleness';
 interface StaleCopyDialogProps {
     open: boolean;
     /** What the clocks were made for */
-    generatedFor: GeneratedFor;
+    generated_for: GeneratedFor;
     /** What changed since, as the stale banner lists it */
     changes: string[];
     onCancel: () => void;
@@ -18,8 +18,8 @@ interface StaleCopyDialogProps {
  * Asked before the blueprint of clocks made for an earlier build is copied, from every place it can be copied.
  * Cancel is focused, so Enter copies nothing.
  */
-export function StaleCopyDialog({ open, generatedFor, changes, onCancel, onConfirm }: StaleCopyDialogProps) {
+export function StaleCopyDialog({ open, generated_for, changes, onCancel, onConfirm }: StaleCopyDialogProps) {
     const { itemLabel } = useGameNames();
-    return <AppDialog open={open} onClose={onCancel} maxWidth="xs" title="Copy the old clock?" description={staleCopyMessage(generatedFor, changes, { itemLabel })}
-        cancel="Cancel" focusCancel actions={<Button onClick={onConfirm} variant="outlined" color="warning" startIcon={<Warning />}>Copy old clock</Button>} />;
+    return <AppDialog open={open} onClose={onCancel} max_width="xs" title="Copy the old clock?" description={staleCopyMessage(generated_for, changes, { itemLabel })}
+        cancel="Cancel" focus_cancel actions={<Button onClick={onConfirm} variant="outlined" color="warning" startIcon={<Warning />}>Copy old clock</Button>} />;
 }

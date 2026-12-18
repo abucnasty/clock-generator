@@ -10,9 +10,9 @@ export type InserterNamer = (inserterId: number) => string;
 
 export function inserterNamerOf(copies: number, assumptions: Pick<ClockModelAssumptions, 'machineOfInserter'> | undefined): InserterNamer | null {
     if (copies !== 1) return null;
-    return inserterId => {
-        const machine = assumptions?.machineOfInserter?.[inserterId];
-        const inserter = entityLabel('inserter', inserterId);
+    return inserter_id => {
+        const machine = assumptions?.machineOfInserter?.[inserter_id];
+        const inserter = entityLabel('inserter', inserter_id);
         return machine === undefined ? inserter : `${inserter} into ${nameInSentence(entityLabel('machine', machine))}`;
     };
 }

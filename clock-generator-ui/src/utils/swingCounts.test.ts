@@ -96,9 +96,9 @@ describe('output enable windows', () => {
 });
 
 it('uses the same output cycle with a shorter display precision in the rail', () => {
-    const cycleTicks = 108.125;
-    expect(shortSwingCount(2, { kind: 'output cycle', ticks: cycleTicks }).span).toBe('per 108.125 ticks');
-    expect(outputSwingSpanText({ cycleTicks })).toBe(' / 108.13t');
+    const cycle_ticks = 108.125;
+    expect(shortSwingCount(2, { kind: 'output cycle', ticks: cycle_ticks }).span).toBe('per 108.125 ticks');
+    expect(outputSwingSpanText({ cycleTicks: cycle_ticks })).toBe(' / 108.13t');
 });
 
 it('defines the output cycle by the swing count shared by each output machine’s inserters', () => {

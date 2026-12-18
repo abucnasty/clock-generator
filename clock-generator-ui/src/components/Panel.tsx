@@ -13,7 +13,7 @@ interface PanelProps {
      * For a heading the page moves the focus to (as to Target Output when the intro card goes): its id instead, and
      * focusable by script only
      */
-    focusableTitleId?: string;
+    focusable_title_id?: string;
     /** A "?" after the title that opens this */
     help?: { label: string; content: ReactNode };
     /** At the right of the title bar */
@@ -29,20 +29,20 @@ interface PanelProps {
  * A card in the game's look: a title bar (a lighter band with the heading, its help and the card's actions), over the
  * dark body. A section of the page, named by its heading.
  */
-export function Panel({ title, level = 2, id, focusableTitleId, help, actions, children, sx, ref, ...data }: PanelProps) {
-    const madeUpId = useId();
-    const titleId = focusableTitleId ?? `${id ?? madeUpId}-title`;
+export function Panel({ title, level = 2, id, focusable_title_id, help, actions, children, sx, ref, ...data }: PanelProps) {
+    const made_up_id = useId();
+    const title_id = focusable_title_id ?? `${id ?? made_up_id}-title`;
     return (
         <Paper
             ref={ref as Ref<HTMLDivElement> | undefined}
             variant="outlined"
             component="section"
-            aria-labelledby={titleId}
+            aria-labelledby={title_id}
             sx={[{ mb: 2 }, ...(Array.isArray(sx) ? sx : [sx])]}
             {...data}
         >
-            <TitleBar component="header" title={title} titleId={titleId} level={level} focusable={Boolean(focusableTitleId)} help={help} actions={actions}
-                variant={level === 2 ? 'h6' : level === 3 ? 'subtitle1' : 'subtitle2'} titleSx={{ fontWeight: 600 }} sx={{
+            <TitleBar component="header" title={title} title_id={title_id} level={level} focusable={Boolean(focusable_title_id)} help={help} actions={actions}
+                variant={level === 2 ? 'h6' : level === 3 ? 'subtitle1' : 'subtitle2'} title_sx={{ fontWeight: 600 }} sx={{
                     minHeight: 40,
                     px: 2,
                     py: 0.5,
@@ -79,20 +79,20 @@ interface PanelSectionProps {
  * stack. No band of its own, so the card's title bar stays the one band. A section of the page, named by its heading.
  */
 export function PanelSection({ title, level, compact = false, help, actions, children, sx, ref, onFocus, onBlur, ...data }: PanelSectionProps) {
-    const titleId = `${useId()}-title`;
+    const title_id = `${useId()}-title`;
     const part = compact || level === 4;
     return (
         <Box
             ref={ref}
             component="section"
-            aria-labelledby={titleId}
+            aria-labelledby={title_id}
             sx={[{ mb: part ? 0.75 : 1, '&:last-child': { mb: 0 } }, ...(Array.isArray(sx) ? sx : [sx])]}
             onFocus={onFocus}
             onBlur={onBlur}
             {...data}
         >
-            <TitleBar title={title} titleId={titleId} level={level} help={help} actions={actions} variant={part ? 'subtitle2' : 'subtitle1'}
-                titleSx={part ? { fontWeight: 600, color: 'text.secondary' } : { fontWeight: 700, fontSize: '1.0625rem' }} sx={{
+            <TitleBar title={title} title_id={title_id} level={level} help={help} actions={actions} variant={part ? 'subtitle2' : 'subtitle1'}
+                title_sx={part ? { fontWeight: 600, color: 'text.secondary' } : { fontWeight: 700, fontSize: '1.0625rem' }} sx={{
                     minHeight: 32,
                     mb: 0.5,
                     borderBottom: part ? 'none' : (theme: Theme) => `1px solid ${themeTokens(theme).control.edge}`,
@@ -103,14 +103,14 @@ export function PanelSection({ title, level, compact = false, help, actions, chi
 }
 
 /** A card's or a section's heading, its help after it and its actions at the right, wrapping under it when they do not fit */
-function TitleBar({ component = 'div', title, titleId, level, focusable = false, variant, titleSx, help, actions, sx }: {
-    component?: 'header' | 'div'; title: string; titleId: string; level: 2 | 3 | 4; focusable?: boolean;
-    variant: 'h6' | 'subtitle1' | 'subtitle2'; titleSx: SxProps<Theme>;
+function TitleBar({ component = 'div', title, title_id, level, focusable = false, variant, title_sx, help, actions, sx }: {
+    component?: 'header' | 'div'; title: string; title_id: string; level: 2 | 3 | 4; focusable?: boolean;
+    variant: 'h6' | 'subtitle1' | 'subtitle2'; title_sx: SxProps<Theme>;
     help?: { label: string; content: ReactNode }; actions?: ReactNode; sx: SxProps<Theme>;
 }) {
     return <Box component={component} sx={[{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1 }, ...(Array.isArray(sx) ? sx : [sx])]}>
         {/* the level is set: the theme makes a subtitle a paragraph */}
-        <Typography id={titleId} tabIndex={focusable ? -1 : undefined} component={`h${level}`} variant={variant} sx={titleSx}>
+        <Typography id={title_id} tabIndex={focusable ? -1 : undefined} component={`h${level}`} variant={variant} sx={title_sx}>
             {title}
         </Typography>
         {help && <HelpButton label={help.label}>{help.content}</HelpButton>}

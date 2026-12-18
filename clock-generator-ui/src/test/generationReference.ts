@@ -156,8 +156,8 @@ export function refreshedReference(old: unknown, fresh: unknown): unknown {
 }
 
 /** The JSON text of `value` in the form of the file's text `oldText`: minified, or indented by two spaces with a final newline */
-export function referenceText(value: unknown, oldText: string): string {
-    return /^\s*[[{]\s*\n/.test(oldText) ? `${JSON.stringify(value, null, 2)}\n` : JSON.stringify(value);
+export function referenceText(value: unknown, old_text: string): string {
+    return /^\s*[[{]\s*\n/.test(old_text) ? `${JSON.stringify(value, null, 2)}\n` : JSON.stringify(value);
 }
 
 /** The freshly made values of one example: its generation, as `generate(...).results[0]` gives it, and its Check */
@@ -173,7 +173,7 @@ interface ReferenceWriter {
     plain(file: string, text: string): void;
 }
 
-const fileWriter: ReferenceWriter = {
+const file_writer: ReferenceWriter = {
     committed: (file, text) => writeCommitted(file, text),
     plain: (file, text) => fs.writeFileSync(file, text),
 };
@@ -189,32 +189,32 @@ function report(file: string, found: ReferenceDifference[]): string[] {
  * Check as JSON indented by two spaces. It checks every example before it writes any file, so a value the reference
  * cannot hold leaves every file as it was. Gives the lines to print: per file `unchanged`, or each path that differs
  */
-export function refreshReferenceFiles(folder: string, fresh: FreshReference[], write: ReferenceWriter = fileWriter): string[] {
+export function refreshReferenceFiles(folder: string, fresh: FreshReference[], write: ReferenceWriter = file_writer): string[] {
     const printed: string[] = [];
     const writes: (() => void)[] = [];
     for (const { name, generation, check } of fresh) {
-        const generationFile = `${folder}/${name}.json.zst`;
-        const oldText = decompressed(generationFile);
-        const old = restore(JSON.parse(oldText));
+        const generation_file = `${folder}/${name}.json.zst`;
+        const old_text = decompressed(generation_file);
+        const old = restore(JSON.parse(old_text));
         printed.push(...report(`${name}.json.zst`, referenceDifferences(old, generation)));
         const refreshed = refreshedReference(old, generation);
         if (refreshed !== undefined) {
-            const text = referenceText(refreshed, oldText);
-            writes.push(() => write.committed(generationFile, text));
+            const text = referenceText(refreshed, old_text);
+            writes.push(() => write.committed(generation_file, text));
         }
 
-        const checkFile = `${folder}/${name}-check.json`;
-        const oldCheck: unknown = JSON.parse(fs.readFileSync(checkFile, 'utf8'));
+        const check_file = `${folder}/${name}-check.json`;
+        const old_check: unknown = JSON.parse(fs.readFileSync(check_file, 'utf8'));
         // a Check file holds the JSON of the answer: a member whose value is undefined is not written. The answer must
         // hold nothing else that JSON would change (a hole, an array member that is not an index, -0, NaN, ...)
         frozen(check);
         checkJsonProblem(check);
-        const freshCheck: unknown = JSON.parse(JSON.stringify(check));
-        const found = referenceDifferences(oldCheck, freshCheck);
+        const fresh_check: unknown = JSON.parse(JSON.stringify(check));
+        const found = referenceDifferences(old_check, fresh_check);
         printed.push(...report(`${name}-check.json`, found));
         if (found.length > 0) {
-            const text = `${JSON.stringify(freshCheck, null, 2)}\n`;
-            writes.push(() => write.plain(checkFile, text));
+            const text = `${JSON.stringify(fresh_check, null, 2)}\n`;
+            writes.push(() => write.plain(check_file, text));
         }
     }
     for (const it of writes) it();

@@ -7,16 +7,16 @@ const detailOf = (steps: InstallStep[], id: InstallStepId) => steps.find(it => i
 const plain = { book: false, wiring: [[1]], drills: [] };
 const book = { ...plain, book: true };
 /** A clocked drill and no clocked inserter */
-const drillOnly = { book: false, wiring: [], drills: [[2]] };
-const withDrill = { book: false, wiring: [[1]], drills: [[1]] };
+const drill_only = { book: false, wiring: [], drills: [[2]] };
+const with_drill = { book: false, wiring: [[1]], drills: [[1]] };
 
 describe('installSteps', () => {
     it('describes the steps for each installation plan', () => {
         const cases: [string, Input, InstallStepId[]][] = [
             ['lists the steps in order for a single blueprint', plain, ['import', 'place', 'wire', 'enable', 'others', 'lock']],
             ['adds the book step after import for a book', book, ['import', 'book', 'place', 'wire', 'enable', 'others', 'lock']],
-            ['wires a clocked drill in a step of its own when every inserter runs all the time', drillOnly, ['import', 'place', 'drills', 'others', 'lock']],
-            ['lists the same steps for clocked drills wired with the inserters', withDrill, ['import', 'place', 'wire', 'enable', 'others', 'lock']],
+            ['wires a clocked drill in a step of its own when every inserter runs all the time', drill_only, ['import', 'place', 'drills', 'others', 'lock']],
+            ['lists the same steps for clocked drills wired with the inserters', with_drill, ['import', 'place', 'wire', 'enable', 'others', 'lock']],
         ];
         for (const [, input, order] of cases) {
             expect(installSteps(input).map(it => it.id)).toEqual(order);
@@ -30,7 +30,7 @@ describe('installSteps', () => {
     });
 
     it('wires clocked drills with the inserters, in the wire and enable steps', () => {
-        const steps = installSteps(withDrill);
+        const steps = installSteps(with_drill);
         expect(detailOf(steps, 'wire')).toBe(INSTALL_COPY.wire.detail + INSTALL_COPY.wire.drills);
         expect(detailOf(steps, 'enable')).toBe(INSTALL_COPY.enable.detail + INSTALL_COPY.enable.drills);
     });
@@ -44,7 +44,7 @@ describe('installSteps', () => {
     it('assembles the steps for each installation mode', () => {
         const cases: [string, Input, InstallStepId, string[]][] = [
             ['says to use the first blueprint of a book', book, 'book', ['Use the first blueprint', 'the book opens on it']],
-            ['says how to wire a drill and set it to switch on', drillOnly, 'drills', ['"1 drill"', 'Anything > 0']],
+            ['says how to wire a drill and set it to switch on', drill_only, 'drills', ['"1 drill"', 'Anything > 0']],
             ['says how to set an inserter to switch on', plain, 'enable', ['Anything > 0', 'Enable if']],
             ['names the count in the description and the routes in the wiring reference', plain, 'wire', [
                 'starts with a count of inserters, such as "2 inserters"',
@@ -72,7 +72,7 @@ describe('installSteps', () => {
             ['anything of 500 bytes, as the list has all of the description', plain, /500 bytes/],
             ['that an inserter not in the list runs all the time', plain, /not in the list runs all the time/],
             ['anything of drills when the only drill is always on, as it has no combinator', plain, /drill/i],
-            ['what is not confirmed: carrying the wire along power poles', { ...withDrill, book: true }, /power pole/i],
+            ['what is not confirmed: carrying the wire along power poles', { ...with_drill, book: true }, /power pole/i],
         ];
         for (const [, input, claim] of cases) {
             expect(installSteps(input).map(it => it.detail).join(' ')).not.toMatch(claim);
@@ -149,10 +149,10 @@ describe('the letter of a combinator in the steps and in the wiring list', () =>
 
     it('says in the wire step, and in the step of a clock that wires only drills, that the first line has the letter the page shows, last', () => {
         expect(detailOf(installSteps(plain), 'wire')).toContain(sentence);
-        expect(detailOf(installSteps(withDrill), 'wire')).toContain(sentence);
-        expect(detailOf(installSteps(drillOnly), 'drills')).toContain(sentence);
+        expect(detailOf(installSteps(with_drill), 'wire')).toContain(sentence);
+        expect(detailOf(installSteps(drill_only), 'drills')).toContain(sentence);
         // once in a step, and in no other
-        for (const input of [plain, withDrill, drillOnly]) {
+        for (const input of [plain, with_drill, drill_only]) {
             const said = installSteps(input).filter(step => step.detail.includes(sentence));
             expect(said).toHaveLength(1);
             expect(said[0].detail.split(sentence)).toHaveLength(2);

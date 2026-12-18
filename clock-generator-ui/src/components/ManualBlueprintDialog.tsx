@@ -39,12 +39,12 @@ export function ManualBlueprintDialog({ failure, onClose }: { failure: Blueprint
             <Typography variant="body2" sx={{ mb: 2 }}>
                 This is the blueprint from the failed copy attempt. Select the string, then copy it using your device's copy command.
             </Typography>
-            {failure.staleFor && <Alert severity="warning" sx={{ mb: 2 }}>This is an old clock. {sentenceStart(generatedForText(failure.staleFor, itemLabel))}, {madeAtText(failure.staleFor.generatedAt)}.</Alert>}
-            {failure.rateWarning && <Alert severity="warning" sx={{ mb: 2 }}>{failure.rateWarning}</Alert>}
+            {failure.stale_for && <Alert severity="warning" sx={{ mb: 2 }}>This is an old clock. {sentenceStart(generatedForText(failure.stale_for, itemLabel))}, {madeAtText(failure.stale_for.generatedAt)}.</Alert>}
+            {failure.rate_warning && <Alert severity="warning" sx={{ mb: 2 }}>{failure.rate_warning}</Alert>}
             <TextField
                 inputRef={field}
                 label="Blueprint string"
-                value={failure.blueprintString}
+                value={failure.blueprint_string}
                 multiline
                 minRows={4}
                 maxRows={10}

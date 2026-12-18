@@ -88,14 +88,14 @@ describe('an empty infinity chest that a belt pickup fills', () => {
 
     it('asks for no removal when the arm\'s filters name only items its belt does not carry: the scope refusal is the one issue', () => {
         const named = { ...beltArm(1, 1, 4), filters: [fixtureItem('copper-plate'), fixtureItem('stone')] };
-        const chestIssues = outputChestIssues([keeps], [named, route(2, 4, null)], belts);
-        expect(chestIssues.filter(issue => issue.kind === 'removal-disabled')).toEqual([]);
+        const chest_issues = outputChestIssues([keeps], [named, route(2, 4, null)], belts);
+        expect(chest_issues.filter(issue => issue.kind === 'removal-disabled')).toEqual([]);
         const says = 'Inserter 1 takes from Belt 1 and drops into Chest 4, which gets no item: the filters of Inserter 1 name copper plate '
             + 'and stone, and Belt 1 carries iron plate. A belt pickup into a chest moves one item, so this build cannot be clocked. '
             + 'Set the filters of Inserter 1 to iron plate only.';
-        const blocking = buildValidationIssues({ fieldProblems: [], coverage: [], chests: [keeps], inserters: [named, route(2, 4, null)],
-            machines: [{ id: 1 }], chestIssues, coverageText: () => '', scopeRefusal: says, scopeRefusalInserters: [1] })
-            .filter(issue => issue.blocksGeneration);
+        const blocking = buildValidationIssues({ field_problems: [], coverage: [], chests: [keeps], inserters: [named, route(2, 4, null)],
+            machines: [{ id: 1 }], chest_issues, coverageText: () => '', scope_refusal: says, scope_refusal_inserters: [1] })
+            .filter(issue => issue.blocks_generation);
         expect(blocking).toHaveLength(1);
         expect(blocking[0]).toMatchObject({ id: 'inserter-scope', text: says });
     });

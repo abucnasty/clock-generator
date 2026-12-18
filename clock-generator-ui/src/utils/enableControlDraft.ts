@@ -18,16 +18,16 @@ export interface EnableControlDraft {
     /** As typed; only a window whose two fields are whole ticks, ending at or after its start, is saved */
     ranges: DraftWindow[];
     /** As typed; only a whole number above 0 is saved */
-    windowCycleDuration: string;
-    ruleSet: RuleSet;
-    latchEnabled: boolean;
-    releaseCondition: RuleSet | undefined;
+    window_cycle_duration: string;
+    rule_set: RuleSet;
+    latch_enabled: boolean;
+    release_condition: RuleSet | undefined;
 }
 
 /** The clock's wake windows for the entity and its window cycle, which a Clocked rule starts from when it has none */
 interface PlannedWindows {
     ranges: EnableControlRange[];
-    windowCycleTicks: number;
+    window_cycle_ticks: number;
 }
 
 export const draftWindowsOf = (ranges: readonly EnableControlRange[]): DraftWindow[] =>
@@ -43,14 +43,14 @@ export const EMPTY_WINDOW: DraftWindow = { start: '', end: '' };
 export function enableControlDraftOf(current?: EnableControlOverride, planned?: PlannedWindows | null): EnableControlDraft {
     const clocked = current?.mode === EnableControlMode.CLOCKED ? current : undefined;
     const conditional = current?.mode === EnableControlMode.CONDITIONAL ? current : undefined;
-    const fromPlan = !clocked && planned ? planned : undefined;
+    const from_plan = !clocked && planned ? planned : undefined;
     return {
         mode: current?.mode ?? EnableControlMode.AUTO,
-        ranges: clocked ? draftWindowsOf(clocked.ranges) : fromPlan ? draftWindowsOf(fromPlan.ranges) : [{ ...EMPTY_WINDOW }],
-        windowCycleDuration: clocked?.window_cycle_ticks?.toString() ?? (fromPlan ? `${fromPlan.windowCycleTicks}` : ''),
-        ruleSet: conditional?.rule_set ?? createDefaultRuleSet(),
-        latchEnabled: !!conditional?.latch,
-        releaseCondition: conditional?.latch?.release,
+        ranges: clocked ? draftWindowsOf(clocked.ranges) : from_plan ? draftWindowsOf(from_plan.ranges) : [{ ...EMPTY_WINDOW }],
+        window_cycle_duration: clocked?.window_cycle_ticks?.toString() ?? (from_plan ? `${from_plan.window_cycle_ticks}` : ''),
+        rule_set: conditional?.rule_set ?? createDefaultRuleSet(),
+        latch_enabled: !!conditional?.latch,
+        release_condition: conditional?.latch?.release,
     };
 }
 
@@ -85,7 +85,7 @@ export function buildEnableControlOverride(draft: EnableControlDraft): EnableCon
                 if (start !== null && end !== null && end >= start) ranges.push({ start, end });
             }
             const override: EnableControlOverride = { mode: EnableControlMode.CLOCKED, ranges };
-            const window_cycle_ticks = repeatTicksOf(draft.windowCycleDuration);
+            const window_cycle_ticks = repeatTicksOf(draft.window_cycle_duration);
             if (window_cycle_ticks !== null) {
                 override.window_cycle_ticks = window_cycle_ticks;
             }
@@ -94,8 +94,8 @@ export function buildEnableControlOverride(draft: EnableControlDraft): EnableCon
         case EnableControlMode.CONDITIONAL:
             return {
                 mode: EnableControlMode.CONDITIONAL,
-                rule_set: draft.ruleSet,
-                ...(draft.latchEnabled && draft.releaseCondition && { latch: { release: draft.releaseCondition } }),
+                rule_set: draft.rule_set,
+                ...(draft.latch_enabled && draft.release_condition && { latch: { release: draft.release_condition } }),
             };
         default:
             return { mode: draft.mode };
@@ -112,7 +112,7 @@ export function enableControlDraftChanged(draft: EnableControlDraft, initial: En
     if (JSON.stringify(buildEnableControlOverride(draft)) !== JSON.stringify(buildEnableControlOverride(initial))) return true;
     return (
         draft.mode === EnableControlMode.CLOCKED &&
-        (JSON.stringify(draft.ranges) !== JSON.stringify(initial.ranges) || draft.windowCycleDuration !== initial.windowCycleDuration)
+        (JSON.stringify(draft.ranges) !== JSON.stringify(initial.ranges) || draft.window_cycle_duration !== initial.window_cycle_duration)
     );
 }
 

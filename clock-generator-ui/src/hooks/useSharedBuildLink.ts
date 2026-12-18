@@ -14,7 +14,7 @@ interface QueuedLink {
     id: number;
 }
 
-let nextLinkId = 0;
+let next_link_id = 0;
 
 /** The share link in the address bar, taken out of it so a reload does not ask again; null when there is none */
 function takeShareHash(): QueuedLink | null {
@@ -25,7 +25,7 @@ function takeShareHash(): QueuedLink | null {
     } catch {
         // the hash stays: a reload asks again
     }
-    return { version: read.version, data: read.data, id: ++nextLinkId };
+    return { version: read.version, data: read.data, id: ++next_link_id };
 }
 
 /**
@@ -40,14 +40,14 @@ export function useSharedBuildLink(ready: boolean) {
     // read while rendering, taken out of the address bar once mounted
     const [queued, setQueued] = useState<QueuedLink | null>(() => {
         const read = readShareHash(window.location.hash);
-        return read.kind === 'link' ? { version: read.version, data: read.data, id: ++nextLinkId } : null;
+        return read.kind === 'link' ? { version: read.version, data: read.data, id: ++next_link_id } : null;
     });
     const [pending, setPending] = useState<SharedBuild | null>(null);
     // a link whose build the site does not read for its format: the page shows the message in place of the build
     const [refused, setRefused] = useState<ConfigFormatProblem | null>(null);
-    const pendingRef = useRef(pending);
+    const pending_ref = useRef(pending);
     useEffect(() => {
-        pendingRef.current = pending;
+        pending_ref.current = pending;
     }, [pending]);
 
     useEffect(() => {
@@ -100,7 +100,7 @@ export function useSharedBuildLink(ready: boolean) {
     }, [ready, queued, notify]);
 
     const accept = useCallback((): SharedBuild | null => {
-        const build = pendingRef.current;
+        const build = pending_ref.current;
         setPending(null);
         return build;
     }, []);

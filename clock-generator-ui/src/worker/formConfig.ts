@@ -6,21 +6,21 @@ const DRAFT_ITEM_FIELDS = new Set<PropertyKey>(['item', 'mined_item_name', 'item
 const ITEM_FIELDS = new Set([...DRAFT_ITEM_FIELDS, 'ingredient', 'fuel', 'filters']);
 
 /** Applies the config schema's quality default to item references in editable drafts. */
-export function withFormItemQualities(value: unknown, atItem = false, path: readonly PropertyKey[] = []): unknown {
-    if (Array.isArray(value)) return value.map((entry, index) => withFormItemQualities(entry, atItem, [...path, index]));
+export function withFormItemQualities(value: unknown, at_item = false, path: readonly PropertyKey[] = []): unknown {
+    if (Array.isArray(value)) return value.map((entry, index) => withFormItemQualities(entry, at_item, [...path, index]));
     if (typeof value !== 'object' || value === null) return value;
-    if (atItem && 'name' in value && typeof value.name === 'string' && !('quality' in value)) {
+    if (at_item && 'name' in value && typeof value.name === 'string' && !('quality' in value)) {
         return { ...value, quality: 'normal' };
     }
     return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withFormItemQualities(entry, ITEM_FIELDS.has(key) || isMachineRecipePath([...path, key]), [...path, key])]));
 }
 
 /** Checks the saved form's item fields before it reaches an item reader. */
-export function hasFormItemRefs(value: unknown, atItem = false, path: readonly PropertyKey[] = []): boolean {
+export function hasFormItemRefs(value: unknown, at_item = false, path: readonly PropertyKey[] = []): boolean {
     if (isMachineRecipePath(path)) return value === null || isRecipeRef(value);
-    if (Array.isArray(value)) return value.every((member, index) => hasFormItemRefs(member, atItem, [...path, index]));
-    if (value === null || value === undefined || typeof value !== 'object') return !atItem || value == null;
-    if (atItem && !('item_name' in value)) return isItemRef(value);
+    if (Array.isArray(value)) return value.every((member, index) => hasFormItemRefs(member, at_item, [...path, index]));
+    if (value === null || value === undefined || typeof value !== 'object') return !at_item || value == null;
+    if (at_item && !('item_name' in value)) return isItemRef(value);
     return Object.entries(value).every(([key, member]) => hasFormItemRefs(member, ITEM_FIELDS.has(key), [...path, key]));
 }
 

@@ -23,13 +23,13 @@ export function checkToResend<W, C>(before: W[], after: W[], pending: C | null):
  * generation on screen, and whether it is replaced: only once it had started, so a worker that cannot load is not
  * started again and again
  */
-export function crashOutcome({ started, isCheckWorker, checkRunning, runOnScreen }: {
+export function crashOutcome({ started, is_check_worker, check_running, run_on_screen }: {
     started: boolean;
-    isCheckWorker: boolean;
-    checkRunning: boolean;
-    runOnScreen: boolean;
-}): { settleCheck: boolean; endRun: boolean; replace: boolean } {
-    return { settleCheck: checkRunning && isCheckWorker, endRun: runOnScreen, replace: started };
+    is_check_worker: boolean;
+    check_running: boolean;
+    run_on_screen: boolean;
+}): { settle_check: boolean; end_run: boolean; replace: boolean } {
+    return { settle_check: check_running && is_check_worker, end_run: run_on_screen, replace: started };
 }
 
 /**

@@ -26,7 +26,7 @@ const summary = (source: OutputTransferSummary['source'], item: string, direct: 
 
 function showRoutes(props: Partial<ComponentProps<typeof InputRoutesPanel>> = {}) {
     const onEditInserter = vi.fn();
-    const view = show(<InputRoutesPanel machineId={1} build={build()} inputs={[fixtureItem('iron'), fixtureItem('fuel')]} transfers={[]} onEditInserter={onEditInserter} {...props} />,
+    const view = show(<InputRoutesPanel machine_id={1} build={build()} inputs={[fixtureItem('iron'), fixtureItem('fuel')]} transfers={[]} onEditInserter={onEditInserter} {...props} />,
         { names: names({ iron: 'Iron', copper: 'Copper', fuel: 'Fuel' }) });
     return { ...view, onEditInserter };
 }

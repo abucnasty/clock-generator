@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { readIntroDismissed, shouldShowIntro, writeIntroDismissed } from '../utils/introCard';
 
 /** The page's storage, reached only inside the calls: in some browsers merely reading `localStorage` throws */
-const pageStorage: Pick<Storage, 'getItem' | 'setItem'> = {
+const page_storage: Pick<Storage, 'getItem' | 'setItem'> = {
     getItem: (key) => window.localStorage.getItem(key),
     setItem: (key, value) => window.localStorage.setItem(key, value),
 };
@@ -15,12 +15,12 @@ const pageStorage: Pick<Storage, 'getItem' | 'setItem'> = {
  *  - `afterReset`: the build was reset, so a card hidden by `buildByHand` comes back (one closed stays closed)
  */
 export function useIntroCard(blank: boolean) {
-    const [dismissed, setDismissed] = useState(() => readIntroDismissed(pageStorage));
-    const [builtByHand, setBuiltByHand] = useState(false);
+    const [dismissed, setDismissed] = useState(() => readIntroDismissed(page_storage));
+    const [built_by_hand, setBuiltByHand] = useState(false);
     const [forced, setForced] = useState(false);
 
     const dismiss = useCallback(() => {
-        writeIntroDismissed(pageStorage);
+        writeIntroDismissed(page_storage);
         setDismissed(true);
         setForced(false);
     }, []);
@@ -31,5 +31,5 @@ export function useIntroCard(blank: boolean) {
     const show = useCallback(() => setForced(true), []);
     const afterReset = useCallback(() => setBuiltByHand(false), []);
 
-    return { visible: shouldShowIntro({ dismissed, builtByHand, forced, blank }), builtByHand, dismiss, buildByHand, show, afterReset };
+    return { visible: shouldShowIntro({ dismissed, built_by_hand, forced, blank }), builtByHand: built_by_hand, dismiss, buildByHand, show, afterReset };
 }

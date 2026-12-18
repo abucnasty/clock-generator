@@ -11,8 +11,8 @@ export interface EntitySelectorOption {
     /** The quality pip drawn on the icon */
     quality?: string;
     sublabel?: string;
-    itemSuffix?: string;
-    ingredientIcons?: (ItemRef | string)[];
+    item_suffix?: string;
+    ingredient_icons?: (ItemRef | string)[];
     belt?: BeltFormData;
 }
 export const ENTITY_TYPE_LABELS: Record<SelectorEntityType, string> = { machine: 'Machines', inserter: 'Inserters', drill: 'Mining drills', belt: 'Belts', chest: 'Chests' };
@@ -20,8 +20,8 @@ const ENTITY_TYPE_ORDER: SelectorEntityType[] = ['machine', 'inserter', 'drill',
 export const entitySelectorKey = (option: Pick<EntitySelectorOption, 'type' | 'id'>) => `${option.type}:${option.id}`;
 export function entitySelectorDetail(option: EntitySelectorOption, label: (item: ItemRef | string) => string): string | undefined {
     if (option.sublabel !== undefined) return option.sublabel;
-    const items = option.ingredientIcons?.map(label).join(option.type === 'belt' ? ' · ' : ', ');
-    return items ? [items, option.itemSuffix].filter(Boolean).join(' · ') : undefined;
+    const items = option.ingredient_icons?.map(label).join(option.type === 'belt' ? ' · ' : ', ');
+    return items ? [items, option.item_suffix].filter(Boolean).join(' · ') : undefined;
 }
 const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -29,6 +29,6 @@ const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036
 export function searchEntityOptions<T extends EntitySelectorOption>(options: readonly T[], query: string, itemLabel: (id: string | ItemRef) => string): T[] {
     const search = normalize(query.trim());
     return options.filter(option => normalize([
-        option.label, entitySelectorDetail(option, itemLabel), option.icon, ...(option.ingredientIcons ?? []).map(item => isItemRef(item) ? item.name : item), ...(option.ingredientIcons ?? []).map(itemLabel),
+        option.label, entitySelectorDetail(option, itemLabel), option.icon, ...(option.ingredient_icons ?? []).map(item => isItemRef(item) ? item.name : item), ...(option.ingredient_icons ?? []).map(itemLabel),
     ].filter(Boolean).join(' ')).includes(search)).sort((a, b) => ENTITY_TYPE_ORDER.indexOf(a.type) - ENTITY_TYPE_ORDER.indexOf(b.type) || a.id - b.id);
 }

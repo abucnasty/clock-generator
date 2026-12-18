@@ -6,15 +6,15 @@ import { enableControlDraftOf, type EnableControlDraft } from './enableControlDr
 import { blockedSummaryOf, itemFieldName, PROBLEM_TEXT, REPEAT_LABEL, ruleProblemsOf, ruleWarningsOf } from './ruleProblems';
 import { NO_TIMING, type RuleTiming } from './ruleTiming';
 
-const known: RuleTiming = { cycleTicks: 132, windowCycleTicks: 264, from: 'check', windows: null };
-const ctx = { entityType: 'inserter' as const, timing: known, idPrefix: 'p' };
+const known: RuleTiming = { cycle_ticks: 132, window_cycle_ticks: 264, from: 'check', windows: null };
+const ctx = { entity_type: 'inserter' as const, timing: known, id_prefix: 'p' };
 const { enterTick, wholeTick, endBeforeStart, endAtZero, pastWindowCycle } = PROBLEM_TEXT;
 
-const clockedDraft = (ranges: [string, string][], windowCycleDuration = ''): EnableControlDraft => ({
+const clockedDraft = (ranges: [string, string][], window_cycle_duration = ''): EnableControlDraft => ({
     ...enableControlDraftOf(),
     mode: 'CLOCKED',
     ranges: ranges.map(([start, end]) => ({ start, end })),
-    windowCycleDuration,
+    window_cycle_duration,
 });
 
 /** Each problem as its field and its text */
@@ -53,7 +53,7 @@ describe('ruleProblemsOf, Clocked', () => {
 
     it('does not check past the period when it is unknown or fractional', () => {
         expect(texts(clockedDraft([['0', '5000']]), { ...ctx, timing: NO_TIMING })).toEqual([]);
-        expect(texts(clockedDraft([['0', '5000']]), { ...ctx, timing: { ...known, cycleTicks: 137.739 } })).toEqual([]);
+        expect(texts(clockedDraft([['0', '5000']]), { ...ctx, timing: { ...known, cycle_ticks: 137.739 } })).toEqual([]);
     });
 
     it('gives no problem to the fields of a mode that is not picked', () => {
@@ -67,43 +67,43 @@ describe('ruleProblemsOf, Conditional', () => {
         operator: '<',
         right: { type, entity: 'SINK', item_name: null },
     });
-    const conditionalDraft = (ruleSet: RuleSet, release?: RuleSet): EnableControlDraft => ({
+    const conditionalDraft = (rule_set: RuleSet, release?: RuleSet): EnableControlDraft => ({
         ...enableControlDraftOf(),
         mode: 'CONDITIONAL',
-        ruleSet,
-        latchEnabled: release !== undefined,
-        releaseCondition: release,
+        rule_set,
+        latch_enabled: release !== undefined,
+        release_condition: release,
     });
     /** The problem of the item picker left empty on this side of the condition at this path */
     const pickItem = (path: string, side: 'left' | 'right' = 'left') => [itemFieldName(path, side), PROBLEM_TEXT.pickItem];
 
     it('asks for an item on each side of a condition, in a group and in the release', () => {
-        const ruleSet: RuleSet = { operator: 'AND', rules: [empty('INVENTORY_ITEM'), { operator: 'OR', rules: [empty('AUTOMATED_INSERTION_LIMIT')] }] };
-        expect(texts(conditionalDraft(ruleSet, createDefaultRuleSet()))).toEqual([
+        const rule_set: RuleSet = { operator: 'AND', rules: [empty('INVENTORY_ITEM'), { operator: 'OR', rules: [empty('AUTOMATED_INSERTION_LIMIT')] }] };
+        expect(texts(conditionalDraft(rule_set, createDefaultRuleSet()))).toEqual([
             pickItem('rule.0'), pickItem('rule.0', 'right'), pickItem('rule.1.0'), pickItem('rule.1.0', 'right'), pickItem('release.0'),
         ]);
     });
 
     it('lets an item in the hand be left empty', () => {
-        const ruleSet: RuleSet = { operator: 'AND', rules: [{ left: { type: 'HAND_QUANTITY' }, operator: '>', right: { type: 'CONSTANT', value: 0 } }] };
-        expect(texts(conditionalDraft(ruleSet))).toEqual([]);
+        const rule_set: RuleSet = { operator: 'AND', rules: [{ left: { type: 'HAND_QUANTITY' }, operator: '>', right: { type: 'CONSTANT', value: 0 } }] };
+        expect(texts(conditionalDraft(rule_set))).toEqual([]);
     });
 
     it('leaves the release alone while the latch is off', () => {
-        expect(texts({ ...conditionalDraft(createDefaultRuleSet(), createDefaultRuleSet()), latchEnabled: false })).toEqual([pickItem('rule.0')]);
+        expect(texts({ ...conditionalDraft(createDefaultRuleSet(), createDefaultRuleSet()), latch_enabled: false })).toEqual([pickItem('rule.0')]);
     });
 
     it('refuses a Conditional rule on a drill, first', () => {
-        const problems = ruleProblemsOf(conditionalDraft(createDefaultRuleSet()), { ...ctx, entityType: 'drill' });
-        expect(problems[0]).toEqual({ fieldId: 'p-mode-CONDITIONAL', field: 'Mode', text: PROBLEM_TEXT.drillConditional });
+        const problems = ruleProblemsOf(conditionalDraft(createDefaultRuleSet()), { ...ctx, entity_type: 'drill' });
+        expect(problems[0]).toEqual({ field_id: 'p-mode-CONDITIONAL', field: 'Mode', text: PROBLEM_TEXT.drillConditional });
     });
 
     it('gives every problem its own field id', () => {
-        const ruleSet: RuleSet = { operator: 'AND', rules: [empty('INVENTORY_ITEM'), { operator: 'OR', rules: [empty('INVENTORY_ITEM')] }] };
-        const ids = ruleProblemsOf(conditionalDraft(ruleSet, ruleSet), { ...ctx, entityType: 'drill' }).map((p) => p.fieldId);
+        const rule_set: RuleSet = { operator: 'AND', rules: [empty('INVENTORY_ITEM'), { operator: 'OR', rules: [empty('INVENTORY_ITEM')] }] };
+        const ids = ruleProblemsOf(conditionalDraft(rule_set, rule_set), { ...ctx, entity_type: 'drill' }).map((p) => p.field_id);
         expect(new Set(ids).size).toBe(ids.length);
-        const windowIds = ruleProblemsOf(clockedDraft([['', ''], ['', '']], 'x'), ctx).map((p) => p.fieldId);
-        expect(new Set(windowIds).size).toBe(windowIds.length);
+        const window_ids = ruleProblemsOf(clockedDraft([['', ''], ['', '']], 'x'), ctx).map((p) => p.field_id);
+        expect(new Set(window_ids).size).toBe(window_ids.length);
     });
 });
 
@@ -121,7 +121,7 @@ describe('field names', () => {
 
 describe('ruleProblemsOf, order', () => {
     it('is reading order: start then end, window by window, then "Repeat every"', () => {
-        expect(ruleProblemsOf(clockedDraft([['', ''], ['9', '3']], '0'), ctx).map((p) => p.fieldId)).toEqual([
+        expect(ruleProblemsOf(clockedDraft([['', ''], ['9', '3']], '0'), ctx).map((p) => p.field_id)).toEqual([
             'p-start-0', 'p-end-0', 'p-end-1', 'p-repeat',
         ]);
     });

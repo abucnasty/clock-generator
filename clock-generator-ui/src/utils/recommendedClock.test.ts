@@ -14,9 +14,9 @@ import { ELECTROMAGNETIC_330_TWO_SWINGS, viewsOf } from '../test/checkedLanesFix
 interface Clock {
     id: string;
     verdict: ClockVerdict;
-    beltLabel: string;
-    deadlockRisk: string | null;
-    inserterWindowCount: number;
+    belt_label: string;
+    deadlock_risk: string | null;
+    inserter_window_count: number;
     ranking: ClockRanking;
     assessment: { items_per_second: number };
 }
@@ -25,11 +25,11 @@ const TARGET = 240;
 
 interface ClockOptions extends Partial<ClockRanking> {
     verdict?: ClockVerdict;
-    beltLabel?: string;
+    belt_label?: string;
     /** The build has a deadlock risk */
     deadlock?: boolean;
     /** The windows the table shows; the ranking's `window_count` unless given */
-    shownWindows?: number;
+    shown_windows?: number;
 }
 
 /**
@@ -37,7 +37,7 @@ interface ClockOptions extends Partial<ClockRanking> {
  * deadlock risk, unless told otherwise
  */
 function clock(id: string, options: ClockOptions = {}): Clock {
-    const { verdict = 'stable', beltLabel = 'moving (+4 ticks)', deadlock = false, shownWindows, ...ranking } = options;
+    const { verdict = 'stable', belt_label = 'moving (+4 ticks)', deadlock = false, shown_windows, ...ranking } = options;
     const full: ClockRanking = {
         meets_target_rate: true,
         rate_off_target: 0,
@@ -49,9 +49,9 @@ function clock(id: string, options: ClockOptions = {}): Clock {
     return {
         id,
         verdict,
-        beltLabel,
-        deadlockRisk: deadlock ? 'Deadlock risk: inserters 1 and 2 both bring the same item.' : null,
-        inserterWindowCount: shownWindows ?? full.window_count,
+        belt_label,
+        deadlock_risk: deadlock ? 'Deadlock risk: inserters 1 and 2 both bring the same item.' : null,
+        inserter_window_count: shown_windows ?? full.window_count,
         ranking: full,
         assessment: { items_per_second: TARGET + full.rate_off_target },
     };
@@ -66,8 +66,8 @@ const short = (id: string, off: number, holds = true, options: ClockOptions = {}
     ...options,
 });
 
-const WHEN_NEEDED: PickRule = { searchedForFewerWakeUps: false };
-const SEARCHED: PickRule = { searchedForFewerWakeUps: true };
+const WHEN_NEEDED: PickRule = { searched_for_fewer_wake_ups: false };
+const SEARCHED: PickRule = { searched_for_fewer_wake_ups: true };
 
 /** The id of the clock the rule picks from `clocks`; null for none */
 const picked = (clocks: Clock[]) => {
@@ -81,7 +81,7 @@ describe('recommendedIndexOf', () => {
             ['is null for no clocks', [], null],
             ['picks the fewest wakeups among the clocks that keep making the rate',
                 [clock('a', { wake_ups_per_minute: 12 }), short('near', 0.5), clock('b', { wake_ups_per_minute: 8 })], 'b'],
-            ['picks the fewest wakeups whatever belt a clock takes from', [clock('backed', { beltLabel: 'backed-up', wake_ups_per_minute: 2 }),
+            ['picks the fewest wakeups whatever belt a clock takes from', [clock('backed', { belt_label: 'backed-up', wake_ups_per_minute: 2 }),
                 clock('moving', { wake_ups_per_minute: 9 })], 'backed'],
             ['picks the nearest to the target rate when none holds it', [short('far', -3), short('near', 0.4), short('above', 2)], 'near'],
             ['breaks a tie on wakeups with the fewest windows', [clock('a', { window_count: 6 }), clock('b', { window_count: 3 })], 'b'],
@@ -143,14 +143,14 @@ describe('a pick with enable windows where a clock with none is nearer', () => {
     type Assessment = { items_per_second: number; disturbance_trial?: null | { survives: boolean; broken_by: string[] };
         start_dependence?: { verdict: 'start-dependent' } | null };
     /** A clock off the target by `off`, with enable windows unless `noWindows`, its recovery tried unless told otherwise */
-    const off = (id: string, offBy: number, options: ClockOptions & { noWindows?: boolean; assessment?: Partial<Assessment> } = {}) => {
-        const { noWindows = false, assessment = {}, ...ranking } = options;
-        const made = short(id, offBy, ranking.holds_expected_output ?? false, { ...ranking, ...(noWindows && { no_enable_windows: true, window_count: 0 }) });
+    const off = (id: string, off_by: number, options: ClockOptions & { no_windows?: boolean; assessment?: Partial<Assessment> } = {}) => {
+        const { no_windows = false, assessment = {}, ...ranking } = options;
+        const made = short(id, off_by, ranking.holds_expected_output ?? false, { ...ranking, ...(no_windows && { no_enable_windows: true, window_count: 0 }) });
         return { ...made, assessment: { ...made.assessment, disturbance_trial: { survives: false, broken_by: ['iron plate stops arriving'] }, start_dependence: null, ...assessment } };
     };
 
     it('is the pick the engine selects', () => {
-        expect(picked([off('no-windows', 1.66, { noWindows: true }), off('windows', -21.92)] as unknown as Clock[])).toBe('windows');
+        expect(picked([off('no-windows', 1.66, { no_windows: true }), off('windows', -21.92)] as unknown as Clock[])).toBe('windows');
     });
 });
 
@@ -207,9 +207,9 @@ describe('partitionClockRows', () => {
         expect(before.stable).toEqual([[2, 1], [0, 2]]);
         // the worker lists the clocks by their task, so the new one can come first in the list and move every index on one
         const after = [clock('new', { wake_ups_per_minute: 1 }), ...clocks];
-        const heldAfter = groups(after, { held: heldOrderOf(held, after) });
-        expect(heldAfter.stable).toEqual([[3, 2], [1, 3], [0, 1]]);
-        expect(heldAfter.unstable).toEqual([[4, 4], [2, 5], [5, 6]]);
+        const held_after = groups(after, { held: heldOrderOf(held, after) });
+        expect(held_after.stable).toEqual([[3, 2], [1, 3], [0, 1]]);
+        expect(held_after.unstable).toEqual([[4, 4], [2, 5], [5, 6]]);
     });
 
     it('while a run goes, adds a clock that is not stable at the bottom of the other group', () => {

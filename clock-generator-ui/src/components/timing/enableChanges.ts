@@ -4,9 +4,9 @@ import { lastTickOf, normalizeWindows } from '../../utils/wakeWindows';
 export interface EnableChange { tick: number; on: number[]; changed: boolean }
 
 /** Sweep inclusive window endpoints. Keep handoffs even if the number enabled stays constant. */
-export function enableChanges(ids: number[], windows: ClockAlternativeView['clockWindows'], windowTicks: number, range: { start: number; end: number }): EnableChange[] {
+export function enableChanges(ids: number[], windows: ClockAlternativeView['clockWindows'], window_ticks: number, range: { start: number; end: number }): EnableChange[] {
     // A fractional cycle still has an inclusive final tick. Repeat on the next whole tick.
-    const period = lastTickOf(windowTicks) + 1;
+    const period = lastTickOf(window_ticks) + 1;
     const domain = { start: Math.floor(range.start), end: Math.ceil(range.end) };
     const edges = new Map<number, Map<number, boolean>>();
     const active = new Set<number>();

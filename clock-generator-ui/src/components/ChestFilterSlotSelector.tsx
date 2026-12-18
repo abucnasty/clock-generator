@@ -13,45 +13,45 @@ interface ChestFilterSlot {
 
 interface ChestFilterSlotSelectorProps {
     filters: ChestFilterSlot[];
-    itemNames: string[];
+    item_names: string[];
     /** Replaces a slot, or appends when slotIndex is filters.length. */
     onFilterChange: (slotIndex: number, filter: ChestFilterSlot) => void;
     onRemoveFilter: (slotIndex: number) => void;
-    maxSlots?: number;
-    quantityLabel?: string;
-    canAddMore?: boolean;
-    showQuantity?: boolean;
+    max_slots?: number;
+    quantity_label?: string;
+    can_add_more?: boolean;
+    show_quantity?: boolean;
 }
 
-export function ChestFilterSlotSelector({ filters, itemNames, onFilterChange, onRemoveFilter,
-    maxSlots = 10, quantityLabel = 'Count', canAddMore = true, showQuantity = true,
+export function ChestFilterSlotSelector({ filters, item_names, onFilterChange, onRemoveFilter,
+    max_slots = 10, quantity_label = 'Count', can_add_more = true, show_quantity = true,
 }: ChestFilterSlotSelectorProps) {
     const { itemLabel } = useGameNames();
     const { picker, buttons, open, close, clear } = useFilterSlotPicker();
     // An existing empty filter already offers the next choice; otherwise reveal one new slot.
-    const hasEmptySlot = filters.some(filter => !filter.item_name);
-    const slots = Math.min(maxSlots, filters.length + (canAddMore && !hasEmptySlot ? 1 : 0));
+    const has_empty_slot = filters.some(filter => !filter.item_name);
+    const slots = Math.min(max_slots, filters.length + (can_add_more && !has_empty_slot ? 1 : 0));
     const remove = (index: number) => clear(() => onRemoveFilter(index), Math.min(index, Math.max(0, filters.length - 2)));
     return <>
         <Box role="group" aria-label="Chest filters" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, minWidth: 0 }}>
             {Array.from({ length: slots }, (_, index) => {
                 const filter = filters[index];
-                const label = filter?.item_name ? `Filter ${index + 1}: ${itemLabel(filter.item_name)}${showQuantity ? ` (${filter.quantity})` : ''}` : `Configure filter ${index + 1}`;
+                const label = filter?.item_name ? `Filter ${index + 1}: ${itemLabel(filter.item_name)}${show_quantity ? ` (${filter.quantity})` : ''}` : `Configure filter ${index + 1}`;
                 return <FilterSlotTrigger key={index} ref={element => { buttons.current[index] = element; }} aria-label={label} open={picker?.slot === index}
-                    tooltip={filter?.item_name ? `${itemLabel(filter.item_name)}${showQuantity ? ` × ${filter.quantity}` : ''}. Right-click to clear.` : 'Choose an item'}
+                    tooltip={filter?.item_name ? `${itemLabel(filter.item_name)}${show_quantity ? ` × ${filter.quantity}` : ''}. Right-click to clear.` : 'Choose an item'}
                     onOpen={anchor => open(index, anchor)} onClear={filter?.item_name ? () => remove(index) : undefined}
                     sx={{ width: 36, height: 36 }}>
                     {filter?.item_name && <>
                         <ItemIcon item={filter.item_name} size={26} alt="" />
-                        {showQuantity && <Box component="span" aria-hidden sx={{ position: 'absolute', bottom: 0, right: 2, fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: '#fff', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>{filter.quantity}</Box>}
+                        {show_quantity && <Box component="span" aria-hidden sx={{ position: 'absolute', bottom: 0, right: 2, fontSize: 11, fontWeight: 700, lineHeight: 1.1, color: '#fff', bgcolor: '#1a1a1a', px: '2px', borderRadius: '3px' }}>{filter.quantity}</Box>}
                     </>}
                 </FilterSlotTrigger>;
             })}
         </Box>
-        {filters.length > maxSlots && <Typography variant="caption" color="text.secondary">+{filters.length - maxSlots} more</Typography>}
+        {filters.length > max_slots && <Typography variant="caption" color="text.secondary">+{filters.length - max_slots} more</Typography>}
         {picker && <FilterItemPicker anchor={picker.anchor} label="Choose a chest filter"
-            initialItem={filters[picker.slot]?.item_name ?? null} initialQuantity={filters[picker.slot]?.quantity ?? 1}
-            quantityLabel={showQuantity ? quantityLabel : undefined} minQuantity={0} itemNames={itemNames} onClose={close}
+            initial_item={filters[picker.slot]?.item_name ?? null} initial_quantity={filters[picker.slot]?.quantity ?? 1}
+            quantity_label={show_quantity ? quantity_label : undefined} min_quantity={0} item_names={item_names} onClose={close}
             onClear={filters[picker.slot]?.item_name ? () => remove(picker.slot) : undefined}
             onApply={(item, quantity) => { onFilterChange(picker.slot, { item_name: item, quantity }); close(); }} />}
 
