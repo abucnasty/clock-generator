@@ -98,8 +98,8 @@ function laneItemOf(pasted: FeedSource, line: FeedSource['layout']['lines'][numb
 
 /**
  * Shared eligibility for an inferred external input sibling lane: when a previously shown `lane-item` question is no
- * longer asked and not explicitly answered, its sibling lane IS explicitly answered, and the engine did not mark the
- * lane non-inferred (e.g., drop-fed), return its inferred belt-lane item so both Questions and the layout popover keep
+ * longer asked and not explicitly answered, its sibling lane IS explicitly answered, and the engine filled the lane with
+ * the one item left by that answer (`filled_lanes`), return its inferred belt-lane item so both Questions and the layout popover keep
  * it editable with that default.
  */
 export function inferredLaneDefault(pasted: FeedSource, question: FeedQuestion, answers: ImportInputs['answers']): ItemRef | null {
@@ -109,7 +109,7 @@ export function inferredLaneDefault(pasted: FeedSource, question: FeedQuestion, 
     const siblingKey = `lane-item:${question.subject.entity_number}:${3 - lane}`;
     if (answers[siblingKey] === undefined) return null;
     const line = pasted.layout.lines.find(candidate => candidate.first === question.subject.entity_number);
-    if (line === undefined || line.drop_fed_lanes?.includes(lane) === true) return null;
+    if (line === undefined || line.filled_lanes?.includes(lane) !== true) return null;
     return laneItemOf(pasted, line, lane);
 }
 

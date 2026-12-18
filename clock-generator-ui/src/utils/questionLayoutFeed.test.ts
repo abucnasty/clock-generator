@@ -50,6 +50,12 @@ const paste = (): FeedSource => ({
     } as unknown as FeedSource['layout'],
 });
 
+/** The paste, with one lane of line 10 filled by the import from its sibling lane's answer */
+const filledOn = (lane: 1 | 2): FeedSource => {
+    const pasted = paste();
+    return { ...pasted, layout: { ...pasted.layout, lines: pasted.layout.lines.map(line => line.first === 10 ? { ...line, filled_lanes: [lane] } : line) } };
+};
+
 const ids = (rows: readonly { id: number }[]) => rows.map(row => row.id);
 
 describe('the lists the layout view is given while the import is asked', () => {
@@ -117,7 +123,7 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
 
     it('keeps a lane inferred from its sibling answer editable with the inferred item as default and original candidates', () => {
         // lane 1 of the line is answered; lane 2 was asked in the first round and is inferred now
-        const filled = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const filled = { ...filledOn(2), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
         const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
         expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates])).toEqual([
             [1, fixtureItem('copper-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
@@ -126,7 +132,7 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
     });
 
     it('keeps lane 1 editable when lane 2 is answered first and lane 1 is inferred', () => {
-        const filled = { ...paste(), questions: [], belts: [belt(1, ['iron-plate', 'copper-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const filled = { ...filledOn(1), questions: [], belts: [belt(1, ['iron-plate', 'copper-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
         const { belts } = questionLanes(filled, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:2': { name: "copper-plate", quality: "normal" } });
         expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates])).toEqual([
             [1, fixtureItem('iron-plate'), [fixtureItem('iron-plate'), fixtureItem('copper-plate')]],
@@ -161,6 +167,16 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
         );
         expect(unansweredBelts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
             [1, fixtureItem('copper-plate'), false],
+            [2, fixtureItem('iron-plate'), false],
+        ]);
+    });
+
+    it('keeps a lane with an item that the import did not fill read-only, as one fed by the other lane', () => {
+        // lane 2 of line 10 holds an item, its sibling is answered, and it is neither drop-fed nor filled
+        const otherLane = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const { belts } = questionLanes(otherLane, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
+        expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
+            [1, fixtureItem('copper-plate'), true],
             [2, fixtureItem('iron-plate'), false],
         ]);
     });

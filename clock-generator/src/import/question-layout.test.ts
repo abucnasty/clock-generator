@@ -299,6 +299,17 @@ describe("the rows the questions hold back", () => {
         expect(filled.belts.map((b) => b.lanes.map((l) => l.ingredient))).toEqual([[{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }]]);
     });
 
+    it("a lane the import fills from its sibling's answer is listed as filled, and not as drop-fed", () => {
+        const filled = buildOf(importBlueprint(twoLanesAsked(), byHand({ "lane-item:1:1": { name: "inserter", quality: "normal" } }), DATA), "two lanes asked");
+        expect(filled.layout.lines.map((l) => [l.filled_lanes, l.drop_fed_lanes])).toEqual([[[2], undefined]]);
+    });
+
+    it("a lane that a drop feeds is listed as drop-fed, and not as filled", () => {
+        const lines = ROUNDS.flatMap(({ outcome }) => outcome.layout.lines).filter((l) => (l.drop_fed_lanes ?? []).length > 0);
+        expect(lines.length).toBeGreaterThan(0);
+        for (const line of lines) for (const lane of line.drop_fed_lanes!) expect(line.filled_lanes ?? []).not.toContain(lane);
+    });
+
     it("a line with an open lane question is a belt row with its place as id, its asked lane without an item", () => {
         let checked = 0;
         for (const { name, outcome } of ROUNDS) {

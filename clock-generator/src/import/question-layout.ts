@@ -89,12 +89,14 @@ export function questionLayoutOf(parts: QuestionLayoutParts): QuestionLayout {
     const lines: LayoutLine[] = [...geometry.lines].sort((a, b) => a.first - b.first).map((line) => {
         const belt = lineIdOf.get(line.first)?.belt ?? null;
         const drop_fed_lanes = ([1, 2] as const).filter((lane) => laneFlow.get(`${line.first}:${lane}`)?.source === "drops");
+        const filled_lanes = ([1, 2] as const).filter((lane) => laneFlow.get(`${line.first}:${lane}`)?.filled === true);
         return {
             first: line.first,
             place: placeOf(line.first),
             belt,
             lane_lines: belt === null ? [1, 2] : (beltOf.get(belt)?.lane_lines ?? null),
             ...(drop_fed_lanes.length > 0 && { drop_fed_lanes }),
+            ...(filled_lanes.length > 0 && { filled_lanes }),
             pieces: line.pieces.filter((n) => reached.has(n) && entityOf.has(n)).sort(byNumber).map(pieceOf),
         };
     });

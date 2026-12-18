@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { itemRef as fixtureItem } from "clock-generator/light";
 import { fireEvent, within, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import { encodeBlueprintFileBrowser, importBlueprint, ConfigSchema, type Config, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { encodeBlueprintFileBrowser, importBlueprint, installRunBackend, validateConfig, FactorioDataService, ConfigSchema, type Config, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { updateBelt } from '../utils/configForm/edits';
@@ -10,6 +10,7 @@ import { readSavedConfig, serializeConfig } from '../hooks/usePersistedConfigFor
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import researchJson from '../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import { show } from '../test/fixtures';
+import { installBrowserSimulatorForTests } from '../test/browserSimulator';
 import type { PastedBlueprint } from '../worker/types';
 import type { ComponentProps } from 'react';
 import { BlueprintImportPanel, BlueprintMachineValues, BlueprintNotes } from './BlueprintImportPanel';
@@ -210,7 +211,9 @@ describe('the layout view of the import dialog', () => {
         const onAnswer = vi.fn();
         const { container, user, again } = draw(pastedOf({ questions: [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)] }), { onAnswer });
         // lane 1 is answered and lane 2 is inferred: the first line is a belt of the lists now
-        again(pastedOf({ written: true, questions: [] }), { 'lane-item:14:1': fixtureItem("inserter") });
+        const filled = pastedOf({ written: true, questions: [] });
+        filled.layout.lines[0] = { ...filled.layout.lines[0], filled_lanes: [2] };
+        again(filled, { 'lane-item:14:1': fixtureItem("inserter") });
         expect(row(container, 'lane-item:14:1')!.getAttribute('data-answered')).toBe('');
         const inferredRow = row(container, 'lane-item:14:2');
         expect(inferredRow).not.toBeNull();
@@ -225,6 +228,22 @@ describe('the layout view of the import dialog', () => {
         expect(within(popoverLane).getByRole('button', { name: 'transport-belt for lane 2' }).getAttribute('aria-pressed')).toBe('true');
         await user.click(within(popoverLane).getByRole('button', { name: 'inserter for lane 2' }));
         expect(onAnswer).toHaveBeenLastCalledWith('lane-item:14:2', fixtureItem('inserter'));
+    });
+
+    it('does not unlock or change a filled lane through stale questions asked under another selection', () => {
+        const under = (units: number[], pasted: PastedBlueprint): PastedBlueprint => ({ ...pasted, selection: { units, parts: [1], lanes: [] } } as PastedBlueprint);
+        // selection A asks both lanes of the first line
+        const { container, onAnswer, again } = draw(under([1], pastedOf({ questions: [laneQuestion(14, 1, 1), laneQuestion(14, 1, 2)] })));
+        // selection B never asked them and asks a lane of the other line; its import fills lane 2 from the answer to lane 1
+        const filled = under([2], pastedOf({ written: true, questions: [laneQuestion(38, 2, 1)] }));
+        filled.layout.lines[0] = { ...filled.layout.lines[0], filled_lanes: [2] };
+        again(filled, { 'lane-item:14:1': fixtureItem('inserter') });
+        expect(row(container, 'lane-item:14:2')).toBeNull();
+        fireEvent.click(within(container).getByRole('button', { name: 'Belt 1' }));
+        const lane2 = container.querySelector<HTMLElement>('[data-lane-editor="2"]')!;
+        expect(lane2.textContent).toContain('transport-belt');
+        expect(within(lane2).queryByRole('button')).toBeNull();
+        expect(onAnswer).not.toHaveBeenCalled();
     });
 
     it('keeps a fixed (never-asked or drop-fed) lane read-only with no row', () => {
@@ -710,6 +729,8 @@ describe('setting both lanes of an unfed input belt to the same item with qualit
     const UNCOMMON_COAL = fixtureItem('coal', 'uncommon');
     const UNCOMMON_IRON = fixtureItem('iron-plate', 'uncommon');
     const UNCOMMON_GRENADE = fixtureItem('grenade', 'uncommon');
+    beforeAll(() => FactorioDataService.initialize(GAME));
+    installBrowserSimulatorForTests(installRunBackend);
 
     // Minimal mock blueprint: one uncommon-grenade assembler taking from an unfed turbo belt (coal + iron-plate)
     // and dropping onto a side-loaded turbo output belt that drains at the blueprint edge.
@@ -721,7 +742,7 @@ describe('setting both lanes of an unfed input belt to the same item with qualit
             entities: [
                 { entity_number: 1, name: 'turbo-transport-belt', position: { x: 0.5, y: 0.5 }, direction: 8 },
                 { entity_number: 2, name: 'turbo-transport-belt', position: { x: 0.5, y: 1.5 }, direction: 8 },
-                { entity_number: 3, name: 'stack-inserter', position: { x: 1.5, y: 0.5 }, direction: 12 },
+                { entity_number: 3, name: 'stack-inserter', quality: 'legendary', position: { x: 1.5, y: 0.5 }, direction: 12 },
                 { entity_number: 4, name: 'assembling-machine-3', position: { x: 3.5, y: 0.5 }, recipe: 'grenade', recipe_quality: 'uncommon' },
                 { entity_number: 5, name: 'stack-inserter', quality: 'legendary', position: { x: 5.5, y: 0.5 }, direction: 12 },
                 { entity_number: 6, name: 'turbo-transport-belt', position: { x: 6.5, y: 0.5 }, direction: 8 },
@@ -799,7 +820,7 @@ describe('setting both lanes of an unfed input belt to the same item with qualit
             belts: bothCoal.belts,
             chests: bothCoal.chests,
             output_lines: bothCoal.output_lines!,
-            setpoint: { item: UNCOMMON_GRENADE, items_per_second: 1, copies: 1 },
+            setpoint: { item: UNCOMMON_GRENADE, items_per_second: 0.1, copies: 1 },
         };
         const form = configToFormData(config);
         const reloaded = ConfigSchema.parse(formDataToConfig(readSavedConfig(serializeConfig(form))!));
@@ -814,5 +835,7 @@ describe('setting both lanes of an unfed input belt to the same item with qualit
         expect(editedConfig.belts[0].lanes.map(l => l.ingredient)).toEqual([UNCOMMON_COAL, UNCOMMON_IRON]);
         expect(editedConfig.output_lines).toEqual(bothCoal.output_lines);
         expect(editedConfig.inserters).toEqual(config.inserters);
+        // Check only accepts the edited configuration
+        expect(() => validateConfig(editedConfig)).not.toThrow();
     });
 });

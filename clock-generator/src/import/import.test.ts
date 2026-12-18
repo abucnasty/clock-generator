@@ -1076,8 +1076,10 @@ describe("the other lane of a line that no drop or loader feeds", () => {
         const one = at({ "lane-item:1:1": { name: "inserter", quality: "normal" } });
         expect(one.questions).toEqual([]);
         expect(one.belts.map((b) => b.lanes.map((l) => l.ingredient))).toEqual([[{ name: "inserter", quality: "normal" }, { name: "transport-belt", quality: "normal" }]]);
-        // the outcome holds no field that only repeats the answers given
-        expect(one).toEqual(at({ "lane-item:1:1": { name: "inserter", quality: "normal" }, "lane-item:1:2": { name: "transport-belt", quality: "normal" } }));
+        // the filled lane is marked as filled; apart from that the outcome holds no field that only repeats the answers given
+        expect(one.layout.lines.map((l) => l.filled_lanes)).toEqual([[2]]);
+        const unmarked = { ...one, layout: { ...one.layout, lines: one.layout.lines.map(({ filled_lanes: _filled, ...l }) => l) } };
+        expect(unmarked).toEqual(at({ "lane-item:1:1": { name: "inserter", quality: "normal" }, "lane-item:1:2": { name: "transport-belt", quality: "normal" } }));
     });
 });
 

@@ -77,6 +77,8 @@ export const SHARING_ANSWERS = ["shared", "per_copy"] as const;
 /** The answers of an output-end question (an unpaired underground entrance at the end of an output line) */
 export const OUTPUT_END_ANSWERS = ["drain", "shut"] as const;
 export type OutputEndAnswer = (typeof OUTPUT_END_ANSWERS)[number];
+/** The answer an output-end question takes when it has none: the belt goes on past the blueprint */
+export const OUTPUT_END_DEFAULT: OutputEndAnswer = "drain";
 
 /** The fields of the geometry whose value carries a basis, as a note names them */
 export const GEOMETRY_NOTE_FIELDS = [
@@ -201,9 +203,10 @@ export type LayoutRoutePiece = {
  * A belt line with the number the questions call it by (`place`, from 1) and the belt id the configuration gives it, null
  * where it has none. `lane_lines` is the transport line of each entry of that belt's `lanes` (null where the lanes are not
  * by line); a line with no belt id has the two lines, 1 and 2. `drop_fed_lanes` lists physical lanes whose item comes from
- * drops/loaders rather than external input answers (absent when none). `pieces` are the pieces that an inserter end reaches.
+ * drops/loaders rather than external input answers (absent when none). `filled_lanes` lists physical lanes whose item is the
+ * one item left once the other lane is answered (absent when none). `pieces` are the pieces that an inserter end reaches.
  */
-export type LayoutLine = { first: number; place: number; belt: number | null; lane_lines: (1 | 2)[] | null; drop_fed_lanes?: (1 | 2)[]; pieces: LayoutPiece[] };
+export type LayoutLine = { first: number; place: number; belt: number | null; lane_lines: (1 | 2)[] | null; drop_fed_lanes?: (1 | 2)[]; filled_lanes?: (1 | 2)[]; pieces: LayoutPiece[] };
 /** A drill with the number its question calls it by, and its id in the configuration (null where it has none) */
 export type LayoutDrill = { entity_number: number; place: number; drill: number | null };
 /**
