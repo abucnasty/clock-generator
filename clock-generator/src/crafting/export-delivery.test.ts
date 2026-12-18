@@ -3,6 +3,9 @@ import { parseConfig } from "../config/loader";
 import type { Config } from "../config/schema";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { exportShortfallOfBins, exportShortfallsOfWindowCycle, exportShortfallsOfRun, exportedItemsOf } from "./export-delivery";
+import { OpenRange } from "../data-types";
+import { buildAsBuiltConfig } from "./trial";
+import { runBuild } from "./plan/unclocked-run";
 import { clockFromWindows, generateClockForConfig, type SerializableClockWindows } from "./generate-blueprint";
 import { quiet } from "./generate-blueprint-test-helpers";
 
@@ -139,6 +142,23 @@ describe("what a belt with a consumption rate receives", () => {
             const result = generateClockForConfig(config, { logger: quiet });
             expect(result.stability_check.holds).toBe(false);
             expect(result.stability_check.export_shortfalls).toEqual([expect.objectContaining({ belt_id: 2, expected_per_second: 6, delivered_per_second: 4 })]);
+        });
+
+        it("keeps export shortfall judgements identical when record_histories is false", () => {
+            const asWindows = (raw: SerializableClockWindows) =>
+                new Map(Object.entries(raw).map(([id, list]) => [id, list.map(range => OpenRange.from(range.start, range.end))]));
+            const thinned = { ...derived, "inserter:4": derived["inserter:4"].slice(0, 4), "inserter:5": derived["inserter:5"].slice(0, 4) };
+            for (const windows of [derived, thinned]) {
+                const built = buildAsBuiltConfig(config, asWindows(windows), 1920);
+                const base = { logger: quiet, cold_start: true, window_cycle_ticks: 1920, warmup_window_cycles: 5, factorio_states: false };
+                const with_histories = runBuild(built, { ...base, record_histories: true });
+                const without_histories = runBuild(built, { ...base, record_histories: false });
+                expect(without_histories.stability_check).toEqual(with_histories.stability_check);
+
+                const combined_on = runBuild(built, { ...base, simulate_window_cycles: 2, first_cycle_stability: true, record_histories: true });
+                const combined_off = runBuild(built, { ...base, simulate_window_cycles: 2, first_cycle_stability: true, record_histories: false });
+                expect(combined_off.first_cycle_stability).toEqual(combined_on.first_cycle_stability);
+            }
         });
     });
 });

@@ -899,12 +899,24 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let n_entities = transfers.entities();
     // the export belts the output check holds to their consumption (`exportedItemsOf`, execution/exports.rs): they read the final history
     let exported = crate::export::exported_items(&build.plan_build(), &plan.all_output_inserters);
-    transfers.log = (input.members.transfers || input.members.final_history || !exported.is_empty()).then(|| vec![Vec::new(); n_entities]);
+    let watched_exports = if exported.is_empty() {
+        Vec::new()
+    } else {
+        crate::export::watched(input.data, exported.clone(), &labels)
+    };
+    let recording_histories = o.record_histories != Some(false);
+    transfers.log = (input.members.transfers || input.members.final_history || (recording_histories && !exported.is_empty())).then(|| vec![Vec::new(); n_entities]);
     transfers.clear();
-    transfers.recording = o.record_histories != Some(false);
+    transfers.recording = recording_histories;
     transfers.set_output_counts(
         (!transfers.recording && repeat_cycles.is_some() && orbit_cycles.is_none()).then_some(outputs.as_slice()),
     );
+    let export_fillers: Vec<usize> = if !transfers.recording && !watched_exports.is_empty() {
+        watched_exports.iter().flat_map(|w| w.fillers.iter().copied()).collect()
+    } else {
+        Vec::new()
+    };
+    transfers.set_export_fillers((!transfers.recording && !exported.is_empty()).then_some(export_fillers.as_slice()));
     transfers.ticks_before_run = ticks_before_run;
     transfers.origin = world.tick;
     let span_origin = world.tick;
@@ -1059,6 +1071,20 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             }).collect(),
         }))
     };
+    let export_transfer_snapshot = |world: &World| -> Res<Option<TransferHistory>> {
+        let Some(tracker) = world.transfers.as_ref() else { return Ok(None) };
+        let Some(history) = tracker.export_history() else { return Ok(None) };
+        if tracker.export_from_an_empty_pickup() {
+            return Err("a transfer from a pickup left with an empty hand (handSizeFor of no item)".into());
+        }
+        Ok(Some(TransferHistory {
+            ticks_before_run,
+            items: world.items.clone(),
+            entities: history.into_iter().map(|(k, records)| {
+                (labels.inserters.get(k).map_or_else(|| labels.drills[k - labels.inserters.len()].clone(), |l| l.0.clone()), records)
+            }).collect(),
+        }))
+    };
     let export_check = |history: Option<&Res<crate::history::FinalHistory>>| -> Res<Vec<crate::export::Shortfall>> {
         match history {
             Some(Err(e)) if !exported.is_empty() => Err(format!("the export check's final history: {e}")),
@@ -1147,7 +1173,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             let export_shortfalls = if exported.is_empty() {
                 vec![]
             } else {
-                let history = transfer_snapshot(&world)?.map(|raw| {
+                let history = export_transfer_snapshot(&world)?.map(|raw| {
                     crate::history::final_history(&raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true))
                 });
                 export_check(history.as_ref())?
@@ -1327,12 +1353,21 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     });
     // the history as `finalHistoryOf` takes it: before the output check's second span
     let transfer_history = transfer_snapshot(&world)?;
-    let final_history = match (&transfer_history, input.members.final_history || !exported.is_empty()) {
+    let final_history = match (&transfer_history, input.members.final_history || (recording_histories && !exported.is_empty())) {
         (Some(raw), true) => Some(crate::history::final_history(raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true))),
         _ => None,
     };
     // `exportedLanesShortOfConsumption` over the final history, by inserter and item
-    let mut export_shortfalls = export_check(final_history.as_ref())?;
+    let mut export_shortfalls = if exported.is_empty() {
+        vec![]
+    } else if recording_histories {
+        export_check(final_history.as_ref())?
+    } else {
+        let history = export_transfer_snapshot(&world)?.map(|raw| {
+            crate::history::final_history(&raw, &world, &labels, &build.plan_build(), plan, w, o.cold_start != Some(true))
+        });
+        export_check(history.as_ref())?
+    };
     let final_history = final_history.filter(|_| input.members.final_history);
     let transfer_history = transfer_history.filter(|_| input.members.transfers);
 
@@ -1364,12 +1399,11 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             && orbit_output.iter().all(|items| (items - expected).abs() <= hand));
         repeat_output_items = Some(total);
         let transfers = world.transfers.as_ref().expect("the run's transfer counter");
-        if transfers.recording && !exported.is_empty() {
-            let log = transfers.log.as_ref().expect("the export belts' transfer log");
-            export_shortfalls = crate::export::watched(input.data, exported.clone(), &labels).iter().filter_map(|export| {
+        if !watched_exports.is_empty() {
+            export_shortfalls = watched_exports.iter().filter_map(|export| {
                 let mut delivered = vec![0.0; orbit_output.len()];
                 for &filler in &export.fillers {
-                    for transfer in &log[filler] {
+                    for transfer in transfers.export_records(filler).expect("the export belts' transfer log") {
                         // Transfer ticks start at 1, so a bin includes the tick at its end.
                         if transfer.end > 0 {
                             let bin = ((transfer.end - 1) / w as i64) as usize;
@@ -1415,7 +1449,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         first.repeat_output_items = if let Some(n) = orbit_cycles {
             let items = repeat_output_items.expect("the completed orbit's output");
             first.actual_output_items = items / n;
-            if world.transfers.as_ref().is_some_and(|t| t.recording) && !exported.is_empty() {
+            if !exported.is_empty() {
                 first.export_shortfalls.clone_from(&export_shortfalls);
             }
             Some(items)
@@ -1494,7 +1528,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
             let loss_period = period.filter(|_| o.exact_window_cycle.is_some());
             let mut args = crate::loss::args_of(&world, input.config, plan, &plan_build, &labels, &trial, loss_period, &inserter_clocks, &in_context_order)?;
             // `watched_exports` (unclocked-run.ts 1876-1879): the export belts the output inserters do not fill
-            args.watched_exports = crate::export::watched(input.data, exported.clone(), &labels);
+            args.watched_exports = watched_exports;
             // a trial of the copies holds the rows' lanes (none in a run of one copy)
             let lanes = match (&trial.copies, copies) {
                 (None, _) => None,
@@ -2212,6 +2246,130 @@ mod tests {
         ).unwrap();
         let with_log_member: Value = serde_json::from_str(&with_log_member).unwrap();
         assert_eq!(with_log_member["fields"]["stability_check"], *expected_stability);
+        assert_eq!(with_log_member["transfers"]["entities"], json!([]));
+    }
+
+    #[test]
+    fn export_shortfalls_match_with_histories_off() {
+        let make_config = |consumption_per_second: f64| {
+            json!({
+                "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 2.0, "copies": 1},
+                "overrides": {"lcm": 1, "terminal_swing_count": 1},
+                "machines": [{"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "productivity": 0, "crafting_speed": 1.0}],
+                "inserters": [
+                    {"id": 1, "source": {"type": "chest", "id": 2}, "sink": {"type": "machine", "id": 1}, "stack_size": 3,
+                        "overrides": {"enable_control": {"mode": "ALWAYS"}}},
+                    {"id": 2, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}, "stack_size": 2,
+                        "overrides": {"enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 60, "ranges": [{"start": 0, "end": 10}]}}},
+                    {"id": 3, "source": {"type": "chest", "id": 2}, "sink": {"type": "belt", "id": 1, "belt_direction": 0}, "stack_size": 2,
+                        "overrides": {"enable_control": {"mode": "ALWAYS"}}}
+                ],
+                "belts": [{
+                    "id": 1, "type": "turbo-transport-belt", "lanes": [
+                        {"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4, "consumption_per_second": consumption_per_second},
+                        {"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4}
+                    ]
+                }],
+                "chests": [
+                    {"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true},
+                    {"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}]}
+                ]
+            })
+        };
+
+        // 1. Export demand is met: holds must stay true and export_shortfalls empty with histories off.
+        let met_config = make_config(2.0);
+        for orbit in [false, true] {
+            let mut single_opts = json!({
+                "cold_start": true,
+                "window_cycle_ticks": 60,
+                "warmup_window_cycles": 20,
+                "simulate_window_cycles": 1,
+                "orbit_judging": orbit,
+                "record_histories": true
+            });
+            let on = witness_run(&met_config, &single_opts, false).unwrap();
+            let expected = &on["fields"]["stability_check"];
+            assert_eq!(expected["holds"], json!(true), "orbit={orbit}: {expected}");
+            assert!(expected.get("export_shortfalls").is_none(), "orbit={orbit}: {expected}");
+
+            single_opts["record_histories"] = json!(false);
+            let off = witness_run(&met_config, &single_opts, false).unwrap();
+            assert_eq!(off["fields"]["stability_check"], *expected, "met single orbit={orbit}");
+
+            let mut combined_opts = json!({
+                "cold_start": true,
+                "window_cycle_ticks": 60,
+                "warmup_window_cycles": 20,
+                "simulate_window_cycles": 3,
+                "first_cycle_stability": true,
+                "orbit_judging": orbit,
+                "record_histories": true
+            });
+            let combined_on = witness_run(&met_config, &combined_opts, false).unwrap();
+            assert_eq!(combined_on["first_cycle_stability"], *expected, "met combined on orbit={orbit}");
+            combined_opts["record_histories"] = json!(false);
+            let combined_off = witness_run(&met_config, &combined_opts, false).unwrap();
+            assert_eq!(combined_off["first_cycle_stability"], *expected, "met combined off orbit={orbit}");
+        }
+
+        // 2. Partial shortfall: delivered_per_second must match histories-on rather than dropping to 0.
+        let short_config = make_config(40.0);
+        for orbit in [false, true] {
+            let mut single_opts = json!({
+                "cold_start": true,
+                "window_cycle_ticks": 60,
+                "warmup_window_cycles": 20,
+                "simulate_window_cycles": 1,
+                "orbit_judging": orbit,
+                "record_histories": true
+            });
+            let on = witness_run(&short_config, &single_opts, false).unwrap();
+            let expected = &on["fields"]["stability_check"];
+            let shortfalls = expected["export_shortfalls"].as_array().expect("export_shortfalls");
+            assert_eq!(shortfalls.len(), 1, "orbit={orbit}: {expected}");
+            assert!(shortfalls[0]["delivered_per_second"].as_f64().unwrap() > 0.0, "orbit={orbit}: {expected}");
+
+            single_opts["record_histories"] = json!(false);
+            let off = witness_run(&short_config, &single_opts, false).unwrap();
+            assert_eq!(off["fields"]["stability_check"], *expected, "short single orbit={orbit}");
+
+            let mut combined_opts = json!({
+                "cold_start": true,
+                "window_cycle_ticks": 60,
+                "warmup_window_cycles": 20,
+                "simulate_window_cycles": 3,
+                "first_cycle_stability": true,
+                "orbit_judging": orbit,
+                "record_histories": true
+            });
+            let combined_on = witness_run(&short_config, &combined_opts, false).unwrap();
+            combined_opts["record_histories"] = json!(false);
+            let combined_off = witness_run(&short_config, &combined_opts, false).unwrap();
+            assert_eq!(combined_off["first_cycle_stability"], combined_on["first_cycle_stability"], "short combined orbit={orbit}");
+        }
+
+        // 3. Full transfer histories remain unrecorded when record_histories is false.
+        let data = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/data-filtered.json"
+        )).unwrap();
+        let mut session = crate::session::Session::new(data, RadiusTable::builtin());
+        let opts = json!({
+            "cold_start": true,
+            "window_cycle_ticks": 60,
+            "warmup_window_cycles": 20,
+            "simulate_window_cycles": 1,
+            "record_histories": false
+        });
+        let with_log_member = session.run(
+            &met_config.to_string(),
+            &opts.to_string(),
+            None,
+            Members { transfers: true, final_history: true, ..Default::default() },
+        ).unwrap();
+        let with_log_member: Value = serde_json::from_str(&with_log_member).unwrap();
+        assert_eq!(with_log_member["fields"]["stability_check"]["holds"], json!(true));
+        assert!(with_log_member["fields"]["stability_check"].get("export_shortfalls").is_none());
         assert_eq!(with_log_member["transfers"]["entities"], json!([]));
     }
 
