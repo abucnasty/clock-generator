@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
-import { SMALLER_TIME_STUDY_MAKER, recommendationOf, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, mergedWindowReplacementOf, nextOutputSwingPass, outputSwingListingOf, outputSwingRanking, proofRequested, qualifiesAtOutputWait, regionSearchIsNeeded, replaceAlternativeInRuns, reportFill, confirmationIncumbent, nothingQualifies, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf } from 'clock-generator/light';
+import { findContextOf, SMALLER_TIME_STUDY_MAKER, recommendationOf, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, mergedWindowReplacementOf, nextOutputSwingPass, outputSwingListingOf, outputSwingRanking, proofRequested, qualifiesAtOutputWait, regionSearchIsNeeded, replaceAlternativeInRuns, reportFill, confirmationIncumbent, nothingQualifies, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf } from 'clock-generator/light';
 import type { ClockAlternativeView, ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
 import { addCoreCounts } from '../worker/coreTally';
 import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
@@ -77,14 +77,19 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             const index = slot > smaller && !child && !generation.composition_parts[smaller] ? slot - 1 : slot;
             generation.find_note = { slot: { id, index },
                 clock: clock.id, pass: pass?.wait ?? null, labels: clock.qualification!.labels };
-            generation.skipped.push(...generation.queue, ...generation.waiting, ...generation.last, ...generation.region_last);
+            generation.skipped.push(...generation.queue, ...generation.waiting, ...generation.last);
+            generation.region_deferred = generation.region_last.length > 0 && regionInputOf(generation) !== null;
+            if (generation.region_deferred) generation.skipped.push(...generation.region_last);
             generation.queue = [];
             generation.waiting = [];
             generation.last = [];
             generation.region_last = [];
         }
     }
-    while (generation.waiting.length > 0 && generation.queue.length === 0 && generation.running.size === 0 && !generation.primary_pending) {
+    // The short attempt depends only on the build. Its reply cannot change ordinary task aliases or order.
+    const ordinaryIdle = () => generation.running.size === 0 || (generation.finding && !generation.resume
+        && [...generation.running.values()].every(task => task.id === SHORT_PERIOD_CLOCK_ID));
+    while (generation.waiting.length > 0 && generation.queue.length === 0 && ordinaryIdle() && !generation.primary_pending) {
         // every clock made before them is in: first the deferred lower output swing counts when no stable clock with
         // counted wake-ups is on offer, then the searches when none can be selected as stable or those that can still
         // improve on the stable one (searchesToRun), then the fallbacks (a clock for another belt than the config's)
@@ -107,23 +112,23 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     }
     // the per-branch clock, once every other clock is in: from their parts, on the window cycle of the one they recommend; with no
     // clock to start from it is not made
-    if (generation.last.length > 0 && generation.waiting.length === 0 && generation.queue.length === 0 && generation.running.size === 0
+    if (generation.last.length > 0 && generation.waiting.length === 0 && generation.queue.length === 0 && ordinaryIdle()
         && !generation.primary_pending) {
         const combined = rankedGeneration(generation);
         const last = generation.last;
         generation.last = [];
         if (combined.alternatives.length > 0) generation.queue = last;
-        else generation.skipped = [...generation.skipped, ...last];
+        else if (!generation.finding) generation.skipped = [...generation.skipped, ...last];
     }
     // then the region step, once the per-branch clock is in: from the clock every run before it recommends
     if (generation.region_last.length > 0 && generation.last.length === 0 && generation.waiting.length === 0 && generation.queue.length === 0
-        && generation.running.size === 0 && !generation.primary_pending) {
+        && ordinaryIdle() && !generation.primary_pending) {
         const last = generation.region_last;
         generation.region_last = [];
         const applicable = regionInputOf(generation) !== null;
         generation.region_deferred = applicable && !regionSearchIsNeeded(generation.runs, ranking, generation.searched_deeper);
         if (applicable && !generation.region_deferred) generation.queue = last;
-        else generation.skipped = [...generation.skipped, ...last];
+        else if (!generation.finding || generation.region_deferred) generation.skipped = [...generation.skipped, ...last];
     }
     if (generation_ref.current === generation && generation.context !== null && !generation.primary_pending
         && generation.running.size === 0 && generation.queue.length === 0 && generation.waiting.length === 0
@@ -192,7 +197,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         }
     }
     while (generation.idle.length > 0 && generation.queue.length > 0
-        && ((!generation.resume && !generation.finding) || (!generation.primary_pending && generation.running.size === 0))) {
+        && ((!generation.resume && !generation.finding) || (!generation.primary_pending && ordinaryIdle()))) {
         const task = generation.queue.shift()!;
         if (task.id === TAKT_WITNESS_MAKER) {
             const worker = generation.idle.pop()!;
@@ -250,6 +255,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             ...(generation.finding && { finding: true }),
             ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
             ...assessment,
+            ...(generation.finding && task.id === 'derived' && { findContext: findContextOf(before, runSlotOf(generation, task.id)) }),
             ...(listed_ids.length > 0 && { listedIds: listed_ids }),
             ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
                 (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),

@@ -12,6 +12,7 @@
  *
  * No result is labelled globally optimal: the selection is the legacy selection.
  */
+import { toPortable, type CompactStateTransitionHistory } from "./sequence/compact-history";
 import { freshRunBackend } from "./plan/run-backend";
 import { createHash } from "crypto";
 import type { Config } from "../config/schema";
@@ -197,7 +198,14 @@ export function valueKeyOf(value: unknown): string {
         } else {
             const proto = Object.getPrototypeOf(object);
             hash.update(proto && proto !== Object.prototype ? `C${proto.constructor?.name}` : "O");
-            for (const key of Object.keys(object).sort()) hash.update(JSON.stringify(key) + ":" + digest((object as Record<string, unknown>)[key]) + ",");
+            for (const key of Object.keys(object).sort()) {
+                const item = (object as Record<string, unknown>)[key];
+                // Compact histories use process-local reason ids. Digest the portable names and local numbering.
+                const history = item as CompactStateTransitionHistory | undefined;
+                const compact = (key === "serializable_state_transition_history" || key === "state_transition_history")
+                    && Array.isArray(history?.entities) && history.entities.every(entity => entity.columns?.reason instanceof Uint32Array);
+                hash.update(JSON.stringify(key) + ":" + digest(compact ? toPortable(history!) : item) + ",");
+            }
         }
         open.delete(object);
         const made = `h${hash.digest("hex")}`;

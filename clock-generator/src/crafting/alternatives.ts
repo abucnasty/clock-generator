@@ -16,7 +16,7 @@ import { emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, wit
 import { TIGHTEN_SELECTED_MAKER, mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf } from './tighten-selected-task';
 import { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from './takt-witness-task';
 import { resultEvents } from './maker-log-events';
-import { confirmationIncumbent, recommendationOf, canRecommendClock, combineClockAlternativeRuns, regionSearchIsNeeded, searchesToRun, nothingQualifies, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from './rank';
+import { listedForFind, confirmationIncumbent, recommendationOf, canRecommendClock, combineClockAlternativeRuns, regionSearchIsNeeded, searchesToRun, nothingQualifies, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from './rank';
 import { withStartPhaseProof } from './trial';
 import { proofRequested, type RecoveryProof } from './proof-ledger';
 import { priceClockLedger } from './priced-proof';
@@ -472,8 +472,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     let find_note: import("./alternatives-types").FindNote | null = null;
     const arrive = (index: number) => {
         const slot = { id: run_slots[index], index };
-        const listed = combineClockAlternativeRuns(runs, searchRanking, true,
-            pass === undefined ? undefined : clock => qualifiesAtOutputWait(clock, pass.wait));
+        const listed = listedForFind(runs, pass);
         const pick = recommendationOf(listed);
         if (pick !== null && find_note === null) {
             const clock = listed.alternatives[pick];

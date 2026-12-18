@@ -265,6 +265,7 @@ export interface SmallerTimeStudyAllowanceState {
 export interface SmallerTimeStudyTaskOptions {
     allowance?: SmallerTimeStudyAllowanceState;
     listed_ids?: readonly string[];
+    find_context?: ReturnType<typeof import("./rank").findContextOf>;
 }
 
 

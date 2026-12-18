@@ -1,4 +1,4 @@
-import { outputSwingRanking, activeOutputSwingPass, skippedOutputSwingCounts, swingCountAllowed, withInternalTerminalSwingCount, withOutputSwingPass, type OutputSwingPass } from './output-swing-pass';
+import { activeOutputSwingPass, skippedOutputSwingCounts, swingCountAllowed, withInternalTerminalSwingCount, withOutputSwingPass, type OutputSwingPass } from './output-swing-pass';
 import assert from '../common/assert';
 import { planningPeriodOf, withPlanningPeriod, type PlanningConfig } from '../config/planning-period';
 import type { Config } from '../config';
@@ -24,7 +24,7 @@ import { withRunMemo } from './plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, reasonOf, timedMaker } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
 import { notMadeEvent } from './maker-log-events';
-import { nothingQualifies, clockCost, costKey, hasListedIdCollision, type ListedClockRun } from './rank';
+import { derivedQualifies, listedForFind, clockCost, costKey, hasListedIdCollision, type ListedClockRun } from './rank';
 import { clockVerificationSignature, fractionalSwingsChangeChecksOf } from './trial';
 import { isExplored } from './explore';
 import type { NotMadeClock } from './why-not-stable';
@@ -364,7 +364,7 @@ export function planClockAlternatives(
         const regions = currentBuildRegions() ?? buildRegionsOf(build);
         return withBuildRegions(regions, () => withOutputSwingPass(build, pass ?? activeOutputSwingPass(config), () => planPrimaryAndTasks(build, options, regions, onTasks)));
     }), undefined, undefined, shouldRecordProof(config, options));
-    reportClockArrival(plan.primary, options.onClockArrival, { id: "primary", index: 0 }, plan.primary?.alternatives.map((clock, i) => plan.primary?.merged_windows?.[i] ?? clock).concat(plan.primary.also?.flatMap(run => run.alternatives) ?? []));
+    reportClockArrival(plan.primary, options.onClockArrival, { id: "primary", index: 0 }, listedForFind([plan.primary], plan.context.output_swing_pass).alternatives);
     return plan;
 }
 
@@ -568,7 +568,7 @@ export function runClockAlternativeTaskWithParts(
     const execute = () => withRunMemo(() => withBuildFeeders(config, () => {
         const build = withoutOutsideSupply(config);
         return withBuildRegions(context.regions ?? buildRegionsOf(build), () => withOutputSwingPass(build, context.output_swing_pass,
-            () => runTask(build, context, task_id, options, assessed_signatures, cut, smaller_time_study?.listed_ids)));
+            () => runTask(build, context, task_id, options, assessed_signatures, cut, smaller_time_study)));
     }), undefined, undefined, shouldRecordProof(config, options));
     return task_id === TIME_STUDY_WINDOWS_MAKER.id && currentRegionScope() === undefined
         ? withSmallerTimeStudyAllowance(config, execute, smaller_time_study?.allowance) : execute();
@@ -585,7 +585,7 @@ function runTask(
     options: GenerateClockOptions,
     assessed_signatures: readonly string[],
     cut: TaskConfirmationCut | undefined,
-    listed_ids?: readonly string[],
+    study?: SmallerTimeStudyTaskOptions,
 ): ClockAlternativeTaskResult {
     const logger = options.logger ?? default_logger;
     const definition = runnable(alternativeDefinitions(config, context, quietOptions(options, logger, options.onProgressDetail)), options)
@@ -611,7 +611,8 @@ function runTask(
     let smaller_time_study: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined;
     let smaller_time_study_allowance: SmallerTimeStudyAllowanceState | undefined;
     if (definition.id === TIME_STUDY_WINDOWS_MAKER.id
-        && (options.search_stage !== "find" || nothingQualifies([run], clock => outputSwingRanking(clock, context.output_swing_pass)))) {
+        && (options.search_stage !== "find" || !derivedQualifies(study?.find_context, run, context.output_swing_pass))) {
+        const listed_ids = study?.listed_ids;
         const smaller_assessed = run === null ? assessed : new Set([...assessed, run.signature]);
         const existing_runs: (ListedClockRun | null)[] = [
             run,
