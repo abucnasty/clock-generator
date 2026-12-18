@@ -4,7 +4,7 @@ import {readCommittedJson} from "../../committed-data.cjs";
 import {type ClockSample, type InputId, type Position, gamePickupSample, heldBackPickup, judgeShortClock, watched_inputs} from "./lpd-short-period-judgement";
 import {recorded_repeats, shortClockConfig, short_clock_fixture, shortClockInputs, shortClockReference, shortClockRule} from "./lpd-short-period-reference";
 
-// Factorio 2.1.24, run-8YWKne on e7d7267b. Keep all 33 windows, including the sample at the last boundary.
+// Factorio, run-8YWKne on e7d7267b. Keep all 33 windows, including the sample at the last boundary.
 const capture: {samples: ClockSample[]; pickup: Record<InputId, Position>} =
     readCommittedJson(path.join(short_clock_fixture, "game-recording.json.zst"));
 // An independent recount of the saved game pins the measured held-back update indices. Refresh them with the recording.

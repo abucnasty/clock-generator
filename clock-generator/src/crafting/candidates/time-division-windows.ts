@@ -29,15 +29,15 @@ function assertTimeDivisionWindowsSource(inserter: Inserter): void {
 /**
  * Time-Division Windows: every inserter gets one window for each hand the plan has it move in the window cycle, the windows spread
  * evenly over the window cycle, each one tick shorter than the inserter's hand cycle. Made from the plan's hand counts and
- * these rules of the game (Factorio 2.1.21, factorio-benchmarks docs/mechanics):
+ * these rules of the game (factorio-benchmarks docs/mechanics):
  *
  * - a hand from a machine or a chest fills in one tick, and a hand cycle between machines and chests is 8 ticks
- *   (inserters.md section 1, row 10 of the index);
+ * (inserters.md section 1, row 10 of the index);
  * - an inserter acts in as many ticks as its window has (rows 17 and 18), so a window of W ticks starts
- *   floor((W - 1) / cycle) + 1 hands (inserters.md section 9): one hand for any W up to the cycle;
+ * floor((W - 1) / cycle) + 1 hands (inserters.md section 9): one hand for any W up to the cycle;
  * - a machine takes an ingredient only while its output is under the output block and the ingredient under its
- *   insertion limit, and a hand that cannot be taken at the first tick of its window can still be taken at a later
- *   one (rows 3 and 7).
+ * insertion limit, and a hand that cannot be taken at the first tick of its window can still be taken at a later
+ * one (rows 3 and 7).
  *
  * So each window moves at most one hand, whenever in the window its source has it and its sink takes it, and no
  * inserter moves more than the plan asks. Two inserters that do the same thing for two machines of a build (the two

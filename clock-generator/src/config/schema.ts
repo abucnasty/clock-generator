@@ -93,19 +93,19 @@ export const MachineConfigurationSchema = z.preprocess((input, ctx) => {
     energy_consumption_bonus: z.number().min(-80).optional().describe("The change in energy consumption of the machine from modules and beacons, in percent."),
     fuel: ItemRefSchema.optional().describe("The name of the fuel item that the machine burns. Without it, the machine burns the first fuel, in the game data's order, that the build brings to it."),
     /**
-     * The machine's prototype name in the game data ("electric-furnace", "assembling-machine-3"): its game data gives the
-     * rule it is simulated under and the recipes it can make (a recipe it cannot make is warned about), and the clock's
-     * descriptions show it as its icon. Its speed and productivity come from `crafting_speed` and `productivity` alone.
-     * A machine without one (or with one the data does not hold) is simulated as an assembling machine, and the
-     * descriptions name it by its id. Sidecar 0.12.0 exports it.
-     */
+ * The machine's prototype name in the game data ("electric-furnace", "assembling-machine-3"): its game data gives the
+ * rule it is simulated under and the recipes it can make (a recipe it cannot make is warned about), and the clock's
+ * descriptions show it as its icon. Its speed and productivity come from `crafting_speed` and `productivity` alone.
+ * A machine without one (or with one the data does not hold) is simulated as an assembling machine, and the
+ * descriptions name it by its id. Sidecar exports it.
+ */
     prototype: z.string().optional().describe("The prototype name of the machine in the game data, for example \"assembling-machine-3\"."),
     /**
-     * The machine's quality, which its crafting speed already counts; kept for labels, it changes nothing the engine
-     * simulates. Sidecar 0.12.0 exports it.
-     */
+ * The machine's quality, which its crafting speed already counts; kept for labels, it changes nothing the engine
+ * simulates. Sidecar exports it.
+ */
     quality: MachineQualitySchema.optional().describe("The quality of the machine, for labels only: the crafting speed already includes it."),
-    /** Where the machine stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
+    /** Where the machine stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the machine is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction the machine faces in the blueprint (0 north, 4 east, 8 south, 12 west)."),
     mirror: z.boolean().optional().describe("Whether the machine is mirrored in the blueprint."),
@@ -174,12 +174,12 @@ export const TargetProductionRateConfigSchema = z.object({
      */
     copy_offset: MapPositionSchema.optional().describe("The distance from this build to the next copy, in tiles."),
     /**
-     * What the rate counts. "made" (the default; every config before 0.24.0 has no `counts` and is read so): the item
-     * `item` names is made by the build and taken out of it. "destroyed": the item is taken into the build from
-     * outside it and destroyed there, by a machine that places its results itself (a recycler that voids ore); the rate
-     * is what the inserters that bring it in from outside put into those machines, and what the machines give back of
-     * it is not counted.
-     */
+ * What the rate counts. "made" (the default; every config has no `counts` and is read so): the item
+ * `item` names is made by the build and taken out of it. "destroyed": the item is taken into the build from
+ * outside it and destroyed there, by a machine that places its results itself (a recycler that voids ore); the rate
+ * is what the inserters that bring it in from outside put into those machines, and what the machines give back of
+ * it is not counted.
+ */
     counts: z.enum(TARGET_COUNTS).optional().describe("What the rate counts: \"made\" (default) for items that the build makes, or \"destroyed\" for items that it destroys."),
 }).superRefine(({ items_per_second, copies }, ctx) => {
     if (!isRatePair(items_per_second) || copies <= 0 || !isShortDecimalCopies(copies)) return;
@@ -435,7 +435,7 @@ export const MiningDrillConfigSchema = z.object({
     productivity: z.number().min(0).describe("The mining productivity of the drill from research and modules, in percent."),
     target: DrillTargetConfigSchema.describe("The machine, chest or belt that receives the drill's items."),
     overrides: MiningDrillOverridesConfigSchema.optional().describe("Settings that replace what the generator chooses for this drill."),
-    /** Where the drill stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar 0.12.0 exports them. */
+    /** Where the drill stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar exports them. */
     position: MapPositionSchema.optional().describe("Where the drill is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction that the drill faces: 0 north, 4 east, 8 south, 12 west."),
 });
@@ -541,14 +541,14 @@ const InserterBeltSinkConfigSchema = z.object({
      */
     drop: InserterBeltDropConfigSchema.optional().describe("Where the inserter drops on a shared lane; give it to all inserters that drop on the belt, or to none."),
     /**
-     * Sidecar 0.13.0 marks a drop whose stream side-loads onto a belt that is fed from behind, `tiles` along the belt
-     * from the drop. It is a note for the result and changes nothing in the clock (docs/game-data-and-scope.md).
-     */
+ * Sidecar marks a drop whose stream side-loads onto a belt that is fed from behind, `tiles` along the belt
+ * from the drop. It is a note for the result and changes nothing in the clock (docs/game-data-and-scope.md).
+ */
     drop_capture: SideLoadedDropCaptureSchema.optional().describe("A note from the blueprint import that the drop side-loads onto another belt; it does not change the clock."),
     /**
-     * The way the belt runs at the drop tile (DirectionSchema, the cardinal ones), which Sidecar 0.14.0 exports. It
-     * orders the drops along the belt in the check of config/drop-spacing.ts and changes nothing in the clock.
-     */
+ * The way the belt runs at the drop tile (DirectionSchema, the cardinal ones), which Sidecar exports. It
+ * orders the drops along the belt in the check of config/drop-spacing.ts and changes nothing in the clock.
+ */
     belt_direction: DirectionSchema.optional().describe("The direction in which the belt moves at the drop tile.")
 });
 
@@ -610,7 +610,7 @@ export const InserterConfigSchema = z.object({
     filters: z.array(ItemRefSchema).optional().describe("The items selected for a whitelist or excluded by a blacklist."),
     filter_mode: z.enum(["whitelist", "blacklist"]).optional().describe("A whitelist (default) selects the listed items. On supported belt pickups, a static blacklist skips the listed items. An empty blacklist skips none."),
     overrides: InserterOverridesConfigSchema.optional().describe("Settings that replace what the generator chooses for this inserter."),
-    /** Where the inserter stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar 0.12.0 exports them. */
+    /** Where the inserter stands and the way it faces (MapPositionSchema, DirectionSchema). Sidecar exports them. */
     position: MapPositionSchema.optional().describe("Where the inserter is in the game, in tiles, from the blueprint."),
     direction: DirectionSchema.optional().describe("The direction that the inserter faces: 0 north, 4 east, 8 south, 12 west."),
 });
@@ -736,9 +736,9 @@ export const BufferChestConfigSchema = z.object({
      * Chests only support one item type for simplicity.
      */
     item_filter: ItemRefSchema.describe("The name of the one item that the chest holds."),
-    /** The chest's prototype name in the game data ("steel-chest"), which the clock's descriptions show as its icon; without it they name it by its id. Sidecar 0.12.0 exports it. */
+    /** The chest's prototype name in the game data ("steel-chest"), which the clock's descriptions show as its icon; without it they name it by its id. Sidecar exports it. */
     prototype: z.string().optional().describe("The prototype name of the chest in the game data, for example \"steel-chest\"."),
-    /** Where the chest stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
+    /** Where the chest stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the chest is in the game, in tiles, from the blueprint."),
 });
 
@@ -770,7 +770,7 @@ export const InfinityChestConfigSchema = z.object({
     item_filter: z.array(InfinityFilterConfigSchema).default([]).describe("The items that the chest supplies."),
     /** Remove incoming items that are not configured supplies. Omitted in legacy builds. */
     remove_unfiltered_items: z.boolean().optional().describe("Whether the chest removes the items that are not in its filters."),
-    /** Where the chest stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
+    /** Where the chest stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the chest is in the game, in tiles, from the blueprint."),
 });
 
@@ -821,7 +821,7 @@ const slot_container_fields = {
     /** What the container holds when the build starts, slot by slot; empty without it */
     contents: z.array(SlotContentConfigSchema).optional().describe("The items that the entity holds when the build starts."),
     storage_size: storage_size_refused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
-    /** Where it stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
+    /** Where it stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the entity is in the game, in tiles, from the blueprint."),
 };
 
@@ -866,7 +866,7 @@ export const RocketSiloConfigSchema = z.object({
     /** What it holds when the build starts, placed as an inserter would place it */
     contents: z.array(ItemCountConfigSchema).optional().describe("The items that the rocket silo holds when the build starts."),
     storage_size: storage_size_refused.describe("Not used: the game data gives the slots, and the generator refuses a configuration with this field."),
-    /** Where it stands (MapPositionSchema). Sidecar 0.12.0 exports it. */
+    /** Where it stands (MapPositionSchema). Sidecar exports it. */
     position: MapPositionSchema.optional().describe("Where the rocket silo is in the game, in tiles, from the blueprint."),
 });
 

@@ -11,12 +11,12 @@ export interface OutputBlock {
     readonly held_limit: number;
     readonly max_stack_size: number;
     /**
-     * The amount of the product from which the machine takes no more ingredients. For a machine with a recipe this is
-     * the overload multiplier times the amount a craft makes, also where that is more than a stack: such a machine
-     * stops crafting when its stack is full, and goes on taking ingredients up to their insertion limits. Recorded in
-     * Factorio 2.1.21 on three builds: a cryogenic plant that makes plastic (multiplier 73, 2 a craft, block 146)
-     * takes coal while it holds a full stack of 100 plastic bars.
-     */
+ * The amount of the product from which the machine takes no more ingredients. For a machine with a recipe this is
+ * the overload multiplier times the amount a craft makes, also where that is more than a stack: such a machine
+ * stops crafting when its stack is full, and goes on taking ingredients up to their insertion limits. Recorded in
+ * Factorio on three builds: a cryogenic plant that makes plastic (multiplier 73, 2 a craft, block 146)
+ * takes coal while it holds a full stack of 100 plastic bars.
+ */
     readonly ingredients_blocked_at: number;
 }
 

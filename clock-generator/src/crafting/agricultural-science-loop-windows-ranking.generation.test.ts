@@ -24,7 +24,7 @@ describe("generateClockForConfig", () => {
             // With hands of 12 on the sample this was 354 windows with the feeders', 324 without: the 3-swing clock has
             // 336 and was selected while the fewest windows were, before the windows of the feeders were left out of the
             // count. Wake-ups decide now, which the windows of the feeders bring down, and the windows only between
-            // clocks with the same wake-ups. Since the rules of issue 152 (a hand from a machine waits while the machine
+            // clocks with the same wake-ups. Since the rules (a hand from a machine waits while the machine
             // it puts into is at its block) the sample with hands of 12 keeps no windows for its feeders, and the case is
             // made with egg biochambers at speed 80 and feeder hands of 8: 118 windows with the feeders', 108 without.
             //
@@ -42,10 +42,10 @@ describe("generateClockForConfig", () => {
             const { alternatives, selected_index } = generateClockAlternatives(config, { logger: quiet, makerLog: event => events.push(event) });
             const five_swings = alternatives.find(it => it.maker === "planned-belt-slack")!;
             expect(five_swings.verdict).toBe("no recovery");
-            // its windows shaped against ghost wakeups (#641) wake fewer and do not get back from the nutrients loss on
+            // its windows shaped against ghost wakeups wake fewer and do not get back from the nutrients loss on
             // the shared lanes
             expect(five_swings.assessment.disturbance_trial).toMatchObject({ survives: false, broken_by: ["nutrients stops arriving on the copies that share a lane"] });
-            // 108 windows before 8 were dropped against ghost wakeups (#641)
+            // 108 windows before 8 were dropped against ghost wakeups
             expect(five_swings.inserter_window_count).toBe(100);
             expect(five_swings.ranking_window_count).toBe(100);
             expect(five_swings.result.simulation_duration.ticks).toBe(480);
@@ -69,7 +69,7 @@ describe("generateClockForConfig", () => {
         });
     });
 
-    // #516: the sample of five copies, its clock tried from the starts of the start-dependence check too; the Time-Study
+    // the sample of five copies, its clock tried from the starts of the start-dependence check too; the Time-Study
     // Windows alone are made after the primary clock, as the page makes each alternative
     describe("agricultural science, five copies: a clock with windows on all four egg inserters", async () => {
         const sample = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);

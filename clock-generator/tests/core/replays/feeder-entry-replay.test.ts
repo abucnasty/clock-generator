@@ -13,7 +13,7 @@ import { sharedLaneRunsOf } from "../../../src/crafting/shared-lane-verdict";
 
 /**
  * The game's opening of the nine copies of AUTOMATION_SCIENCE_240 with one output swing, from the tick the clock starts
- * to the copper stop's cut (#737; fixtures/automation-science-240-opening-game.json.zst): per tick, each copy's taker hand,
+ * to the copper stop's cut (fixtures/automation-science-240-opening-game.json.zst): per tick, each copy's taker hand,
  * the two copper feeders' hands (upstream first), and the copper lane from the feeders' tiles to copy 3's pickup, in
  * eighths of a tile from x `x0`, the first feeder's tile middle at 4.
  */

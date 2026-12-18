@@ -24,8 +24,8 @@ import { plannedOutputLinesOf } from "./output-lines-plan";
 // hands collide when their stretches overlap there. This test is exact against the lane model (drop-spacing.test.ts
 // replays it); the replay is used for the ticks a colliding hand waits.
 //
-// Taken from the config: the places and facings of the inserters (Sidecar 0.12.0), the way the belt runs at the drop
-// (Sidecar 0.14.0) and `setpoint.copy_offset`. Taken from the clock: the ticks at which each inserter starts a hand.
+// Taken from the config: the places and facings of the inserters, the way the belt runs at the drop
+// and `setpoint.copy_offset`. Taken from the clock: the ticks at which each inserter starts a hand.
 // Nothing here changes a clock or its ranking.
 //
 // Where the config states its output belt (`output_belt`), the drops of its output inserters are those the section states:
@@ -37,7 +37,7 @@ import { plannedOutputLinesOf } from "./output-lines-plan";
 /** The text added to the insight: the check follows no bend of the belt */
 export const DROP_SPACING_STRAIGHT_BELT = "The belt is taken to run straight past these inserters.";
 
-/** The text said where drops are left out of the check: the ones marked as side-loaded (Sidecar 0.13.0) */
+/** The text said where drops are left out of the check: the ones marked as side-loaded */
 export const DROP_SPACING_UNCHECKED = "Drops that are side-loaded or go through a splitter are not checked here.";
 
 /**

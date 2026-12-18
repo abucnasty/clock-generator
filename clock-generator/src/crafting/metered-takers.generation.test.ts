@@ -17,7 +17,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { combineClockAlternativeRuns, coordinatedSourcesInputOf, runCoordinatedSourcesTask, type BlueprintGenerationResult } from "./generate-blueprint";
 import { CircuitReplay } from "./circuit-replay";
 
-/** The six science outputs, which #877's output windows clock */
+/** The six science outputs, which 's output windows clock */
 const SCIENCE_OUTPUTS = [1, 4, 11, 13, 18, 19];
 
 /** Replay both exported circuits from the wires of their blueprints and compare what each enable combinator puts out, tick
@@ -269,8 +269,8 @@ describe("Round-Robin Polling with metered takers on a build whose foundries eac
 
     // The belt-fed inputs of the assemblers the second foundry's takers feed: PU and FRF from turbo belt 2
     const BELT_INPUTS = [12, 20, 21];
-    // The modeled wake-ups of the selected clock on master after #877 (1,620.45 a minute a copy), and the most the screen of the
-    // padded one-window form held at on #877's windows (964.77)
+    // The modeled wake-ups of the selected clock on master (1,620.45 a minute a copy), and the most the screen of the
+    // padded one-window form held at's windows (964.77)
     const BEFORE_WAKE_UPS = 1620.45;
     const SCREENED_WAKE_UPS = 964.77;
     const SERVICE_TICKS = 108;

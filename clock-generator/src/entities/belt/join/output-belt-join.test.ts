@@ -166,7 +166,7 @@ describe("an output belt of several lines, with a side belt of its own for some 
     });
 });
 
-// The lithium plate build's rows (Factorio 2.1.24, filled-start search 5's lane recording): the first furnace's output inserter
+// The lithium plate build's rows (filled-start search 5's lane recording): the first furnace's output inserter
 // drops in line onto an underground entrance from downstream of it, its stacks seen at 19 and 83 on the entrance's own half (179 - 32
 // and 179 + 32 from the tile's end, 128 more than on the half); the second's onto an exit from upstream of it, at 45, 77 and 109
 // (77 and a step either side); the third's from upstream onto the entrance of its side belt, an underground pair, as on a straight

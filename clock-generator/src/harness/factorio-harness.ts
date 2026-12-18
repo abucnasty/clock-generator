@@ -190,15 +190,15 @@ export interface HarnessOptions {
  * belt lane under a pickup of the cell is saturated; then the game is paused and, in that one tick, the inserters of the cell are
  * built one after the other and the clock is wired, and the recording starts. The game serves inserters that take from one
  * machine in the same tick in one fixed order while their hands are empty, and in an order that varies (mostly the one that went
- * to sleep first) when both hold part of a hand (docs/stability.md, #428). The build order of a staged start therefore fixes only
+ * to sleep first) when both hold part of a hand (docs/stability.md). The build order of a staged start therefore fixes only
  * the start, not who is served first.
  */
 export interface StagedStartOptions {
     /**
-     * The order the inserters of the cell are BUILT in, by config id: "ascending" (the default: the highest config id is built last
-     * and was served first in the #100 recording, which is what a blueprint of the cell in config order does), "descending" (the lowest is built last),
-     * or a list of config ids, built in that order, followed by any not named in the order of the blueprint.
-     */
+ * The order the inserters of the cell are BUILT in, by config id: "ascending" (the default: the highest config id is built last
+ * and was served first recording, which is what a blueprint of the cell in config order does), "descending" (the lowest is built last),
+ * or a list of config ids, built in that order, followed by any not named in the order of the blueprint.
+ */
     build_order?: "ascending" | "descending" | number[];
     /** Ticks in a row every lane that carries items has to be full at the pickup of an inserter of the cell. Default 30 */
     saturation_ticks?: number;
@@ -813,8 +813,8 @@ function matchBuild(described: any, config: Config, named_copies?: number) {
 /**
  * Ticks the clock of a blueprint counts before it starts over (its window cycle), which is what the recorder cuts a recording into; null
  * when the blueprint has no clock the generator made or its counter is not one this reads. The clock is the decider
- * described as "Clock for ...", which counts while its signal is under a constant: from 1 when something adds the 1
- * for it (a constant combinator next to it, or an else output), from 0 as clocks made before 0.6.0 did.
+ * described as "Clock for...", which counts while its signal is under a constant: from 1 when something adds the 1
+ * for it (a constant combinator next to it, or an else output), from 0 as clocks made did.
  */
 export function clockWindowCycleTicks(blueprint: string): number | null {
     let entities: any[];

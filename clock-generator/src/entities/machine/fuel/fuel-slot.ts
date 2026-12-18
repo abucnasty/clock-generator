@@ -18,13 +18,13 @@ export const ENERGY_BUFFER_TICKS = 16 / 15;
  * buffer, rounded up to whole items. That is the fuel for 192 ticks at its full energy consumption. In the words of a
  * Factorio developer, a burner does not obey the inserter limit if the fuel does not give it energy for at least 3
  * seconds of work, with the example of a buffer of 0.4 MJ times 180 ticks. Biochambers from +495% to +1427% energy
- * consumption, whose slots were filled up to 5 to 13 nutrients in Factorio 2.1, all fit it.
+ * consumption, whose slots were filled up to 5 to 13 nutrients in Factorio, all fit it.
  *
  * Sources:
- * - https://forums.factorio.com/123927 ([2.0.24] High burner inserter to burner inserter fuel insertion limit)
- * - https://forums.factorio.com/124272 ([2.0.23] Tooltip for automated insertion limit of burnable fuel is often wrong)
+ * - https://forums.factorio.com/123927 ([] High burner inserter to burner inserter fuel insertion limit)
+ * - https://forums.factorio.com/124272 ([] Tooltip for automated insertion limit of burnable fuel is often wrong)
  * - https://forums.factorio.com/viewtopic.php?p=705411#p705411 (abuc's report of the biochamber limits measured above;
- *   expected to be answered as working as intended, given the rule in the first thread)
+ * expected to be answered as working as intended, given the rule in the first thread)
  */
 const FUEL_INSERTION_BUFFERS = 180;
 

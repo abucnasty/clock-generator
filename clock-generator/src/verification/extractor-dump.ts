@@ -7,7 +7,7 @@ import { EndKind, RuleCountInserter, RuleCountMachine } from "../crafting/rule-c
 import { trueStartsOfDump, TrueStartsDiagnostics } from "../crafting/true-starts";
 
 /**
- * Reader of the inserter cost series' extractor dumps (factorio-benchmarks, benchmarks/2026-10-12-inserter-cost-2.1.21,
+ * Reader of the inserter cost series' extractor dumps (factorio-benchmarks, benchmarks/-inserter-cost-,
  * the design-extractor mod): a `<base>.static.ndjson` with every entity of the map and a `<base>.samples.ndjson` with
  * the state of the inserters and machines of a sampled area on every tick, as change lists. It turns them into the input
  * of the rule count (rule-count.ts), reading exactly as the series' recount script does (closing/recount-2a/fuller.py,

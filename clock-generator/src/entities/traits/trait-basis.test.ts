@@ -66,7 +66,7 @@ describe("TRAIT_BASIS", () => {
                 expect(numbered.has(Number(rule.slice(1))), `${field} ${rule}`).toBe(true);
             }
             for (const audit of basis.audit?.split(", ") ?? []) {
-                // the mechanics audit of 0.25.0 has 27 items
+                // the mechanics audit has 27 items
                 expect(audit, field).toMatch(/^A([1-9]|1\d|2[0-7])$/);
             }
         }

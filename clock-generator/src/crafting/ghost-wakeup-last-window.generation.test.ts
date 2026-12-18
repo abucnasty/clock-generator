@@ -16,7 +16,7 @@ describe("ghost-wakeup shaping on a build where it would leave an inserter no wi
     const logger = { log: (m: string) => messages.push(m), info() { }, warn() { }, error() { }, debug() { } };
     const unclocked = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
     // without the room for one more hand: inserters 1 and 2 would get it, and shaping leaves windows with the room as they are;
-    // without the windows of the egg loop (#516), which change the clock this case was found on
+    // without the windows of the egg loop, which change the clock this case was found on
     const result = generateClockWithSwingBackoff(unclocked, { verify_as_built: true, lane_hand_room: "never", loop_windows: false, logger: quiet });
     // the shaping happens at 1 output swing a cycle, which the backoff no longer checks as built where it tries it (its planning
     // run does not hold, and no clock made from it can): the count is forced, so that it is checked whole

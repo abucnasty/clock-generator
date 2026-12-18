@@ -204,7 +204,7 @@ const RECORD_LINKS: Record<string, RecordLink & {runs?: boolean}> = {
     "electromagnetic-science-330-drained-end-clock-controls.json": {jobOf: config("ELECTROMAGNETIC_SCIENCE_330")},
     "electromagnetic-science-480-clock-controls.json": {jobOf: config("ELECTROMAGNETIC_SCIENCE_480"), runs: true},
     "grenade-clock-controls.json": {jobOf: config("GRENADE_240_FILLS_BELT_EXACTLY"), offered: ["generated-one-copy", "generated-full-build"]},
-    // the game tests of these four families record the clock each fixture names, selected until the per-branch clock (#699), which
+    // the game tests of these four families record the clock each fixture names, selected until the per-branch clock, which
     // is recommended over it since and was recorded on the sample's scaffold with record-clock.js; the inserter build's three
     // copies record the per-branch clock itself, the selection
     "inserter-crafting-240-shared-signal-clock-controls.json": {
@@ -217,7 +217,7 @@ const RECORD_LINKS: Record<string, RecordLink & {runs?: boolean}> = {
         offered: ["car-derived", "car-derived-takers-last", "car-swings-1", "car-swings-2", "car-swings-2-takers-last", "car-swings-3", "car-swings-3-takers-last"]},
     "lithium-plate-80-silo-chest-clock-controls.json": {
         jobOf: config("LITHIUM_PLATE_80_SILO_CHEST"), offered: ["lithium-silo-swings-1", "lithium-silo-swings-3", "lithium-silo-swings-3-fill-last", "lithium-silo-swings-7"]},
-    // its game test records fractional swings, selected until #595 (batched swings with the slack inside its windows since)
+    // its game test records fractional swings, selected until (batched swings with the slack inside its windows since)
     "logistic-science-240-direct-insert-clock-controls.json": {jobOf: config("LOGISTIC_SCIENCE_240_DIRECT_INSERT"), offered: ["generated-one-copy"]},
     // the jobs of the missing recordings that were not recorded from the staged start (missing-recordings-clock-fixtures.ts); each entry is the job's selection
     "missing-recordings-clock-controls.json": {jobOf: name => MISSING_RECORDING_CASES.find(it => it.name === name)?.job, runs: true},

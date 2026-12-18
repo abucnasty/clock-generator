@@ -25,7 +25,7 @@ function deadEndedEast(config: Config, tiles: number): Config {
 // ticks (2 output swings, 352 packs a copy a window cycle) found for that spacing holds on one copy, gets back from every
 // loss there, and keeps every copy at its target on the shared lanes. In the game, with the two accumulator supply
 // inserters off for 2,010 ticks, copy 3 settled at 25 packs a second (272 to 304 a window cycle) for the 42,240 ticks
-// judged, and the other ten went back to 30 (recorded 2026-11-10).
+// judged, and the other ten went back to 30.
 const em_clock = {
     window_cycle_ticks: 704,
     terminal_swing_count: 2,

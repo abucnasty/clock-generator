@@ -9,26 +9,26 @@ import { withoutOutletWords } from "./infinite-end";
  *
  * The section, in its words:
  * - The **side belt** is the belt that a copy's output inserter drops on. It side-loads onto the output belt. Every output
- *   inserter that has one has the same, so it is stated once in `side_belt`, unless `side_belts` states the side belt of
- *   some output inserters by their numbers.
+ * inserter that has one has the same, so it is stated once in `side_belt`, unless `side_belts` states the side belt of
+ * some output inserters by their numbers.
  * - A **group** of stretches is the stretches that join (by a side load or by the splitter). Each group has one infinite
- *   end. Where `stretch_groups` is not stated, all stretches are one group. A splitter has two input lines and two output
- *   lines whether or not a stretch ends in each input: an input that no stretch ends in carries nothing.
+ * end. Where `stretch_groups` is not stated, all stretches are one group. A splitter has two input lines and two output
+ * lines whether or not a stretch ends in each input: an input that no stretch ends in carries nothing.
  * - A **stretch** is a run of the output belt from where items first come onto it to where it ends, as a list of
- *   **points**, upstream first. Stretch 1 is the first in the list.
+ * **points**, upstream first. Stretch 1 is the first in the list.
  * - A point is a tile where something happens: a side load onto it, a copy's drop, the splitter, the infinite end. Its
- *   `tiles` are the steps from the previous point's tile to its own, as the sidecar's walk counts them (clock-generator-
- *   sidecar/scripts/drop-merge.lua, `merge.tiles`): one step a piece, an underground pair the tiles between its ends,
- *   and the tile a stretch side-loads onto, the splitter and the infinite end one step each. After a point that lists copies,
- *   the steps are counted from the last copy of the list.
+ * `tiles` are the steps from the previous point's tile to its own, as the sidecar's walk counts them (clock-generator-
+ * sidecar/scripts/drop-merge.lua, `merge.tiles`): one step a piece, an underground pair the tiles between its ends,
+ * and the tile a stretch side-loads onto, the splitter and the infinite end one step each. After a point that lists copies,
+ * the steps are counted from the last copy of the list.
  * - A **join** is a belt lane going onto another belt, by a side load or by the splitter. No field names it.
  * - A **number** in `side_load` and `drop` names an output inserter. Where a copy has one, it is the copy's number. Where
- *   a copy has k, the j-th of them in the config (from 1) of copy c is number (c - 1) k + j: the output inserters of
- *   a whole build of one copy are 1 to k. A list of several numbers steps by `copy_offset`, so with several output
- *   inserters a copy each side load is stated at a point of its own.
+ * a copy has k, the j-th of them in the config (from 1) of copy c is number (c - 1) k + j: the output inserters of
+ * a whole build of one copy are 1 to k. A list of several numbers steps by `copy_offset`, so with several output
+ * inserters a copy each side load is stated at a point of its own.
  *
  * Lengths are in 1/256 tile, the game's unit of a belt position, and each is the length of a belt lane as the game has
- * it (`line_length` of a transport line, read on the automation science scaffold, Factorio 2.1.24).
+ * it (`line_length` of a transport line, read on the automation science scaffold).
  */
 
 /** A straight tile, an underground tile and a tile of an underground pair's tunnel */
@@ -166,7 +166,7 @@ const LAYOUT_NAME: Record<SideLoadLayout, string> = { "side-straight": "a straig
  * the receiving lane. An underground exit's hood is on its upstream half, so it passes the sender's lane on the
  * downstream side, which is the lane named as the receiving lane; an entrance's hood is on its downstream half, so it
  * passes the other lane. A straight belt passes both, onto the receiving lane. Measured in the game for each of the
- * four cases of an underground end (Factorio 2.1.24).
+ * four cases of an underground end.
  */
 function sideLoadLanes(layout: SideLoadLayout, receiving: BeltLane): { sender_lane: BeltLane; passes: boolean; side_load_point?: number }[] {
     return BELT_LANES.map(sender_lane => {

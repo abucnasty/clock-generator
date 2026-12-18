@@ -27,7 +27,7 @@ function withLanes(config: Config, facts: Record<string, Record<string, unknown>
         lanes: belt.lanes.map((lane, index) => ({ ...lane, ...(facts[`${belt.id}/${index + 1}`] ?? {}) })) as typeof belt.lanes })) };
 }
 
-// abucnasty's chemical science build (#725, shared-lane-verdict.test.ts): 5.5 copies 18 tiles apart, so the sixth copy on each
+// abucnasty's chemical science build (shared-lane-verdict.test.ts): 5.5 copies 18 tiles apart, so the sixth copy on each
 // lane is a part copy with one of its two takers. Its recorded clocks: Time-Study Windows holds; Coordinated Sources fails copy 2.
 describe("the lane rows of the chemical science build of 5.5 copies", async () => {
     const config = await loadConfigFromFile(path.join(__dirname, "fixtures", "chemical-science-120-5.5-copies-one-circuit-lane.json"));

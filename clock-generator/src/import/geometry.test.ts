@@ -156,7 +156,7 @@ describe("the pickup rules against the game's reads of 218 cells (measured, game
     it("gives the expected values, with the later recording replacing the terminal bend capture refusals", () => {
         const expectedValue = (row: Row): string => {
             if (!["left-bend-front", "right-bend-front"].includes(row.layout)) return row.expected;
-            // The earlier Sidecar fixture checked its capture policy. The 2.1.24 terminal trials
+            // The earlier Sidecar fixture checked its capture policy. The terminal trials
             // established pickups on both turns, with both mirror settings.
             switch (row.field) {
                 case "near_lane": return "1";

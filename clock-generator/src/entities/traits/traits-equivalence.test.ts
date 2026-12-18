@@ -46,7 +46,7 @@ const BEFORE = {
     ]),
     /** The belt speed switch (belt.ts) */
     belt_speed: new Map([["transport-belt", 15], ["fast-transport-belt", 30], ["express-transport-belt", 45], ["turbo-transport-belt", 60]]),
-    /** The prototypes that wait for a full hand: those with `wait_for_full_hand` in the game data (before the fix of #452, the `bulk` ones at a placer) */
+    /** The prototypes that wait for a full hand: those with `wait_for_full_hand` in the game data (before the fix, the `bulk` ones at a placer) */
     waits_for_full_hand: new Set(["stack-inserter"]),
     /** The arm gate (belt-hand-pickup.ts) and the scope check (inserter-scope.ts isLegendaryStackInserter) */
     belt_arm: (prototype: string, quality: string) => prototype === "stack-inserter" && quality === "legendary",

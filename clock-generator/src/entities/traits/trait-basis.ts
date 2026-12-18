@@ -64,7 +64,7 @@ export type Standing = "measured" | "game-rule" | "game-data" | "config" | "deri
 
 /**
  * Where a figure comes from: `rule` the rule of the game (src/rules-of-the-game.ts, "R1"), `audit` the item of the
- * mechanics audit of 0.25.0 ("A15"; the audit is kept outside the repository, so its ids are checked for their form
+ * mechanics audit ("A15"; the audit is kept outside the repository, so its ids are checked for their form
  * only), `doc` the section that describes it (docs/ of this package, or "mechanics/" for docs/mechanics of
  * factorio-benchmarks), `note` what is kept as it is today and why.
  */

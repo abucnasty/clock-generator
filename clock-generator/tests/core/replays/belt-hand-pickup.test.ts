@@ -117,7 +117,7 @@ describe("physical belt lane fallback on the core", () => {
         const source = config.inserters[1].source;
         if (source.type !== "belt") throw new Error("expected belt input");
         source.near_lane = preferred;
-        // Factorio 2.1.21: mirrored selects lane 2; flipping with swapped ingredients selects lane 1.
+        // Factorio: mirrored selects lane 2; flipping with swapped ingredients selects lane 1.
         const input = take(config, [0, 1, 2, 3]);
         expect(input.takes).toEqual([4, 4, 4, 4]);
         expect(held(input.hand)).toEqual({ item_name: { name: item, quality: "normal" }, quantity: 16 });

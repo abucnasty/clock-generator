@@ -130,12 +130,12 @@ export interface ClockAssessment {
      */
     shared_lane_losses?: ClockSharedLaneLoss[];
     /**
-     * #516's two-hop bound on the windows of a clock with windows for a loop of machines (`loop_windows` of its result): the
-     * margins of what the loop's sources leave for its inserters and of the stock its machines hold over the longest gap
-     * between its windows (see loop-stock-bound.ts). The windows of a loop's own inserters are kept only where the second
-     * leaves a craft to spare (see `trialWithLoopWindows`); the first is a report, and no clock is ranked by either. Absent on
-     * any other clock.
-     */
+     * Two-hop bound on the windows of a clock with windows for a loop of machines (`loop_windows` of its result): the
+ * margins of what the loop's sources leave for its inserters and of the stock its machines hold over the longest gap
+ * between its windows (see loop-stock-bound.ts). The windows of a loop's own inserters are kept only where the second
+ * leaves a craft to spare (see `trialWithLoopWindows`); the first is a report, and no clock is ranked by either. Absent on
+ * any other clock.
+ */
     loop_stock_bound?: LoopStockBound;
 }
 

@@ -62,7 +62,7 @@ export function templatesFor(source_type: EndType, sink_type: EndType): RuleTemp
 
 /**
  * The rule a template makes. The latched drain is the repo's own electromagnetic-science sample: on at `amount` of the
- * item in the source, off again once the source holds less than its output block (decided 2026-10-14)
+ * item in the source, off again once the source holds less than its output block.
  */
 export function templateRule(id: RuleTemplateId, { item, amount }: { item: ItemRef | null; amount: number }): { rule_set: RuleSet; release?: RuleSet } {
     switch (id) {

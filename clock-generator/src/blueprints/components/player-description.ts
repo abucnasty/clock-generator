@@ -1,4 +1,4 @@
-/** Factorio does not keep more than this many bytes of the description of a combinator, nor of a blueprint (2.1.21). */
+/** Factorio does not keep more than this many bytes of the description of a combinator, nor of a blueprint. */
 export const MAX_PLAYER_DESCRIPTION_BYTES = 500;
 
 const ELLIPSIS = "...";

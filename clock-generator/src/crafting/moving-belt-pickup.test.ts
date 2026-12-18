@@ -11,7 +11,7 @@ import { PartScenario } from "../../tests/core/part-scenario";
 import { isDeadEnd } from "../entities/traits/lane-facts";
 
 const SAMPLE = game_fixture_paths.DIFFERENT_ITEMS_CONFIG;
-// The old default from 0.17.0: measured at 480–528 instead of 528 per window cycle on both moving underground endpoints.
+// The old default: measured at 480–528 instead of 528 per window cycle on both moving underground endpoints.
 const OLD_WINDOWS = {
     "inserter:1": Array.from({ length: 11 }, (_, k) => ({ start: 1 + 96 * k, end: 37 + 96 * k })),
     "inserter:2": [[13, 51], [109, 147], [217, 244], [301, 339], [346, 362], [409, 425], [434, 461],

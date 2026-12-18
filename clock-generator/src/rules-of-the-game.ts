@@ -95,7 +95,7 @@ export { delayedHandRoomTicks, fuelHandRoomTicks, fuelRoomTicks } from "./crafti
 /**
  * 12. Wake-ups (GOALS.md "Wake-ups, the measure for goal 2"): a machine wakes the enabled inserters asleep on its
  * lists at most once a tick: those that take from it when it finishes a craft or pays out a productivity bar, those
- * that put into it when it starts a craft (docs/mechanics D7; since 0.13.0, before which both were woken by finishes). Cases: `crafting/wake-ups.test.ts`; against the game,
+ * that put into it when it starts a craft (docs/mechanics D7, before which both were woken by finishes). Cases: `crafting/wake-ups.test.ts`; against the game,
  * `crafting/clock-from-windows.test.ts` (355 and 395.5 a minute by where the clock starts, 354.6 in the game) and
  * `crafting/belt-near-lane.test.ts` (10.7, 26.8 and 32.1).
  */
@@ -111,7 +111,7 @@ export { wakeUps, wakeUpsOfStock } from "./crafting/wake-ups";
  * game, `tests/game/mechanics/containers` (339 of 339 hands, 120 of 120 slots, at two places and in both build orders).
  * An infinity chest keeps its slots in the game's inventory order (`FactorioDataService.itemInventoryRankOrThrow`, docs/simulator.md
  * "What an inserter takes from an infinity chest"), so it gives the item that order puts last of those the sink takes
- * now (`ContainerHandPickup`). Cases: `simulation/components/hand-ports.test.ts`; in the game (2.1.24), 24 of 24 starts
+ * now (`ContainerHandPickup`). Cases: `simulation/components/hand-ports.test.ts`; in the game, 24 of 24 starts
  * of an advanced circuit machine took electronic circuits, cable, then plastic, whatever the chest's filter order, and
  * `tests/game/mechanics/containers` (`infinity-source`) holds the slots and hands against the simulator.
  *
@@ -168,7 +168,7 @@ export { wakeUps, wakeUpsOfStock } from "./crafting/wake-ups";
  * (`CraftingMachineArchetype.create`); `Crafting.countPlacedInOutput` counts what a craft puts in its own output. At its
  * output an inserter that waits for a full hand (its prototype's `wait_for_full_hand`: the stack inserter) waits, and any
  * other swings what it holds. A result that comes by chance is made at its expected amount, the fraction carried to the next craft (`expectedAmount`: the chance times the amount and its
- * extra count fraction). Cases: `crafting/places-results.test.ts`. Recorded in the game (2.1.21, a lab on the ore voider
+ * extra count fraction). Cases: `crafting/places-results.test.ts`. Recorded in the game (a lab on the ore voider
  * benchmark's saves): 4 crafts a tick at crafting speed 7.5, iron ore back at 0.2511 a craft over 47,992, gears at 0.4978,
  * returns a tick a binomial of its crafts, and 50 ore waiting in its output when its car was full, its 12 result slots
  * not filled; on scrap (a lab beside it), each result in a slot of its own, a full stack of the rarest result stopping it

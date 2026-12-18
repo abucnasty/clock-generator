@@ -10,7 +10,7 @@ import {
 
 /**
  * The swing of every inserter prototype at every quality, chest to chest, as measured in the game by the lead on
- * 2026-10-15 (Factorio 2.1.21, harness; clock-generator/.scratch/geppetto/inserter-timing/chest.txt): ticks from the
+ * (harness; clock-generator/.scratch/geppetto/inserter-timing/chest.txt): ticks from the
  * pickup to the next pickup. The qualities in order: normal, uncommon, rare, epic, legendary. The bulk and the stack
  * inserter turn at the same speed as the fast one.
  */

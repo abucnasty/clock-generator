@@ -37,7 +37,7 @@ import {assertFeedBacksUp, PickupClockScenario} from "./pickup-clock-capture";
  * is the build's own, not the config's: its inserters lose their circuit wires (the one behind the relay too) and run free.
  *
  * A third run is the sample's own scaffold, one copy with its ore lines and circuit belts closed (they back up, in the game), under the
- * clock the generator selects for the config with its belts backed up (#442).
+ * clock the generator selects for the config with its belts backed up.
  */
 export interface InserterCraftingClockCase {
     name: string;

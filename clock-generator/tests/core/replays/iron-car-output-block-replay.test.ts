@@ -14,7 +14,7 @@ import { recordedCoreRun } from "../core-backend";
 const quiet_logger = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
 
 /**
- * The game's output block on the iron plate car build (Factorio 2.1.24, the car probe with `CAR_SERIES=1`): the probe fills the
+ * The game's output block on the iron plate car build (the car probe with `CAR_SERIES=1`): the probe fills the
  * chest that the output belt's loader empties into, then empties it again (the release). For each case, the game's state of both
  * furnaces at the seed tick, the block's and release's ticks, the game's ticks of a whole window cycle, and from the seed on, every
  * tick's plates in each furnace and in each output inserter's hand. Made by the output belt backup's make-fixture.js.

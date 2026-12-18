@@ -719,7 +719,7 @@ export function createSignalPerInserterBlueprint(
     ];
     const blueprint = new BlueprintBuilder()
         .setLabel(blueprint_label)
-        // the game keeps 500 bytes of a blueprint's description too (recorded in Factorio 2.1.21)
+        // the game keeps 500 bytes of a blueprint's description too (recorded in Factorio)
         .setDescription(fitPlayerDescription([targetRateDescription(cycle), `Window cycle time: ${formatRate(total_duration.ticks)} ticks`, ...generatorDescriptionLines()]))
         .setEntities(entities)
         .setWires(wires.concat(fuel_wires))

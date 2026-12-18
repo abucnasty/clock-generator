@@ -15,7 +15,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 
 // The logistic science sample: one machine, two inserters. The figures are of its 4-swing clock of 176 ticks
 // (planned-belt-slack), the selected clock, stable at 20.6 wake-ups a minute: two pickup windows a window cycle with the
-// belt pickup slack inside them (#595).
+// belt pickup slack inside them.
 describe("the rule count of a simulated run", () => {
     let config: Config;
     let clock: ReturnType<typeof generateClockAlternatives>["alternatives"][number];

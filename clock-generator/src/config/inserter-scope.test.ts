@@ -361,7 +361,7 @@ describe("coverage of an inserter whose filters are a blacklist", () => {
 });
 
 describe("a belt pickup that drops where a belt pickup cannot", () => {
-    /** The shape of the build in #650: belts fill two chests by inserter, and a machine takes from one of them */
+    /** The shape of the build: belts fill two chests by inserter, and a machine takes from one of them */
     const beltIntoChests = (): Config => {
         const config = base();
         return ConfigSchema.parse({

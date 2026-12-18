@@ -75,7 +75,7 @@ export function assertSupportedInserterKind(prototype: string, quality: string):
 
 /**
  * Ticks the arm turns each way between the pickup and the drop. Measured in the game on all 25 pairs of the five
- * prototypes and five qualities, chest to chest (2026-10-15, clock-generator/.scratch/geppetto/inserter-timing/chest.txt):
+ * prototypes and five qualities, chest to chest (clock-generator/.scratch/geppetto/inserter-timing/chest.txt):
  * with the rotation speed ω of the prototype times 1 + 0.3 × the quality's level, a turn takes ceil(0.5 / ω) − 2 ticks.
  */
 export function rotationTicks(prototype: string, quality: string): number {
@@ -171,7 +171,7 @@ export interface BeltPickupKey {
 }
 
 /**
- * The belt pickups recorded in the game (Factorio 2.1.24) for every inserter, and which of them the simulator runs.
+ * The belt pickups recorded in the game for every inserter, and which of them the simulator runs.
  * The recordings and their replay: tests/core/replays/belt-pickup-kinds.test.ts.
  *
  * Recorded beside a straight belt with the item on both lanes: each of these kinds, in each quality, with each of its

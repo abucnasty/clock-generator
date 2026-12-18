@@ -29,7 +29,7 @@ export type WatchedEnd = "source" | "sink";
  * while it waits for items, on the machine it puts into while it waits for space. Any other state is on no list.
  *
  * The rule "kept-lists" (`countKeptLists`) also counts the input list of a machine an inserter waiting for items puts
- * into, which wakes it in the game (agricultural science, Factorio 2.1.24).
+ * into, which wakes it in the game (agricultural science).
  */
 export const WATCHED_END: Readonly<Record<string, WatchedEnd | undefined>> = {
     [FactorioInserterState.WAITING_FOR_SOURCE_ITEMS]: "source",
@@ -52,10 +52,10 @@ export interface WatchingInserter {
     /** The state the game shows for it after each tick (`defines.entity_status`) */
     states: readonly string[];
     /**
-     * Items in its hand after each tick, and the ticks its arm is away swinging back after a drop that empties the hand
-     * (`returnTicksOf`): with both, it is not on a list in those ticks, whatever state the game shows (see `armAway`).
-     * Without them every waiting state counts, as before 0.26.0.
-     */
+ * Items in its hand after each tick, and the ticks its arm is away swinging back after a drop that empties the hand
+ * (`returnTicksOf`): with both, it is not on a list in those ticks, whatever state the game shows (see `armAway`).
+ * Without them every waiting state counts, as.
+ */
     held?: readonly number[];
     return_ticks?: number;
     /**
@@ -66,10 +66,10 @@ export interface WatchingInserter {
     held_item?: readonly (ItemRef | null)[];
     handSizeOf?: (item_name: ItemRef) => number;
     /**
-     * For an inserter that drops on a belt: per tick, whether the lane had room for a stack at its drop spot when it was
-     * updated in the tick. A part hand goes to sleep only with room there, and stays on the update list without (Factorio
-     * 2.1.24: 80 of 80 such takes of a stack inserter with room, none of 50 without). Absent: room.
-     */
+ * For an inserter that drops on a belt: per tick, whether the lane had room for a stack at its drop spot when it was
+ * updated in the tick. A part hand goes to sleep only with room there, and stays on the update list without (Factorio
+ * 80 of 80 such takes of a stack inserter with room, none of 50 without). Absent: room.
+ */
     drop_room?: readonly boolean[];
     /**
      * For an inserter that takes from the side of a straight belt: the belt lines it takes from, with the inserters whose
@@ -83,7 +83,7 @@ export interface WatchingInserter {
  * A belt line an inserter takes from, and the inserters whose takes move it. A take that empties a stack leaves a gap of
  * one stack (64 units of 1/256 tile) that the line closes at its speed: the line is moving from the take on, and stops in
  * the first tick after the gap is closed (simulation `BeltLineMotion`; 9,658 of 9,658 ticks of line movement on a
- * backed-up turbo belt in Factorio 2.1.24). Worked out from the takers' recorded hands: a rise of the hand by a whole
+ * backed-up turbo belt in Factorio). Worked out from the takers' recorded hands: a rise of the hand by a whole
  * stack or more in a tick is that many stacks emptied (a rise of less than a stack is taken as none).
  */
 export interface BeltLineTakers {
@@ -101,11 +101,11 @@ export interface WatchedMachine {
     /** Crafts finished and productivity bars paid out so far, after each tick: what alarms the inserters that take from it */
     products_finished: readonly number[];
     /**
-     * The machine truly started a craft in the tick (consumed its ingredients), per tick: what alarms the inserters that
-     * put into it (docs/mechanics D7 a1: a payout wakes no input). From the simulator's own count, or worked out from a
-     * recording. Absent when it cannot be known: the rises of `products_finished` then stand in, as they did before
-     * 0.13.0, and the machine is named in `true_starts_unknown`.
-     */
+ * The machine truly started a craft in the tick (consumed its ingredients), per tick: what alarms the inserters that
+ * put into it (docs/mechanics D7 a1: a payout wakes no input). From the simulator's own count, or worked out from a
+ * recording. Absent when it cannot be known: the rises of `products_finished` then stand in,
+ * and the machine is named in `true_starts_unknown`.
+ */
     true_starts?: readonly boolean[];
     /**
      * Results placed so far where inserters take them, after each tick, for a machine that places its results itself
@@ -402,29 +402,29 @@ function keptListsAlarmsInOrder(inserters: readonly WatchingInserter[], machines
 
 /**
  * The rule "kept-lists" for one inserter: the lists it is on, worked out tick by tick from the start of the run, from
- * what was read in the running game (Factorio 2.1.24, three builds:
+ * what was read in the running game (three builds:
  * a stack inserter taking from an electromagnetic plant onto a belt, the sample electromagnetic science build, the
  * sample agricultural science build; it gives the game's wake-ups by a machine tick for tick on the first two, and on
  * the third all of them and 7 more in ten window cycles, `wake-ups.test.ts`):
  * - **A sleep.** An inserter on the update list goes to sleep in its own update when it finds nothing to do: waiting
- *   for room in a machine, on that machine's input list; waiting for items, on the list of the machine it takes from,
- *   and, from a machine into a machine, also on the input list of the one it puts into when its hand took part of a
- *   hand in that update, or is empty while there were items to take (the machine it puts into refused them). What it waits for is read off the state
- *   it shows after the tick before, where that was a wait and its hand has not changed, else after the tick (that is
- *   read after the machines' part of the tick). A taker that shows working read off its hand (on the update list when
- *   the tick began, its arm at home, its hand not fallen and not full, room at a belt it drops on: `drop_room`). An
- *   arm still away from a drop, or a hand waiting for room on a belt or in a chest, stays on the update list.
+ * for room in a machine, on that machine's input list; waiting for items, on the list of the machine it takes from,
+ * and, from a machine into a machine, also on the input list of the one it puts into when its hand took part of a
+ * hand in that update, or is empty while there were items to take (the machine it puts into refused them). What it waits for is read off the state
+ * it shows after the tick before, where that was a wait and its hand has not changed, else after the tick (that is
+ * read after the machines' part of the tick). A taker that shows working read off its hand (on the update list when
+ * the tick began, its arm at home, its hand not fallen and not full, room at a belt it drops on: `drop_room`). An
+ * arm still away from a drop, or a hand waiting for room on a belt or in a chest, stays on the update list.
  * - **What wakes a list.** A machine's input list: a craft start, its burner taking a fuel item, another inserter
- *   taking from its output. Its output list: a result (a finish or a payout; a placing for a machine that places its
- *   results itself), an inserter putting fuel in. The first alarm on any of its lists wakes it, also later in the tick
- *   it went to sleep in: always by a machine, and by another inserter's take or fuel when that one is updated after it.
- *   The game updates first the inserter that joined the update list last (`joinKey`): by an inserter's alarm, then by
- *   a machine's, then by its clock's switch-on; of two switched on in one tick the other first, of two woken in one
- *   part of a tick this one first (the 7 above are of this kind: the game updates its machines in an order a
- *   recording does not hold).
+ * taking from its output. Its output list: a result (a finish or a payout; a placing for a machine that places its
+ * results itself), an inserter putting fuel in. The first alarm on any of its lists wakes it, also later in the tick
+ * it went to sleep in: always by a machine, and by another inserter's take or fuel when that one is updated after it.
+ * The game updates first the inserter that joined the update list last (`joinKey`): by an inserter's alarm, then by
+ * a machine's, then by its clock's switch-on; of two switched on in one tick the other first, of two woken in one
+ * part of a tick this one first (the 7 above are of this kind: the game updates its machines in an order a
+ * recording does not hold).
  * - **A switch-off sends no alarm.** An inserter switched off while asleep keeps its lists, input or output side,
- *   until an alarm wakes it; the update that brings finds it disabled and leaves it on no list, once a full hand is
- *   dropped and its arm is back.
+ * until an alarm wakes it; the update that brings finds it disabled and leaves it on no list, once a full hand is
+ * dropped and its arm is back.
  * A clock's switch-on wakes an inserter too, and is left out here by design (the clock is there to make it).
  *
  * Run from the first tick of the run, so that a list kept from before `first` counts; counted from `first`.
@@ -540,7 +540,7 @@ function countKeptLists(inserter: WatchingInserter, alarms: KeptListsAlarms, fir
             ? watched[tick - 1] : watched[tick];
         if (end === WATCHED_SINK) {
             // waiting for room on a belt or in a chest: it stays on the update list (a hand that drops on a belt goes on
-            // dropping as the belt makes room; front-exit build, 2.1.24)
+            // dropping as the belt makes room; front-exit build)
             return sink !== null ? ON_SINK : 0;
         }
         if (end === WATCHED_SOURCE) {
@@ -675,13 +675,13 @@ export type WakeListener = (inserter_id: string, tick: number, end: WatchedEnd, 
  * docs/mechanics, machines.md D7): the inserters that take from a machine are woken when it finishes a craft or pays
  * out a productivity bar (D7 b, part hands); the inserters that put into a machine are woken when it starts a craft,
  * consuming its ingredients, and not by a payout (D7 a1, confirmed on two designs of one machine type, the advanced
- * circuit electromagnetic plant; other machine types untested). Before 0.13.0 both lists were woken by finishes and
+ * circuit electromagnetic plant; other machine types untested). both lists were woken by finishes and
  * payouts. A machine that places its results itself wakes the inserters that take them when it places one, into its own
  * output or into its result target (a chest), and not when a craft gives none (rule 18; recorded on a recycler on scrap,
- * 2.1.21: a stack inserter waiting with a part hand showed working in each of 1,708 ticks a result of another item came,
+ * a stack inserter waiting with a part hand showed working in each of 1,708 ticks a result of another item came,
  * and in none of 1,198 in which a craft gave nothing). Any other belt and chest finishes no crafts and wakes no one here.
  * An inserter whose arm is away, swinging back from a drop that emptied its hand, is on no list whatever state it shows
- * (since 0.26.0, where the hand and the turn are given): those alarms are kept apart (`uncounted_per_minute`).
+ * (where the hand and the turn are given): those alarms are kept apart (`uncounted_per_minute`).
  * The rule "kept-lists" (`countKeptLists`) works out the lists each inserter is on.
  */
 export function wakeUps(

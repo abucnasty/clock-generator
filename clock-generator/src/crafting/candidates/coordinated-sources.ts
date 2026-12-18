@@ -24,32 +24,32 @@ import { chooseRegionCopies, regionCopies } from "./region-copies";
 import { currentRegionScope, regionJudgeOf } from "./region-lift";
 
 /**
- * The per-branch clock (DESIGN D7, PR 18): each part of the build gets the windows of the clock that fits it, all on one shared
+ * The per-branch clock (DESIGN D7): each part of the build gets the windows of the clock that fits it, all on one shared
  * window cycle, the window cycle of today's recommended clock. Below, "the recommended clock" is the clock it is composed around:
  * it is composed so on the window cycles of the best two clocks (`onWindowCycles`, `windowCycleClocksOf`), each time around that cycle's clock.
  *
  * - **Parts:** every clock the other makers built for the build (`CoordinatedSourcesPart`): the stable alternatives, every way of the grouped
- *   hands construction (whether its clock holds as a whole or not), the per-hand shape of every way that guards takers, and the alternatives
- *   that hold on one copy but are not stable (the copies on a shared lane, or a disturbance trial, make them so). A part
- *   gives windows where its window cycle divides the shared one (its windows repeated) and its own clock's long run was counted as built.
+ * hands construction (whether its clock holds as a whole or not), the per-hand shape of every way that guards takers, and the alternatives
+ * that hold on one copy but are not stable (the copies on a shared lane, or a disturbance trial, make them so). A part
+ * gives windows where its window cycle divides the shared one (its windows repeated) and its own clock's long run was counted as built.
  * - **One source at a time:** a part with no count gives the windows of one group where today's recommended clock with only that group's
- *   windows taken from the part holds to the long run, the check that counts its wakeups (`trialOf`); each group is tried once, where
- *   the part gives it windows no part before it gave. That is at most one long run for each group of each part without a count.
+ * windows taken from the part holds to the long run, the check that counts its wakeups (`trialOf`); each group is tried once, where
+ * the part gives it windows no part before it gave. That is at most one long run for each group of each part without a count.
  * - **Groups:** the inserters that take from one source entity. A group takes the windows of all its inserters from one part, and
- *   an inserter that part leaves always enabled stays so. No window is made that no part makes.
+ * an inserter that part leaves always enabled stays so. No window is made that no part makes.
  * - **The local choice:** from today's recommended clock, the groups in turn from the output upstream, each with every choice it
- *   has and the other groups as they are, ranked by the wakeups of the whole clock as built from the cold start; passes until
- *   nothing changes. The clocks that hold are ranked by fewest wakeups (to a thousandth), the current choice first on a tie, and
- *   the backpressure losses are tried in that order: the first that gets back from every loss is taken (`bestHolding` of
- *   round-robin-polling.ts). No product over the groups is searched, and nothing is ranked by a prediction.
+ * has and the other groups as they are, ranked by the wakeups of the whole clock as built from the cold start; passes until
+ * nothing changes. The clocks that hold are ranked by fewest wakeups (to a thousandth), the current choice first on a tie, and
+ * the backpressure losses are tried in that order: the first that gets back from every loss is taken (`bestHolding` of
+ * round-robin-polling.ts). No product over the groups is searched, and nothing is ranked by a prediction.
  * - **The starts:** the local choice also starts from each stable clock among the parts whose wakeups a minute tie the recommended
- *   clock's as the selection compares them (`costKey`), every group on that clock's windows (`localChoiceStarts`). The clock is the
- *   result with the fewest wakeups, of equals the recommended clock's start's (`localChoiceFromStarts`). With `CLOCK_SEARCH_FROM_EVERY_START=1`
- *   every stable part is a start, tied or not (off by default).
+ * clock's as the selection compares them (`costKey`), every group on that clock's windows (`localChoiceStarts`). The clock is the
+ * result with the fewest wakeups, of equals the recommended clock's start's (`localChoiceFromStarts`). With `CLOCK_SEARCH_FROM_EVERY_START=1`
+ * every stable part is a start, tied or not (off by default).
  * - **With the copies:** the end of the local choice is judged with the copies, as the listing judges a clock (`verdictWithCopies`); where
- *   it does not hold with them, the local choice runs again and takes only compositions that do (`localChoiceWithCopies`).
+ * it does not hold with them, the local choice runs again and takes only compositions that do (`localChoiceWithCopies`).
  * - **The clock** is then checked as a whole: the one-tick margin here (`holdsWithMargin`), and the checks of every alternative
- *   where it is listed (as built from every start, every loss).
+ * where it is listed (as built from every start, every loss).
  *
  * Throws CoordinatedSourcesNotApplicable where there is nothing to compose: no recommended clock among the parts, a window cycle that is not
  * whole, no group with a choice, or a local choice that keeps the recommended clock.

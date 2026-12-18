@@ -18,7 +18,7 @@ import { judgeSharedLanes } from "./shared-lane-verdict";
 // The test of three copies of three assemblers (its generation is of its own) is in whole-build-copies.generation.test.ts:
 // no file holds more than one long generation.
 // The row at 9 tiles runs its output line in every run of a clock (src/crafting/output-belt-run.ts). There the 216-tick Takt Batches
-// clock 8191de109ece falls short: assemblers 4 and 8 make 80 to 92 a window cycle, as in the game (Factorio 2.1.24: no steady state
+// clock 8191de109ece falls short: assemblers 4 and 8 make 80 to 92 a window cycle, as in the game (no steady state
 // in 36,000 ticks, from ruling 60's start and from a warm-up), so the primary clock does not hold. Pitch Pickups still backs its
 // swings off from the plan's count and times a full hand in each output window; Coordinated Sources takes those windows for every
 // output but the seventh assembler's (2,367.6 wakeups a minute; 2,852.2 without them). In the game that clock holds from ruling
@@ -84,7 +84,7 @@ describe("a whole build of nine identical assemblers, clocked as given", () => {
 });
 
 // The same row on the output line of its scaffold (the automation science sample's): the outputs of assemblers 1 to 4
-// side-load onto one lane, one after another. In the game (Factorio 2.1.24, the windows of three copies of three on the
+// side-load onto one lane, one after another. In the game (the windows of three copies of three on the
 // nine assemblers, 99 whole window cycles after a warm-up of 3,600 ticks) every assembler makes its 96 packs a window
 // cycle under both clocks, but for assembler 3 under the first: 80 in every second window cycle. Its side belt stands full
 // while the packs of assemblers 1 and 2 pass its join. With the output of assembler 3, or of assemblers 1 and 2, kept off

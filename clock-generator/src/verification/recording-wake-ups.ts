@@ -18,7 +18,7 @@ import { fuelEventsOfRecordedMachine, ingredientStartsOfRecordedMachine, trueSta
  * Each machine's true starts, which alarm its sink list, come from the simulator's own count in a simulated recording
  * and from the series' method in a recording of the game (recording-true-starts.ts); `machine_standings` says which,
  * and how far the method is checked on that machine (true-start-standing.ts). A machine whose starts cannot be read
- * alarms its sink list with its finishes and payouts, as every machine did before 0.13.0. A recording of the game's
+ * alarms its sink list with its finishes and payouts, as every machine did. A recording of the game's
  * starts are read off the machine's ingredients instead ("ingredients"), and its burner's fuel takes and the fuel put
  * in are read too, as the rule "kept-lists" reads them (crafting/wake-ups.ts, `countKeptLists`).
  *

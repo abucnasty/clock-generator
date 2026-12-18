@@ -158,7 +158,7 @@ describe('the trials of a loss that breaks the clock, as numbers under the loss 
     };
 
     // the 72-tick clock of the sample's nine copies: on the copies, 14 of the 16 copper plate stops recover, and the 13th is the
-    // first that does not (the engine's trial_counts, 2026-11-14)
+    // first that does not (the engine's trial_counts)
     it('on the copies: how many of all the stops it recovers from, and the first it does not, by its tick in the window cycle and its length', () => {
         const pitch = withCounts(clock('pitch_pickups'), [copper(16, 14, { cut_at: 0, loss_ticks: 1371, until_stopped: false })], 'copies');
         expect(said(pitch)[2]).toBe('failed: The copies do not recover | One copy alone recovers.');

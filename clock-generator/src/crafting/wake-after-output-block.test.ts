@@ -18,11 +18,11 @@ const windows = (text: string) => text.split(" ").map(range => {
 const evenly = (first: number, length: number, every: number, window_cycle_ticks: number) =>
     Array.from({ length: window_cycle_ticks / every }, (_, index) => ({ start: first + index * every, end: first + index * every + length - 1 }));
 
-// One copy of the advanced circuit build of issue 98 (see clock-from-windows.test.ts for the build), under a clock with
+// One copy of the advanced circuit build (see clock-from-windows.test.ts for the build), under a clock with
 // evenly spaced windows of 4 ticks for the inserters that take off a belt: one hand of electronic circuits every 33
 // ticks, one of coal every 132, and 8 ticks every 24 for the advanced circuits.
 //
-// Recorded on the scaffold in Factorio 2.1.21 on 2026-10-10 for 36,000 ticks: 608 and 624 advanced circuits a window cycle
+// Recorded on the scaffold in Factorio for 36,000 ticks: 608 and 624 advanced circuits a window cycle
 // in turn, of 704. One electromagnetic plant (machine 2 of the config) finished its 352 products in every window cycle, the
 // other (machine 4) 264: its output stood at 12 after the output inserter had taken its hand, where the other's stood
 // at 0, so it was over its output block of 21 for the ticks before every output window. An inserter whose window opened

@@ -313,9 +313,9 @@ export class FactorioDataService {
     }
 
     /**
-     * The slots of a container of that prototype and quality: its inventory size, times the quality's cargo wagon
-     * multiplier where the prototype lets quality change it (exact at every quality of 2.1.21: 40, 50, 60, 70, 100)
-     */
+ * The slots of a container of that prototype and quality: its inventory size, times the quality's cargo wagon
+ * multiplier where the prototype lets quality change it (exact at every quality: 40, 50, 60, 70, 100)
+ */
     public static containerSlots(name: string, quality: QualityName): number {
         const container = this.findContainerOrThrow(name);
         this.findQualityOrThrow(quality);

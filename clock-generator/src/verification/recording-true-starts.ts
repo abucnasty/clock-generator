@@ -71,7 +71,7 @@ export function fuelEventsOfRecordedMachine(recording: Recording, machine: Recor
 /**
  * The craft starts of a recorded machine read off what it holds to craft with, for the rule "kept-lists": a sample in
  * which its ingredients and fuel fell by more than the fuel item its burner took, net of what the inserters that put
- * into it dropped in that sample. On agricultural science (Factorio 2.1.24) every craft start the game alarmed the
+ * into it dropped in that sample. On agricultural science every craft start the game alarmed the
  * inserters with fell on one of these (1,316 of 1,316), where the series' method reads a biochamber's starts 3 to 5
  * samples early or twice. Null where the recording holds no ingredients for the machine.
  */

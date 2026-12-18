@@ -4,7 +4,7 @@ import { askCorePart, type PartHand, type PartStep } from "../core-part";
 
 /**
  * A legendary stack inserter of hand 16 takes iron plates from a full, standing turbo belt into a steel chest of 48
- * slots, on the production tick order, against what Factorio 2.1 shows tick by tick: the hand, the chest's level and the
+ * slots, on the production tick order, against what Factorio shows tick by tick: the hand, the chest's level and the
  * inserter's state. Row r is the state after r calls of runTick. The inserter is switched on from tick 132 on, so it is
  * shown enabled one row before. Where room is made in the chest, 16 plates are taken out of it after the RELIEF sample.
  */

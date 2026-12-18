@@ -61,7 +61,7 @@ export interface Row2Tick {
 }
 
 /**
- * The record's known difference (abucnasty, Q449, 2026-12-11, as the car clocks' backlog-01-037): bound to the record's clock, so a
+ * The record's known difference (abucnasty, Q449, as the car clocks' backlog-01-037): bound to the record's clock, so a
  * moved record does not inherit it. Every other rule of the run is still asserted, and the stock after the tail must still settle
  * flat and above zero.
  */

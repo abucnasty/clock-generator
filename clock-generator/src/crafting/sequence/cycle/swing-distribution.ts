@@ -117,7 +117,7 @@ export function computeMaxSwingsPerSubCycle(constraints: SwingCapacityConstraint
     const net_items_per_swing = effective_stack_size - items_consumed_per_swing;
     
     // A machine takes a hand while the ingredient is under its insertion limit, and the hand goes in whole, so the
-    // stock may end over the limit (Factorio 2.1.21: factorio-benchmarks docs/mechanics machines.md, rules 1 and 3 and
+    // stock may end over the limit (factorio-benchmarks docs/mechanics machines.md, rules 1 and 3 and
     // section 5, "A swung hand is inserted whole"). The N-th swing finds (N-1) * net_items_per_swing before it.
     // Constraint: (N-1) * net_items_per_swing < automated_insertion_limit
     // Solving: N <= ceil(automated_insertion_limit / net_items_per_swing)

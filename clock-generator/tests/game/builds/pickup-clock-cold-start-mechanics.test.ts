@@ -32,7 +32,7 @@ const KNOWN_INPUT_DIFFERENCES: Record<string, string> = {
 };
 
 // Clocked cold starts of the side pickup fixtures (4 tiers × 2 near sides × 3 topologies × 2 supplies, on the
-// generator's selected clock) and of two over-hood clocks, recorded in Factorio 2.1.21 from the harness's staged start
+// generator's selected clock) and of two over-hood clocks, recorded in Factorio from the harness's staged start
 // with the game's own lane phase at placement (tests/game/builds/README.md, "Clocked cold starts"); some started
 // inside an input window, with the deciders built in reverse, the inserters built in reverse or the build moved. From
 // the clock's start the simulator has to hold what the game's input and output inserters held in every tick: no arrival

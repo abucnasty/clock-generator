@@ -9,7 +9,7 @@ import { test_config_paths } from "../../tests/configs/paths";
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 
 /**
- * The crafting speeds the sample had before it took those of the build (2026-11-05: 66.0253, 57.8125 and 112.244). On the earlier
+ * The crafting speeds the sample had before it took those of the build (66.0253, 57.8125 and 112.244). On the earlier
  * ones the separate windows of its takers lose the rate (no recovery) and the shared ones keep it; on the build's own the separate
  * ones are stable and are selected (the second test).
  */

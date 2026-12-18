@@ -16,7 +16,7 @@ import {
  * - book: a blueprint book
  * - planner: an upgrade planner or a deconstruction planner
  * - no-entities: a blueprint with no entities
- * - game-version: a blueprint of a game before version 2.0
+ * - game-version: a blueprint of a game
  */
 type DecodeProblem = "not-a-blueprint" | "book" | "planner" | "no-entities" | "game-version";
 

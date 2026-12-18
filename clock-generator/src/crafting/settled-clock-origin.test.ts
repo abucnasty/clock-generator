@@ -53,7 +53,7 @@ it("replays the judged clock state after the measured warm-up, keeping stock ind
     expect(recordSimulationTimeline({...request, settle_ticks: 1201}).ticks_before_recording).toBe(1201);
 });
 
-// A clock of p/q ticks starts again with the recorded run (#568), in the long run and in a replay alike: no one tick from
+// A clock of p/q ticks starts again with the recorded run, in the long run and in a replay alike: no one tick from
 // the cold start stands for the state the long run judged, so the check names none, and a replay asks for whole window cycles.
 it("names no judged clock tick for a clock of p/q ticks, whose replay by whole periods shows the judged state", async () => {
     const controls = JSON.parse(readFileSync(path.join(__dirname, "fixtures/metallurgic-subtick-controls.json"), "utf8")) as {
@@ -73,7 +73,7 @@ it("names no judged clock tick for a clock of p/q ticks, whose replay by whole p
     expect(handsDifferingFromStock(recordSimulationTimeline({...request, settle_ticks: 2134 + 3200}), run.stock!, 3200, 200)).toBeGreaterThan(0);
 });
 
-// One copy of the advanced circuit build of issue 98 under evenly spaced windows (wake-after-output-block.test.ts): the
+// One copy of the advanced circuit build under evenly spaced windows (wake-after-output-block.test.ts): the
 // check fails from a shifted start, so what its unshifted long run judged names no replay of the failure.
 it.each([false, true])("does not replay the successful unshifted recording for a failed phase (exhaustive=%s)", async exhaustive => {
     const WINDOW_CYCLE = 528;

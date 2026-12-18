@@ -59,7 +59,7 @@ export interface NativeClockSummary {
 }
 
 /**
- * A native run's summary under the game tests' protocol, timed in game ticks (abucnasty, 2026-11-03): helpers/lua/steady.lua records
+ * A native run's summary under the game tests' protocol, timed in game ticks (abucnasty): helpers/lua/steady.lua records
  * the run (what the machines that make the target item finish over the trailing minute steers each step; their products and
  * output stock are recorded for the whole run) and helpers/run-judgement.js judges the record, host-side. Ticks count from the
  * clock's start.
@@ -104,12 +104,12 @@ export interface NativeBaseline {
      * repeats (helpers/run-judgement.js wholeRepeats, decision 988); the field is absent where nothing was cut
      */
     measured?: {ticks: number; items: number; expected: number; stock_start?: number; stock_end?: number; net: number; repeat_cycles?: number};
-    /** The baseline holds (abucnasty, 2026-11-03): the net output of its whole clock cycles makes the target, 100% or more */
+    /** The baseline holds (abucnasty): the net output of its whole clock cycles makes the target, 100% or more */
     meets: boolean;
 }
 
 /**
- * The output stock guard (abucnasty, 2026-11-03): the final machines' output stock at the end of the run (after the last recovery)
+ * The output stock guard (abucnasty): the final machines' output stock at the end of the run (after the last recovery)
  * is no lower than the lowest it was at any tick of the baseline's whole cycles, so a slowly draining stock (underproduction
  * the output inserters would hide) fails the run; for a run with a tail, the stock it has settled to after the last recovery
  */
@@ -118,14 +118,14 @@ export interface NativeStockGuard {
     end: number | null;
     holds: boolean;
     /**
-     * Only in a run that asked for a tail (helpers/lua/steady.lua `tail`, #587): the output stock after the last recovery, at
-     * each whole clock cycle (`t` the tick, `stock` the total, `low` the lowest tick since the cycle before). `holds` is then
-     * judged on what it settles to (`settled`, read in the last half of the tail: never below the baseline's lowest, not
-     * falling), and not on the tick the run ended; null `settled`: the run ended before that half. Where the change of the
-     * stock from cycle to cycle repeats every r > 1 cycles (`repeat_cycles`), falling is judged at the same place of that repeat:
-     * the last whole cycle against the one r cycles before it. The summaries recorded before the tail have none of this and keep
-     * the rule of the end of the run
-     */
+ * Only in a run that asked for a tail (helpers/lua/steady.lua `tail`): the output stock after the last recovery, at
+ * each whole clock cycle (`t` the tick, `stock` the total, `low` the lowest tick since the cycle before). `holds` is then
+ * judged on what it settles to (`settled`, read in the last half of the tail: never below the baseline's lowest, not
+ * falling), and not on the tick the run ended; null `settled`: the run ended before that half. Where the change of the
+ * stock from cycle to cycle repeats every r > 1 cycles (`repeat_cycles`), falling is judged at the same place of that repeat:
+ * the last whole cycle against the one r cycles before it. The summaries recorded before the tail have none of this and keep
+ * the rule of the end of the run
+ */
     after?: {from: number; t: number[]; stock: number[]; low: number[];
         settled: {from: number; lowest: number; last: number; falling: boolean; holds: boolean; repeat_cycles?: number} | null};
 }

@@ -120,7 +120,7 @@ describe('the tests of the clock, first on the tab', () => {
         }
     });
 
-    // the counts of the 72-tick clock on the sample's nine copies, as the engine gives them (2026-11-14)
+    // the counts of the 72-tick clock on the sample's nine copies, as the engine gives them
     it('the loss of inputs of a clock that one trial breaks: a line with the count under its line, once on the tab; none on a clock that recovers', () => {
         const pitch = viewOf(AUTOMATION_240, 'pitch_pickups');
         const trial = pitch.assessment.disturbance_trial!;

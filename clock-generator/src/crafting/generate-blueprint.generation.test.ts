@@ -13,14 +13,14 @@ describe("generateClockForConfig", () => {
 
     // Two iron bacteria cultivation biochambers that give each other the bacteria a craft starts from. Each has two
     // inserters to a chest (1 and 3, 4 and 6); 7 and 8 go between the machines; 9 and 10 bring bioflux and nutrients.
-    // Recorded in Factorio 2.1.21 for 36000 ticks a clock: 576 bacteria in each of 399 window cycles on the subtick clock,
+    // Recorded in Factorio for 36000 ticks a clock: 576 bacteria in each of 399 window cycles on the subtick clock,
     // exactly 380 a second, and in each of 400 window cycles on the clock rounded to 90 ticks, 384 a second. With belt
     // windows of 8 ticks the subtick clock made 373: a fifth of them closed on a partly filled hand.
-    // Recorded again on 2026-10-09 on the scaffold in the samples, for 72,576 ticks: 10,944 in each of the 42 repeats
+    // Recorded again on the scaffold in the samples, for 72,576 ticks: 10,944 in each of the 42 repeats
     // of 1728 ticks the subtick clock counts, which cut into their 19 window cycles are 576 in each of 798. These tests
     // were skipped for a day because the long run counted a window cycle of 90.947 ticks in bins of 90, which hold 570 of
     // the 576; the clock and the belt pickup rules were never at fault.
-    // Recorded on 2026-10-10 on that scaffold, 36,000 ticks each: batched swings at 2 output swings a cycle and
+    // Recorded on that scaffold, 36,000 ticks each: batched swings at 2 output swings a cycle and
     // observed windows move 10,944 in each of 20 repeats too. The simulator had batched swings at 2 swings at 338 a
     // second for as long as it opened every window a tick early.
     describe("iron bacteria from two biochambers, each with two output inserters", async () => {
@@ -55,7 +55,7 @@ describe("generateClockForConfig", () => {
         });
 
         it("holds the target of 380 a second with 3 hands an inserter a cycle", () => {
-            // since the observed windows give the loop's inserters windows too (#516), they wake fewest and are selected
+            // since the observed windows give the loop's inserters windows too, they wake fewest and are selected
             expect(selected.label).toBe("Time-Study Windows: 2 output swings each output cycle, subtick clock");
             for (const clock of [selected, six]) {
                 expect(clock.verdict).toBe("stable");
@@ -100,7 +100,7 @@ describe("generateClockForConfig", () => {
     // its items a tick after the output inserter has cleared it (see the Hand's idle rule), and with that tick
     // the simulator found a start of the clock from which the derived windows with 2 ticks of padding make 92 of 96 a
     // window cycle: they passed from 12 starts and failed the check of them all, and the search of the padding then needed two
-    // paddings in a row to pass, so it found nothing. The search since 2026-10-11 confirms a padding without a passing
+    // paddings in a row to pass, so it found nothing. The search confirms a padding without a passing
     // neighbour when there is none with one: the windows with no padding pass from every start and over the long run,
     // where a tick of padding does not. Whether the game has that state is not recorded; there is no scaffold of this
     // build. From the staged start of the simulator (empty machines) that state is gone: every padding passes.

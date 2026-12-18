@@ -18,7 +18,7 @@ export interface FuelConsumption {
  * Burner machines burn fuel only while crafting. Energy usage scales with the
  * energy consumption bonus (speed modules raise it, efficiency modules lower it)
  * and is independent of productivity and crafting speed. A burner whose effectivity
- * is below 1 burns the usage over it in fuel (the game's: 2.1.21 has none below 1).
+ * is below 1 burns the usage over it in fuel (the game's: has none below 1).
  *
  * @param source the machine's energy source
  * @param fuel the fuel being burned

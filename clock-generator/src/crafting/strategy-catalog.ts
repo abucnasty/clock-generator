@@ -2,7 +2,7 @@ import type { AlwaysOnReason } from "./enable-control-router";
 import type { ClockStrategy, StrategyId } from "./clock-strategy";
 
 /**
- * The words of every enable control strategy and router: one source for the engine's own text and the site (0.28.0 step 5.1,
+ * The words of every enable control strategy and router: one source for the engine's own text and the site (step 5.1,
  * packages/s5-per-part-clock/CATALOG.md and DECISIONS.md, questions 9-31). An enable control strategy is how an entity the clock
  * enables (an inserter or a mining drill) is controlled; a router gives each such entity either a strategy or its always-on reason.
  * A strategy is identified by its id and its tuning method (the two Takt Batches); a row is found by both.

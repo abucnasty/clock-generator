@@ -45,8 +45,8 @@ export const TILE_MIDDLE = 128;
 
 /**
  * How far past the tile's middle an inserter in line with the belt puts its stacks down: on the far side from the inserter,
- * 51/256 tile (its drop position is 1.2 tiles from its centre). Measured on the underground ends of LITHIUM_PLATE_80_SILO_CHEST
- * (Factorio 2.1.24): a hand onto an entrance from downstream lands at 179 - STEP and onto an exit from upstream at 77 - STEP.
+ * 51/256 tile (its drop position is 1.2 tiles from its centre). Measured on the underground ends of LITHIUM_PLATE_80_SILO_CHEST:
+ * a hand onto an entrance from downstream lands at 179 - STEP and onto an exit from upstream at 77 - STEP.
  */
 export const IN_LINE_DROP_OFFSET = 51;
 

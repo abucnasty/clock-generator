@@ -60,7 +60,7 @@ describe("the config samples' machines", () => {
             ? filesUnder(path.join(dir, entry.name))
             : entry.name.endsWith(".json") ? [path.join(dir, entry.name)] : []);
 
-    // each kept the rule its former type gave when it was rewritten (0.20.0, U7); the legacy fixture tests the mapping
+    // each kept the rule its former type gave when it was rewritten (U7); the legacy fixture tests the mapping
     it("agree with their recipes and name no type", async () => {
         let machines = 0;
         for (const file of filesUnder(root)) {

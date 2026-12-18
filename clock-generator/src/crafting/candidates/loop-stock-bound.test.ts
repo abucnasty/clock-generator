@@ -25,7 +25,7 @@ describe("machineLoopsOf", () => {
 });
 
 describe("loopStockBound", () => {
-    // 0.26.0's selected agricultural science set: each egg inserter of the loop 50 ticks of every 96, the two 48 apart; the
+    // Selected agricultural science set: each egg inserter of the loop 50 ticks of every 96, the two 48 apart; the
     // science biochamber's egg inserters 24 ticks of each 96. An egg biochamber draws 1/15 egg a tick, holds 7 at the close.
     it("gives the egg loop's sinks 2.9 crafts over the 46-tick gap, and its sources 9.6 eggs short of a hand a window", async () => {
         const config = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);
@@ -41,7 +41,7 @@ describe("loopStockBound", () => {
         expect(bound).toMatchObject({ source_leftover_margin: -9.6, sink_stock_margin_crafts: 2.927 });
     });
 
-    // The gate of #516 (trialWithLoopWindows): an egg biochamber holds 7 eggs when its feeder's last window closes and draws
+    // The gate (trialWithLoopWindows): an egg biochamber holds 7 eggs when its feeder's last window closes and draws
     // 32 a window cycle of 480 (93% of its speed), so it keeps a craft's egg to spare over a gap of 89 ticks and not of 90
     it("leaves an egg biochamber a craft to spare over a gap of 89 ticks between its feeder's windows, and not over 90", async () => {
         const config = await loadConfigFromFile(config_paths.AGRICULTURAL_SCIENCE_250);

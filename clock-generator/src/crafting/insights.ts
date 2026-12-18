@@ -533,7 +533,7 @@ export function beltPickupNotTestedInsights(config: Config): ClockInsight[] {
 }
 
 /**
- * That drops of the build are marked as side-loading onto a belt downstream (Sidecar 0.13.0): a known limit, as the config
+ * That drops of the build are marked as side-loading onto a belt downstream: a known limit, as the config
  * describes the belts as one belt or leaves out the routes of some copies. None when no drop is marked.
  */
 export function sideLoadedDropInsights(config: Config): ClockInsight[] {

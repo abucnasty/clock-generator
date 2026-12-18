@@ -19,7 +19,7 @@ const quiet_logger = { log() {}, warn() {}, error() {}, debug() {}, info() {} };
 
 /**
  * The audit minute of the game's recording of the lithium plate build under the Coordinated Sources pick 660fda31 (4,320-tick
- * window cycle; Factorio 2.1.24, from ruling 60's start, recorded by filled-start search 2): the run's start options seed the
+ * window cycle, from ruling 60's start, recorded by filled-start search 2): the run's start options seed the
  * simulator from its first sample (scripts/seeded-run.js: the machines and hands; the clock at position 1,075; the silo, which
  * the recording does not hold, at 100 lithium), and `game` holds every inserter's hand and furnace 7's plates from sample 1 on.
  * Made by filled-start search 5's make-replay-fixture.js.

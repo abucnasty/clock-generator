@@ -6,14 +6,14 @@ import { quiet } from "../generate-blueprint-test-helpers";
 import { unclockedRun } from "../plan/unclocked-run";
 import { timeDivisionWindowsClock, timeDivisionWindows } from "./time-division-windows";
 
-// The accumulator build of issue 152: two accumulator plants (machines 1 and 2), each fed iron by one caster (3, by
+// The accumulator build: two accumulator plants (machines 1 and 2), each fed iron by one caster (3, by
 // inserters 3 and 4) and batteries by a battery plant of its own (4 by inserter 6, 5 by inserter 8); the battery
 // plants take iron from the same caster (inserters 5 and 7) and copper from one copper caster (9 and 10). Accumulators
 // leave on one belt (1 and 2). 640 a second over 18 copies: 576 a window cycle of 972 ticks.
 //
-// Recorded in Factorio 2.1.21 on its scaffold on 2026-10-14 (settled 7,200 ticks): 576 in each of 46 window cycles, the
+// Recorded in Factorio on its scaffold (settled 7,200 ticks): 576 in each of 46 window cycles, the
 // simulator laid against the game with no difference, at 972 wake-ups a minute (the simulator counts 278 to 941 by
-// where the clock starts, 602 from its own start), where the observed windows clock 0.9.1 selected has 2,907.
+// where the clock starts, 602 from its own start), where the observed windows clock selected has 2,907.
 describe("even hands", () => {
     let config: Config;
     beforeAll(async () => {

@@ -8,7 +8,7 @@ function bonusBarTick(bar: number, step: number, mining_time: number) {
 }
 
 /**
- * The bonus bar near a whole item, against the game (Factorio 2.1.21). A probe set a big mining drill's bars by script so
+ * The bonus bar near a whole item, against the game. A probe set a big mining drill's bars by script so
  * that its next mining tick landed a little above or below a whole mining time, at bonus steps of 0.0005 to 1000 a tick,
  * on iron ore (mining time 1), scrap (0.5) and tungsten ore (5), and read the bar and the items the game made of it.
  * Each row: the bar written, the bonus step, the mining time, the game's bar after the tick, the items it made.

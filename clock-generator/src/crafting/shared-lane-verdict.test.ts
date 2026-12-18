@@ -36,7 +36,7 @@ const dead_end = { lane_end: { kind: "dead_end" } };
 // The scenario's speeds, the inserter build's third copy: the inserter crafting cases below were measured at them, and their hands' timing follows them
 const THIRD_COPY_SPEEDS = { 4: 40.3125, 5: 86.1655 };
 
-// abucnasty's chemical science build (#725): 5.5 copies 18 tiles apart. Its two input belts run east and each ends in an
+// abucnasty's chemical science build: 5.5 copies 18 tiles apart. Its two input belts run east and each ends in an
 // underground entrance with no exit, so all four input lanes are dead ends: the advanced circuits and the sulfur on belt 2,
 // taken by inserters 3 and 6 of each copy, the gears and the steel on belt 1, taken by inserters 7 and 10. The four clocks
 // recorded in the game on it: under Coordinated Sources and Takt Batches the third machine along the lane (copy 2's first)
@@ -93,7 +93,7 @@ describe("the clocks recorded on the chemical science build whose copies share d
     });
 });
 
-// #660: INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK in the game, three copies 9 tiles apart on two ore belts that run east into
+// INSERTER_CRAFTING_240_SHARED_SIGNAL_CLOCK in the game, three copies 9 tiles apart on two ore belts that run east into
 // loaders, both lanes of each an infinite end that never stands (recorded), and an electronic-circuit belt that ends in a
 // dead end: its last tile faces nothing, and no item leaves it past the last taker (recorded). The game ran the five clocks
 // with these enable windows (read off the recording, a window cycle of 216 ticks): under Takt Batches with 6 swings copy 3
@@ -323,7 +323,7 @@ describe("the logistic science build of 11 copies on two dead-ended lanes", () =
 // The automation science 240 build states its output belt. In the game (three recordings of the whole build) the clock
 // takt_batches_observed of the build (4cc378b0763b) leaves copies 4 and 8 short: their side belts fill at their joins onto
 // the output belt, and their output inserters wait. Under Time-Study Windows (b1490c9f2c49) the game's copy 4 makes 96 and
-// 80 packs in turn, for good (two recordings, Factorio 2.1.24): its join is full every other window cycle.
+// 80 packs in turn, for good (two recordings): its join is full every other window cycle.
 describe("a copy short because its side belt is full at its join onto the output belt", async () => {
     // from the cold start, as measured (the backpressure start's fill adds a window cycle the check counts: 85 of 340 hands)
     const sample = await loadConfigFromFile(config_paths.AUTOMATION_SCIENCE_240);
@@ -380,8 +380,8 @@ describe("a copy short because its side belt is full at its join onto the output
 });
 
 // The lithium plate build, one copy: six furnaces whose output inserters put their plates on the two rows' lines of the output
-// belt (tests/configs/lithium-rows.ts); no inserter takes from a belt, so no lane is shared. Two clocks recorded in the game
-// (Factorio 2.1.24): the 4,320-tick clock falls short as built (5,120, 5,664, 5,680 and 5,680 of 5,760 a window cycle) and
+// belt (tests/configs/lithium-rows.ts); no inserter takes from a belt, so no lane is shared. Two clocks recorded in the game:
+// the 4,320-tick clock falls short as built (5,120, 5,664, 5,680 and 5,680 of 5,760 a window cycle) and
 // holds with one furnace a row on the lines; the 2,160-tick clock holds as built at four starts.
 describe("the output belt of a build of one copy that shares no lane, on the lithium plate build", async () => {
     const sample = await loadConfigFromFile(config_paths.LITHIUM_PLATE_80_SILO_CHEST);

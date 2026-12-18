@@ -15,7 +15,7 @@ import {clockHash, runHolds} from './clock-controls';
 import {RUN_PROTOCOL, runSummary} from './pickup-clock-capture';
 
 /**
- * The exact 211-entity scaffold of #100 (two cells, 96 science a second) under the clock the generator selects for the
+ * The exact 211-entity scaffold (two cells, 96 science a second) under the clock the generator selects for the
  * sample's automatic config (one cell at 48 a second, five copies for 240): no manual window, no Always, no fixed
  * count. The runs follow the game tests' protocol (helpers/lua/steady.lua), counted in the science the four terminals drop
  * into their infinity chests (the clock sets the rate there): a warm run with steady state, a baseline of 3,600 ticks and seven

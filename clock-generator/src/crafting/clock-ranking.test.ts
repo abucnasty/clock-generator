@@ -556,7 +556,7 @@ describe("a clock whose recovery could not be tried", () => {
     });
 });
 
-// an iron gear wheel build at 9.97 a second: the 2,888-tick clock of a 2,888.666-tick window cycle runs 0.02% fast, and held and recovered in the game (#332)
+// an iron gear wheel build at 9.97 a second: the 2,888-tick clock of a 2,888.666-tick window cycle runs 0.02% fast, and held and recovered in the game
 describe("a clock rounded down to whole ticks", () => {
     const rounded = (id: string, ranking: Partial<ClockRanking> = {}) => clock(id, { runs_fast: 0.0002, ...ranking });
 
@@ -731,7 +731,7 @@ describe("a clock with no enable windows", () => {
         expect("no_enable_windows" in ranking).toBe(false);
     });
 
-    // control: a stable clock over the target keeps its place, nearest first, with or without enable windows (decided 2026-10-28)
+    // control: a stable clock over the target keeps its place, nearest first, with or without enable windows
     it("that is stable above the target comes before a stable clock with enable windows further over it", () => {
         const stable_over = { meets_target_rate: false, stable_above_target: true, holds_expected_output: true };
         const nearer = noWindows("no-windows", { ...stable_over, rate_off_target: 1.66 });

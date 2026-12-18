@@ -30,7 +30,7 @@ export interface RuleThresholds {
 }
 
 export const RULE_THRESHOLDS: Readonly<Record<RuleCount, RuleThresholds>> = {
-    // section 6, version A ("True A"), revised after audit and re-audit 1 on 2026-10-15
+    // section 6, version A ("True A"), revised after audit and re-audit 1
     "true starts": {
         unwired_firm: 53.0,
         clock_lower: 158.6,

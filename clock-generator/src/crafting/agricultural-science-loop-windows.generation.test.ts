@@ -41,7 +41,7 @@ describe("generateClockForConfig", () => {
             };
             const started = Date.now();
             const result = generateClockForConfig(fiveSwings(config), { verify_as_built: true, logger: quiet });
-            // 60 s before the enable windows were shaped against ghost wakeups; 64.7 s and 101.8 s on CI since, 35.6 s on a quiet machine (#695)
+            // 60 s before the enable windows were shaped against ghost wakeups; 64.7 s and 101.8 s on CI since, 35.6 s on a quiet machine
             expect(Date.now() - started).toBeLessThan(150_000);
             expect(result.stability_check.as_built?.holds).toBe(true);
         }, 200_000);

@@ -47,7 +47,7 @@ function staleBuilds(dir = src): string[] {
  * The generation tests run the engine as tsc builds it (dist/, which Node loads by itself), not the TypeScript of src/
  * as Vite transforms it for the tests: transformed, every name a module imports is read through a getter, and two
  * getters for a name that comes through an `export *` index file, which the simulation does in every tick. The
- * generation tests took 1.8 times as long that way (346 s against 186 s with 3 workers, 2026-10-20). The tests themselves
+ * generation tests took 1.8 times as long that way (346 s against 186 s with 3 workers). The tests themselves
  * are still transformed; what they import from src/ comes from dist/, and so does everything that imports.
  */
 function engineFromBuild(): Plugin {

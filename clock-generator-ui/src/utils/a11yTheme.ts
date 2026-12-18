@@ -5,7 +5,7 @@ import { themeTokens } from '../theme/runtimeTokens';
  * The theme's accessibility rules, added to the base theme in `App.tsx`: a visible 2px focus ring in the brand colour
  * on every control reached with the keyboard (WCAG 2.4.7). The ring is drawn 2px outside the control, so it sits on the
  * dark surface around it and never on a filled button's own colour. Keeping the sticky header off the focused control
- * (2.4.11) is `useStickyHeaderHeight`'s job, which sets the page's `scroll-padding-top`.
+ * (WCAG 2.4.11) is `useStickyHeaderHeight`'s job, which sets the page's `scroll-padding-top`.
  */
 export function a11yThemeComponents(theme: Theme): ThemeOptions['components'] {
     const CONTROL = themeTokens(theme).control;

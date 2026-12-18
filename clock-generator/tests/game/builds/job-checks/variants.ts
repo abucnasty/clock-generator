@@ -94,7 +94,7 @@ const reportOf = (config: Config, alternative: ClockAlternative): DisturbanceTri
 };
 /**
  * The fractional swings clock of AUTOMATION_SCIENCE_240_ONE_OUTPUT_SWING as it was made before its enable windows were shaped against
- * ghost wakeups (#641): it has no recovery after any of the build's three losses. The recommended clock today has recovery after every
+ * ghost wakeups: it has no recovery after any of the build's three losses. The recommended clock today has recovery after every
  * disturbance trial on one copy, and none after the trials on the copies that share a lane.
  */
 const BROKEN_AUTOMATION_WINDOWS = { "inserter:1": [{ start: 1, end: 20 }], "inserter:2": [{ start: 1, end: 21 }, { start: 37, end: 56 }, { start: 73, end: 73 }] };
@@ -114,7 +114,7 @@ const automation: JobCheck[] = [
     },
     {
         // the trials of disturbanceTrialOf are of one copy; the clock's verdict also has the trials on the copies that share a lane
-        // with the entrance waits on the lanes (#737), Coordinated Sources recovers on the copies too and is the recommended clock;
+        // with the entrance waits on the lanes, Coordinated Sources recovers on the copies too and is the recommended clock;
         // Euclidean Swings still has no recovery on the copies
         name: 'a clock that gets the disturbance trials is run once with nothing cut on one copy, where it recovers and makes what the generator\'s own check found; the recommended clock recovers on the copies that share a lane, and Euclidean Swings does not',
         run: ({ config, generated }) => {

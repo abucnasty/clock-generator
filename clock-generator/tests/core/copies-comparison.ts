@@ -1,5 +1,5 @@
 /**
- * Replays of the nine copies of AUTOMATION_SCIENCE_240 against the game's recordings, for tests (#737): each copy's columns
+ * Replays of the nine copies of AUTOMATION_SCIENCE_240 against the game's recordings, for tests: each copy's columns
  * as the game's probe reads them at the start of a tick, the rows of a recording compared with the model's, and the
  * stacks of a lane that wait a tick although they have room.
  */

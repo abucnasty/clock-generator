@@ -83,7 +83,7 @@ describe("the seed a loop machine takes", () => {
         }));
     };
 
-    // Factorio 2.1.24, staged starts of the two samples' scaffolds asking the harness for 200: each egg machine took 84
+    // Factorio, staged starts of the two samples' scaffolds asking the harness for 200: each egg machine took 84
     // (stack 20, insertion limit 7), each bacteria machine 114 (stack 50, insertion limit 28)
     it("is what the game takes: the larger of the stack and the insertion limit, + 64", async () => {
         expect(await seeded(config_paths.AGRICULTURAL_SCIENCE_250, DEFAULT_KICK_START_ITEMS)).toEqual([84, 84]);

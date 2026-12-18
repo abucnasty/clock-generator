@@ -22,7 +22,7 @@ function unusedExitLines(copy: PckCopy): string[] {
     return lines;
 }
 
-/** Factorio 2.1.24 reports two additional, unused lines on each underground exit. */
+/** Factorio reports two additional, unused lines on each underground exit. */
 export function expectedRecordedLines(copy: PckCopy): Map<string, number> {
     const lengths = new Map(copy.layout.lines.map(line => [line.id, line.length]));
     for (const line of unusedExitLines(copy)) lengths.set(line, TUNNEL_LINE_LENGTH_A_TILE);

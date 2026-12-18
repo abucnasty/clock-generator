@@ -6,7 +6,7 @@ import {productionScienceSharedPickup} from "../../../src/crafting/generate-blue
 import {withJellyHandsOf15} from "../../configs/rocket-fuel-hands";
 
 /**
- * The record jobs that had no game recording of their selected clock from the staged start (the count of 2026-11-18, the jobs with
+ * The record jobs that had no game recording of their selected clock from the staged start (the count, the jobs with
  * status "none" or "recorded at another clock", in its order of risk), each recorded on the sample's scaffold, from the staged start
  * to steady state, a baseline of whole clock cycles and the losses of the case, and judged by itself on every copy the scaffold holds.
  *

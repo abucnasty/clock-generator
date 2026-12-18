@@ -7,8 +7,8 @@ import { outputBeltJoinOf } from "../entities/belt/join/output-belt-join";
 import { automationRow } from "../../tests/configs/automation-row";
 
 /**
- * The output belt of the automation science build of nine copies, as its scaffold has it (read in the game, Factorio
- * 2.1.24, by the API reads of each belt piece). Copies 1 to 4 side-load onto the exits of stretch 1, which side-loads
+ * The output belt of the automation science build of nine copies, as its scaffold has it (read in Factorio
+ * by the API reads of each belt piece). Copies 1 to 4 side-load onto the exits of stretch 1, which side-loads
  * onto the entrance at the start of stretch 2 (the lane change). Copy 5 drops onto stretch 2, copies 6 to 8 side-load
  * onto its exits, and it ends in the splitter's right input. Copy 9 drops at the start of stretch 3, which ends in the
  * splitter's left input. The splitter's right output (stretch 4) runs to the infinite end; its left output (stretch 5) turns
@@ -137,7 +137,7 @@ describe("the refusals of an output belt that the generator does not model", () 
     describe("refuses a side load onto the lane that an underground's hood shuts", () => {
         // measured in the game: the side belt from the right onto an exit (the sample's copies) and the lane change from
         // the left onto an entrance (the sample); from the left onto an exit and from the right onto an entrance (two
-        // test scaffolds, Factorio 2.1.24): an exit passes the sender's lane on the side the stream comes from, an
+        // test scaffolds): an exit passes the sender's lane on the side the stream comes from, an
         // entrance the other one
         it("on an exit from the right: the side belt's right lane passes, its left lane is shut", () => {
             const belt = copyOf();
@@ -371,7 +371,7 @@ describe("the geometry derived from the sample's output belt", () => {
  * The phase of a join: where a sender's stacks stand on its line when they reach its end, in 1/256 tile modulo a turbo
  * belt's step of 32 a tick. It is the put-on spot (its distance to the end of its tile, an engine fact that the section
  * does not hold) plus the length of the sender's lane after that tile. The recorded phases are from the game recordings
- * of the sample (every landing, Factorio 2.1.24) and of the test scaffold with the splitter's loop.
+ * of the sample (every landing) and of the test scaffold with the splitter's loop.
  */
 describe("the phase of each join, from the derived lengths", () => {
     const TURBO_STEP = 32;
@@ -424,7 +424,7 @@ describe("the phase of each join, from the derived lengths", () => {
 });
 
 /**
- * The blocks of seven test scaffolds, read in the game by the API reads of each belt piece (Factorio 2.1.24). Each
+ * The blocks of seven test scaffolds, read in the game by the API reads of each belt piece. Each
  * stretch that a belt from outside feeds starts at a point `entry`, which is not a field: the generator does not model
  * such a belt. Without it, each block is refused by the rules it breaks.
  */

@@ -15,11 +15,11 @@ describe("the searches only run when they are needed", () => {
         });
 
         it("runs the searches when the config asks for them, and keeps the batched clock that beats them", () => {
-            // #527 runs observed and shifted searches past a stable short clock; only the other two need the override.
+            // runs observed and shifted searches past a stable short clock; only the other two need the override.
             expect(searched.skipped_searches).toEqual([]);
             // the other two searches find no clock for this build; full-hand output swings finds one on the 4-swing plan
             expect(idsOf(searched).filter(id => SEARCH_MAKERS.includes(id))).toEqual(["derived", "full-hand"]);
-            // the 4-swing clock, its two pickup windows a window cycle with the belt pickup slack inside them (#595), wakes
+            // the 4-swing clock, its two pickup windows a window cycle with the belt pickup slack inside them, wakes
             // 20.6 a minute, no more than any clock the searches find (derived 102.9): the searches run, and it keeps winning
             const selected = selectedOf(searched);
             expect(selected.maker).toBe("planned-belt-slack");

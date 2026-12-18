@@ -1,4 +1,4 @@
-// The variants of the blast (`BLAST_GROUPS=variants`, job keys `variants-<name>`; #600): a sample with the options a test or a game
+// The variants of the blast (`BLAST_GROUPS=variants`, job keys `variants-<name>`): a sample with the options a test or a game
 // recording sets on it, built here in code (a build with belts backed up is a sample with a dead end stated on each lane that
 // states no end, and a build with an ingredient left out of the window cycle is a sample plus the option). Each is one job of the record, so that its result is pinned there and
 // the property module runs on it; the test or the recording that qualifies it is named beside it. A variant is a job only

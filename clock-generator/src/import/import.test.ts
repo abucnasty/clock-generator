@@ -2353,7 +2353,7 @@ describe("requester feeds", () => {
     it.each([[2, 3, "calcite", "molten-iron"], [7, 6, "nutrients", "yumako-mash"]] as const)(
         "covers the ingredient or fuel on inserter %i into machine %i",
         async (arm_number, machine, item, product) => {
-            // A fluid-only recipe refuses any other setpoint (#1015), so the nutrients case leaves the foundry out.
+            // A fluid-only recipe refuses any other setpoint, so the nutrients case leaves the foundry out.
             const entities = item === "calcite" ? supported : [request(source, ...sections), ...bio];
             const present = run(entities);
             const removed = run(entities.filter(e => e.entity_number !== arm_number));

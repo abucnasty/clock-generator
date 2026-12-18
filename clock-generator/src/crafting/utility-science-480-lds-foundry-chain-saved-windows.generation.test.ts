@@ -10,7 +10,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 // the utility science 480 build has a coal inserter that moves 15/8 hands a cycle, which stretches the window cycle of every clock made from
 // the plan to eight cycles (1,344 ticks); no clock for it is stable at 480 a second. With the coal out of the window cycle (a
 // setting since retired) it was two cycles (336 ticks), the coal inserter staying clocked. The observed-windows search found a
-// clock for that window cycle on 2026-10-16: these are its windows, saved, and judged here as the generator judges its own,
+// clock for that window cycle: these are its windows, saved, and judged here as the generator judges its own,
 // on the planner's period of two cycles, which the plan no longer chooses itself.
 const COAL_OUT_OF_WINDOW_CYCLE_WINDOWS: Record<string, string> = {
     "inserter:3": "1-35,57-91,113-147,169-203,225-259,281-315",
@@ -81,7 +81,7 @@ describe("a saved clock for a shorter period, on the utility science 480 sample"
         const coal = report.losses.find(outcome => outcome.loss.kind === "supply" && outcome.loss.item.name === "coal" && outcome.loss.item.quality === "normal")!;
         // The bins start at the tick the coal is back, which is not where the clock counts 1: a hand drops on one side of a
         // bin's edge or the other. The takers of one machine take in the order the game serves them (docs/simulator.md),
-        // which sets the cut and the share of each bin: before 0.23.0 the bins were 764/772, then 784/752 with the cut at 168.
+        // which sets the cut and the share of each bin: the bins were 764/772, then 784/752 with the cut at 168.
         const counted = coal.trials.filter(trial => trial.ends_in_on_the_clock !== undefined);
         expect(counted).toHaveLength(1);
         expect(counted[0]).toMatchObject({cut_at: 84, restore_at: 130, loss_ticks: 718, proven: true, recovers: true,

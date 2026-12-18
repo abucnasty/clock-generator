@@ -4,7 +4,7 @@ import { FactorioDataService } from "../../data/factorio-data-service";
 import { machineCanMake, machineRuleOfPrototype } from "./machine-rule";
 import { MachineType } from "./machine-type";
 
-// The rule of every crafting machine of 2.1.21, from its data: names are only the test's
+// The rule of every crafting machine, from its data: names are only the test's
 describe("the simulation rule of a crafting machine prototype", () => {
     const ruleOf = (name: string) => machineRuleOfPrototype(FactorioDataService.findCraftingMachine(name)!);
 

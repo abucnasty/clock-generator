@@ -170,7 +170,7 @@ it.skipIf(coreMissing() !== undefined)("takes the witnessed moving line-2 stack 
     const core = openCoreForTests();
     try {
         core.watch();
-        // Full-03, left-west-u/moving-lane2, Factorio 2.1.24. The stack enters the bend at 263/256 tile.
+        // Full-03, left-west-u/moving-lane2, Factorio. The stack enters the bend at 263/256 tile.
         const { build, answers } = askCorePart(config, [
             { seed_fed: { inserter, lane: 1, stacks: [[263, 4]], dead_end: false } },
             { probe_tick: { tick: 1, inserters: false } },

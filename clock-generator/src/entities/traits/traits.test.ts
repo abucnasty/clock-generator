@@ -154,7 +154,7 @@ describe("the energy of a burner (rule 4)", () => {
         id: 1, recipe: { name: "pentapod-egg", quality: 'normal' as const }, crafting_speed: 50, productivity: 0, prototype: "biochamber", energy_consumption_bonus,
     }] });
 
-    // fuel-slot.test.ts: the lowest count an always enabled inserter let the slot of a biochamber fall to, in Factorio 2.1
+    // fuel-slot.test.ts: the lowest count an always enabled inserter let the slot of a biochamber fall to, in Factorio
     it.each([
         [495, 5], [620, 6], [670, 7], [814.97, 8], [926.17, 9], [1020, 9],
         [1102.6, 10], [1177.22, 11], [1309.8, 12], [1369.9, 12], [1426.7, 13],
@@ -237,7 +237,7 @@ describe("the yield of a craft (rule 18)", () => {
 });
 
 describe("the placement of a drill into a machine (rule 3)", () => {
-    // the drills mechanics family (#308): a big mining drill on stone into an assembling machine 1
+    // the drills mechanics family: a big mining drill on stone into an assembling machine 1
     it.each([["rail", 3, 114], ["landfill", 150, 214]])("fills an assembler on %s (limit %i) to %i", (recipe, limit, stop) => {
         const traits = traitsOf({
             machines: [{ id: 1, recipe: { name: recipe as string, quality: 'normal' as const }, crafting_speed: 0.5, productivity: 0 }],

@@ -46,9 +46,9 @@ export interface FullHand {
 /**
  * Whether an inserter of the prototype waits for a full hand before it swings: the prototype's own `wait_for_full_hand`
  * (spec default false), which in the game data only the stack inserter sets. The bulk inserter (hand 12) and the fast
- * one (hand 4) swing what they hold: recorded at an assembling machine 3's output, 2.1.21, they swung each craft's 2
+ * one (hand 4) swing what they hold: recorded at an assembling machine 3's output, they swung each craft's 2
  * cables on their own while the stack inserter waited. The same holds at a machine that places its results itself (a
- * recycler on scrap, 2.1.21: a stack inserter waited there with a part hand of holmium ore for 10.5 minutes, a
+ * recycler on scrap,: a stack inserter waited there with a part hand of holmium ore for 10.5 minutes, a
  * long-handed inserter swung each low density structure on its own). The two fields are kept apart for the sources
  * whose rule differs; the data gives them the one value.
  */

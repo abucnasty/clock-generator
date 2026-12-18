@@ -281,7 +281,7 @@ describe("the most ticks one run in Factorio records", () => {
         // the game keeps the whole part of a constant: 90.947 counts 1 to 90
         expect(clockWindowCycleTicks(clock(90.94736842105263, ONE_BASED))).toBe(90);
         expect(clockWindowCycleTicks(clock(1728, [], [{ signal: { name: "signal-clock", type: "virtual" }, constant: 1 }]))).toBe(1728);
-        // a clock made before 0.6.0 counts 0 to 89 while under 89.947
+        // a clock made counts 0 to 89 while under 89.947
         expect(clockWindowCycleTicks(clock(89.94736842105263))).toBe(90);
         // a scaffold without a clock of the generator's, and something that is no blueprint
         expect(clockWindowCycleTicks(encodeBlueprintFile({ blueprint: { entities: [{ name: "decider-combinator" }] } } as any))).toBeNull();

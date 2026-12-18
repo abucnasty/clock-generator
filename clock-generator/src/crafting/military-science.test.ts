@@ -97,7 +97,7 @@ describe("the military science sample", () => {
             expect(problems[0].message).toMatch(/hood shuts that lane/);
         });
 
-        // Recorded in the game (Factorio 2.1.24): the selected clock makes 64 packs a copy in each of 134 window cycles of 80 ticks, on
+        // Recorded in the game: the selected clock makes 64 packs a copy in each of 134 window cycles of 80 ticks, on
         // both lines. Time-Study Windows (480 ticks) makes 384 a copy in each of 22 window cycles on copies 1 to 4, and 352 (13
         // window cycles) or 368 (9) on copy 5: its output inserter on the lower line makes 160 or 176 of its 192.
         it("keeps the clock that holds in the game stable, and finds the clock that falls short in the game on the output belt, at copy 5", () => {

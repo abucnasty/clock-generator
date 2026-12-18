@@ -3,7 +3,7 @@ import "./factorio-data-file";
 import { FactorioDataService } from "./factorio-data-service";
 
 /**
- * The subgroup the data holds for each crafting machine of Factorio 2.1.24: the prototype's own where it sets one, else
+ * The subgroup the data holds for each crafting machine of Factorio: the prototype's own where it sets one, else
  * that of the item that places it (resources/filter-raw.js derives it). A table of the data as it stands, so a data
  * refresh that moves a machine to another subgroup shows here.
  */

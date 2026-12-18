@@ -93,7 +93,7 @@ function measuredSeconds(): Record<string, number> {
  * cleared CLOCK_PROOF_PHASES cannot ask for */
 type JobOptions = Pick<GenerateClockOptions, 'prove_start_phases'>;
 export interface Job { group: string; name: string; config: () => Promise<any>; options?: JobOptions }
-/** The front entrance (8) and front exit, backed up and on a moving config (4; #274); a worktree from before master
+/** The front entrance (8) and front exit, backed up and on a moving config (4); a worktree from before master
  * b77cc09f has no front fixtures and so no front jobs (its job list, and key, stay the 74 of the four other groups) */
 async function frontJobs(): Promise<Job[]> {
     const file = path.join(__dirname, '..', 'front-clock-fixtures.ts');
@@ -104,7 +104,7 @@ async function frontJobs(): Promise<Job[]> {
         ...front.frontExitClockCases(true), ...front.frontExitClockCases(false)]
         .map(variant => ({ group: 'front', name: variant.name, config: async () => front.frontClockConfig(variant) }));
 }
-/** The 4 blocked-output configs (#277: every speed at stack sizes 1-4); none in a worktree from before fb515464 */
+/** The 4 blocked-output configs (every speed at stack sizes 1-4); none in a worktree from before fb515464 */
 async function blockedJobs(): Promise<Job[]> {
     const file = path.join(__dirname, '..', 'blocked-output-clock-fixtures.ts');
     if (!fs.existsSync(file)) return [];
@@ -120,7 +120,7 @@ async function containerJobs(): Promise<Job[]> {
     return containers.containerClockCases()
         .map((variant: any) => ({ group: 'containers', name: variant.name, config: async () => containers.containerClockConfig(variant) }));
 }
-/** The variants (#600): a sample with the options a test or a game recording sets on it, listed with what qualifies each in
+/** The variants: a sample with the options a test or a game recording sets on it, listed with what qualifies each in
  * tests/game/builds/variant-jobs.ts; none in a worktree from before it */
 async function variantsJobs(): Promise<Job[]> {
     const file = path.join(__dirname, '..', 'variant-jobs.ts');

@@ -61,9 +61,9 @@ import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
  * 1,024, 2,000 and 3,920. So:
  * - no taker short: no loss, and no other run;
  * - a taker short by more than one hand of its own for the lane's item, which the end of the span does not make: a loss,
- *   and no other run;
+ * and no other run;
  * - every taker short by at most one hand: the runs with a shortfall are made again for twice the window cycles. A taker
- *   short there by more than one hand of its own is a loss; a taker short there by at most one hand is a lag.
+ * short there by more than one hand of its own is a loss; a taker short there by at most one hand is a lag.
  * A drift too slow to make a taker short by more than one hand in twice the run passes.
  *
  * A taker short of the run of one copy is not by itself output lost: the copy alone can still be filling a machine's stock
@@ -93,14 +93,14 @@ import { SHARED_LANES_JUDGED_BY_RATE } from "./shared-lane-judge-switch";
  * A build that states its output belt and shares no lane the model runs is run on its output belt alone
  * (`judgedOnOutputBelt`): with no taker, a copy's output inserter behind its target there, by the output belt, is the loss.
  *
- * The rate judge (#733), behind its switch (shared-lane-judge-switch.ts): each machine's rate against its target is the
+ * The rate judge, behind its switch (shared-lane-judge-switch.ts): each machine's rate against its target is the
  * first judge, and the run of one copy alone is made only to name a loss. Each run of the copies is made for the long run's
  * window cycles; where a machine of a copy is behind its target by more than one craft, or an output inserter by more than
  * one hand, again for twice as many, and where one of them grew by more than that, for four times as many. A loss stands
  * where a machine or an output inserter fell further behind by more than one craft or hand at each doubling: a shortfall
  * that grows with the span. One that stays in a band (a machine with productivity, whose crafts come in bursts) holds, and
  * so does one only ahead, as a stock fills. The loss names the takers short of the run of one copy alone by more than one
- * hand, in the run four times as long. The cases #733 leaves open keep the comparison with the run alone
+ * hand, in the run four times as long. The cases leaves open keep the comparison with the run alone
  * (`RateJudgeOpenCase`): a part copy, fuel, an item that spoils, targets that cannot be worked out, and a loss with no
  * taker short. A copy's output inserters are judged together (`rateBehind`), over whole window cycles.
  */
@@ -418,10 +418,10 @@ export interface SharedLaneJudgement {
      */
     for_log?: SharedLanesForLog;
     /**
-     * Only with the rate judge switched on (shared-lane-judge-switch.ts): how it judged the clock. `spans`: the window cycles
-     * of the runs of the copies it made, the most of any layout of the lanes (1, 2 or 4 times the long run's); `open_case`:
-     * the case of #733 it does not judge yet, for which the comparison with the run of one copy alone judged the clock.
-     */
+ * Only with the rate judge switched on (shared-lane-judge-switch.ts): how it judged the clock. `spans`: the window cycles
+ * of the runs of the copies it made, the most of any layout of the lanes (1, 2 or 4 times the long run's); `open_case`:
+ * the case it does not judge yet, for which the comparison with the run of one copy alone judged the clock.
+ */
     by_rate?: { spans: number[]; open_case?: undefined } | { open_case: RateJudgeOpenCase; spans?: undefined };
     /**
      * The step between neighbouring copies, in tiles along the copy direction, that the layouts of the runs of the copies
@@ -487,13 +487,13 @@ function noteAssumedSteps(steps: Map<string, { belt_id: number; lane: 1 | 2; til
 }
 
 /**
- * The cases of #733 the rate judge does not judge yet, which keep the comparison with a run of one copy alone:
+ * The cases the rate judge does not judge yet, which keep the comparison with a run of one copy alone:
  * - `part_copy`: a part copy's machine feeds a share of its takers, and a target for it is not settled;
  * - `fuel`: a machine burns fuel, and the fuel is not counted in the targets;
  * - `spoiling_item`: an item of the build spoils, or is consumed elsewhere, so a machine's target is not what it makes;
  * - `targets_unknown`: the target rates cannot be worked out;
  * - `no_taker_short`: a machine or an output inserter falls further behind at each doubling of the run and no taker is short
- *   of the run of one copy alone by more than one hand, so the loss cannot be named by its lane.
+ * of the run of one copy alone by more than one hand, so the loss cannot be named by its lane.
  * An output inserter that puts down one swing in a window cycle and two in the next is not a case of its own: a clock opens
  * the same windows in every window cycle, so such a pattern comes from the crafts (productivity makes them in bursts), and
  * the judge counts a copy's output over whole window cycles, the pattern's included. Where the span ends inside the
@@ -606,7 +606,7 @@ function windowAt(windows: readonly LaneWindow[], position: number): number {
 }
 
 /**
- * The refill arithmetic of the lanes that carry one item of one belt (the rule #725 was found with): in each opening of an
+ * The refill arithmetic of the lanes that carry one item of one belt (the rule was found with): in each opening of an
  * enable window of their takers, every taker of every copy takes what the same inserter took in that opening in the run of
  * one copy; the lanes bring those items back at their supply rate. Whether they are back before the next window opens,
  * after every opening of the judged half; a refill exactly as long as the gap passes.
@@ -1371,7 +1371,7 @@ function howFarBehind(run: RunOfCopies, rates: TargetRates): BehindTarget[] {
 /** The grain of the rate judge: one craft of a machine, one hand of an output inserter (ruling 258's unit, not set on any clock) */
 const RATE_GRAIN = 1 + ROUNDING;
 
-/** The case of #733 a build is, of those the rate judge can tell before a run (`RateJudgeOpenCase`); null where it is none */
+/** The case a build is, of those the rate judge can tell before a run (`RateJudgeOpenCase`); null where it is none */
 export function rateOpenCaseOfBuild(config: Config): RateJudgeOpenCase | null {
     const ends = outputEndsOf(config);
     return rateOpenCaseOf(config, ends === null ? null : targetRatesOf(config, ends));

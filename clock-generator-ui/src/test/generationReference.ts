@@ -33,7 +33,7 @@ export function generationReference(science: 'utility' | 'chemical' | 'electroma
     return restore(readCommittedJson(new URL(`./worker-reference/${science}.json.zst`, import.meta.url)));
 }
 
-/** The generator's version as a blueprint carries it: the description's "Made by Clock Generator 0.33.0" and the tag's version */
+/** The generator's version as a blueprint carries it: the description's "Made by Clock Generator <version>" and the tag's version */
 const GENERATOR_VERSION = /(Clock Generator\\?",\\?"version\\?":\\?"|Clock Generator )\d+\.\d+\.\d+/g;
 
 /**

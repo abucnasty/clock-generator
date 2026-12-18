@@ -2366,7 +2366,7 @@ function buildEnableControlOverrideMap(config: Config): EntityEnableControlOverr
  * Where a belt-fed inserter's pickup counts from when it waited at its machine's output block (simulation/dispatch.ts):
  * from the tick another inserter took the machine's products down from the block, not from the tick it was next
  * updated. An inserter asleep at the block is woken by the take and updated first in the next tick (recorded in Factorio
- * 2.1.24: tests/game/mechanics/control-latency/), so its first stack comes a tick after the take, and the window read
+ * tests/game/mechanics/control-latency/), so its first stack comes a tick after the take, and the window read
  * off the run (`windowsFromHistory`) opens at the take. A hand from a machine or a chest, and a hand that waited at the
  * insertion limit (room made by the machine's craft, after the inserters of the tick), start their pickup in the tick
  * they are updated and are left as they are.

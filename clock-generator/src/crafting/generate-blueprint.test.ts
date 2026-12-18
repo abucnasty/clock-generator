@@ -119,7 +119,7 @@ describe("generateClockForConfig", () => {
             });
 
             // inserter 1's two windows close a rotation before their last return swing, 5 ticks after their last pickup:
-            // the 4 ticks of belt pickup slack are inside them, and none are added, which would join them (#595)
+            // the 4 ticks of belt pickup slack are inside them, and none are added, which would join them
             it("batched swings for a moving belt keep the belt input inserter's two windows, the slack inside them", () => {
                 expect(windowsOf("planned-belt-slack")).toEqual({
                     "inserter:2": [{ start: 1, end: 49 }],
@@ -201,7 +201,7 @@ describe("generateClockForConfig", () => {
     });
 
     // Three furnaces fed by mining drills that drop straight into them, 40 bricks a second each. A furnace makes 43 a
-    // second, so the window of its output inserter is all that holds it to 40. Recorded in Factorio 2.1.21: the clocks
+    // second, so the window of its output inserter is all that holds it to 40. Recorded in Factorio: the clocks
     // with 1, 3 and 6 output swings each moved exactly their hands every window cycle for 10 window cycles, from every furnace.
     describe("stone bricks from mining drills that drop into the furnaces", async () => {
         const config = await loadConfigFromFile(config_paths.STONE_BRICK_120_DRILL_DIRECT_INSERT);
@@ -323,7 +323,7 @@ describe("generateClockForConfig", () => {
         })
     })
 
-    // Regression test for issue #47:
+    // Regression test:
     // A multi-filter belt→machine inserter (copper-plate + iron-gear-wheel) with terminal_swing_count=1
     // causes per-item fractional swing counts (copper=0.5, gear=0.5, total=1.0).
     // The total is an integer so fractional_swings_enabled stays false, but the clocked timing

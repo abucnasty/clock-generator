@@ -9,7 +9,7 @@ import { SignalId } from "./signal";
 export interface DeciderConditions {
     readonly conditions?: DeciderCombinatorCondition[],
     readonly outputs?: DeciderCombinatorOutput[],
-    /** What the combinator outputs while the conditions do not hold (Factorio 2.1); an empty list outputs nothing */
+    /** What the combinator outputs while the conditions do not hold; an empty list outputs nothing */
     readonly else_outputs?: DeciderCombinatorOutput[],
 }
 

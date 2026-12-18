@@ -361,7 +361,7 @@ function tryTaktRetry<T>(plan: UnclockedRun, check: () => T | null): T | null {
 }
 
 /**
- * The primary clock, or its windows shaped against ghost wakeups (`windowsWithoutGhostWakeUps`, #641): each window
+ * The primary clock, or its windows shaped against ghost wakeups (`windowsWithoutGhostWakeUps`): each window
  * whose switch-off left its inserter asleep on a machine's list in the primary's clock-only run closes before the
  * inserter went to sleep or took the hand it held, or is dropped where that leaves it nothing. The clock made so where it
  * holds as built, wakes its inserters fewer times a minute than the primary and gets back from every backpressure loss

@@ -133,7 +133,7 @@ const agricultural_science: JobCheck[] = [
     },
 ];
 
-// The processing unit circuit export (PROCESSING_UNIT_80_CIRCUIT_EXPORT), a real cell (#189) at 80 processing units a second.
+// The processing unit circuit export (PROCESSING_UNIT_80_CIRCUIT_EXPORT), a real cell at 80 processing units a second.
 // From the backpressure start its three casting foundries, which no inserter feeds, start full (docs/stability.md, "How a clock is
 // started"): the explicit plan is then made on two output cycles, and the per-hand clock of the grouped hands comes from the
 // one-swing maker; from the cold start (`overrides.judged_start` "cold") the checks read as they did before.
@@ -246,7 +246,7 @@ const steel_wagon: JobCheck[] = [
 ];
 
 // The utility science 480 build (UTILITY_SCIENCE_480_LDS_FOUNDRY_CHAIN): windows from the hands and the order of the chain hold in one cycle, so
-// the selected clock needs no search; targeted searches still run past it since #527
+// the selected clock needs no search; targeted searches still run past it
 const utility480: JobCheck[] = [
     { name: 'defers the two other searches and the repeated-group search', run: ({ generated }) => {
         expect(generated.skipped_searches).toEqual(['Moved Output Swing', 'Pitch Pickups', REGION_LAYER_LABEL]);
@@ -321,7 +321,7 @@ const lossesRecover = (config: Config, generated: ClockAlternativesResult, expec
     expect(report.survives).toBe(true);
 };
 
-// The electromagnetic science build (ELECTROMAGNETIC_SCIENCE_330) on the drained-end scaffold of one copy (#458)
+// The electromagnetic science build (ELECTROMAGNETIC_SCIENCE_330) on the drained-end scaffold of one copy
 const electromagnetic330: JobCheck[] = [
     {
         name: 'the simulator tries the loss of each supply and the output not taken away, and gets back from all three',
@@ -547,7 +547,7 @@ const voider_exact: JobCheck[] = [
         },
     },
     {
-        // In Factorio 2.1.21 an hour of the batched clock brought 896 ore in place of 960 in 5 of 1,900 window cycles, each after window cycles of
+        // In Factorio an hour of the batched clock brought 896 ore in place of 960 in 5 of 1,900 window cycles, each after window cycles of
         // returns over the mean; even hands' windows leave the returns in the car
         name: 'is tried with the backlog of returns its margins say the car takes up, which costs the batched clock a hand of ore',
         run: ({ config, generated }) => {
@@ -772,7 +772,7 @@ const automation240: JobCheck[] = [
         },
     },
     {
-        // the game's copy 4 makes 96 and 80 packs in turn under this clock, for good (Factorio 2.1.24, #737): with the waits at
+        // the game's copy 4 makes 96 and 80 packs in turn under this clock, for good: with the waits at
         // the underground entrances the copies do as well, and the clock is unstable
         name: "on the time study windows clock: copy 4 short at its join, as in the game",
         run: ({ generated }) => {

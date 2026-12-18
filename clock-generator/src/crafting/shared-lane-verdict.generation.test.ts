@@ -15,7 +15,7 @@ function deadEnded(config: Config, lanes: string[], flow_direction?: 4): Config 
         lanes: belt.lanes.map((lane, index) => named(belt.id, index + 1) ? { ...lane, lane_end: { kind: "dead_end" } } : lane) as typeof belt.lanes })) };
 }
 
-// abucnasty's chemical science build (#725): 5.5 copies on two input belts that run east and end in an underground entrance
+// abucnasty's chemical science build: 5.5 copies on two input belts that run east and end in an underground entrance
 // with no exit, so all four input lanes are dead ends. In the game Takt Batches made 22, 12 and 30 of 32 on the third
 // machine along the circuit lane (copy 2's first); Time-Study Windows and Euclidean Swings held on every machine.
 describe("the copies of a build that share dead-ended lanes", () => {

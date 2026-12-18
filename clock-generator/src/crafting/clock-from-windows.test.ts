@@ -11,13 +11,13 @@ const windows = (text: string) => text.split(" ").map(range => {
     return { start, end };
 });
 
-// One copy of the advanced circuit build of issue 98: two foundries cast copper cable for two electromagnetic plants
+// One copy of the advanced circuit build: two foundries cast copper cable for two electromagnetic plants
 // (inserters 3 and 7), a cryogenic plant makes plastic for both (4 and 6) from coal off a belt (5), electronic
 // circuits come off a belt (1 and 8) and the advanced circuits leave on one (2 and 9). 240 a second over 3 copies,
 // on a clock of 528 ticks: 11 crafting cycles of 48 with 2 output swings in each.
 //
-// The windows are those of the clock its reporter tightened by hand from the one version 0.5.0 made. Recorded on the
-// scaffold in Factorio 2.1.21 on 2026-10-10: 704 advanced circuits in each of 68 window cycles under both, at 355 wake-ups
+// The windows are those of the clock its reporter tightened by hand from the one version made. Recorded on the
+// scaffold in Factorio: 704 advanced circuits in each of 68 window cycles under both, at 355 wake-ups
 // a minute under this one and 464 under the generated one.
 describe("a clock built from windows that are given", () => {
     const WINDOW_CYCLE = 528;
@@ -64,7 +64,7 @@ describe("a clock built from windows that are given", () => {
     // from 7 of 12 starts and 395.5 from the other 5, the generator's own among them. The game shows 354.6: it was in
     // the first, and a run of the simulator from the state the game was recorded in holds what the game held for all
     // 36,400 ticks. From the staged start (empty machines) the generator's own start settles on a third value, 368.2. On the
-    // clock version 0.5.0 made the simulator counts 757 where the game shows 464, mostly on the output inserters. Those
+    // clock version made the simulator counts 757 where the game shows 464, mostly on the output inserters. Those
     // figures count every waiting state; under the new dispatch and its rule "kept-lists" the staged start counts 81.8.
     it("counts the wake-ups of the clock", () => {
         expect(result.stability_check.as_built!.wake_ups!.wake_ups_per_minute).toBeCloseTo(81.8, 1); // from the staged start

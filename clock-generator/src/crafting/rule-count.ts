@@ -1,6 +1,6 @@
 import { compareItems, sameItem, type ItemRef } from "../data/item-ref";
 /**
- * The count of the inserter cost series' rule (factorio-benchmarks, benchmarks/2026-10-12-inserter-cost-2.1.21,
+ * The count of the inserter cost series' rule (factorio-benchmarks, benchmarks/-inserter-cost-,
  * closing/CLOSING-2.md and CLOSING-2-RESULT.md), and the clock-or-unwired call it gives a group of inserters.
  *
  * This is advice only. It is not goal 2's measure (`wakeUps` in wake-ups.ts), which the selection uses and which is

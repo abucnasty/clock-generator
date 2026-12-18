@@ -40,7 +40,7 @@ test("partial stacks remain until consumed and one lane cannot give two stacks i
     expect(() => askCorePart(null, [...steps, { snapshot: { stock: 0, tick: 1 } }])).toThrow("behind");
 });
 
-// The first hands recorded from lanes under backpressure at rest in Factorio 2.1.21, 16-item hands on four-item belt stacks
+// The first hands recorded from lanes under backpressure at rest in Factorio, 16-item hands on four-item belt stacks
 // (docs/belt-pickup/experiments.md, tick-pattern matrix): a stack a tick while the pickup exposes enough of them, then as
 // fast as the belt brings them into reach.
 const TIERS = [["turbo", "turbo-transport-belt"], ["express", "express-transport-belt"], ["fast", "fast-transport-belt"], ["normal", "transport-belt"]] as const;

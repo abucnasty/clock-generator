@@ -1,6 +1,6 @@
 /**
  * A machine's true craft starts, read from what the inserter cost series' extractor dumps hold of it. A port of the
- * series' method (factorio-benchmarks, benchmarks/2026-10-12-inserter-cost-2.1.21,
+ * series' method (factorio-benchmarks, benchmarks/-inserter-cost-,
  * closing/evidence/productivity-recount-1/common.py: `true_events` with `_simulate`, and `truth` of recording_check.py),
  * with its default rule for a craft of a tick or less ("fixed"), and nothing of its other two.
  *
@@ -11,7 +11,7 @@
  * recipe energy)`, and a craft is finished when the progress reaches 1, which pays out at once (a rise of
  * `products_finished`) and starts the next craft when ingredients allow:
  * - a start from rest (the status turns to working from shortage, full output, disabled and so on): the progress is
- *   `delta` after the tick;
+ * `delta` after the tick;
  * - while working on both samples: the progress adds `delta`, and crossing 1 finishes a craft and starts the next.
  * The one unknown is the phase of a craft already running on the first sample. It is fitted over the first run of
  * working ticks: every finish the progress predicts must show as a rise, and a rise of 2 or more on a tick of steady

@@ -14,7 +14,7 @@ import { test_config_paths } from "../tests/configs/paths";
 
 /**
  * The tables of recorded cases of the rules of the game that have no table elsewhere (see rules-of-the-game.ts for
- * where the others are). Each case is a figure read off the game, in Factorio 2.1.21 unless said otherwise.
+ * where the others are). Each case is a figure read off the game, in Factorio unless said otherwise.
  */
 const registryOf = async (path: string): Promise<ReadableEntityRegistry> => createEntityRegistryFromConfig(await loadConfigFromFile(path));
 
@@ -43,7 +43,7 @@ describe("the rules of the game", () => {
             drills: { configs: [{ id: 1, type: "big-mining-drill", mined_item_name: { name: "stone", quality: "normal" }, speed_bonus: 5, productivity,
                 target: { type: "machine", id: 1, ...(stop_margin !== undefined && { stop_margin }) } }] } });
 
-        // recorded in the game (the drills mechanics family, #308): a big mining drill on stone into an assembling
+        // recorded in the game (the drills mechanics family): a big mining drill on stone into an assembling
         // machine 1 stopped at 114 on rail (1 stone a craft, limit 3) and at 214 on landfill (50 a craft, limit 150),
         // at 0.43 to 1.35 stone a tick
         it.each([["rail", 3, 114], ["landfill", 150, 214]])("fills an assembler on %s (limit %i) to %i", (recipe, limit, stop) => {

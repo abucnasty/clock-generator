@@ -140,7 +140,7 @@ function sharedWindows(windows: Map<string, OpenRange[]>, takers: Taker[], windo
  * every machine filled in turn is emptied at the same point of its own turn. Left where they were, one turn would fall
  * while its machine holds its output block, when the machine takes nothing and its taker picks nothing up, and the other
  * turns would not: what the one taker leaves goes to the next, and one machine would get less than the others in every
- * window cycle (Factorio 2.1.21, the original #100 scaffold: 93 against 94 supercapacitors in 16 window cycles). The groups that take
+ * window cycle (the original scaffold: 93 against 94 supercapacitors in 16 window cycles). The groups that take
  * turns are returned, each in the order of its turns, for the check that every turn has room (`turnsWithoutRoom`).
  */
 function chainTurns(entity_registry: ReadableEntityRegistry, windows: Map<string, OpenRange[]>, takers: readonly Taker[], window_cycle_ticks: number,
@@ -234,7 +234,7 @@ export function heldAtTurn(machine: Machine, turn_start: number, hand_starts: re
 /**
  * Whether a machine that holds `held` of its product has room for the turn that fills it: below its ingredient block less one
  * payout (a craft it finishes as the turn opens). At the block it takes no ingredients, and its taker, holding a part hand,
- * picks nothing up (Factorio 2.1.21, the original #100 scaffold).
+ * picks nothing up (the original scaffold).
  */
 export function roomAtTurn(machine: Machine, held: number): boolean {
     return machine.output.output_block === null || held < machine.output.output_block.ingredients_blocked_at - machine.output.ingredient.amount;
@@ -337,41 +337,41 @@ export function roundRobinPollingCycles(entity_registry: ReadableEntityRegistry,
 /**
  * Hands in one run, in groups: the windows of a build whose machines get their ingredients from sources that are
  * read (a machine, a chest, a belt, a mining drill into the machine) and hand their products on to a belt or a chest.
- * Made from the plan's hand counts and these rules of the game (Factorio 2.1.21):
+ * Made from the plan's hand counts and these rules of the game:
  *
  * - a stack inserter swings once every `cycle` ticks while it is enabled and the sink takes its hand, and a machine
- *   takes a hand while it holds less than its insertion limit, so an inserter whose `h` hands a window cycle follow each
- *   other without reaching the limit (`computeMaxSwingsPerSubCycle`) moves them all in one window that opens at the tick
- *   its first hand starts. The window is long enough to start every hand the machine can take, `S` of them, and no
- *   longer: `(S - 1) x cycle + 2` ticks (the last hand starts inside it, and a combinator takes a tick), and the room for
- *   one more hand more where it picks up from a belt (laneHandRoomTicks). `S` is `h + 1` where the machine's limit refuses another hand after
- *   `h` (room for at most `h + 1`), and `h` where it would take it (more room than that: another hand is a surplus) and
- *   the surplus guard is on for it: for every such inserter that takes from a machine or a chest (`surplus_guard`), or only
- *   for those the extra start would leave busy all the time (`per_taker_guard`);
+ * takes a hand while it holds less than its insertion limit, so an inserter whose `h` hands a window cycle follow each
+ * other without reaching the limit (`computeMaxSwingsPerSubCycle`) moves them all in one window that opens at the tick
+ * its first hand starts. The window is long enough to start every hand the machine can take, `S` of them, and no
+ * longer: `(S - 1) x cycle + 2` ticks (the last hand starts inside it, and a combinator takes a tick), and the room for
+ * one more hand more where it picks up from a belt (laneHandRoomTicks). `S` is `h + 1` where the machine's limit refuses another hand after
+ * `h` (room for at most `h + 1`), and `h` where it would take it (more room than that: another hand is a surplus) and
+ * the surplus guard is on for it: for every such inserter that takes from a machine or a chest (`surplus_guard`), or only
+ * for those the extra start would leave busy all the time (`per_taker_guard`);
  * - rule F: an inserter that fills a machine and moves a fraction of a hand per cycle (15/8) is planned at the next whole
- *   number of hands, which makes its count whole in one cycle. The machine's limit refuses the surplus, so it moves the
- *   fraction on average. The window cycle is the cycles in which the inserters that take the output out move whole hands
- *   (`roundRobinPollingCycles`);
+ * number of hands, which makes its count whole in one cycle. The machine's limit refuses the surplus, so it moves the
+ * fraction on average. The window cycle is the cycles in which the inserters that take the output out move whole hands
+ * (`roundRobinPollingCycles`);
  * - a machine makes a source's output at a rate and holds up to its output block, so the takers of one source cannot
- *   all draw their hands together: more than the block plus what the source makes in the window is not there. The
- *   machines taking from one source are split into the fewest groups for which each group's draw fits, and the groups
- *   open their windows evenly over the window cycle;
+ * all draw their hands together: more than the block plus what the source makes in the window is not there. The
+ * machines taking from one source are split into the fewest groups for which each group's draw fits, and the groups
+ * open their windows evenly over the window cycle;
  * - an output inserter swings once a window cycle, in a window of one tick at the start of its machine's group (an output of
- *   more hands in a window of `h x cycle + 1` ticks), and its machine's input windows open at or after it, never before:
- *   a machine is refilled after its hand has left;
+ * more hands in a window of `h x cycle + 1` ticks), and its machine's input windows open at or after it, never before:
+ * a machine is refilled after its hand has left;
  * - an inserter whose hands, rounded up, take the window cycle (a window of its hands and the offset reaches it) is busy all the time:
- *   a window would only make gaps between hands that follow each other, so it has none and stays enabled;
+ * a window would only make gaps between hands that follow each other, so it has none and stays enabled;
  * - a mining drill drops the whole of what it mined in a tick it is enabled, up to the machine's limit, and the machine
- *   holds the rest for the next window, so its window is as many ticks as it takes to mine what its machine takes of it
- *   in a window cycle (`drillWindowTicks`), at least two; the drills of one group of machines share one window, the longest any of
- *   them needs, which opens with the group's inputs;
+ * holds the rest for the next window, so its window is as many ticks as it takes to mine what its machine takes of it
+ * in a window cycle (`drillWindowTicks`), at least two; the drills of one group of machines share one window, the longest any of
+ * them needs, which opens with the group's inputs;
  * - where a source machine is itself filled by other inserters (a chain of machines), the windows go in the order of the
- *   chain, from the output: the output machines' inputs from belts and chests, then those from machines, each stage
- *   when the previous one's window ends, and the inserters that fill a source machine a tick after the one that takes
- *   from it, so the machine is emptied before it is filled. One group serves such a chain (the draw against a source's
- *   block and rate is not the test there; the clock-only runs are). Takers of one machine that it cannot serve together
- *   take turns (`turnOffsets`), and every machine filled in turn must have room when its turn opens: what it made since the
- *   last hand out of it started, below its ingredient block less one payout (`heldAtTurn`, `roomAtTurn`).
+ * chain, from the output: the output machines' inputs from belts and chests, then those from machines, each stage
+ * when the previous one's window ends, and the inserters that fill a source machine a tick after the one that takes
+ * from it, so the machine is emptied before it is filled. One group serves such a chain (the draw against a source's
+ * block and rate is not the test there; the clock-only runs are). Takers of one machine that it cannot serve together
+ * take turns (`turnOffsets`), and every machine filled in turn must have room when its turn opens: what it made since the
+ * last hand out of it started, below its ingredient block less one payout (`heldAtTurn`, `roomAtTurn`).
  *
  * Throws RoundRobinPollingNotApplicable where the build does not fit this, or the hands do not follow each other under the limit,
  * and TurnWithoutRoom where a turn would open while its machine holds its block.

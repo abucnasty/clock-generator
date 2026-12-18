@@ -10,7 +10,7 @@ export const EntityType = {
 
 export type EntityType = typeof EntityType[keyof typeof EntityType];
 
-// Factorio 2.0 uses 16 directions
+// Factorio uses 16 directions
 export const Direction = {
     NORTH: 0,
     EAST: 4,

@@ -92,7 +92,7 @@ describe("output swing counts above the planned one", () => {
     // a cycle takes its output swings from a machine that holds the planned count when they start: the count three
     // above it held on no sample or fixture but as a multiple of the planned count (6 at 3)
     it("are tried up to two above it, and three above only where that is a multiple of it", async () => {
-        // PROCESSING_UNIT_15_CHEST_FED was the case of a planned 2 until its infinity chest gave the game's item first (#617): 1
+        // PROCESSING_UNIT_15_CHEST_FED was the case of a planned 2 until its infinity chest gave the game's item first: 1
         const units = planClockAlternatives(await loadConfigFromFile(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY), options);
         expect(units.context.planned_swings).toBe(2);
         expect(swingTasks(units)).toEqual(["swings-3", "swings-4", "swings-1"]);
@@ -103,7 +103,7 @@ describe("output swing counts above the planned one", () => {
         const grenade = planClockAlternatives(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY), options);
         expect(grenade.context.planned_swings).toBe(1);
         expect(swingTasks(grenade)).toEqual(["swings-2", "swings-3"]);
-        // planning the three builds generates their clocks, which the shaping of the enable windows against ghost wakeups slowed (#695)
+        // planning the three builds generates their clocks, which the shaping of the enable windows against ghost wakeups slowed
     }, 120_000);
 });
 
@@ -111,7 +111,7 @@ describe("the fractional swings task", () => {
     const ids = (plan: ReturnType<typeof planClockAlternatives>) => plan.tasks.map(task => task.id);
 
     // every inserter's hands a cycle come out whole at the primary's own count, which it held on its first plan
-    // on logistic science it is left out as well, where the primary keeps the belt pickup slack inside its windows (#595)
+    // on logistic science it is left out as well, where the primary keeps the belt pickup slack inside its windows
     // and the run of fractional swings, which adds the slack, makes the same windows with it: a clock the primary beats
     it("is left out where it would make the primary clock again, which made anyway it does", async () => {
         // from the cold start, where the fractional task's run makes the primary clock again (from the backpressure start the

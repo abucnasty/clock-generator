@@ -14,10 +14,10 @@ import {assertFeedBacksUp, PickupClockScenario} from "./pickup-clock-capture";
  * The logistic science build with direct insertion (`LOGISTIC_SCIENCE_240_DIRECT_INSERT`, 240 packs a second over 6 copies, 40 a second a
  * copy): two science assemblers fed transport belts by one foundry between them, whose plates and gears come from two casting
  * foundries on molten iron from infinity pipes, and fed inserters from a turbo belt each; each puts its packs onto another belt that a
- * loader drains into a void chest (#442). The sample's scaffold is one copy. Two infinity chests put the inserters onto their belts through a
+ * loader drains into a void chest. The sample's scaffold is one copy. Two infinity chests put the inserters onto their belts through a
  * stack inserter each, and the belts end where the last inserter takes from them.
  *
- * The generator's euclidean_swings clock for the config (the selected one until #595; made with backpressure at its belt pickups, since
+ * The generator's euclidean_swings clock for the config (the selected one until; made with backpressure at its belt pickups, since
  * every lane of its input belts states a dead end) runs on it, wired to the copy: the losses the build has are the supply of inserters
  * (cut from every belt) and the packs not taken away (the two loaders removed). The molten iron has no loss: no belt or chest carries it.
  */
@@ -29,7 +29,7 @@ export interface LogisticDirectInsertClockCase {
     backpressure?: boolean;
 }
 
-/** The id of the alternative the generated clock is: 96 ticks of fractional swings, the selected one for the config as it is until #595 */
+/** The id of the alternative the generated clock is: 96 ticks of fractional swings, the selected one for the config as it is until */
 export const GENERATED_ALTERNATIVE = "euclidean_swings";
 
 export function logisticDirectInsertClockCases(): LogisticDirectInsertClockCase[] {

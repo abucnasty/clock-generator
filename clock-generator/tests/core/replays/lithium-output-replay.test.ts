@@ -21,11 +21,11 @@ interface RecordedClock {
 }
 
 /**
- * Two clocks recorded on the lithium plate build (Factorio 2.1.24, warm-up 3,600 ticks), with only the output path changed
+ * Two clocks recorded on the lithium plate build (warm-up 3,600 ticks), with only the output path changed
  * between the runs of a clock:
  * - `short_in_game` (4,320 ticks, 5,760 plates a window cycle): 5,120, 5,664, 5,680 and 5,680 as built; 5,152 then 5,728
- *   three times with furnaces 7 and 8 into a chest that removes all; 5,760 in each of four with furnaces 3, 4, 7 and 8
- *   into it
+ * three times with furnaces 7 and 8 into a chest that removes all; 5,760 in each of four with furnaces 3, 4, 7 and 8
+ * into it
  * - `holds_in_game` (2,160 ticks): its 2,880 plates in every window cycle as built, at four starts
  */
 const LITHIUM_CLOCKS: Readonly<Record<"short_in_game" | "holds_in_game", RecordedClock>> =

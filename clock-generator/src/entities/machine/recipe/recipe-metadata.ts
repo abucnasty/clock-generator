@@ -41,7 +41,7 @@ export function fixedFluidProduct(name: string, ingredients: readonly Ingredient
 }
 
 /**
- * A result's chance: `probability` before Factorio 2.1; since 2.1 `independent_probability` (the jellynut seed, rolled on
+ * A result's chance: `probability` before Factorio; since 2.1 `independent_probability` (the jellynut seed, rolled on
  * its own; recycling iron ore gives the ore back at 0.25) or `shared_probability`, a slice {min, max} of one roll shared
  * by the recipe's results (uranium processing: uranium-235 takes 0 to 0.007 of it, uranium-238 the rest; the asteroid
  * reprocessing recipes' results the same way), whose chance is max less min. `extra_count_fraction` is the chance of

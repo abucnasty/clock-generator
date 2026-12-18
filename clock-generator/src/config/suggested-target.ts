@@ -314,7 +314,7 @@ function heldToBuild(suggestion: SuggestedTarget, machines: readonly MachineConf
 
 /**
  * The setpoint to suggest for a paste from the sidecar mod: the export's own `suggested_target` when it is valid, else
- * the one worked out from the machines (an export from a mod before 0.8.0), else None. With the paste's inserters and
+ * the one worked out from the machines (an export from a mod), else None. With the paste's inserters and
  * belts, it is held to the belt the product is put on; with the rest of the paste too, to the engine's most for the
  * whole build. The lowest of the three is the suggestion, and the one that decides it is named.
  */

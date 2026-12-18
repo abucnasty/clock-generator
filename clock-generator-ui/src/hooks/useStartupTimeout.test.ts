@@ -5,7 +5,7 @@ import { STARTUP_TIMEOUT_MS, type StartupProgress } from '../utils/startupSteps'
 import { useStartupTimeout } from './useStartupTimeout';
 
 const ALL_DONE: StartupProgress = { data_loaded: true, engine_ready: true, workers_ready: true, config_loaded: true, store_opened: true, results_restored: true };
-// the report of 2026-11-07: on WebKit the engine's worker loaded the data and never answered its first question
+// on WebKit the engine's worker loaded the data and never answered its first question
 const ENGINE_SILENT: StartupProgress = { ...ALL_DONE, engine_ready: false, workers_ready: false, config_loaded: false, store_opened: false, results_restored: false };
 
 beforeEach(() => {

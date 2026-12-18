@@ -93,7 +93,7 @@ test.each([
 });
 
 /**
- * Ten window cycles of agricultural science recorded in Factorio 2.1.24 (the clock 3450755e from its staged start, 84 eggs in
+ * Ten window cycles of agricultural science recorded in Factorio (the clock 3450755e from its staged start, 84 eggs in
  * each egg machine), counted against the game's over the ten window cycles: its loop of eggs does not repeat each window cycle.
  */
 test("the rule on the run's states wakes the inserters of agricultural science where the game does, and its biochambers take fuel at the game's ticks", () => {
@@ -140,7 +140,7 @@ test("the rule on the run's states wakes the inserters of agricultural science w
 });
 
 /**
- * Ten settled window cycles of metallurgic science recorded in Factorio 2.1.24 (wake-ups-capture-metallurgic-science-2.1.24.json.zst,
+ * Ten settled window cycles of metallurgic science recorded in Factorio (wake-ups-capture-metallurgic-science-.json.zst,
  * the clock cec15038), run on the core from the game's machines and hands at the first counted sample, its update list
  * observed (the member `wake_activations`, asked by name): the Activations its machines made, not a control's opening edge
  * nor a hand's transfer. Inserters 4 and 5 take ore from a backed-up turbo belt into a machine that refuses it at its

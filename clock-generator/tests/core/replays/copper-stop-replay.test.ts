@@ -12,7 +12,7 @@ import { sharedLaneRunsOf } from "../../../src/crafting/shared-lane-verdict";
 import { differingColumns, laneWaits } from "../copies-comparison";
 
 /**
- * The game's copper stop on the nine copies of AUTOMATION_SCIENCE_240 with one output swing (issue #737, the P1 cut): the
+ * The game's copper stop on the nine copies of AUTOMATION_SCIENCE_240 with one output swing (the P1 cut): the
  * copper feeders of the scaffold stop 11 tiles before copy 1's pickup, with the belt between them full, and start again
  * 1,466 ticks later. Per tick from the cut to the end of the recording (13,998), each copy's copper, gears, packs,
  * crafting and productivity bars, its taker's hand and its output hand, as the game's probe read them at the start of

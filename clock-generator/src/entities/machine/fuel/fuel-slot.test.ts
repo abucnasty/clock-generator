@@ -14,7 +14,7 @@ describe("the fuel slot's insertion limit", () => {
         return FuelSlot.create(fuel, FuelConsumption.fromCraftingSpeed(source, fuel, 50, 1, energy_consumption_bonus)).automated_insertion_limit;
     };
 
-    // the lowest count an always enabled inserter let the slot of a biochamber fall to, in Factorio 2.1
+    // the lowest count an always enabled inserter let the slot of a biochamber fall to, in Factorio
     it.each([
         [495, 5], [620, 6], [670, 7], [814.97, 8], [926.17, 9], [1020, 9],
         [1102.6, 10], [1177.22, 11], [1309.8, 12], [1369.9, 12], [1426.7, 13],

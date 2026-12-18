@@ -2,7 +2,7 @@ import type { Config } from '../../src/config/schema';
 
 /**
  * A rocket fuel sample (ROCKET_FUEL_60: three biochambers, the jelly inserters 6 to 9 from machine 2 into machines 1 and 3) with
- * those four inserters at a hand of 15, where the sample has 16: the build that was a sample of its own before 0.27.1
+ * those four inserters at a hand of 15, where the sample has 16: the build that was a sample of its own
  */
 export const withJellyHandsOf15 = (config: Config): Config => ({
     ...config,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ConfigSchema } from "./schema";
 
 // What a config keeps for labels and tools, which no engine decision reads: a machine's prototype and qualities, a
-// buffer chest's prototype, and where inserters, drills, machines and chests stand (Sidecar 0.12.0 exports them)
+// buffer chest's prototype, and where inserters, drills, machines and chests stand (Sidecar exports them)
 describe("labels and positions in a config", () => {
     const base = {
         setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 1, copies: 1 },

@@ -871,7 +871,7 @@ it('replays detailed activity through the real worker query without changing the
 });
 
 describe('a captured inserter kind, quality and filter mode', () => {
-    // A build file (its pickup captured as the Sidecar 0.11.0 captured it): a legendary stack inserter picks up from a straight belt, a normal fast inserter empties the machine
+    // A build file with a Sidecar-captured pickup: a legendary stack inserter picks up from a straight belt, a normal fast inserter empties the machine
     const pickup = { type: 'belt', id: 1, near_lane: 1, pickup_length: 1, pickup_layout: 'side-straight', pickup_capture: { status: 'supported',
         entity_type: 'transport-belt', entity_name: 'turbo-transport-belt', model: 'belt', model_version: 2 } };
     const exported = (input: object = {}, output: object = {}) => ({
