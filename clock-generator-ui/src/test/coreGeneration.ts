@@ -156,8 +156,12 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         };
         const waiting = tasks.filter(task => task.only_when_needed && !task.coordinated_sources && !task.region_layer);
         for (const task of orderAlternativeTasks(tasks.filter(task => !task.only_when_needed && !task.coordinated_sources && !task.region_layer))) await run(task);
-        // as the page dispatches them: the searches, then the fallbacks, then the swing counts whose wake-ups the long run cannot count
-        const searches = waiting.filter(task => !task.fallback);
+        // as the page dispatches them: deferred lower swing counts, then the searches, then the fallbacks, then the swing counts whose wake-ups the long run cannot count
+        const deferred_lower = waiting.filter(task => task.deferred_lower_swings === true);
+        if (deferred_lower.length > 0 && stableClockOnOffer(runs, it => it.ranking) === undefined) {
+            for (const task of orderAlternativeTasks(deferred_lower)) await run(task);
+        }
+        const searches = waiting.filter(task => !task.fallback && task.deferred_lower_swings !== true);
         const fallbacks = waiting.filter(task => task.fallback === true && task.wake_less_fallback !== true);
         const stage = searches.length > 0 ? searches : fallbacks;
         const chosen = searches.length > 0 ? searchesToRun(runs, it => it.ranking, stage, planned.context.window_cycle_ticks) : searchesAreNeeded(runs, it => it.ranking) ? stage : [];

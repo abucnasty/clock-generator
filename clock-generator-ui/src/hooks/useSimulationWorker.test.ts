@@ -11,6 +11,7 @@ import { formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { pendingClockName } from '../utils/strategyNames';
 import { useSimulationWorker } from './useSimulationWorker';
+import { acceptPlan, type Generation } from './simulationWorkerState';
 import type { CoreTaskCounts } from '../worker/coreTally';
 import { statusOf } from '../utils/clockSummary';
 
@@ -94,7 +95,7 @@ function checkOnNewWorker(index: number) {
 }
 
 /** A task of a plan, which runs on every build unless the fields say otherwise */
-const task = (id: string, label: string, fields: Pick<Partial<ClockAlternativeTask>, 'only_when_needed' | 'fallback' | 'wake_less_fallback' | 'coordinated_sources' | 'region_layer'> = {}): ClockAlternativeTask =>
+const task = (id: string, label: string, fields: Pick<Partial<ClockAlternativeTask>, 'only_when_needed' | 'deferred_lower_swings' | 'fallback' | 'wake_less_fallback' | 'coordinated_sources' | 'region_layer'> = {}): ClockAlternativeTask =>
     ({ id, label, only_when_needed: false, ...fields });
 const two_tasks = [task('one', 'One'), task('two', 'Two')];
 const remaining = task('remaining', 'Remaining');
@@ -784,6 +785,131 @@ describe('tasks alongside the primary alternative', () => {
         });
     });
 
+    describe('deferred lower output swing counts', () => {
+        const unstable = (id: string) => {
+            const clock = selectionClock(id, 1);
+            return { ...clock, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+        };
+        const uncounted = (id: string) => {
+            const clock = selectionClock(id, 1);
+            return { ...clock, ranking: { ...clock.ranking, wake_ups_per_minute: null }, assessment: { ...clock.assessment, wake_ups_per_minute: null } } as ClockAlternativeView;
+        };
+        const first_batch = task('one', 'One');
+        const deferred_one = task('swings-100', 'Takt Batches: 100 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
+        const deferred_two = task('swings-96', 'Takt Batches: 96 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
+        const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
+        const fallback = task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true });
+        const wake_less = task('swings-99', 'Takt Batches: 99 output swings each output cycle', { only_when_needed: true, fallback: true, wake_less_fallback: true });
+        const per_branch = task('per-branch', 'Coordinated sources', { coordinated_sources: true });
+        const full_tasks = [first_batch, deferred_one, deferred_two, search, fallback, wake_less, per_branch];
+
+        const start = (tasks: ClockAlternativeTask[] = full_tasks, context = { window_cycle_ticks: 1200 } as ClockAlternativeContext) => {
+            generate();
+            const run_id = answerPlan(tasks, null, { context });
+            const requests = () => workers.flatMap(w => w.requests('task')).filter(m => m.runId === run_id);
+            const requested = () => requests().map(m => m.taskId).sort();
+            const finish = (task_id: string, clocks: ClockAlternativeView[] | null) => finishTask(run_id, task_id, clocks && { signature: task_id, alternatives: clocks });
+            return { run_id, requests, requested, finish };
+        };
+
+        it.each([5, 0])('skips deferred counts when a counted stable clock is on offer (%i wake-ups/min) without listing them as skipped or pending', async (wake_ups) => {
+            cores(4);
+            await initialize();
+            const totals: (number | null)[] = [];
+            const stop = latest().progress_store.subscribe(() => {
+                const current = latest().progress_store.get();
+                if (current !== null) totals.push(current.total);
+            });
+            const { requested, finish } = start();
+            expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_one));
+            expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_two));
+            expect(latest().progress_store.get()?.total).toBe(3);
+
+            finish('one', [selectionClock('one', wake_ups)]);
+            expect(requested()).toEqual(['one', 'per-branch'].sort());
+            expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_one));
+            expect(latest().pending_alternatives).not.toContain(pendingClockName(deferred_two));
+            expect(latest().progress_store.get()?.total).toBe(3);
+
+            finish('per-branch', null);
+            stop();
+            const done = latest();
+            expect(done.is_running).toBe(false);
+            expect(done.skipped_searches).toEqual([pendingClockName(search)]);
+            expect(done.pending_alternatives).toEqual([]);
+            expect(totals.filter(total => total !== null)).toEqual(expect.arrayContaining([3]));
+            expect(totals.every(total => total === null || total === 3)).toBe(true);
+        });
+
+        it('lets an improving search run via searchesToRun after skipping deferred counts', async () => {
+            cores(4);
+            await initialize();
+            const improving_search = task('derived', 'Time-Study Windows', { only_when_needed: true });
+            const { requests, requested, finish } = start(
+                [first_batch, deferred_one, deferred_two, improving_search, fallback, wake_less, per_branch],
+                { window_cycle_ticks: 120 } as ClockAlternativeContext,
+            );
+            finish('one', [selectionClock('one', 5)]);
+            expect(requested()).toEqual(['one', 'derived'].sort());
+            expect(requests().find(it => it.taskId === 'derived')?.confirmationCut?.incumbent.id).toBe('one');
+            finish('derived', [selectionClock('derived', 3)]);
+            expect(requested()).toEqual(['one', 'derived', 'per-branch'].sort());
+            finish('per-branch', null);
+            expect(latest().is_running).toBe(false);
+            expect(latest().skipped_searches).toEqual([]);
+        });
+
+        it.each(['unstable', 'uncounted'] as const)('runs deferred counts before searches and later stages without a confirmation cut when the first batch is %s', async (kind) => {
+            cores(4);
+            await initialize();
+            const { requests, requested, finish } = start();
+            expect(latest().progress_store.get()?.total).toBe(3);
+
+            const makeReply = (id: string) => kind === 'unstable' ? unstable(id) : uncounted(id);
+            finish('one', [makeReply('one')]);
+
+            expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id].sort());
+            for (const id of [deferred_one.id, deferred_two.id]) {
+                expect(requests().find(it => it.taskId === id)?.confirmationCut).toBeUndefined();
+            }
+            expect(latest().pending_alternatives).toContain(pendingClockName(deferred_one));
+            expect(latest().pending_alternatives).toContain(pendingClockName(deferred_two));
+            expect(latest().progress_store.get()?.total).toBe(5);
+
+            finish(deferred_one.id, [makeReply(deferred_one.id)]);
+            expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id].sort());
+            finish(deferred_two.id, [makeReply(deferred_two.id)]);
+
+            if (kind === 'unstable') {
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id].sort());
+                finish(search.id, [unstable(search.id)]);
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id, fallback.id].sort());
+                finish(fallback.id, null);
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id, fallback.id, wake_less.id].sort());
+                finish(wake_less.id, [selectionClock(wake_less.id, 2)]);
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, search.id, fallback.id, wake_less.id, per_branch.id].sort());
+            } else {
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, wake_less.id].sort());
+                finish(wake_less.id, [selectionClock(wake_less.id, 2)]);
+                expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id, wake_less.id, per_branch.id].sort());
+            }
+            finish(per_branch.id, null);
+            expect(latest().is_running).toBe(false);
+        });
+
+        it('runs deferred counts in an output swing pass where the counted stable clock fails qualifiesAtOutputWait', async () => {
+            cores(4);
+            await initialize();
+            const pass = { limit: { through_count: 4, wait: 600, swing_ticks: 1200, placement: 'after' }, wait: 600 };
+            const { requests, requested } = start(full_tasks, { window_cycle_ticks: 1200, output_swing_pass: pass } as unknown as ClockAlternativeContext);
+            const late = { ...selectionClock('one', 1), judged_output_wait: 900, insights: [] } as unknown as ClockAlternativeView;
+            const early = { ...uncounted('one-long'), judged_output_wait: 300, insights: [] } as unknown as ClockAlternativeView;
+            finishTask(workers.flatMap(w => w.requests('task')).at(-1)!.runId, 'one', { signature: 'one', alternatives: [late, early] });
+            expect(requested()).toEqual(['one', deferred_one.id, deferred_two.id].sort());
+            expect(requests().filter(it => it.taskId === deferred_one.id || it.taskId === deferred_two.id).every(it => it.confirmationCut === undefined)).toBe(true);
+        });
+    });
+
     describe('the stable clock a search is cut against', () => {
         const unstable = (id: string) => {
             const clock = selectionClock(id, 1);
@@ -1140,6 +1266,115 @@ describe('tasks alongside the primary alternative', () => {
             expect(stages(resumed.values)).toEqual(stages(fresh.values));
         });
 
+        it('resumes Search deeper with a skipped deferred lower count, reuses earlier slots, reruns dependent later slots and matches fresh deeper', async () => {
+            cores(2);
+            await initialize();
+            const early = task('swings-1', 'Takt Batches: 1 output swing each output cycle');
+            const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
+            const deferred = task('swings-100', 'Takt Batches: 100 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
+            const later = task('swings-2', 'Takt Batches: 2 output swings each output cycle');
+            const context = { window_cycle_ticks: 1200 } as ClockAlternativeContext;
+            const run = (id: string, wake_ups: number, deeper = false) => ({
+                signature: id,
+                parts: [part(id)],
+                alternatives: [{ ...selectionClock(id, wake_ups), assumptions: { ...selectionClock(id, wake_ups).assumptions,
+                    ...(deeper && { overrides: { search_for_fewer_wake_ups: true } }) } }],
+            });
+            const default_plan = [early, search, deferred, later, coordinated_sources];
+            const fresh_deeper_plan = [
+                early,
+                { id: search.id, label: search.label, only_when_needed: false },
+                { id: deferred.id, label: deferred.label, only_when_needed: false },
+                later,
+                coordinated_sources,
+            ];
+            const followProgress = () => {
+                const store = latest().progress_store;
+                const values: ReturnType<typeof store.get>[] = [];
+                const stop = store.subscribe(() => values.push(store.get()));
+                return { values, stop };
+            };
+            const view = () => {
+                expect(latest().is_running).toBe(false);
+                const { alternatives, selected_alternative_index, skipped_searches, not_made, searched_deeper } = latest();
+                return { alternatives, selected_alternative_index, skipped_searches, not_made, searched_deeper };
+            };
+
+            const fresh = followProgress();
+            generate(config, true);
+            const fresh_id = answerPlan(fresh_deeper_plan, run('primary', 10, true), { context });
+            finishTask(fresh_id, early.id, run('early', 8, true));
+            finishTask(fresh_id, search.id, null);
+            finishTask(fresh_id, deferred.id, run('deferred', 4, true));
+            finishTask(fresh_id, later.id, run('later', 6, true));
+            finishTask(fresh_id, coordinated_sources.id, run('composed', 2, true));
+            fresh.stop();
+            const fresh_view = view();
+
+            const plans_before = workers[0].requests('plan').length;
+            generate();
+            const default_id = answerPlan(default_plan, run('primary', 10), { context });
+            finishTask(default_id, early.id, run('early', 8));
+            finishTask(default_id, later.id, run('later', 6));
+            finishTask(default_id, coordinated_sources.id, run('composed-default', 5));
+            expect(latest().is_running).toBe(false);
+            expect(latest().skipped_searches).toEqual([pendingClockName(search)]);
+            expect(workers[0].requests('plan')).toHaveLength(plans_before + 1);
+
+            const resumed = followProgress();
+            generate(config, true);
+            expect(workers[0].requests('plan')).toHaveLength(plans_before + 1);
+            const resumedRequests = () => workers.flatMap(w => w.requests('task')).filter(r => r.runId !== fresh_id && r.runId !== default_id);
+            const resumed_id = resumedRequests().at(-1)!.runId;
+            expect(resumedRequests().map(r => r.taskId)).toEqual([search.id]);
+            finishTask(resumed_id, search.id, null);
+            expect(resumedRequests().map(r => r.taskId)).toEqual([search.id, deferred.id]);
+            finishTask(resumed_id, deferred.id, run('deferred', 4, true));
+            expect(resumedRequests().map(r => r.taskId)).toEqual([search.id, deferred.id, later.id]);
+            expect(resumedRequests().at(-1)?.assessedSignatures).toEqual(['primary', 'early', 'deferred']);
+            finishTask(resumed_id, later.id, run('later', 6, true));
+            expect(resumedRequests().map(r => r.taskId)).toEqual([search.id, deferred.id, later.id, coordinated_sources.id]);
+            expect(resumedRequests().at(-1)?.coordinatedSources?.recommended_id).toBe('deferred');
+            finishTask(resumed_id, coordinated_sources.id, run('composed', 2, true));
+            resumed.stop();
+
+            expect(resumedRequests().map(r => r.taskId)).not.toContain(early.id);
+            const stages = (values: typeof fresh.values) => values.map(progress => progress && ({
+                step: progress.step, completed: progress.completed, total: progress.total,
+            }));
+            expect(stages(resumed.values)).toEqual(stages(fresh.values));
+            expect(view()).toEqual(fresh_view);
+
+            // Verify acceptPlan strips deferred_lower_swings on resume so tasks match a fresh deeper plan by value.
+            const generation = {
+                reused_pass: {},
+                resume: {},
+                assumptions: null,
+                context: null,
+                tasks: [],
+                smaller_time_study_slot: 0,
+                runs: [],
+                composition_parts: [],
+                not_made: [],
+                waiting: [],
+                last: [],
+                region_last: [],
+                queue: [],
+                primary_pending: false,
+                assessed_signatures: [],
+            } as unknown as Generation;
+            acceptPlan(generation, {
+                type: 'planned',
+                runId: 99,
+                primarySignature: 'primary',
+                context,
+                assumptions: { startDependenceRequested: false },
+                tasks: default_plan,
+            });
+            expect(generation.tasks).toEqual(fresh_deeper_plan);
+            expect(generation.tasks.every(it => !Object.prototype.hasOwnProperty.call(it, 'deferred_lower_swings'))).toBe(true);
+        });
+
         it('delivers the same fill rows with an observer after the default run as on fresh Search deeper', async () => {
             cores(2);
             await initialize();
@@ -1219,6 +1454,54 @@ describe('tasks alongside the primary alternative', () => {
             expect(workers.flatMap(worker => worker.requests('plan')).at(-1)?.config).toMatchObject({
                 setpoint: { items_per_second: 2 }, overrides: { search_for_fewer_wake_ups: true },
             });
+        });
+
+        it('stops cleanly while deferred lower counts are running and starts a fresh Search deeper plan afterwards', async () => {
+            cores(4);
+            await initialize();
+            const unstable = (id: string) => {
+                const clock = selectionClock(id, 1);
+                return { ...clock, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+            };
+            const first_batch = task('one', 'One');
+            const deferred_one = task('swings-100', 'Takt Batches: 100 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
+            const deferred_two = task('swings-96', 'Takt Batches: 96 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
+            const search = task('full-hand', 'Pitch Pickups', { only_when_needed: true });
+
+            generate();
+            const run_id = answerPlan([first_batch, deferred_one, deferred_two, search, coordinated_sources], null, { context: { window_cycle_ticks: 1200 } as ClockAlternativeContext });
+            finishTask(run_id, first_batch.id, { signature: 'one', alternatives: [unstable('one')] });
+            const requested_before_stop = workers.flatMap(w => w.requests('task')).filter(r => r.runId === run_id).map(r => r.taskId);
+            expect(requested_before_stop).toContain(deferred_one.id);
+            expect(requested_before_stop).not.toContain(search.id);
+            expect(latest().pending_alternatives).toContain(pendingClockName(deferred_one));
+
+            call(hook => hook.cancel());
+            expect(latest().is_running).toBe(false);
+            expect(latest().pending_alternatives).toEqual([]);
+
+            finishTask(run_id, deferred_one.id, { signature: 'late', alternatives: [selectionClock('late', 0)] });
+            expect(latest().is_running).toBe(false);
+            expect(latest().alternatives.map(clock => clock.id)).not.toContain('late');
+
+            const plans_before = workers.flatMap(worker => worker.requests('plan')).length;
+            generate(config, true);
+            const plans_after = workers.flatMap(worker => worker.requests('plan'));
+            expect(plans_after).toHaveLength(plans_before + 1);
+            expect(plans_after.at(-1)?.config.overrides?.search_for_fewer_wake_ups).toBe(true);
+            const deeper_plan = [
+                first_batch,
+                { id: deferred_one.id, label: deferred_one.label, only_when_needed: false },
+                { id: deferred_two.id, label: deferred_two.label, only_when_needed: false },
+                { id: search.id, label: search.label, only_when_needed: false },
+                coordinated_sources,
+            ];
+            const deeper_id = answerPlan(deeper_plan, null, {
+                planner: workers.find(w => w.requests('plan').some(r => r.runId === plans_after.at(-1)!.runId))!,
+                context: { window_cycle_ticks: 1200 } as ClockAlternativeContext,
+            });
+            const deeper_requests = workers.flatMap(w => w.requests('task')).filter(r => r.runId === deeper_id).map(r => r.taskId);
+            expect(deeper_requests).toContain(deferred_one.id);
         });
 
         it.each([false, true])('has no region input with only the short clock in deeper mode=%s', async deeper => {

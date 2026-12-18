@@ -432,8 +432,13 @@ describe("swing counts whose counter is too long for the long run to count wake-
             expect(swings.filter(task => task.wake_less_fallback === true).map(task => Number(task.id.slice(7))).sort((a, b) => a - b))
                 .toEqual([...stone_wake_less].sort((a, b) => a - b));
             expect(swings.find(task => task.id === "swings-99")).toMatchObject({only_when_needed: true, fallback: true, wake_less_fallback: true});
-            expect(swings.find(task => task.id === "swings-100")).toMatchObject({only_when_needed: false});
-            expect(swings.find(task => task.id === "swings-100")?.wake_less_fallback).toBeUndefined();
+            const initial = swings.find(task => task.id === "swings-24");
+            expect(initial).toMatchObject({only_when_needed: false});
+            expect(initial?.deferred_lower_swings).toBeUndefined();
+            const deferred = swings.find(task => task.id === "swings-100");
+            expect(deferred).toMatchObject({only_when_needed: true, deferred_lower_swings: true});
+            expect(deferred?.fallback).toBeUndefined();
+            expect(deferred?.wake_less_fallback).toBeUndefined();
         });
 
         it("waits as a fallback of its own on a build whose primary plans the other counts on an internal count", async () => {
