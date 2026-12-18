@@ -91,6 +91,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
     const send = await startWorker(given, onRequest);
     const results: unknown[][] = [];
     const counts: CoreTaskCounts[][] = [];
+    const listed: string[][] = [];
     for (let run_id = 1; run_id <= generations; run_id++) {
         // the results without their generation's number, so that two generations can be compared
         const made: unknown[] = [];
@@ -189,8 +190,9 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         made.push({ selected: ranked.alternatives[ranked.selected_index]?.id ?? null, order: ranked.order.map(at => ranked.alternatives[at].id) });
         results.push(made);
         counts.push(counted);
+        listed.push(ranked.alternatives.map(it => it.id));
         // the generation ends: the page tells each worker, which drops its core session
         expect(await send({ type: 'core-end' })).toEqual([]);
     }
-    return { results, counts };
+    return { results, counts, listed };
 }
