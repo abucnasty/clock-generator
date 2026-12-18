@@ -37,6 +37,7 @@ it("observes both feeders at repeat 9 and refuses repeat 3 at two swings", async
     expect(log.events.filter(it => it.event === "not_made")).toHaveLength(0);
     expect(run(3)).toBeNull();
     expect(log.refusals).toHaveLength(1);
+    expect(log.events.filter(it => it.event === "not_made")).toHaveLength(1);
     expectMissingWindow(log);
 });
 
