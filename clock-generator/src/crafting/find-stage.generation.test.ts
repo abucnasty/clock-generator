@@ -5,7 +5,7 @@ import { quiet } from "./generate-blueprint-test-helpers";
 import { generateStaged, resumeStaged, STAGED_POLICY_VERSION } from "./staged";
 import type { MakerLogEvent } from "./maker-log";
 
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 const options = { policy: { version: STAGED_POLICY_VERSION }, logger: quiet } as const;
 
 it("ends Find at the first qualifying arrival and defers unrun counts", async () => {
@@ -83,12 +83,32 @@ it("keeps output wait events in pass order and tightens full within its legacy p
     const full = generateStaged(config, { ...options, stages: "full", makerLog: e => events.push(e) });
     const examined = events.filter(e => e.event === "find_examined");
     expect(new Set(examined.map(e => e.pass)).size).toBeGreaterThan(1);
+    expect(examined.some(e => e.qualifies)).toBe(false);
+    expect(events.some(e => e.event === "find_confirmed")).toBe(false);
+    const legacy = generateClockAlternatives(config, { logger: quiet, search_stage: "full" });
+    expect(full.legacy.output_swing_pruning).toEqual(legacy.output_swing_pruning);
+    expect(full.legacy.alternatives[full.legacy.selected_index].judged_output_wait).toBe(legacy.alternatives[legacy.selected_index].judged_output_wait);
+    expect(full.manifest.some(row => row.slot === "tighten-selected" && row.pass.startsWith("wait:"))).toBe(true);
+}, 600000);
+
+it("confirms only on the unrestricted retry after the wait pass rejects a qualifying build", async () => {
+    vi.stubEnv("CLOCK_FIND_PREVIEW", "0");
+    const { isolatedPair } = await import("../../tests/configs/isolated-output-swing-pair");
+    const limits = await import("./plan/output-swing-limit");
+    const config = await loadConfigFromFile(config_paths.IRON_GEAR_WHEEL_BULK);
+    const limit = limits.outputSwingLimitOf(await isolatedPair());
+    expect(limit).toBeDefined();
+    vi.spyOn(limits, "outputSwingLimitOf").mockReturnValue(limit);
+    const events: MakerLogEvent[] = [];
+    const found = generateStaged(config, { ...options, stages: "find", makerLog: e => events.push(e) });
+    const examined = events.filter(e => e.event === "find_examined");
+    expect(examined[0].pass).toBe(0);
+    expect(found.find_note?.pass).toBeNull();
     const first = examined.find(e => e.qualifies);
     expect(first).toBeDefined();
     expect(events.find(e => e.event === "find_confirmed")).toMatchObject({ pass: first!.pass, ticks: first!.ticks, slot: first!.slot });
-    const legacy = generateClockAlternatives(config, { logger: quiet, search_stage: "full" });
-    expect(full.legacy.alternatives[full.legacy.selected_index].judged_output_wait).toBe(legacy.alternatives[legacy.selected_index].judged_output_wait);
-    expect(full.manifest.some(row => row.slot === "tighten-selected" && row.pass.startsWith("wait:"))).toBe(true);
+    expect(first!.pass).toBeNull();
+    expect(events.filter(e => e.event === "find_confirmed")).toHaveLength(1);
 }, 600000);
 
 it("stops at eight swings before the earlier display slot for sixteen", async () => {
