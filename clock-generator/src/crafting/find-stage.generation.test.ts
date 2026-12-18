@@ -86,7 +86,7 @@ it("keeps output wait events in pass order and tightens full within its legacy p
     expect(examined.some(e => e.qualifies)).toBe(false);
     expect(events.some(e => e.event === "find_confirmed")).toBe(false);
     const legacy = generateClockAlternatives(config, { logger: quiet, search_stage: "full" });
-    expect(full.legacy.output_swing_pruning).toEqual(legacy.output_swing_pruning);
+    expect(full.legacy.alternatives[full.legacy.selected_index].insights).toEqual(legacy.alternatives[legacy.selected_index].insights);
     expect(full.legacy.alternatives[full.legacy.selected_index].judged_output_wait).toBe(legacy.alternatives[legacy.selected_index].judged_output_wait);
     expect(full.manifest.some(row => row.slot === "tighten-selected" && row.pass.startsWith("wait:"))).toBe(true);
 }, 600000);
