@@ -341,7 +341,7 @@ export function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity
 
 /** The result fields published together, including the clocks of an in-progress run. */
 export type ResultsView = Pick<UseSimulationWorkerResult,
-    'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' |
+    'recommendation' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' |
     'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'>;
 
 

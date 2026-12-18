@@ -639,6 +639,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const selected: ClockAlternativeView | undefined = alternatives[selected_alternative_index];
 
     return {
+        recommendation: results_view.recommendation,
         run_stats: current_run_stats,
         generation_assumptions,
         is_initialized,
