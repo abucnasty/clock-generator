@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { inserterAt, largeRouteScene, layoutWith, machineBox, piece, recordingContext, strokedSegments } from '../test/routeScenes';
 import { LAYOUT_TILE_PX } from './layoutBounds';
-import { ROUTE_GRID_TILES, queryRouteScene, routeSceneOf, stretchOf, undergroundLinksOf } from './layoutRouteScene';
-import { paintRouteScene, pieceTrackOf, routeLocatorOf, routeLodOf, locatorViewportOf } from './layoutRouteCanvas';
+import { ROUTE_GRID_TILES, queryRouteScene, routeSceneOf, stretchOf, undergroundLinksOf, unitExtentsOf } from './layoutRouteScene';
+import { laneTracksOf, paintRouteScene, pieceTrackOf, routeLocatorOf, routeLodOf, locatorViewportOf } from './layoutRouteCanvas';
 import { frameStretchOf, lanePickable, laneOfPick, nextSubjectOf, panToShow, placeCallouts, routeFitOf, routeSubjectsOf } from './layoutRouteCamera';
 
 const VIEW = { width: 800, height: 600 };
@@ -32,6 +32,39 @@ describe('the track of one route piece', () => {
     it('gives a splitter two tracks side by side across its own footprint', () => {
         const track = pieceTrackOf(piece(1, 1, 0.5, 0, 1, { kind: 'splitter', name: 'splitter', width: 2, height: 1, shape: undefined }));
         expect(track).toEqual({ from: { x: 1, y: 1 }, to: { x: 1, y: 0 }, beside: [{ from: { x: 0.5, y: 1 }, to: { x: 0.5, y: 0 } }, { from: { x: 1.5, y: 1 }, to: { x: 1.5, y: 0 } }] });
+    });
+});
+
+describe('the lane tracks of a piece', () => {
+    const close = (point: { x: number; y: number }, x: number, y: number) => {
+        expect(point.x).toBeCloseTo(x);
+        expect(point.y).toBeCloseTo(y);
+    };
+
+    it('keeps each lane beside the incoming way at the entry edge and beside the outgoing way at the exit edge of a curve', () => {
+        // a left turn to the north: it comes in travelling east at the west edge and leaves north at the north edge
+        const [one, two] = laneTracksOf(piece(1, 0.5, 0.5, 0, 1, { shape: 'left' }));
+        // lane 1 is on the left: north of the incoming way, west of the outgoing way, on the inside of the turn
+        close(one.from, 0, 0.28);
+        close(one.to, 0.28, 0);
+        close(one.via!, 0.28, 0.28);
+        close(two.from, 0, 0.72);
+        close(two.to, 0.72, 0);
+        close(two.via!, 0.72, 0.72);
+        // a right turn to the east came travelling north, in at the south edge
+        const [right_one] = laneTracksOf(piece(1, 0.5, 0.5, 4, 1, { shape: 'right' }));
+        close(right_one.from, 0.28, 1);
+        close(right_one.to, 1, 0.28);
+    });
+
+    it('meets the lanes of the straight pieces on either side of a curve', () => {
+        const before = laneTracksOf(piece(1, -0.5, 0.5, 4, 1));
+        const curve = laneTracksOf(piece(2, 0.5, 0.5, 0, 1, { shape: 'left' }));
+        const after = laneTracksOf(piece(3, 0.5, -0.5, 0, 1));
+        for (const lane of [0, 1]) {
+            close(curve[lane].from, before[lane].to.x, before[lane].to.y);
+            close(after[lane].from, curve[lane].to.x, curve[lane].to.y);
+        }
     });
 });
 
@@ -94,6 +127,63 @@ describe('the scene of a whole paste', () => {
     });
 });
 
+describe('the marks of boxes and inserters', () => {
+    const picture = { width: 32, height: 32 } as unknown as CanvasImageSource;
+    const scene = routeSceneOf({
+        lines: [],
+        layout: {
+            boxes: [machineBox(1, 1.5, 1.5)], inserters: [],
+            not_clocked: [{ entity_number: 40, name: 'assembling-machine-2', x: 6.5, y: 1.5, width: 3, height: 3, unsized: false, words: 'no recipe' }],
+            ground_inserters: [{ entity_number: 41, name: 'inserter', position: { x: 9.5, y: 1.5 }, pickup: { x: 9.5, y: 0.5 }, drop: { x: 9.5, y: 2.5 }, end: 'drop', chained: false }],
+        },
+        tints: new Map([['machine:1', 2]]),
+        pictures: new Map([['machine:1', { icon: 'assembling-machine-2', corner: { name: 'iron-gear-wheel', quality: 'rare', recipe: true } }]]),
+    });
+    const paint = (zoom: number) => {
+        const context = recordingContext();
+        paintRouteScene(context, scene, { camera: at(zoom), ...VIEW }, { icon: () => picture });
+        return context.calls;
+    };
+
+    it('writes a box\'s number on a dark badge, so it reads on a section\'s tint', () => {
+        const calls = paint(1);
+        const number = calls.findIndex(([name, args]) => name === 'fillText' && args[0] === '1');
+        expect(number).toBeGreaterThan(0);
+        // the last rectangle filled before the white number is the badge, and it is filled dark
+        const before = calls.slice(0, number);
+        let badge = -1;
+        before.forEach(([name], index) => { if (name === 'fillRect') badge = index; });
+        const styles = before.slice(0, badge).filter(([name]) => name === 'set:fillStyle');
+        expect(styles[styles.length - 1][1][0]).toBe('#1a1a1a');
+    });
+
+    it('draws the machine in its footprint and the recipe with its quality pip at the lower right', () => {
+        const images = paint(1).filter(([name]) => name === 'drawImage');
+        expect(images).toHaveLength(2);
+        const [machine, recipe] = images.map(([, args]) => args.slice(1) as number[]);
+        // the recipe is in the lower right quarter of the 72-pixel footprint, below and right of the machine's picture
+        expect(recipe[0]).toBeGreaterThan(machine[0]);
+        expect(recipe[1]).toBeGreaterThan(machine[1]);
+        expect(paint(1).some(([name, args]) => name === 'set:fillStyle' && args[0] === '#3b8fe8')).toBe(true);
+    });
+
+    it('hatches a machine that is not clocked and names it in detail, with no stroke longer than a tile\'s diagonal', () => {
+        const calls = paint(1);
+        const texts = calls.filter(([name]) => name === 'fillText').map(([, args]) => args[0]);
+        expect(texts).toEqual(expect.arrayContaining(['Machine 40', 'not clocked', '41']));
+        for (const { x0, y0, x1, y1 } of strokedSegments(calls)) expect(Math.hypot(x1 - x0, y1 - y0)).toBeLessThanOrEqual(Math.SQRT2 * LAYOUT_TILE_PX + 1e-6);
+    });
+
+    it('frames a unit round the tiles of its entities', () => {
+        expect(unitExtentsOf(scene, key => key === 'machine:1' ? 3 : undefined)).toEqual(new Map([[3, { min_x: 0, min_y: 0, max_x: 3, max_y: 3 }]]));
+    });
+
+    it('reads no cell outside the build, however far the view reaches', () => {
+        expect(queryRouteScene(scene, { min_x: -5000, min_y: -5000, max_x: 5000, max_y: 5000 }).cells).toBe(1);
+        expect(queryRouteScene(scene, { min_x: 100, min_y: 100, max_x: 200, max_y: 200 })).toEqual({ items: [], cells: 0 });
+    });
+});
+
 describe('a paste with missing positions', () => {
     it('falls back to the reached pieces of each line where the import gives no route', () => {
         const scene = routeSceneOf({ lines: [{ first: 3, place: 1, pieces: [{ entity_number: 3, x: 2.5, y: 0.5, direction: 4, shape: 'straight' }] }] });
@@ -110,7 +200,7 @@ describe('a paste with missing positions', () => {
 });
 
 describe('the camera', () => {
-    it('lets a wide build fit below the old floor: the least zoom is half the fit, at most 0.1', () => {
+    it('lets a wide build fit whole: the least zoom is half the fit, at most 0.1', () => {
         const fit = routeFitOf({ min_x: 0, min_y: 0, max_x: 2000, max_y: 20 }, VIEW)!;
         expect(fit.camera.zoom).toBeCloseTo(800 / (2000 * LAYOUT_TILE_PX));
         expect(fit.min_zoom).toBeCloseTo(fit.camera.zoom * 0.5);

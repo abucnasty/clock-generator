@@ -43,17 +43,21 @@ const FORM = build({ machines: [machine(1, { prototype: 'assembling-machine-2', 
 /** The elements inside the diagram (itself included) that Tab stops on; the tool strip's buttons sit outside it */
 const tabStops = (diagram: HTMLElement) => [diagram, ...diagram.querySelectorAll<HTMLElement>('[tabindex]')].filter(element => element.tabIndex >= 0 && element.getAttribute('tabindex') !== null);
 
-const draw = (route: Partial<LayoutRouteMode> = {}, form: ConfigFormData = FORM) => {
+const NO_DRILLS: never[] = [];
+
+const draw = (route: Partial<LayoutRouteMode> = {}, form: ConfigFormData = FORM, extra: Partial<Parameters<typeof LayoutView>[0]> = {}) => {
     const onActivate = vi.fn();
     const onViewChange = vi.fn();
-    const view = show(
-        <LayoutView machines={form.machines} inserters={form.inserters} belts={form.belts} chests={form.chests} drills={form.drills?.configs ?? []}
-            orbits={null} selection={null} onSelectionChange={() => {}} height={600}
-            route={{ ...ROUTE, subjects: 'questions', onActivate, onViewChange, ...route }} />,
+    const picture = (changed: Partial<LayoutRouteMode>) => (
+        <LayoutView machines={form.machines} inserters={form.inserters} belts={form.belts} chests={form.chests} drills={form.drills?.configs ?? NO_DRILLS}
+            orbits={null} selection={null} onSelectionChange={() => {}} height={600} {...extra}
+            route={{ ...ROUTE, subjects: 'questions', onActivate, onViewChange, ...route, ...changed }} />
     );
+    const view = show(picture({}));
     const diagram = view.container.querySelector<HTMLElement>('[role="application"]')!;
     const focused = () => view.container.querySelector('[data-route-focus]')?.textContent ?? '';
-    return { ...view, onActivate, onViewChange, diagram, focused };
+    const redraw = (changed: Partial<LayoutRouteMode>) => view.rerender(picture(changed));
+    return { ...view, onActivate, onViewChange, diagram, focused, redraw };
 };
 
 describe('the import route mode of the Layout view', () => {
@@ -66,8 +70,21 @@ describe('the import route mode of the Layout view', () => {
         expect(diagram.querySelectorAll('[role="button"], button, a[href], input')).toHaveLength(0);
         expect(container.querySelector('[role="application"] svg')?.getAttribute('aria-hidden')).toBe('true');
         // the description the diagram is read with is live
-        const description = container.querySelector(`#${CSS.escape(diagram.getAttribute('aria-describedby')!)}`)!;
-        expect(description.getAttribute('aria-live')).toBe('polite');
+        const [live, guide] = diagram.getAttribute('aria-describedby')!.split(' ').map(id => container.querySelector(`#${CSS.escape(id)}`)!);
+        expect(live.getAttribute('aria-live')).toBe('polite');
+        // before an arrow is pressed the diagram still says how to use it
+        expect(guide.textContent).toMatch(/Arrow keys move between belts/);
+    });
+
+    it('shows a visible focus outline on the diagram itself before any subject has the ring', () => {
+        const { diagram } = draw();
+        act(() => diagram.focus());
+        expect(document.activeElement).toBe(diagram);
+        expect(diagram.querySelector('[data-route-ring]')).toBeNull();
+        // the outline is the diagram's own :focus-visible style
+        const rules = [...document.querySelectorAll('style')].map(style => style.textContent ?? '').join('\n');
+        const own = [...diagram.classList].filter(name => rules.includes(`${name}:focus-visible`));
+        expect(own).not.toEqual([]);
     });
 
     it('moves the focus with the arrow keys to the closest subject that way, and activates it with Enter or Space', () => {
@@ -153,6 +170,68 @@ describe('the import route mode of the Layout view', () => {
         fireEvent.pointerDown(far_surface, { clientX: 0.5 * LAYOUT_TILE_PX, clientY: 0.75 * LAYOUT_TILE_PX, pointerId: 1 });
         fireEvent.pointerUp(far_surface, { clientX: 0.5 * LAYOUT_TILE_PX, clientY: 0.75 * LAYOUT_TILE_PX, pointerId: 1 });
         expect(far.onActivate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ key: 'belt:1' }), { x: 0.5, y: 0.75, lane: null });
+    });
+
+    it('frames the same belt again when the question comes back to it after leaving it', () => {
+        const far = { x: -5000, y: -5000, zoom: 1 };
+        const { redraw, onViewChange } = draw({ view: far, active: null });
+        redraw({ view: far, active: { first: 1 } });
+        expect(onViewChange).toHaveBeenCalledTimes(1);
+        redraw({ view: far, active: null });
+        redraw({ view: far, active: { first: 1 } });
+        expect(onViewChange).toHaveBeenCalledTimes(2);
+    });
+
+    it('picks nothing with a button other than the main one', () => {
+        const { diagram, onActivate } = draw({ view: { x: 0, y: 0, zoom: 1 } });
+        const surface = diagram.querySelector('[data-route-surface]')!;
+        fireEvent.pointerDown(surface, { clientX: 12, clientY: 12, pointerId: 1, button: 2 });
+        fireEvent.pointerUp(surface, { clientX: 12, clientY: 12, pointerId: 1, button: 2 });
+        expect(onActivate).not.toHaveBeenCalled();
+    });
+
+    it('measures each move of a pan from where it started, so no move is lost while the owner has not answered', () => {
+        const { diagram, onViewChange } = draw({ view: { x: 0, y: 0, zoom: 1 } });
+        const surface = diagram.querySelector('[data-route-surface]')!;
+        fireEvent.pointerDown(surface, { clientX: 10, clientY: 10, pointerId: 1 });
+        fireEvent.pointerMove(surface, { clientX: 40, clientY: 20, pointerId: 1 });
+        fireEvent.pointerMove(surface, { clientX: 60, clientY: 30, pointerId: 1 });
+        expect(onViewChange).toHaveBeenLastCalledWith({ x: 50, y: 20, zoom: 1 });
+    });
+
+    it('draws a box: outlines the machines it holds while drawn, reports them, and ends with Escape', () => {
+        const onPreview = vi.fn(), onCommit = vi.fn();
+        const { container, diagram, getByRole } = draw({ view: { x: 0, y: 0, zoom: 1 } }, FORM, { box: { onPreview, onCommit } });
+        const surface = diagram.querySelector('[data-route-surface]')!;
+        const toggle = getByRole('button', { name: 'Draw a box' });
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute('aria-pressed')).toBe('true');
+        fireEvent.pointerDown(surface, { clientX: 0, clientY: 0, pointerId: 1 });
+        fireEvent.pointerMove(surface, { clientX: 200, clientY: 100, pointerId: 1 });
+        expect(onPreview).toHaveBeenLastCalledWith([1]);
+        expect(container.querySelectorAll('[data-route-preview]')).toHaveLength(1);
+        expect(container.querySelector('[data-layout-box]')).not.toBeNull();
+        fireEvent.pointerUp(surface, { clientX: 200, clientY: 100, pointerId: 1 });
+        expect(onCommit).toHaveBeenCalledExactlyOnceWith([1]);
+        expect(container.querySelector('[data-route-preview]')).toBeNull();
+        expect(toggle.getAttribute('aria-pressed')).toBe('false');
+        fireEvent.click(toggle);
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(toggle.getAttribute('aria-pressed')).toBe('false');
+        expect(onCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it('frames the units a selection takes and the paste\'s units, as the picture of the build does', () => {
+        const unit_outline = { of: new Map([['machine:1', 1]]), twins: new Map(), count: 1, frames: [{ unit: 1, kept: true, label: 'Group 1' }] };
+        const { container } = draw({ view: { x: 0, y: 0, zoom: 1 } }, FORM, { taken: new Map([['machine:1', 2]]), unit_outline });
+        expect(container.querySelectorAll('[data-taken-unit="2"] rect')).toHaveLength(2);
+        expect(container.querySelector('[data-unit-frame="1"]')?.textContent).toBe('Group 1');
+        expect(container.querySelector('[data-unit-frame="1"]')?.getAttribute('data-kept')).toBe('true');
+    });
+
+    it('names an output entrance\'s answer on its tag', () => {
+        const { container } = draw({ view: { x: 0, y: 0, zoom: 1 }, answers: new Map([[9, { end: 'Drains' }]]) });
+        expect(container.querySelector('[data-route-tag="entrance:9"]')?.textContent).toBe('End of belt 4: Drains');
     });
 
     it('pans on a drag and picks nothing', () => {

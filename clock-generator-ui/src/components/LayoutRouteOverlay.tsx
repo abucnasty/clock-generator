@@ -1,6 +1,8 @@
 import { referenceOf } from '../utils/importSessionModel';
 import { LAYOUT_TILE_PX } from '../utils/layoutBounds';
 import type { PixelRect } from '../utils/layoutBoxHits';
+import { LAYOUT_GROUND } from '../utils/layoutColours';
+import type { RouteAnswer } from '../utils/layoutRouteCanvas';
 import { placeCallouts, visibleTiles, type CalloutTag, type RouteActive, type RouteCamera, type RouteSubject, type ViewSize } from '../utils/layoutRouteCamera';
 import { footprintOf, stretchOf, undergroundLinksOf, type RouteScene, type TileRect } from '../utils/layoutRouteScene';
 
@@ -8,6 +10,9 @@ import { footprintOf, stretchOf, undergroundLinksOf, type RouteScene, type TileR
 const CURRENT = '#ffb300';
 const FOCUS_RING = '#4fc3f7';
 const HOVER = '#ffffff';
+const TAKEN = '#4fc3f7';
+const INK = '#1a1a1a';
+const WARNING = '#ff6b5e';
 const TAG_HEIGHT = 18;
 /** At most this many entrance tags in view */
 const MAX_ENTRANCE_TAGS = 12;
@@ -25,7 +30,17 @@ interface OverlayProps {
     /** The box drawn so far, in view pixels */
     marquee: PixelRect | null;
     mode: 'questions' | 'scope';
+    answers?: ReadonlyMap<number, RouteAnswer>;
+    /** The frames of the paste's units (Plan as), each round the tiles of its entities */
+    frames: readonly RouteUnitFrame[];
+    /** The units a selection takes, each round the tiles of its entities */
+    taken: readonly { unit: number; rect: TileRect }[];
+    /** The machines the box being drawn holds, outlined while it is drawn */
+    preview: readonly TileRect[];
 }
+
+/** A unit of the paste: kept (true), repeated (false, faded) or the whole build (null), with its legend name */
+export interface RouteUnitFrame { unit: number; rect: TileRect; kept: boolean | null; label: string }
 
 const RUN: Record<number, readonly [number, number]> = { 0: [0, -1], 4: [1, 0], 8: [0, 1], 12: [-1, 0] };
 const ARROWS: Record<number, string> = { 0: '↑', 4: '→', 8: '↓', 12: '←' };
@@ -35,7 +50,7 @@ const ARROWS: Record<number, string> = { 0: '↑', 4: '→', 8: '↓', 12: '←'
  * the hover outline, the few callout tags, the box being drawn and the keyboard's focus ring. Nothing here takes focus or a
  * pointer; the diagram's one tab stop handles both.
  */
-export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focus, hover, marquee, mode }: OverlayProps) {
+export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focus, hover, marquee, mode, answers, frames, taken, preview }: OverlayProps) {
     const scale = camera.zoom * LAYOUT_TILE_PX;
     const box = (rect: TileRect, pad = 0) => ({ x: rect.min_x * scale + camera.x - pad, y: rect.min_y * scale + camera.y - pad, width: (rect.max_x - rect.min_x) * scale + 2 * pad, height: (rect.max_y - rect.min_y) * scale + 2 * pad });
     const at = (point: { x: number; y: number }) => ({ x: point.x * scale + camera.x, y: point.y * scale + camera.y });
@@ -43,9 +58,26 @@ export function LayoutRouteOverlay({ scene, camera, size, active, subjects, focu
     const reference = active === null ? null : referenceOf({ route_pieces: stretch, lines: [] }, active.first, active.reference);
     const links = active === null ? [] : undergroundLinksOf(scene, active.first);
     const lane_half = reference === null || active?.lane === undefined ? null : laneHalfOf(reference, active.lane);
-    const tags = calloutsOf({ scene, size, camera, active, reference, subjects, mode, at });
+    const tags = calloutsOf({ scene, size, camera, active, reference, subjects, mode, at, answers });
     return (
         <svg width="100%" height="100%" aria-hidden="true" focusable="false" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} data-route-overlay="">
+            {frames.map(frame => {
+                const bounds = box(frame.rect, 0.4 * scale);
+                const colour = frame.kept === true ? '#ffc400' : frame.kept === false ? '#9e9e9e' : WARNING;
+                return <g key={`unit-${frame.unit}`} data-unit-frame={frame.unit} data-kept={frame.kept === null ? undefined : String(frame.kept)}>
+                    {frame.kept === false && <rect {...bounds} fill={LAYOUT_GROUND} fillOpacity={0.62} rx={6} />}
+                    <rect {...bounds} fill="none" stroke={colour} strokeWidth={frame.kept === true ? 4 : 2} strokeDasharray={frame.kept === false ? '6 4' : undefined} rx={6} />
+                    <text x={bounds.x + 4} y={bounds.y + 14} fontSize={12} fontWeight={700} fill={colour} stroke={INK} strokeWidth={3} paintOrder="stroke">{frame.label}</text>
+                </g>;
+            })}
+            {taken.map(({ unit, rect }) => {
+                const bounds = box(rect, 0.7 * scale);
+                return <g key={`taken-${unit}`} data-taken-unit={unit}>
+                    <rect {...bounds} fill="none" stroke={INK} strokeWidth={6} rx={7} />
+                    <rect {...bounds} fill="none" stroke={TAKEN} strokeWidth={3} rx={7} />
+                </g>;
+            })}
+            {preview.map((rect, index) => <rect key={`preview-${index}`} data-route-preview="" {...box(rect, 2)} fill="none" stroke={TAKEN} strokeWidth={2} strokeDasharray="4 3" />)}
             {stretch.length > 0 && <g data-route-stretch="" fill="none" stroke={CURRENT} strokeWidth={2}>
                 {stretch.map(it => <rect key={it.entity_number} {...box(footprintOf(it))} />)}
             </g>}
@@ -87,11 +119,12 @@ interface CalloutInput {
     reference: { x: number; y: number; direction: number } | null;
     subjects: readonly RouteSubject[];
     mode: 'questions' | 'scope';
+    answers: ReadonlyMap<number, RouteAnswer> | undefined;
     at(point: { x: number; y: number }): { x: number; y: number };
 }
 
 /** The few tags of the view: the active belt's, the unpaired output entrances in view and, in scope mode, the sections */
-function calloutsOf({ scene, size, camera, active, reference, subjects, mode, at }: CalloutInput) {
+function calloutsOf({ scene, size, camera, active, reference, subjects, mode, at, answers }: CalloutInput) {
     const tags: (CalloutTag & { text: string })[] = [];
     const tag = (key: string, text: string, anchor: { x: number; y: number }, priority: number) => {
         const point = at(anchor);
@@ -106,7 +139,9 @@ function calloutsOf({ scene, size, camera, active, reference, subjects, mode, at
     const inside = (point: { x: number; y: number }) => point.x >= view.min_x && point.x <= view.max_x && point.y >= view.min_y && point.y <= view.max_y;
     scene.entrances.filter(inside).slice(0, MAX_ENTRANCE_TAGS).forEach(entrance => {
         const place = scene.lines.get(entrance.line)?.place;
-        tag(`entrance:${entrance.entity_number}`, place === undefined ? 'End' : `End of belt ${place}`, entrance, entrance.line === active?.first ? 2 : 1);
+        const end = answers?.get(entrance.entity_number)?.end;
+        const name = place === undefined ? 'End' : `End of belt ${place}`;
+        tag(`entrance:${entrance.entity_number}`, end === undefined ? name : `${name}: ${end}`, entrance, entrance.line === active?.first ? 2 : 1);
     });
     if (mode === 'scope') for (const subject of subjects) if (subject.kind === 'section' && inside(subject)) tag(subject.key, subject.label, subject, 1);
     return placeCallouts(tags, size).map(placed => ({ ...placed, text: tags.find(it => it.key === placed.key)!.text }));

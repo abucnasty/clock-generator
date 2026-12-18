@@ -2,6 +2,7 @@ import { TILE_GRID_SHADE } from '../theme/tileGrid';
 import { LAYOUT_TILE_PX } from './layoutBounds';
 import { beltColour, LAYOUT_GROUND, regionColour } from './layoutColours';
 import { visibleTiles, type RouteCamera, type ViewSize } from './layoutRouteCamera';
+import type { GroundInserter } from 'clock-generator/browser';
 import { queryRouteScene, type RoutePiece, type RouteScene, type SceneBox, type SceneItem, type TileRect } from './layoutRouteScene';
 
 /** How much the canvas draws: outlines of the pattern, the footprints and directions, or every track, item and arm */
@@ -39,12 +40,39 @@ export function pieceTrackOf(piece: RoutePiece): PieceTrack {
                 .sort((a, b) => a.from.x - b.from.x || a.from.y - b.from.y),
         };
     }
-    if (piece.kind === 'belt' && (piece.shape === 'left' || piece.shape === 'right')) {
-        // a left turn came travelling the way to the right of where it goes, a right turn the way to its left
-        const incoming = RUN[(piece.direction + (piece.shape === 'left' ? 4 : 12)) % 16] ?? run;
+    if (curved(piece)) {
+        const incoming = RUN[incomingOf(piece)] ?? run;
         return { from: point(piece.x - incoming[0] * 0.5, piece.y - incoming[1] * 0.5), via: centre, to: front };
     }
     return { from: back, to: front };
+}
+
+const curved = (piece: RoutePiece) => piece.kind === 'belt' && (piece.shape === 'left' || piece.shape === 'right');
+/** The way the items of a piece travel as they come in: a left turn came travelling the way to the right of where it goes */
+const incomingOf = (piece: RoutePiece) => curved(piece) ? (piece.direction + (piece.shape === 'left' ? 4 : 12)) % 16 : piece.direction;
+/** The unit vector to the left of a way of travel, on a picture with north up */
+const leftOf = (direction: number): Point => {
+    const run = RUN[direction] ?? RUN[0];
+    return point(run[1], -run[0]);
+};
+/** How far each lane's track runs from the centre line, in tiles */
+const LANE_OFFSET = 0.22;
+
+/**
+ * The track of each lane of a piece: lane 1 on the left looking the way the items travel, then lane 2, for each track of
+ * the piece. Through a curve each lane enters beside the incoming way and leaves beside the outgoing way, so both stay
+ * joined to the straight pieces on either side.
+ */
+export function laneTracksOf(piece: RoutePiece): PieceTrack[] {
+    const track = pieceTrackOf(piece);
+    const out = leftOf(piece.direction), into = leftOf(incomingOf(piece));
+    const shift = (at: Point, normal: Point, side: number) => point(at.x + normal.x * LANE_OFFSET * side, at.y + normal.y * LANE_OFFSET * side);
+    const parts: readonly Pick<PieceTrack, 'from' | 'to' | 'via'>[] = track.beside ?? [track];
+    return parts.flatMap(part => [1, -1].map((side): PieceTrack => ({
+        from: shift(part.from, into, side),
+        ...(part.via === undefined ? {} : { via: shift(part.via, point(into.x + out.x, into.y + out.y), side) }),
+        to: shift(part.to, out, side),
+    })));
 }
 
 /** An item of a lane as an answer gives it */
@@ -53,6 +81,8 @@ interface RouteLaneItem { name: string; quality?: string }
 export interface RouteAnswer {
     /** The item of lane 1 and of lane 2; null where the lane is still open */
     lanes?: readonly [RouteLaneItem | null, RouteLaneItem | null];
+    /** An output entrance's answer or default in words ("Drains", "Stops here"), shown on its tag */
+    end?: string;
 }
 
 interface RoutePaintOptions {
@@ -68,10 +98,14 @@ interface RoutePaintOptions {
 /** What one paint read and drew, for its tests and budgets */
 interface PaintStats { cells: number; visited: number; drawn: number; lod: RouteLod }
 
-const INK = '#101010';
+const INK = '#1a1a1a';
 const BELT_BODY = '#3a3a3a';
 const BOX_FILL: Record<SceneBox['kind'], string> = { machine: '#6f7b8a', drill: '#8a7a5a', chest: '#8a6f4f', 'not-clocked': '#5a5a5a' };
 const ARM = '#e0c060';
+const HAND = '#dedede';
+const RIM = '#e4e4e4';
+const NOT_CLOCKED = '#8a8a8a';
+const NOT_CLOCKED_HATCH = '#5c5c5c';
 const QUALITY_PIPS: Record<string, string> = { uncommon: '#4ec95a', rare: '#3b8fe8', epic: '#b04de0', legendary: '#e8a33b' };
 /** The checker is drawn only where the view holds fewer tiles than this */
 const MAX_CHECKER_TILES = 12_000;
@@ -91,8 +125,9 @@ export function paintRouteScene(ctx: CanvasRenderingContext2D, scene: RouteScene
     for (const item of items) {
         if (item.kind === 'box') paintBox(painter, item.box);
         else if (item.kind === 'piece') paintPiece(painter, item.piece);
-        else if (lod !== 'overview') paintInserter(painter, item);
-        else continue;
+        else if (lod === 'overview') continue;
+        else if (item.kind === 'inserter') paintInserter(painter, item);
+        else paintGround(painter, item.ground);
         drawn++;
     }
     return { cells, visited: items.length, drawn, lod };
@@ -120,31 +155,117 @@ function paintChecker(ctx: CanvasRenderingContext2D, view: TileRect, scale: numb
     }
 }
 
-function paintBox({ ctx, scale, lod, sx, sy, options }: Painter, box: SceneBox) {
+function paintBox(painter: Painter, box: SceneBox) {
+    const { ctx, scale, lod, sx, sy, options } = painter;
     const left = sx(box.x - box.width / 2), top = sy(box.y - box.height / 2), w = box.width * scale, h = box.height * scale;
-    ctx.fillStyle = box.tint !== undefined && (lod === 'overview' || box.tint !== 0) ? regionColour(box.tint) : BOX_FILL[box.kind];
+    ctx.fillStyle = box.kind === 'not-clocked' ? NOT_CLOCKED
+        : box.tint !== undefined && (lod === 'overview' || box.tint !== 0) ? regionColour(box.tint) : BOX_FILL[box.kind];
     ctx.fillRect(left, top, w, h);
     if (lod === 'overview') return;
+    if (box.kind === 'not-clocked') {
+        paintNotClocked(painter, box, { left, top, w, h });
+        return;
+    }
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1;
     ctx.strokeRect(left, top, w, h);
-    const image = box.kind === 'not-clocked' ? null : options.icon?.(box.name, false) ?? null;
-    const size = Math.min(w, h) * 0.6;
+    const side = Math.min(w, h);
+    const image = box.icon === undefined ? null : options.icon?.(box.icon, false) ?? null;
+    const size = side * 0.5;
     if (image !== null && size >= 8) ctx.drawImage(image, left + (w - size) / 2, top + (h - size) / 2, size, size);
-    if (lod === 'detail' && box.kind !== 'not-clocked') {
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `${Math.max(9, Math.min(14, scale * 0.35))}px sans-serif`;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText(String(box.id), left + 2, top + 2);
+    // the recipe (or ore) at the lower right, with its quality pip
+    const corner = Math.min(24, side * 0.32);
+    if (box.corner !== undefined && corner >= 8) {
+        const picture = options.icon?.(box.corner.name, box.corner.recipe) ?? null;
+        const x = left + w - corner - 2, y = top + h - corner - 2;
+        if (picture !== null) ctx.drawImage(picture, x, y, corner, corner);
+        paintPip(ctx, box.corner.quality, x, y + corner, corner);
     }
+    if (lod === 'detail') paintNumberBadge(ctx, String(box.id), left + 2, top + 2);
 }
 
-function strokeTrack(ctx: CanvasRenderingContext2D, { from, to, via }: PieceTrack, sx: (tile: number) => number, sy: (tile: number) => number, offset: Point = { x: 0, y: 0 }) {
+/** A number on a dark badge, so it reads on any section's tint */
+function paintNumberBadge(ctx: CanvasRenderingContext2D, text: string, left: number, top: number) {
+    const width = Math.max(14, text.length * 7 + 6), height = 15;
+    ctx.fillStyle = INK;
+    ctx.fillRect(left, top, width, height);
+    ctx.strokeStyle = RIM;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(left, top, width, height);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, left + width / 2, top + height / 2 + 0.5);
+}
+
+function paintPip(ctx: CanvasRenderingContext2D, quality: string | undefined, x: number, y: number, size: number) {
+    const pip = quality === undefined ? undefined : QUALITY_PIPS[quality];
+    if (pip === undefined) return;
+    ctx.fillStyle = pip;
     ctx.beginPath();
-    ctx.moveTo(sx(from.x + offset.x), sy(from.y + offset.y));
-    if (via === undefined) ctx.lineTo(sx(to.x + offset.x), sy(to.y + offset.y));
-    else ctx.quadraticCurveTo(sx(via.x + offset.x), sy(via.y + offset.y), sx(to.x + offset.x), sy(to.y + offset.y));
+    ctx.arc(x, y, Math.max(2, size / 6), 0, 2 * Math.PI);
+    ctx.fill();
+}
+
+/** A machine that is not clocked: a hatched grey box with a dashed rim, and in detail its number and "not clocked" */
+function paintNotClocked({ ctx, scale, lod, sx, sy }: Painter, box: SceneBox, { left, top, w, h }: { left: number; top: number; w: number; h: number }) {
+    ctx.strokeStyle = NOT_CLOCKED_HATCH;
+    ctx.lineWidth = Math.max(1, scale * 0.12);
+    ctx.beginPath();
+    // one stroke across each tile, so no line is longer than a tile's diagonal
+    for (let tx = Math.ceil(box.x - box.width / 2); tx < box.x + box.width / 2; tx++) {
+        for (let ty = Math.ceil(box.y - box.height / 2); ty < box.y + box.height / 2; ty++) {
+            ctx.moveTo(sx(tx), sy(ty + 1));
+            ctx.lineTo(sx(tx + 1), sy(ty));
+        }
+    }
+    ctx.stroke();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = RIM;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(left, top, w, h);
+    ctx.setLineDash([]);
+    if (lod !== 'detail') return;
+    const size = Math.min(box.width, box.height) >= 3 ? 10 : 7;
+    ctx.font = `bold ${size}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`Machine ${box.id}`, left + w / 2, top + h / 2 - size / 2);
+    ctx.fillText('not clocked', left + w / 2, top + h / 2 + size / 2 + 2);
+}
+
+/** An inserter that uses the ground: a dashed grey square with its hand from pickup to drop, and in detail its number */
+function paintGround({ ctx, scale, lod, sx, sy }: Painter, ground: GroundInserter) {
+    const { position, pickup, drop } = ground;
+    const towards = (at: { x: number; y: number }) => {
+        const x = at.x - position.x, y = at.y - position.y, length = Math.hypot(x, y) || 1;
+        return { x: x / length, y: y / length };
+    };
+    const from = towards(pickup), to = towards(drop);
+    const half = scale * 0.25;
+    ctx.fillStyle = NOT_CLOCKED_HATCH;
+    ctx.fillRect(sx(position.x) - half, sy(position.y) - half, 2 * half, 2 * half);
+    ctx.setLineDash([3, 2]);
+    ctx.strokeStyle = NOT_CLOCKED;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(sx(position.x) - half, sy(position.y) - half, 2 * half, 2 * half);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = HAND;
+    ctx.lineWidth = Math.max(1, scale * 0.08);
+    ctx.beginPath();
+    ctx.moveTo(sx(position.x + from.x * 0.4), sy(position.y + from.y * 0.4));
+    ctx.lineTo(sx(position.x + to.x * 0.4), sy(position.y + to.y * 0.4));
+    ctx.stroke();
+    if (lod === 'detail') paintNumberBadge(ctx, String(ground.entity_number), sx(position.x) + half, sy(position.y) - half - 15);
+}
+
+function strokeTrack(ctx: CanvasRenderingContext2D, { from, to, via }: PieceTrack, sx: (tile: number) => number, sy: (tile: number) => number) {
+    ctx.beginPath();
+    ctx.moveTo(sx(from.x), sy(from.y));
+    if (via === undefined) ctx.lineTo(sx(to.x), sy(to.y));
+    else ctx.quadraticCurveTo(sx(via.x), sy(via.y), sx(to.x), sy(to.y));
     ctx.stroke();
 }
 
@@ -173,10 +294,7 @@ function paintPiece(painter: Painter, piece: RoutePiece) {
     // detail: the two tracks, each in the belt's colour, and the lane items of an answer
     ctx.strokeStyle = beltColour(place);
     ctx.lineWidth = Math.max(1, scale * 0.12);
-    const run = RUN[piece.direction] ?? RUN[0];
-    for (const part of track.beside ?? [track]) {
-        for (const side of [-1, 1]) strokeTrack(ctx, part, sx, sy, { x: run[1] * 0.22 * side, y: -run[0] * 0.22 * side });
-    }
+    for (const lane of laneTracksOf(piece)) strokeTrack(ctx, lane, sx, sy);
     paintChevron(painter, piece, '#ffffff');
     paintLaneItems(painter, piece);
 }
@@ -233,13 +351,7 @@ function paintLaneItems({ ctx, scale, sx, sy, options }: Painter, piece: RoutePi
             ctx.arc(at.x, at.y, size / 3, 0, 2 * Math.PI);
             ctx.fill();
         }
-        const pip = item.quality === undefined ? undefined : QUALITY_PIPS[item.quality];
-        if (pip !== undefined) {
-            ctx.fillStyle = pip;
-            ctx.beginPath();
-            ctx.arc(at.x - size / 2, at.y + size / 2, Math.max(2, size / 6), 0, 2 * Math.PI);
-            ctx.fill();
-        }
+        paintPip(ctx, item.quality, at.x - size / 2, at.y + size / 2, size);
     });
 }
 

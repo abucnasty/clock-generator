@@ -12,10 +12,11 @@ import {
     firstSubjectOf, frameStretchOf, laneOfPick, lanePickable, nextSubjectOf, panToShow, routeFitOf, routeSubjectsOf, zoomAbout,
     type RouteActive, type RouteCamera, type RouteSubject,
 } from '../utils/layoutRouteCamera';
-import { footprintOf, queryRouteScene, routeSceneOf, stretchOf, type RouteSceneInput, type TileRect } from '../utils/layoutRouteScene';
+import { footprintOf, queryRouteScene, routeSceneOf, stretchOf, unitExtentsOf, type RouteSceneInput, type ScenePictures, type TileRect } from '../utils/layoutRouteScene';
+import type { RegionTints } from '../utils/layoutRegions';
 import { VISUALLY_HIDDEN } from '../utils/visuallyHidden';
 import { useRouteIcons } from '../hooks/useRouteIcons';
-import { LayoutRouteOverlay } from './LayoutRouteOverlay';
+import { LayoutRouteOverlay, type RouteUnitFrame } from './LayoutRouteOverlay';
 
 /** Where a pick landed, in tiles, and the lane it named where the lane was a target of its own */
 interface RoutePick { x: number; y: number; lane: 1 | 2 | null }
@@ -25,7 +26,7 @@ interface RoutePick { x: number; y: number; lane: 1 | 2 | null }
  * overlay for the active belt and one keyboard stop. The view itself changes no answer: it reports what is activated.
  */
 export interface LayoutRouteMode {
-    /** The whole paste's route pieces; absent from an older import, where each line's reached pieces are drawn */
+    /** The whole paste's route pieces; where the import gives none, each line's reached pieces are drawn */
     route_pieces?: RouteSceneInput['pieces'];
     lines: RouteSceneInput['lines'];
     drills?: RouteSceneInput['drills'];
@@ -45,8 +46,15 @@ export interface LayoutRouteMode {
 
 interface LayoutRouteViewProps {
     route: LayoutRouteMode;
-    layout: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked'>;
-    tints: ReadonlyMap<string, number> | null;
+    layout: Pick<Layout, 'boxes' | 'inserters' | 'not_clocked' | 'ground_inserters'>;
+    /** The section or region that fills each entity, by its picture key */
+    fill: ReadonlyMap<string, number> | null;
+    /** The paste's units with their frames (Plan as), where there are frames */
+    outline?: RegionTints | null;
+    /** The entities of the units a selection takes, by picture key, each with its unit */
+    taken?: ReadonlyMap<string, number> | null;
+    /** The pictures of each box of the lists, by picture key */
+    pictures?: ScenePictures;
     height: number;
     box?: { onPreview(machines: readonly number[] | null): void; onCommit(machines: readonly number[]): void };
     /** What the view says where nothing of the build is placed */
@@ -56,6 +64,13 @@ interface LayoutRouteViewProps {
 }
 
 const PAN_MARGIN = 24;
+const FOCUS_OUTLINE = '#4fc3f7';
+const QUESTION_GUIDE = 'Arrow keys move between belts, drills, output ends and machines. Enter or Space opens the one in focus. Plus and minus zoom, Home fits the build.';
+const SCOPE_GUIDE = 'Arrow keys move between sections. Enter or Space selects the one in focus. Plus and minus zoom, Home fits the build.';
+
+/** The footprints of the machines a box being drawn holds */
+const previewRects = (machines: readonly { id: number; x: number; y: number; width: number; height: number }[], ids: readonly number[]): TileRect[] =>
+    ids.length === 0 ? [] : machines.filter(machine => ids.includes(machine.id)).map(footprintOf);
 const ZOOM_STEP = 1.25;
 
 /** The device pixel ratio, 1 where there is no window */
@@ -72,11 +87,22 @@ function makeCanvas(width: number, height: number) {
     return { canvas, context };
 }
 
-export function LayoutRouteView({ route, layout, tints, height, box, empty, zoom_slot }: LayoutRouteViewProps) {
+export function LayoutRouteView({ route, layout, fill, outline = null, taken = null, pictures, height, box, empty, zoom_slot }: LayoutRouteViewProps) {
     const { route_pieces, lines, drills, unpaired_output_entrances, subjects: mode, active = null, answers, onActivate } = route;
     // built once per paste: an answer, the camera or the active belt never rebuild it
-    const scene = useMemo(() => routeSceneOf({ pieces: route_pieces, lines, entrances: unpaired_output_entrances, layout, tints, drills }),
-        [route_pieces, lines, unpaired_output_entrances, layout, tints, drills]);
+    const scene = useMemo(() => routeSceneOf({ pieces: route_pieces, lines, entrances: unpaired_output_entrances, layout, tints: fill, drills, pictures }),
+        [route_pieces, lines, unpaired_output_entrances, layout, fill, drills, pictures]);
+    // the frames of the units and of what a selection takes: one pass over the scene each, when they change
+    const unit_frames = useMemo((): RouteUnitFrame[] => {
+        if (!outline?.frames || outline.frames.length === 0) return [];
+        const extents = unitExtentsOf(scene, key => outline.of.get(key));
+        return outline.frames.flatMap(frame => {
+            const rect = extents.get(frame.unit);
+            return rect === undefined ? [] : [{ unit: frame.unit, rect, kept: frame.kept, label: frame.label }];
+        });
+    }, [scene, outline]);
+    const taken_frames = useMemo(() => taken === null || taken.size === 0 ? []
+        : [...unitExtentsOf(scene, key => taken.get(key))].sort((a, b) => a[0] - b[0]).map(([unit, rect]) => ({ unit, rect })), [scene, taken]);
     const subjects = useMemo(() => routeSubjectsOf(scene, mode), [scene, mode]);
     const icons = useRouteIcons();
 
@@ -113,7 +139,9 @@ export function LayoutRouteView({ route, layout, tints, height, box, empty, zoom
     // the frame this view chose for the first question, and whether the view had been measured then
     const framed = useRef<{ camera: RouteCamera; around: TileRect; measured: boolean } | null>(null);
     useEffect(() => {
-        if (active_first === null || active_visit === last_visit.current) return;
+        // leaving the belts forgets the visit: coming back to the same belt frames it again
+        if (active_first === null) { last_visit.current = null; return; }
+        if (active_visit === last_visit.current) return;
         last_visit.current = active_visit;
         const reference = referenceOf({ route_pieces: stretchOf(scene, active_first), lines: [] }, active_first, picked);
         if (reference === null) return;
@@ -186,6 +214,7 @@ export function LayoutRouteView({ route, layout, tints, height, box, empty, zoom
     const [focus_key, setFocusKey] = useState<string | null>(null);
     const focus = focus_key === null ? null : subjects.find(subject => subject.key === focus_key) ?? null;
     const description_id = useId();
+    const guide_id = useId();
     const active_key = active_first === null ? null : `belt:${active_first}`;
     const zoomStep = (factor: number) => setView(zoomAbout(camera, factor, { x: size.width / 2, y: size.height / 2 }, min_zoom));
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -219,7 +248,9 @@ export function LayoutRouteView({ route, layout, tints, height, box, empty, zoom
     const [hover, setHover] = useState<{ key: string; rect: TileRect } | null>(null);
     const [box_mode, setBoxMode] = useState(false);
     const [marquee, setMarquee] = useState<PixelRect | null>(null);
-    const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+    const [previewed, setPreviewed] = useState<readonly number[]>([]);
+    // a pan: where the pointer went down and the camera then, so every move is measured from the start
+    const drag = useRef<{ x: number; y: number; camera: RouteCamera; moved: boolean; pointer: number; element: HTMLElement } | null>(null);
     const box_drag = useRef<{ from: { x: number; y: number }; element: HTMLElement; pointer: number } | null>(null);
     const tileAt = (event: PointerEvent<HTMLElement>) => {
         const rect = event.currentTarget.getBoundingClientRect();
@@ -247,6 +278,7 @@ export function LayoutRouteView({ route, layout, tints, height, box, empty, zoom
         if (held !== null) { try { held.element.releasePointerCapture?.(held.pointer); } catch { /* the pointer was already let go */ } }
         box_drag.current = null;
         setMarquee(null);
+        setPreviewed([]);
         if (preview) box?.onPreview(null);
     };
     // Escape ends the box mode before a dialog round the view sees it
@@ -269,18 +301,21 @@ export function LayoutRouteView({ route, layout, tints, height, box, empty, zoom
         return { rect, machines: machineIdsInBox(machine_centres, tileRectOf(rect, camera)) };
     };
     const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+        // only the main button pans, draws or picks
+        if (event.button !== 0) return;
         if (box_mode && box) {
             box_drag.current = { from: { x: event.clientX, y: event.clientY }, element: event.currentTarget, pointer: event.pointerId };
             try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* no capture where the pointer is gone */ }
             return;
         }
-        drag.current = { x: event.clientX, y: event.clientY, moved: false };
+        drag.current = { x: event.clientX, y: event.clientY, camera, moved: false, pointer: event.pointerId, element: event.currentTarget };
     };
     const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
         if (box_drag.current !== null) {
             const { rect, machines } = boxOf(event);
             const dragged = isBoxDrag(rect);
             setMarquee(dragged ? rect : null);
+            setPreviewed(dragged ? machines : []);
             box?.onPreview(dragged ? machines : null);
             return;
         }
@@ -288,8 +323,11 @@ export function LayoutRouteView({ route, layout, tints, height, box, empty, zoom
         if (start !== null) {
             const dx = event.clientX - start.x, dy = event.clientY - start.y;
             if (!start.moved && Math.hypot(dx, dy) < 4) return;
-            drag.current = { x: event.clientX, y: event.clientY, moved: true };
-            setView({ ...camera, x: camera.x + dx, y: camera.y + dy });
+            if (!start.moved) {
+                start.moved = true;
+                try { start.element.setPointerCapture?.(start.pointer); } catch { /* no capture where the pointer is gone */ }
+            }
+            setView({ ...start.camera, x: start.camera.x + dx, y: start.camera.y + dy });
             return;
         }
         const item = hitAt(tileAt(event));
@@ -307,6 +345,7 @@ export function LayoutRouteView({ route, layout, tints, height, box, empty, zoom
         }
         const start = drag.current;
         drag.current = null;
+        if (start?.moved) { try { start.element.releasePointerCapture?.(start.pointer); } catch { /* the pointer was already let go */ } }
         if (start === null || start.moved) return;
         const point = tileAt(event);
         const item = hitAt(point);
@@ -331,16 +370,19 @@ export function LayoutRouteView({ route, layout, tints, height, box, empty, zoom
     }
     return (
         <Box sx={{ position: 'relative', height, border: '1px solid', borderColor: 'divider', borderRadius: 1, overflow: 'hidden' }}>
-            <div ref={setFrame} tabIndex={0} role="application" aria-roledescription="interactive layout" aria-label="The layout of the build" aria-describedby={description_id}
-                onKeyDown={onKeyDown} style={{ position: 'absolute', inset: 0, background: LAYOUT_GROUND, outline: 'none' }} data-route-diagram="">
+            <Box ref={setFrame} tabIndex={0} role="application" aria-roledescription="interactive layout" aria-label="The layout of the build" aria-describedby={`${description_id} ${guide_id}`}
+                onKeyDown={onKeyDown} data-route-diagram=""
+                sx={{ position: 'absolute', inset: 0, background: LAYOUT_GROUND, outline: 'none', '&:focus-visible': { outline: `3px solid ${FOCUS_OUTLINE}`, outlineOffset: '-3px' } }}>
                 <div data-route-surface="" style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: box_mode ? 'crosshair' : 'grab', userSelect: 'none' }}
                     onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
                     onPointerLeave={() => { if (box_drag.current === null) { drag.current = null; setHover(null); } }} onPointerCancel={() => endBox(true)}>
                     <canvas ref={canvas} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
-                    <LayoutRouteOverlay scene={scene} camera={camera} size={size} active={active} subjects={subjects} focus={focus} hover={hover?.rect ?? null} marquee={marquee} mode={mode} />
+                    <LayoutRouteOverlay scene={scene} camera={camera} size={size} active={active} subjects={subjects} focus={focus} hover={hover?.rect ?? null} marquee={marquee} mode={mode}
+                        answers={answers} frames={unit_frames} taken={taken_frames} preview={previewRects(machine_centres, previewed)} />
                 </div>
                 <span id={description_id} aria-live="polite" style={VISUALLY_HIDDEN} data-route-focus="">{focus?.label ?? ''}</span>
-            </div>
+                <span id={guide_id} style={VISUALLY_HIDDEN} data-route-guide="">{mode === 'scope' ? SCOPE_GUIDE : QUESTION_GUIDE}</span>
+            </Box>
             {viewport !== null && locator !== null && (
                 <Box data-route-locator="" aria-hidden="true" sx={{ position: 'absolute', right: 8, bottom: 8, width: locator.width, height: locator.height, border: '1px solid', borderColor: 'divider', bgcolor: LAYOUT_GROUND, pointerEvents: 'none' }}>
                     <canvas ref={locator_canvas} style={{ width: locator.width, height: locator.height, display: 'block' }} />
