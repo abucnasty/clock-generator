@@ -2145,6 +2145,60 @@ mod tests {
     }
 
     #[test]
+    fn non_orbit_repeat_counts_output_when_histories_are_off() {
+        let config = json!({
+            "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 2.0, "copies": 1},
+            "overrides": {"lcm": 1, "terminal_swing_count": 1},
+            "machines": [{"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "productivity": 0, "crafting_speed": 1.0}],
+            "inserters": [
+                {"id": 1, "source": {"type": "chest", "id": 2}, "sink": {"type": "machine", "id": 1}, "stack_size": 3,
+                    "overrides": {"enable_control": {"mode": "ALWAYS"}}},
+                {"id": 2, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}, "stack_size": 2,
+                    "overrides": {"enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 60, "ranges": [{"start": 0, "end": 10}]}}}
+            ],
+            "belts": [],
+            "chests": [
+                {"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true},
+                {"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}]}
+            ]
+        });
+
+        let mut single_opts = json!({
+            "cold_start": true,
+            "window_cycle_ticks": 60,
+            "warmup_window_cycles": 20,
+            "simulate_window_cycles": 1,
+            "record_histories": true
+        });
+        let with_histories = witness_run(&config, &single_opts, false).unwrap();
+        let expected_stability = &with_histories["fields"]["stability_check"];
+        let repeat_cycles = expected_stability["repeat_window_cycles"].as_f64().expect("a multi-cycle repeat");
+        assert!(repeat_cycles > 1.0, "expected a multi-cycle repeat: {expected_stability}");
+        assert_eq!(expected_stability["holds"], json!(true), "{expected_stability}");
+        let expected_repeat_output = expected_stability["repeat_output_items"].as_f64().unwrap();
+        assert!(expected_repeat_output > 0.0, "{expected_stability}");
+
+        single_opts["record_histories"] = json!(false);
+        let without_histories = witness_run(&config, &single_opts, false).unwrap();
+        assert_eq!(without_histories["fields"]["stability_check"], *expected_stability);
+
+        // Also check first_cycle_stability over a multi-cycle span (matching witness screens).
+        let mut combined_opts = json!({
+            "cold_start": true,
+            "window_cycle_ticks": 60,
+            "warmup_window_cycles": 20,
+            "simulate_window_cycles": 3,
+            "first_cycle_stability": true,
+            "record_histories": true
+        });
+        let combined_on = witness_run(&config, &combined_opts, false).unwrap();
+        assert_eq!(combined_on["first_cycle_stability"], *expected_stability);
+        combined_opts["record_histories"] = json!(false);
+        let combined_off = witness_run(&config, &combined_opts, false).unwrap();
+        assert_eq!(combined_off["first_cycle_stability"], *expected_stability);
+    }
+
+    #[test]
     fn timeline_whole_exact_cycle_matches_numeric_cycle() {
         let config = timeline_build();
         for max_ticks in [0, 240] {

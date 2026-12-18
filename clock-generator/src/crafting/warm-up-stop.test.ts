@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Config } from "../config";
-import type { EnableControlOverrideConfig } from "../config/schema";
+import { ConfigSchema, type EnableControlOverrideConfig } from "../config/schema";
 import { config_paths } from "../config/config-paths";
 import { loadConfigFromFile } from "../config/loader";
 import { OpenRange } from "../data-types";
@@ -139,5 +139,35 @@ describe("the warm-up's stop on a repeated state", () => {
             .map(([id, text]) => [id, text.split(" ").map(range => range.split("-").map(Number)).map(([start, end]) => OpenRange.from(start, end))]));
         // the state repeats every 5 window cycles: 8,640 ticks are 6 repeats after 2,160
         expectStoppedExactly(buildAsBuiltConfig(config, windows, 216), 216, 40, { full: 8640, ran: 2160, repeat_window_cycles: 5 });
+    });
+
+    it("keeps repeat output counts on a non-orbit repeat when record_histories is false", () => {
+        const parsed = ConfigSchema.parse({
+            setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 2, copies: 1 },
+            machines: [{ id: 1, recipe: { name: "iron-gear-wheel", quality: "normal" }, productivity: 0, crafting_speed: 1 }],
+            inserters: [
+                { id: 1, source: { type: "chest", id: 2 }, sink: { type: "machine", id: 1 }, stack_size: 3,
+                    overrides: { enable_control: { mode: "ALWAYS" } } },
+                { id: 2, source: { type: "machine", id: 1 }, sink: { type: "chest", id: 1 }, stack_size: 2,
+                    overrides: { enable_control: { mode: "CLOCKED", window_cycle_ticks: 60, ranges: [{ start: 0, end: 10 }] } } },
+            ],
+            belts: [],
+            chests: [
+                { id: 1, type: "infinity-chest", item_filter: [], remove_unfiltered_items: true },
+                { id: 2, type: "infinity-chest", item_filter: [{ item_name: { name: "iron-plate", quality: "normal" }, request_count: 100 }] },
+            ],
+        });
+        const built = { ...parsed, overrides: { ...parsed.overrides, lcm: 1, terminal_swing_count: 1 } };
+        const base = { logger: quiet, cold_start: true, window_cycle_ticks: 60, warmup_window_cycles: 20, factorio_states: false };
+        const with_histories = runBuild(built, { ...base, record_histories: true });
+        expect(with_histories.stability_check.holds).toBe(true);
+        expect(with_histories.stability_check.repeat_window_cycles).toBe(3);
+        expect(with_histories.stability_check.repeat_output_items).toBe(6);
+
+        const without_histories = runBuild(built, { ...base, record_histories: false });
+        expect(without_histories.stability_check).toEqual(with_histories.stability_check);
+
+        const combined_off = runBuild(built, { ...base, simulate_window_cycles: 3, first_cycle_stability: true, record_histories: false });
+        expect(combined_off.first_cycle_stability).toEqual(with_histories.stability_check);
     });
 });
