@@ -17,7 +17,7 @@ import { freshRunBackend } from "./plan/run-backend";
 import { createHash } from "crypto";
 import type { Config } from "../config/schema";
 import { generateClockAlternatives, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
-import { makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./maker-log";
+import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./maker-log";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
 import { clockProofOf, type ClockProof } from "./proof-ledger";
 import type { ClockRanking } from "./rank";
@@ -400,18 +400,13 @@ export function resumeStaged(config: Config, to: "improve" | "optimize", options
 
 /** Match the work of a fresh deeper run to the slots actually reached by Find. */
 function stageCosts(found: StagedResult, improved: StagedResult) {
-    const identities = (result: StagedResult) => result.pool.flatMap(entry => entry.provenance.map(source => ({
-        key: JSON.stringify([source.slot, source.pass, source.maker, entry.signature]),
-        maker: source.maker, slot: source.slot, pass: source.pass, layer: source.layer,
-    })));
-    const seen = new Set(identities(found).map(it => it.key));
-    const made = identities(improved);
+    const attempted = found.manifest.filter(slot => slot.status === "attempted" || slot.status === "duplicate");
     let repeated_find = 0;
     let tightening = 0;
     for (const row of improved.ledger.rows) {
         if (row.maker === "tighten-selected") tightening += row.ticks;
-        else if (row.layer === 1 && (row.pass === "short_attempt" || made.some(it => it.layer === 1 && it.pass === row.pass
-            && (it.maker === row.maker || it.slot === row.maker || (it.slot === "primary" && row.maker === "primary-planning")) && seen.has(it.key)))) repeated_find += row.ticks;
+        else if (attempted.some(it => it.layer === row.layer && it.pass === row.pass
+            && (it.slot === row.maker || it.maker === row.maker || (it.slot === "primary" && row.maker === "primary-planning")))) repeated_find += row.ticks;
     }
     return { find: found.ledger.total, repeated_find, new_improve: improved.ledger.total - repeated_find - tightening, tightening };
 }
@@ -419,24 +414,14 @@ function stageCosts(found: StagedResult, improved: StagedResult) {
 export function generateStaged(config: Config, options: StagedOptions): StagedResult {
     checkedCoverage(options);
     freshRunBackend();
-    const first: MakerLogEvent[] = [];
-    const log = options.makerLog;
-    const found = runStage(config, { ...options, stages: "find", coverage: "deeper-as-today", makerLog: event => {
-        if (["ticks", "stage_ticks", "seconds", "staged_manifest", "staged_pool"].includes(event.event)) first.push(event);
-        else log?.(event);
-    } }, "find");
+    const logs = stageLogs(options.makerLog);
+    const found = runStage(config, { ...options, stages: "find", coverage: "deeper-as-today", makerLog: logs.find }, "find");
     if (options.stages === "find") {
-        first.forEach(event => log?.(event));
+        logs.finishFind();
         return found;
     }
     freshRunBackend();
-    const improved = runStage(config, { ...options, makerLog: event => {
-        if (event.event === "find_examined" || event.event === "find_confirmed") return;
-        if (event.event === "ticks" || event.event === "stage_ticks") {
-            const rows = first.find(other => other.event === event.event)?.rows as unknown[] ?? [];
-            log?.({ ...event, rows: [...rows, ...event.rows as unknown[]] });
-        } else log?.(event);
-    } }, options.stages === "full" ? "full" : "improve");
+    const improved = runStage(config, { ...options, makerLog: logs.improve }, options.stages === "full" ? "full" : "improve");
     const stage_ticks = stageCosts(found, improved);
     const rows = [...found.ledger.rows, ...improved.ledger.rows];
     const ledger = ledgerOf({ event: "ticks", rows }, { event: "stage_ticks", rows: rows.map(row => ({

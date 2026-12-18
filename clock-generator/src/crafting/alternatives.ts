@@ -12,7 +12,7 @@ import { coordinatedSourcesInputOf, type CheckedGroupedPart } from './candidates
 import { BlueprintGenerationResult, GenerateClockOptions, withSharedRunPreflight } from './plan/unclocked-run';
 import { freshRunBackend } from './plan/run-backend';
 import { currentRunMemo, withQuietSampledStarts, withRunMemo } from './plan/run-memo';
-import { emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from './maker-log';
+import { stageLogs, emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, withMakerLog } from './maker-log';
 import { TIGHTEN_SELECTED_MAKER, mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf } from './tighten-selected-task';
 import { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from './takt-witness-task';
 import { resultEvents } from './maker-log-events';
@@ -257,10 +257,11 @@ function generateAlternativesWithOptions(config: Config, options: GenerateClockO
             return generate(config, options);
         }
         freshRunBackend();
+        const logs = stageLogs(options.makerLog);
         const find = generate(config,
-            { ...options, search_stage: "find", makerLog: options.makerLog ?? (() => {}) });
+            { ...options, search_stage: "find", makerLog: logs.find });
         freshRunBackend();
-        const improved = generate(config, { ...options, search_stage: "improve", prove_selected_clock: true });
+        const improved = generate(config, { ...options, search_stage: "improve", prove_selected_clock: true, makerLog: options.makerLog && logs.improve });
         return { ...improved, find_note: find.find_note };
     } finally {
         releaseReturnWitnessInterning();
