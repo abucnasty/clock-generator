@@ -134,7 +134,7 @@ export default defineConfig([
   },
   // Worker message protocol types (postMessage, worker-reference JSON, IndexedDB KeptResults)
   {
-    files: ['src/worker/types.ts', 'src/worker/installFacts.ts'],
+    files: ['src/worker/types.ts', 'src/worker/resultTypes.ts', 'src/worker/installFacts.ts'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',

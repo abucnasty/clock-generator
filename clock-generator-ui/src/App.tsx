@@ -1,176 +1,64 @@
-import { compareItems, ItemSet, RecipeMap, SHORT_PERIOD_CLOCK_ID, type RecipeRef } from "clock-generator/light";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import {
-    AppBar,
-    Box,
-    Button,
-    CircularProgress,
-    Container,
-    CssBaseline,
-    Dialog,
-    IconButton,
-    Link,
-    Paper,
-    ThemeProvider,
-    Typography,
-    Alert,
-    useMediaQuery,
-} from '@mui/material';
-import { Abc, Code, FullscreenExit, LocalCafe } from '@mui/icons-material';
-import type { ChestType, Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
-import { sameItem, type ItemRef, modeledFluidProducts, rateText, refusalOfPickIn, type SetpointOutput } from 'clock-generator/light';
-import { minedItemNamesOf } from './utils/minedItems';
-import { FLUIDS } from './utils/fluids';
+import { AppBar, Box, CircularProgress, Container, CssBaseline, Typography, Alert, useMediaQuery } from '@mui/material';
+import { Abc, Code } from '@mui/icons-material';
+import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
+import { type ItemRef, rateText } from 'clock-generator/light';
 import { useSimulationWorker } from './hooks/useSimulationWorker';
 import { useStartupTimeout } from './hooks/useStartupTimeout';
-import { useConfigForm, type BuildMutationSnapshot } from './hooks/useConfigForm';
-import type { BeltFormData, InserterFormData } from './hooks/useConfigForm';
-import { useInserterValidation } from './hooks/useInserterValidation';
+import { useConfigForm } from './hooks/useConfigForm';
+import type { BeltFormData } from './hooks/useConfigForm';
 import { useOutputTransfers } from './hooks/useOutputTransfers';
 import { useRegionOrbits } from './hooks/useRegionOrbits';
-import { useAnnounce, useDismissMessage, useNotify } from './hooks/useMessages';
-import { useSharedBuildLink } from './hooks/useSharedBuildLink';
+import { useAnnounce } from './hooks/useMessages';
 import { useStickyHeaderHeight } from './hooks/useStickyHeaderHeight';
 import { useUndo } from './hooks/useUndo';
-import { useCopyBlueprint, type BlueprintCopyFailure } from './hooks/useCopyBlueprint';
 import { useIntroCard } from './hooks/useIntroCard';
 import { BuildSectionsContext, useBuildViewContext, type BuildContextReady } from './hooks/useBuildViewContext';
 import { serializeConfig } from './hooks/usePersistedConfigForm';
 import { selectBuildEntity } from './utils/buildViewContext';
-import { useMachinesMax } from './hooks/useMachineFacts';
-import { useTargetRateMax } from './hooks/useTargetRateMax';
-import { SetpointForm } from './components/SetpointForm';
-import { BuildResearchLine } from './components/BuildResearchLine';
-import { countsOf } from './utils/targetCounts';
-import { rateMaxOf, resultComesBack } from './utils/targetRateLimit';
-import { MachinesForm } from './components/MachinesForm';
-import { InsertersForm } from './components/InsertersForm';
-import { BeltsForm } from './components/BeltsForm';
-import { ChestsForm } from './components/ChestsForm';
-import { DrillsForm } from './components/DrillsForm';
-import { OverridesForm } from './components/OverridesForm';
 import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from './components/ConfigImportExport';
-import { ResearchProfilesDialog } from './components/ResearchProfilesDialog';
-import { TermsPopover } from './components/TermsPopover';
-import { IntroCard } from './components/IntroCard';
 import { BuildSwitcher } from './components/BuildSwitcher';
-import { RenameBuildDialog } from './components/RenameBuildDialog';
-import { OpenSharedBuildDialog } from './components/OpenSharedBuildDialog';
-import { RefusedConfigDialog } from './components/RefusedConfigDialog';
-import { BuildValidationPanel } from './components/BuildValidationPanel';
 import { outputChestIssues } from './utils/outputChestIssues';
-import { buildValidationIssues, isRefused, navigateToOutputRouteRepair, refusedInserterIdsOf } from './utils/buildValidation';
 import { importedAsOneUnitText } from './utils/pasteText';
-import { ConfigFlowDiagram } from './components/ConfigFlowDiagram';
-import { BuildPanel, type BuildSection, type BuildView } from './components/BuildPanel';
+import type { BuildSection, BuildView } from './components/BuildPanel';
 import { VISUALLY_HIDDEN } from './utils/visuallyHidden';
-import { LayoutView } from './components/LayoutView';
 import { ItemIcon } from './components/ItemIcon';
 import { formatNumberText } from './utils/numberText';
-import { advancedSetCount } from './utils/advancedSummary';
-import { ChangelogDialog } from './components/ChangelogDialog';
 import { PreviewBanner } from './components/PreviewBanner';
-import { MessageHost, MessageSlot } from './components/Messages';
-import { DisplayPreferencesProvider } from './hooks/useDisplayPreferences';
+import { MessageSlot } from './components/Messages';
 import { ResultsWorkspace } from './components/ResultsWorkspace';
-import { StaleCopyDialog } from './components/StaleCopyDialog';
-import { ManualBlueprintDialog } from './components/ManualBlueprintDialog';
-import { CheckErrorAlert } from './components/CheckErrorAlert';
-import { CheckPlanSection } from './components/CheckPlanSection';
 import { WorkflowBar, type WorkflowView } from './components/WorkflowBar';
-import { barNoteOf, focusBarNote, focusProblemTarget, needsListView, problemsOf, PROBLEM_TEXT, type FocusTarget, type Problem } from './utils/firstProblem';
-import { afterCheck, checkChipOf, checkKeyOf, checkStatusOf, decideCheckOnly, decideGenerate, startsRun } from './utils/checkThenGenerate';
-import { copyBlueprintLabelOf, rateWarningOf } from './utils/rateWarning';
+import { focusProblemTarget, type FocusTarget } from './utils/firstProblem';
+import { checkChipOf, checkKeyOf, checkStatusOf } from './utils/checkThenGenerate';
+import { copyBlueprintLabelOf } from './utils/rateWarning';
 import { buildChangesText } from './utils/buildChanges';
 import { configKeyOf, isStale } from './utils/resultsStaleness';
-import { withDeeperSearch } from './utils/deeperSearch';
-import { familyCopyOf, fullClockName } from './utils/strategyNames';
+import { familyCopyOf } from './utils/strategyNames';
 import { ANNOUNCEMENTS } from './utils/workflowAnnouncement';
-import { PickupGeometrySummary } from './components/PickupGeometrySummary';
 import { useLaneFacts } from './hooks/useLaneFacts';
 import { draftLaneFactsOf, inputLaneEnds } from './utils/laneFacts';
-import { asksCopyOffset } from './utils/copyOffset';
 import { PROGRESS_NAMES } from './utils/a11yLabels';
-import { chestLabel, entityLabel } from './utils/entityLabel';
+import { entityLabel } from './utils/entityLabel';
 import { developerToolsInitial, readDeveloperTools, writeDeveloperTools } from './utils/developerTools';
-import { createAppTheme } from './theme/theme';
-import { useResolvedColorScheme } from './hooks/useResolvedColorScheme';
-import { nextStepOf } from './utils/nextStep';
-import { itemName, nameIdsInText, type GameNames } from './utils/gameNames';
-import { GameNamesContext, NoQualityRecipesContext, SearchOnlyRecipesContext } from './hooks/useGameNames';
-import { CraftingMachinesContext } from './hooks/useCraftingMachines';
-import type { CraftingMachineData, LiveCoverage } from './worker/types';
-import { RuleTimingContext } from './components/RuleTimingContext';
-import { ruleTimingOf, type RuleTiming } from './utils/ruleTiming';
-import type { ConfigFormData, EntityKind } from './utils/configForm/formData';
-import { describeChestSwitch, removalMessage, removedDeleteLabel, reorderMessage } from './utils/undoSnapshot';
+import { itemName } from './utils/gameNames';
+import type { LiveCoverage } from './worker/types';
+import type { ConfigFormData } from './utils/configForm/formData';
 import { isBlankBuild } from './utils/introCard';
-import { configToFormData, formDataToConfig } from './utils/configForm/configMapping';
-import { applyRepeatedUnitConversion } from './utils/configForm/repeatedUnitConversion';
-import { askEngine } from './worker/engineClient';
 import { applyInserterFix, inserterFixProblem } from './utils/configForm/inserterFix';
-import { hasImportedBeltDrops } from './utils/inserterMetadata';
-import {
-    buildTitles,
-    CHANGED_ELSEWHERE_MESSAGE,
-    cleanName,
-    deletedBuildMessage,
-    duplicatedAnnouncement,
-    LOAD_OTHER_TAB_LABEL,
-    LOADED_OTHER_TAB_MESSAGE,
-    NEW_BUILD_ANNOUNCEMENT,
-    openedBuildAnnouncement,
-    itemTitle,
-    renamedAnnouncement,
-    renameBuild,
-    UNTITLED_BUILD,
-    buildFileName,
-    type BuildMeta,
-} from './utils/buildLibrary';
-import { sharedBuildSummary, sharedOpenedMessage, sharedPlaceNote, type SharedBuild } from './utils/shareLink';
+
+import { useAppBuildLibrary } from './hooks/useAppBuildLibrary';
+import { useAppClockCopy } from './hooks/useAppClockCopy';
+import { useAppUndoableActions } from './hooks/useAppUndoableActions';
+import { useAppValidationAndRun } from './hooks/useAppValidationAndRun';
+import { AppConfigureView } from './AppConfigureView';
+import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 
 /** The page's own items in ⋮ */
 const TOOLS_MENU = {
     terms: 'Terms',
     developerTools: 'Developer tools',
 };
-
-function DisplayThemeProvider({ children }: { children: ReactNode }) {
-    const mode = useResolvedColorScheme();
-    return <ThemeProvider theme={createAppTheme(mode)}>{children}</ThemeProvider>;
-}
-
-/** The theme, the in-game names every picker and label reads, and the timing the rule editor checks a rule against */
-function PageProviders({ game_names, search_only_recipes, no_quality_recipes, crafting_machines, rule_timing, children }: { game_names: GameNames; search_only_recipes: string[]; no_quality_recipes: string[]; crafting_machines: CraftingMachineData; rule_timing: RuleTiming; children: ReactNode }) {
-    return (
-        <DisplayPreferencesProvider>
-            <DisplayThemeProvider>
-                <GameNamesContext value={game_names}>
-                    <SearchOnlyRecipesContext value={search_only_recipes}>
-                        <NoQualityRecipesContext value={no_quality_recipes}>
-                            <CraftingMachinesContext value={crafting_machines}>
-                                <RuleTimingContext value={rule_timing}>{children}</RuleTimingContext>
-                            </CraftingMachinesContext>
-                        </NoQualityRecipesContext>
-                    </SearchOnlyRecipesContext>
-                </GameNamesContext>
-            </DisplayThemeProvider>
-        </DisplayPreferencesProvider>
-    );
-}
-
-
-/** The Build check starts a new coverage query when Apply changes the output section. */
-function LiveBuildCoverage({ config, ready, onCoverage }: {
-    config: Config;
-    ready: boolean;
-    onCoverage: (coverage: LiveCoverage | null) => void;
-}) {
-    const coverage = useInserterValidation(config, ready);
-    useEffect(() => onCoverage(coverage), [coverage, onCoverage]);
-    return null;
-}
 
 function App() {
     const {
@@ -497,76 +385,16 @@ function App() {
         return `${text.what} ${text.next}`;
     }, [repeated_copies, engine_config]);
 
-    // the selected clock as the bar, the card and the announcements name it
-    const selected_clock = alternatives[selected_alternative_index];
-    const selected_name = selected_clock ? fullClockName(selected_clock) : null;
-    const rate_warning = rateWarningOf(selected_clock);
-    const best_index = recommended_index ?? -1;
-    const best_clock = alternatives[best_index];
-    const copy_best_separately = is_running && best_index !== selected_alternative_index;
-    const copy_selected_while_running = is_running && !copy_best_separately;
-    const copy_label = copyBlueprintLabelOf(selected_clock, results_are_stale, copy_selected_while_running);
-    const best_blueprint = best_clock?.ranking.no_enable_windows === true ? null : best_clock?.blueprintString ?? null;
-    const best_rate_warning = rateWarningOf(best_clock);
-    const workflow_blueprint = copy_best_separately ? best_blueprint : blueprint_string;
-    const show_disabled_best = is_running && workflow_blueprint === null && alternatives.some(clock => clock.id === SHORT_PERIOD_CLOCK_ID);
-
-    // what the rule editor checks a rule against: the selected clock while it is for this build, else the last check
-    const timing_clock = generated_for !== null && !results_are_stale ? selected_clock ?? null : null;
-    const checked_plan = validation.status === 'valid' && check_status === 'valid' ? validation.validation : null;
-    const checked_cycle = checked_plan?.cycle_ticks ?? null;
-    const checked_window_cycle = checked_plan?.window_cycle_ticks ?? null;
-    const rule_timing = useMemo(
-        () => ruleTimingOf({
-            results: timing_clock
-                ? { cycle_ticks: timing_clock.cycleTicks, window_cycle_ticks: timing_clock.simulationDurationTicks, windows: timing_clock.clockWindows }
-                : null,
-            check: checked_cycle !== null && checked_window_cycle !== null ? { cycle_ticks: checked_cycle, window_cycle_ticks: checked_window_cycle } : null,
-        }),
-        [timing_clock, checked_cycle, checked_window_cycle],
-    );
-
-    const notify = useNotify();
-    const dismiss = useDismissMessage();
-    const [manual_copy, setManualCopy] = useState<BlueprintCopyFailure | null>(null);
-    const copy_failure_message = useRef<number | null>(null);
-    const retireCopyFailure = useCallback(() => {
-        if (copy_failure_message.current !== null) dismiss(copy_failure_message.current);
-        copy_failure_message.current = null;
-        setManualCopy(null);
-    }, [dismiss, setManualCopy]);
-    const handleCopyFailed = useCallback((failure: BlueprintCopyFailure) => {
-        copy_failure_message.current = notify({
-            severity: 'error',
-            text: 'Could not copy the blueprint. Select the string to copy it yourself.',
-            action: { label: 'Select blueprint string', onClick: () => setManualCopy(failure) },
-        });
-    }, [notify, setManualCopy]);
-    const copy_identity = useMemo(() => ({ build: library.current_id, generatedFor: generated_for, clock: selected_clock?.id, blueprintString: blueprint_string, staleFor: stale_for }),
-        [library.current_id, generated_for, selected_clock?.id, blueprint_string, stale_for]);
-    const best_copy_identity = useMemo(() => ({ build: library.current_id, generatedFor: generated_for, clock: best_clock?.id, blueprintString: best_blueprint, staleFor: stale_for }),
-        [library.current_id, generated_for, best_clock?.id, best_blueprint, stale_for]);
-    const handleCopied = useCallback((warning: string | null, while_running: boolean, name: string | null) => {
-        // the best clock so far stays selected: said, with its name
-        const copied = while_running && name ? ANNOUNCEMENTS.copiedCurrentBest(name) : null;
-        if (warning !== null) {
-            // the warning's own message says that it was copied
-            notify({ severity: 'warning', text: `${copied ?? 'Copied.'} ${warning}` });
-        } else {
-            announce(copied ?? ANNOUNCEMENTS.copied);
-        }
-    }, [notify, announce]);
-    // copying the best clock so far picks it, as a click on its row does
-    const pinSelected = useCallback(() => selectAlternative(selected_alternative_index), [selectAlternative, selected_alternative_index]);
-    const copy = useCopyBlueprint({ blueprint_string, rate_warning, stale_for, running: copy_selected_while_running, copy_identity,
-        onCopied: (warning, running) => handleCopied(warning, running, selected_name),
-        onPinned: pinSelected, onCopyFailed: handleCopyFailed, onCopyAttempt: retireCopyFailure });
-    const best_copy = useCopyBlueprint({ blueprint_string: is_running ? best_blueprint : null, rate_warning: best_rate_warning,
-        stale_for, running: is_running, copy_identity: is_running ? best_copy_identity : null,
-        onCopied: (warning, running) => handleCopied(warning, running, best_clock ? fullClockName(best_clock) : null),
-        onPinned: () => selectAlternative(best_index), onCopyFailed: handleCopyFailed, onCopyAttempt: retireCopyFailure });
-    const workflow_copy = copy_best_separately ? best_copy : copy;
-    const stale_copy = best_copy.confirming_stale ? best_copy : copy;
+    const {
+        selected_clock, selected_name, rate_warning, best_clock, copy_best_separately,
+        copy_label, best_rate_warning, workflow_blueprint, show_disabled_best,
+        checked_plan, rule_timing, manual_copy, setManualCopy,
+        copy, best_copy, workflow_copy, stale_copy,
+    } = useAppClockCopy({
+        build_id: library.current_id, alternatives, selected_alternative_index, recommended_index,
+        is_running, blueprint_string, generated_for, results_are_stale, stale_for, validation,
+        check_status, selectAlternative,
+    });
 
     // ⋮ > Terms and ⋮ > Developer tools; the setting is kept for the next visit, and said, as the section it adds is at
     // the end of Results
@@ -587,336 +415,36 @@ function App() {
         },
     ], [developer_tools, toggleDeveloperTools]);
 
-    // the most the machines making the target recipe can make (or destroy, for a target that counts the item destroyed): a target above it is a problem
-    const target_counts = countsOf(config.setpoint);
-    const machines_with_return = useMemo(() => config.machines.map(machine => ({ ...machine,
-        comesBack: resultComesBack(machine, config.inserters, config.setpoint.item) })), [config.machines, config.inserters, config.setpoint.item]);
-    const machines_only_max = useMachinesMax(config.setpoint.item, machines_with_return, target_counts);
-    // the engine's own limit, which counts the inserters and belts too, as the check that refuses a target above it does
-    const feasible_max = useTargetRateMax(engine_config, is_initialized);
-    const machines_max = useMemo(() => rateMaxOf(machines_only_max, feasible_max, config.setpoint.items_per_second), [machines_only_max, feasible_max, config.setpoint.items_per_second]);
-    const { destroyedItemNames, eligibleOutputs, configuredOutputs, machineRecipes } = useMemo(() => {
-        const inputs = new ItemSet();
-        const eligible = new ItemSet();
-        const outputs = new RecipeMap<SetpointOutput | null>();
-        for (const machine of config.machines) {
-            if (!machine.recipe) continue;
-            const info = getRecipeInfo(machine.recipe);
-            info?.ingredients.forEach(item => inputs.add(item));
-            const output = info?.output ?? null;
-            const previous = outputs.get(machine.recipe);
-            if (previous?.kind !== 'output') outputs.set(machine.recipe, output);
-            if (output?.kind !== 'output') continue;
-
-            // A setpoint can count the machine's primary result or its supported fluid choice.
-            eligible.add(output.item);
-            if (output.fluid_choice !== undefined) eligible.add(output.fluid_choice);
-            if (previous?.kind === 'output' && !sameItem(previous.item, output.item)) {
-                outputs.set(machine.recipe, {
-                    ...previous,
-                    choices: [...new ItemSet([...previous.choices, previous.item, ...output.choices, output.item])],
-                });
-            }
-        }
-        return {
-            destroyedItemNames: [...inputs].sort(compareItems), eligibleOutputs: [...eligible],
-            configuredOutputs: outputs, machineRecipes: [...outputs.keys()],
-        };
-    }, [config.machines, getRecipeInfo]);
-    const recipeOutputOf = useCallback((recipe: RecipeRef) => configuredOutputs.get(recipe) ?? null, [configuredOutputs]);
-    // The unit belongs to the product, even before a machine making it has been added.
-    const fluid_setpoint = target_counts === 'made' && config.setpoint.item !== null && FLUIDS.has(config.setpoint.item.name);
-    // a setpoint item the machines make, but not as the output the engine counts, is refused with the one it counts
-    const setpoint_reason = target_counts === 'made' && config.setpoint.item !== null ? refusalOfPickIn(config.setpoint.item, machineRecipes, recipeOutputOf) : null;
-    // what a drill can mine: the resources that are items
-    const mined_item_names = useMemo(() => minedItemNamesOf(resource_names, item_names), [resource_names, item_names]);
-    // what keeps the build from being clocked, and so where Generate goes instead
-    const validation_issues = useMemo(() => buildValidationIssues({
-        field_problems: problemsOf({
-            setpoint: config.setpoint,
-            machines: config.machines,
-            machines_max,
-            fluid: fluid_setpoint,
-        }).concat(output_generation_issues.map(issue => ({ text: issue.message,
-                    target: { kind: 'machine-result-target', machine_id: issue.machine_id } as FocusTarget }))),
-        coverage: checked_coverage?.issues ?? [], scope_refusal: checked_coverage?.refusal, scope_refusal_inserters: checked_coverage?.refusal_inserters, pickups_not_tested: checked_coverage?.pickupsNotTested,
-        lane_shared_by_copies: checked_coverage?.laneSharedByCopies, lane_shared_by_copies_inserters: checked_coverage?.laneSharedByCopiesInserters, side_loaded_drops: checked_coverage?.sideLoadedDrops,
-        output_line_fallbacks: checked_coverage?.outputLineFallbacks,
-        splitter_route_note: checked_plan?.splitter_route_note,
-        ground_inserters: config._ground_inserters,
-        lanes_exactly_full: checked_coverage?.lanesExactlyFull, lanes_exactly_full_inserters: checked_coverage?.lanesExactlyFullInserters, copy_gap_needed: checked_coverage?.copyGapNeeded,
-        machine_prototypes: checked_coverage?.machinePrototypes?.map(issue => ({ ...issue, message: nameIdsInText(game_names, issue.message) })), repeated_copies: repeated_copies_text, chests: config.chests, inserters: config.inserters, machines: config.machines, belts: config.belts, chest_issues,
-        names: game_names,
-        coverageText: issue => (issue.kind === 'missing_input_inserter' ? PROBLEM_TEXT.missingInput : PROBLEM_TEXT.missingOutput)(
-            issue.machine_id, issue.item_name, id => itemName(game_names, id)),
-        failure: validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed
-            ? { message: validation.message, diagnostics: validation.diagnostics }
-            : error && error_recovery?.sourceConfigKey === config_key ? { message: error } : undefined,
-    }).map(issue => ({
-        ...issue,
-        text: nameIdsInText(game_names, issue.text),
-        lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
-    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, validation, check_status, error, error_recovery, config_key, output_generation_issues, repeated_copies_text]);
-    const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
-    const invalid_rate = problems.some(problem => problem.field_target?.kind === 'target-rate');
-    // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands
-    const refused_inserter_ids = useMemo(() => refusedInserterIdsOf(problems), [problems]);
-    // the engine's refusal is for the build as the last check saw it: any change to the build takes it away
-    const refused = isRefused(problems);
-
-    // set while a check Generate started runs, which goes on to generate
-    const [checking_for, setCheckingFor] = useState<'generate' | null>(null);
-    const [conversion_pending, setConversionPending] = useState(false);
-    const conversion_token_ref = useRef(0);
-    const conversion_pending_ref = useRef(false);
-    const conversion_recheck_ref = useRef<{
-        token: number; owner: BuildMutationSnapshot; key: string; complete?: (suffix?: string) => void;
-    } | null>(null);
-    const retireConversion = useCallback(() => {
-        conversion_token_ref.current++;
-        conversion_pending_ref.current = false;
-        conversion_recheck_ref.current = null;
-        setConversionPending(false);
-    }, []);
-    useEffect(() => () => { conversion_token_ref.current++; }, []);
-    // both buttons are off while a check or a generation runs
-    const busy = is_running || validation.status === 'running' || checking_for !== null || conversion_pending;
-    // a running check that Generate did not start shows on Check only
-    const checking = conversion_pending ? 'generate' : validation.status === 'running' ? (checking_for ?? 'check-only') : null;
-    const note = blank_build ? barNoteOf({ problems, busy, check_status, blank: true, entry_route: builtByHand ? 'manual' : 'routes' }) : null;
-    // the one filled button of the bar and the card: Generate, or the Copy of the clocks it made
-    const primary_action = nextStepOf({
-        problem_count: problems.length,
-        // a generation, with the check Generate starts first; Check only alone leaves fresh clocks the next step
-        is_running: is_running || checking_for !== null,
-        has_blueprint: blueprint_string !== null,
-        stale: results_are_stale,
-        view,
-        // Copy stays in the sticky toolbar on both Configure and Results.
-        page_has_copy: false,
-    });
-    // who started the running or last check, for the announcements: Generate leads on by itself
-    const [checked_for_generate, setCheckedForGenerate] = useState(false);
-
-    // to where the problem is fixed: the Configure view, the List for the machines' fields, and the field itself
-    const focusTargetOnPage = useCallback((target: FocusTarget) => {
-        // shown before the focus moves: a hidden element takes no focus
-        flushSync(() => {
-            if (needsListView(target)) chooseSection('all');
-            else selectSection('all');
-            setView('configure');
-        });
-        focusProblemTarget(target);
-    }, [chooseSection, selectSection, setView]);
-    const goToTarget = useCallback((target: FocusTarget) => {
-        cancelRestore();
-        // The entity editor may have exited, while its enclosing fullscreen dialog
-        // still owns focus. Wait for that modal to release the page as well.
-        if (diagram_fullscreen) {
-            pending_diagram_target.current = target;
-            setDiagramFullscreen(false);
-            return;
-        }
-        focusTargetOnPage(target);
-    }, [cancelRestore, diagram_fullscreen, focusTargetOnPage]);
-    const fixOutputRoute = useCallback((machine_id: number, item: ItemRef) => {
-        if (!checked_coverage?.refusal) {
-            // The panel's output facts may settle before coverage. Resolve the
-            // requested item against diagnostics already rendered on the page.
-            if (navigateToOutputRouteRepair({ kind: 'missing_output_inserter', machine_id, item_name: item },
-                validation_issues, chest_issues, config.inserters, setDiagramFullscreen, goToTarget)) return;
-        }
-        const connected = config.inserters.find(inserter => inserter.source.type === 'machine' && inserter.source.id === machine_id);
-        if (connected) {
-            cancelRestore();
-            setDiagramFullscreen(false);
-            chooseSection('all');
-            setView('configure');
-            setInserterFocusRequest({ id: connected.id, filters: false });
-            return;
-        }
-        goToTarget({ kind: 'add-inserter' });
-    }, [checked_coverage, validation_issues, chest_issues, config.inserters, cancelRestore, chooseSection, setDiagramFullscreen, setView, goToTarget]);
-    const editOutputInserter = useCallback((id: number) => {
-        cancelRestore();
-        setDiagramFullscreen(false);
-        chooseSection('all');
-        setView('configure');
-        setInserterFocusRequest({ id, filters: false });
-    }, [cancelRestore, chooseSection, setView]);
-    const handleGoToProblem = useCallback((problem: Problem) => {
-        if (problem.target) {
-            goToTarget(problem.target);
-        }
-    }, [goToTarget]);
-
-    // after a check, its alert is focused once it is on the page; a new object each time, so the same target again
-    // still moves the focus
-    const [focus_request, setFocusRequest] = useState<{ target: FocusTarget } | null>(null);
-    useEffect(() => {
-        if (focus_request) {
-            if (!focusProblemTarget(focus_request.target) && focus_request.target.kind === 'validation-panel')
-                focusProblemTarget({ kind: 'validation-error' });
-        }
-    }, [focus_request]);
-    const goToCheckError = useCallback(() => {
-        cancelRestore();
-        setView('configure');
-        setFocusRequest({ target: { kind: 'validation-panel' } });
-    }, [cancelRestore, setView]);
-
-    /**
-     * What Generate and Search deeper share: go to the first problem, or to the reason the last check failed; or check
-     * the build first; then `start` the generation for the build as it was checked
-     */
-    const runChecked = useCallback((start: (config: Config) => void) => {
-        cancelRestore();
-        const config = engine_config;
-        // a check whose worker crashed did not judge the build: Generate checks again instead of going to its error
-        const last_check_crashed = validation.status === 'invalid' && validation.crashed === true;
-        const decision = decideGenerate({ initialized: is_initialized, generating: is_running || checking_for !== null || conversion_pending_ref.current, check_status, problems, last_check_crashed });
-        // running the build accepts it: an Undo offered before this press ends here, once (not when the check's own
-        // generation starts later)
-        if (startsRun(decision)) withdrawUndo();
-        switch (decision.kind) {
-            case 'wait':
-                return;
-            case 'go-to-problem':
-                if (decision.problem.target) {
-                    goToTarget(decision.problem.target);
-                }
-                return;
-            case 'go-to-check-error':
-                goToCheckError();
-                return;
-            case 'generate':
-                start(config);
-                return;
-            case 'check-first':
-                setCheckingFor('generate');
-                setCheckedForGenerate(true);
-                validate(config).then((outcome) => {
-                    setCheckingFor(null);
-                    const next = afterCheck(outcome);
-                    if (next === 'generate' && configKeyOf(config) === config_key_ref.current) {
-                        start(config);
-                    } else if (next === 'go-to-check-error') {
-                        goToCheckError();
-                    }
-                });
-                return;
-        }
-    }, [cancelRestore, engine_config, is_initialized, is_running, checking_for, check_status, validation, problems, withdrawUndo, goToTarget, goToCheckError, validate, setCheckingFor]);
-
-    // stops the generation, or the check Generate started (whose Generate then does not start)
-    const handleCancel = useCallback(() => {
-        retireConversion();
-        cancel();
-        setCheckingFor(null);
-    }, [cancel, setCheckingFor, retireConversion]);
-
-    // checks without moving the page: the result shows as the chip, the alert and the swing plan
-    const handleCheckOnly = useCallback(() => {
-        cancelRestore();
-        const live_problems = problems.filter(issue => issue.source !== 'engine');
-        const decision = decideCheckOnly({ initialized: is_initialized, generating: is_running || checking_for !== null || conversion_pending_ref.current, check_status, problems: live_problems });
-        if (startsRun(decision)) withdrawUndo();
-        if (decision.kind === 'show-problems') {
-            if (blank_build) focusBarNote();
-            else if (live_problems[0]?.target) goToTarget(live_problems[0].target);
-        } else if (decision.kind === 'check') {
-            setCheckedForGenerate(false);
-            validate(engine_config);
-        }
-    }, [cancelRestore, is_initialized, is_running, checking_for, check_status, problems, withdrawUndo, validate, engine_config, blank_build, goToTarget]);
-
-    // excluding an ingredient from the LCM is done inside the validated plan, so it refreshes that plan itself
-    const revalidate_on_change_ref = useRef(false);
-    useEffect(() => {
-        const conversion = conversion_recheck_ref.current;
-        if (conversion) {
-            conversion_recheck_ref.current = null;
-            const current = captureBuildMutation();
-            if (conversion.token !== conversion_token_ref.current || current.build_id !== conversion.owner.build_id
-                || current.revision !== conversion.owner.revision || current.form !== conversion.owner.form
-                || configKeyOf(engine_config) !== conversion.key) return;
-            setCheckedForGenerate(true); // D10 owns the single deferred announcement and focus.
-            // The accepted action has disappeared; move focus only while this committed owner is current.
-            cancelRestore();
-            focusProblemTarget({ kind: 'target-rate' });
-            // Internal Check intentionally retains whole-build Undo; it never starts Generate.
-            void validate(formDataToConfig(current.form)).then(outcome => {
-                const owner = captureBuildMutation();
-                if (!mounted_ref.current || conversion.token !== conversion_token_ref.current || outcome.kind === 'dropped'
-                    || owner.build_id !== current.build_id || owner.revision !== current.revision || owner.form !== current.form) return;
-                conversion.complete?.(outcome.kind === 'valid' ? 'Check passed.' : 'The check failed. Review the reason in Configure.');
-                if (outcome.kind === 'invalid') goToCheckError();
-            });
-            return;
-        }
-        if (revalidate_on_change_ref.current) {
-            revalidate_on_change_ref.current = false;
-            validate(engine_config);
-        }
-    }, [cancelRestore, engine_config, validate, captureBuildMutation, goToCheckError]);
-
-    const handleGenerate = useCallback(() => runChecked((config) => {
-        runSimulation(config, run_stream_logs);
-        // progress and the clocks arrive there
-        setView('results');
-    }), [runChecked, runSimulation, run_stream_logs, setView]);
-
-
-    // the actions that throw part of the build away offer Undo, just before they are applied
-    const undoable = useMemo(() => {
-        // a delete offers Undo, which brings the deleted row's delete button back for focus to go to
-        const removal = (kind: EntityKind, remove: (index: number) => void) => (index: number) => {
-            offerUndo((form) => removalMessage(form, kind, index), { restoredLabel: (form) => removedDeleteLabel(form, kind, index) });
-            remove(index);
-        };
-        const reorder = (kind: EntityKind, run: (from: number, to: number) => void) => (from: number, to: number) => {
-            if (from === to) return;
-            offerUndo(form => reorderMessage(form, kind, from, to));
-            run(from, to);
-        };
-        return {
-            reorderMachines: reorder('machines', reorderMachines),
-            reorderInserters: reorder('inserters', reorderInserters),
-            reorderBelts: reorder('belts', reorderBelts),
-            reorderChests: reorder('chests', reorderChests),
-            reorderDrills: reorder('drills', reorderDrills),
-            removeMachine: removal('machines', removeMachine),
-            removeInserter: removal('inserters', removeInserter),
-            removeBelt: removal('belts', removeBelt),
-            removeChest: removal('chests', removeChest),
-            removeDrill: removal('drills', removeDrill),
-            switchChestType: (index: number, type: ChestType, disposal = false) => { offerUndo((form) => describeChestSwitch(form, index, type)); switchChestType(index, type, disposal); },
-            enableChestRemoval: (index: number) => {
-                offerUndo(form => `Enabled output removal for ${chestLabel(form.chests[index])}.`);
-                updateChest(index, { remove_unfiltered_items: true });
-            },
-        };
-    }, [offerUndo, removeMachine, removeInserter, removeBelt, removeChest, removeDrill, switchChestType, updateChest, reorderMachines, reorderInserters, reorderBelts, reorderChests, reorderDrills]);
-    const duplicate = useMemo(() => ({
-        machines: (index: number) => duplicateEntity('machines', index),
-        inserters: (index: number) => duplicateEntity('inserters', index),
-        belts: (index: number) => duplicateEntity('belts', index),
-        chests: (index: number) => duplicateEntity('chests', index),
-        drills: (index: number) => duplicateEntity('drills', index),
-    }), [duplicateEntity]);
-    const updateInsertersUndoable = useCallback((uuids: string[], updates: Partial<InserterFormData>, message: string) => {
-        offerUndo(message);
-        updateInserters(uuids, updates);
-    }, [offerUndo, updateInserters]);
-    // the key of the build an action with Undo is about to replace as a whole (Import, Paste, Reset, an example, Delete
-    // build, a share link, another tab's version): its clocks are set aside under it, and its Undo brings them back
+    const handle_build_replaced_ref = useRef<() => void>(() => {});
     const replaced_key_ref = useRef<string | null>(null);
     const offerUndoOfBuild = useCallback((message: string, options?: Parameters<typeof offerUndo>[1], source_key?: string) => {
         replaced_key_ref.current = source_key ?? config_key_ref.current;
         return offerUndo(message, options);
     }, [offerUndo]);
     const offerUndoOfReplace = useCallback((message: string) => offerUndoOfBuild(message), [offerUndoOfBuild]);
-
+    const {
+        target_counts, machines_max, destroyedItemNames, eligibleOutputs, fluid_setpoint,
+        setpoint_reason, mined_item_names, validation_issues, problems, invalid_rate,
+        refused_inserter_ids, refused, checking_for, conversion_pending, retireConversion,
+        busy, checking, note, primary_action, checked_for_generate,
+        focusTargetOnPage, goToTarget, fixOutputRoute, editOutputInserter, handleGoToProblem,
+        handleCancel, handleCheckOnly, handleGenerate, handleSearchDeeper,
+        generation_recovery, conversion_recovery, conversion_is_next_step, handleConvertRepeatedUnit,
+    } = useAppValidationAndRun({
+        config, engine_config, config_key, config_key_ref, mounted_ref, is_initialized, is_running,
+        run_stream_logs, error, error_recovery, validation, check_status, checked_coverage, checked_plan,
+        chest_issues, output_generation_issues, repeated_copies, repeated_copies_text, game_names,
+        resource_names, item_names, getRecipeInfo, blank_build, built_by_hand: builtByHand, blueprint_string,
+        results_are_stale, view, diagram_fullscreen, pending_diagram_target, setDiagramFullscreen,
+        setInserterFocusRequest, chooseSection, selectSection, setView, cancelRestore, withdrawUndo,
+        validate, cancel, runSimulation, updateOverrides, captureBuildMutation, commitBuildReplacement,
+        offerUndoOfBuild, handle_build_replaced_ref,
+    });
+    const { undoable, duplicate, updateInsertersUndoable } = useAppUndoableActions({
+        offerUndo, removeMachine, removeInserter, removeBelt, removeChest, removeDrill,
+        switchChestType, updateChest, reorderMachines, reorderInserters, reorderBelts,
+        reorderChests, reorderDrills, duplicateEntity, updateInserters,
+    });
     const drill_configs = useMemo(() => config.drills?.configs ?? [], [config.drills]);
     // the build as the install dialog draws it, a small picture beside each row of its wiring reference
     const install_build = useMemo(() => ({ machines: config.machines, drills: drill_configs, inserters: config.inserters, belts: config.belts, chests: config.chests }),
@@ -987,237 +515,24 @@ function App() {
         clearForBuildChange();
     }, [resetForReplacement, clearForBuildChange]);
 
-    // A conversion capability belongs to the complete current input, including generation-only settings.
-    const check_recovery = validation.status === 'invalid' && check_status === 'invalid' && !validation.crashed
-        && validation.recovery?.sourceConfigKey === config_key ? validation.recovery : undefined;
-    const generation_recovery = error_recovery?.sourceConfigKey === config_key ? error_recovery : undefined;
-    const conversion_recovery = check_recovery ?? generation_recovery ?? repeated_copies;
-    // only a build that cannot be clocked as it is has the conversion as its next step: one of copies is clocked as given
-    const conversion_is_next_step = view === 'configure' && !busy && (check_recovery ?? generation_recovery)?.conversion.kind === 'available'
-        && !(validation.status === 'invalid' && validation.crashed === true);
-    const handleConvertRepeatedUnit = useCallback(async () => {
-        if (!is_initialized || busy || conversion_pending_ref.current || conversion_recovery?.conversion.kind !== 'available'
-            || document.querySelector('[data-edits-build]')) return;
-        const snapshot = captureBuildMutation();
-        const captured_config = formDataToConfig(snapshot.form), old_key = configKeyOf(captured_config);
-        if (old_key !== conversion_recovery.sourceConfigKey) return;
-        const token = ++conversion_token_ref.current;
-        conversion_pending_ref.current = true;
-        setConversionPending(true);
-        try {
-            const checked = await askEngine({ kind: 'repeated-unit-conversion', config: captured_config });
-            if (!mounted_ref.current || token !== conversion_token_ref.current) return;
-            const current = captureBuildMutation();
-            if (current.build_id !== snapshot.build_id || current.revision !== snapshot.revision || current.form !== snapshot.form
-                || document.querySelector('[data-edits-build]')) return;
-            if (checked.kind === 'unavailable') {
-                notify({ severity: 'warning', text: checked.stage === 'check'
-                    ? `One complete copy was identified, but its check failed: ${checked.reason.message} Your build has not changed.`
-                    : `${checked.reason.message} Your build has not changed. Select one complete copy in Factorio and paste it again. Keep Items per Second as the total rate.` });
-                return;
-            }
-            if (checked.plan.source_config_key !== old_key) throw new Error('The conversion answer does not match this build.');
-            const next = applyRepeatedUnitConversion(snapshot.form, checked.plan);
-            if (!next) throw new Error('The conversion answer could not be applied completely.');
-            let complete: ((suffix?: string) => void) | undefined;
-            const committed = commitBuildReplacement(snapshot, next, () => {
-                complete = offerUndoOfBuild(`Using one complete modeled copy with ${checked.plan.copies} copies. Items per Second is still the total.`,
-                    { defer_announcement: true, snapshot: snapshot.form }, old_key);
-            });
-            if (!committed) return;
-            handleBuildReplaced();
-            const committed_token = conversion_token_ref.current;
-            conversion_recheck_ref.current = { token: committed_token, owner: captureBuildMutation(), key: configKeyOf(formDataToConfig(next)), complete };
-        } catch (failure) {
-            const current = captureBuildMutation();
-            if (mounted_ref.current && token === conversion_token_ref.current && current.build_id === snapshot.build_id
-                && current.revision === snapshot.revision && current.form === snapshot.form) {
-                notify({ severity: 'error', text: `Could not check the conversion: ${failure instanceof Error ? failure.message : 'The engine did not answer.'} Your build has not changed. Try again, or select one complete copy in Factorio and paste it again. Keep Items per Second as the total rate.` });
-            }
-        } finally {
-            if (mounted_ref.current && token === conversion_token_ref.current) {
-                conversion_pending_ref.current = false;
-                setConversionPending(false);
-            }
-        }
-    }, [is_initialized, busy, conversion_recovery, captureBuildMutation, commitBuildReplacement, offerUndoOfBuild, handleBuildReplaced, notify]);
+    useLayoutEffect(() => { handle_build_replaced_ref.current = handleBuildReplaced; }, [handleBuildReplaced]);
     // the same for a switch to another build, which says `message` once it is known whether its clocks come back
     const handleBuildSwitched = useCallback((message: string | ((restored: boolean) => void)) => {
         switch_message_ref.current = message;
         clearForBuildChange();
     }, [clearForBuildChange]);
 
-    // ---- Your builds
-    const titles = useMemo(() => buildTitles(library.builds, itemLabel), [library.builds, itemLabel]);
-    /** The title a build has, or would have with `extra` in the list (one just made or renamed) */
-    const titleOf = useCallback((id: string, extra?: BuildMeta) => {
-        if (!extra) return titles.get(id) ?? UNTITLED_BUILD;
-        const rows = [...library.builds.filter((build) => build.id !== extra.id), extra];
-        return buildTitles(rows, itemLabel).get(id) ?? UNTITLED_BUILD;
-    }, [titles, library.builds, itemLabel]);
-    const current_title = titleOf(library.current_id);
-    const switcher_builds = useMemo(() => [...library.builds]
-        .sort((a, b) => b.openedAt - a.openedAt)
-        .map((build) => ({
-            id: build.id,
-            title: titles.get(build.id) ?? UNTITLED_BUILD,
-            secondary: build.name !== null && build.item !== null ? itemTitle(build.item, itemLabel) : null,
-            // a saved build that is not read for its format: listed with Download and Remove, never opened
-            refused: library.refused.get(build.id) ?? null,
-        })), [library.builds, library.refused, titles, itemLabel]);
-    // Download of a refused build: its saved text as it is, as a file named after it
-    const handleDownloadRefused = useCallback((id: string) => {
-        const refused = library.refused.get(id);
-        if (!refused) return;
-        const url = URL.createObjectURL(new Blob([refused.text], { type: 'application/json' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = buildFileName(titles.get(id) ?? UNTITLED_BUILD);
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    }, [library.refused, titles]);
-    const switcher_ref = useRef<HTMLButtonElement>(null);
-    const focusSwitcher = useCallback(() => switcher_ref.current?.focus(), []);
-
-    // opening another build ends any Undo offer (the form is replaced, as by an edit), and its clocks go
-    const handleOpenBuild = useCallback(async (id: string) => {
-        retireConversion();
-        saveDeparture();
-        cancelRestore();
-        if (await library.openBuild(id)) {
-            withdrawUndo();
-            handleBuildSwitched(openedBuildAnnouncement(titleOf(id)));
-        }
-    }, [retireConversion, saveDeparture, cancelRestore, library, withdrawUndo, handleBuildSwitched, titleOf]);
-    const handleNewBuild = useCallback(() => {
-        saveDeparture();
-        const added = library.newBuild();
-        forgetBuild(added.id);
-        withdrawUndo();
-        handleBuildSwitched(NEW_BUILD_ANNOUNCEMENT);
-        // blank: the intro card shows again, unless it was closed
-        afterReset();
-    }, [saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, afterReset]);
-    const handleDuplicateBuild = useCallback(() => {
-        saveDeparture();
-        const copy = library.duplicateBuild();
-        forgetBuild(copy.id);
-        withdrawUndo();
-        handleBuildSwitched(duplicatedAnnouncement(titleOf(copy.id, copy)));
-    }, [saveDeparture, forgetBuild, library, withdrawUndo, handleBuildSwitched, titleOf]);
-    // a new dialog for each opening, so its field starts from the name
-    const [renaming, setRenaming] = useState({ key: 0, open: false });
-    const handleRenameBuild = useCallback(() => setRenaming((state) => ({ key: state.key + 1, open: true })), []);
-    const closeRename = useCallback(() => setRenaming((state) => ({ ...state, open: false })), []);
-    // the field starts from the name shown; left as the recipe's name, the build stays named after its recipe
-    const automatic_name = library.current_meta.item === null ? UNTITLED_BUILD : itemTitle(library.current_meta.item, itemLabel);
-    const handleRenameSave = useCallback((text: string) => {
-        const typed = cleanName(text);
-        const name = typed === automatic_name ? null : typed;
-        const id = library.current_id;
-        library.renameBuild(name);
-        closeRename();
-        const renamed = renameBuild({ version: 1, builds: [library.current_meta] }, id, name).builds[0];
-        announce(renamedAnnouncement(titleOf(id, renamed)));
-    }, [library, automatic_name, closeRename, announce, titleOf]);
-    // Delete offers Undo, which brings the build back and opens it
-    const handleDeleteBuild = useCallback(async () => {
-        retireConversion();
-        saveDeparture();
-        cancelRestore();
-        const deleted = library.current_meta;
-        // Only offer Undo and clear this build's results if the checked deletion is still current.
-        let deleting: ReturnType<typeof library.deleteBuild> | null = null;
-        deleting = library.deleteBuild(() => {
-            offerUndoOfBuild(deletedBuildMessage(current_title), {
-                revert: (form) => {
-                    void deleting?.then(result => {
-                        if (result) library.restore({ meta: deleted, form, remove_id: result.made_id ?? undefined });
-                    });
-                },
-            });
-            forgetBuild(deleted.id);
-            clearForBuildChange();
-        });
-        await deleting;
-    }, [retireConversion, saveDeparture, cancelRestore, forgetBuild, library, current_title, offerUndoOfBuild, clearForBuildChange]);
-
-    // another tab saved this build: one warning per episode, whose action loads that tab's version (with Undo)
-    const conflict_status = library.conflict.status;
-    const { loadOtherTabVersion, closeConflict } = library;
-    const conflict_message_ref = useRef<number | null>(null);
-    useEffect(() => {
-        if (conflict_status === 'raised' && conflict_message_ref.current === null) {
-            conflict_message_ref.current = notify({
-                severity: 'warning',
-                duration_ms: null,
-                text: CHANGED_ELSEWHERE_MESSAGE,
-                action: {
-                    label: LOAD_OTHER_TAB_LABEL,
-                    onClick: () => {
-                        loadOtherTabVersion(() => offerUndoOfBuild(LOADED_OTHER_TAB_MESSAGE)).then((loaded) => {
-                            if (loaded) {
-                                handleBuildReplaced();
-                                // the message and its button are gone: focus goes to the switcher
-                                focusSwitcher();
-                            }
-                        });
-                    },
-                },
-                onClose: closeConflict,
-            });
-        } else if (conflict_status === 'none' && conflict_message_ref.current !== null) {
-            // ended here (an edit, another build): the warning goes, as its action would now throw that away
-            dismiss(conflict_message_ref.current);
-            conflict_message_ref.current = null;
-        }
-    }, [conflict_status, notify, dismiss, loadOtherTabVersion, closeConflict, offerUndoOfBuild, handleBuildReplaced, focusSwitcher]);
-
-    // a share link: asked first, then added as a new build (or in the place of an empty one), with Undo
-    const shared = useSharedBuildLink(is_initialized);
-    // kept while the dialog closes, so its text does not go blank
-    const [shared_shown, setSharedShown] = useState<SharedBuild | null>(null);
-    if (shared.pending !== null && shared.pending !== shared_shown) {
-        setSharedShown(shared.pending);
-    }
-    const shared_replaces_blank = blank_build && library.current_meta.name === null;
-    const sharedTitle = (build: SharedBuild) => build.name
-        ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
-    const handleOpenShared = useCallback(() => {
-        const build = shared.accept();
-        if (!build) return;
-        saveDeparture();
-        const previous = library.current_meta;
-        const replace_id = shared_replaces_blank ? previous.id : undefined;
-        const title = build.name
-            ?? (build.config.setpoint.item === null ? UNTITLED_BUILD : itemTitle(build.config.setpoint.item, itemLabel));
-        // the build the link added, which its Undo takes out again (none when it took the empty build's place)
-        const added: { id?: string } = {};
-        const complete = offerUndoOfBuild(sharedOpenedMessage(title), {
-            defer_announcement: true,
-            revert: (form) => library.restore({ meta: previous, form, remove_id: replace_id === undefined ? added.id : undefined }),
-        });
-        added.id = library.addBuild(configToFormData(build.config), build.name, { replace_id }).id;
-        forgetBuild(added.id);
-        handleBuildSwitched((back) => complete?.(back ? ANNOUNCEMENTS.itsClocksBack : undefined));
-    }, [saveDeparture, forgetBuild, shared, library, shared_replaces_blank, itemLabel, offerUndoOfBuild, handleBuildSwitched]);
-
-    // Generate with the slower searches, checked first as Generate is: for this run only, or, kept on, by turning the
-    // switch on in the form (one the check does not read, so it stays current)
-    const handleSearchDeeper = useCallback((keep_on: boolean) => runChecked((config) => {
-        if (keep_on) {
-            // the form's key once the switch is on, so the results are not taken for out of date
-            const kept = withDeeperSearch(config);
-            updateOverrides('search_for_fewer_wake_ups', true);
-            runSimulation(kept, run_stream_logs);
-        } else {
-            runSimulation(config, run_stream_logs, true);
-        }
-        setView('results');
-    }), [runChecked, updateOverrides, runSimulation, run_stream_logs, setView]);
-
+    const {
+        current_title, switcher_builds, handleDownloadRefused, switcher_ref, focusSwitcher,
+        handleOpenBuild, handleNewBuild, handleDuplicateBuild,
+        renaming, handleRenameBuild, closeRename, automatic_name, handleRenameSave,
+        handleDeleteBuild,
+        shared, shared_shown, shared_replaces_blank, sharedTitle, handleOpenShared,
+    } = useAppBuildLibrary({
+        library, is_initialized, blank_build, itemLabel, retireConversion, saveDeparture,
+        cancelRestore, forgetBuild, withdrawUndo, afterReset, offerUndoOfBuild,
+        clearForBuildChange, handleBuildReplaced, handleBuildSwitched,
+    });
     const target_rate = typeof config.setpoint.items_per_second === 'number'
         ? formatNumberText(config.setpoint.items_per_second)
         : rateText(config.setpoint.items_per_second);
@@ -1348,268 +663,44 @@ function App() {
                     ) : (
                         <>
                         {/* both views stay mounted so switching keeps what was expanded, filtered or scrolled */}
-                        <Box data-build-view="configure" data-build-anchor="configure" sx={{ display: view === 'configure' ? 'block' : 'none' }}>
-                            {load_notice && (
-                                <Alert severity="warning" sx={{ mb: 2 }} onClose={dismissLoadNotice}>
-                                    {load_notice}
-                                </Alert>
-                            )}
-                            {config.fluid_topology !== undefined && engine_config.fluid_topology === undefined && (
-                                <Alert severity="warning" sx={{ mb: 2 }}>
-                                    Dropped the imported fluid connections and storage because the machines changed.
-                                </Alert>
-                            )}
-                            {error && !generation_recovery && (
-                                <Alert severity="error" sx={{ mb: 2 }}>
-                                    {error}
-                                </Alert>
-                            )}
-                            <CheckErrorAlert message={validation.status === 'invalid' && check_status === 'invalid' && validation.crashed ? validation.message : null} crashed internal={validation.status === 'invalid' ? validation.internal : undefined} />
-
-                            {intro_visible && (
-                                <IntroCard
-                                    onPaste={() => build_entry_ref.current?.pasteFromFactorio()}
-                                    onTryExample={() => build_entry_ref.current?.openExamples()}
-                                    onBuildByHand={handleBuildByHand}
-                                    onDismiss={dismissIntro}
-                                />
-                            )}
-
-                            <Box sx={{
-                                display: show_configure_side_layout ? 'grid' : 'block',
-                                gridTemplateColumns: show_configure_side_layout ? 'minmax(0, 1fr) clamp(340px, 31vw, 520px)' : undefined,
-                                gap: show_configure_side_layout ? 1.25 : undefined,
-                                alignItems: 'start',
-                            }}>
-                            <Box sx={{ minWidth: 0 }}>
-                            <SetpointForm key={library.current_id}
-                                item={config.setpoint.item}
-                                items_per_second={config.setpoint.items_per_second}
-                                copies={config.setpoint.copies}
-                                counts={target_counts}
-                                machines_max={machines_max}
-                                item_names={item_names_composite}
-                                made_items={eligibleOutputs}
-                                used_items={destroyedItemNames}
-                                fluid={fluid_setpoint}
-                                reason={setpoint_reason}
-                                modeled_fluid={modeledFluidProducts(engine_config.fluid_topology).some(fluid => sameItem(fluid, engine_config.setpoint.item))}
-                                onItemChange={(item) => updateSetpoint('item', item)}
-                                onItemsPerSecondChange={(value) => updateSetpoint('items_per_second', value)}
-                                onCountsChange={(counts) => {
-                                    updateSetpoint('counts', counts === 'made' ? undefined : counts);
-                                    // an item destroyed is never a fluid: the field asks for an item again
-                                    if (counts === 'destroyed' && config.setpoint.item !== null && FLUIDS.has(config.setpoint.item.name)) updateSetpoint('item', null);
-                                }}
-                                onCopiesChange={(value) => updateSetpoint('copies', value)}
-                                copy_offset={config.setpoint.copy_offset}
-                                show_copy_offset={asksCopyOffset(config.setpoint)}
-                                onCopyOffsetChange={(value) => updateSetpoint('copy_offset', value)}
-                                copy_offset_note={checked_coverage?.dropRoom}
-                                research_slot={<>
-                                    <PickupGeometrySummary compact build={config} onEdit={reviewPickup} busy={busy}
-                                        backed_up={input_ends === null ? null : input_ends.infinite + input_ends.unknown === 0 && input_ends.dead_end > 0} />
-                                    <BuildResearchLine form={config} onApply={applyResearchProfile} compact />
-                                </>}
-                            />
-
-                            <BuildPanel view={configView} onViewChange={setConfigView}
-                                section={section} onSectionChange={chooseSection} docked={show_configure_side_layout}
-                                counts={{ machines: config.machines.length, storage: config.belts.length + config.chests.length,
-                                    inserters: config.inserters.length, drills: drill_configs.length }}>
-                                {!(intro_visible && blank_build) && <BuildValidationPanel issues={validation_issues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} output_transfers={output_transfers}
-                                    onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
-                                    onReview={goToTarget} onReviewInserter={editOutputInserter} recovery={conversion_recovery} conversion_pending={conversion_pending} onConvert={handleConvertRepeatedUnit} counts={target_counts} />}
-                                {/* in the order a row's sources are made in: an inserter's machines, belts and chests are above it */}
-                                {configView === 'list' ? (
-                                    <>
-                                        <Box data-section="machines" hidden={section !== 'all' && section !== 'machines'}>
-                                        <MachinesForm
-                                            engine_config={engine_config}
-                                            machines={config.machines}
-                                            belts={config.belts}
-                                            chests={config.chests}
-                                            inserters={config.inserters}
-                                            drills={drill_configs}
-                                            getRecipeInfo={getRecipeInfo}
-                                            output_transfers={output_transfers}
-                                            output_generation_issues={output_generation_issues}
-                                            output_transfers_loading={output_transfers_loading}
-                                            onFixOutput={fixOutputRoute}
-                                            onEditInserter={editOutputInserter}
-                                            recipe_names={recipe_names}
-                                            onAdd={addMachine}
-                                            onUpdate={updateMachine}
-                                            onPatch={patchMachine}
-                                            onRemove={undoable.removeMachine}
-                                            onReorder={undoable.reorderMachines}
-                                            onDuplicate={duplicate.machines}
-                                        />
-                                        </Box>
-
-                                        <Box data-section="belts-chests" hidden={section !== 'all' && section !== 'belts-chests'}>
-                                            <BeltsForm
-                                                geometry_belt_ids={config.belts.filter(belt => hasImportedBeltDrops(config.inserters, belt.id)).map(belt => belt.id)}
-                                                belts={config.belts}
-                                                item_names={item_names_composite}
-                                                onAdd={addBelt}
-                                                onUpdate={updateBelt}
-                                                onRemove={undoable.removeBelt}
-                                                onReorder={undoable.reorderBelts}
-                                                onDuplicate={duplicate.belts}
-                                                lane_facts={lane_facts}
-                                                copies={config.setpoint.copies}
-                                                output_belt={config.output_belt}
-                                            />
-                                            <ChestsForm
-                                                chests={config.chests}
-                                                item_names={item_names_composite}
-                                                onAdd={addChest}
-                                                onUpdate={updateChest}
-                                                onSwitchType={undoable.switchChestType}
-                                                onRemove={undoable.removeChest}
-                                                onReorder={undoable.reorderChests}
-                                                onDuplicate={duplicate.chests}
-                                            />
-                                        </Box>
-
-                                        <Box data-section="inserters" hidden={section !== 'all' && section !== 'inserters'}>
-                                        <InsertersForm
-                                            key={library.current_id}
-                                            focus_request={inserter_focus_request}
-                                            onFocusHandled={finishInserterFocus}
-                                            refused_ids={refused_inserter_ids}
-                                            inserters={config.inserters}
-                                            machines={config.machines}
-                                            belts={config.belts}
-                                            chests={config.chests}
-                                            drills={drill_configs}
-                                            item_names={item_names_composite}
-                                            getRecipeInfo={getRecipeInfo}
-                                            onAdd={addInserter}
-                                            onUpdate={updateInserter}
-                                            onRemove={undoable.removeInserter}
-                                            onReorder={undoable.reorderInserters}
-                                            onDuplicate={duplicate.inserters}
-                                            onBulkUpdate={updateInsertersUndoable}
-                                        />
-                                        </Box>
-                                    </>
-                                ) : configView === 'layout' ? (
-                                    <LayoutView
-                                        machines={config.machines}
-                                        inserters={config.inserters}
-                                        belts={config.belts}
-                                        chests={config.chests}
-                                        drills={drill_configs}
-                                        ground_inserters={config._ground_inserters}
-                                        orbits={region_orbits}
-                                        selection={flow_diagram_props.selection}
-                                        onSelectionChange={flow_diagram_props.onSelectionChange}
-                                        install={stale_for === null ? selected_clock?.install ?? null : null}
-                                        edit={entity_dialog_props}
-                                    />
-                                ) : (
-                                    <Box sx={{ mb: 3 }}>
-                                        <ConfigFlowDiagram
-                                            key={`${library.current_id}:${replaced_count}`}
-                                            {...flow_diagram_props}
-                                            onRequestFullscreen={openDiagramFullscreen}
-                                        />
-                                    </Box>
-                                )}
-
-                                {/* outside the toggle: the diagram does not show the drills' settings */}
-                                <Box data-section="drills" hidden={configView === 'list' && section !== 'all' && section !== 'machines'}>
-                                <DrillsForm
-                                    drills={drill_configs}
-                                    mined_item_names={mined_item_names}
-                                    machines={config.machines}
-                                    belts={config.belts}
-                                    chests={config.chests}
-                                    inserters={config.inserters}
-                                    getRecipeInfo={getRecipeInfo}
-                                    output_transfers={output_transfers}
-                                    output_transfers_loading={output_transfers_loading}
-                                    onAdd={addDrill}
-                                    onUpdate={updateDrill}
-                                    onRemove={undoable.removeDrill}
-                                    onReorder={undoable.reorderDrills}
-                                    onDuplicate={duplicate.drills}
-                                />
-                                </Box>
-                            </BuildPanel>
-
-                            <Box data-build-anchor="advanced" hidden={!show_advanced}
-                                sx={{ mt: 0.75, scrollMarginTop: 64 }}>
-                                <OverridesForm
-                                    imported_checks={config.overrides}
-                                    terminal_swing_count={config.overrides?.terminal_swing_count}
-                                    counts={target_counts}
-                                    search_for_fewer_wake_ups={config.overrides?.search_for_fewer_wake_ups}
-                                    judged_start={config.overrides?.judged_start}
-                                    onUpdate={updateOverrides}
-                                    expanded={advanced_open || section === 'advanced'}
-                                    onExpandedChange={open => {
-                                        setAdvancedOpen(open);
-                                        if (!open && section === 'advanced') chooseSection('machines');
-                                    }}
-                                    set_count={advancedSetCount(config.overrides)}
-                                    plan_slot={(
-                                        <CheckPlanSection
-                                            validation={validation}
-                                            check_status={check_status}
-                                            busy={busy}
-                                            onCheckOnly={handleCheckOnly}
-                                            note={note}
-                                        />
-                                    )}
-                                />
-                            </Box>
-                            </Box>
-
-                            {show_configure_side_layout && (
-                                <Paper
-                                    component="aside"
-                                    aria-label="Build layout preview"
-                                    variant="outlined"
-                                    data-configure-layout-dock=""
-                                    sx={{
-                                        position: 'sticky',
-                                        top: 'calc(var(--app-header-height, 54px) + 8px)',
-                                        p: 1.25,
-                                        borderColor: 'var(--studio-frame)',
-                                        borderTop: '3px solid var(--studio-pulse)',
-                                        bgcolor: 'var(--studio-panel)',
-                                        maxHeight: 'calc(100dvh - var(--app-header-height, 54px) - var(--footer-height) - 20px)',
-                                        overflowY: 'auto',
-                                    }}
-                                >
-                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'var(--studio-title)' }}>Build layout</Typography>
-                                        <Typography variant="caption" color="text.secondary">Click an entity to edit</Typography>
-                                        <div ref={setLayoutZoomSlot} />
-                                    </Box>
-                                    <LayoutView
-                                        machines={config.machines}
-                                        inserters={config.inserters}
-                                        belts={config.belts}
-                                        chests={config.chests}
-                                        drills={drill_configs}
-                                        ground_inserters={config._ground_inserters}
-                                        orbits={region_orbits}
-                                        selection={flow_diagram_props.selection}
-                                        onSelectionChange={flow_diagram_props.onSelectionChange}
-                                        install={stale_for === null ? selected_clock?.install ?? null : null}
-                                        edit={entity_dialog_props}
-                                        zoom_slot={layout_zoom_slot}
-                                        height={500}
-                                    />
-                                </Paper>
-                            )}
-                            </Box>
-
-                        </Box>
+                        <AppConfigureView
+                            view={view} load_notice={load_notice} dismissLoadNotice={dismissLoadNotice}
+                            config={config} engine_config={engine_config} error={error}
+                            generation_recovery={generation_recovery} validation={validation} check_status={check_status}
+                            intro_visible={intro_visible} build_entry_ref={build_entry_ref}
+                            handleBuildByHand={handleBuildByHand} dismissIntro={dismissIntro}
+                            show_configure_side_layout={show_configure_side_layout} library={library}
+                            target_counts={target_counts} machines_max={machines_max}
+                            item_names_composite={item_names_composite} eligible_outputs={eligibleOutputs}
+                            destroyed_item_names={destroyedItemNames} fluid_setpoint={fluid_setpoint}
+                            setpoint_reason={setpoint_reason} updateSetpoint={updateSetpoint}
+                            checked_coverage={checked_coverage} reviewPickup={reviewPickup} busy={busy}
+                            input_ends={input_ends} applyResearchProfile={applyResearchProfile}
+                            config_view={configView} setConfigView={setConfigView} section={section}
+                            chooseSection={chooseSection} drill_configs={drill_configs} blank_build={blank_build}
+                            validation_issues={validation_issues} output_transfers={output_transfers}
+                            handleInserterFix={handleInserterFix} fixUnavailable={fixUnavailable}
+                            undoable={undoable} goToTarget={goToTarget} editOutputInserter={editOutputInserter}
+                            conversion_recovery={conversion_recovery} conversion_pending={conversion_pending}
+                            handleConvertRepeatedUnit={handleConvertRepeatedUnit} getRecipeInfo={getRecipeInfo}
+                            output_generation_issues={output_generation_issues}
+                            output_transfers_loading={output_transfers_loading} fixOutputRoute={fixOutputRoute}
+                            recipe_names={recipe_names} addMachine={addMachine} updateMachine={updateMachine}
+                            patchMachine={patchMachine} duplicate={duplicate} addBelt={addBelt}
+                            updateBelt={updateBelt} lane_facts={lane_facts} addChest={addChest}
+                            updateChest={updateChest} inserter_focus_request={inserter_focus_request}
+                            finishInserterFocus={finishInserterFocus} refused_inserter_ids={refused_inserter_ids}
+                            addInserter={addInserter} updateInserter={updateInserter}
+                            updateInsertersUndoable={updateInsertersUndoable} region_orbits={region_orbits}
+                            flow_diagram_props={flow_diagram_props} stale_for={stale_for}
+                            selected_clock={selected_clock} entity_dialog_props={entity_dialog_props}
+                            replaced_count={replaced_count} openDiagramFullscreen={openDiagramFullscreen}
+                            mined_item_names={mined_item_names} addDrill={addDrill} updateDrill={updateDrill}
+                            show_advanced={show_advanced} updateOverrides={updateOverrides}
+                            advanced_open={advanced_open} setAdvancedOpen={setAdvancedOpen}
+                            handleCheckOnly={handleCheckOnly} note={note}
+                            layout_zoom_slot={layout_zoom_slot} setLayoutZoomSlot={setLayoutZoomSlot}
+                        />
 
                         <Box data-build-view="results" data-build-anchor="results" sx={{ display: view === 'results' ? 'block' : 'none' }}>
                             <ResultsWorkspace key={library.current_id}
@@ -1660,137 +751,44 @@ function App() {
                     )}
                 </Container>
 
-                <Box
-                    component="footer"
-                    sx={{
-                        position: 'sticky', bottom: 0, zIndex: theme => theme.zIndex.appBar - 1,
-                        minHeight: 'var(--footer-height)', flexShrink: 0, px: 1, display: 'flex', flexWrap: 'wrap',
-                        justifyContent: 'center', alignItems: 'center', columnGap: 2,
-                        bgcolor: 'var(--studio-bar)', color: 'var(--studio-label)', borderTop: '1px solid var(--studio-frame)',
-                        '& .MuiButton-root': { textTransform: 'none', py: 0, px: 1, minHeight: 24, fontSize: 12.5, borderColor: 'var(--studio-control)' },
-                    }}
-                >
-                    <Button variant="outlined" size="small" color="inherit" onClick={() => setChangelogOpen(true)} title="View changelog"
-                        sx={{ color: 'var(--studio-pulse)' }}>v{APP_VERSION} · Changelog</Button>
-                    <Typography sx={{ fontSize: 13 }}>
-                        Created by <Link href="https://www.youtube.com/@abucnasty" target="_blank" rel="noopener noreferrer"
-                            color="inherit" underline="always">abucnasty</Link>
-                    </Typography>
-                    <Button
-                        href="https://ko-fi.com/J6D4284EZ5"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        variant="outlined"
-                        color="inherit"
-                        size="small"
-                        startIcon={<LocalCafe />}
-                        title="Support me on ko-fi.com"
-                        sx={{ textTransform: 'none', borderRadius: 1 }}
-                    >
-                        Support me on Ko-fi
-                    </Button>
-                </Box>
+                <AppFooter onOpenChangelog={() => setChangelogOpen(true)} />
             </Box>
 
-            <ChangelogDialog open={changelog_open} onClose={() => setChangelogOpen(false)} />
-            <RenameBuildDialog
-                key={renaming.key}
-                open={renaming.open}
-                initial_name={library.current_meta.name ?? automatic_name}
-                onSave={handleRenameSave}
-                onClose={closeRename}
-                onExited={focusSwitcher}
-            />
-            <OpenSharedBuildDialog
-                open={shared.pending !== null}
-                title={shared_shown ? sharedTitle(shared_shown) : ''}
-                summary={shared_shown ? sharedBuildSummary(shared_shown.config, itemLabel, { withItem: shared_shown.name !== null }) : ''}
-                place_note={sharedPlaceNote(shared_replaces_blank, current_title)}
-                onOpen={handleOpenShared}
-                onCancel={shared.cancel}
-                onExited={focusSwitcher}
-            />
-            <RefusedConfigDialog kind={shared.refused} onPaste={() => build_entry_ref.current?.pasteFromFactorio()} onClose={shared.closeRefused} />
-            <TermsPopover anchor_el={terms_anchor} onClose={() => setTermsAnchor(null)} />
-
-            {/* Fullscreen diagram dialog */}
-            <Dialog
-                fullScreen
-                aria-labelledby="diagram-fullscreen-title"
-                open={diagram_fullscreen}
-                onClose={() => setDiagramFullscreen(false)}
-                slotProps={{ transition: {
-                    onEnter: () => {
-                        pending_diagram_target.current = null;
-                        if (diagram_target_frame.current !== null) cancelAnimationFrame(diagram_target_frame.current);
+            <AppDialogs
+                changelog_open={changelog_open} setChangelogOpen={setChangelogOpen}
+                renaming={renaming} library={library} automatic_name={automatic_name}
+                handleRenameSave={handleRenameSave} closeRename={closeRename} focusSwitcher={focusSwitcher}
+                shared={shared} shared_shown={shared_shown} sharedTitle={sharedTitle}
+                itemLabel={itemLabel} shared_replaces_blank={shared_replaces_blank}
+                current_title={current_title} handleOpenShared={handleOpenShared}
+                build_entry_ref={build_entry_ref} terms_anchor={terms_anchor} setTermsAnchor={setTermsAnchor}
+                diagram_fullscreen={diagram_fullscreen} setDiagramFullscreen={setDiagramFullscreen}
+                onDiagramEnter={() => {
+                    pending_diagram_target.current = null;
+                    if (diagram_target_frame.current !== null) cancelAnimationFrame(diagram_target_frame.current);
+                    diagram_target_frame.current = null;
+                }}
+                onDiagramExited={() => {
+                    const target = pending_diagram_target.current;
+                    pending_diagram_target.current = null;
+                    // Transition callbacks run inside React's commit; navigation
+                    // must wait until that commit and modal cleanup have finished.
+                    if (target) diagram_target_frame.current = requestAnimationFrame(() => {
                         diagram_target_frame.current = null;
-                    },
-                    onExited: () => {
-                        const target = pending_diagram_target.current;
-                        pending_diagram_target.current = null;
-                        // Transition callbacks run inside React's commit; navigation
-                        // must wait until that commit and modal cleanup have finished.
-                        if (target) diagram_target_frame.current = requestAnimationFrame(() => {
-                            diagram_target_frame.current = null;
-                            focusTargetOnPage(target);
-                        });
-                    },
-                } }}
-                PaperProps={{ sx: { bgcolor: 'background.default' } }}
-                // a view of the build, not an edit of one entity: Ctrl/Cmd+Z undoes in it as on the page
-                data-fullscreen-diagram=""
-            >
-                <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
-                    <Box
-                        sx={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            columnGap: 1,
-                            alignItems: 'center',
-                            px: 2,
-                            py: 1,
-                            flexShrink: 0,
-                            bgcolor: 'background.paper',
-                            borderBottom: 1,
-                            borderColor: 'divider',
-                        }}
-                    >
-                        <Typography id="diagram-fullscreen-title" variant="h6" component="h2" sx={{ flex: 1 }}>Flow Diagram</Typography>
-                        {/* the page's header is behind this dialog, so its message shows here */}
-                        <MessageSlot active={diagram_fullscreen} in_bar />
-                        <IconButton onClick={() => setDiagramFullscreen(false)} size="small" aria-label="Exit fullscreen">
-                            <FullscreenExit />
-                        </IconButton>
-                    </Box>
-                    <Box sx={{ px: 2, pt: 1, flexShrink: 0 }}>
-                        <BuildValidationPanel issues={validation_issues} machines={config.machines} belts={config.belts} chests={config.chests} inserters={config.inserters} output_transfers={output_transfers}
-                            onApplyFix={handleInserterFix} fixUnavailable={fixUnavailable} onSwitchType={undoable.switchChestType} onEnableRemoval={undoable.enableChestRemoval}
-                            onReview={target => { setDiagramFullscreen(false); goToTarget(target); }} onReviewInserter={editOutputInserter} recovery={conversion_recovery} conversion_pending={conversion_pending} onConvert={handleConvertRepeatedUnit} counts={target_counts} focus_targets={false} />
-                    </Box>
-                    <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                        <ConfigFlowDiagram
-                            {...flow_diagram_props}
-                            height="100%"
-                        />
-                    </Box>
-                </Box>
-            </Dialog>
-
-            {stale_for && (
-                <StaleCopyDialog
-                    open={stale_copy.confirming_stale}
-                    generated_for={stale_for}
-                    changes={stale_changes}
-                    onCancel={stale_copy.cancel}
-                    onConfirm={stale_copy.confirm}
-                />
-            )}
-
-            {manual_copy && <ManualBlueprintDialog failure={manual_copy} onClose={() => setManualCopy(null)} />}
-
-            <ResearchProfilesDialog open={research_profiles_open} onClose={() => setResearchProfilesOpen(false)} recipe_options={recipe_names} />
-
-            <MessageHost />
+                        focusTargetOnPage(target);
+                    });
+                }}
+                validation_issues={validation_issues} config={config}
+                output_transfers={output_transfers} handleInserterFix={handleInserterFix}
+                fixUnavailable={fixUnavailable} undoable={undoable} goToTarget={goToTarget}
+                editOutputInserter={editOutputInserter} conversion_recovery={conversion_recovery}
+                conversion_pending={conversion_pending} handleConvertRepeatedUnit={handleConvertRepeatedUnit}
+                target_counts={target_counts} flow_diagram_props={flow_diagram_props}
+                stale_for={stale_for} stale_copy={stale_copy} stale_changes={stale_changes}
+                manual_copy={manual_copy} setManualCopy={setManualCopy}
+                research_profiles_open={research_profiles_open}
+                setResearchProfilesOpen={setResearchProfilesOpen} recipe_names={recipe_names}
+            />
         </PageProviders>
         </BuildSectionsContext>
     );
