@@ -1674,10 +1674,14 @@ pub(super) fn loss_trials_with_jump(
         });
         let cap = cap.max(r.output_per_bin.len().min(observation_cap));
         if let Some(request) = &mut capture {
+            #[cfg(test)]
+            let attempt = (index, matches!(repeat_proof, Some(RepeatProof::Sampled { .. })), observation.is_some());
             if !matches!(repeat_proof, Some(RepeatProof::Sampled { .. }))
                 || !observation.as_ref().is_some_and(|obs| request.save(index, world, &r, obs)) {
                 capture = None;
             }
+            #[cfg(test)]
+            tests::record_attempt(attempt, capture.is_some());
             priced_repeat = None;
         } else if matches!(repeat_proof, Some(RepeatProof::Proved { .. })) && price.is_none_or(|price| !price.pilot) {
             priced_repeat = None;
@@ -1841,6 +1845,142 @@ mod tests {
         let input = RunInput { config: &config, options: &options, data: &data, radius: &radius, prepared: None,
             loss_series, members: Members { stock: options.machine_stock == Some(true), ..Members::default() }, copies: None };
         clock_run(&input, Some(observe))
+    }
+
+    struct Attempt {
+        index: usize,
+        sampled: bool,
+        has_observation: bool,
+        capture_live: bool,
+        counts: continuation::ProofCacheCounts,
+    }
+
+    thread_local! {
+        static ATTEMPTS: std::cell::RefCell<Option<(u32, Vec<Attempt>)>> = const { std::cell::RefCell::new(None) };
+    }
+
+    pub(super) fn record_attempt((index, sampled, has_observation): (usize, bool, bool), capture_live: bool) {
+        ATTEMPTS.with_borrow_mut(|observer| {
+            if let Some((handle, attempts)) = observer {
+                attempts.push(Attempt { index, sampled, has_observation, capture_live,
+                    counts: continuation::counts(*handle).unwrap() });
+            }
+        });
+    }
+
+    #[test]
+    fn proof_cache_drops_partial_capture_when_a_later_slot_exceeds_budget() {
+        const HANDLE: u32 = 1;
+        const A: &str = "A";
+        const B: &str = "B";
+
+        struct End;
+        impl Drop for End {
+            fn drop(&mut self) {
+                ATTEMPTS.take();
+                continuation::end(HANDLE);
+            }
+        }
+
+        let counts = || continuation::counts(HANDLE).unwrap();
+        let request = |key: &str, priced: bool| {
+            continuation::with_request(HANDLE, key.to_owned(), || {
+                let result = gear_loss(|o| {
+                    o["observe_repeat_proof"] = json!(true);
+                    o["disturbance_trial"]["observe_repeat_proof"] = json!(true);
+                    if priced {
+                        o["disturbance_trial"]["recover_to_certificate"] = json!({ "cap_bins": 400 });
+                    }
+                }, &mut |_, _| {}).unwrap();
+                let ClockResult::Run(run) = result else { panic!("expected a clock run") };
+                run
+            })
+        };
+
+        let pass = |bound: Option<usize>| {
+            let budget = bound.unwrap_or(64 * 1024 * 1024);
+            continuation::begin(HANDLE, 0, budget, 0);
+            let _end = End;
+            request(A, false);
+            let after_a = counts();
+            assert_eq!(after_a.saves, 1);
+            assert!(after_a.retained_bytes > 0);
+            assert!(after_a.peak_reserved_bytes <= budget);
+
+            // Measure the first slot with room to spare, then allow exactly that much on the second pass.
+            ATTEMPTS.replace(Some((HANDLE, Vec::new())));
+            request(B, false);
+            let (_, attempts) = ATTEMPTS.take().unwrap();
+            assert!(attempts.len() >= 2);
+            let first = &attempts[0];
+            let second = &attempts[1];
+            assert_eq!([first.index, second.index], [0, 1]);
+            assert!(first.sampled && first.has_observation && first.capture_live);
+            assert!(second.sampled && second.has_observation);
+            let first_peak = first.counts.peak_reserved_bytes;
+            assert!(first_peak > after_a.peak_reserved_bytes);
+            let after_b = counts();
+            assert!(after_b.peak_reserved_bytes <= budget);
+            if bound.is_some() {
+                assert_eq!(first_peak, budget);
+                assert_eq!(attempts.len(), 2, "capture live after slot 1: {}", second.capture_live);
+                assert!(!second.capture_live);
+                assert!(second.counts.peak_reserved_bytes <= budget);
+                assert_eq!(after_b.saves, 1);
+                assert_eq!(after_b.retained_bytes, after_a.retained_bytes);
+                let probe = continuation::Capture::new(B.to_owned(), 0);
+                assert!(probe.is_some());
+                drop(probe);
+                assert!(counts().peak_reserved_bytes <= budget);
+            } else {
+                assert!(second.capture_live);
+                assert!(second.counts.peak_reserved_bytes > first_peak);
+                assert_eq!(after_b.saves, 2);
+            }
+
+            let price = |key: &str, expect_hit: bool| {
+                let before = counts();
+                let run = request(key, true);
+                let after = counts();
+                assert_eq!(after.hits - before.hits, usize::from(expect_hit));
+                assert!(after.peak_reserved_bytes <= budget);
+                let loss = run.loop_ledger.loss.as_ref().unwrap();
+                if expect_hit {
+                    assert_eq!(loss.stepped, 0);
+                    assert!(loss.continuation_credited > 0);
+                } else {
+                    assert!(loss.stepped > 0);
+                    assert_eq!(loss.continuation_credited, 0);
+                }
+
+                let text = crate::contracts::response::outcome_text(&run, Members::default());
+                let mut answer: Value = serde_json::from_str(&text).unwrap();
+                let disturbance = answer["fields"]["disturbance_trial"].take();
+                let trials = disturbance["trials"].as_array().unwrap();
+                assert!(!trials.is_empty());
+                let added: u64 = trials.iter().map(|trial| {
+                    let ticks = trial["priced_repeat"]["ticks_added"].as_u64().unwrap();
+                    assert!(ticks > 0);
+                    ticks
+                }).sum();
+                let work = loss.stepped + loss.continuation_credited;
+                (disturbance, work, work + added)
+            };
+
+            let b = price(B, bound.is_none());
+            assert_eq!(counts().hits, usize::from(bound.is_none()));
+            assert_eq!(counts().retained_bytes, after_a.retained_bytes);
+            let a = price(A, true);
+            assert_eq!(counts().hits, if bound.is_some() { 1 } else { 2 });
+            assert_eq!(counts().saves, after_b.saves);
+            assert_eq!(counts().retained_bytes, 0);
+            (first_peak, b, a)
+        };
+
+        let (budget, roomy_b, roomy_a) = pass(None);
+        let (_, bounded_b, bounded_a) = pass(Some(budget));
+        assert_eq!(bounded_b, roomy_b);
+        assert_eq!(bounded_a, roomy_a);
     }
 
     fn proof_request(mut options: impl FnMut(&mut Value), priced: bool, long: bool) -> Res<(Value, Vec<(String, String)>)> {
