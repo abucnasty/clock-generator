@@ -2216,6 +2216,130 @@ mod tests {
     }
 
     #[test]
+    fn export_shortfalls_match_with_histories_off() {
+        let make_config = |consumption_per_second: f64| {
+            json!({
+                "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 2.0, "copies": 1},
+                "overrides": {"lcm": 1, "terminal_swing_count": 1},
+                "machines": [{"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "productivity": 0, "crafting_speed": 1.0}],
+                "inserters": [
+                    {"id": 1, "source": {"type": "chest", "id": 2}, "sink": {"type": "machine", "id": 1}, "stack_size": 3,
+                        "overrides": {"enable_control": {"mode": "ALWAYS"}}},
+                    {"id": 2, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}, "stack_size": 2,
+                        "overrides": {"enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 60, "ranges": [{"start": 0, "end": 10}]}}},
+                    {"id": 3, "source": {"type": "chest", "id": 2}, "sink": {"type": "belt", "id": 1, "belt_direction": 0}, "stack_size": 2,
+                        "overrides": {"enable_control": {"mode": "ALWAYS"}}}
+                ],
+                "belts": [{
+                    "id": 1, "type": "turbo-transport-belt", "lanes": [
+                        {"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4, "consumption_per_second": consumption_per_second},
+                        {"ingredient": {"name": "iron-plate", "quality": "normal"}, "stack_size": 4}
+                    ]
+                }],
+                "chests": [
+                    {"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true},
+                    {"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}]}
+                ]
+            })
+        };
+
+        // 1. Export demand is met: holds must stay true and export_shortfalls empty with histories off.
+        let met_config = make_config(2.0);
+        for orbit in [false, true] {
+            let mut single_opts = json!({
+                "cold_start": true,
+                "window_cycle_ticks": 60,
+                "warmup_window_cycles": 20,
+                "simulate_window_cycles": 1,
+                "orbit_judging": orbit,
+                "record_histories": true
+            });
+            let on = witness_run(&met_config, &single_opts, false).unwrap();
+            let expected = &on["fields"]["stability_check"];
+            assert_eq!(expected["holds"], json!(true), "orbit={orbit}: {expected}");
+            assert!(expected.get("export_shortfalls").is_none(), "orbit={orbit}: {expected}");
+
+            single_opts["record_histories"] = json!(false);
+            let off = witness_run(&met_config, &single_opts, false).unwrap();
+            assert_eq!(off["fields"]["stability_check"], *expected, "met single orbit={orbit}");
+
+            let mut combined_opts = json!({
+                "cold_start": true,
+                "window_cycle_ticks": 60,
+                "warmup_window_cycles": 20,
+                "simulate_window_cycles": 3,
+                "first_cycle_stability": true,
+                "orbit_judging": orbit,
+                "record_histories": true
+            });
+            let combined_on = witness_run(&met_config, &combined_opts, false).unwrap();
+            assert_eq!(combined_on["first_cycle_stability"], *expected, "met combined on orbit={orbit}");
+            combined_opts["record_histories"] = json!(false);
+            let combined_off = witness_run(&met_config, &combined_opts, false).unwrap();
+            assert_eq!(combined_off["first_cycle_stability"], *expected, "met combined off orbit={orbit}");
+        }
+
+        // 2. Partial shortfall: delivered_per_second must match histories-on rather than dropping to 0.
+        let short_config = make_config(40.0);
+        for orbit in [false, true] {
+            let mut single_opts = json!({
+                "cold_start": true,
+                "window_cycle_ticks": 60,
+                "warmup_window_cycles": 20,
+                "simulate_window_cycles": 1,
+                "orbit_judging": orbit,
+                "record_histories": true
+            });
+            let on = witness_run(&short_config, &single_opts, false).unwrap();
+            let expected = &on["fields"]["stability_check"];
+            let shortfalls = expected["export_shortfalls"].as_array().expect("export_shortfalls");
+            assert_eq!(shortfalls.len(), 1, "orbit={orbit}: {expected}");
+            assert!(shortfalls[0]["delivered_per_second"].as_f64().unwrap() > 0.0, "orbit={orbit}: {expected}");
+
+            single_opts["record_histories"] = json!(false);
+            let off = witness_run(&short_config, &single_opts, false).unwrap();
+            assert_eq!(off["fields"]["stability_check"], *expected, "short single orbit={orbit}");
+
+            let mut combined_opts = json!({
+                "cold_start": true,
+                "window_cycle_ticks": 60,
+                "warmup_window_cycles": 20,
+                "simulate_window_cycles": 3,
+                "first_cycle_stability": true,
+                "orbit_judging": orbit,
+                "record_histories": true
+            });
+            let combined_on = witness_run(&short_config, &combined_opts, false).unwrap();
+            combined_opts["record_histories"] = json!(false);
+            let combined_off = witness_run(&short_config, &combined_opts, false).unwrap();
+            assert_eq!(combined_off["first_cycle_stability"], combined_on["first_cycle_stability"], "short combined orbit={orbit}");
+        }
+
+        // 3. Full transfer histories remain unrecorded when record_histories is false.
+        let data = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/data-filtered.json"
+        )).unwrap();
+        let mut session = crate::session::Session::new(data, RadiusTable::builtin());
+        let opts = json!({
+            "cold_start": true,
+            "window_cycle_ticks": 60,
+            "warmup_window_cycles": 20,
+            "simulate_window_cycles": 1,
+            "record_histories": false
+        });
+        let with_log_member = session.run(
+            &met_config.to_string(),
+            &opts.to_string(),
+            None,
+            Members { transfers: true, final_history: true, ..Default::default() },
+        ).unwrap();
+        let with_log_member: Value = serde_json::from_str(&with_log_member).unwrap();
+        assert_eq!(with_log_member["fields"]["stability_check"]["holds"], json!(true));
+        assert!(with_log_member["fields"]["stability_check"].get("export_shortfalls").is_none());
+        assert_eq!(with_log_member["transfers"]["entities"], json!([]));
+    }
+
+    #[test]
     fn timeline_whole_exact_cycle_matches_numeric_cycle() {
         let config = timeline_build();
         for max_ticks in [0, 240] {
