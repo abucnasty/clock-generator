@@ -1,3 +1,6 @@
+import { withPlanningPeriod } from "../../config/planning-period";
+import { CodedError } from "../maker-log";
+import * as moved from "./moved-output-swing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CIRCUIT_LATENCY_TICKS } from "../../common/rule-constants";
 import { config_paths } from "../../config/config-paths";
@@ -173,4 +176,35 @@ it("holds observed windows by their own clock-only check, not by the run they we
     expect(result.stability_check.as_built).toMatchObject({ holds: true, actual_output_items: 528 });
     expect(result.swing_backoff_report?.attempts.at(-1)).toMatchObject({ terminal_swing_count: 3, holds: true,
         actual_output_items: 560, expected_output_items: 528 });
+});
+
+describe("observed windows shorter than the feeder swing interval", () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    async function shortCycle() {
+        const base = await loadConfigFromFile(config_paths.IRON_BACTERIA_380_CULTIVATION);
+        return withPlanningPeriod({ ...base, overrides: { ...base.overrides, terminal_swing_count: 2 } }, 3);
+    }
+
+    it.each(["always", "moved_output_swing"] as const)("refuses an incomplete %s export", async mode => {
+        const config = await shortCycle();
+        if (mode === "moved_output_swing") {
+            vi.spyOn(moved, "movedOutputSwingWindows").mockReturnValue({
+                windows: new Map(), verification: resultOf(31, [], true, 32), end_padding_ticks: 1,
+                as_built: { holds: true, actual_output_items: 32, start_phases_checked: 1 }, even_output_windows: null,
+                search: { kind: "moved output swing", candidates: [], picked: null },
+            });
+        }
+        expect(() => timeStudyWindowsClock(config, { logger: quiet }, mode)).toThrow(expect.objectContaining({
+            constructor: CodedError, reason: expect.objectContaining({ code: "time_study_missing_window" }),
+        }));
+    });
+
+    it("keeps explicit Always on overrides for both silent feeders", async () => {
+        const config = await shortCycle();
+        const inserters = config.inserters.map(it => it.id === 9 || it.id === 10
+            ? { ...it, overrides: { ...it.overrides, enable_control: { mode: "ALWAYS" as const } } } : it);
+        expect(timeStudyWindowsClock({ ...config, inserters }, { logger: quiet }, "always").always_on_reasons)
+            .toMatchObject({ "inserter:9": { kind: "override" }, "inserter:10": { kind: "override" } });
+    });
 });
