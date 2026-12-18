@@ -144,7 +144,7 @@ export function ProductPicker({ pasted, answers, onAnswer, onClearAnswer, reques
  */
 export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onSelect, counted = null, product_scope, regions = PART_REGIONS }: PartPickerProps) {
     const { recipeLabel } = useGameNames();
-    const noteId = useId();
+    const note_id = useId();
     if (pasted.parts.length < 2) return null;
     const picture = pictureOf(pasted);
     const { parts, units, selection } = pasted;
@@ -186,7 +186,7 @@ export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onSelect,
     })();
     const toggle = (key: number) => onSelect(taken.includes(key) ? taken.filter(unit => unit !== key) : [...taken, key].sort((a, b) => a - b));
     const clearable = taken.length > 0;
-    const lastUnit = taken.length === 1 ? taken[0] : null;
+    const last_unit = taken.length === 1 ? taken[0] : null;
     return <Box data-part-picker="" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         {regions.includes('sections') && <>
         <Typography variant="subtitle2">Section to clock</Typography>
@@ -211,9 +211,9 @@ export function PartPicker({ pasted, answers, onAnswer, onClearAnswer, onSelect,
             <Typography component="summary" variant="body2" sx={{ cursor: 'pointer' }}>{part.copies === undefined ? 'Groups' : 'Copies'} in section {index + 1}</Typography>
             {unitsOf(part).map((unit, ordinal) => <Box key={unit.key} data-unit-key={unit.key}>
                 <FormControlLabel control={<Checkbox size="small" checked={taken.includes(unit.key)} onChange={() => toggle(unit.key)}
-                    slotProps={{ input: { 'aria-describedby': lastUnit === unit.key ? noteId : undefined } }} />}
+                    slotProps={{ input: { 'aria-describedby': last_unit === unit.key ? note_id : undefined } }} />}
                     label={part.copies === undefined ? `Group ${ordinal + 1}: ${machineNames(machineIds(unit))}` : `Copy ${ordinal + 1} of ${part.copies}`} />
-                {lastUnit === unit.key && <Typography id={noteId} variant="caption" color="text.secondary">{LAST_UNIT_NOTE}</Typography>}
+                {last_unit === unit.key && <Typography id={note_id} variant="caption" color="text.secondary">{LAST_UNIT_NOTE}</Typography>}
             </Box>)}
         </Box>)}
         </>}

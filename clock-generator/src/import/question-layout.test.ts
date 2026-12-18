@@ -442,25 +442,25 @@ describe("route_pieces and omitRouteGeometry", () => {
         };
 
         const whole = buildOf(importBlueprint(text, { research, answers: {} }, DATA), "whole");
-        const wholeOmitted = buildOf(importBlueprint(text, { research, answers: {}, omitRouteGeometry: true }, DATA), "whole omitted");
+        const whole_omitted = buildOf(importBlueprint(text, { research, answers: {}, omitRouteGeometry: true }, DATA), "whole omitted");
         expect(whole.layout.route_pieces?.map((p) => p.entity_number)).toEqual([1, 2, 3, 4, 5, 20, 21, 22, 23, 24]);
-        expect(wholeOmitted.layout.route_pieces).toBeUndefined();
+        expect(whole_omitted.layout.route_pieces).toBeUndefined();
         expect(whole.layout.unpaired_output_entrances).toEqual([4, 23]);
-        expect(wholeOmitted.layout.unpaired_output_entrances).toEqual([4, 23]);
-        expect(stripRouteFields(whole)).toEqual(stripRouteFields(wholeOmitted));
+        expect(whole_omitted.layout.unpaired_output_entrances).toEqual([4, 23]);
+        expect(stripRouteFields(whole)).toEqual(stripRouteFields(whole_omitted));
 
         const cut = buildOf(importBlueprint(text, { research, answers: {}, selection: [7] }, DATA), "cut");
-        const cutOmitted = buildOf(importBlueprint(text, { research, answers: {}, selection: [7], omitRouteGeometry: true }, DATA), "cut omitted");
+        const cut_omitted = buildOf(importBlueprint(text, { research, answers: {}, selection: [7], omitRouteGeometry: true }, DATA), "cut omitted");
         expect(cut.selection?.units).toEqual([7]);
         expect(cut.layout.route_pieces).toBeUndefined();
         expect(cut.whole?.layout.route_pieces).toEqual(whole.layout.route_pieces);
         expect(cut.layout.unpaired_output_entrances).toEqual([4]);
         expect(cut.whole?.layout.unpaired_output_entrances).toEqual([4, 23]);
-        expect(cutOmitted.layout.route_pieces).toBeUndefined();
-        expect(cutOmitted.whole?.layout.route_pieces).toBeUndefined();
-        expect(cutOmitted.layout.unpaired_output_entrances).toEqual([4]);
-        expect(cutOmitted.whole?.layout.unpaired_output_entrances).toEqual([4, 23]);
-        expect(stripRouteFields(cut)).toEqual(stripRouteFields(cutOmitted));
+        expect(cut_omitted.layout.route_pieces).toBeUndefined();
+        expect(cut_omitted.whole?.layout.route_pieces).toBeUndefined();
+        expect(cut_omitted.layout.unpaired_output_entrances).toEqual([4]);
+        expect(cut_omitted.whole?.layout.unpaired_output_entrances).toEqual([4, 23]);
+        expect(stripRouteFields(cut)).toEqual(stripRouteFields(cut_omitted));
 
         // LayoutLine.pieces matches reached route_pieces across all settled fixture builds
         for (const asked of ASKED) {
@@ -468,9 +468,9 @@ describe("route_pieces and omitRouteGeometry", () => {
             const omitted = buildOf(importBlueprint(asked.text, { research: settled.research, answers: {}, omitRouteGeometry: true }, DATA), asked.build.name);
             expect(settled.layout.route_pieces).toBeDefined();
             expect(omitted.layout.route_pieces).toBeUndefined();
-            const reachedFromRoute = settled.layout.route_pieces!.filter((p) => p.reached).map((p) => p.entity_number);
-            const reachedFromLines = settled.layout.lines.flatMap((l) => l.pieces.map((p) => p.entity_number)).sort((a, b) => a - b);
-            expect(reachedFromRoute, asked.build.name).toEqual(reachedFromLines);
+            const reached_from_route = settled.layout.route_pieces!.filter((p) => p.reached).map((p) => p.entity_number);
+            const reached_from_lines = settled.layout.lines.flatMap((l) => l.pieces.map((p) => p.entity_number)).sort((a, b) => a - b);
+            expect(reached_from_route, asked.build.name).toEqual(reached_from_lines);
         }
     });
 
@@ -489,29 +489,29 @@ describe("route_pieces and omitRouteGeometry", () => {
         ]);
 
         // Direct guard: questionLayoutOf skips a piece whose world entity is unplaced or missing tiles
-        const baseWorld = worldOf([
+        const base_world = worldOf([
             { entity_number: 1, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4 },
             { entity_number: 2, name: "transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4 },
         ], worldDataOf(DATA));
-        const syntheticWorld = {
-            ...baseWorld,
-            entity: (n: number) => n === 2 ? { ...baseWorld.entity(2)!, placed: false, tiles: [] } : baseWorld.entity(n),
+        const synthetic_world = {
+            ...base_world,
+            entity: (n: number) => n === 2 ? { ...base_world.entity(2)!, placed: false, tiles: [] } : base_world.entity(n),
         };
-        const geometry = geometryOf(baseWorld, [
+        const geometry = geometryOf(base_world, [
             { entity_number: 1, name: "transport-belt", position: { x: 0.5, y: 0.5 }, direction: 4, mirror: false, quality: "normal", filters: [], use_filters: false, requests: [] },
             { entity_number: 2, name: "transport-belt", position: { x: 1.5, y: 0.5 }, direction: 4, mirror: false, quality: "normal", filters: [], use_filters: false, requests: [] },
         ], geometryDataOf(DATA));
-        const places = placesOf(syntheticWorld, geometry, ["mining-drill"]);
+        const places = placesOf(synthetic_world, geometry, ["mining-drill"]);
         const layout = questionLayoutOf({
-            world: syntheticWorld,
+            world: synthetic_world,
             geometry,
             flows: { lanes: [], pieces: [], machines: [], chests: [], drills: [], left_out_drills: [], recyclers: [], circuit_set: [], unread: [], questions: [], no_product: [], drop_hands: [] },
             ids: { machines: [], belts: [], chests: [], drills: [], inserters: [], left_out_inserters: [], left_out_drills: [], lines: [], differences: [], problems: [], final: true },
             places,
-            entityOf: new Map([[1, { position: { x: 0.5, y: 0.5 }, direction: 4 }], [2, { position: { x: 1.5, y: 0.5 }, direction: 4 }]]),
-            keptInserters: [],
-            keptChests: [],
-            includeRouteGeometry: true,
+            entity_of: new Map([[1, { position: { x: 0.5, y: 0.5 }, direction: 4 }], [2, { position: { x: 1.5, y: 0.5 }, direction: 4 }]]),
+            kept_inserters: [],
+            kept_chests: [],
+            include_route_geometry: true,
         });
         expect(layout.route_pieces?.map((p) => p.entity_number)).toEqual([1]);
     });

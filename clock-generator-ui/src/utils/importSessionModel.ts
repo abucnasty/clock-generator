@@ -182,14 +182,14 @@ export function sessionRows(source: SessionSource, seen: ReadonlyMap<string, Imp
     const rows: SessionRow[] = [];
     for (const [key, shown] of seen) {
         const question = asked.get(key) ?? shown;
-        const isAsked = asked.has(key);
+        const is_asked = asked.has(key);
         const override = answers[key];
         // the lanes' items are the selected result's; the picture only places the key
-        const inferred = !isAsked && question.kind === 'lane-item' ? inferredLaneDefault(source, question, answers) : null;
+        const inferred = !is_asked && question.kind === 'lane-item' ? inferredLaneDefault(source, question, answers) : null;
         // a key the import still asks is not accepted, whatever was typed: it stays open (or conflicting, or at its default)
         // until a reply stops asking it. A default applies untouched, asked or not (an entrance whose answer was just taken
         // away is not asked until the recheck).
-        const state: SessionSourceState = isAsked ? (question.feed_conflict !== undefined ? 'conflict' : question.default_answer !== undefined ? 'default' : 'open')
+        const state: SessionSourceState = is_asked ? (question.feed_conflict !== undefined ? 'conflict' : question.default_answer !== undefined ? 'default' : 'open')
             : override !== undefined ? 'answered'
                 : question.default_answer !== undefined ? 'default'
                     : inferred !== null ? 'inferred' : 'fixed';
@@ -206,7 +206,7 @@ export function sessionRows(source: SessionSource, seen: ReadonlyMap<string, Imp
             ...(question.kind === 'lane-export' && { item: question.subject.item ?? null }),
             candidates: question.candidates,
             source: state,
-            blocking: isAsked && isBlockingQuestion(question),
+            blocking: is_asked && isBlockingQuestion(question),
             editable: state !== 'fixed',
         });
     }
@@ -243,8 +243,8 @@ function stillApplies(source: SessionSource, question: ImportQuestion, answers: 
         case 'lane-export': {
             if (!answered || line === undefined || lane === undefined) return false;
             // the rate depends on the lane's item: a changed or unknown item drops it
-            const itemAnswer = answers[`lane-item:${number}:${lane}`];
-            const item = isItemRef(itemAnswer) ? itemAnswer : laneItemAt(source, number, lane);
+            const item_answer = answers[`lane-item:${number}:${lane}`];
+            const item = isItemRef(item_answer) ? item_answer : laneItemAt(source, number, lane);
             return item !== null && (question.subject.item === undefined || sameItem(item, question.subject.item));
         }
         case 'output-end':
@@ -261,13 +261,13 @@ function stillApplies(source: SessionSource, question: ImportQuestion, answers: 
  * the reply proves nothing by itself.
  */
 export function reconcileSeen(seen: ReadonlyMap<string, ImportQuestion>, source: SessionSource, answers: Answers,
-    previousSupplies: readonly string[] = []): { seen: Map<string, ImportQuestion>; stale: string[] } {
+    previous_supplies: readonly string[] = []): { seen: Map<string, ImportQuestion>; stale: string[] } {
     const kept = new Map(source.questions.map(question => [question.key, question]));
     for (const [key, question] of seen) {
         if (!kept.has(key) && stillApplies(source, question, answers)) kept.set(key, question);
     }
     const supplies = new Set((source.selection?.lanes ?? []).flatMap(lane => lane.supply_key === undefined ? [] : [lane.supply_key]));
-    const stale = [...seen.keys(), ...previousSupplies.filter(key => !supplies.has(key))]
+    const stale = [...seen.keys(), ...previous_supplies.filter(key => !supplies.has(key))]
         .filter(key => answers[key] !== undefined && !kept.has(key) && !supplies.has(key));
     return { seen: kept, stale: [...new Set(stale)] };
 }
@@ -320,8 +320,8 @@ function compareStops(a: Stop, b: Stop): number {
 const sameStop = (a: Stop | null, b: Stop | null): boolean => a !== null && b !== null && a.kind === b.kind && compareStops(a, b) === 0;
 
 /** The stops of the table in their order, each open where a key in it blocks or holds a rate entry that blocks */
-export function stopsOf(rows: readonly SessionRow[], blockingDrafts: readonly string[] = []): StopState[] {
-    const drafts = new Set(blockingDrafts);
+export function stopsOf(rows: readonly SessionRow[], blocking_drafts: readonly string[] = []): StopState[] {
+    const drafts = new Set(blocking_drafts);
     const stops = new Map<string, { stop: Stop; keys: string[]; open: boolean }>();
     for (const row of rows) {
         const stop = stopOf(row);
@@ -356,7 +356,7 @@ interface Visit {
     reference: { x: number; y: number } | null;
     view: ViewBox | null;
     filter: ReviewFilter;
-    reviewScroll: number;
+    review_scroll: number;
 }
 
 interface Navigation {
@@ -367,7 +367,7 @@ interface Navigation {
 
 type VisitPatch = Partial<Omit<Visit, 'stop'>>;
 
-export const openVisit = (stop: Stop): Navigation => ({ current: { stop, reference: null, view: null, filter: 'all', reviewScroll: 0 }, history: [] });
+export const openVisit = (stop: Stop): Navigation => ({ current: { stop, reference: null, view: null, filter: 'all', review_scroll: 0 }, history: [] });
 
 /** A change within the visit (a pick of a reference tile, a pan, a filter, a scroll): no history */
 export const updateVisit = (navigation: Navigation, patch: VisitPatch): Navigation => ({ ...navigation, current: { ...navigation.current, ...patch } });
@@ -419,11 +419,11 @@ export function withoutDraft(store: DraftStore, context: DraftContext, key: stri
  * still applies with the same item. A key that is already open is counted with the questions, not again here.
  */
 export function blockingDraftKeys(store: DraftStore, context: DraftContext, rows: readonly SessionRow[]): string[] {
-    const byKey = new Map(rows.map(row => [row.key, row]));
+    const by_key = new Map(rows.map(row => [row.key, row]));
     const keys = new Set<string>();
     for (const draft of store.values()) {
         if (draft.error === null || draft.context.paste !== context.paste || draft.context.scope !== context.scope) continue;
-        const row = byKey.get(draft.key);
+        const row = by_key.get(draft.key);
         if (row === undefined || row.blocking || (row.kind !== 'lane-export' && row.kind !== 'lane-supply')) continue;
         if (draft.item !== itemId(row.item)) continue;
         keys.add(draft.key);

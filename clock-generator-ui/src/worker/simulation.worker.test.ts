@@ -2054,7 +2054,7 @@ describe('a pasted blueprint', () => {
                 infinity_settings: { remove_unfiltered_items: false, filters: [{ index: 1, name: 'iron-plate', count: 50, mode: 'exactly' }] } },
         ];
         const text = pack({ blueprint: { item: 'blueprint', entities: [...unit(0, 1), ...unit(10, 20)], version: 562949954076673 } });
-        const research = { ...noResearch, bonuses: { ...noResearch.bonuses, belt_stack_size_bonus: 3 } };
+        const research = { ...no_research, bonuses: { ...no_research.bonuses, belt_stack_size_bonus: 3 } };
 
         const whole = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: {} } });
         const recheck = await ask({ kind: 'pasted-blueprint', text, inputs: { research, answers: { 'output-end:4': 'shut' }, omitRouteGeometry: true } });

@@ -256,10 +256,10 @@ describe('the composable regions of the part picker', () => {
         expect(within(sections.container).getByRole('group', { name: 'Where the selection is cut' })).toBeDefined();
         expect(sections.container.querySelectorAll('details')).toHaveLength(2);
         cleanup();
-        const onlyCut = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} regions={['cut']} />, { names: NAMES });
-        expect(within(onlyCut.container).queryByRole('radiogroup')).toBeNull();
-        expect(onlyCut.container.querySelectorAll('details')).toHaveLength(0);
-        expect(within(onlyCut.container).getByRole('group', { name: 'Where the selection is cut' })).toBeDefined();
+        const only_cut = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} regions={['cut']} />, { names: NAMES });
+        expect(within(only_cut.container).queryByRole('radiogroup')).toBeNull();
+        expect(only_cut.container.querySelectorAll('details')).toHaveLength(0);
+        expect(within(only_cut.container).getByRole('group', { name: 'Where the selection is cut' })).toBeDefined();
         cleanup();
         const groups = show(<PartPicker pasted={pasted} answers={{}} onAnswer={vi.fn()} onSelect={vi.fn()} regions={['groups']} />, { names: NAMES });
         expect(within(groups.container).queryByRole('radiogroup')).toBeNull();

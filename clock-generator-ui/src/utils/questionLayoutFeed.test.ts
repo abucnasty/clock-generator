@@ -173,8 +173,8 @@ describe('the lanes the layout view edits, from a paste, the questions the panel
 
     it('keeps a lane with an item that the import did not fill read-only, as one fed by the other lane', () => {
         // lane 2 of line 10 holds an item, its sibling is answered, and it is neither drop-fed nor filled
-        const otherLane = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
-        const { belts } = questionLanes(otherLane, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
+        const other_lane = { ...paste(), questions: [], belts: [belt(1, ['copper-plate', 'iron-plate']), belt(2, ['', 'copper-plate'])] as FeedSource['belts'] };
+        const { belts } = questionLanes(other_lane, shownOf(question(10, 1), question(10, 2)), { 'lane-item:10:1': { name: "copper-plate", quality: "normal" } });
         expect(belts.get(2)?.lanes.map(lane => [lane.id, lane.item, lane.candidates !== null])).toEqual([
             [1, fixtureItem('copper-plate'), true],
             [2, fixtureItem('iron-plate'), false],
