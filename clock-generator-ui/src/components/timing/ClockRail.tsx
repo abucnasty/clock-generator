@@ -228,7 +228,7 @@ export const ClockRail = memo(function ClockRail({ search, pending, generation_s
                     }}>{label}</Box>
                     {clocks.map(card)}
                 </Box>)}
-                {pending.map(name => <Box key={name} sx={{ p: 1, fontSize: 13 }}>{name} · Computing…</Box>)}
+                {pending.map((name, index) => <Box key={`${index}:${name}`} sx={{ p: 1, fontSize: 13 }}>{name} · Computing…</Box>)}
             </Box>
             {generation_stats && <Typography variant="caption" component="p" data-generation-stats=""
                 sx={{ m: 0, px: 1.25, py: 0.75, color: 'var(--studio-label)', fontVariantNumeric: 'tabular-nums' }}>

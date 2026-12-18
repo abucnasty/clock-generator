@@ -1,6 +1,6 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import scaffold from '../test/supercapacitor-paste.scaffold?raw';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, searchesAreNeeded, searchesToRun, stableClockOnOffer, taktWitnessTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, nothingQualifies, searchesToRun, stableClockOnOffer, taktWitnessTaskOf } from 'clock-generator/light';
 import type { CheckedGroupedPart, ClockAlternativeTask } from 'clock-generator/browser';
 import { afterEach, expect, it, vi } from 'vitest';
 import { core_module } from '../test/coreWasm';
@@ -103,9 +103,9 @@ it('selects the timed-output witness for a supercapacitor paste at 960/11 and re
         const searches = waiting.filter(task => !task.fallback && task.deferred_lower_swings !== true);
         const fallbacks = waiting.filter(task => task.fallback && !task.wake_less_fallback);
         const needed = searches.length ? searchesToRun(runs, clock => clock.ranking, searches, plan.context.window_cycle_ticks)
-            : searchesAreNeeded(runs, clock => clock.ranking) ? fallbacks : [];
+            : nothingQualifies(runs, clock => clock.ranking) ? fallbacks : [];
         for (const task of orderAlternativeTasks(needed)) await runTask(task);
-        if (searches.length && searchesAreNeeded(runs, clock => clock.ranking)) {
+        if (searches.length && nothingQualifies(runs, clock => clock.ranking)) {
             for (const task of fallbacks) await runTask(task);
         }
         if (stableClockOnOffer(runs, clock => clock.ranking) === undefined) {

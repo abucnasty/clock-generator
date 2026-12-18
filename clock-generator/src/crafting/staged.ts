@@ -134,6 +134,7 @@ export interface StagedResult {
     policy: StagedPolicy;
     /** The legacy fields, exactly as `ClockAlternativesResult`: listed clocks, selection, order, exports, why-not-stable, skipped and not-made lists */
     legacy: ClockAlternativesResult;
+    recommendation: number | null;
     /** The legacy selection and order, kept apart: in this piece they are the selection */
     selection: { selected_index: number; order: number[] };
     manifest: StagedSlotRow[];
@@ -359,6 +360,7 @@ export function generateStaged(config: Config, options: StagedOptions, stage_nam
     const selected = legacy.alternatives[legacy.selected_index] ?? null;
     return {
         stages: options.stages, coverage, policy: options.policy, legacy,
+        recommendation: legacy.recommendation ?? null,
         selection: { selected_index: legacy.selected_index, order: legacy.order },
         manifest, pool, ledger,
         stage_results: [{ stage: stage_name, coverage, before: null, after: { alternatives: legacy.alternatives, selected_index: legacy.selected_index } }],

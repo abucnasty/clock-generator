@@ -3,7 +3,7 @@ import {
     generateClockAlternatives, planClockAlternatives, regionLayerTaskOf, runClockAlternativeTask, runCoordinatedSourcesTask, runRegionLayerTask, runTightenSelectedTask, tightenSelectedInputOf, windowMergeCostOf, withoutOutsideSupply,
     type ClockAlternative, type ClockAlternativeRun,
 } from 'clock-generator';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, replaceAlternativeInRuns, searchesAreNeeded, searchesToRun, stableClockOnOffer, tightenSelectedTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, replaceAlternativeInRuns, nothingQualifies, searchesToRun, stableClockOnOffer, tightenSelectedTaskOf } from 'clock-generator/light';
 import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { withDeeperSearch } from '../utils/deeperSearch';
@@ -31,7 +31,7 @@ async function pageAndEngine(file: string) {
     const searches = waiting.filter(it => !it.fallback);
     const fallbacks = waiting.filter(it => it.fallback && !it.wake_less_fallback);
     for (const it of searchesToRun(runs, rank, searches, context!.window_cycle_ticks)) runs.push(task(it.id, primary));
-    if (searchesAreNeeded(runs, rank)) for (const it of fallbacks) runs.push(task(it.id, primary));
+    if (nothingQualifies(runs, rank)) for (const it of fallbacks) runs.push(task(it.id, primary));
     if (stableClockOnOffer(runs, rank) === undefined) for (const it of waiting.filter(it => it.wake_less_fallback)) runs.push(task(it.id, primary));
     if (plan.tasks.some(it => it.coordinated_sources)) {
         const ranked = combineClockAlternativeRuns(runs, rank);
@@ -62,6 +62,8 @@ describe('the page\'s generation of a build with repeated groups of machines', (
         expect([page.maker, page.verdict]).toEqual(['region-layer', 'stable']);
         expect([page.id, page.assessment.wake_ups_per_minute, page.deciders]).toEqual([engine.id, engine.assessment.wake_ups_per_minute, engine.deciders]);
         expect(page.result.clock_windows).toEqual(engine.result.clock_windows);
+        expect(page.qualification).toBeDefined();
+        expect(page.qualification).toEqual(engine.qualification);
         expect(tightenInput?.id).toBe(page.id);
         await expect(JSON.stringify(tightenInput, null, 2) + '\n').toMatchFileSnapshot('../test/region-layer-tighten-input.json');
     }, 600_000);
@@ -71,5 +73,7 @@ describe('the page\'s generation of a build with repeated groups of machines', (
         expect([page.maker, page.verdict, page.result.region_layer?.shift]).toEqual(['region-layer', 'stable', { 'machine:3/region:2': -56 }]);
         expect([page.id, page.assessment.wake_ups_per_minute, page.deciders]).toEqual([engine.id, engine.assessment.wake_ups_per_minute, engine.deciders]);
         expect(page.result.clock_windows).toEqual(engine.result.clock_windows);
+        expect(page.qualification).toBeDefined();
+        expect(page.qualification).toEqual(engine.qualification);
     }, 600_000);
 });

@@ -16,7 +16,7 @@ import { clockIdentity } from '../../../../src/crafting/clock-identity';
 import { recordSimulationTimeline } from '../../../../src/crafting/record-timeline';
 import { EntityId } from '../../../../src/entities';
 import { GROUP_GAP_TILES } from '../../../../src/crafting/turn-groups';
-import { SEARCH_LABELS, reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
+import { reasonsOf, swingSumsOf } from '../../../../src/crafting/generate-blueprint-test-helpers';
 import { isNotChecked, judgeSharedLanes, sharedLaneRunsOf } from '../../../../src/crafting/shared-lane-verdict';
 import type { SharedLaneLoss } from '../../../../src/crafting/shared-lane-verdict';
 import { runOnSharedLanes } from '../../../../src/crafting/shared-lane-model';
@@ -485,7 +485,10 @@ const grenade: JobCheck[] = [
 
 // The utility science build (UTILITY_SCIENCE_120): a clock made without a search is stable, and the build has a deadlock risk
 const utility120: JobCheck[] = [
-    { name: 'leaves the searches out by default, and says which', run: ({ generated }) => { expect(generated.skipped_searches).toEqual(SEARCH_LABELS); } },
+    { name: 'searches when the stable clock fails recovery', run: ({ generated }) => {
+        expect(generated.skipped_searches).toEqual([]);
+        expect(selectedOf(generated).qualification?.failed_clause).toBe('one_copy_recovery');
+    } },
     { name: 'selects a clock made without a search that the ranking takes for stable', run: ({ generated }) => { expect(selectableAsStable(selectedOf(generated).ranking)).toBe(true); } },
     {
         name: 'every clock names the deadlock risk, in an insight of the build',

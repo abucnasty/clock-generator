@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { combineClockAlternativeRuns, rankingOf, searchesAreNeeded, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
+import { combineClockAlternativeRuns, rankingOf, nothingQualifies, type ClockAlternative, type ClockAlternativeRun, type ClockRanking } from "./generate-blueprint";
 import { clockVerdictOf, windowsRoundedTo, type ClockAssessment } from "./trial";
 import { findFailedClause, nearerWithoutWindows, noSearchCanBeat, searchesToRun, selectableAsStable, type RoundedClock } from "./rank";
 import { config_paths, loadConfigFromFile, type Config } from "../config";
@@ -10,7 +10,7 @@ import type { DisturbanceTrialVerdict } from "./disturbance-trial";
 import { findTopologyOf } from "./find-topology";
 import { productionScienceSharedPickup } from "./generate-blueprint-test-helpers";
 
-type Ranked = ClockRanking & { id: string };
+type Ranked = ClockRanking & { id: string; qualification?: { qualifies: boolean } };
 const result = { simulation_duration: { ticks: 240 } };
 
 const clock = (id: string, ranking: Partial<ClockRanking> = {}): Ranked => ({
@@ -20,6 +20,7 @@ const clock = (id: string, ranking: Partial<ClockRanking> = {}): Ranked => ({
     holds_expected_output: true,
     wake_ups_per_minute: 100,
     window_count: 10,
+    qualification: { qualifies: selectableAsStable({ meets_target_rate: true, ...ranking } as ClockRanking) },
     ...ranking,
 });
 
@@ -519,8 +520,8 @@ describe("a clock whose recovery could not be tried", () => {
     });
 
     it("leaves the searches to run: it is not a clock the selection can end on as stable", () => {
-        expect(searchesAreNeeded([{ signature: "one", alternatives: [untried("untried")] }], it => it)).toBe(true);
-        expect(searchesAreNeeded([{ signature: "one", alternatives: [untried("untried"), clock("recovers")] }], it => it)).toBe(false);
+        expect(nothingQualifies([{ signature: "one", alternatives: [untried("untried")] }], it => it)).toBe(true);
+        expect(nothingQualifies([{ signature: "one", alternatives: [untried("untried"), clock("recovers")] }], it => it)).toBe(false);
     });
 
     const config = { setpoint: { item: { name: "iron-plate", quality: "normal" }, items_per_second: 80 } } as Config;
@@ -570,7 +571,7 @@ describe("a clock rounded down to whole ticks", () => {
     });
 
     it("leaves the searches to run for a clock of exactly the target rate", () => {
-        expect(searchesAreNeeded([{ signature: "one", alternatives: [rounded("rounded")] }], it => it)).toBe(true);
+        expect(nothingQualifies([{ signature: "one", alternatives: [rounded("rounded")] }], it => it)).toBe(true);
     });
 
     const config = { setpoint: { item: { name: "iron-gear-wheel", quality: "normal" }, items_per_second: 9.97 } } as Config;
@@ -611,9 +612,9 @@ describe("a clock rounded down to whole ticks", () => {
     });
 });
 
-describe("searchesAreNeeded", () => {
+describe("nothingQualifies", () => {
     const needed = (clocks: (Ranked | null)[]): boolean =>
-        searchesAreNeeded(clocks.map(it => it && { signature: it.id, alternatives: [it] }), it => it);
+        nothingQualifies(clocks.map(it => it && { signature: it.id, alternatives: [it] }), it => it);
 
     it("is not, once a clock made without a search meets the target rate", () => {
         expect(needed([clock("unstable", { meets_target_rate: false }), null, clock("stable", { wake_ups_per_minute: 900 })])).toBe(false);
@@ -632,15 +633,15 @@ describe("searchesAreNeeded", () => {
     it("looks at every clock of a run", () => {
         const subtick = clock("subtick");
         const rounded = clock("rounded", { meets_target_rate: false, rate_off_target: 0.2 });
-        expect(searchesAreNeeded([{ signature: "one", alternatives: [rounded, subtick] }], it => it)).toBe(false);
+        expect(nothingQualifies([{ signature: "one", alternatives: [rounded, subtick] }], it => it)).toBe(false);
     });
 });
 
-describe("searchesAreNeeded", () => {
+describe("nothingQualifies", () => {
     it("counts the clock made with shared windows as on offer: no search is needed where it can be selected as stable", () => {
         const separate = clock("separate", { meets_target_rate: false });
-        expect(searchesAreNeeded([{ signature: "one", alternatives: [separate] }], it => it)).toBe(true);
-        expect(searchesAreNeeded([{ signature: "one", alternatives: [separate], also: [{ signature: "one-shared", alternatives: [clock("shared")] }] }], it => it)).toBe(false);
+        expect(nothingQualifies([{ signature: "one", alternatives: [separate] }], it => it)).toBe(true);
+        expect(nothingQualifies([{ signature: "one", alternatives: [separate], also: [{ signature: "one-shared", alternatives: [clock("shared")] }] }], it => it)).toBe(false);
     });
 });
 

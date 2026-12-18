@@ -67,6 +67,7 @@ export interface UseSimulationWorkerResult {
     simulation_duration_ticks: number | null;
     swing_backoff_report: SwingBackoffReport | null;
     alternatives: ClockAlternativeView[];
+    recommendation?: number | null;
     selected_alternative_index: number;
     selectAlternative: (index: number) => void;
     /** Index of the clock the selection rule picks, whichever is selected; null while there are no clocks */

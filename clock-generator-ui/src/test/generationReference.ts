@@ -1,3 +1,4 @@
+import { withFindExpectations } from './findExpectations';
 import { decompressed, readCommittedJson, writeCommitted } from '../../../clock-generator/tests/committed-data.cjs';
 
 /** The worker references (`worker-reference/`): every result the worker posts for one generation of an example, then the
@@ -195,7 +196,7 @@ export function refreshReferenceFiles(folder: string, fresh: FreshReference[], w
     for (const { name, generation, check } of fresh) {
         const generation_file = `${folder}/${name}.json.zst`;
         const old_text = decompressed(generation_file);
-        const old = restore(JSON.parse(old_text));
+        const old = withFindExpectations(name, restore(JSON.parse(old_text)));
         printed.push(...report(`${name}.json.zst`, referenceDifferences(old, generation)));
         const refreshed = refreshedReference(old, generation);
         if (refreshed !== undefined) {

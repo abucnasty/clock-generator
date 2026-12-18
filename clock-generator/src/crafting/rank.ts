@@ -215,19 +215,35 @@ export function findFailedClause(
     }
 }
 
-/**
- * Whether the searches have to run: none of `runs`, the clocks made without a search, can be selected as stable. A
- * search then is the only way left to a stable clock. Where one can, a search could only find a clock with fewer
- * wake-ups, which is looked for when the config asks for it (`overrides.search_for_fewer_wake_ups`).
- */
-export function searchesAreNeeded<T>(
-    runs: (ClockAlternativeRun<T> | null)[],
-    rankingOf: (alternative: T) => ClockRanking,
-): boolean {
-    // a run's clock made with shared windows is on offer as much as the run's own
-    const offersStable = (run: ClockAlternativeRun<T> | null): boolean => run !== null
-        && (run.alternatives.some(alternative => selectableAsStable(rankingOf(alternative))) || (run.also ?? []).some(offersStable));
-    return !runs.some(offersStable);
+export interface FindQualification {
+    qualifies: boolean;
+    failed_clause?: FindFailedClause;
+    labels: string[];
+}
+
+export function findQualification(clock: FindCandidate, topology: FindTopology | (() => FindTopology), pass?: OutputSwingPass): FindQualification {
+    const failed_clause = findFailedClause(clock, topology, pass);
+    const labels = (clock.checked_lanes?.rows ?? []).flatMap(row =>
+        (row.state.kind === "holds" || row.state.kind === "rate_fits") && row.copy_spacing_assumed !== undefined ? ["copy spacing assumed"] : []);
+    if (clock.assessment.disturbance_trial?.on_copies?.copy_membership_assumed) labels.push("copy membership assumed");
+    return { qualifies: failed_clause === undefined, ...(failed_clause !== undefined && { failed_clause }), labels: [...new Set(labels)] };
+}
+
+export function recommendationOf<T>({ alternatives, order }: { alternatives: T[]; order: number[] }): number | null {
+    return order.find(index => (alternatives[index] as { qualification?: FindQualification }).qualification?.qualifies) ?? null;
+}
+
+/** Check the listed exports, including shared windows and verified replacements. */
+export function nothingQualifies<T>(runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking): boolean {
+    return recommendationOf(combineClockAlternativeRuns(runs, rankingOf, true)) === null;
+}
+
+/** Only the counted legacy winner can set the cut, and only if its export qualifies. */
+export function confirmationIncumbent<T extends { id: string; label: string; qualification?: FindQualification }>(
+    runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking,
+): StableClockOnOffer | undefined {
+    const listed = combineClockAlternativeRuns(runs, rankingOf, true);
+    return listed.alternatives[listed.selected_index]?.qualification?.qualifies ? stableClockOnOffer(runs, rankingOf) : undefined;
 }
 
 /**
@@ -284,7 +300,7 @@ export const IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS = 480;
 
 /**
  * The searches to run once the clocks made without one are in: every one where none of them can be selected as stable
- * (`searchesAreNeeded`); else those of SEARCHES_THAT_CAN_IMPROVE, where the clock the selection ends on so far has a cost
+ * (`nothingQualifies`); else those of SEARCHES_THAT_CAN_IMPROVE, where the clock the selection ends on so far has a cost
  * above 0 (`noSearchCanBeat`: none can beat a clock of no wakeups) and the primary window cycle is at most
  * IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS; else none.
  */
@@ -294,7 +310,7 @@ export function searchesToRun<T, S extends { id: string }>(
     searches: readonly S[],
     primary_window_cycle_ticks: number,
 ): S[] {
-    if (searchesAreNeeded(runs, rankingOf)) {
+    if (nothingQualifies(runs, rankingOf)) {
         return [...searches];
     }
     const { alternatives, selected_index } = combineClockAlternativeRuns(runs, rankingOf);

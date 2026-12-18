@@ -1,7 +1,7 @@
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import { expect, vi } from 'vitest';
 import type { CheckedGroupedPart, Config } from 'clock-generator/browser';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, regionSearchIsNeeded, searchesAreNeeded, searchesToRun, stableClockOnOffer, replaceAlternativeInRuns, taktWitnessTaskOf, tightenSelectedTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, regionSearchIsNeeded, confirmationIncumbent, nothingQualifies, searchesToRun, stableClockOnOffer, replaceAlternativeInRuns, taktWitnessTaskOf, tightenSelectedTaskOf } from 'clock-generator/light';
 import { orderAlternativeTasks } from '../worker/alternativeQueue';
 import type { CoreTaskCounts } from '../worker/coreTally';
 import type { ClockAlternativeRunView, CoreAssets, PlannedResponse, WorkerRequest, WorkerResponse } from '../worker/types';
@@ -164,10 +164,10 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         const searches = waiting.filter(task => !task.fallback && task.deferred_lower_swings !== true);
         const fallbacks = waiting.filter(task => task.fallback === true && task.wake_less_fallback !== true);
         const stage = searches.length > 0 ? searches : fallbacks;
-        const chosen = searches.length > 0 ? searchesToRun(runs, it => it.ranking, stage, planned.context.window_cycle_ticks) : searchesAreNeeded(runs, it => it.ranking) ? stage : [];
-        const incumbent = searches.length > 0 ? stableClockOnOffer(runs, it => it.ranking) : undefined;
+        const chosen = searches.length > 0 ? searchesToRun(runs, it => it.ranking, stage, planned.context.window_cycle_ticks) : nothingQualifies(runs, it => it.ranking) ? stage : [];
+        const incumbent = searches.length > 0 ? confirmationIncumbent(runs, it => it.ranking) : undefined;
         for (const task of orderAlternativeTasks(chosen)) await run(task, incumbent);
-        if (searches.length > 0 && searchesAreNeeded(runs, it => it.ranking)) for (const task of fallbacks) await run(task);
+        if (searches.length > 0 && nothingQualifies(runs, it => it.ranking)) for (const task of fallbacks) await run(task);
         if (stableClockOnOffer(runs, it => it.ranking) === undefined) for (const task of orderAlternativeTasks(waiting.filter(it => it.wake_less_fallback === true))) await run(task);
         if (combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0) for (const task of tasks.filter(it => it.coordinated_sources)) await run(task);
         if (combineClockAlternativeRuns(runs, it => it.ranking).alternatives.length > 0

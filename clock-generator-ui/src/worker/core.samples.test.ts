@@ -1,3 +1,4 @@
+import { withFindExpectations } from '../test/findExpectations';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import chemicalSample from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
 import electromagneticSample from '../../../clock-generator/resources/config-samples/science/electromagnetic/electromagnetic-330.json?raw';
@@ -133,7 +134,7 @@ describe('generation through the WebAssembly simulator', () => {
         const config = example(sample);
         const requests: string[] = [];
         const with_core = await generate(config, core, 1, request => requests.push(request));
-        expect(versionFree(with_core.results[0])).toEqual(versionFree(generationReference(name)));
+        expect(versionFree(with_core.results[0])).toEqual(versionFree(withFindExpectations(name, generationReference(name))));
         const counts = with_core.counts[0];
         const answered_by: Record<string, number> = {};
         for (const it of counts) for (const [where, n] of Object.entries(it.answered_by)) answered_by[where] = (answered_by[where] ?? 0) + n;

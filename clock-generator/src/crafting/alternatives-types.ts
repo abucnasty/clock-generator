@@ -33,6 +33,7 @@ import type { RepeatWindows } from './alternatives';
 import type { ReturnWitness } from './return-witness';
 
 export interface ClockAlternative {
+    qualification?: import("./rank").FindQualification;
     /** Derived from the clock's strategy and settings (`alternativeIdOf`), such as takt_batches_observed or round_robin_polling_per_hand */
     id: string;
     /** The slot that made the clock, as its id was before it was derived: planned-belt-slack, swings-6, planned-belt-slack-subtick */
@@ -86,6 +87,7 @@ export interface ClockAlternative {
 
 
 export interface ClockAlternativesResult {
+    recommendation?: number | null;
     output_swing_skipped?: number[];
     alternatives: ClockAlternative[];
     /**
@@ -198,7 +200,7 @@ export interface ClockAlternativeTask {
     label: string;
     /**
      * True for a search the config does not ask for on every build: it waits for the tasks without this, and only
-     * runs when `searchesAreNeeded` says so of their runs and the primary one. Also true for a fallback.
+     * runs when `nothingQualifies` says so of their runs and the primary one. Also true for a fallback.
      */
     only_when_needed: boolean;
     /**
@@ -210,7 +212,7 @@ export interface ClockAlternativeTask {
     deferred_lower_swings?: true;
     /**
      * A clock for a belt other than the one the config describes: it waits for the searches too, and only runs when
-     * `searchesAreNeeded` says so of every run before it, theirs included. It is not listed among the skipped searches.
+     * `nothingQualifies` says so of every run before it, theirs included. It is not listed among the skipped searches.
      */
     fallback?: boolean;
     /**

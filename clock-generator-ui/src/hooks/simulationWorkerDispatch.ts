@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
-import { coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, mergedWindowReplacementOf, nextOutputSwingPass, outputSwingListingOf, outputSwingRanking, proofRequested, qualifiesAtOutputWait, regionSearchIsNeeded, replaceAlternativeInRuns, reportFill, searchesAreNeeded, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf } from 'clock-generator/light';
+import { coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, mergedWindowReplacementOf, nextOutputSwingPass, outputSwingListingOf, outputSwingRanking, proofRequested, qualifiesAtOutputWait, regionSearchIsNeeded, replaceAlternativeInRuns, reportFill, confirmationIncumbent, nothingQualifies, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf } from 'clock-generator/light';
 import type { ClockAlternativeView, ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
 import { addCoreCounts } from '../worker/coreTally';
 import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
@@ -76,10 +76,10 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
         generation.waiting = generation.waiting.filter(task => !stage.includes(task));
         const run = deferred_lower.length > 0 ? (stableClockOnOffer(generation.runs, ranking) === undefined ? stage : [])
             : searches.length > 0 ? searchesToRun(generation.runs, ranking, stage, generation.context!.window_cycle_ticks)
-            : fallbacks.length > 0 ? (searchesAreNeeded(generation.runs, ranking) ? stage : [])
+            : fallbacks.length > 0 ? (nothingQualifies(generation.runs, ranking) ? stage : [])
             : stableClockOnOffer(generation.runs, ranking) === undefined ? stage : [];
         // the searches are cut against the stable clock on offer when that stage starts, whatever order they finish in (none for deferred counts or fallbacks)
-        generation.incumbent = deferred_lower.length === 0 && searches.length > 0 ? stableClockOnOffer(generation.runs, ranking) : undefined;
+        generation.incumbent = deferred_lower.length === 0 && searches.length > 0 ? confirmationIncumbent(generation.runs, ranking) : undefined;
         generation.queue = queueOf(generation, run);
         generation.skipped = [...generation.skipped, ...stage.filter(task => !run.includes(task))];
         publishAlternatives(generation);

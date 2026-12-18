@@ -15,7 +15,7 @@ import { emitMakerLog, heldAsOneMaker, heldMakerLog, makerLogOn, timedMaker, wit
 import { TIGHTEN_SELECTED_MAKER, mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf } from './tighten-selected-task';
 import { TAKT_WITNESS_MAKER, taktWitnessTaskOf } from './takt-witness-task';
 import { resultEvents } from './maker-log-events';
-import { canRecommendClock, combineClockAlternativeRuns, regionSearchIsNeeded, searchesToRun, searchesAreNeeded, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from './rank';
+import { confirmationIncumbent, recommendationOf, canRecommendClock, combineClockAlternativeRuns, regionSearchIsNeeded, searchesToRun, nothingQualifies, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, type StableClockOnOffer } from './rank';
 import { withStartPhaseProof } from './trial';
 import { proofRequested, type RecoveryProof } from './proof-ledger';
 import { priceClockLedger } from './priced-proof';
@@ -208,7 +208,7 @@ function listedLiftedClock(config: Config, clock: CutClock, result: BlueprintGen
  * with the clock-only simulation from several start phases. Alternatives with identical windows are listed once.
  *
  * The four searches come last and only run when none of the clocks made before them can be selected as stable
- * (`searchesAreNeeded`), unless the config asks for them on every build (`overrides.search_for_fewer_wake_ups`);
+ * (`nothingQualifies`), unless the config asks for them on every build (`overrides.search_for_fewer_wake_ups`);
  * where one can, the two that can still improve on it run on a short window cycle where it has wake-ups (`searchesToRun`).
  * After them, on a config whose belts have backpressure, a clock made for a moving belt, when still none can. The
  * alternatives are listed in the same order either way.
@@ -527,17 +527,17 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     const searched = searches.length === 0 || open ? searches : searchesToRun(runs, searchRanking, searches, plan.context.window_cycle_ticks);
     const not_searched = searches.filter(it => !searched.includes(it));
     total += searched.length;
-    generate(searched, stableClockOnOffer(runs, searchRanking));
+    generate(searched, confirmationIncumbent(runs, searchRanking));
     not_searched.forEach(definition => noteSlot(definition.id, "deferred", "a clock made without a search is stable (searchesToRun)"));
     if (not_searched.length > 0) {
         logger.log(`Not searched (${not_searched.map(it => it.label).join(", ")}): a clock made without a search is stable. `
             + "Set overrides.search_for_fewer_wake_ups to search for one with fewer wakeups.");
     }
     // last, a clock for another belt than the config's, where nothing made so far can be selected as stable
-    if (fallbacks.length > 0 && (open || searchesAreNeeded(runs, searchRanking))) {
+    if (fallbacks.length > 0 && (open || nothingQualifies(runs, searchRanking))) {
         total += fallbacks.length;
         generate(fallbacks);
-    } else fallbacks.forEach(definition => noteSlot(definition.id, "deferred", "a clock made so far can be selected as stable (searchesAreNeeded)"));
+    } else fallbacks.forEach(definition => noteSlot(definition.id, "deferred", "a clock made so far qualifies for Find"));
     // then the swing counts whose wake-ups the long run cannot count, where no stable clock with counted wake-ups is on offer
     if (wake_less_fallbacks.length > 0) {
         const wake_less_run = open ? wake_less_fallbacks : wakeLessFallbacksToRun(runs, searchRanking, wake_less_fallbacks);
@@ -659,7 +659,7 @@ function generateAllAlternatives(config: Config, options: GenerateClockOptions, 
     // a layer 2 pass lists nothing: the log's result events are those of the generation's own selection
     if (makerLogOn() && !open) for (const event of resultEvents(config, combined, logger)) emitMakerLog(() => event);
     return {
-        ...combined,
+        ...combined, recommendation: recommendationOf(combined),
         ...(plan.context.output_swing_skipped === undefined ? {} : { output_swing_skipped: plan.context.output_swing_skipped }),
         lanes: buildLanesOf(config),
         ...localFeedsField(config, logger),

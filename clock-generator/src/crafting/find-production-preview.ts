@@ -157,14 +157,16 @@ function withdrawFindPreview(preview: OwnedPreview | undefined, reason: FindWith
     scope.observer.onPreview?.({ type: "withdrawn", id: preview.event.id, reason });
 }
 
-export function noteFindJudgement(result: ClockAlternative["result"], config: () => Config, pass?: OutputSwingPass): void {
-    scope?.judged.set(result.clock_windows, { pass, topology: () => {
+export function noteFindJudgement(result: ClockAlternative["result"], config: () => Config, pass?: OutputSwingPass): () => FindTopology {
+    const topology = (): FindTopology => {
         try {
             return findTopologyOf(config());
         } catch {
             return "unknown";
         }
-    } });
+    };
+    scope?.judged.set(result.clock_windows, { pass, topology });
+    return topology;
 }
 
 export function publishFindRun(run: ClockAlternativeRun | null): void {

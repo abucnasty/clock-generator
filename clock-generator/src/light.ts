@@ -54,7 +54,7 @@ export { StatusCategory, statusToCategory } from "./state/status-category";
 
 export { clockProofOf, proofRequested } from "./crafting/proof-ledger";
 export type { ClockProof } from "./crafting/proof-ledger";
-export { canRecommendClock, combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, isListedOrdinaryClock, periodKey, recoveryKey, regionSearchIsNeeded, searchesAreNeeded, searchesToRun, SHORT_PERIOD_CLOCK_ID, signalsKey, stableClockOnOffer } from "./crafting/rank";
+export { canRecommendClock, combineClockAlternativeRuns, legacyRecoveryKey, nearerWithoutWindows, isListedOrdinaryClock, periodKey, recoveryKey, regionSearchIsNeeded, nothingQualifies, confirmationIncumbent, recommendationOf, searchesToRun, SHORT_PERIOD_CLOCK_ID, signalsKey, stableClockOnOffer } from "./crafting/rank";
 export { fillsAreObserved, observeFills, reportFill, type FillReport } from "./crafting/fill-report";
 export { REGION_LAYER_LABEL } from "./crafting/region-layer-task";
 export { deeperVerificationSignature } from "./crafting/verification-signature";

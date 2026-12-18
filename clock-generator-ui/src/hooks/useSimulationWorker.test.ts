@@ -136,7 +136,7 @@ function finishGeneration(planner: WorkerTransport) {
 }
 
 function selectionClock(id: string, wake_ups: number): ClockAlternativeView {
-    return { id, label: id, verdict: 'stable', ranking: { meets_target_rate: true, rate_off_target: 0,
+    return { id, label: id, qualification: { qualifies: true, labels: [] }, verdict: 'stable', ranking: { meets_target_rate: true, rate_off_target: 0,
         holds_expected_output: true, wake_ups_per_minute: wake_ups, window_count: 1 },
         assessment: { holds: true, items_per_second: 1, wake_ups_per_minute: wake_ups,
             disturbance_trial: { survives: true, broken_by: [], recovered_after_window_cycles: 1 }, start_dependence: null },
@@ -420,7 +420,7 @@ describe('selection after generation', () => {
         const primary = selectionClock('ordinary', 10);
         const run_id = answerPlan([task('conditional', 'Conditional', { only_when_needed: true })], {
             signature: 'primary',
-            alternatives: [{ ...primary, verdict: 'no recovery', ranking: { ...primary.ranking, meets_target_rate: false } }],
+            alternatives: [{ ...primary, qualification: { qualifies: false, labels: [] }, verdict: 'no recovery', ranking: { ...primary.ranking, meets_target_rate: false } }],
         });
         if (present) finishShortPeriod(run_id, selectionClock('short_period', 0));
         expect(workers.flatMap(worker => worker.requests('task')).map(request => request.taskId)).toEqual(['conditional']);
@@ -674,7 +674,7 @@ describe('tasks alongside the primary alternative', () => {
     describe('a fallback, a clock for another belt than the config\'s', () => {
         const unstable = (id: string) => {
             const clock = selectionClock(id, 1);
-            return { ...clock, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+            return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
         };
         const fallback = task('planned-moving-belt', 'Batched swings, moving belt', { only_when_needed: true, fallback: true });
         /** A search on every build, then one only when needed, then the fallback */
@@ -731,7 +731,7 @@ describe('tasks alongside the primary alternative', () => {
     describe('a swing count whose wake-ups the long run cannot count', () => {
         const unstable = (id: string) => {
             const clock = selectionClock(id, 1);
-            return { ...clock, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+            return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
         };
         const uncounted = (id: string) => {
             const clock = selectionClock(id, 1);
@@ -788,7 +788,7 @@ describe('tasks alongside the primary alternative', () => {
     describe('deferred lower output swing counts', () => {
         const unstable = (id: string) => {
             const clock = selectionClock(id, 1);
-            return { ...clock, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+            return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
         };
         const uncounted = (id: string) => {
             const clock = selectionClock(id, 1);
@@ -913,7 +913,7 @@ describe('tasks alongside the primary alternative', () => {
     describe('the stable clock a search is cut against', () => {
         const unstable = (id: string) => {
             const clock = selectionClock(id, 1);
-            return { ...clock, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+            return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
         };
         const tasks = [task('one', 'One'), task('derived', 'Observed windows', { only_when_needed: true }),
             task('shifted-swings', 'Shifted swings', { only_when_needed: true }),
@@ -1461,7 +1461,7 @@ describe('tasks alongside the primary alternative', () => {
             await initialize();
             const unstable = (id: string) => {
                 const clock = selectionClock(id, 1);
-                return { ...clock, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
+                return { ...clock, qualification: { qualifies: false, labels: [] }, verdict: 'unstable', ranking: { ...clock.ranking, meets_target_rate: false } } as ClockAlternativeView;
             };
             const first_batch = task('one', 'One');
             const deferred_one = task('swings-100', 'Takt Batches: 100 output swings each output cycle', { only_when_needed: true, deferred_lower_swings: true });
