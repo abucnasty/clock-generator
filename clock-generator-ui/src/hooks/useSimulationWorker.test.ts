@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, rendered, selectionClock, setAutoFinish, workers, type WorkerTransport } from './simulationWorkerHarness';
+import { answerPlan, call, config, cores, finishTask, flush, generate, initialize, latest, loadData, mount, rendered, selectionClock, setAutoFinish, workers, type WorkerTransport } from '../test/simulationWorkerHarness';
 import { act } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';

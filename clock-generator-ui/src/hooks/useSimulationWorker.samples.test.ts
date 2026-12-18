@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { answerPlan, finishTask, generate, initialize, latest, selectionClock, workers } from './simulationWorkerHarness';
+import { answerPlan, finishTask, generate, initialize, latest, selectionClock, workers } from '../test/simulationWorkerHarness';
 import { expect, it } from 'vitest';
 import type { ClockAlternativeView } from '../worker/types';
 
