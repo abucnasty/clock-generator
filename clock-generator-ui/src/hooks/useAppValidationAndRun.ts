@@ -401,7 +401,7 @@ export function useAppValidationAndRun({
                     : `${checked.reason.message} Your build has not changed. Select one complete copy in Factorio and paste it again. Keep Items per Second as the total rate.` });
                 return;
             }
-            if (checked.plan.source_config_key !== old_key) throw new Error('The conversion answer does not match this build.');
+            if (checked.plan.sourceConfigKey !== old_key) throw new Error('The conversion answer does not match this build.');
             const next = applyRepeatedUnitConversion(snapshot.form, checked.plan);
             if (!next) throw new Error('The conversion answer could not be applied completely.');
             let complete: ((suffix?: string) => void) | undefined;

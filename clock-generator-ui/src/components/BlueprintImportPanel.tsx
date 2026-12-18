@@ -48,7 +48,7 @@ interface BlueprintImportPanelProps {
     onProfileChange: (id: string) => void;
     answers: ImportInputs["answers"];
     onAnswer: (key: string, value: string | ItemRef | null) => void;
-    filter_edits?: ImportInputs['inserter_filters'];
+    filter_edits?: ImportInputs['inserterFilters'];
     onFilterEdit?: (entity: number, items: ItemRef[]) => void;
     item_names: readonly string[];
     /** What a drill can mine: the solid resources, offered to a question of what a drill mines */

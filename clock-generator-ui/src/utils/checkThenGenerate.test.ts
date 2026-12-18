@@ -265,7 +265,7 @@ it('names the sections an older data file lacks', () => {
 });
 
 it('puts the error, its stack and the page version in the bug report', () => {
-    expect(bugReportText({ message: 'boom', stack: 'at x', data_mismatch: false }, '1.2.3')).toBe('boom\nat x\nPage version: 1.2.3');
+    expect(bugReportText({ message: 'boom', stack: 'at x', dataMismatch: false }, '1.2.3')).toBe('boom\nat x\nPage version: 1.2.3');
 });
 
 const ALL_DONE: StartupProgress = { data_loaded: true, engine_ready: true, workers_ready: true, config_loaded: true, store_opened: true, results_restored: true };

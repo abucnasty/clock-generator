@@ -191,6 +191,27 @@ export default defineConfig([
       ],
     },
   },
+  // Worker-message fields crossing postMessage (ImportInputs, RepeatedUnitConversionPlan, RetainedConversionEntity)
+  {
+    files: ['src/import/outcome.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(inserterFilters|sectionProduct|omitRouteGeometry)$', match: true }, format: null },
+      ],
+    },
+  },
+  {
+    files: ['src/config/repeated-unit-conversion.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^(sourceConfigKey|previousCopies|sourceIndex|sourceId|resultId)$', match: true }, format: null },
+      ],
+    },
+  },
   // Persisted *-clock-controls.json, retained generated-clock.json, and Lua probe options/reports
   {
     files: [

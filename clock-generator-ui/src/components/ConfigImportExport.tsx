@@ -225,10 +225,10 @@ export function ConfigImportExport({
                 ...(item !== null && !(session.selection.length > 0 && session.product !== undefined) && { item }),
                 copies: session.setpoint.copies,
             },
-            ...(Object.keys(session.inserter_filters).length > 0 && { inserter_filters: session.inserter_filters }),
+            ...(Object.keys(session.inserter_filters).length > 0 && { inserterFilters: session.inserter_filters }),
             ...(session.selection.length > 0 && { selection: session.selection }),
             ...(isItemRef(session.product) && (session.selection.length > 0
-                ? { section_product: session.product } : { product: session.product })),
+                ? { sectionProduct: session.product } : { product: session.product })),
         } });
     }, [profile_store]);
 

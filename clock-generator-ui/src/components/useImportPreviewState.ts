@@ -126,15 +126,15 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const default_copy_plan = section_copies !== undefined && !pasted_blueprint?.prefer_whole_section;
     const source_key = simplification_config ? JSON.stringify(canonicalRate(simplification_config)) : null;
     const chosen_split = plan_as?.kind === 'available' ? plan_as.splits.find(choice => choice.kind === 'available'
-        && choice.plan.source_config_key === source_key && (manual_plan ? choice.plan === manual_plan.plan
+        && choice.plan.sourceConfigKey === source_key && (manual_plan ? choice.plan === manual_plan.plan
             : default_copy_plan && choice.split === section_copies)) : undefined;
     const selected_plan = chosen_split?.kind === 'available' ? chosen_split.plan : null;
     const copy_fallback_reason = simplification_config ? 'The copies split did not pass Check.'
         : pending_import?.fill ? 'Select the Setpoint box to check the copies split.' : 'Set a setpoint to check the copies split.';
     // a unit plan lists its kept machines, numbered as imported: each keeps a pasted machine, whose row in the paste it reads
     const kept_of = selected_plan && pending_import ? new Map(selected_plan.retained.machines.flatMap(it => {
-        const source = it.source_id ?? pending_import.machines[it.source_index]?.id;
-        return source === undefined ? [] : [[it.result_id, source] as const];
+        const source = it.sourceId ?? pending_import.machines[it.sourceIndex]?.id;
+        return source === undefined ? [] : [[it.resultId, source] as const];
     })) : null;
     const candidate = selected_plan && pending_import?.blueprint && manual_plan ? withUnitOverrides(selected_plan.candidate, kept_of!, machineNumbersOf(pending_import.blueprint.pasted), manual_plan.overrides)
         : selected_plan?.candidate;
@@ -143,7 +143,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
         fluid_topology: candidate.fluid_topology,
         ground_inserters: remapGroundInserters(pending_import.ground_inserters, (list, id) =>
-            selected_plan.retained[list].find(row => (row.source_id ?? row.source_index + 1) === id)?.result_id),
+            selected_plan.retained[list].find(row => (row.sourceId ?? row.sourceIndex + 1) === id)?.resultId),
         output_lines: candidate.output_lines ?? null, output_lines_item: candidate.output_lines === undefined ? null : candidate.setpoint.item,
         fill: { ...pending_import.fill!, values: candidate.setpoint } } : pending_import;
     const selected_selections = candidate || current_product ? { ...import_selections, target: true } : import_selections;

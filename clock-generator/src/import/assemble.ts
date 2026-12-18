@@ -35,7 +35,7 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     for (const entry of invalid) input_notes.add("world:bad-entity", entry.entity_number, { subject_name: entry.name });
     for (const [number, duplicate] of duplicates) input_notes.add("world:duplicate-number", number, { duplicate });
     const paste_notes = input_notes.list();
-    const inserter_filters = resolveInserterFilters(entities, inputs.inserter_filters);
+    const inserter_filters = resolveInserterFilters(entities, inputs.inserterFilters);
     const assembled = assemble(entities, inputs, data, world, paste_notes, inserter_filters, decoded);
     if ("kind" in assembled) return assembled;
     const { build: whole, all_units, products, outside_feed_keys, geometry } = assembled;
@@ -117,5 +117,5 @@ export function assembleImport(text: string, inputs: ImportInputs, data: Factori
     }
 
     const pending = cutReply(discovery.build, scope, choices);
-    return chooseProduct(inputs.section_product, discovery.products, pending, scope);
+    return chooseProduct(inputs.sectionProduct, discovery.products, pending, scope);
 }

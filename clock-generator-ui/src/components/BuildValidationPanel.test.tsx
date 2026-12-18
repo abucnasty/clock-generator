@@ -420,7 +420,7 @@ describe("Check failures", () => {
 
     it('shows an unexpected error as an internal error, not as a refusal, with the details to copy', () => {
         show(<CheckErrorAlert crashed message="Cannot convert undefined or null to object"
-            internal={{ message: 'Cannot convert undefined or null to object', stack: 'TypeError: at f', data_mismatch: false }} />);
+            internal={{ message: 'Cannot convert undefined or null to object', stack: 'TypeError: at f', dataMismatch: false }} />);
         expect(screen.getByText(CHECK_TEXT.internalTitle)).toBeTruthy();
         expect(screen.getByText(CHECK_TEXT.internalText)).toBeTruthy();
         expect(screen.queryByText(CHECK_TEXT.errorTitle)).toBeNull();
@@ -429,7 +429,7 @@ describe("Check failures", () => {
     });
 
     it('says so when the game data does not match the generator', () => {
-        show(<CheckErrorAlert crashed message="x" internal={{ message: 'x', data_mismatch: true }} />);
+        show(<CheckErrorAlert crashed message="x" internal={{ message: 'x', dataMismatch: true }} />);
         expect(screen.getByText(CHECK_TEXT.internalDataText)).toBeTruthy();
     });
 

@@ -199,7 +199,7 @@ describe("a hand-cut section with two products", () => {
         expect.soft(cut.products).toEqual([{ item: { name: "iron-gear-wheel", quality: "normal" }, units: [1] }, { item: { name: "pipe", quality: "normal" }, units: [2] }]);
         const pending = run(text, { research, selection, setpoint: { item: { name: "steam-engine", quality: "normal" } } });
         expect(pending.questions.filter(question => question.kind === "lane-export")).toEqual([]);
-        const outside = run(text, { research, selection, section_product: { name: "steam-engine", quality: "normal" } });
+        const outside = run(text, { research, selection, sectionProduct: { name: "steam-engine", quality: "normal" } });
         expect(outside.selection).toMatchObject({ units: selection });
         expect(outside.selection?.product).toBeUndefined();
         expect(outside.suggested_target).toBeNull();
@@ -213,7 +213,7 @@ describe("a hand-cut section with two products", () => {
             ["pipe", 2, [22, 23], 1, 1], ["iron-gear-wheel", 1, [12, 13], 2, 1.5],
         ] as const) {
             const item = fixtureItem(name);
-            const choice = { research, selection, setpoint, section_product: item };
+            const choice = { research, selection, setpoint, sectionProduct: item };
             const cut = run(text, choice);
             expect.soft(cut.selection).toMatchObject({ units: [machine], product: item,
                 lanes: [{ line: 30, lane, item, target: true }] });
@@ -312,7 +312,7 @@ describe("terminal product sections", () => {
             expect(scope.products).toEqual(whole.products);
             for (const name of ["iron-gear-wheel", "iron-stick"]) {
                 const item = fixtureItem(name);
-                const picked = run(scoped_text, { selection: [1], section_product: item }, data);
+                const picked = run(scoped_text, { selection: [1], sectionProduct: item }, data);
                 expect(picked.selection).toMatchObject({ units: [1], product: item });
                 expect(numbers(picked, "machines")).toEqual([1, 2]);
                 expect(numbers(picked, "inserters")).toEqual([12, 14, 15, 21, 23, 25]);

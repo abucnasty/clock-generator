@@ -11,7 +11,7 @@ import { orderByMachineDependencies } from '../common/order-by-machine-dependenc
 import { outputLineComponents, type OutputLines } from './output-lines';
 
 export type ConversionEntityKind = 'machines' | 'inserters' | 'belts' | 'chests' | 'drills';
-export interface RetainedConversionEntity { source_index: number; source_id?: number; result_id: number }
+export interface RetainedConversionEntity { sourceIndex: number; sourceId?: number; resultId: number }
 export type RetainedConversionEntities = Record<ConversionEntityKind, RetainedConversionEntity[]>;
 export type RepeatedUnitConversionReasonCode = 'invalid-config' | 'invalid-references' | 'not-repeated'
     | 'unassigned-entities' | 'nonuniform-units' | 'unsupported-boundary' | 'unsupported-order'
@@ -35,12 +35,12 @@ export interface RepeatedUnitStructure {
     splits: number[];
 }
 export interface RepeatedUnitConversionPlan {
-    kind: 'available'; source_config_key: string;
+    kind: 'available'; sourceConfigKey: string;
     /** How many copies of one unit the build holds by the proof */
     multiplicity: number;
     /** How many copies the build is cut into: a divisor of the multiplicity, each copy `multiplicity / split` units */
     split: number;
-    previous_copies: number; copies: number;
+    previousCopies: number; copies: number;
     candidate: Config; retained: RetainedConversionEntities;
     /** Every unit the proof found, the kept ones marked */
     units: ConversionUnit[];
@@ -640,7 +640,7 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
                 const keep = kind === 'inserters' ? kept_inserters.has(source_index) : kept_nodes.has(key) || kept_resources.has(key);
                 if (!keep) return;
                 const result_id = retained[kind].length + 1;
-                retained[kind].push({ source_index, ...(own(row, 'id') ? { source_id: row.id } : {}), result_id });
+                retained[kind].push({ sourceIndex: source_index, ...(own(row, 'id') ? { sourceId: row.id } : {}), resultId: result_id });
                 maps[kind].set(id, result_id);
             });
         }
@@ -653,17 +653,17 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
         const copies = multipliedCopies(config.setpoint.copies, split);
         if (copies === undefined) refuse('copies-not-representable', 'The multiplied Copies value cannot be represented exactly.');
         const candidate = clone(config);
-        candidate.machines = retained.machines.map(it => ({ ...candidate.machines[it.source_index], id: it.result_id }));
+        candidate.machines = retained.machines.map(it => ({ ...candidate.machines[it.sourceIndex], id: it.resultId }));
         candidate.inserters = retained.inserters.map(it => {
-            const row = candidate.inserters[it.source_index];
+            const row = candidate.inserters[it.sourceIndex];
             const source = endpoint(copies > 1 ? withoutPathPosition(row.source) : row.source);
-            return { ...row, id: it.result_id, source: remapSplitterFeeds(source, (kind, id) => maps[kind].get(id)), sink: endpoint(row.sink) };
+            return { ...row, id: it.resultId, source: remapSplitterFeeds(source, (kind, id) => maps[kind].get(id)), sink: endpoint(row.sink) };
         });
-        candidate.belts = retained.belts.map(it => ({ ...candidate.belts[it.source_index], id: it.result_id }));
-        if (candidate.chests) candidate.chests = retained.chests.map(it => ({ ...candidate.chests![it.source_index], id: it.result_id }));
+        candidate.belts = retained.belts.map(it => ({ ...candidate.belts[it.sourceIndex], id: it.resultId }));
+        if (candidate.chests) candidate.chests = retained.chests.map(it => ({ ...candidate.chests![it.sourceIndex], id: it.resultId }));
         if (candidate.drills) candidate.drills.configs = retained.drills.map(it => {
-            const row = candidate.drills!.configs[it.source_index];
-            return { ...row, id: it.result_id, target: { ...row.target, id: mapped('machines', row.target.id) } };
+            const row = candidate.drills!.configs[it.sourceIndex];
+            return { ...row, id: it.resultId, target: { ...row.target, id: mapped('machines', row.target.id) } };
         });
         if (candidate.output_lines !== undefined) {
             candidate.output_lines = convertOutputLines(candidate.output_lines, config, groups.values(), kept_units, maps, split, copies);
@@ -691,8 +691,8 @@ export function planRepeatedUnitConversion(given: Config, options: RepeatedUnitC
             refuse('candidate-still-repeated', 'The retained composition still contains repetition under the existing Copies check.');
         }
         const units = orderedComponents(analysis).map(component => ({ ...unitMembers(config, component), kept: kept_units.has(component) }));
-        return { kind: 'available', source_config_key: JSON.stringify(config), multiplicity, split,
-            previous_copies: config.setpoint.copies, copies, candidate, retained, units };
+        return { kind: 'available', sourceConfigKey: JSON.stringify(config), multiplicity, split,
+            previousCopies: config.setpoint.copies, copies, candidate, retained, units };
     } catch (error) {
         if (!(error instanceof Refusal)) throw error;
         const { units, belts } = error as Refusal & Pick<RepeatedUnitConversionReason, 'units' | 'belts'>;

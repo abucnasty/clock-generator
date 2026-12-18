@@ -76,14 +76,14 @@ function mappedRows(pasted: PastedBlueprint, { plan, source, result }: RepeatVie
     const row_keys = new Set(pasted.entities.flatMap(({ row }) => row ? [`${row.list}:${row.id}`] : []));
     const kept = new Set<string>();
     for (const list of lists) {
-        const entries = new Map(plan.retained[list].map(entry => [entry.result_id, entry]));
+        const entries = new Map(plan.retained[list].map(entry => [entry.resultId, entry]));
         if (entries.size !== result[list].length || entries.size !== plan.retained[list].length) return null;
         for (const { id } of result[list]) {
             if (id === undefined) return null;
             const entry = entries.get(id);
             if (entry === undefined) return null;
-            const original = source[list][entry.source_index]?.id;
-            if (original === undefined || (entry.source_id !== undefined && entry.source_id !== original)) return null;
+            const original = source[list][entry.sourceIndex]?.id;
+            if (original === undefined || (entry.sourceId !== undefined && entry.sourceId !== original)) return null;
             const key = `${list}:${original}`;
             if (!row_keys.has(key) || kept.has(key)) return null;
             kept.add(key);

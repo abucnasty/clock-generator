@@ -1621,15 +1621,15 @@ describe("the suggested setpoint of a paste with a nutrient return", () => {
         const drop = { ...arm(101, 4, 1, 8, "bioflux"), control_behavior };
         const pickup = { ...arm(201, 7, -1, 8, "bioflux"), control_behavior };
         const entities = [maker[0], drop, ...maker.slice(2), ...straight, rocket[0], pickup, ...rocket.slice(2), ...separate_export];
-        const returned = imported(entities, { inserter_filters: { 101: [{ name: "nutrients", quality: "normal" }], 201: [{ name: "nutrients", quality: "normal" }] } });
+        const returned = imported(entities, { inserterFilters: { 101: [{ name: "nutrients", quality: "normal" }], 201: [{ name: "nutrients", quality: "normal" }] } });
         expect(returned.suggested_target?.target.item).toEqual({ name: "rocket-fuel", quality: "normal" });
         // One edited arm breaks the return, so nutrients also leave the build and the paste asks for a product.
         for (const [arm, rate] of [[101, 21.428571], [201, 10.714286]] as const) {
-            const inserter_filters: NonNullable<ImportInputs["inserter_filters"]> = { [arm]: [itemRef("nutrients")] };
-            const whole = imported(entities, { inserter_filters });
+            const inserter_filters: NonNullable<ImportInputs["inserterFilters"]> = { [arm]: [itemRef("nutrients")] };
+            const whole = imported(entities, { inserterFilters: inserter_filters });
             expect(whole.suggested_target).toBeNull();
             expect(whole.products?.map(product => product.item)).toEqual([{ name: "nutrients", quality: "normal" }, { name: "rocket-fuel", quality: "normal" }]);
-            const cut = imported(entities, { inserter_filters, product: itemRef("nutrients") });
+            const cut = imported(entities, { inserterFilters: inserter_filters, product: itemRef("nutrients") });
             expect(cut.selection?.product).toEqual({ name: "nutrients", quality: "normal" });
             expect(cut.suggested_target?.target.item).toEqual({ name: "nutrients", quality: "normal" });
             expect(cut.suggested_target?.target.items_per_second).toBeCloseTo(rate, 6);
@@ -1827,7 +1827,7 @@ describe("circuit-controlled inserters in an encoded paste", () => {
         at(20, "fast-inserter", 0.5, 0.5, { direction: 0, ...filters }),
         at(30, "steel-chest", 0.5, 1.5),
     ]);
-    const edited = (filters: string[]): ImportInputs => ({ ...NO_RESEARCH, inserter_filters: { 20: filters.map(name => itemRef(name)) } });
+    const edited = (filters: string[]): ImportInputs => ({ ...NO_RESEARCH, inserterFilters: { 20: filters.map(name => itemRef(name)) } });
     const received = (build: ImportBuild) => {
         const id = build.entities.find(e => e.entity_number === 30)?.row?.id;
         const chest = build.chests.find(c => c.id === id);
@@ -1889,7 +1889,7 @@ describe("circuit-controlled inserters in an encoded paste", () => {
         const key = "lane-supply:1:1";
         const answers: PasteAnswers = { "lane-item:1:1": itemRef("iron-plate"), [key]: "12" };
         const cut = (filters?: string[]) => run(blueprint, {
-            ...NO_RESEARCH, selection: [21], answers, ...(filters && { inserter_filters: { 20: filters.map(name => itemRef(name)) } }),
+            ...NO_RESEARCH, selection: [21], answers, ...(filters && { inserterFilters: { 20: filters.map(name => itemRef(name)) } }),
         });
         const supplyKey = (b: ImportBuild) => {
             expect(b.selection?.units).toEqual([21]);
@@ -2626,7 +2626,7 @@ describe("qualified items in a pasted blueprint", () => {
         expect(run(entities.map(entity => entity.entity_number === 6 ? { ...entity, use_filters: false } : entity)).paste_causes).toEqual([]);
         const wired = entities.map(entity => entity.entity_number === 6
             ? { ...entity, control_behavior: { circuit_set_filters: true } } : entity);
-        expect(run(wired, { inserter_filters: { 6: [] } }).paste_causes).toEqual([]);
+        expect(run(wired, { inserterFilters: { 6: [] } }).paste_causes).toEqual([]);
     });
 
     it("keeps the belt-to-belt refusal independent of qualified item evidence", () => {

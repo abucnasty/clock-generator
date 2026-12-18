@@ -55,7 +55,7 @@ export function configurationFileText(config: Config): string {
 export interface BlueprintSession {
     text: string;
     answers: ImportInputs["answers"];
-    inserter_filters: NonNullable<ImportInputs['inserter_filters']>;
+    inserter_filters: NonNullable<ImportInputs['inserterFilters']>;
     profile_id: string;
     setpoint: TargetValues;
     overrides: MachineOverrides;

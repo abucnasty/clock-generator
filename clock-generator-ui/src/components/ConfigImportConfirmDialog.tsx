@@ -137,7 +137,7 @@ export function ConfigImportConfirmDialog({
                     if (pending_import.original_selections) setImportSelections(pending_import.original_selections);
                 }}
                 onSimplify={plan => {
-                    if (!simplification_config || plan.source_config_key !== JSON.stringify(canonicalRate(simplification_config))) return;
+                    if (!simplification_config || plan.sourceConfigKey !== JSON.stringify(canonicalRate(simplification_config))) return;
                     const candidate = plan.candidate;
                     setPendingImport({
                         ...pending_import,

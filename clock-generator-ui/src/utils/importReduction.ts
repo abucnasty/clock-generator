@@ -5,8 +5,8 @@ export function researchForPlan(block: ResearchBlock, plan: RepeatedUnitConversi
     const mapped = <T extends { id: number }>(rows: readonly T[], retained: readonly RetainedConversionEntity[]): T[] => {
         const by_id = new Map(rows.map(row => [row.id, row]));
         return retained.flatMap(entry => {
-            const source = by_id.get(entry.source_id ?? entry.source_index + 1);
-            return source ? [{ ...source, id: entry.result_id }] : [];
+            const source = by_id.get(entry.sourceId ?? entry.sourceIndex + 1);
+            return source ? [{ ...source, id: entry.resultId }] : [];
         });
     };
     return { ...block, base: {

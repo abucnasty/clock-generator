@@ -154,6 +154,17 @@ export default defineConfig([
       ],
     },
   },
+  // Worker-protocol nested type: WorkerResponse.internal (InternalError)
+  {
+    files: ['src/utils/internalError.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^dataMismatch$', match: true }, format: null },
+      ],
+    },
+  },
   // Persisted localStorage: build library index + DOM StorageEvent.newValue
   {
     files: [
@@ -214,6 +225,17 @@ export default defineConfig([
           },
           format: null,
         },
+      ],
+    },
+  },
+  // Persisted IndexedDB: KeptResults.pickRule (PickRule)
+  {
+    files: ['src/utils/recommendedClock.ts'],
+    rules: {
+      '@typescript-eslint/naming-convention': [
+        'error',
+        ...baseNamingRules(),
+        { selector: 'typeProperty', filter: { regex: '^searchedForFewerWakeUps$', match: true }, format: null },
       ],
     },
   },

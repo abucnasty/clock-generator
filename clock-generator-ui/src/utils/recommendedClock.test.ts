@@ -66,8 +66,8 @@ const short = (id: string, off: number, holds = true, options: ClockOptions = {}
     ...options,
 });
 
-const WHEN_NEEDED: PickRule = { searched_for_fewer_wake_ups: false };
-const SEARCHED: PickRule = { searched_for_fewer_wake_ups: true };
+const WHEN_NEEDED: PickRule = { searchedForFewerWakeUps: false };
+const SEARCHED: PickRule = { searchedForFewerWakeUps: true };
 
 /** The id of the clock the rule picks from `clocks`; null for none */
 const picked = (clocks: Clock[]) => {

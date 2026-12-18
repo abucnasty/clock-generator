@@ -1710,7 +1710,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
         try {
             const response = await send({ type: 'validate', requestId: 32, config }) as ValidationFailedResponse;
             expect(response.type).toBe('validation-failed');
-            expect(response.internal).toMatchObject({ message: 'Cannot convert undefined or null to object', data_mismatch: false });
+            expect(response.internal).toMatchObject({ message: 'Cannot convert undefined or null to object', dataMismatch: false });
             expect(response.internal?.stack).toContain('TypeError');
         } finally {
             spy.mockRestore();
@@ -1747,7 +1747,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new TypeError('x'); });
         try {
             const response = await send({ type: 'validate', requestId: 33, config }) as ValidationFailedResponse;
-            expect(response.internal).toMatchObject({ data_mismatch: true });
+            expect(response.internal).toMatchObject({ dataMismatch: true });
         } finally {
             spy.mockRestore();
         }
@@ -1804,7 +1804,7 @@ describe('the item in a format-2 setpoint', () => {
             const conversion = await ask({ kind: 'repeated-unit-conversion', config: named });
             expect(conversion).toMatchObject({ kind: 'available' });
             if (conversion.kind === 'available') {
-                expect(conversion.plan.source_config_key).toBe(JSON.stringify(canonical));
+                expect(conversion.plan.sourceConfigKey).toBe(JSON.stringify(canonical));
                 form.setpoint.items_per_second = named.setpoint.items_per_second;
                 const applied = applyRepeatedUnitConversion(form, conversion.plan);
                 expect(applied?.setpoint).toMatchObject({ item: fixtureItem("jelly"), items_per_second: canonical.setpoint.items_per_second, copies: 2 });

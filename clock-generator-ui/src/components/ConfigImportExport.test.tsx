@@ -537,7 +537,7 @@ describe('a pasted blueprint', () => {
             await act(async () => { fireEvent.mouseDown(within(dialog).getByRole('combobox', { name: 'Research profile' }), { button: 0 }); });
             await act(async () => { fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: new RegExp(`^${templateOf('all-finite-research')!.name}`) })); });
             await settled();
-            expect(lastBlueprintQuery().inputs).toMatchObject({ inserter_filters: { 12: [fixtureItem('iron-ore')] } });
+            expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: [fixtureItem('iron-ore')] } });
             fireEvent.click(within(dialog).getByLabelText(/iron.gear.wheel/i, { selector: 'input[type="radio"]' }));
             await selectedProduct(dialog, 'iron.gear.wheel');
             await settled();
@@ -549,7 +549,7 @@ describe('a pasted blueprint', () => {
             const refreshed = within(await screen.findByRole('group', { name: 'Inserter 2 filters' }));
             expect(refreshed.getByRole('button', { name: /Filter 1: iron-plate/ })).toBeDefined();
             expect(refreshed.getByRole('button', { name: /Filter 2: Stone/i })).toBeDefined();
-            expect(lastBlueprintQuery().inputs).not.toMatchObject({ inserter_filters: { 12: [fixtureItem('iron-ore')] } });
+            expect(lastBlueprintQuery().inputs).not.toMatchObject({ inserterFilters: { 12: [fixtureItem('iron-ore')] } });
         });
 
         it('keeps Import blocked during a filter re-read with and without a quality module', { timeout: 20_000 }, async () => {
@@ -589,7 +589,7 @@ describe('a pasted blueprint', () => {
                 await act(async () => { releases[first](); });
                 expect(releases).toHaveLength(first + 2);
                 expect(lastBlueprintQuery().inputs.setpoint?.item).not.toEqual({ name: "iron-plate", quality: "normal" });
-                expect(lastBlueprintQuery().inputs).toMatchObject({ inserter_filters: { 12: [fixtureItem(modules ? 'copper-ore' : 'iron-plate')] } });
+                expect(lastBlueprintQuery().inputs).toMatchObject({ inserterFilters: { 12: [fixtureItem(modules ? 'copper-ore' : 'iron-plate')] } });
                 expect(apply().disabled).toBe(true);
                 tryApply();
                 expect(props.onApplyPaste).not.toHaveBeenCalled();
@@ -702,7 +702,7 @@ describe('a pasted blueprint', () => {
             // Both product-count cases ask for these same imports before their replies diverge.
             nutrientAnswer({ kind: 'pasted-blueprint', text: nutrient_blueprint, inputs });
             for (const inserter_filters of [first_filter_edit, second_filter_edit]) {
-                nutrientAnswer({ kind: 'pasted-blueprint', text: nutrient_blueprint, inputs: { ...inputs, inserter_filters } });
+                nutrientAnswer({ kind: 'pasted-blueprint', text: nutrient_blueprint, inputs: { ...inputs, inserterFilters: inserter_filters } });
             }
         });
         const choice = (dialog: HTMLElement, name: RegExp) => within(dialog).getByRole<HTMLInputElement>('radio', { name });
@@ -823,7 +823,7 @@ describe('a pasted blueprint', () => {
             const held = new Promise<void>(resolve => { release = resolve; });
             const worker = validate.getMockImplementation()!;
             validate.mockImplementation(async (query: EngineQuery) => {
-                if (query.kind === 'pasted-blueprint' && sameItem(query.inputs.section_product, fixtureItem('iron-gear-wheel'))) await held;
+                if (query.kind === 'pasted-blueprint' && sameItem(query.inputs.sectionProduct, fixtureItem('iron-gear-wheel'))) await held;
                 return worker(query);
             });
             await user.click(choice(dialog, /^iron.gear.wheel$/i));
@@ -892,7 +892,7 @@ describe('a pasted blueprint', () => {
             validate.mockImplementation(async (query: EngineQuery) => {
                 if (query.kind !== 'pasted-blueprint') return incoming;
                 const answer = nutrientAnswer(query);
-                return count === 0 && query.inputs.inserter_filters?.[201]?.some(item => sameItem(item, fixtureItem('nutrients')))
+                return count === 0 && query.inputs.inserterFilters?.[201]?.some(item => sameItem(item, fixtureItem('nutrients')))
                     ? { ...answer, products: [], suggested_target: Option.none } : answer;
             });
             Render();
@@ -910,13 +910,13 @@ describe('a pasted blueprint', () => {
             };
 
             await editFilter(0, 'bioflux', 'nutrients');
-            expect(lastBlueprintQuery().inputs.inserter_filters).toEqual(first_filter_edit);
+            expect(lastBlueprintQuery().inputs.inserterFilters).toEqual(first_filter_edit);
             expect(choice(dialog, /nutrients/i).checked).toBe(false);
             expect(choice(dialog, /rocket.fuel/i).checked).toBe(false);
             assertBlocked();
 
             await editFilter(1, 'bioflux', 'nutrients');
-            expect(lastBlueprintQuery().inputs.inserter_filters).toEqual(second_filter_edit);
+            expect(lastBlueprintQuery().inputs.inserterFilters).toEqual(second_filter_edit);
             expect(panel.queryByRole('radio', { name: /^rocket.fuel$/i })).toBeNull();
             const causes = panel.queryByRole('alert', { name: 'This paste cannot be imported yet:' });
             expect(causes?.textContent ?? '').not.toContain(instruction);
@@ -1125,7 +1125,7 @@ describe('a pasted blueprint', () => {
                     if (conversion.kind !== 'available') return conversion;
                     for (const choice of conversion.splits) {
                         if (choice.kind !== 'available') continue;
-                        kept(choice.plan.retained.machines.map(machine => machine.source_id));
+                        kept(choice.plan.retained.machines.map(machine => machine.sourceId));
                         if (scenario === 'unmapped') choice.plan.retained.machines.pop();
                     }
                     return conversion;
@@ -2069,7 +2069,7 @@ describe('a pasted blueprint', () => {
         expect(dialog.textContent).not.toMatch(/iron-(?:plate|gear-wheel)\/uncommon/);
         const filter = within(filter_row).getByRole('button', { name: /uncommon iron plate/i });
         fireEvent.contextMenu(filter);
-        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.inserter_filters).toEqual({ 9: [] }));
+        await vi.waitFor(() => expect(lastBlueprintQuery().inputs.inserterFilters).toEqual({ 9: [] }));
         fireEvent.click(within(filter_row).getByRole('button', { name: 'Add filter 1' }));
         const dialog_picker = within(await screen.findByRole('dialog', { name: 'Choose an inserter filter' }));
         fireEvent.change(dialog_picker.getByLabelText('Search items'), { target: { value: 'iron plate' } });
@@ -2077,7 +2077,7 @@ describe('a pasted blueprint', () => {
         fireEvent.click(within(dialog_picker.getByRole('radiogroup', { name: 'Quality' })).getByRole('radio', { name: 'Uncommon' }));
         fireEvent.click(dialog_picker.getByRole('button', { name: 'Apply' }));
         await vi.waitFor(() => expect(lastBlueprintQuery().inputs).toMatchObject({
-            setpoint: { item: setpoint.item, copies: 1 }, inserter_filters: { 9: [fixtureItem('iron-plate', 'uncommon')] },
+            setpoint: { item: setpoint.item, copies: 1 }, inserterFilters: { 9: [fixtureItem('iron-plate', 'uncommon')] },
         }));
         const picker = within(dialog).getByRole<HTMLInputElement>('button', { name: 'Setpoint item' });
         fireEvent.click(picker);

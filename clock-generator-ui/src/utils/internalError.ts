@@ -16,7 +16,7 @@ export interface InternalError {
     message: string;
     stack?: string;
     /** The loaded game data lacks sections the generator reads */
-    data_mismatch: boolean;
+    dataMismatch: boolean;
 }
 
 /** The text a bug report carries: the error, its stack and the page's version */

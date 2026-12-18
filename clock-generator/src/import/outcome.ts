@@ -21,7 +21,7 @@ export interface ImportInputs {
     /** The answers so far, by question key; an answer to a key that is not asked is ignored */
     answers: Readonly<Record<string, string | ItemRef | null>>;
     /** Edits to circuit-set filters by blueprint entity number. An empty list uses automatic filtering. */
-    inserter_filters?: Readonly<Record<number, readonly ItemRef[]>>;
+    inserterFilters?: Readonly<Record<number, readonly ItemRef[]>>;
     /** The dialog's own setpoint fields: a drill's ore can settle through the item; the sharing of a belt is asked when copies is above 1 */
     setpoint?: { item?: ItemRef | null; copies?: number };
     /**
@@ -33,7 +33,7 @@ export interface ImportInputs {
     /** The terminal product chosen in the dialog. Its units come from the whole import. */
     product?: ItemRef;
     /** The terminal product chosen within the manual selection, which still names the scope before narrowing. */
-    section_product?: ItemRef;
+    sectionProduct?: ItemRef;
     /** Skip building `layout.route_pieces` on rechecks of a paste whose static route geometry the caller already cached. */
     omitRouteGeometry?: true;
 }

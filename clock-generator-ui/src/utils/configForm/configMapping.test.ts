@@ -110,7 +110,7 @@ describe('canonical repeated-unit form application', () => {
         corrupted.candidate.machines[0].recipe = { name: 'electronic-circuit', quality: 'normal' as const };
         expect(applyRepeatedUnitConversion(form, corrupted)).toBeNull();
         const incorrect_map = structuredClone(plan);
-        incorrect_map.retained.machines[2].source_index = 5;
+        incorrect_map.retained.machines[2].sourceIndex = 5;
         expect(applyRepeatedUnitConversion(form, incorrect_map)).toBeNull();
         expect(applyRepeatedUnitConversion({ ...form, setpoint: { ...form.setpoint, items_per_second: 5 } }, plan)).toBeNull();
         expect(form).toEqual(before);

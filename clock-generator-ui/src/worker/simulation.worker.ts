@@ -238,7 +238,7 @@ const BUILT_IN_ERRORS = [TypeError, ReferenceError, RangeError, SyntaxError, Eva
 
 function internalErrorOf(error: unknown): InternalError {
     return { message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined,
-        data_mismatch: missing_sections.length > 0 };
+        dataMismatch: missing_sections.length > 0 };
 }
 
 /**

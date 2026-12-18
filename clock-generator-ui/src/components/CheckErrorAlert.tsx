@@ -68,7 +68,7 @@ export function CheckErrorAlert({ message, crashed = false, internal, recovery, 
                     </Box>
                     <Typography variant="body2">The total setpoint stays the same. This changes the configuration here; your machines in Factorio are untouched. You can undo it.</Typography>
                 </> : internal ? <>
-                    <Typography variant="body2">{internal.data_mismatch ? CHECK_TEXT.internalDataText : CHECK_TEXT.internalText}</Typography>
+                    <Typography variant="body2">{internal.dataMismatch ? CHECK_TEXT.internalDataText : CHECK_TEXT.internalText}</Typography>
                     <InternalDetails error={internal} copied={copied} onCopied={() => setCopied(true)} />
                 </> : crashed ? CHECK_TEXT.crashText : recovery ? recoveryText(recovery) : checkErrorText(message, counts)}
             </Box>

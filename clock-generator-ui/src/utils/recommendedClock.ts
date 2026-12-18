@@ -6,7 +6,7 @@ import type { TargetCounts } from './targetCounts';
 /** What the selection rule is given by the config a generation ran with */
 export interface PickRule {
     /** "Search for fewer wake-ups": the slower searches ran whether they were needed or not */
-    searched_for_fewer_wake_ups: boolean;
+    searchedForFewerWakeUps: boolean;
 }
 
 /** The fields of a clock the recommendation is worked out from, so the tests need not build a whole view */
@@ -25,7 +25,7 @@ interface ClockRow<T> {
 
 export function pickRuleOf(config: Config): PickRule {
     return {
-        searched_for_fewer_wake_ups: config.overrides?.search_for_fewer_wake_ups === true,
+        searchedForFewerWakeUps: config.overrides?.search_for_fewer_wake_ups === true,
     };
 }
 

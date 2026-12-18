@@ -110,8 +110,8 @@ describe('repeated-unit conversion with whole-build output belts', () => {
             source.inserters.unshift({ id: 1, source: { type: 'chest', id: 1 }, sink: { type: 'belt', id: 1 }, filters: [{ name: "iron-plate", quality: "normal" }] });
             expect(planRepeatedUnitConversion(source, { split: 1 })).toMatchObject({
                 kind: 'available', retained: { inserters: [
-                    { source_id: 2, result_id: 1 }, { source_id: 3, result_id: 2 },
-                    { source_id: 4, result_id: 3 }, { source_id: 5, result_id: 4 },
+                    { sourceId: 2, resultId: 1 }, { sourceId: 3, resultId: 2 },
+                    { sourceId: 4, resultId: 3 }, { sourceId: 5, resultId: 4 },
                 ] },
             });
             expect(planRepeatedUnitConversion({ ...source, output_lines: outputLines(source) }, { split: 1 })).toMatchObject({
@@ -131,7 +131,7 @@ describe('repeated-unit conversion with whole-build output belts', () => {
             if (inserter.sink.type === 'belt') inserter.sink.id = 4;
         });
         expect(planRepeatedUnitConversion(source, { split: 1 })).toMatchObject({
-            kind: 'available', retained: { belts: [{ source_id: 2, result_id: 1 }, { source_id: 4, result_id: 2 }] },
+            kind: 'available', retained: { belts: [{ sourceId: 2, resultId: 1 }, { sourceId: 4, resultId: 2 }] },
         });
         expect(planRepeatedUnitConversion({ ...source, output_lines: graph(source) }, { split: 1 })).toMatchObject({
             kind: 'available', candidate: { output_lines: { terminal_lanes: [{ belt: 2, lane: 1 }] } },
@@ -208,8 +208,8 @@ describe('complete repeated-unit conversion', () => {
         expect(plan.multiplicity).toBe(8);
         expect(plan.copies).toBe(4);
         expect(plan.candidate.setpoint).toEqual({ ...source.setpoint, copies: 4 });
-        expect(plan.retained.machines).toEqual([{ source_index: 0, source_id: 1, result_id: 1 }]);
-        expect(plan.retained.inserters.map(it => it.source_index)).toEqual([0, 1]);
+        expect(plan.retained.machines).toEqual([{ sourceIndex: 0, sourceId: 1, resultId: 1 }]);
+        expect(plan.retained.inserters.map(it => it.sourceIndex)).toEqual([0, 1]);
         expect(plan.candidate.belts).toEqual(source.belts);
         expect(plan.candidate.inserters).toEqual(source.inserters.slice(0, 2));
         expect(() => validateConfig(plan.candidate)).not.toThrow();
@@ -314,8 +314,8 @@ describe('complete repeated-unit conversion', () => {
         expect(plan.kind).toBe('available');
         if (plan.kind !== 'available') return;
         expect(plan.multiplicity).toBe(2);
-        expect(plan.retained.machines.map(it => [it.source_id, it.result_id])).toEqual([[1, 1], [2, 2], [5, 3]]);
-        expect(plan.retained.inserters.map(it => it.source_index)).toEqual([0, 1, 2, 3, 4, 5, 12, 13, 14]);
+        expect(plan.retained.machines.map(it => [it.sourceId, it.resultId])).toEqual([[1, 1], [2, 2], [5, 3]]);
+        expect(plan.retained.inserters.map(it => it.sourceIndex)).toEqual([0, 1, 2, 3, 4, 5, 12, 13, 14]);
         expect(plan.candidate.drills?.configs.map(it => it.target.id)).toEqual([1, 2, 3]);
         expect(plan.candidate.chests?.map(it => it.id)).toEqual([1, 2, 3, 4]);
         expect(plan.candidate.inserters[6].source.id).toBe(4);
@@ -397,8 +397,8 @@ describe('complete repeated-unit conversion', () => {
             chests: [{ ...source.chests![3], id: 1 }],
         };
         expect(plan.candidate).toEqual(by_hand);
-        expect(plan.retained.inserters.map(it => it.source_index)).toEqual([0, 1, 19]);
-        expect(plan.retained.chests.map(it => it.source_index)).toEqual([3]);
+        expect(plan.retained.inserters.map(it => it.sourceIndex)).toEqual([0, 1, 19]);
+        expect(plan.retained.chests.map(it => it.sourceIndex)).toEqual([3]);
     });
 
     it('passes Check on the one copy without the inserters from infinity chests', () => {
