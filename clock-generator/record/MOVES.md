@@ -8,7 +8,7 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
-## feature: try the shortest lower swing counts first on long lists
+## feature: try the shortest lower swing counts first on long lists (#1220)
 
 - config-STONE_BRICK_HALF_DRILL_BELT — Listing-only move (Node generation; the site plans its tasks unchanged): builds with more than 8 eligible lower output swing counts now try the 8 shortest predicted window cycles (plus ties) first and skip the remaining counts once a counted stable clock is on offer. Alternatives drop from 64 to 11; the selected clock (`coordinated_sources`, `4d18b884c3fe…`, 1.154 wake-ups/min) is unchanged.
 
