@@ -65,10 +65,21 @@ export interface StagedCapture {
     replaces?: ClockAlternative;
 }
 
+/** The runs one pass ranked, before tightening: what the selection of that pass chose from (`noteStagedRanked`) */
+export interface StagedRanked {
+    layer: StagedLayer;
+    pass: StagedPass;
+    runs: (ClockAlternativeRun | null)[];
+}
+
 /** What a staged generation is given */
 export interface StagedObserver {
     onCapture(capture: StagedCapture): void;
     onSlot(row: StagedSlotRow): void;
+    /** The runs each pass ranked, before tightening */
+    onRanked?(ranked: StagedRanked): void;
+    /** The output wait of the pass whose selection the generation returned; null where it ended on the pass with no wait */
+    onActiveWait?(wait: number | null): void;
 }
 
 interface Scope {
@@ -96,6 +107,30 @@ export function withStagedCapture<T>(observer: StagedObserver, layer: StagedLaye
     } finally {
         scope = undefined;
     }
+}
+
+/**
+ * Runs `work` in `layer` of the staged generation observing. In layer 2 the gates are open (`stagedGatesOpen`): its passes run every slot
+ * the policy's definitional caps allow.
+ */
+export function inStagedLayer<T>(layer: StagedLayer, work: () => T): T {
+    const own = scope;
+    if (own === undefined) throw new Error("No staged generation is observing.");
+    const before = own.layer;
+    own.layer = layer;
+    try {
+        return work();
+    } finally {
+        own.layer = before;
+    }
+}
+
+/**
+ * Whether the gates of a generation are open: in layer 2 of an exhaustive generation, every search, fallback and wake-less fallback runs,
+ * the region step and the witness run wherever they are eligible, no confirmation cut ends a search, and nothing is tightened
+ */
+export function stagedGatesOpen(): boolean {
+    return scope?.layer === 2;
 }
 
 /** The tick bucket of a layer and pass (`withTickBucket`), as the `stage_ticks` event names it */
@@ -178,4 +213,16 @@ export function noteStagedRuns(slots: readonly { slot: string; run: ClockAlterna
         } else noteStagedSlot(slot, "attempted", null, true);
         for (const signature of signatures(run)) if (!first.has(signature)) first.set(signature, slot);
     }
+}
+
+/** The runs the pass running ranked, before tightening, where a staged generation observes */
+export function noteStagedRanked(runs: readonly (ClockAlternativeRun | null)[]): void {
+    const own = scope;
+    if (own === undefined) return;
+    own.observer.onRanked?.({ layer: own.layer, pass: own.pass, runs: [...runs] });
+}
+
+/** The output wait of the pass whose selection the generation returns, where a staged generation observes */
+export function noteStagedActiveWait(wait: number | null): void {
+    scope?.observer.onActiveWait?.(wait);
 }

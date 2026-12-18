@@ -21,7 +21,7 @@
 // BLAST_ORDER (a file of seconds by job that orders the jobs before ci/record-durations.json does; see measuredSeconds),
 // CLOCK_STAGES, CLOCK_COVERAGE and CLOCK_STAGED_POLICY (set by blast.sh --stages and --coverage, never by the caller: the staged generation,
 // `generateStaged` in src/crafting/staged.ts, with every per-job option; the job file keeps the legacy fields under their keys and adds `staged`,
-// the manifest and the tick ledger by layer and pass; with BLAST_LOG the maker log also holds the staged events, the pool among them. key.py keys
+// the manifest and the tick ledger by layer and pass, and with exhaustive the waits and the comparison of picks; with BLAST_LOG the maker log also holds the staged events, the pool among them. key.py keys
 // all three, so a staged run never shares a cache entry with a default one),
 // CLOCK_EXPLORE (1: generate with `explore_strategies`, the explore mode; every job file then also holds `explored`, see below; key.py
 // keys it, so the run has an entry of its own and never mixes with the normal ones),
@@ -346,7 +346,7 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
     const generated = run === undefined ? generateClockAlternatives(config, options) : run.legacy;
     writeDump(key, generated);
     // and the staged parts beside it, each pool entry without its clock, with the pool key of every listed clock's result
-    if (run !== undefined) writeDump(key, { manifest: run.manifest, ledger: run.ledger,
+    if (run !== undefined) writeDump(key, { manifest: run.manifest, ledger: run.ledger, ...(run.exhaustive !== undefined && { exhaustive: run.exhaustive }),
         pool: run.pool.map(({ clock: _clock, raw: _raw, ...entry }: any) => entry),
         listed: generated.alternatives.map((clock: any) => ({ id: clock.id, result_key: staged!.valueKeyOf(clock.result) })) }, 'staged');
     const summary = (a: any) => {
@@ -393,7 +393,9 @@ function clocksOf(config: any, job_options: JobOptions | undefined, expand: Expa
     return {
         selected_index: generated.selected_index, results_sha256, job_results,
         // the staged generation's own parts, under a key of their own (the pool is in the maker log)
-        ...(run !== undefined && { staged: { stages: run.stages, coverage: run.coverage, policy: run.policy.version, manifest: run.manifest, ledger: run.ledger } }),
+        ...(run !== undefined && { staged: { stages: run.stages, coverage: run.coverage, policy: run.policy.version, manifest: run.manifest, ledger: run.ledger,
+            // the exhaustive coverage's waits and its comparison of picks (staged-exhaustive.ts)
+            ...(run.exhaustive !== undefined && { exhaustive: run.exhaustive }) } }),
         ...(checked !== undefined && { properties: { ...checked as object, seconds: (checks_started - started) / 1000 } }),
         ...(job_checks !== undefined && { checks: { ...job_checks as object, seconds: (Date.now() - checks_started) / 1000 } }),
         selected: alternatives[generated.selected_index], alternatives,

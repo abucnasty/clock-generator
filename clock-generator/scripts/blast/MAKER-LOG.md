@@ -22,7 +22,9 @@ Words: a **maker** is one of the generator's slots that makes a clock (`ClockAlt
 A **part** is a clock, or a way of the grouped hands rule, that Coordinated Sources can take windows from. A **composition** is a clock
 Coordinated Sources makes by taking each source's windows from one part. A **reason** is a code with numbers, never a sentence.
 
-## Format `maker-log-13`
+## Format `maker-log-14`
+
+`maker-log-14` adds `exhaustive` to `staged_manifest`: the exhaustive coverage's waits and its comparison of picks. The other events of `maker-log-13` are as they were.
 
 `maker-log-13` adds the events of a staged generation (`stage_ticks`, `staged_manifest`, `staged_pool`), which only `blast.sh run --stages` gives. The other events of `maker-log-12` are as they were.
 
@@ -55,7 +57,7 @@ Only `seconds` changes from one run to the next: without that line, two logs of 
 The job and its copies. `shared_lanes`: the lanes the check of the shared lanes runs with the takers of the copies together. `unknown_end_lanes`: lanes of unknown end that the check runs as one copy alone.
 
 ```json
-{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-13","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
+{"job":"config-FLYING_ROBOT_FRAME_80","group":"config","name":"FLYING_ROBOT_FRAME_80","event":"job","format":"maker-log-14","recipe":"flying-robot-frame","copies":12,"copy_offset":{"x":6,"y":0},"shared_lanes":[{"belt_id":5,"lane":1,"item":"electronic-circuit"}],"unknown_end_lanes":[]}
 ```
 
 ### `job_lanes`: one a job whose copies share a lane
@@ -351,6 +353,14 @@ strategy) or `duplicate` (it made only clocks that an earlier slot listed). A ro
 row has `made`: whether the slot gave a run. The `primary` row has `maker`, the definition that made the primary clock (`planned-belt-slack`,
 `full-hand`, ...); its planning is timed apart in `seconds` (`primary-planning`). The `priced_proof` row, in the pass `outside`, is the selected clock's
 proof, where the generation prices it; it makes no clock.
+
+With the coverage `exhaustive` the rows of layer 2 follow those of layer 1, and `staged_manifest` also has `exhaustive` (`staged-exhaustive.ts`):
+`waits` (`layer1`: the waits layer 1 reached; `exposed`: the waits each layer 2 pass's clocks were judged at; `passes`: the layer 2 passes in the order
+they ran, the pass with no wait first; `unrun`: on a build with no output swing limit, its waits with the reason `no_swing_limit`, or
+`fractional_swings`) and `comparison` (`stated_wait`, the wait of the pass layer 1's selection came from; `layer1_pick` and `union_pick`, both before tightening; `verdict`
+`better`, `tie`, `worse` or `no_pick`; `passes`; `tie_value_differs`; and the diagnostics `other_waits` and `per_pass`). A pick has the `layer` and
+`pass` of the run it was listed in, `id`, `key`, `result_key`, `wake_ups_per_minute` and `qualifies` at its wait. In layer 2 the tightening row is
+`excluded` (tightening belongs to Optimize) and layer 2 gives no result events: those of the log are layer 1's.
 
 `staged_pool` has `entries`: every clock the makers made, captured before any alias filter dropped it, one entry for each value. `key` is the sha256 of
 the whole clock as made (of the raw output, for an alias returned before it was assessed: `assessed` false, never `selectable`). `result_key` is the

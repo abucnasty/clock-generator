@@ -17,7 +17,7 @@ import { withTickLedger, withTickMaker, type TickLedgerCount } from "./tick-ledg
 import { inStagedSlot } from "./staged-capture";
 
 /** The format of the log, on the `job` event: a field's name and meaning do not change, a new field, a field less or a changed meaning is a new number */
-export const MAKER_LOG_FORMAT = "maker-log-13";
+export const MAKER_LOG_FORMAT = "maker-log-14";
 
 /** A reason as a code with numbers: the fields a code has are those `MAKER_REASON_CODES` lists for it */
 export interface MakerReason {
