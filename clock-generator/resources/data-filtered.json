@@ -45624,6 +45624,71 @@
       "stack_size": 100,
       "spoil_ticks": 432000
     },
+    "modular-armor": {
+      "name": "modular-armor",
+      "type": "item",
+      "stack_size": 1
+    },
+    "power-armor": {
+      "name": "power-armor",
+      "type": "item",
+      "stack_size": 1
+    },
+    "power-armor-mk2": {
+      "name": "power-armor-mk2",
+      "type": "item",
+      "stack_size": 1
+    },
+    "light-armor": {
+      "name": "light-armor",
+      "type": "item",
+      "stack_size": 1
+    },
+    "heavy-armor": {
+      "name": "heavy-armor",
+      "type": "item",
+      "stack_size": 1
+    },
+    "mech-armor": {
+      "name": "mech-armor",
+      "type": "item",
+      "stack_size": 1
+    },
+    "car": {
+      "name": "car",
+      "type": "item",
+      "stack_size": 1
+    },
+    "locomotive": {
+      "name": "locomotive",
+      "type": "item",
+      "stack_size": 5
+    },
+    "cargo-wagon": {
+      "name": "cargo-wagon",
+      "type": "item",
+      "stack_size": 5
+    },
+    "fluid-wagon": {
+      "name": "fluid-wagon",
+      "type": "item",
+      "stack_size": 5
+    },
+    "artillery-wagon": {
+      "name": "artillery-wagon",
+      "type": "item",
+      "stack_size": 5
+    },
+    "tank": {
+      "name": "tank",
+      "type": "item",
+      "stack_size": 1
+    },
+    "spidertron": {
+      "name": "spidertron",
+      "type": "item",
+      "stack_size": 1
+    },
     "rail": {
       "name": "rail",
       "type": "item",
@@ -46521,6 +46586,7 @@
     "artillery-shell": 100000,
     "artillery-targeting-remote": 0,
     "artillery-turret": 200000,
+    "artillery-wagon": 531666,
     "assembling-machine-1": 20000,
     "assembling-machine-2": 20000,
     "assembling-machine-3": 40000,
@@ -46551,11 +46617,13 @@
     "cannon-shell": 20000,
     "captive-biter-spawner": 1000000,
     "capture-robot-rocket": 100000,
+    "car": 1000000,
     "carbon": 1000,
     "carbon-fiber": 2000,
     "carbonic-asteroid-chunk": 100000,
     "cargo-bay": 100000,
     "cargo-landing-pad": 1000000,
+    "cargo-wagon": 200000,
     "centrifuge": 662500,
     "chemical-plant": 100000,
     "chemical-science-pack": 1000,
@@ -46616,6 +46684,7 @@
     "fission-reactor-equipment": 250000,
     "flamethrower-ammo": 10000,
     "flamethrower-turret": 50000,
+    "fluid-wagon": 200000,
     "fluoroketone-cold-barrel": 10000,
     "fluoroketone-hot-barrel": 10000,
     "flying-robot-frame": 6666.666656494141,
@@ -46634,6 +46703,7 @@
     "heat-interface": 100,
     "heat-pipe": 20000,
     "heating-tower": 100000,
+    "heavy-armor": 1000000,
     "heavy-oil-barrel": 10000,
     "holmium-ore": 2000,
     "holmium-plate": 1000,
@@ -46659,6 +46729,7 @@
     "landing-pad-unloading-bay": 200000,
     "lane-splitter": 10000,
     "laser-turret": 40000,
+    "light-armor": 1000000,
     "light-oil-barrel": 10000,
     "lightning-collector": 50000,
     "lightning-rod": 20000,
@@ -46667,15 +46738,18 @@
     "lithium": 4000,
     "lithium-plate": 2000,
     "loader": 100,
+    "locomotive": 200000,
     "logistic-robot": 20000,
     "logistic-science-pack": 1000,
     "long-handed-inserter": 20000,
     "low-density-structure": 5000,
     "lubricant-barrel": 10000,
+    "mech-armor": 1000000,
     "medium-electric-pole": 20000,
     "metallic-asteroid-chunk": 100000,
     "metallurgic-science-pack": 1000,
     "military-science-pack": 1000,
+    "modular-armor": 1000000,
     "night-vision-equipment": 50000,
     "no-item": 100,
     "nuclear-fuel": 100000,
@@ -46710,6 +46784,8 @@
     "pipe-to-ground": 20000,
     "plastic-bar": 500,
     "poison-capsule": 10000,
+    "power-armor": 1000000,
+    "power-armor-mk2": 1000000,
     "power-switch": 100000,
     "processing-unit": 3333.3333282470703,
     "production-science-pack": 1000,
@@ -46763,6 +46839,7 @@
     "speed-module": 20000,
     "speed-module-2": 20000,
     "speed-module-3": 20000,
+    "spidertron": 1000000,
     "splitter": 20000,
     "spoilage": 500,
     "stack-inserter": 20000,
@@ -46782,6 +46859,7 @@
     "sulfuric-acid-barrel": 10000,
     "supercapacitor": 2000,
     "superconductor": 1000,
+    "tank": 1000000,
     "tesla-ammo": 10000,
     "tesla-turret": 100000,
     "thruster": 200000,
@@ -46851,6 +46929,13 @@
     "train-stop",
     "rail-signal",
     "rail-chain-signal",
+    "locomotive",
+    "cargo-wagon",
+    "fluid-wagon",
+    "artillery-wagon",
+    "car",
+    "tank",
+    "spidertron",
     "logistic-robot",
     "construction-robot",
     "active-provider-chest",
@@ -47053,6 +47138,12 @@
     "defender-capsule",
     "distractor-capsule",
     "destroyer-capsule",
+    "light-armor",
+    "heavy-armor",
+    "modular-armor",
+    "power-armor",
+    "power-armor-mk2",
+    "mech-armor",
     "solar-panel-equipment",
     "fission-reactor-equipment",
     "fusion-reactor-equipment",
