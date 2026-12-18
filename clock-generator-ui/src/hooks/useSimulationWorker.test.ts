@@ -812,6 +812,16 @@ describe('tasks alongside the primary alternative', () => {
             return { run_id, requests, requested, finish };
         };
 
+        it('picks the eight-swing clock at the Stone Brick plan’s original slot before sixteen', async () => {
+            await initialize(true);
+            const counts = Array.from({ length: 96 }, (_, i) => task('swings-' + (103 - i), 'Swings'));
+            const { finish, requested } = start(counts, { initial_task_ids: ['swings-8', 'swings-16'] } as ClockAlternativeContext);
+            expect(requested()).toEqual(['swings-8']);
+            finish('swings-8', [selectionClock('swings-8', 8)]);
+            expect(latest().find_note).toMatchObject({ slot: { id: 'swings-8', index: 96 }, clock: 'swings-8' });
+            expect(latest().deferred_find).toContain('swings-16');
+        });
+
         it('serializes Find in predicted order and keeps the original slot index', async () => {
             cores(4);
             await initialize(true);

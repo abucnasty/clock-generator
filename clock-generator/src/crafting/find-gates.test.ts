@@ -77,3 +77,15 @@ it("hashes compact reasons like the same portable text", async () => {
         serializable_state_transition_history: toPortable(history as unknown as Parameters<typeof toPortable>[0]),
     }));
 });
+
+it("lists verified shared windows on primary and combines earlier aliases before the smaller trial", async () => {
+    const { listedForFind, findContextOf, derivedQualifies } = await import("./rank");
+    const blocked = candidate("primary", 4, true, false);
+    const original = candidate("shared", 8, true, false);
+    const verified = candidate("shared", 7, true, true);
+    const primary = { ...run(blocked), also: [{ ...run(original), merged_windows: { 0: verified } }] };
+    expect(listedForFind([primary]).alternatives).toEqual([blocked, verified]);
+    const earlier = findContextOf([run(original), null], 1);
+    expect(derivedQualifies(earlier, run(verified))).toBe(false);
+    expect(derivedQualifies(findContextOf([null, run(original)], 0), run(verified))).toBe(true);
+});

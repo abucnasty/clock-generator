@@ -90,3 +90,32 @@ it("keeps output wait events in pass order and tightens full within its legacy p
     expect(full.legacy.alternatives[full.legacy.selected_index].judged_output_wait).toBe(legacy.alternatives[legacy.selected_index].judged_output_wait);
     expect(full.manifest.some(row => row.slot === "tighten-selected" && row.pass.startsWith("wait:"))).toBe(true);
 }, 600000);
+
+it("stops at eight swings before the earlier display slot for sixteen", async () => {
+    const plan = await import("./alternatives-plan");
+    const { findQualification } = await import("./rank");
+    const config = await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT);
+    const original = plan.planClockAlternatives;
+    let clock: import("./alternatives-types").ClockAlternative;
+    vi.spyOn(plan, "planClockAlternatives").mockImplementation((...args) => {
+        const made = original(...args);
+        clock = made.primary!.alternatives[0];
+        const order = made.context.initial_task_ids!;
+        expect(order.indexOf("swings-8")).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf("swings-8")).toBeLessThan(order.indexOf("swings-16"));
+        return { ...made, primary: null };
+    });
+    vi.spyOn(plan, "runAlternative").mockImplementation(({ id }) => {
+        if (!["swings-8", "swings-16"].includes(id)) return { run: null };
+        const labelled = { ...clock, id, checked_lanes: { rows: [{ state: { kind: "holds" }, copy_spacing_assumed: { step_tiles: 9 } }] } } as unknown as typeof clock;
+        labelled.qualification = findQualification(labelled, { modelled: [], shared: [], copies_trials_enabled: true });
+        return { run: { signature: id, alternatives: [labelled] } };
+    });
+    try {
+        const result = generateStaged(config, { ...options, stages: "find" });
+        expect(result.find_note).toMatchObject({ slot: { id: "swings-8", index: 96 }, clock: "swings-8", labels: ["copy spacing assumed"] });
+        expect(result.manifest).toContainEqual(expect.objectContaining({ slot: "swings-16", status: "deferred" }));
+    } finally {
+        vi.restoreAllMocks();
+    }
+}, 600000);
