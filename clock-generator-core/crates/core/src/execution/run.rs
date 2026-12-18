@@ -902,6 +902,9 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     transfers.log = (input.members.transfers || input.members.final_history || !exported.is_empty()).then(|| vec![Vec::new(); n_entities]);
     transfers.clear();
     transfers.recording = o.record_histories != Some(false);
+    transfers.set_output_counts(
+        (!transfers.recording && repeat_cycles.is_some() && orbit_cycles.is_none()).then_some(outputs.as_slice()),
+    );
     transfers.ticks_before_run = ticks_before_run;
     transfers.origin = world.tick;
     let span_origin = world.tick;
@@ -1038,8 +1041,7 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
     let mut observe_first_repeat = |world: &World| {
         if first_repeat_end == Some(world.tick - span_start) && orbit_cycles.is_none() {
             let t = world.transfers.as_ref().expect("the run's transfer counter");
-            first_repeat_output = Some(t.first_recorded.iter().filter(|k| outputs.contains(k))
-                .fold(0.0, |sum, &k| sum + t.recorded[k]));
+            first_repeat_output = Some(t.output_total(&outputs));
         }
     };
     let transfer_snapshot = |world: &World| -> Res<Option<TransferHistory>> {
@@ -1391,11 +1393,11 @@ fn run_clock(input: &RunInput, mut read: Option<Reader>, check_fluid: bool) -> R
         extra_span = Some((world.tick - extra_start) as u64);
         tell("simulate_end", &world);
         let t = world.transfers.as_ref().expect("the run's transfer counter");
-        if outputs.iter().any(|&k| t.from_an_empty_pickup[k]) {
+        if t.output_from_an_empty_pickup(&outputs) {
             return Err("a transfer from a pickup left with an empty hand (handSizeFor of no item)".into());
         }
         repeat_output_items = Some(if fluid_outputs.is_empty() {
-            t.first_recorded.iter().filter(|k| outputs.contains(k)).fold(0.0, |sum, &k| sum + t.recorded[k])
+            t.output_total(&outputs)
         } else { dropped(&world) - dropped_before });
     }
     // a drill's run closed into a machine with no input of its item: `miningDrillMaxInsertion`'s getOrThrow threw there
@@ -2142,6 +2144,75 @@ mod tests {
             let combined = witness_run(&config, &options, false).unwrap();
             assert_eq!(combined["first_cycle_stability"], standalone["fields"]["stability_check"]);
         }
+    }
+
+    #[test]
+    fn non_orbit_repeat_counts_output_when_histories_are_off() {
+        let config = json!({
+            "setpoint": {"item": {"name": "iron-gear-wheel", "quality": "normal"}, "items_per_second": 2.0, "copies": 1},
+            "overrides": {"lcm": 1, "terminal_swing_count": 1},
+            "machines": [{"id": 1, "recipe": {"name": "iron-gear-wheel", "quality": "normal"}, "productivity": 0, "crafting_speed": 1.0}],
+            "inserters": [
+                {"id": 1, "source": {"type": "chest", "id": 2}, "sink": {"type": "machine", "id": 1}, "stack_size": 3,
+                    "overrides": {"enable_control": {"mode": "ALWAYS"}}},
+                {"id": 2, "source": {"type": "machine", "id": 1}, "sink": {"type": "chest", "id": 1}, "stack_size": 2,
+                    "overrides": {"enable_control": {"mode": "CLOCKED", "window_cycle_ticks": 60, "ranges": [{"start": 0, "end": 10}]}}}
+            ],
+            "belts": [],
+            "chests": [
+                {"id": 1, "type": "infinity-chest", "item_filter": [], "remove_unfiltered_items": true},
+                {"id": 2, "type": "infinity-chest", "item_filter": [{"item_name": {"name": "iron-plate", "quality": "normal"}, "request_count": 100}]}
+            ]
+        });
+
+        let mut single_opts = json!({
+            "cold_start": true,
+            "window_cycle_ticks": 60,
+            "warmup_window_cycles": 20,
+            "simulate_window_cycles": 1,
+            "record_histories": true
+        });
+        let with_histories = witness_run(&config, &single_opts, false).unwrap();
+        let expected_stability = &with_histories["fields"]["stability_check"];
+        let repeat_cycles = expected_stability["repeat_window_cycles"].as_f64().expect("a multi-cycle repeat");
+        assert!(repeat_cycles > 1.0, "expected a multi-cycle repeat: {expected_stability}");
+        assert_eq!(expected_stability["holds"], json!(true), "{expected_stability}");
+        let expected_repeat_output = expected_stability["repeat_output_items"].as_f64().unwrap();
+        assert!(expected_repeat_output > 0.0, "{expected_stability}");
+
+        single_opts["record_histories"] = json!(false);
+        let without_histories = witness_run(&config, &single_opts, false).unwrap();
+        assert_eq!(without_histories["fields"]["stability_check"], *expected_stability);
+
+        // Also check first_cycle_stability over a multi-cycle span (matching witness screens).
+        let mut combined_opts = json!({
+            "cold_start": true,
+            "window_cycle_ticks": 60,
+            "warmup_window_cycles": 20,
+            "simulate_window_cycles": 3,
+            "first_cycle_stability": true,
+            "record_histories": true
+        });
+        let combined_on = witness_run(&config, &combined_opts, false).unwrap();
+        assert_eq!(combined_on["first_cycle_stability"], *expected_stability);
+        combined_opts["record_histories"] = json!(false);
+        let combined_off = witness_run(&config, &combined_opts, false).unwrap();
+        assert_eq!(combined_off["first_cycle_stability"], *expected_stability);
+
+        // Full transfer histories remain unrecorded when record_histories is false.
+        let data = serde_json::from_str(include_str!(
+            "../../../../../clock-generator/resources/data-filtered.json"
+        )).unwrap();
+        let mut session = crate::session::Session::new(data, RadiusTable::builtin());
+        let with_log_member = session.run(
+            &config.to_string(),
+            &single_opts.to_string(),
+            None,
+            Members { transfers: true, ..Default::default() },
+        ).unwrap();
+        let with_log_member: Value = serde_json::from_str(&with_log_member).unwrap();
+        assert_eq!(with_log_member["fields"]["stability_check"], *expected_stability);
+        assert_eq!(with_log_member["transfers"]["entities"], json!([]));
     }
 
     #[test]
