@@ -74,8 +74,8 @@ export const SHARING_ANSWERS = ["shared", "per_copy"] as const;
 
 /** The answers of an output-end question (an unpaired underground entrance at the end of an output line) */
 export const OUTPUT_END_ANSWERS = ["drain", "shut"] as const;
-/** The answer an output-end question takes when it has none: the belt goes on past the blueprint */
 export type OutputEndAnswer = (typeof OUTPUT_END_ANSWERS)[number];
+/** The answer an output-end question takes when it has none: the belt goes on past the blueprint */
 export const OUTPUT_END_DEFAULT: OutputEndAnswer = "drain";
 
 /** The fields of the geometry whose value carries a basis, as a note names them */
