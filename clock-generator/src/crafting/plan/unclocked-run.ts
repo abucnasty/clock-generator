@@ -393,7 +393,7 @@ export function exportClock(
         && fuel_plan === undefined && chest_drill_clock.drills.length === 0 && clock.random_margins === undefined) {
         const validate = extras.validateWindows;
         window_exporters.set(blueprint, edited => {
-            validate?.(edited, inserter_clocks);
+            validate?.(withInserterClocks(edited, inserter_clocks, duration.ticks), inserter_clocks);
             const history = historyForWindows(edited);
             const { blueprint, schedule } = blueprintForHistory(history);
             const modulo = moduloBlueprintFor(history);

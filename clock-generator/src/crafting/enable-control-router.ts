@@ -89,7 +89,7 @@ interface WindowFacts {
 }
 
 /** Always on: no windows on the clock of the window cycle and no clock of its own */
-const alwaysOn = (facts: WindowFacts, entity_id: string): boolean =>
+const alwaysOn = (facts: Pick<WindowFacts, "hasWindows" | "inserterClock">, entity_id: string): boolean =>
     !facts.hasWindows(entity_id) && facts.inserterClock(entity_id)?.own_clock !== true;
 
 /** The rule of an entity with windows, in the order of the router's table */
@@ -127,6 +127,29 @@ export function chestDrillReasons(drills: readonly ChestDrillClock[]): AlwaysOnR
     }));
 }
 
+interface ActivityFacts {
+    override: ReadonlySet<string>;
+    swung: ReadonlySet<string>;
+}
+
+function alwaysOnRule(entity_registry: Pick<ReadableEntityRegistry, "getAll">, facts: ActivityFacts) {
+    const loop = new Set(loopInserters(entity_registry).map(it => it.entity_id.id));
+    const from_loop = new Set(alwaysEnabledInserters(entity_registry).map(it => it.entity_id.id));
+    return (id: string): AlwaysOnReason | undefined => (facts.override.has(id) ? { kind: "override" } : undefined)
+        ?? (loop.has(id) ? { kind: "loop" } : from_loop.has(id) ? { kind: "from-loop" } : undefined)
+        ?? (facts.swung.has(id) ? undefined : { kind: "no-swing" });
+}
+
+/** Moving inserters an observed clock cannot leave without windows. Drills keep their planned routes. */
+export function unroutedInserterIds(
+    entity_registry: Pick<ReadableEntityRegistry, "getAll">,
+    facts: ActivityFacts & Pick<WindowFacts, "hasWindows" | "inserterClock">,
+): string[] {
+    const reasonOf = alwaysOnRule(entity_registry, facts);
+    return entity_registry.getAll().filter(Entity.isInserter).map(it => it.entity_id.id)
+        .filter(id => alwaysOn(facts, id) && reasonOf(id) === undefined);
+}
+
 /**
  * Phase 1: the route of every inserter and drill of the build as a maker exports its clock. One with windows (or a clock of its
  * own) is a Right: a drill into a chest on just-in-time windows, the build's Clocked override, a fuel inserter on its own clock, a
@@ -146,12 +169,8 @@ export function classifyEntities(
     },
 ): ReadonlyMap<string, ClassifiedRoute> {
     const drills = chestDrillReasons(facts.chest_drills);
-    const loop = new Set(loopInserters(entity_registry).map(it => it.entity_id.id));
-    const from_loop = new Set(alwaysEnabledInserters(entity_registry).map(it => it.entity_id.id));
-    const reasonOf = (id: string): AlwaysOnReason | undefined => facts.left_open.get(id) ?? drills[id]
-        ?? (facts.override.has(id) ? { kind: "override" } : undefined)
-        ?? (loop.has(id) ? { kind: "loop" } : from_loop.has(id) ? { kind: "from-loop" } : undefined)
-        ?? (facts.swung.has(id) ? undefined : { kind: "no-swing" });
+    const inserterReason = alwaysOnRule(entity_registry, facts);
+    const reasonOf = (id: string) => facts.left_open.get(id) ?? drills[id] ?? inserterReason(id);
     return new Map(routedIds(entity_registry).map(id => {
         if (!alwaysOn(facts, id)) {
             return [id, E.right(windowRuleOf(facts, id))] as const;

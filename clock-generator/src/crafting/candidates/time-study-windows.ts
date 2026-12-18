@@ -11,6 +11,8 @@ import { InventoryTransferHistory } from "../sequence/inventory-transfer-history
 import { Logger } from "../../common/logger";
 import { chestAsModelled } from "../../config/modelled-chest";
 import { positionStep, withWindowsKeepingLength, withWindowsLengthened } from "../clock";
+import { unroutedInserterIds } from "../enable-control-router";
+import { CodedError, reasonOf } from "../maker-log";
 import { withConfirmationCut } from "../confirmation-cut";
 import { withFindProductionTrial, withdrawFindCheck } from "../find-production-preview";
 import { BlueprintGenerationResult, GenerateClockOptions, TrialRun, alwaysEnabledByConfig, clockOfPlan, clockOnlyRunOf, exportClock, unclockedRun, windowsFromHistory } from "../plan/unclocked-run";
@@ -462,7 +464,20 @@ export function timeStudyWindowsClock(
         // observed windows are what the inserters did, fuel hands included, and the run shown is the trial of them
         return exportClock(plan, clock, windows, options,
             { histories: fed?.result ?? full_hand?.result ?? derived.verification, fuel_hand_room_ticks: {}, derived_clock_windows: report, search: derived.search,
-                loop_windows: fed?.loop_windows, item_names: fed?.item_names });
+                loop_windows: fed?.loop_windows, item_names: fed?.item_names,
+                validateWindows(clock_windows, inserter_clocks) {
+                    const missing = unroutedInserterIds(entity_registry, {
+                        hasWindows: id => clock_windows.has(id),
+                        inserterClock: id => inserter_clocks.get(id),
+                        override: run.always_enabled_by_config,
+                        swung: new Set(Array.from(final_history.entries()).filter(([, transfers]) => transfers.length > 0).map(([id]) => id.id)),
+                    });
+                    if (missing.length > 0) {
+                        throw new CodedError(`Time Study found no window for ${missing.join(", ")} at repeat ${run.recipe_lcm} (${duration.ticks} ticks per window cycle).`,
+                            reasonOf("time_study_missing_window", { inserter: missing[0], lcm: run.recipe_lcm, window_cycle_ticks: duration.ticks }));
+                    }
+                },
+            });
     }
     logger.log("Derived enable windows: no padding passed the as-built check; falling back to the planned enable windows.");
     const fed = feedPlanned();

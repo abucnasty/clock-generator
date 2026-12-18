@@ -1,3 +1,6 @@
+import { OpenRange } from "../data-types";
+import { timeStudyWindowsClock } from "./candidates/time-study-windows";
+import { rebuildWindowBlueprints } from "./plan/unclocked-run";
 import { itemRef, sameItem } from "../data/item-ref";
 import { describe, it, expect } from "vitest";
 import { generateClockForConfig } from "./generate-blueprint";
@@ -51,4 +54,28 @@ describe("an inserter taking a by-product off the setpoint's machine", () => {
         expect(result.unplanned_inserter_clocks?.["inserter:4"]).toBeUndefined();
         expect(Object.keys(result.clock_windows)).not.toContain("inserter:4");
     });
+});
+
+it("rebuilds observed windows when the main clock supplies the by-product inserter's windows", async () => {
+    const machine = { type: "machine", id: 1 };
+    const config = await parseConfig(JSON.stringify({
+        setpoint: { item: itemRef("spoilage"), items_per_second: 1, copies: 1 },
+        machines: [{ id: 1, recipe: { name: "iron-bacteria", quality: "normal" }, prototype: "assembling-machine-3", crafting_speed: 1.25, productivity: 0 }],
+        belts: ["jelly", "spoilage", "iron-bacteria"].map((name, index) => ({
+            id: index + 1, type: "turbo-transport-belt", lanes: [lane(name, index === 0), lane(name, index === 0)],
+        })),
+        inserters: [
+            inserter(1, { type: "belt", id: 1, near_lane: 1 }, machine),
+            inserter(2, machine, { type: "belt", id: 2 }, { filters: [itemRef("spoilage")] }),
+            inserter(3, machine, { type: "belt", id: 3 }, { filters: [itemRef("iron-bacteria")], stack_size: 1 }),
+        ],
+        chests: [],
+    }));
+    const result = timeStudyWindowsClock(config, { logger: quiet }, "always");
+    expect(result.derived_clock_windows).toMatchObject({ succeeded: true, kept_planned_windows: false });
+    expect(result.unplanned_inserter_clocks?.["inserter:3"]).toMatchObject({ kind: "by-product", own_clock: false });
+    const edited = new Map(Object.entries(result.clock_windows)
+        .map(([id, ranges]) => [id, ranges.map(({ start, end }) => OpenRange.from(start, end))]));
+    edited.delete("inserter:3");
+    expect(rebuildWindowBlueprints(result, edited)?.blueprint).toEqual(result.blueprint);
 });

@@ -7,7 +7,7 @@ import type { ReadableEntityRegistry } from "../entities";
 import type { ChestDrillClock } from "./chest-drill-windows";
 import type { ClockStrategy } from "./clock-strategy";
 import { ChestType } from "../common/entity-types";
-import { alwaysOnReasonsOf, chestDrillReasons, classifyEntities, EntityRouteError, entityRoutesOf, planningRunMovedNothing, routesOfResult, switchesNothing } from "./enable-control-router";
+import { alwaysOnReasonsOf, chestDrillReasons, classifyEntities, unroutedInserterIds, EntityRouteError, entityRoutesOf, planningRunMovedNothing, routesOfResult, switchesNothing } from "./enable-control-router";
 import { entityRouteProblems, quiet } from "./generate-blueprint-test-helpers";
 import { generateClockForConfig } from "./generate-blueprint";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
@@ -44,6 +44,14 @@ describe("phase 1: the route of each inserter and drill", () => {
     const classify = (without: string[], facts: Partial<Facts> = {}) => classifyEntities(registry, {
         hasWindows: id => !without.includes(id), inserterClock: () => undefined, chest_drills: [], clocked_by_config: new Set(),
         override: new Set(), left_open: new Map(), swung: new Set(everything), ...facts,
+    });
+
+    it("reports only moving inserters without a window, own clock or always-on reason", () => {
+        expect(unroutedInserterIds(registry, {
+            hasWindows: () => false,
+            inserterClock: id => id === "inserter:2" ? { kind: "fuel", own_clock: true } : undefined,
+            override: new Set(["inserter:3"]), swung: new Set(everything.filter(id => id !== "inserter:4")),
+        })).toEqual(["inserter:1"]);
     });
 
     it("lists every inserter and drill of the build once", () => {
@@ -103,6 +111,8 @@ describe("phase 1: the route of each inserter and drill", () => {
         expect(loop.length).toBeGreaterThan(0);
         expect(from_loop.length).toBeGreaterThan(0);
         const ids = agricultural.getAll().map(it => it.entity_id.id);
+        expect(unroutedInserterIds(agricultural, { hasWindows: id => ![...loop, ...from_loop].includes(id),
+            inserterClock: () => undefined, override: new Set(), swung: new Set(ids) })).toEqual([]);
         const routes = classifyEntities(agricultural, { hasWindows: id => ![...loop, ...from_loop].includes(id), inserterClock: () => undefined,
             chest_drills: [], clocked_by_config: new Set(), override: new Set(), left_open: new Map(), swung: new Set(ids) });
         expect(loop.map(id => routes.get(id))).toEqual(loop.map(() => E.left({ kind: "loop" })));
