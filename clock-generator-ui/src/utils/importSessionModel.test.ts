@@ -122,7 +122,7 @@ describe('the key table', () => {
     it('marks an inferred sibling without writing an answer, and a conflict as open', () => {
         const filled = source([question('lane-item:20:1', { feed_conflict: { entity_number: 7, item: copper, source: 'inserter' } })], {
             belts: [{ id: 5, lanes: [{ ingredient: iron }, { ingredient: copper }] }],
-            layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5 }), line(20, 2, [straight(20, 0.5, 2.5, 12)])] }),
+            layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5, filled_lanes: [2] }), line(20, 2, [straight(20, 0.5, 2.5, 12)])] }),
         });
         const answers = { 'lane-item:10:1': iron };
         const rows = sessionRows(filled, seenOf(question('lane-item:10:1'), question('lane-item:10:2'), question('lane-item:20:1')), answers);
@@ -196,7 +196,7 @@ describe('Next', () => {
 
     it('skips a valid default and an inferred lane', () => {
         const filled = source([question('lane-item:20:1'), drain(99)], { belts: [{ id: 5, lanes: [{ ingredient: iron }, { ingredient: copper }] }],
-            layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5 }), line(20, 2, [straight(20, 0.5, 2.5, 12)]), line(30, 3, [straight(30, 4.5, 0.5, 0)])] }) });
+            layout: layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5, filled_lanes: [2] }), line(20, 2, [straight(20, 0.5, 2.5, 12)]), line(30, 3, [straight(30, 4.5, 0.5, 0)])] }) });
         const rows = sessionRows(filled, seenOf(question('lane-item:10:1'), question('lane-item:10:2'), question('lane-item:20:1'), drain(99)), { 'lane-item:10:1': iron });
         const stops = stopsOf(rows);
         expect(nextStop(stops, { kind: 'belt', place: 1, part: 'items' })).toEqual({ stop: { kind: 'belt', place: 2, part: 'items' }, wrapped: false });
@@ -268,7 +268,7 @@ describe('retention and reconciliation after a recheck', () => {
     const seen = seenOf(question('drill-ore:100'), question('lane-sharing:30'), question('lane-item:10:1'),
         question('lane-export:10:2', { subject: { label: '', entity_number: 10, lane: 2, item: iron } }), drain(99));
     const belts = [{ id: 5, lanes: [{ ingredient: iron }, { ingredient: iron }] }];
-    const withBelt = (extra: Partial<SessionLayout> = {}) => layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5 }), ...layout().lines.slice(1)], ...extra });
+    const withBelt = (extra: Partial<SessionLayout> = {}) => layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5, filled_lanes: [2] }), ...layout().lines.slice(1)], ...extra });
 
     it('keeps answered drill-ore, lane-sharing, lane-item, lane-export and output-end editable while they apply', () => {
         const { seen: kept, stale } = reconcileSeen(seen, source([], { belts, layout: withBelt() }), answered);
@@ -375,7 +375,7 @@ describe('an edit the import has not accepted yet', () => {
 });
 
 describe('a cut whose belt rows differ from the whole picture', () => {
-    const cutLayout = () => layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5 })] });
+    const cutLayout = () => layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 5, filled_lanes: [2] })] });
     const wholeLayout = () => layout({ lines: [line(10, 1, [straight(10, 0.5, 0.5, 4)], { belt: 9 })] });
 
     it('infers a sibling lane from the selected result\'s belt rows', () => {
