@@ -1,3 +1,4 @@
+import { resumeStaged } from "./staged";
 import { rateDecimal } from "../config/setpoint-rate";
 import { describe, it, expect, beforeAll } from "vitest";
 import { generateClockForConfig, generateClockAlternatives, type BlueprintGenerationResult, type ClockAlternative } from "./generate-blueprint";
@@ -112,9 +113,19 @@ describe("generateClockForConfig", () => {
 
                 // The settled run from the staged start gives inserter 1 one window and inserter 3 two windows.
                 // The busy windows of inserter 3 already hold room for one more hand.
-                // Tightening closes inserter 2's selected windows after its last transfer and confirms the result.
                 it("observed windows follow each inserter's activity", () => {
                     expect(windowsOf("derived")).toEqual({
+                        "inserter:2": [{ start: 1, end: 49 }, { start: 169, end: 209 }],
+                        "inserter:1": [{ start: 194, end: 204 }],
+                        "inserter:3": [{ start: 26, end: 58 }, { start: 194, end: 215 }],
+                    });
+                });
+
+                it("tightens the selected observed windows in the full run", () => {
+                    const full = resumeStaged(config, "optimize", { logger: quiet }).legacy;
+                    const selected = full.alternatives[full.selected_index];
+                    expect(selected.maker).toBe("derived");
+                    expect(selected.result.clock_windows).toEqual({
                         "inserter:2": [{ start: 1, end: 36 }, { start: 169, end: 204 }],
                         "inserter:1": [{ start: 194, end: 204 }],
                         "inserter:3": [{ start: 26, end: 58 }, { start: 194, end: 215 }],

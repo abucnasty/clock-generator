@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { LeftOut } from "../../../tests/import/paste-clock/paste-clock-helpers";
+import { parseConfig } from "../../config/loader";
+import { resumeStaged } from "../../crafting/staged";
+import { quiet } from "../../crafting/generate-blueprint-test-helpers";
+import { pasteConfigOf, summaryOf, type LeftOut } from "../../../tests/import/paste-clock/paste-clock-helpers";
 import { tierSuite } from "../../../tests/paste-suites";
 
 const BUILD = "utility-320";
@@ -20,6 +23,14 @@ describe("a pasted blueprint of the utility science 320 sample", () => {
         expect(run().summary?.rate).toBe(320);
         expect(run().summary?.wake_ups).not.toBeNull();
         expect(run().summary!.wake_ups!).toBeLessThan(1173.143);
-        expect(run().summary?.wake_ups).toBe(460.417);
+        expect(run().summary?.wake_ups).toBe(527.083);
+    });
+
+    it("tightens the repeated-group clock in the full run", async () => {
+        const { settled, setpoint } = run();
+        const config = await parseConfig(JSON.stringify(pasteConfigOf(settled.outcome, setpoint!)));
+        const full = summaryOf(resumeStaged(config, "optimize", { logger: quiet }).legacy);
+        expect(full?.id).toBe(run().summary?.id);
+        expect(full?.wake_ups).toBe(460.417);
     });
 });
