@@ -76,7 +76,7 @@ it("continues the selected witness with the same proofs and charges only newly s
     let reference: Promise<ReferenceProof> | undefined;
     const on = run(budget, makerLog => {
         let original: ClockAlternative | undefined;
-        const listing = generateClockAlternatives(config, { logger: quiet, makerLog,
+        const listing = generateClockAlternatives(config, { search_stage: "full", logger: quiet, makerLog,
             onClockArrival(run) {
                 if (reference !== undefined) return;
                 original = run.alternatives.find(clock => clock.id === witness_id);

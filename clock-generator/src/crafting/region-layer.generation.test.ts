@@ -71,7 +71,7 @@ describe("the repeated groups of machines of a build", () => {
         });
         try {
             ({ result: generated, input: tighten_input } = captureTightenSelectedInput(() =>
-                generateClockAlternatives(withSearches(utility), { logger: quiet, makerLog: event => { events.push(event); },
+                generateClockAlternatives(withSearches(utility), { search_stage: "full", logger: quiet, makerLog: event => { events.push(event); },
                     onLaneCheck: event => { lane_checks.push(event); } })));
         } finally {
             checks.mockRestore();

@@ -1,4 +1,5 @@
 import {expect, test} from "vitest";
+import type {Config} from "../config/schema";
 import {config_paths} from "../config/config-paths";
 import {loadConfigFromFile} from "../config/loader";
 import {clockHash, readControls} from "../../tests/game/builds/clock-controls";
@@ -17,9 +18,13 @@ import {withSearches} from "./generate-blueprint-test-helpers";
 // switch makes.
 const quiet = {log() {}, info() {}, warn() {}, error() {}, debug() {}};
 
+// Both Processing Unit recordings include tightening after the deeper search.
+const recordedSearch = (config: Config) =>
+    generateClockAlternatives(withSearches(config), {logger: quiet, search_stage: "full"});
+
 async function selectedOfProcessingUnit80() {
     const config = await loadConfigFromFile(config_paths.PROCESSING_UNIT_80_CIRCUIT_EXPORT);
-    const generated = withSearchFromEveryStart(true, () => generateClockAlternatives(withSearches(config), {logger: quiet}));
+    const generated = withSearchFromEveryStart(true, () => recordedSearch(config));
     const selected = generated.alternatives[generated.selected_index];
     return {id: selected.id, hash: clockHash(selected.result.subtick ?? selected.result).slice(0, 8), verdict: selected.verdict};
 }
@@ -41,8 +46,8 @@ for (const pick of searchPicks().filter(it => it.name !== "processing-unit-80-fr
         expect(entry, `${pick.name} has an entry in ${SEARCH_CONTROLS_FILE}`).toBeDefined();
         const loaded = await loadConfigFromFile(config_paths[pick.config]);
         const config = pick.variant ? pick.variant(loaded) : loaded;
-        const searched = pick.name === 'processing-unit-80-backed-up-from-every-start' ? withSearches(config) : config;
-        const generated = withSearchFromEveryStart(true, () => generateClockAlternatives(searched, {logger: quiet}));
+        const generated = withSearchFromEveryStart(true, () => pick.name === 'processing-unit-80-backed-up-from-every-start'
+            ? recordedSearch(config) : generateClockAlternatives(config, {logger: quiet}));
         const selected = generated.alternatives[generated.selected_index];
         expect({id: selected.id, hash: clockHash(selected.result.subtick ?? selected.result), verdict: selected.verdict})
             .toEqual({id: entry.generation!.selection.id, hash: entry.generation!.clock_sha256, verdict: entry.generation!.verdict});
