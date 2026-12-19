@@ -1,3 +1,4 @@
+import { observeVerification, type VerificationEvent } from "./search/verification/record";
 import { createRequire } from "module";
 import path from "path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -70,9 +71,11 @@ describe("the repeated groups of machines of a build", () => {
             return memo_check.apply(this, args);
         });
         try {
-            ({ result: generated, input: tighten_input } = captureTightenSelectedInput(() =>
+            const observations: VerificationEvent[] = [];
+            ({ result: generated, input: tighten_input } = observeVerification(event => observations.push(event), () => captureTightenSelectedInput(() =>
                 generateClockAlternatives(withSearches(utility), { search_stage: "full", logger: quiet, makerLog: event => { events.push(event); },
-                    onLaneCheck: event => { lane_checks.push(event); } })));
+                    onLaneCheck: event => { lane_checks.push(event); } }))));
+            expect(observations.some(e => e.kind === "starts" && e.plan.pass.kind === "continue" && e.diagnostics.coverage === "sampled")).toBe(true);
         } finally {
             checks.mockRestore();
             memo.mockRestore();
