@@ -39,7 +39,7 @@ function bindingOf({ runId, requestId, ordinaryRevision, inputKey }: Binding): B
 }
 
 // Preserve array order (including build order and ranges). Only map keys are canonicalized.
-function snapshot(request: Binding, config: Config, versions: Versions, { clock, routes, location }: Attachment) {
+export function occurrenceOf(request: Binding, config: Config, versions: Versions, { clock, routes, location }: Attachment) {
     const { id, maker, strategy, result, assessment, return_witnesses, qualification, verdict } = clock;
     const controls = canonical({
         period: result.schedule.counted_ticks, latency: CIRCUIT_LATENCY_TICKS, windows: result.clock_windows,
@@ -53,11 +53,6 @@ function snapshot(request: Binding, config: Config, versions: Versions, { clock,
         behavior: clockIdentityInput(result),
     });
     return { identity, controls };
-}
-
-export function occurrenceOf(request: Binding, config: Config, versions: Versions, attachment: Attachment) {
-    const { identity, controls } = snapshot(request, config, versions, attachment);
-    return { key: sha256(identity), controlsKey: sha256(controls) };
 }
 
 function requireCandidate(config: Config, { clock, routes, location }: Attachment) {
@@ -125,7 +120,7 @@ export function comparisonStore(request: Binding, config: Config, versions: Vers
         const bytes = Object.freeze({ blueprint: plain.blueprint, schedule: plain.schedule });
         if (!bytes.blueprint.startsWith("0") || JSON.stringify(decodeBlueprintFileBrowser(bytes.blueprint)) !== file ||
             bytes.schedule !== JSON.stringify(result.schedule)) throw Error("Changed plain export");
-        const { identity, controls } = snapshot(binding, config, versions, attachment);
+        const { identity, controls } = occurrenceOf(binding, config, versions, attachment);
         const ref: Ref = Object.freeze({ ...binding, rule: KEPLER_RULE, controlsKey: sha256(controls), variant: "plain" });
         const export_key = exportKeyOf(bytes);
         entry = { attachment, identity, ref, bytes, export_key, file };
@@ -143,7 +138,7 @@ export function comparisonStore(request: Binding, config: Config, versions: Vers
             clear();
             return undefined;
         }
-        if (snapshot(binding, config, versions, attachment).identity !== identity ||
+        if (occurrenceOf(binding, config, versions, attachment).identity !== identity ||
             JSON.stringify({ blueprint: result.blueprint }) !== file || JSON.stringify(result.schedule) !== bytes.schedule) {
             clear();
             return undefined;

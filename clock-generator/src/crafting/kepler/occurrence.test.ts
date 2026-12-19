@@ -49,8 +49,8 @@ test("same legacy P480 listing and local ledger index cannot alias six and seven
     const a = fixture(false), b = fixture();
     const legacy = { ...b, location: a.location, clock: { ...b.clock, maker: a.clock.maker, id: a.clock.id, return_witnesses: a.clock.return_witnesses } };
     const first = occurrenceOf(request, config, versions, a);
-    expect(occurrenceOf(request, config, versions, legacy).controlsKey).not.toBe(first.controlsKey);
-    expect(occurrenceOf(request, config, versions, { ...a, location: { ...a.location, ordinal: 1 } }).key).not.toBe(first.key);
+    expect(occurrenceOf(request, config, versions, legacy).controls).not.toBe(first.controls);
+    expect(occurrenceOf(request, config, versions, { ...a, location: { ...a.location, ordinal: 1 } }).identity).not.toBe(first.identity);
     const store = storeOf();
     const { ref, exportKey } = store.publish(b, plain(b));
     expect(ref).toMatchObject({ ...request, rule, variant: "plain" });
