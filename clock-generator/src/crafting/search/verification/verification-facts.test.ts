@@ -301,7 +301,7 @@ describe("verification facts", () => {
         expect(Reflect.ownKeys(listed)).toEqual(Reflect.ownKeys(run.check));
         const captured = checks.observedAsBuiltCheck(config, windows, 216, quiet, 4, undefined,
             undefined, undefined, false, "loop-windows", {}, "long-run");
-        const failed_span = vi.spyOn(spans, "firstClockSpan").mockReturnValue({
+        const failedSpan = vi.spyOn(spans, "firstClockSpan").mockReturnValue({
             ...captured.run.result, stability_check: { ...captured.run.result.stability_check, holds: false },
         });
         try {
@@ -312,9 +312,9 @@ describe("verification facts", () => {
             expect(unchanged.run).toBe(failed.run);
             expect(unchanged.trace).toBe(failed.trace);
             expect(trialFactsOf(candidate(assessment, failed.run.check), failed).starts?.trace).toBe(failed.trace);
-            expect(failed_span).toHaveBeenCalledTimes(1);
+            expect(failedSpan).toHaveBeenCalledTimes(1);
         } finally {
-            failed_span.mockRestore();
+            failedSpan.mockRestore();
         }
         const complete = () => checks.observedCompletedAsBuiltCheck(captured, config, windows, 216, quiet, captured.run, 4);
         expect(() => checks.observedCompletedAsBuiltCheck(captured, config, windows, 216, quiet, captured.run, 4,

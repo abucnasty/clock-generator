@@ -99,6 +99,7 @@ describe("the light entry", () => {
             "crafting/proof-ledger.ts",
             "crafting/rank.ts",
             "crafting/region-layer-task.ts",
+            "crafting/search/verification/eligibility.ts",
             "crafting/sequence/compact-history.ts",
             "crafting/staged-capture.ts",
             "crafting/strategy-catalog.ts",
