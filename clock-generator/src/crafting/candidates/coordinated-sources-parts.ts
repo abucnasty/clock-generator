@@ -1,6 +1,6 @@
 import { openOrdinaryModel } from "../rank";
 import type { PreferenceModel } from "../search/models/ordinary";
-import type { AlwaysOnReasons } from "../enable-control-router";
+import type { AlwaysOnReason, AlwaysOnReasons } from "../enable-control-router";
 import type { SerializableClockWindows } from "../clock";
 import type { ClockStrategy, StrategyRef } from "../clock-strategy";
 import { emitMakerLog, heldMakerLog, makerLogOn, reasonOf, type MakerReason } from "../maker-log";
@@ -139,6 +139,25 @@ export function wayEvent(way: string, window_cycle_ticks: number, outcome: "refu
 export function partKey(part: Pick<CoordinatedSourcesPart, "window_cycle_ticks" | "windows">): string {
     const ids = Object.keys(part.windows).filter(id => part.windows[id].length > 0).sort();
     return `${part.window_cycle_ticks}|${ids.map(id => `${id}:${part.windows[id].map(range => `${range.start}-${range.end}`).join(",")}`).join(";")}`;
+}
+
+/** One shared plan, one observation per distinct clock. Admission, local passes and copy retries
+ * share the same trial. A different composition must earn its own evidence even if every part held.
+ */
+export function sourceObservations<T>(
+    window_cycle_ticks: number,
+    observe: (windows: SerializableClockWindows, left_open: ReadonlyMap<string, AlwaysOnReason>) => T,
+) {
+    const trials = new Map<string, T>();
+    const trialOf = (windows: SerializableClockWindows, left_open: ReadonlyMap<string, AlwaysOnReason>): T => {
+        const key = partKey({ window_cycle_ticks, windows });
+        const known = trials.get(key);
+        if (known !== undefined) return known;
+        const trial = observe(windows, left_open);
+        trials.set(key, trial);
+        return trial;
+    };
+    return { trialOf, get size() { return trials.size; } };
 }
 
 /** The strategy of a way: the grouped hands rule makes every way, so each is Round-Robin Polling by the grouped hands construction */

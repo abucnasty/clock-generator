@@ -2,7 +2,7 @@ import { planningPeriodOf, type PlanningOverrides } from '../../config/planning-
 import type { Config } from '../../config';
 import type { Logger } from '../../common/logger';
 import type { OpenRange } from '../../data-types';
-import { EntityRouteError, type AlwaysOnReasons } from '../enable-control-router';
+import { EntityRouteError, type AlwaysOnReason, type AlwaysOnReasons } from '../enable-control-router';
 import type { SerializableClockWindows } from '../clock';
 import { BlueprintGenerationResult, UnclockedRun, unclockedRun } from '../plan/unclocked-run';
 import type { AsBuiltRun } from '../trial';
@@ -142,6 +142,30 @@ export function partGroups(
         }
     }
     return groups.map(({ source, inserters: ids, choices }) => ({ source, inserters: ids, choices }));
+}
+
+
+/** Bind the fixed windows once. Both admission probes and final choices yield only unverified controls.
+ * Groups have already been tiled to shared_ticks by partGroups. Preserve their order for the trial keys.
+ */
+export function sourceAssembly(inserters: readonly GroupedInserter[], recommended: CoordinatedSourcesPart, shared_ticks: number) {
+    // the windows the clock has beside its inserters' (drills), from the recommended clock
+    const fixed = Object.fromEntries(Object.entries(tiledWindows(recommended.windows, recommended.window_cycle_ticks, shared_ticks))
+        .filter(([id]) => !inserters.some(it => it.id === id)));
+    // the clock of a choice of each group among the choices of the groups given
+    return (of: readonly PartGroup[], choice: ReadonlyMap<string, number>) => {
+        const windows: SerializableClockWindows = { ...fixed };
+        const left_open = new Map<string, AlwaysOnReason>();
+        for (const group of of) {
+            const chosen = group.choices[choice.get(group.source)!];
+            for (const [id, ranges] of Object.entries(chosen.windows)) {
+                if (ranges !== null) { windows[id] = ranges; continue; }
+                const reason = chosen.parts.map(part => part.always_on?.[id]).find(it => it !== undefined);
+                if (reason !== undefined) left_open.set(id, reason);
+            }
+        }
+        return { window_cycle_ticks: shared_ticks, windows, left_open };
+    };
 }
 
 
