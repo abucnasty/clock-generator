@@ -41,7 +41,7 @@ class WorkerTransport {
                 [data.run, data.type === 'task-completed' ? data.smallerTimeStudy?.run ?? null : null];
             const rows = runs.flatMap(proofClocksOf);
             const replays = data.proofReplays;
-            const saved = { wait: data.type === 'short-period-completed' ? null : preparedWait, engine: 'fixture', model: 'ordinary-v1', plan: 'full',
+            const saved = { wait: data.type === 'short-period-completed' ? null : preparedWait, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full',
                 rows: rows.map((clock, ordinal) => ({ controls: JSON.stringify(clock.clockWindows ?? {}),
                     plan: 'full', required: !!clock.assessment.proof_ledger, priceable: !!replays?.[ordinal],
                     proof: String(ordinal), origin: clock.id, lineage: [clock.id], ordinal })) };

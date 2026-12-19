@@ -32,6 +32,7 @@ export default defineConfig(({ mode }) => {
   return {
   plugins: [react(), gameDataPlugin()],
   define: {
+    ORDINARY_ENGINE_REVISION: JSON.stringify(revision('', true)),
     KEPLER_ENGINE: JSON.stringify(revision('', enabled)),
     KEPLER_PLANNING: JSON.stringify(revision('crafting/plan/', enabled)),
     APP_VERSION: JSON.stringify(package_json.version),

@@ -553,7 +553,7 @@ it.each([
     { searchDeeper: true, keepProofReplay: false },
 ])('posts verified merge cost and refuses a Slice 3 cut (deeper: $searchDeeper, capture: $keepProofReplay)', async ({ searchDeeper, keepProofReplay }) => {
     // The worker loads the built engine. Supply the maker's clock and the verified cut at that boundary.
-    const { trial, generator, tightener, proof } = mergeTestEngine();
+    const { trial, generator, tightener, proof, checks } = mergeTestEngine();
     // Vite loads the shared fixture using Vitest's source transform, without pulling engine source into the UI typecheck.
     const [fixture] = Object.values(import.meta.glob<{
         mergeable_automation_row: Config;
@@ -581,11 +581,12 @@ it.each([
     const tightened = { ...edited, stability_check: { ...edited.stability_check, as_built: {
         ...edited.stability_check.as_built!, wake_ups: { ...wake_ups, wake_ups_per_minute: wake_ups.wake_ups_per_minute - 1 },
     } } };
-    const runAsBuiltCheck = trial.runAsBuiltCheck;
+    const verify = checks.verifiedCheck;
     const primary = vi.spyOn(generator, 'generateClockWithSwingBackoff').mockReturnValueOnce(original);
     const starts = vi.spyOn(trial, 'wakeUpsFromStartsOf').mockReturnValue(null);
-    const mergeCheck = vi.spyOn(trial, 'runAsBuiltCheck').mockImplementationOnce((...args) => {
-        const checked = runAsBuiltCheck(...args);
+    const mergeCheck = vi.spyOn(checks, 'verifiedCheck').mockImplementation((...args) => {
+        const checked = verify(...args);
+        if (args[0] !== 'merge') return checked;
         if (checked === null) throw new Error('Expected a verified merge');
         return { ...checked, check: { ...checked.check, wake_ups } };
     });

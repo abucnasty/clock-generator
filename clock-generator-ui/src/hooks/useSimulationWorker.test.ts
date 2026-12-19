@@ -204,7 +204,7 @@ describe('priced proof replies', () => {
         expect(statusOf(before[0]).proof?.status).toBe('sampled');
     });
 
-    it.each(['proved', 'not tried', 'no pilot', 'missing replay', 'missing pilot', 'empty owner', 'missing evidence', 'old model'])(
+    it.each(['proved', 'not tried', 'no pilot', 'missing replay', 'missing pilot', 'empty owner', 'missing evidence', 'old model', 'old engine'])(
         'checks ledger and pricing eligibility separately on resume (%s)', async mode => {
             cores(2);
             await initialize();
@@ -223,7 +223,7 @@ describe('priced proof replies', () => {
             const absent = mode === 'missing evidence';
             const row = { controls: '{}', plan: 'full', required: !absent, priceable, proof: absent ? null : JSON.stringify(ledger),
                 origin: clock.id, lineage: [clock.id], ordinal: 0 };
-            const saved = { wait: null, engine: 'fixture', model: mode === 'old model' ? 'ordinary-1' : 'ordinary-v1',
+            const saved = { wait: null, engine: mode === 'old engine' ? (ORDINARY_ENGINE_REVISION.startsWith('a') ? 'b' : 'a').repeat(64) : ORDINARY_ENGINE_REVISION, model: mode === 'old model' ? 'ordinary-1' : 'ordinary-v1',
                 plan: 'full', rows: [row] };
             worker.send(Object.assign({ type: 'primary-completed' as const, runId,
                 primary: { signature: 'primary', alternatives: [clock] },
@@ -233,7 +233,7 @@ describe('priced proof replies', () => {
             { resumeEvidence: { saved, deeper: structuredClone(saved) } }));
             expect(latest().skipped_searches.length).toBeGreaterThan(0);
             generate(config, true);
-            const fresh = priceable || absent || mode === 'old model';
+            const fresh = priceable || absent || mode === 'old model' || mode === 'old engine';
             expect(worker.requests('plan')).toHaveLength(fresh ? 2 : 1);
             if (fresh) {
                 expect(latest().alternatives).toEqual([]);
@@ -2200,7 +2200,7 @@ describe('ordinary worker ownership', () => {
         const worker = workers[0];
         const { runId } = worker.requests('plan')[0];
         const row = { controls: '{}', plan: 'full', proof: '0', origin: 'p', lineage: ['p'], ordinal: 0, required: false, priceable: false };
-        const saved = { wait: null, engine: 'fixture', model: 'ordinary-v1', plan: 'full', rows: [row] };
+        const saved = { wait: null, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full', rows: [row] };
         const deeper = field === 'task plan' ? { ...saved, plan: 'changed' } : field in row ? { ...saved, rows: [{ ...row, [field]: 'changed' }] } : { ...saved, [field]: 'changed' };
         worker.send({ type: 'planned', runId, primarySignature: 'primary', context: { regions: {} } as ClockAlternativeContext,
             assumptions: { startDependenceRequested: false }, tasks: [task('region', 'Region', { region_layer: true })] });
@@ -2383,7 +2383,7 @@ describe('retirement between output passes', () => {
         const { runId } = worker.requests('plan')[0];
         worker.send({ type: 'planned', runId, context: {} as ClockAlternativeContext, tasks: two_tasks,
             primarySignature: null, assumptions: { startDependenceRequested: false } });
-        const saved = { wait: null, model: 'ordinary-v1', engine: 'fixture', plan: 'old', rows: [] };
+        const saved = { wait: null, model: 'ordinary-v1', engine: ORDINARY_ENGINE_REVISION, plan: 'old', rows: [] };
         worker.send(Object.assign({ type: 'primary-completed' as const, runId, primary },
             { resumeEvidence: { saved, deeper: { ...saved, plan: 'new' } } }));
         expect(latest().pending_alternatives).toEqual(['One', 'Two']);
