@@ -8,6 +8,8 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ConfigImportExport } from './ConfigImportExport';
 import type { BuildEntryHandle } from './configImportExportHelpers';
+import { SUBJECT_HEADING } from './questions/importPicture';
+import * as dialogs from '@/controls/AppDialog';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { REFUSED_CONFIG_ERRORS, type EngineAnswers, type EngineQuery, type PastedEntities, type WorkerRequest, type WorkerResponse } from '@/worker/types';
 import factorioData from 'clock-generator/resources/data-filtered.json?raw';
@@ -3049,14 +3051,31 @@ describe('a pasted blueprint', () => {
                 expect(document.activeElement).toBe(heading);
             });
 
-            it('links a cause that is not a question to the list of causes, and is no longer Ready to import', async () => {
+            it.each(['before', 'after'] as const)('links a cause that is not a question to the list of causes %s entry completes', async order => {
+                // Drive the real entry callback independently of the transition timer.
+                const AppDialog = dialogs.AppDialog;
+                let entered!: () => void;
+                const spy = vi.spyOn(dialogs, 'AppDialog').mockImplementation(props => {
+                    if (props.title !== 'Confirm Import from Factorio') return <AppDialog {...props} />;
+                    entered = props.onEntered!;
+                    return <AppDialog {...props} onEntered={undefined} />;
+                });
+                onTestFinished(() => spy.mockRestore());
                 const { dialog, user } = await pasteReady(two_units);
                 expect(within(dialog).getByRole('heading', { name: 'Ready to import' })).toBeDefined();
+                if (order === 'after') {
+                    act(() => entered());
+                    expect(document.activeElement).toBe(document.getElementById(SUBJECT_HEADING));
+                }
                 wrapWorker(async (query: EngineQuery, real) => query.kind === 'pasted-blueprint' ? Promise.reject(new Error('lost')) : real(query));
                 typeCopies(dialog, '3');
                 await vi.waitFor(() => expect(importAlert()).not.toBeNull());
                 await user.click(within(dialog).getByRole('button', { name: BLUEPRINT_FAILED_PROMPT.text }));
                 expect(document.activeElement).toBe(within(importAlert()!).getByRole('list'));
+                if (order === 'before') {
+                    act(() => entered());
+                    expect(document.activeElement).toBe(within(importAlert()!).getByRole('list'));
+                }
                 expect(within(dialog).queryByRole('heading', { name: 'Ready to import' })).toBeNull();
                 expect(within(dialog).getByRole('heading', { name: 'Import settings' })).toBeDefined();
             });
