@@ -135,6 +135,8 @@ export interface TaktWitnessRequest extends GenerationRequest, FindObservationRe
 
 
 export interface TaskRequest extends GenerationRequest, FindObservationRequest {
+    /** Stop before the smaller Time Study if the parent already qualifies. */
+    finding?: boolean;
     type: 'task';
     context: ClockAlternativeContext;
     taskId: string;
@@ -154,6 +156,7 @@ export interface TaskRequest extends GenerationRequest, FindObservationRequest {
     smallerTimeStudyAllowance?: SmallerTimeStudyAllowanceState;
     /** For the `derived` task: clock IDs already listed by earlier runs in this pass, for ID-collision checks. */
     listedIds?: string[];
+    findContext?: ReturnType<typeof import('clock-generator/light').findContextOf>;
     /** Asks for the task's cuts in its answer (`TaskCompletedResponse.cuts`); the page never sets it */
     reportCuts?: true;
 }

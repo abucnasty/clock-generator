@@ -70,7 +70,7 @@ it("prices the selected clock once after closing Find and discarding an output w
         const count = examined.mock.calls.length;
         expect(count).toBeGreaterThan(0);
         // Even a proof that revisits an observed candidate cannot publish another Find event.
-        arrivals.forEach(publishFindRun);
+        arrivals.forEach(run => publishFindRun(run));
         expect(examined).toHaveBeenCalledTimes(count);
         return undefined;
     });

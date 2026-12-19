@@ -115,6 +115,28 @@ export const MAKER_LOG_EVENTS = ["job", "job_lanes", "clock", "windows", "lane_f
 
 export type MakerLogSink = (event: MakerLogEvent) => void;
 
+/** One outer log for a fresh pair of stages. Only Find publishes arrivals. */
+export function stageLogs(log?: MakerLogSink) {
+    const held = new Map<string, MakerLogEvent>();
+    const find: MakerLogSink = event => {
+        if (["ticks", "shadow", "stage_ticks", "seconds", "staged_manifest", "staged_pool"].includes(event.event)) held.set(event.event, event);
+        else log?.(event);
+    };
+    const improve: MakerLogSink = event => {
+        if (!log || ["find_examined", "find_confirmed", "find_preview"].includes(event.event)) return;
+        const first = held.get(event.event);
+        if (first && ["ticks", "shadow", "stage_ticks"].includes(event.event)) {
+            const both = (key: string) => [...first[key] as unknown[], ...event[key] as unknown[]];
+            const cuts = event.cut_reasons as Record<string, number> | undefined;
+            const earlier = first.cut_reasons as Record<string, number> | undefined;
+            log({ ...event, rows: both("rows"),
+                ...(cuts && earlier && { cut_reasons: Object.fromEntries(Object.entries(cuts).map(([key, count]) => [key, count + earlier[key]])) }),
+                ...(event.memo_hits && first.memo_hits ? { memo_hits: both("memo_hits") } : {}) });
+        } else log(event);
+    };
+    return { find, improve, finishFind: () => held.forEach(event => log?.(event)) };
+}
+
 /**
  * The `ticks` event: the ticks the generation simulated and the runs it made, by maker, purpose and stage (`tick-ledger.ts`).
  * One event a job, with a row for each maker, purpose and loop that ran, never a line for a tick or a run.

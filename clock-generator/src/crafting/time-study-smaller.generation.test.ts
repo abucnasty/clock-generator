@@ -375,7 +375,7 @@ describe("the smaller Time Study allowance", () => {
         expect(not_made.some(row => row.id === maker && row.reason.includes("reused an already listed clock ID"))).toBe(true);
     });
 
-    it("spends one allowance across passes and rejects a pair below the pass limit", async () => {
+    it.each(["find", "improve", "full"] as const)("spends one allowance across passes in %s and rejects a pair below the pass limit", async stage => {
         const config = withSearches(await isolatedPair());
         const next = vi.spyOn(passes, "nextOutputSwingPass");
         // On pass 0 (wait = 0, through_count = 12), isolatedPair's planned 6 swings would be pruned before returning.
@@ -384,12 +384,12 @@ describe("the smaller Time Study allowance", () => {
             force(passes.withOutputSwingPass(args[0], undefined, () => makeStudy(...args)), swings, lcm);
         makeObserved = unprunedObserved(26, 25);
         makeExtra = () => { throw new Error("keep the ordinary output-wait result"); };
-        generateClockAlternatives(config, options);
+        generateClockAlternatives(config, { ...options, search_stage: stage });
         expect(next).toHaveBeenCalled();
         expect(extra.map(call => [call.requested, call.pass])).toEqual([[[13, 5], 0]]);
         extra.length = 0;
         makeObserved = unprunedObserved(4, 25);
-        generateClockAlternatives(config, options);
+        generateClockAlternatives(config, { ...options, search_stage: stage });
         expect(extra).toEqual([]);
     });
 });

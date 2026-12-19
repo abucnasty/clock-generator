@@ -8,9 +8,9 @@ import type { NotMadeClock } from "./why-not-stable";
 // One gear assembler at 1/41 items a second has a 2,460-tick primary window cycle, just over the 2,400-tick limit, so the two
 // observed-window makers are left out. That a large build reaches the limit too is a per-job check of the record on utility
 // science 320 (tests/game/builds/job-checks/samples.ts)
-it("leaves both observed-window makers out of a generation whose primary window cycle is over the limit", () => {
+it.each([false, true])("leaves observed-window makers out once per stage over the cycle limit (deeper: %s)", deeper => {
     const base = gearSetpoint({ numerator: 1, denominator: 41 }, 1, 1);
-    const config = { ...base, overrides: { ...base.overrides, search_for_fewer_wake_ups: true } };
+    const config = { ...base, overrides: { ...base.overrides, search_for_fewer_wake_ups: deeper } };
     const makers = [{ id: "derived", label: "Time-Study Windows" }, { id: "uneven-output", label: "Moved Output Swing" }];
     const observed = (id: unknown) => makers.some(maker => maker.id === id);
     const hasObservedLabel = (label: string) => makers.some(maker => maker.label === label);
@@ -33,11 +33,13 @@ it("leaves both observed-window makers out of a generation whose primary window 
     expect(result.skipped_searches.filter(hasObservedLabel)).toEqual([]);
     expect([...steps].filter(hasObservedLabel)).toEqual([]);
     expect(result.not_made.filter(entry => observed(entry.id))).toEqual(makers.map(maker => ({ ...maker, reason })));
-    expect(callbacks.filter(entry => observed(entry.id))).toEqual(makers.map(maker => ({ ...maker, reason })));
-    expect(events.filter(event => event.event === "not_made" && observed(event.id))).toEqual(makers.map(({ id }) => ({
+    // The deeper option reports both Find and Improve. The returned listing describes the last stage alone.
+    const reported = deeper ? [...makers, ...makers] : makers;
+    expect(callbacks.filter(entry => observed(entry.id))).toEqual(reported.map(maker => ({ ...maker, reason })));
+    expect(events.filter(event => event.event === "not_made" && observed(event.id))).toEqual(reported.map(({ id }) => ({
         event: "not_made", id, reason: { code: "observed_window_cycle_limit", window_cycle_ticks: 2_460, limit_ticks: 2_400 },
     })));
     for (const { label } of makers) {
-        expect(logs.filter(message => message.includes(label) && /2,400.+limit/i.test(message))).toHaveLength(1);
+        expect(logs.filter(message => message.includes(label) && /2,400.+limit/i.test(message))).toHaveLength(deeper ? 2 : 1);
     }
 });

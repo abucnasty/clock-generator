@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-    generateClockAlternatives, planClockAlternatives, regionLayerTaskOf, runClockAlternativeTask, runCoordinatedSourcesTask, runRegionLayerTask, runTightenSelectedTask, tightenSelectedInputOf, windowMergeCostOf, withoutOutsideSupply,
+    generateClockAlternatives, planClockAlternatives, regionLayerTaskOf, runClockAlternativeTask, runCoordinatedSourcesTask, runRegionLayerTask, tightenSelectedInputOf, windowMergeCostOf, withoutOutsideSupply,
     type ClockAlternative, type ClockAlternativeRun,
 } from 'clock-generator';
-import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, replaceAlternativeInRuns, nothingQualifies, searchesToRun, stableClockOnOffer, tightenSelectedTaskOf } from 'clock-generator/light';
+import { combineClockAlternativeRuns, coordinatedSourcesInputOf, mergedWindowReplacementOf, nothingQualifies, searchesToRun, stableClockOnOffer, tightenSelectedTaskOf } from 'clock-generator/light';
 import { config_paths } from '../../../clock-generator/dist/config/config-paths.js';
 import { loadConfigFromFile } from '../../../clock-generator/dist/config/loader.js';
 import { withDeeperSearch } from '../utils/deeperSearch';
@@ -17,7 +17,7 @@ const signaturesOf = (run: ClockAlternativeRun): string[] => [run.signature, ...
 const signaturesOfAll = (runs: (ClockAlternativeRun | null)[]) => runs.flatMap(run => run === null ? [] : signaturesOf(run));
 
 /** The generation of a build as the page runs it: the plan, each task in a worker of its own, the searches that wait and the per-branch
- * clock after them, then the region step and the selected clock tightening (useSimulationWorker.ts). Gives the page's ranking and the engine's own */
+ * clock after them, then the region step. Search deeper ends at Improve. Also return the tightening input for its separate snapshot. */
 async function pageAndEngine(file: string) {
     const config = withDeeperSearch(withoutOutsideSupply(await loadConfigFromFile(file)));
     let context: Parameters<typeof runClockAlternativeTask>[1] | undefined;
@@ -50,8 +50,7 @@ async function pageAndEngine(file: string) {
     const merged = mergedWindowReplacementOf(runs, selected);
     const tighten = tightenSelectedTaskOf({ tightenInput: tightenSelectedInputOf(selected) },
         merged === undefined ? undefined : windowMergeCostOf(merged));
-    const tightened = tighten === null ? null : runTightenSelectedTask(config, posted(tighten.input), { logger: quiet });
-    const page = combineClockAlternativeRuns(tightened === null ? runs : replaceAlternativeInRuns(runs, tightened, selected), rank, true);
+    const page = combineClockAlternativeRuns(runs, rank, true);
     const engine = generateClockAlternatives(config, { logger: quiet });
     return { page: page.alternatives[page.selected_index], engine: engine.alternatives[engine.selected_index], tightenInput: tighten?.input };
 }

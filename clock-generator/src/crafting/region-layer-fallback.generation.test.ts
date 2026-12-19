@@ -1,3 +1,4 @@
+import { resumeStaged } from "./staged";
 import { describe, expect, it } from "vitest";
 import { generateClockAlternatives, type ClockAlternativesResult } from "./generate-blueprint";
 import { loadConfigFromFile } from "../config/loader";
@@ -23,7 +24,10 @@ describe("one group's clock on every repeated group of machines", () => {
         const generated = generate(withSearches(config));
         const selected = selectedOf(generated);
         expect([selected.id, selected.maker, selected.verdict]).toEqual(["coordinated_sources", "per-branch", "stable"]);
-        expect(Number(selected.assessment.wake_ups_per_minute!.toFixed(2))).toBe(402.08);
+        expect(selected.assessment.wake_ups_per_minute).toBe(500);
+        const tightened = selectedOf(resumeStaged(config, "optimize", { logger: quiet }).legacy);
+        expect(tightened.id).toBe(selected.id);
+        expect(Number(tightened.assessment.wake_ups_per_minute!.toFixed(2))).toBe(402.08);
         expect(selected.result.schedule.inserter_combinators.length).toBe(11);
         expect(lifted(generated).filter(it => it.verdict === "stable")).toEqual([]);
     });

@@ -49,6 +49,8 @@ export class FindPreviewTracker {
 }
 
 export interface FindConfirmation {
+    slot?: { id: string; index: number };
+    pass?: number | null;
     clock: string;
     windows: string;
     ticks: number | null;

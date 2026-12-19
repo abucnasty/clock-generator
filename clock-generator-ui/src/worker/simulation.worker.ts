@@ -624,7 +624,7 @@ function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period
 }
 
 function handleTask(request: TaskRequest): Promise<void> {
-    const { runId, config: asked, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, reportCuts } = request;
+    const { runId, config: asked, context, taskId, assessedSignatures = [], coordinatedSources, regionLayer, confirmationCut, smallerTimeStudyAllowance, listedIds, findContext: find_context, reportCuts } = request;
     return runStreaming(request, (options) => withCore(runId, () => withWorkerFind(request, taskId, () => {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
@@ -633,8 +633,9 @@ function handleTask(request: TaskRequest): Promise<void> {
         // the per-branch clock is made from the parts of the runs before it, not from the context
         const onNotMade = (clock: NotMadeClock) => not_made.push(clock);
         const cuts: ConfirmationCutEvent[] = [];
-        const smaller_options = smallerTimeStudyAllowance === undefined && listedIds === undefined ? undefined : {
+        const smaller_options = smallerTimeStudyAllowance === undefined && listedIds === undefined && find_context === undefined ? undefined : {
             ...(smallerTimeStudyAllowance !== undefined && { allowance: smallerTimeStudyAllowance }),
+            find_context,
             ...(listedIds !== undefined && { listed_ids: listedIds }),
         };
         const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
@@ -643,6 +644,7 @@ function handleTask(request: TaskRequest): Promise<void> {
                 ? { run: clock_generator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
                 // a search of the stage of searches is cut against the stable clock on offer when the stage started
                 : clock_generator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, onNotMade,
+                    ...(request.finding && { search_stage: 'find' as const }),
                     ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
                 confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
                 smaller_options);

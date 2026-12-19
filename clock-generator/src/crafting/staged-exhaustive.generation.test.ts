@@ -49,7 +49,8 @@ describe("the exhaustive coverage on a build with output wait passes", () => {
 
     it("starts every layer 2 pass from nothing an earlier one kept", () => {
         // the pass at 0 ticks of layer 2 runs after three others, and simulates every tick that of layer 1, the first of its run, did
-        expect(ticksOf(exhaustive, 2, "wait:0")).toBe(ticksOf(exhaustive, 1, "wait:0"));
+        const find = exhaustive.find_ledger.by_pass.find(row => row.pass === "wait:0")?.ticks ?? 0;
+        expect(ticksOf(exhaustive, 2, "wait:0")).toBe(ticksOf(exhaustive, 1, "wait:0") - find);
         expect(ticksOf(exhaustive, 2, "unrestricted")).toBeGreaterThan(0);
     });
 
@@ -138,11 +139,14 @@ it("runs no pass at a wait on a build with no swing limit, and lists its wait wi
 describe("exhaustive Metallurgic Science 45", () => {
     let result: StagedResult;
     const lanes: string[] = [];
+    const find_lanes: string[] = [];
 
     beforeAll(async () => {
         const config = await loadConfigFromFile(config_paths.METALLURGIC_SCIENCE_45);
         const close = openNativeSession();
         try {
+            generateStaged(config, { stages: "find", policy: POLICY, logger: quiet,
+                onLaneCheck: event => { find_lanes.push(event.clock_id); } });
             result = generateStaged(config, {
                 stages: "full", coverage: "exhaustive", policy: POLICY, logger: quiet,
                 onLaneCheck: event => { lanes.push(event.clock_id); },
@@ -159,7 +163,9 @@ describe("exhaustive Metallurgic Science 45", () => {
     });
 
     it("reports lane checks in both layers", () => {
-        expect(lanes.filter(id => id === "round_robin_polling")).toHaveLength(2);
-        expect(lanes).toHaveLength(40);
+        expect(lanes.slice(0, find_lanes.length)).toEqual(find_lanes);
+        const following = lanes.slice(find_lanes.length);
+        expect(following.filter(id => id === "round_robin_polling")).toHaveLength(2);
+        expect(following).toHaveLength(40);
     });
 });

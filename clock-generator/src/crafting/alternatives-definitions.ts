@@ -39,7 +39,7 @@ import { confirmationCutNote } from './confirmation-cut';
 import { buildToNameOf } from './build-names';
 import { capitalized, drillNameInText, insertersInSentence, textWords } from './entity-name';
 import type { CopiesTrialVerdict } from './shared-lane-trial';
-import { BATCHED_SWINGS_DESCRIPTION, MOVED_OUTPUT_SWING_MAKER, RESULTS_IN_TURN_DESCRIPTION, RESULTS_IN_TURN_ID, SHORTER_WINDOW_CYCLE, SMALL_BATCHES_OPTIONS, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, holds, nameOf, observeTimeStudyResult, observedWindowCycleExceedsLimit, quiet_fractional_generator } from './alternatives-types';
+import { searchesEverywhere, BATCHED_SWINGS_DESCRIPTION, MOVED_OUTPUT_SWING_MAKER, RESULTS_IN_TURN_DESCRIPTION, RESULTS_IN_TURN_ID, SHORTER_WINDOW_CYCLE, SMALL_BATCHES_OPTIONS, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, holds, nameOf, observeTimeStudyResult, observedWindowCycleExceedsLimit, quiet_fractional_generator } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, QuietAlternativeOptions } from './alternatives-types';
 
 /**
@@ -440,8 +440,9 @@ export function predictedSwingCountWindowCycleTicks(config: Config, count: numbe
 export function splitLowerSwingDefinitions<D extends { lower_swing_count?: number }>(
     config: Config,
     first: D[],
+    stage?: Parameters<typeof searchesEverywhere>[1],
 ): { first_run: D[]; deferred_lower: D[] } {
-    if (config.overrides?.search_for_fewer_wake_ups === true || userForcedTerminalSwingCount(config)) {
+    if (searchesEverywhere(config, stage) || userForcedTerminalSwingCount(config)) {
         return { first_run: first, deferred_lower: [] };
     }
     // Wake-less lower counts carry fallback: true, so onlyWhenNeeded has already moved them out of first.
