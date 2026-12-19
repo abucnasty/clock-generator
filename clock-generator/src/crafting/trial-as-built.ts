@@ -47,25 +47,13 @@ type AsBuiltCheckInputs = [config: Config, decider_windows: Map<string, OpenRang
     passed?: { run: AsBuiltRun; long_run_ticks: number }, pickup_phase_cycles?: boolean, stock_detail?: StockDetail, swings?: FractionalSwings];
 
 
-
-
-
 // Placement and margin use the verdict alone. A sampled candidate reads the full check and stock only on success.
 // Full confirmation, proof, published diagnostics and choices by output amount use the original order.
 type LoopScreen = "loop-placement" | "loop-margin" | "loop-candidate";
 
-
-
-
 type LongRunDiscard = (wakeups: number) => boolean;
 
-
-
-
 type TighteningScreen = { screen: "tightening"; discardAfterLongRun: LongRunDiscard };
-
-
-
 
 type CheckThrough = "long-run" | "starts" | LoopScreen | LongRunDiscard | TighteningScreen;
 
@@ -773,10 +761,10 @@ export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, throu
     const controls = controlSnapshot(windows, cycle, swings, pickup);
     const source = passed && sourceOf(passed.run);
     const prior = source && source.observation.trace.long_run_ticks === passed?.long_run_ticks ? source.observation : undefined;
-    const fromConfirmation = kind === "check" && prior?.plan.pass.kind === "confirm";
-    const confirmedBuild = kind === "confirm" || fromConfirmation ? confirmedBuildOf(config, windows, cycle) : undefined;
-    const sameBuild = fromConfirmation ? confirmedBuild != null && source?.confirmedBuild === confirmedBuild : source?.config === config;
-    const proposal = prior && sameBuild && source?.controls === controls ? prior.plan.proposal
+    const from_confirmation = kind === "check" && prior?.plan.pass.kind === "confirm";
+    const confirmed_build = kind === "confirm" || from_confirmation ? confirmedBuildOf(config, windows, cycle) : undefined;
+    const same_build = from_confirmation ? confirmed_build != null && source?.confirmed_build === confirmed_build : source?.config === config;
+    const proposal = prior && same_build && source?.controls === controls ? prior.plan.proposal
         : Object.freeze({ cycle, exact_window_cycle: swings?.exact_window_cycle, pickup_phase_cycles: pickup,
             short_period: owner.short, pickups: () => movingPickupPhaseStarts(config), controls });
     const flags = { wait: activeOutputSwingPass(config)?.wait, suppress_cut: !confirmationCutActive(),
@@ -786,7 +774,7 @@ export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, throu
         : { kind: through === "long-run" ? "capture" : kind, phases, ticks, ...flags };
     const plan = ordinaryPlan(requestForCheck(owner), owner.stage, pass, proposal, prior);
     const observed = observedAsBuiltCheck(...args);
-    recordStarts(plan, observed, config, controls, passed?.run, confirmedBuild);
+    recordStarts(plan, observed, config, controls, passed?.run, confirmed_build);
     return observed.run;
 }
 
