@@ -1760,7 +1760,7 @@ describe('fluid refusal wording', () => {
             ['Unsolved', 'Check could not balance fluid stock over the window cycle.'],
         ] as const;
         for (const [code, message] of cases) {
-            const engine = await import('clock-generator/browser');
+            const engine = await import('worker-engine');
             const spy = vi.spyOn(engine, 'validateConfig').mockImplementationOnce(() => { throw new engine.FluidModelError(code); });
             try {
                 expect(await send({ type: 'validate', requestId: 30, config }), code).toStrictEqual({
@@ -1784,7 +1784,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
     });
 
     it('an error the engine does not own is internal, with its stack', async () => {
-        const engine = await import('clock-generator/browser');
+        const engine = await import('worker-engine');
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new TypeError('Cannot convert undefined or null to object'); });
         try {
             const response = await send({ type: 'validate', requestId: 32, config }) as ValidationFailedResponse;
@@ -1797,7 +1797,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
     });
 
     it('a plain Error from a planning refusal is a refusal', async () => {
-        const engine = await import('clock-generator/browser');
+        const engine = await import('worker-engine');
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new Error('Machine 1: the target is not made'); });
         try {
             const response = await send({ type: 'validate', requestId: 34, config }) as ValidationFailedResponse;
@@ -1809,7 +1809,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
     });
 
     it('a thrown value that is not an Error is internal', async () => {
-        const engine = await import('clock-generator/browser');
+        const engine = await import('worker-engine');
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw 'oops'; });
         try {
             expect((await send({ type: 'validate', requestId: 35, config }) as ValidationFailedResponse).internal).toMatchObject({ message: 'oops' });
@@ -1822,7 +1822,7 @@ describe('an unexpected error in the check is not an engine refusal', () => {
         const older = JSON.parse(factorioData);
         delete older.quality_inventory;
         expect(await send({ type: 'initialize', factorioData: JSON.stringify(older), core: core_assets })).toEqual({ type: 'initialized' });
-        const engine = await import('clock-generator/browser');
+        const engine = await import('worker-engine');
         const spy = vi.spyOn(engine, 'validateConfig').mockImplementation(() => { throw new TypeError('x'); });
         try {
             const response = await send({ type: 'validate', requestId: 33, config }) as ValidationFailedResponse;
