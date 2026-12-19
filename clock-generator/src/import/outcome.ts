@@ -391,7 +391,9 @@ export type MixedLaneCause = {
     pieces: number[];
 };
 
-type PasteCause = QualityModuleCause | PasteFilterCause | MixedLaneCause;
+type UnknownRecipeCause = Omit<QualityModuleCause, "code"> & { code: "unknown-recipe"; recipe: string };
+
+type PasteCause = UnknownRecipeCause | QualityModuleCause | PasteFilterCause | MixedLaneCause;
 
 /** An inserter left out because its pickup or drop reaches empty ground. */
 export interface GroundInserter {

@@ -37,6 +37,7 @@ import { configurationActions, configured } from '@/test/configured';
 import { build } from '@/test/fixtures';
 import { TARGET_ITEM_NAME } from '@/utils/a11yLabels';
 import { GameNamesContext } from '@/hooks/useGameNames';
+import { selectedPasteCauses } from '@/utils/pasteBlockers';
 import { workerAnswerOf } from '@/test/madeBuild';
 import { MessageActionsContext } from '@/hooks/useMessages';
 
@@ -346,6 +347,33 @@ describe('a pasted blueprint', () => {
         props.item_names = ['iron-ore', 'iron-plate', 'copper-ore', 'stone'];
     }
     beforeEach(resetPastePreview);
+    it('retains an unknown recipe on a dependent cut and clears it for an independent cut', () => {
+        const entities = [
+            { entity_number: 11, name: 'foundry', position: { x: 0.5, y: 0.5 }, recipe: 'molten-copper' },
+            { entity_number: 21, name: 'foundry', position: { x: 7.5, y: 0.5 }, recipe: 'casting-copper' },
+            { entity_number: 31, name: 'assembling-machine-3', position: { x: 20.5, y: 0.5 }, recipe: 'iron-gear-wheel' },
+        ];
+        const text = encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never);
+        const causes = (unit: number) => selectedPasteCauses(workerAnswerOf(text, { selection: [unit] }), null);
+        expect(causes(21)).toMatchObject([{ code: 'unknown-recipe', entity_number: 11 }]);
+        expect(causes(31)).toEqual([]);
+    });
+
+    it.each(['iron', 'copper'])('blocks the unknown molten-%s recipe and names its original machine', async metal => {
+        const entities = [
+            { entity_number: 11, name: 'foundry', position: { x: 0.5, y: 0.5 }, recipe: 'molten-' + metal },
+            { entity_number: 21, name: 'foundry', position: { x: 7.5, y: 0.5 }, recipe: 'casting-' + metal },
+        ];
+        Render(data.names);
+        await pasteText(encodeBlueprintFileBrowser({ blueprint: { item: 'blueprint', version: 562949954076673, entities } } as never));
+        const dialog = await dialogOpen();
+        const alert = within(dialog).getByRole('alert', { name: 'This paste cannot be imported yet:' });
+        expect(alert.textContent).toContain(`Machine 11 uses recipe “molten-${metal}”`);
+        expect(apply().disabled).toBe(true);
+        tryApply();
+        expect(props.onApplyPaste).not.toHaveBeenCalled();
+    });
+
     it('keeps wired machines blocked until each fixed recipe is chosen and reloads the model', { timeout: 20_000 }, async () => {
         const { user } = Render(data.names);
         const entities = [1, 2, 3].map(entity_number => ({

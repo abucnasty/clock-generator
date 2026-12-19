@@ -27,7 +27,7 @@ import { splitterFeedsOf } from './splitter-feeds';
 import { throttlesOf } from './throttles';
 import { tileOf, type BuildWorld, type Point } from './world';
 import { walkOutputLines } from './output-walk';
-import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_DRILL_ID_NOTES, LEFT_OUT_DRILL_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, notClockedOf, own, position, qualityModuleCauses, speedDataOf, worstOf } from './assemble-data';
+import { BELT_LEFT_OUT_NOTES, BLOCKING_FILTERS, CHEST_TYPES, CIRCUIT_NOTES, DRILL_TYPES, FLOWS_UNREAD_NOTES, GEOMETRY_NOTES, ID_DIFFERENCE_NOTES, ID_PROBLEM_NOTES, LEFT_OUT_DRILL_ID_NOTES, LEFT_OUT_DRILL_NOTES, LEFT_OUT_INSERTER_NOTES, Notes, PICKUP_NOTES, QUESTION_ORDER, RECYCLER_NOTES, SPEED_PROBLEM_NOTES, SPEED_UNREAD_NOTES, WORLD_NOTES, byNumber, compareText, flowsDataOf, geometryDataOf, hasRemovedDownstreamActorOnEdgeEnd, idsDataOf, itemsOfFilters, mergedOf, notClockedOf, own, position, machinePasteCauses, speedDataOf, worstOf } from './assemble-data';
 import type { Cut, PickupRefusal } from './assemble-data';
 import { buildImportSpeeds, outputLinesOf, readEntityCounts, terminalsAtCut } from './assemble-output-lines';
 
@@ -724,6 +724,10 @@ export function assemble(
     const fluid_machine_layout = new Map(fluid_topology?.machines.map(({ machine_id, direction, mirror }) =>
         [machine_id, { direction, mirror }]));
     const refusal_item = picked ?? O.toNullable(suggestion)?.target.item ?? null;
+    const unknown_recipes = new Map<number, string>();
+    for (const machine of listed.machines) {
+        if (!own(data.recipe, machine.recipe.name)) unknown_recipes.set(machine_number.get(machine.id)!, machine.recipe.name);
+    }
     const recipes = new Set(listed.machines.map(machine => machine.recipe.name));
     let setpoint_refusal: ImportBuild["setpoint_refusal"];
     for (const recipe of recipes) {
@@ -736,7 +740,7 @@ export function assemble(
     const build: ImportBuild = {
         kind: "build",
         paste_causes: cut === undefined ? [
-            ...qualityModuleCauses(speeds.quality_module_owners ?? [], world, geometry, flows, flows_data, fluid_topology, paste_notes),
+            ...machinePasteCauses(speeds.quality_module_owners ?? [], unknown_recipes, world, geometry, flows, flows_data, fluid_topology, paste_notes),
             ...entities.flatMap(e => world.entity(e.entity_number)?.prototype === "inserter"
                 ? inserter_filters.get(e.entity_number)?.causes ?? [] : []),
             ...flows.mixed_lanes,
