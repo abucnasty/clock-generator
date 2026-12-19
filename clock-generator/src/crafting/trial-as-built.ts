@@ -753,7 +753,7 @@ export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, throu
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     const owner = recording();
     if (!owner) {
-        const run: (...input: typeof args) => AsBuiltRun | null = runAsBuiltCheck;
+        const run = runAsBuiltCheck as (...input: typeof args) => AsBuiltRun | null;
         return run(...args);
     }
     const [config, windows, cycle, , phases = AS_BUILT_START_PHASES, , ticks = FREE_RUNNING_CHECK_TICKS,
