@@ -17,10 +17,10 @@ export type VerificationEvent =
     | { kind: "gap"; reason: string }
     | { kind: "loss"; reused: boolean; witness: boolean; reports: ReturnType<typeof lossFactsOf>[] }
     | { kind: "listing"; facts: ReturnType<typeof trialFactsOf>; comparison?: ReturnType<typeof compareAssessment>; flags: Flags }
-    | { kind: "pricing"; comparison?: ReturnType<typeof compareAssessment>; ledger?: readonly ProofLedgerRow[] };
+    | { kind: "pricing"; flags?: Flags; comparison?: ReturnType<typeof compareAssessment>; ledger?: readonly ProofLedgerRow[] };
 
 function session(emit: (event: VerificationEvent) => void) {
-    return { emit, request: undefined as OrdinaryPlan["request"] | undefined, bindings: new WeakMap<object, Binding>(), listings: new WeakMap<object, OrdinaryPlan>(),
+    return { emit, request: undefined as OrdinaryPlan["request"] | undefined, bindings: new WeakMap<object, Binding>(), listings: new WeakMap<object, { plan: OrdinaryPlan; flags: Flags }>(),
         stage: "default" as OrdinaryPlan["stage"], short: false,
         settings: { confirmation_cut: false, prove_selected_clock: false } as Omit<OrdinaryPlan["request"], "prove_start_phases"> };
 }
@@ -97,7 +97,7 @@ export function recordListing(clock: Listing, original: AsBuiltRun["check"] | un
     const source = original && current.bindings.get(original)?.observation;
     const facts = trialFactsOf(clock, source);
     const plan = source && { ...source.plan, proposal: { ...source.plan.proposal, recovery } };
-    if (plan) current.listings.set(clock.assessment, plan);
+    if (plan) current.listings.set(clock.assessment, { plan, flags });
     const comparison = plan && compareAssessment(plan, { plan, ...flags, verdict: clock.verdict,
         judged_output_wait: clock.judged_output_wait, proof_ledger: clock.assessment.proof_ledger });
     current.emit({ kind: "listing", facts, comparison, flags });
@@ -105,7 +105,11 @@ export function recordListing(clock: Listing, original: AsBuiltRun["check"] | un
 
 export function recordPricing(clock: Listing, ledger?: readonly ProofLedgerRow[]) {
     if (!current) return;
-    const plan = current.listings.get(clock.assessment);
-    current.emit({ kind: "pricing", ledger, comparison: plan && ledger && compareAssessment(plan,
-        { plan, verdict: clock.verdict, judged_output_wait: clock.judged_output_wait, proof_ledger: ledger }) });
+    const binding = current.listings.get(clock.assessment);
+    const plan = binding?.plan;
+    const flags = binding?.flags;
+    // No pilot or no replacement leaves the original proof in force. Keep the update itself absent.
+    current.emit({ kind: "pricing", ledger, flags, comparison: plan && compareAssessment(plan,
+        { plan, ...flags, verdict: clock.verdict, judged_output_wait: clock.judged_output_wait,
+            proof_ledger: ledger ?? clock.assessment.proof_ledger }) });
 }
