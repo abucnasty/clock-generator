@@ -1,4 +1,4 @@
-import { compareBy } from "../common/compare-by";
+import { compareListed, compareRank, ordinaryModel, type PreferenceModel } from "./search/models/ordinary";
 import { ClockAlternative, ClockAlternativeRun } from "./alternatives";
 import { SerializableClockWindows } from "./clock";
 import { BlueprintGenerationResult } from "./plan/unclocked-run";
@@ -15,8 +15,8 @@ export {
 type FindListingClock = Pick<ClockAlternative, "ranking" | "qualification" | "judged_output_wait" | "verdict">;
 
 /** Apply the same alias and verified window rules at every arrival, including shared runs. */
-export function listedForFind<T extends FindListingClock>(runs: (ClockAlternativeRun<T> | null)[], pass?: OutputSwingPass) {
-    return combineClockAlternativeRuns(runs, clock => outputSwingRanking(clock, pass), true,
+export function listedForFind<T extends FindListingClock>(runs: (ClockAlternativeRun<T> | null)[], pass?: OutputSwingPass, model: PreferenceModel = openOrdinaryModel()) {
+    return listWithModel(model, runs, clock => outputSwingRanking(clock, pass), true,
         pass === undefined ? undefined : clock => qualifiesAtOutputWait(clock, pass.wait));
 }
 
@@ -31,10 +31,10 @@ export function findContextOf(runs: (ClockAlternativeRun<FindListingClock> | nul
     return { index, runs: runs.map(run => run && compact(run)) };
 }
 
-export function derivedQualifies(context: ReturnType<typeof findContextOf> | undefined, run: ClockAlternativeRun | null, pass?: OutputSwingPass) {
+export function derivedQualifies(context: ReturnType<typeof findContextOf> | undefined, run: ClockAlternativeRun | null, pass?: OutputSwingPass, model: PreferenceModel = openOrdinaryModel()) {
     const runs = context?.runs.slice() ?? [];
     runs[context?.index ?? 0] = run;
-    return recommendationOf(listedForFind(runs, pass)) !== null;
+    return recommendationOf(listedForFind(runs, pass, model)) !== null;
 }
 
 export function recommendationOf<T>({ alternatives, order }: { alternatives: T[]; order: number[] }): number | null {
@@ -43,15 +43,26 @@ export function recommendationOf<T>({ alternatives, order }: { alternatives: T[]
 
 /** Check the listed exports, including shared windows and verified replacements. */
 export function nothingQualifies<T>(runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking): boolean {
-    return recommendationOf(combineClockAlternativeRuns(runs, rankingOf, true)) === null;
+    return nothingQualifiesWithModel(openOrdinaryModel(), runs, rankingOf);
+}
+
+export function nothingQualifiesWithModel<T>(model: PreferenceModel, runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking): boolean {
+    return recommendationOf(listWithModel(model, runs, rankingOf, true)) === null;
 }
 
 /** Only the counted legacy winner can set the cut, and only if its export qualifies. */
 export function confirmationIncumbent<T extends { id: string; label: string; qualification?: FindQualification }>(
     runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking,
 ): StableClockOnOffer | undefined {
-    const listed = combineClockAlternativeRuns(runs, rankingOf, true);
-    return listed.alternatives[listed.selected_index]?.qualification?.qualifies ? stableClockOnOffer(runs, rankingOf) : undefined;
+    return confirmationIncumbentWithModel(openOrdinaryModel(), runs, rankingOf);
+}
+
+export function confirmationIncumbentWithModel<T extends { id: string; label: string; qualification?: FindQualification }>(
+    model: PreferenceModel,
+    runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking,
+): StableClockOnOffer | undefined {
+    const listed = listWithModel(model, runs, rankingOf, true);
+    return listed.alternatives[listed.selected_index]?.qualification?.qualifies ? stableClockOnOfferWithModel(model, runs, rankingOf) : undefined;
 }
 
 /**
@@ -118,10 +129,20 @@ export function searchesToRun<T, S extends { id: string }>(
     searches: readonly S[],
     primary_window_cycle_ticks: number,
 ): S[] {
-    if (nothingQualifies(runs, rankingOf)) {
+    return searchesToRunWithModel(openOrdinaryModel(), runs, rankingOf, searches, primary_window_cycle_ticks);
+}
+
+export function searchesToRunWithModel<T, S extends { id: string }>(
+    model: PreferenceModel,
+    runs: (ClockAlternativeRun<T> | null)[],
+    rankingOf: (alternative: T) => ClockRanking,
+    searches: readonly S[],
+    primary_window_cycle_ticks: number,
+): S[] {
+    if (nothingQualifiesWithModel(model, runs, rankingOf)) {
         return [...searches];
     }
-    const { alternatives, selected_index } = combineClockAlternativeRuns(runs, rankingOf);
+    const { alternatives, selected_index } = listWithModel(model, runs, rankingOf);
     const selected = alternatives[selected_index];
     if (selected === undefined || noSearchCanBeat(rankingOf(selected)) || primary_window_cycle_ticks > IMPROVING_SEARCH_MAX_WINDOW_CYCLE_TICKS) {
         return [];
@@ -146,7 +167,15 @@ export function stableClockOnOffer<T extends { id: string; label: string }>(
     runs: (ClockAlternativeRun<T> | null)[],
     rankingOf: (alternative: T) => ClockRanking,
 ): StableClockOnOffer | undefined {
-    const { alternatives, selected_index } = combineClockAlternativeRuns(runs, rankingOf);
+    return stableClockOnOfferWithModel(openOrdinaryModel(), runs, rankingOf);
+}
+
+export function stableClockOnOfferWithModel<T extends { id: string; label: string }>(
+    model: PreferenceModel,
+    runs: (ClockAlternativeRun<T> | null)[],
+    rankingOf: (alternative: T) => ClockRanking,
+): StableClockOnOffer | undefined {
+    const { alternatives, selected_index } = listWithModel(model, runs, rankingOf);
     const selected = alternatives[selected_index];
     if (selected === undefined) return undefined;
     const ranking = rankingOf(selected);
@@ -159,7 +188,14 @@ export function stableClockOnOffer<T extends { id: string; label: string }>(
 export function regionSearchIsNeeded<T extends { id: string; label: string }>(
     runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking, search_deeper: boolean,
 ): boolean {
-    return search_deeper || stableClockOnOffer(runs, rankingOf) === undefined;
+    return regionSearchIsNeededWithModel(openOrdinaryModel(), runs, rankingOf, search_deeper);
+}
+
+export function regionSearchIsNeededWithModel<T extends { id: string; label: string }>(
+    model: PreferenceModel,
+    runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking, search_deeper: boolean,
+): boolean {
+    return search_deeper || stableClockOnOfferWithModel(model, runs, rankingOf) === undefined;
 }
 
 /**
@@ -204,6 +240,27 @@ export function combineClockAlternativeRuns<T>(
     use_merged_windows = false,
     preferred?: (alternative: T) => boolean,
 ): { alternatives: T[]; selected_index: number; order: number[] } {
+    return listWithModel(openOrdinaryModel(), runs, rankingOf, use_merged_windows, preferred);
+}
+
+export function listWithModel<T>(
+    model: PreferenceModel,
+    runs: (ClockAlternativeRun<T> | null)[],
+    rankingOf: (alternative: T) => ClockRanking,
+    use_merged_windows = false,
+    preferred?: (alternative: T) => boolean,
+): { alternatives: T[]; selected_index: number; order: number[] } {
+    const { alternatives, selected_index, order } = combineWithModel(model, runs, rankingOf, use_merged_windows, preferred);
+    return { alternatives, selected_index, order };
+}
+
+export function combineWithModel<T, R extends string = string>(
+    model: PreferenceModel<R>,
+    runs: (ClockAlternativeRun<T> | null)[],
+    rankingOf: (alternative: T) => ClockRanking,
+    use_merged_windows = false,
+    preferred?: (alternative: T) => boolean,
+) {
     const seen = new Set<string>();
     const alternatives: T[] = [];
     const merged = use_merged_windows ? new Map<number, T>() : undefined;
@@ -226,7 +283,7 @@ export function combineClockAlternativeRuns<T>(
     runs.forEach(list);
     const rank = (clock: T, index: number) => ({ index, ranking: rankingOf(clock), preference: preferred?.(clock) ? 0 : 1 });
     const compare = (a: ReturnType<typeof rank>, b: ReturnType<typeof rank>) =>
-        a.preference - b.preference || byRank(a.ranking, b.ranking) || a.index - b.index;
+        compareListed(groups, model, a, b).order;
     const ranked = alternatives.map(rank).sort(compare);
     if (merged !== undefined && merged.size > 0) {
         // Tightening has already chosen the winner. Keep other merges only when they leave that choice first.
@@ -243,7 +300,9 @@ export function combineClockAlternativeRuns<T>(
         ranked.sort(compare);
     }
     const order = ranked.map(row => row.index);
-    return { alternatives, selected_index: order[0] ?? 0, order };
+    const listed = { alternatives, selected_index: order[0] ?? 0, order };
+    const reasons = ranked.slice(1).map((row, i) => compareListed(groups, model, ranked[i], row).reason);
+    return { ...listed, recommendation: recommendationOf(listed), reasons };
 }
 
 export interface ListedClockRun<T extends { id: string } = { id: string }> {
@@ -324,11 +383,19 @@ export function windowsKey(ranking: ClockRanking): number {
  * clocks), the signals to a thousandth (`signalsKey`), elapsed recovery, the saved recovery fallback, the period, and the
  * windows. The keys are compared one after the other and never added.
  */
-const after_tier = [distanceFromSetpointKey, holdsOutputKey, costKey, signalsKey, recoveryKey, legacyRecoveryKey, periodKey, windowsKey];
-export const byRank = compareBy<ClockRanking>(tierKey, windowsFirstKey, ...after_tier);
+const groups = Object.freeze({ tierKey, windowsFirstKey, distanceFromSetpointKey, holdsOutputKey });
 
-/** The same order without `windowsFirstKey`: what the selection would be if a clock with no enable windows were not put last */
-const byRankWithoutWindowsFirst = compareBy<ClockRanking>(tierKey, ...after_tier);
+export function openOrdinaryModel() {
+    return ordinaryModel({ costKey, signalsKey, recoveryKey, legacyRecoveryKey, periodKey, windowsKey });
+}
+
+export function rankWithModel(model: PreferenceModel, a: ClockRanking, b: ClockRanking): number {
+    return compareRank(groups, model, a, b).order;
+}
+
+export function byRank(a: ClockRanking, b: ClockRanking): number {
+    return rankWithModel(openOrdinaryModel(), a, b);
+}
 
 /**
  * Whether the clock at `selected_index` of `rankings` (listed in order, as the selection lists them) has enable windows, is in
@@ -341,6 +408,8 @@ export function nearerWithoutWindows(rankings: readonly ClockRanking[], selected
     if (selected === undefined || selected.no_enable_windows === true || tierKey(selected) !== 4) {
         return false;
     }
+    const model = openOrdinaryModel();
+    const byRankWithoutWindowsFirst = (a: ClockRanking, b: ClockRanking) => compareRank(groups, model, a, b, false).order;
     return rankings.some((other, index) => index !== selected_index && other.no_enable_windows === true
         && (byRankWithoutWindowsFirst(other, selected) < 0 || (byRankWithoutWindowsFirst(other, selected) === 0 && index < selected_index)));
 }

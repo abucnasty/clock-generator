@@ -1,3 +1,5 @@
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
 /**
  * The region step as a task (region-layer.ts): what the site's pool needs to run it after every other task, without the engine. It
  * runs where the detection found repeated groups of machines, after Coordinated Sources, from the clock the runs before it
@@ -6,7 +8,7 @@
 import type { SerializableClockWindows } from "./clock";
 import type { BuildRegions } from "./graph/build-regions";
 import type { ClockAlternativeRun } from "./alternatives";
-import { combineClockAlternativeRuns, type ClockRanking } from "./rank";
+import { listWithModel, type ClockRanking } from "./rank";
 
 /** The maker slot of the region step: its seconds and ticks, the generation of the cut group's included */
 export const REGION_LAYER_MAKER = "region-layer";
@@ -38,8 +40,13 @@ export function regionLayerTaskOf(context: { regions?: BuildRegions }): { id: st
  */
 export function regionLayerInputOf<T>(runs: readonly (ClockAlternativeRun<T> | null)[], regions: BuildRegions | undefined,
     rankingOf: (alternative: T) => ClockRanking, recommendedOf: (alternative: T) => RecommendedForRegions): RegionLayerInput | null {
+    return regionLayerInputOfWithModel(openOrdinaryModel(), runs, regions, rankingOf, recommendedOf);
+}
+
+export function regionLayerInputOfWithModel<T>(model: PreferenceModel, runs: readonly (ClockAlternativeRun<T> | null)[], regions: BuildRegions | undefined,
+    rankingOf: (alternative: T) => ClockRanking, recommendedOf: (alternative: T) => RecommendedForRegions): RegionLayerInput | null {
     if (regionLayerTaskOf({ regions }) === null) return null;
-    const so_far = combineClockAlternativeRuns([...runs], rankingOf);
+    const so_far = listWithModel(model, [...runs], rankingOf);
     const recommended = so_far.alternatives[so_far.selected_index];
     return recommended === undefined ? null : { regions: regions!, recommended: recommendedOf(recommended) };
 }

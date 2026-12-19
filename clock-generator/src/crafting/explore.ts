@@ -1,6 +1,8 @@
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
 import type { ClockAlternative, ClockAlternativeRun } from "./alternatives";
 import type { DefinitionStrategyId, StrategyId } from "./clock-strategy";
-import { combineClockAlternativeRuns } from "./rank";
+import { listWithModel } from "./rank";
 
 /**
  * Explore mode: strategies that are not proven yet run beside the shipped ones, on request. The shipped strategies make every clock
@@ -56,14 +58,14 @@ export interface ExploredClocks {
 export function exploredClocksOf(
     selected: ClockAlternative | undefined,
     runs: (ClockAlternativeRun | null)[],
-    same_as_shipped: string[],
+    same_as_shipped: string[], model: PreferenceModel = openOrdinaryModel(),
 ): ExploredClocks {
-    const { alternatives, selected_index } = combineClockAlternativeRuns(runs, it => it.ranking, true);
+    const { alternatives, selected_index } = listWithModel(model, runs, it => it.ranking, true);
     if (alternatives.length === 0) {
         return { alternatives, best_index: null, beats_selection: false, same_as_shipped };
     }
     // the same ranking the selection uses, with the shipped clock listed first so that a tie leaves it selected
-    const beats_selection = selected === undefined || combineClockAlternativeRuns([
+    const beats_selection = selected === undefined || listWithModel(model, [
         { signature: "selected", alternatives: [selected] },
         { signature: "best", alternatives: [alternatives[selected_index]] },
     ], it => it.ranking).selected_index === 1;

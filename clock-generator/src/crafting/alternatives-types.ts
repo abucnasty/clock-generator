@@ -1,3 +1,5 @@
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
 import { sameItem } from '../data/item-ref';
 import { qualifiesAtOutputWait, swingCountAllowed, userForcedTerminalSwingCount, type JudgedOutputWait, type OutputSwingPass } from './output-swing-pass';
 import type { TargetCounts } from '../config/schema';
@@ -17,7 +19,7 @@ import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unc
 import { CodedError, reasonOf } from './maker-log';
 import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-task';
 import { deciderGroupsOf, inserterSignalsOf, keepsDeciderGroups } from './tighten-verified-clock';
-import { byRank, ClockRanking, RoundedClock } from './rank';
+import { rankWithModel, ClockRanking, RoundedClock } from './rank';
 import { TargetProductionRate } from './target-production-rate';
 import type { ClockAssessment, ClockVerdict } from './trial';
 import { proofRequested } from './proof-ledger';
@@ -585,7 +587,7 @@ export const BATCHED_SWINGS_DESCRIPTION = "The swing schedule the generator plan
 
 
 /** Accept a saving only with the same output, no more wake-ups, no lower rank and all checks still passing. */
-export function acceptsWindowMerge(before: ClockAlternative, after: ClockAlternative): boolean {
+export function acceptsWindowMerge(before: ClockAlternative, after: ClockAlternative, model: PreferenceModel = openOrdinaryModel()): boolean {
     const previous = before.assessment;
     const next = after.assessment;
     const copies = next.disturbance_trial?.on_copies;
@@ -598,7 +600,7 @@ export function acceptsWindowMerge(before: ClockAlternative, after: ClockAlterna
         && next.wake_ups_per_minute !== null && Number.isFinite(next.wake_ups_per_minute)
         && previous.wake_ups_per_minute !== null && next.wake_ups_per_minute <= previous.wake_ups_per_minute
         && prior_wakes !== undefined && wakes !== undefined && wakes <= prior_wakes
-        && byRank(after.ranking, before.ranking) <= 0
+        && rankWithModel(model, after.ranking, before.ranking) <= 0
         && (previous.wake_ups_from_starts === undefined || next.wake_ups_from_starts !== undefined)
         && (prior_copies === undefined || copies?.survives === true) && copies?.not_tried === undefined
         && (copies?.copies_not_judged ?? []).every(copy => prior_copies?.copies_not_judged?.includes(copy))

@@ -1,3 +1,5 @@
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
 import type { ItemRef } from '../data/item-ref';
 import { activeOutputSwingPass, swingCountAllowed, userForcedTerminalSwingCount, withInternalTerminalSwingCount } from './output-swing-pass';
 import { composedPeriod } from '../config/setpoint-rate';
@@ -29,7 +31,7 @@ import { ignoredLcmItemsOf } from './planner/composition';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { CodedError, reasonOf } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
-import { ClockRanking, stableClockOnOffer } from './rank';
+import { ClockRanking, stableClockOnOfferWithModel } from './rank';
 import { TargetProductionRate } from './target-production-rate';
 import { AsBuiltStabilityCheck, DisturbanceTrialAssessment, ClockAssessment, isWakeLessLongRunPeriod } from './trial';
 import type { WakeUpsFromStarts } from './wake-ups-from-starts';
@@ -407,7 +409,16 @@ export function wakeLessFallbacksToRun<T extends { id: string; label: string }, 
     rankingOf: (alternative: T) => ClockRanking,
     waiting: D[],
 ): D[] {
-    return stableClockOnOffer(runs, rankingOf) === undefined ? waiting : [];
+    return wakeLessFallbacksToRunWithModel(openOrdinaryModel(), runs, rankingOf, waiting);
+}
+
+export function wakeLessFallbacksToRunWithModel<T extends { id: string; label: string }, D>(
+    model: PreferenceModel,
+    runs: (ClockAlternativeRun<T> | null)[],
+    rankingOf: (alternative: T) => ClockRanking,
+    waiting: D[],
+): D[] {
+    return stableClockOnOfferWithModel(model, runs, rankingOf) === undefined ? waiting : [];
 }
 
 /**

@@ -1,3 +1,5 @@
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
 /**
  * The staged generation (Node only): one headless entry for tests, blasts, the record, pricing and experiments.
  *
@@ -16,7 +18,7 @@ import { toPortable, type CompactStateTransitionHistory } from "./sequence/compa
 import { freshRunBackend } from "./plan/run-backend";
 import { createHash } from "crypto";
 import type { Config } from "../config/schema";
-import { generateClockAlternatives, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
+import { generateClockAlternativesWithModel, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
 import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./maker-log";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
 import { clockProofOf, type ClockProof } from "./proof-ledger";
@@ -315,7 +317,7 @@ function generationOptionsOf(options: StagedOptions): GenerateClockOptions {
  * cannot honour is refused with an error, never dropped. The run always keeps a maker log of its own, for its tick ledger; the caller's
  * `makerLog`, where given, gets every event of it, the staged events included, and `seconds` last.
  */
-function runStage(config: Config, options: StagedOptions, stage_name: StagedStageResult["stage"]): StagedResult {
+function runStage(model: PreferenceModel, config: Config, options: StagedOptions, stage_name: StagedStageResult["stage"]): StagedResult {
     const coverage = checkedCoverage(options);
     if (makerLogOn() || stagedCaptureOn()) throw refused("a staged generation does not run inside another generation: it keeps a maker log and a capture of its own");
     const generation = generationOptionsOf(options);
@@ -343,7 +345,7 @@ function runStage(config: Config, options: StagedOptions, stage_name: StagedStag
     const deeper = deeperConfigOf(config);
     if (options.stages !== "full") generation.prove_selected_clock = false;
     generation.search_stage = finding ? "find" : options.stages === "full" ? "full" : "improve";
-    const layerOne = () => generateClockAlternatives(deeper, { ...generation, makerLog: sink });
+    const layerOne = () => generateClockAlternativesWithModel(model, deeper, { ...generation, makerLog: sink });
     let layer_two: ReturnType<typeof runLayerTwo> | undefined;
     // inside a ledger already open (the blast's, around each job) the run's own log counts to that one and gives no ticks: read what it
     // counted after this mark instead
@@ -354,7 +356,7 @@ function runStage(config: Config, options: StagedOptions, stage_name: StagedStag
             const legacy = layerOne();
             // layer 2 makes no explored strategy and keeps no log of its own: it reports beside layer 1's selection
             const { explore_strategies: _explore, makerLog: _log, ...layer_options } = generation;
-            layer_two = runLayerTwo(deeper, layer_options, captures, manifest);
+            layer_two = runLayerTwo(deeper, layer_options, captures, manifest, model);
             return legacy;
         }, { repeat_check: generation.maker_log_repeat_check === true }, result => result.alternatives));
     if (mark !== undefined) {
@@ -368,7 +370,7 @@ function runStage(config: Config, options: StagedOptions, stage_name: StagedStag
     const pool = poolOf(captures, keyOf);
     const ledger = ledgerOf(ticks, stage_ticks);
     const exhaustive: StagedExhaustive | undefined = layer_two === undefined ? undefined : {
-        waits: layer_two.waits, comparison: compareLayers(ranked, stated_wait, layer_two.waits, layer_two.limit, keyOf),
+        waits: layer_two.waits, comparison: compareLayers(ranked, stated_wait, layer_two.waits, layer_two.limit, keyOf, model),
     };
     if (callerLog !== undefined) {
         callerLog({ event: "staged_manifest", stages: options.stages, coverage, policy: options.policy.version, rows: manifest,
@@ -418,13 +420,13 @@ export function generateStaged(config: Config, options: StagedOptions): StagedRe
     checkedCoverage(options);
     freshRunBackend();
     const logs = stageLogs(options.makerLog);
-    const found = runStage(config, { ...options, stages: "find", coverage: "deeper-as-today", makerLog: logs.find }, "find");
+    const found = runStage(openOrdinaryModel(), config, { ...options, stages: "find", coverage: "deeper-as-today", makerLog: logs.find }, "find");
     if (options.stages === "find") {
         logs.finishFind();
         return found;
     }
     freshRunBackend();
-    const improved = runStage(config, { ...options, makerLog: logs.improve }, options.stages === "full" ? "full" : "improve");
+    const improved = runStage(openOrdinaryModel(), config, { ...options, makerLog: logs.improve }, options.stages === "full" ? "full" : "improve");
     const stage_ticks = stageCosts(found, improved);
     const rows = [...found.ledger.rows, ...improved.ledger.rows];
     const ledger = ledgerOf({ event: "ticks", rows }, { event: "stage_ticks", rows: rows.map(row => ({

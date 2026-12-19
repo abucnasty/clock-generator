@@ -1,3 +1,5 @@
+import { openOrdinaryModel } from "./rank";
+import type { PreferenceModel } from "./search/models/ordinary";
 import { recording, recordListing, recordLosses } from "./search/verification/record";
 import { ordinaryLossGroups } from "./search/verification/ordinary-plan";
 import { excessLossOf } from "./random-margins";
@@ -160,6 +162,27 @@ function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass"
 }
 
 export function runAlternativeOf(
+    definition: AlternativeDefinition,
+    config: Config,
+    logger: Logger,
+    report?: (detail: string) => void,
+    /** Signatures of clocks another run assesses: a run that makes one of them again is merged away, so it skips assessing it */
+    assessed?: ReadonlySet<string>,
+    verification_cache?: Map<string, VerificationAssessment>,
+    onNotMade?: (clock: NotMadeClock) => void,
+    /**
+     * List a clock that fails its first check by the mean of its long run (see `withSettledOutput`). That costs a
+     * long run for each, and the rates only rank the selection where no clock holds, so it is done where the primary
+     * clock does not hold (the primary's own run: where it does not hold itself).
+     */
+    settle_unstable?: boolean,
+    comparison?: HandRoomComparison,
+): ClockAlternativeRun | null {
+    return runAlternativeOfWithModel(openOrdinaryModel(), definition, config, logger, report, assessed, verification_cache, onNotMade, settle_unstable, comparison);
+}
+
+export function runAlternativeOfWithModel(
+    model: PreferenceModel,
     definition: AlternativeDefinition,
     config: Config,
     logger: Logger,
@@ -601,7 +624,7 @@ export function runAlternativeOf(
             if (config.overrides?.check_start_dependence === true && start_dependence?.verdict !== "stable") return null;
             const trial = { ...exact_trial, result: candidate, loss, start_dependence };
             const listed = alternativeOf(trial, { id, label, description_suffix: "", result: candidate });
-            if (!acceptsWindowMerge(kept, listed)) return null;
+            if (!acceptsWindowMerge(kept, listed, model)) return null;
             if (definition.keep_merge_cost && !keepsWindowMergeCost(windowMergeCostOf(kept), windowMergeCostOf(listed))) return null;
             kept = listed;
             const step = taktStepOf(result.clock_windows);
