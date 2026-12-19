@@ -415,3 +415,29 @@ describe("proof rows for the retained checks", () => {
         expect(trial.clockProofOf({})).toEqual({ status: "none" });
     });
 });
+
+it.each(["fork_failed", "proved"])("keeps layout identity only on its own %s replacement", status => {
+    const pilot = { ...recovery };
+    const copies = { ...recovery, copies_run: 1 };
+    const missing = { ...recovery, copies_run: 2 };
+    const unchanged = { ...recovery, copies_run: 3 };
+    const layout = { reading: 0, layout_index: 1 };
+    row_layouts.set(copies, layout);
+    row_layouts.set(unchanged, layout);
+    for (const [i, row] of [pilot, copies, missing].entries()) {
+        const request = JSON.stringify({ i, options: JSON.stringify({ disturbance_trial: {} }) });
+        loss_proof_recipes.set(row, { request, baseline: true, witness: false });
+    }
+    const run = vi.fn((text: string) => JSON.parse(text).i && status === "fork_failed" ? '{"ok":false}' : pricedRecoveryAnswer());
+    const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
+    try {
+        const ledger = priceClockLedger([pilot, copies, missing, unchanged])!.proof_ledger;
+        expect(ledger[1]).toMatchObject(status === "proved" ? { status } : { reason: status });
+        expect(ledger[1]).not.toBe(copies);
+        expect(row_layouts.get(ledger[1] as typeof copies)).toBe(layout);
+        expect(row_layouts.has(ledger[2] as typeof missing)).toBe(false);
+        expect(ledger[3]).toBe(unchanged);
+    } finally {
+        installed.mockRestore();
+    }
+});

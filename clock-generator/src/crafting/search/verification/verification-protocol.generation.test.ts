@@ -1,3 +1,4 @@
+import { observeVerification, type VerificationEvent } from "./record";
 import { expect, test, vi } from "vitest";
 import { sample } from "../../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../../config/config-browser";
@@ -18,10 +19,12 @@ test.each([
     const config = parseConfigFromObject(sample());
     const options = { logger: quiet };
     const resume = vi.fn(resumeStaged);
-    const staged = stage === "default" ? undefined
+    const events: VerificationEvent[] = [];
+    const capture = (event: VerificationEvent) => events.push(event);
+    const staged = observeVerification(capture, () => stage === "default" ? undefined
         : stage === "resume-improve" ? resume(config, "improve", options)
         : stage === "resume-optimize" ? resume(config, "optimize", options)
-        : generateStaged(config, { ...options, stages: stage, policy: { version: "fio-1" } });
+        : generateStaged(config, { ...options, stages: stage, policy: { version: "fio-1" } }));
     if (stage === "resume-optimize") expect(resume).toHaveBeenCalledWith(config, "optimize", options);
     else if (stage === "resume-improve") expect(resume).toHaveBeenCalledWith(config, "improve", options);
     else expect(resume).not.toHaveBeenCalled();
@@ -31,11 +34,19 @@ test.each([
             : ["find", starts === 12 ? "improve" : "full"]);
         expect(staged.ledger.reconciled).toBe(true);
     }
-    const result = staged?.legacy ?? generateClockAlternatives(config, options);
+    const result = staged?.legacy ?? observeVerification(capture, () => generateClockAlternatives(config, options));
     const recommended = result.order.find(i => result.alternatives[i].qualification?.qualifies);
     expect(recommended).toBeDefined();
     expect(result.recommendation).toBe(recommended);
     const clock = result.alternatives[result.selected_index];
+    const listing = events.find(event => event.kind === "listing" && event.facts.starts?.check === clock.result.stability_check.as_built);
+    if (listing?.kind !== "listing") throw Error("missing original listing");
+    const actual = events.find(event => event.kind === "starts" && event.trace === listing.facts.starts?.trace);
+    if (actual?.kind !== "starts") throw Error("missing original check");
+    expect(actual.plan.stage).toBe(stage === "default" || stage === "find" ? stage : starts === 12 ? "improve" : "full");
+    expect(actual.diagnostics.coverage).toBe("sampled");
+    expect(actual.trace.judged_offsets).toEqual(actual.plan.offsets);
+    expect(actual.trace.judged_offsets).toHaveLength(starts);
     const facts = trialFactsOf(clock);
     expect(facts.starts).toMatchObject({ checked: starts, status: "sampled", check: { holds: true } });
     expect(facts.starts?.check.confirmation_cut).toBeUndefined();
@@ -51,7 +62,7 @@ test.each([
 });
 
 test("the ordinary generator binds its original checks, reused starts, losses and selected listing", async () => {
-    const { observeVerification } = await import("./record");
+
     const config = parseConfigFromObject(sample());
     const events: import("./record").VerificationEvent[] = [];
     const result = observeVerification(event => events.push(event), () => generateClockAlternatives(config, { logger: quiet }));
