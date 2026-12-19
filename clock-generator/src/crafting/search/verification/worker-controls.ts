@@ -32,7 +32,8 @@ export function snapshot<T>(value: T): T {
     }));
 }
 
-export type Json = null | boolean | string | number | readonly Json[] | { readonly [key: string]: Json };
+interface JsonArray extends ReadonlyArray<Json> { readonly [index: number]: Json }
+export type Json = null | boolean | string | number | JsonArray | { readonly [key: string]: Json };
 export interface OutputControls { timed: Json; routes: readonly Json[]; period: Json; counter: Json }
 
 export function ordinaryOutputControls(clock: Listing, config: Config): OutputControls {
