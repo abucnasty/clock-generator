@@ -250,12 +250,23 @@ export function listWithModel<T>(
     use_merged_windows = false,
     preferred?: (alternative: T) => boolean,
 ): { alternatives: T[]; selected_index: number; order: number[] } {
-    const { alternatives, selected_index, order } = combineWithModel(model, runs, rankingOf, use_merged_windows, preferred);
-    return { alternatives, selected_index, order };
+    return sortedListing(model, runs, rankingOf, use_merged_windows, preferred).listed;
 }
 
 export function combineWithModel<T, R extends string = string>(
     model: PreferenceModel<R>,
+    runs: (ClockAlternativeRun<T> | null)[],
+    rankingOf: (alternative: T) => ClockRanking,
+    use_merged_windows = false,
+    preferred?: (alternative: T) => boolean,
+) {
+    const { listed, ranked } = sortedListing(model, runs, rankingOf, use_merged_windows, preferred);
+    const reasons = ranked.slice(1).map((row, i) => compareListed(groups, model, ranked[i], row).reason);
+    return { ...listed, recommendation: recommendationOf(listed), reasons };
+}
+
+function sortedListing<T>(
+    model: PreferenceModel,
     runs: (ClockAlternativeRun<T> | null)[],
     rankingOf: (alternative: T) => ClockRanking,
     use_merged_windows = false,
@@ -301,8 +312,7 @@ export function combineWithModel<T, R extends string = string>(
     }
     const order = ranked.map(row => row.index);
     const listed = { alternatives, selected_index: order[0] ?? 0, order };
-    const reasons = ranked.slice(1).map((row, i) => compareListed(groups, model, ranked[i], row).reason);
-    return { ...listed, recommendation: recommendationOf(listed), reasons };
+    return { listed, ranked };
 }
 
 export interface ListedClockRun<T extends { id: string } = { id: string }> {

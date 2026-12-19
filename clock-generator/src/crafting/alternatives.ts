@@ -41,7 +41,7 @@ import { fillsAreObserved } from './fill-report';
 import { captureStaged, inStagedOutside, inStagedPass, inStagedSlot, noteStagedActiveWait, noteStagedRanked, noteStagedRuns, noteStagedSlot, stagedCaptureOn, stagedGatesOpen, type StagedCapture } from './staged-capture';
 import { COORDINATED_SOURCES_LABEL, COORDINATED_SOURCES_MAKER, MOVED_OUTPUT_SWING_MAKER, SMALLER_TIME_STUDY_MAKER, TAKT_BATCHES, TIME_STUDY_WINDOWS_MAKER, localFeedsField, searchesEverywhere, onlyWhenNeeded, ownedProgressIsUnobserved, quietOptions, quiet_fractional_generator, runnable, shouldRecordProof, windowMergeCostOf, withSmallerTimeStudyAllowance } from './alternatives-types';
 import type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativesResult, QuietAlternativeOptions } from './alternatives-types';
-import { alternativeDefinitions, splitLowerSwingDefinitions, wakeLessFallbacksToRunWithModel } from './alternatives-definitions';
+import { alternativeDefinitions, splitLowerSwingDefinitions, wakeLessFallbacksToRun } from './alternatives-definitions';
 import type { VerificationAssessment } from './alternatives-definitions';
 import { runAlternativeOfWithModel } from './alternatives-run-one';
 import { planClockAlternativesWithModel, reportClockArrival, runAlternative, runPendingSmallerTimeStudy } from './alternatives-plan';
@@ -596,7 +596,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
     } else fallbacks.forEach(definition => noteSlot(definition.id, "deferred", "a clock made so far qualifies for Find"));
     // then the swing counts whose wake-ups the long run cannot count, where no stable clock with counted wake-ups is on offer
     if (wake_less_fallbacks.length > 0) {
-        const wake_less_run = open ? wake_less_fallbacks : wakeLessFallbacksToRunWithModel(model, runs, searchRanking, wake_less_fallbacks);
+        const wake_less_run = open ? wake_less_fallbacks : wakeLessFallbacksToRun(runs, searchRanking, wake_less_fallbacks, model);
         if (wake_less_run.length === 0) {
             logger.log(`Not made (${wake_less_fallbacks.map(it => it.label).join(", ")}): a stable clock with counted wake-ups ranks above `
                 + "every clock whose wake-ups the long run cannot count.");

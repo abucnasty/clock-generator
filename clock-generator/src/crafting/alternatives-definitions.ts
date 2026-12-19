@@ -408,15 +408,7 @@ export function wakeLessFallbacksToRun<T extends { id: string; label: string }, 
     runs: (ClockAlternativeRun<T> | null)[],
     rankingOf: (alternative: T) => ClockRanking,
     waiting: D[],
-): D[] {
-    return wakeLessFallbacksToRunWithModel(openOrdinaryModel(), runs, rankingOf, waiting);
-}
-
-export function wakeLessFallbacksToRunWithModel<T extends { id: string; label: string }, D>(
-    model: PreferenceModel,
-    runs: (ClockAlternativeRun<T> | null)[],
-    rankingOf: (alternative: T) => ClockRanking,
-    waiting: D[],
+    model: PreferenceModel = openOrdinaryModel(),
 ): D[] {
     return stableClockOnOfferWithModel(model, runs, rankingOf) === undefined ? waiting : [];
 }
