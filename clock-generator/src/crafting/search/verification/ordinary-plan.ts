@@ -103,9 +103,6 @@ export function startDiagnostics(plan: OrdinaryPlan, observation?: OrdinaryObser
     return { cross_proposal, observed, coverage: cross_proposal ? "different" : observed } as const;
 }
 
-export function compareStarts(plan: OrdinaryPlan, observation?: OrdinaryObservation | Discard): Coverage {
-    return startDiagnostics(plan, observation).coverage;
-}
 
 function observedStarts(plan: OrdinaryPlan, observation: OrdinaryObservation | Discard): Coverage {
     const { trace, run, reused } = observation;

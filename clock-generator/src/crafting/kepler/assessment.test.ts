@@ -65,7 +65,7 @@ test("an isolated proposal earns its own proof and plain replay without an ordin
             { iron: product, cable, product: iron }, { iron, cable: iron, product },
             { iron: 99, cable, product }, { iron, cable: 99, product }, { iron, cable, product: 99 },
         ]) reject({ ...proposal, arms });
-        reject({ ...proposal, periodTicks: proposal.periodTicks + 1 });
+        reject({ ...proposal, periodTicks: proposal.periodTicks + 1 as typeof proposal.periodTicks });
         reject(proposal, { ...clock, judged_output_wait: 1 });
         reject(proposal, { ...clock, ranking: { ...clock.ranking, runs_fast: 0.01 } });
         const longer = structuredClone(clock);
@@ -76,7 +76,7 @@ test("an isolated proposal earns its own proof and plain replay without an ordin
         for (const row of longer.assessment.proof_ledger!) {
             if (row.status === "proved") Object.assign(row.evidence, { repeat_ticks: period });
         }
-        reject({ ...proposal, periodTicks: period }, longer);
+        reject({ ...proposal, periodTicks: period as typeof proposal.periodTicks }, longer);
         for (const id of [iron, cable, product]) {
             const other = structuredClone(proposal);
             other.windows["inserter:" + id][0].end++;
@@ -124,7 +124,7 @@ test("same phase count cannot authorize another stage, pass, wait, proof or arm 
             else process.env.CLOCK_PROOF_PHASES = prior;
         }
         expect(process.env.CLOCK_PROOF_PHASES).toBe(prior);
-        reject(request, { ...proposal, periodTicks: proposal.periodTicks + 1 });
+        reject(request, { ...proposal, periodTicks: proposal.periodTicks + 1 as typeof proposal.periodTicks });
         const { iron, cable } = proposal.arms;
         reject(request, { ...proposal, arms: { ...proposal.arms, iron: cable, cable: iron } });
         const changed = structuredClone(proposal);

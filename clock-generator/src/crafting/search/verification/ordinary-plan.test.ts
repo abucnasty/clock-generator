@@ -8,6 +8,7 @@ import { bindJudgment } from "./provenance";
 import type { OrdinaryPlan, OrdinaryObservation } from "./ordinary-plan";
 
 let api: typeof import("./ordinary-plan");
+const compareStarts = (...args: Parameters<typeof api.startDiagnostics>) => api.startDiagnostics(...args).coverage;
 const present = existsSync(resolve(__dirname, "ordinary-plan.ts"));
 beforeAll(async () => {
     // Exercise the existing ledger on the predecessor before the plan module exists.
@@ -57,24 +58,24 @@ it.runIf(present)("compares exact fractional shifts and distinguishes absent pic
     expect(p.offsets).toEqual([0,2,4,6,8,10,12.5,14.5,16.5,18.5,20.5,22.5]);
     expect(p.ticks).toBe(0);
     const q = api.ordinaryPlan(request, "find", pass, { ...proposal, pickups: undefined });
-    expect(api.compareStarts(q, observation(q))).toBe("unknown");
+    expect(compareStarts(q, observation(q))).toBe("unknown");
     const plan = assessed();
-    expect(api.compareStarts(plan, observation(plan, { judged_offsets: [...full].reverse() }))).toBe("different");
-    expect(api.compareStarts(plan, observation(plan, { ...early, mode: "initial" }, true))).toBe("different");
-    expect(api.compareStarts(plan, observation(plan, { ...early, mode: "long_run_only" }))).toBe("different");
+    expect(compareStarts(plan, observation(plan, { judged_offsets: [...full].reverse() }))).toBe("different");
+    expect(compareStarts(plan, observation(plan, { ...early, mode: "initial" }, true))).toBe("different");
+    expect(compareStarts(plan, observation(plan, { ...early, mode: "long_run_only" }))).toBe("different");
 });
 
 it.runIf(present)("continues only the same capture and validates the unshifted source", () => {
     const capture = api.ordinaryPlan(request, "full", { kind: "capture", phases: 12, ticks: 36000 }, proposal);
     const source = observation(capture, { ...sample, ...early, mode: "long_run_only" });
-    expect(api.compareStarts(capture, source)).toBe("long_run_only");
-    expect(api.compareStarts(capture, observation(capture, sample))).toBe("different");
-    expect(api.compareStarts(capture, observation(capture, { ...source.trace, judged_offsets: [0,1] }))).toBe("different");
+    expect(compareStarts(capture, source)).toBe("long_run_only");
+    expect(compareStarts(capture, observation(capture, sample))).toBe("different");
+    expect(compareStarts(capture, observation(capture, { ...source.trace, judged_offsets: [0,1] }))).toBe("different");
     const finish = api.ordinaryPlan(request, "full", { kind: "continue", phases: 12, ticks: 36000 }, proposal, source);
     const row = observation(finish, sample);
-    expect(api.compareStarts(finish, row)).toBe("sampled");
-    expect(api.compareStarts(finish, { ...row, reused: { ...source.run } })).toBe("different");
-    expect(api.compareStarts(finish, { ...row, run: source.run })).toBe("different");
+    expect(compareStarts(finish, row)).toBe("sampled");
+    expect(compareStarts(finish, { ...row, reused: { ...source.run } })).toBe("different");
+    expect(compareStarts(finish, { ...row, run: source.run })).toBe("different");
 });
 
 it.runIf(present)("requires retained shifted evidence and obeys local cut suppression", () => {
@@ -83,12 +84,12 @@ it.runIf(present)("requires retained shifted evidence and obeys local cut suppre
     const plan = api.ordinaryPlan(request, "find", pass, proposal, prior);
     const retained = observation(plan, { ...early, effective_phases: 12, mode: "retained" }, true);
     retained.run.check.start_phases_checked = 12;
-    expect(api.compareStarts(plan, retained)).toBe("retained");
+    expect(compareStarts(plan, retained)).toBe("retained");
     const suppressed = api.ordinaryPlan(request, "find", { ...pass, suppress_cut: true }, proposal, prior);
-    expect(api.compareStarts(suppressed, { ...retained, plan: suppressed })).toBe("different");
+    expect(compareStarts(suppressed, { ...retained, plan: suppressed })).toBe("different");
     expect(request.confirmation_cut).toBe(true);
     prior.trace.judged_offsets = [0];
-    expect(api.compareStarts(plan, retained)).toBe("different");
+    expect(compareStarts(plan, retained)).toBe("different");
 });
 
 it.runIf(present)("rechecks strict pickups following quick trials", () => {
@@ -97,9 +98,9 @@ it.runIf(present)("rechecks strict pickups following quick trials", () => {
     const quick = api.ordinaryPlan(request, "find", { kind: "quick", wait: 3 }, moving);
     const prior = observation(quick, { ...sample, long_run_ticks: 0, pickups });
     const plan = api.ordinaryPlan(request, "find", pass, moving, prior);
-    expect(api.compareStarts(plan, observation(plan, { pickups }))).toBe("sampled");
-    expect(api.compareStarts(plan, observation(plan, { pickups: [{ ...pickups[0], reused: true }] }))).toBe("different");
-    expect(api.compareStarts(plan, observation(plan, { reused_long_run: true, pickups }))).toBe("different");
+    expect(compareStarts(plan, observation(plan, { pickups }))).toBe("sampled");
+    expect(compareStarts(plan, observation(plan, { pickups: [{ ...pickups[0], reused: true }] }))).toBe("different");
+    expect(compareStarts(plan, observation(plan, { reused_long_run: true, pickups }))).toBe("different");
 });
 
 it.runIf(present)("keeps complete exhaustive evidence after a cut", () => {
@@ -107,13 +108,13 @@ it.runIf(present)("keeps complete exhaustive evidence after a cut", () => {
     const exhaustive = { phases_checked: 224, holds: true, proven: true, unresolved_phases: 0, merged_phases: 0, ticks: 800 };
     const row = observation(plan, { mode: "exhaustive", exhaustive_requested: true, effective_phases: 12,
         judged_offsets: Array.from({ length: 224 }, (_, i) => i), exhaustive }, true);
-    expect(api.compareStarts(plan, row)).toBe("proved");
+    expect(compareStarts(plan, row)).toBe("proved");
     exhaustive.unresolved_phases = 1;
-    expect(api.compareStarts(plan, row)).toBe("different");
+    expect(compareStarts(plan, row)).toBe("different");
     exhaustive.proven = false;
     row.run.check.start_phases_proven = false;
     row.run.check.unresolved_start_phases = 1;
-    expect(api.compareStarts(plan, row)).toBe("sampled");
+    expect(compareStarts(plan, row)).toBe("sampled");
 });
 
 it.runIf(present)("checks loss and layout order even without native slot indices", () => {
@@ -184,27 +185,27 @@ it.runIf(present)("keeps failed, discarded, suppressed and cut outcomes distinct
     const plan = assessed();
     const failed = observation(plan);
     failed.run.check.holds = false;
-    expect(api.compareStarts(plan, failed)).toBe("different");
-    expect(api.compareStarts(plan, { plan, run: null, trace: { ...failed.trace, mode: "discarded", ...early } })).toBe("different");
+    expect(compareStarts(plan, failed)).toBe("different");
+    expect(compareStarts(plan, { plan, run: null, trace: { ...failed.trace, mode: "discarded", ...early } })).toBe("different");
     const cut = observation(plan, { effective_phases: 12, judged_offsets: dozen }, true);
-    expect(api.compareStarts(plan, cut)).toBe("cut");
+    expect(compareStarts(plan, cut)).toBe("cut");
     const wrong = api.ordinaryPlan(request, "find", { ...pass, suppress_cut: true }, proposal);
-    expect(api.compareStarts(wrong, { ...cut, plan: wrong })).toBe("different");
+    expect(compareStarts(wrong, { ...cut, plan: wrong })).toBe("different");
 });
 
 it.runIf(present)("rejects a retained full check without its source or with extra judgments", () => {
     const plan = assessed();
     const retained = observation(plan, { ...early, mode: "retained", effective_phases: 12 }, true);
-    expect(api.compareStarts(plan, retained)).toBe("different");
+    expect(compareStarts(plan, retained)).toBe("different");
     const planned = api.ordinaryPlan(request, "find", { kind: "planned", wait: 3 }, proposal);
     const prior = observation(planned, sample);
     const next = api.ordinaryPlan(request, "find", pass, proposal, prior);
     const extra = observation(next, { ...sample, ...early, mode: "retained", effective_phases: 12, judged_offsets: dozen }, true);
-    expect(api.compareStarts(next, extra)).toBe("different");
+    expect(compareStarts(next, extra)).toBe("different");
     const stale = observation(next, { ...early, mode: "retained", effective_phases: 12 }, true);
     stale.run.check.start_phases_checked = 12;
     prior.trace.long_run_ticks = 0;
-    expect(api.compareStarts(next, stale)).toBe("different");
+    expect(compareStarts(next, stale)).toBe("different");
 });
 
 it.runIf(present)("treats missing proof, lost layout and skipped suffix separately from wrong rows", () => {
@@ -217,7 +218,7 @@ it.runIf(present)("treats missing proof, lost layout and skipped suffix separate
     const all = api.ordinaryPlan({ ...request, prove_start_phases: true }, "full", pass, proposal);
     const missing = observation(all, { mode: "exhaustive", exhaustive_requested: true,
         judged_offsets: Array.from({ length: 224 }, (_, i) => i) });
-    expect(api.compareStarts(all, missing)).toBe("unknown");
+    expect(compareStarts(all, missing)).toBe("unknown");
 });
 
 
@@ -233,15 +234,15 @@ it.runIf(present)("records a first-span failure before pickups even during captu
         { ...proposal, pickups: () => { throw Error("unreached pickup plan"); } });
     const row = failure(p, { ...sample, mode: "initial", judged_offsets: [0] }, 0);
     row.run.check.first_check_failed = true;
-    expect(api.compareStarts(p, row)).toBe("failed");
+    expect(compareStarts(p, row)).toBe("failed");
     row.trace.effective_phases = undefined;
-    expect(api.compareStarts(p, row)).toBe("different");
+    expect(compareStarts(p, row)).toBe("different");
     row.trace.effective_phases = 12;
     row.trace.exhaustive_requested = true;
-    expect(api.compareStarts(p, row)).toBe("different");
+    expect(compareStarts(p, row)).toBe("different");
     row.trace.exhaustive_requested = false;
     row.trace.reused_long_run = true;
-    expect(api.compareStarts(p, row)).toBe("different");
+    expect(compareStarts(p, row)).toBe("different");
 });
 
 it.runIf(present)("stops at the failing pickup and verifies its exact unreused phases", () => {
@@ -252,29 +253,29 @@ it.runIf(present)("stops at the failing pickup and verifies its exact unreused p
     const phases = { arm: [1,2] as const };
     const row = failure(p, { mode: "initial", judged_offsets: [0], pickups: [{ phases, reused: false }] }, 0);
     row.run.check.failed_pickup_phases = phases;
-    expect(api.compareStarts(p, row)).toBe("failed");
+    expect(compareStarts(p, row)).toBe("failed");
     row.run.check.failed_pickup_phases = { arm: [2,1] };
-    expect(api.compareStarts(p, row)).toBe("different");
+    expect(compareStarts(p, row)).toBe("different");
     row.run.check.failed_pickup_phases = phases;
     row.trace.pickups[0].reused = true;
-    expect(api.compareStarts(p, row)).toBe("different");
+    expect(compareStarts(p, row)).toBe("different");
 });
 
 it.runIf(present)("requires the exact sampled failure prefix and recognizes a deferred order reset", () => {
     const p = assessed();
     const row = failure(p, { judged_offsets: [0,2,4] }, 4);
-    expect(api.compareStarts(p, row)).toBe("failed");
+    expect(compareStarts(p, row)).toBe("failed");
     row.trace.judged_offsets = [0,3,4];
-    expect(api.compareStarts(p, row)).toBe("different");
+    expect(compareStarts(p, row)).toBe("different");
     row.trace.judged_offsets = [0,2,4];
     row.run.check.failed_start_offset = 2;
-    expect(api.compareStarts(p, row)).toBe("different");
+    expect(compareStarts(p, row)).toBe("different");
     const screen = api.ordinaryPlan(request, "find", { kind: "screen", ticks: 36000, phases: 12, defer_orders: true }, proposal);
     const order = failure(screen, sample, 0);
     Object.assign(order.run.check, { failed_taker_order: "local", taker_orders_checked: 2, start_phases_checked: 1 });
-    expect(api.compareStarts(screen, order)).toBe("failed");
+    expect(compareStarts(screen, order)).toBe("failed");
     order.trace.judged_offsets = [0];
-    expect(api.compareStarts(screen, order)).toBe("different");
+    expect(compareStarts(screen, order)).toBe("different");
 });
 
 it.runIf(present)("validates a counter proof that stopped at the first failing physical tick", () => {
@@ -282,15 +283,15 @@ it.runIf(present)("validates a counter proof that stopped at the first failing p
     const exhaustive = { holds: false, proven: true, phases_checked: 3, failed_start_offset: 2,
         merged_phases: 0, unresolved_phases: 0, ticks: 60 };
     const row = failure(plan, { mode: "exhaustive", exhaustive_requested: true, exhaustive, judged_offsets: [0,1,2] }, 2);
-    expect(api.compareStarts(plan, row)).toBe("failed");
+    expect(compareStarts(plan, row)).toBe("failed");
     exhaustive.failed_start_offset = 1;
-    expect(api.compareStarts(plan, row)).toBe("different");
+    expect(compareStarts(plan, row)).toBe("different");
     exhaustive.failed_start_offset = 2;
     row.trace.judged_offsets = [0,2,1];
-    expect(api.compareStarts(plan, row)).toBe("different");
+    expect(compareStarts(plan, row)).toBe("different");
     row.trace.judged_offsets = [0,1,2];
     exhaustive.holds = true;
-    expect(api.compareStarts(plan, row)).toBe("different");
+    expect(compareStarts(plan, row)).toBe("different");
 });
 
 it.runIf(present)("requires a strict nullable screen with complete pickups before discard", () => {
@@ -299,28 +300,28 @@ it.runIf(present)("requires a strict nullable screen with complete pickups befor
     const trace = observation(plan, { ...sample, ...early, mode: "discarded", interval: { first_tick: 1, end_tick: 100 },
         pickups: [{ phases: { arm: [1,2] }, reused: false }] }).trace;
     const row = { plan, trace, run: null };
-    expect(api.compareStarts(plan, row)).toBe("discarded");
+    expect(compareStarts(plan, row)).toBe("discarded");
     trace.exhaustive_requested = false;
-    expect(api.compareStarts(plan, row)).toBe("different");
+    expect(compareStarts(plan, row)).toBe("different");
     trace.exhaustive_requested = undefined;
     trace.pickups = [];
-    expect(api.compareStarts(plan, row)).toBe("different");
+    expect(compareStarts(plan, row)).toBe("different");
     const quick = api.ordinaryPlan(request, "find", { kind: "quick", discard_after_long_run: true }, proposal);
-    expect(api.compareStarts(quick, { plan: quick, run: null, trace: { ...trace, long_run_ticks: 0 } })).toBe("different");
+    expect(compareStarts(quick, { plan: quick, run: null, trace: { ...trace, long_run_ticks: 0 } })).toBe("different");
 });
 
 it.runIf(present)("separates an inherited cut marker and reports cross-proposal reuse without borrowing proof", () => {
     const source = api.ordinaryPlan(request, "find", pass, proposal);
     const prior = observation(source, { effective_phases: 12, judged_offsets: dozen }, true);
-    expect(api.compareStarts(source, prior)).toBe("cut");
+    expect(compareStarts(source, prior)).toBe("cut");
     const planned = { kind: "planned", wait: 3 } as const;
     const next = api.ordinaryPlan(request, "find", planned, proposal, prior);
     const row = observation(next, sample);
     row.run.check.confirmation_cut = prior.run.check.confirmation_cut;
-    expect(api.compareStarts(next, row)).toBe("sampled");
+    expect(compareStarts(next, row)).toBe("sampled");
     const other = api.ordinaryPlan(request, "find", planned, { ...proposal }, prior);
     const foreign = { ...row, plan: other };
-    expect(api.compareStarts(other, foreign)).toBe("different");
+    expect(compareStarts(other, foreign)).toBe("different");
     expect(api.startDiagnostics(other, foreign)).toMatchObject({ cross_proposal: true, observed: "sampled", coverage: "different" });
 });
 
@@ -346,27 +347,27 @@ it.runIf(present)("checks the original offsets through successive retained confi
         return row;
     }
     const kept = retain(retain(original));
-    expect(api.compareStarts(kept.plan, kept)).toBe("retained");
+    expect(compareStarts(kept.plan, kept)).toBe("retained");
     original.trace.judged_offsets = [0];
-    expect(api.compareStarts(kept.plan, kept)).toBe("different");
+    expect(compareStarts(kept.plan, kept)).toBe("different");
 });
 
 it.runIf(present)("validates failures in the long run and the first taker-order check before shifted starts", () => {
     const plan = assessed();
     const row = failure(plan, { mode: "initial", judged_offsets: [0], interval: { first_tick: 1, end_tick: 100 } }, 0);
-    expect(api.compareStarts(plan, row)).toBe("failed");
+    expect(compareStarts(plan, row)).toBe("failed");
     Object.assign(row.run.check, { failed_taker_order: "local", taker_orders_checked: 2 });
-    expect(api.compareStarts(plan, row)).toBe("failed");
+    expect(compareStarts(plan, row)).toBe("failed");
     row.run.check.taker_orders_checked = 1;
-    expect(api.compareStarts(plan, row)).toBe("different");
+    expect(compareStarts(plan, row)).toBe("different");
 });
 
 it.runIf(present)("a requested proof can still yield only sampled starts", () => {
     const plan = api.ordinaryPlan({ ...request, prove_start_phases: true }, "full", pass, proposal);
     const row = observation(plan, { exhaustive_requested: true });
-    expect(api.compareStarts(plan, row)).toBe("sampled");
+    expect(compareStarts(plan, row)).toBe("sampled");
     row.run.check.start_phases_proven = true;
-    expect(api.compareStarts(plan, row)).toBe("different");
+    expect(compareStarts(plan, row)).toBe("different");
 });
 
 it.runIf(present)("checks numeric waits against the active pass and verdict", () => {
@@ -417,19 +418,19 @@ it.runIf(present)("allows a strict pickup failure after a quick pass but not a f
     const plan = api.ordinaryPlan(request, "find", pass, moving, source);
     const row = failure(plan, { mode: "initial", judged_offsets: [0], pickups }, 0);
     row.run.check.failed_pickup_phases = phases;
-    expect(api.compareStarts(plan, row)).toBe("failed");
+    expect(compareStarts(plan, row)).toBe("failed");
     row.trace.pickups = [{ phases, reused: true }];
-    expect(api.compareStarts(plan, row)).toBe("different");
+    expect(compareStarts(plan, row)).toBe("different");
     const bad = failure(quick, { ...sample, mode: "initial", long_run_ticks: 0, judged_offsets: [0], pickups }, 0);
-    expect(api.compareStarts(quick, bad)).toBe("different");
+    expect(compareStarts(quick, bad)).toBe("different");
 });
 
 it.runIf(present)("keeps an original failed capture when completion returns it unchanged", () => {
     const plan = api.ordinaryPlan(request, "full", { kind: "capture", ticks: 36000, phases: 12 }, proposal);
     const prior = failure(plan, { ...sample, mode: "initial", judged_offsets: [0] }, 0);
-    expect(api.compareStarts(plan, prior)).toBe("failed");
+    expect(compareStarts(plan, prior)).toBe("failed");
     const continuation = api.ordinaryPlan(request, "full", { kind: "continue", ticks: 36000, phases: 12 }, proposal, prior);
-    expect(api.compareStarts(continuation, observation(continuation, sample))).toBe("different");
+    expect(compareStarts(continuation, observation(continuation, sample))).toBe("different");
 });
 
 it.runIf(present)("rejects one-copy rows with a layout and impossible early-stop prefixes", () => {
