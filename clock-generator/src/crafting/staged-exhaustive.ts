@@ -82,7 +82,7 @@ const judgedWaits = (captures: readonly StagedCapture[]) =>
  * Runs layer 2 after layer 1, in the staged generation observing: from layer 1's captures and manifest, read as they stand, and appending
  * to the captures as it runs. Gives the waits and the build's output swing limit.
  */
-export function runLayerTwo(config: Config, options: GenerateClockOptions, captures: StagedCapture[], manifest: readonly StagedSlotRow[], model: PreferenceModel = openOrdinaryModel()):
+export function runLayerTwo(config: Config, options: GenerateClockOptions, captures: StagedCapture[], manifest: readonly StagedSlotRow[], model: PreferenceModel = openOrdinaryModel(), original = config):
     { waits: StagedWaits; limit: OutputSwingLimit | undefined } {
     const layer1 = ascending([
         ...manifest.filter(row => row.layer === 1).flatMap(row => { const wait = waitOf(row.pass); return wait === null ? [] : [wait]; }),
@@ -96,7 +96,7 @@ export function runLayerTwo(config: Config, options: GenerateClockOptions, captu
         // new work: nothing the backend's job kept from layer 1 or an earlier pass answers this one
         if (!freshRunBackend()) throw new Error("generateStaged: the exhaustive coverage needs a backend that can start a fresh job (Node's native session)");
         const from = captures.length;
-        const { limit } = generateStagedLayerTwoPass(config, options, wait, model);
+        const { limit } = generateStagedLayerTwoPass(config, options, wait, model, original);
         const pass: StagedPass = wait === null ? "unrestricted" : `wait:${wait}`;
         const exposed = ascending(judgedWaits(captures.slice(from).filter(capture => capture.layer === 2 && capture.pass === pass)));
         waits.passes.push(pass);

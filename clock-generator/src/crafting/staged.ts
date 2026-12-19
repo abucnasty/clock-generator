@@ -18,7 +18,8 @@ import { toPortable, type CompactStateTransitionHistory } from "./sequence/compa
 import { freshRunBackend } from "./plan/run-backend";
 import { createHash } from "crypto";
 import type { Config } from "../config/schema";
-import { generateClockAlternativesWithModel, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
+import { stagesFor } from "./search/ordinary/stages";
+import { generateStageAlternatives, type ClockAlternative, type ClockAlternativesResult } from "./alternatives";
 import { stageLogs, makerLogOn, stageTicksEventOf, withMakerLog, type MakerLogEvent, type MakerLogSink } from "./maker-log";
 import type { BlueprintGenerationResult, GenerateClockOptions } from "./plan/unclocked-run";
 import { clockProofOf, type ClockProof } from "./proof-ledger";
@@ -344,8 +345,9 @@ function runStage(model: PreferenceModel, config: Config, options: StagedOptions
     // Keep the verification input identical across the fresh jobs. Only the explicit stage controls the search gates.
     const deeper = deeperConfigOf(config);
     if (options.stages !== "full") generation.prove_selected_clock = false;
-    generation.search_stage = finding ? "find" : options.stages === "full" ? "full" : "improve";
-    const layerOne = () => generateClockAlternativesWithModel(model, deeper, { ...generation, makerLog: sink });
+    if (stage_name !== "find" && stage_name !== "improve" && stage_name !== "full") throw refused("unexpected search stage");
+    generation.search_stage = stage_name;
+    const layerOne = () => generateStageAlternatives(model, config, deeper, { ...generation, makerLog: sink });
     let layer_two: ReturnType<typeof runLayerTwo> | undefined;
     // inside a ledger already open (the blast's, around each job) the run's own log counts to that one and gives no ticks: read what it
     // counted after this mark instead
@@ -356,7 +358,7 @@ function runStage(model: PreferenceModel, config: Config, options: StagedOptions
             const legacy = layerOne();
             // layer 2 makes no explored strategy and keeps no log of its own: it reports beside layer 1's selection
             const { explore_strategies: _explore, makerLog: _log, ...layer_options } = generation;
-            layer_two = runLayerTwo(deeper, layer_options, captures, manifest, model);
+            layer_two = runLayerTwo(deeper, layer_options, captures, manifest, model, config);
             return legacy;
         }, { repeat_check: generation.maker_log_repeat_check === true }, result => result.alternatives));
     if (mark !== undefined) {
@@ -420,13 +422,16 @@ export function generateStaged(config: Config, options: StagedOptions): StagedRe
     checkedCoverage(options);
     freshRunBackend();
     const logs = stageLogs(options.makerLog);
-    const found = runStage(openOrdinaryModel(), config, { ...options, stages: "find", coverage: "deeper-as-today", makerLog: logs.find }, "find");
-    if (options.stages === "find") {
+    const [first, next] = stagesFor(options.stages);
+    if (first !== "find") throw refused("expected an initial Find stage");
+    const found = runStage(openOrdinaryModel(), config, { ...options, stages: first, coverage: "deeper-as-today", makerLog: logs.find }, first);
+    if (next === undefined) {
         logs.finishFind();
         return found;
     }
     freshRunBackend();
-    const improved = runStage(openOrdinaryModel(), config, { ...options, makerLog: logs.improve }, options.stages === "full" ? "full" : "improve");
+    if (next !== "full" && next !== "improve") throw refused("unexpected deeper stage");
+    const improved = runStage(openOrdinaryModel(), config, { ...options, makerLog: logs.improve }, next);
     const stage_ticks = stageCosts(found, improved);
     const rows = [...found.ledger.rows, ...improved.ledger.rows];
     const ledger = ledgerOf({ event: "ticks", rows }, { event: "stage_ticks", rows: rows.map(row => ({
