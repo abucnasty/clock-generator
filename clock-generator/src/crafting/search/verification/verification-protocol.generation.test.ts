@@ -49,3 +49,18 @@ test.each([
     expect(facts.events.signals?.ticks).toBe(facts.events.wake_ups?.ticks);
     expect(facts.events.wake_ups?.first_tick).toBeNull();
 });
+
+test("the ordinary generator binds its original checks, reused starts, losses and selected listing", async () => {
+    const { observeVerification } = await import("./record");
+    const config = parseConfigFromObject(sample());
+    const events: import("./record").VerificationEvent[] = [];
+    const result = observeVerification(event => events.push(event), () => generateClockAlternatives(config, { logger: quiet }));
+    const selected = result.alternatives[result.selected_index];
+    expect(events.some(e => e.kind === "starts" && e.plan.prior && e.diagnostics.observed !== "different")).toBe(true);
+    expect(events.some(e => e.kind === "loss" && !e.reused && e.reports.length)).toBe(true);
+    const match = events.find(e => e.kind === "listing" && e.facts.starts?.check === selected.result.stability_check.as_built);
+    if (match?.kind !== "listing") throw new Error("missing selected occurrence");
+    expect(match.facts.starts?.trace?.requested_phases).toBe(112);
+    expect(match.facts.events.wake_ups?.first_tick).toEqual(expect.any(Number));
+    expect(match.comparison?.span).toBe("long_run");
+});
