@@ -13,6 +13,7 @@ import type { AsBuiltRun } from "../../src/crafting/trial";
 // The built engine calls these modules through the CommonJS exports that Node caches.
 const requireBuilt = createRequire(__filename);
 const routing = requireBuilt("../../dist/crafting/enable-control-router.js") as typeof import("../../src/crafting/enable-control-router");
+const tasks = requireBuilt("../../dist/crafting/alternatives-tasks.js") as typeof import("../../src/crafting/alternatives-tasks");
 const selected_tasks = requireBuilt("../../dist/crafting/tighten-selected-task.js") as typeof import("../../src/crafting/tighten-selected-task");
 const trials = requireBuilt("../../dist/crafting/trial.js") as typeof import("../../src/crafting/trial");
 const verification = requireBuilt("../../dist/crafting/trial-as-built.js") as typeof import("../../src/crafting/trial-as-built");
@@ -31,23 +32,29 @@ export function captureTightenSelectedInput<T>(run: () => T): {
     untightened: ClockAlternative | undefined;
     input: TightenSelectedInput | undefined;
 } {
-    const originalMerged = selected_tasks.mergedWindowReplacementOf;
+    const project = tasks.tightenSelectedInputOf;
+    const owners = new WeakMap<TightenSelectedInput, ClockAlternative>();
     const originalTask = selected_tasks.tightenSelectedTaskOf;
     let untightened: ClockAlternative | undefined;
     let input: TightenSelectedInput | undefined;
-    const mergedSpy = vi.spyOn(selected_tasks, "mergedWindowReplacementOf").mockImplementation((runs, selected) => {
-        untightened = selected as ClockAlternative;
-        return originalMerged(runs, selected);
+    // The planner receives a projection. Follow the exact input back to the rich CLI occurrence.
+    const projection = vi.spyOn(tasks, "tightenSelectedInputOf").mockImplementation((clock, wait) => {
+        const value = project(clock, wait);
+        if (value) owners.set(value, clock);
+        return value;
     });
     const taskSpy = vi.spyOn(selected_tasks, "tightenSelectedTaskOf").mockImplementation((...args) => {
         const task = originalTask(...args);
-        if (task !== null) input = JSON.parse(JSON.stringify(task.input)) as TightenSelectedInput;
+        if (task !== null) {
+            untightened = owners.get(args[0]!.tightenInput!);
+            input = JSON.parse(JSON.stringify(task.input)) as TightenSelectedInput;
+        }
         return task;
     });
     try {
         return { result: run(), untightened, input };
     } finally {
-        mergedSpy.mockRestore();
+        projection.mockRestore();
         taskSpy.mockRestore();
     }
 }

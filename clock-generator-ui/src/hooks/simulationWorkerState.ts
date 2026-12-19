@@ -2,7 +2,7 @@ import type { InternalError } from '../utils/internalError';
 import type { ValidationDiagnostic } from '../utils/buildValidation';
 import { useSyncExternalStore } from 'react';
 import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress } from 'clock-generator/browser';
-import { ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, rebindOrdinary, type OrdinaryBinding, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
+import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, rebindOrdinary, type OrdinaryBinding, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState } from 'clock-generator/browser';
 import type { FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import type { FindPreviewTracker, coordinatedSourcesInputOf } from 'clock-generator/light';
@@ -244,7 +244,9 @@ function reusable(g: Generation, response: SavedResponse, task: ClockAlternative
         const row = evidence.saved.rows[index];
         if (!row || !row.origin || !Array.isArray(row.lineage) || !Number.isSafeInteger(row.ordinal) || row.ordinal < 0) return false;
         const ledger = clock.assessment.proof_ledger;
-        if ((ledger && row.proof === null) || (clock.proofIdentity && !row.priceable)) return false;
+        const proof = ledger === undefined ? null : canonicalVerificationJson(replay
+            ? { identity: replay.identity, ledger, recipes: replay.recipes } : ledger);
+        if (row.proof !== proof || (clock.proofIdentity && !row.priceable)) return false;
         if (replay) {
             if (!row.priceable || !ledger || replay.identity?.id !== clock.id
                 || typeof replay.identity.clock_sha256 !== 'string' || !replay.identity.clock_sha256.trim()

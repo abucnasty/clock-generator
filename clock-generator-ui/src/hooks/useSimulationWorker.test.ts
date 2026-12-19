@@ -3,7 +3,7 @@ import { answerPlan, call, config, cores, finishTask, flush, generate, initializ
 import { act } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask, ConfigValidation } from 'clock-generator/browser';
-import { observeFills, type FillReport } from 'clock-generator/light';
+import { canonicalVerificationJson, observeFills, type FillReport } from 'clock-generator/light';
 import type {
     ClockAlternativeRunView, ClockAlternativeView, RepeatedUnitsRecovery, TaskCompletedResponse,
 } from '../worker/types';
@@ -221,7 +221,7 @@ describe('priced proof replies', () => {
                 primarySignature: 'primary', tasks: [region], assumptions: { startDependenceRequested: false } });
             const priceable = mode === 'missing replay' || mode === 'missing pilot' || mode === 'empty owner';
             const absent = mode === 'missing evidence';
-            const row = { controls: '{}', plan: 'full', required: !absent, priceable, proof: absent ? null : JSON.stringify(ledger),
+            const row = { controls: '{}', plan: 'full', required: !absent, priceable, proof: absent ? null : canonicalVerificationJson(ledger),
                 origin: clock.id, lineage: [clock.id], ordinal: 0 };
             const saved = { wait: null, engine: mode === 'old engine' ? (ORDINARY_ENGINE_REVISION.startsWith('a') ? 'b' : 'a').repeat(64) : ORDINARY_ENGINE_REVISION, model: mode === 'old model' ? 'ordinary-1' : 'ordinary-v1',
                 plan: 'full', rows: [row] };
@@ -2231,7 +2231,7 @@ describe('ordinary worker ownership', () => {
         generate();
         const worker = workers[0];
         const { runId } = worker.requests('plan')[0];
-        const row = { controls: '{}', plan: 'full', proof: '0', origin: 'p', lineage: ['p'], ordinal: 0, required: false, priceable: false };
+        const row = { controls: '{}', plan: 'full', proof: null, origin: 'p', lineage: ['p'], ordinal: 0, required: false, priceable: false };
         const saved = { wait: null, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full', rows: [row] };
         const deeper = field === 'task plan' ? { ...saved, plan: 'changed' } : field in row ? { ...saved, rows: [{ ...row, [field]: 'changed' }] } : { ...saved, [field]: 'changed' };
         worker.send({ type: 'planned', runId, primarySignature: 'primary', context: { regions: {} } as ClockAlternativeContext,

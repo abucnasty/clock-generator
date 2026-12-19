@@ -1,3 +1,4 @@
+import { canonicalVerificationJson } from 'clock-generator/light';
 import { proofClocksOf } from '../worker/types';
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
@@ -44,7 +45,9 @@ class WorkerTransport {
             const saved = { wait: data.type === 'short-period-completed' ? null : prepared_wait, engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', plan: 'full',
                 rows: rows.map((clock, ordinal) => ({ controls: JSON.stringify(clock.clockWindows ?? {}),
                     plan: 'full', required: !!clock.assessment.proof_ledger, priceable: !!replays?.[ordinal],
-                    proof: String(ordinal), origin: clock.id, lineage: [clock.id], ordinal })) };
+                    proof: clock.assessment.proof_ledger === undefined ? null : canonicalVerificationJson(replays?.[ordinal]
+                        ? { ...replays[ordinal], ledger: clock.assessment.proof_ledger } : clock.assessment.proof_ledger),
+                    origin: clock.id, lineage: [clock.id], ordinal })) };
             data = Object.assign({}, data, { resumeEvidence: { saved, deeper: structuredClone(saved) } });
         }
         if (data.type === 'short-period-completed') this.short_period_replies.add(data.runId);
