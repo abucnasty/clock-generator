@@ -17,6 +17,7 @@ import { BeltPiece, BuildWorld, PlacedEntity, Point, prototypeVectorOf, tileOf, 
 import { DROP_TILE_REACH, SINK_TYPES, allowedBurnerFuels, compareText, decodedItemRef, filterLetsThrough, intersect, listOf, mergedOutlet, outsideFeedPaths, own, reaches, requestsOf, resolveInserterFilters, walkBeltLane } from './flows-helpers';
 import type { BuildFlows, CircuitSet, DrillRule, FlowsData, FlowsEntry, FlowsInputs, FlowsVector, Found, OreStep, RecyclerFlow, SectionSupplies, TargetRef } from './flows-helpers';
 
+import { editorLoaderItems } from "./ee-loader";
 import { solveFlows } from './flows-solve';
 import type { FlowInserter, FlowsSolveContext } from './flows-lanes';
 
@@ -359,6 +360,7 @@ export function flowsOf(
     const belt_chest_set = new Set(belt_chests);
 
     const solve_ctx: FlowsSolveContext = {
+        editor_loader_items: editorLoaderItems(world, geometry, reads),
         world, geometry, data, reads, answers, filters, protoOf, isItem, itemsOf, circuit_set,
         whitelist, lets, infinityFilters, slotFilters, blueprint_recipes, categoriesOf,
         furnaceRecipes, smelters, inserters, wired_arms, incoming, drill_rules, recyclers,
