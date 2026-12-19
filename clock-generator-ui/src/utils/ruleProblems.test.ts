@@ -8,7 +8,7 @@ import { NO_TIMING, type RuleTiming } from './ruleTiming';
 
 const known: RuleTiming = { cycle_ticks: 132, window_cycle_ticks: 264, from: 'check', windows: null };
 const ctx = { entity_type: 'inserter' as const, timing: known, id_prefix: 'p' };
-const { enterTick, wholeTick, endBeforeStart, endAtZero, pastWindowCycle } = PROBLEM_TEXT;
+const { enterTick, wholeTick, endBeforeStart, pastWindowCycle } = PROBLEM_TEXT;
 
 const clockedDraft = (ranges: [string, string][], window_cycle_duration = ''): EnableControlDraft => ({
     ...enableControlDraftOf(),
@@ -32,7 +32,8 @@ describe('ruleProblemsOf, Clocked', () => {
             ['asks for a whole number instead of "1.5"', [['0', '1.5']], '', [[end(), wholeTick]]],
             ['refuses an end before the start, and names the start', [['10', '5']], '', [[end(), endBeforeStart(10)]]],
             ['takes an end equal to the start (one tick)', [['12', '12']], '', []],
-            ["refuses a window that ends at tick 0, which the config file can't hold", [['0', '0']], '', [[end(), endAtZero]]],
+            ['accepts tick zero alone in a one-tick cycle', [['0', '0']], '1', []],
+            ['rejects a positive start with end zero', [['1', '0']], '', [[end(), endBeforeStart(1)]]],
             // window 1 ends on the window cycle's last tick, window 2 one past it
             ['checks the ticks against the output cycle when there is no "Repeat every"', [['0', '131'], ['0', '132'], ['140', '150']], '',
                 [[end(2), pastWindowCycle(132)], [start(3), pastWindowCycle(132)], [end(3), pastWindowCycle(132)]]],

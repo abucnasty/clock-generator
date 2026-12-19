@@ -1,4 +1,4 @@
-import { itemRef as fixtureItem } from 'clock-generator/light';
+import { configFormatProblem, withConfigFormat, itemRef as fixtureItem } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import { createDefaultRuleSet, createDefaultStatusCondition } from '../components/ruleSetUtils';
 import type { EnableControlOverride, RuleSet, Condition } from './configForm/formData';
@@ -10,7 +10,8 @@ import {
     type EnableControlDraft,
 } from './enableControlDraft';
 import { CONDITIONAL_CHIP_MAX_CHARS, ENABLE_CHIP_MAX_CHARS, describeEnableRule } from './enableRuleLabel';
-import { InserterConfigSchema } from 'clock-generator/browser';
+import { ruleProblemsOf } from './ruleProblems';
+import { InserterConfigSchema, parseConfigFromJson } from 'clock-generator/browser';
 import { effectiveInserterStackSize } from './inserterMetadata';
 import { defaultAmount, isDefaultRuleSet, replacedCount, templateRule, templatesFor, type RuleTemplateId } from './ruleTemplates';
 import { entityKey, NO_TIMING, plannedWindowsOf, ruleTimingOf, ticksText, type RuleTiming } from './ruleTiming';
@@ -252,11 +253,36 @@ describe('plannedWindowsOf', () => {
         expect(plannedWindowsOf(wrapped, 'inserter:1')).toEqual([{ start: 0, end: 5 }, { start: 250, end: 263 }]);
     });
 
-    it('widens a part that ends at tick 0 to ticks 0–1, which a rule can hold', () => {
-        const at_zero: RuleTiming = { ...timing, windows: { 'inserter:1': [{ start: 250, end: 263 }, { start: 0, end: 0 }] } };
-        expect(plannedWindowsOf(at_zero, 'inserter:1')).toEqual([{ start: 0, end: 1 }, { start: 250, end: 263 }]);
-        const single: RuleTiming = { ...timing, windows: { 'inserter:1': [{ start: 0, end: 0 }] } };
-        expect(plannedWindowsOf(single, 'inserter:1')).toEqual([{ start: 0, end: 1 }]);
+    it.each(['inserter', 'drill'] as const)('preserves tick zero through %s rule edits, copying and reopening', entity_type => {
+        const key = entityKey(entity_type, 1);
+        const zero = { start: 0, end: 0 };
+        const ore = fixtureItem('iron-ore');
+        for (const ranges of [[zero], [zero, { start: 250, end: 263 }]]) {
+            const resultsTiming = { ...timing, windows: { [key]: [...ranges].reverse() } };
+            const copied = plannedWindowsOf(resultsTiming, key);
+            expect(copied).toEqual(ranges);
+            const typed = ranges.map(({ start, end }) => ({ start: String(start), end: String(end) }));
+            for (const draft of [
+                { ...clocked_draft, ranges: typed, window_cycle_duration: '264' },
+                { ...enableControlDraftOf(undefined, { ranges: copied!, window_cycle_ticks: 264 }), mode: 'CLOCKED' as const },
+            ]) {
+                expect(ruleProblemsOf(draft, { entity_type, timing, id_prefix: 'test' })).toEqual([]);
+                const overrides = { enable_control: buildEnableControlOverride(draft) };
+                const saved = JSON.stringify(withConfigFormat({
+                    setpoint: { item: ore, items_per_second: 1, copies: 1 }, machines: [], belts: [],
+                    chests: [{ id: 1, type: 'buffer-chest', storage_size: 48, item_filter: ore }],
+                    drills: { configs: [{ id: 1, type: 'electric-mining-drill', mined_item_name: ore, speed_bonus: 0, productivity: 0,
+                        target: { type: 'chest', id: 1 }, overrides }] },
+                    inserters: [{ source: { id: 1, type: 'chest' }, sink: { id: 1, type: 'machine' }, stack_size: 4, overrides }],
+                }));
+                expect(configFormatProblem(JSON.parse(saved))).toBeNull();
+                const config = parseConfigFromJson(saved);
+                const row = entity_type === 'drill' ? config.drills?.configs[0] : config.inserters[0];
+                const control = row?.overrides?.enable_control;
+                if (control?.mode !== 'CLOCKED') throw new Error('Expected a clocked override');
+                expect(enableControlDraftOf(control)).toMatchObject({ ranges: typed, window_cycle_duration: '264' });
+            }
+        }
     });
 
     it('is null for a missing key, an entity with no window, a fractional period, or a check', () => {
