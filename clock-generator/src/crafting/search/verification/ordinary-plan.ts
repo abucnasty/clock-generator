@@ -13,7 +13,7 @@ import { FREE_RUNNING_CHECK_TICKS } from "../../trial-long-run";
 import { sampledOffsetsOf, type StartTrace } from "./coverage";
 
 type Stage = "default" | "find" | "improve" | "full" | "optimize";
-interface Request {
+export interface Request {
     readonly prove_start_phases: boolean;
     readonly prove_selected_clock: boolean;
     readonly search_for_fewer_wake_ups?: boolean;
@@ -29,7 +29,7 @@ export type OrdinaryPass = { readonly wait?: number; readonly suppress_cut?: boo
 );
 
 // The complete immutable proposal is also an attempt-local identity. Never reconstruct it from an ID.
-interface Proposal {
+export interface Proposal {
     readonly cycle: WindowCycle;
     readonly exact_window_cycle?: Ratio;
     readonly pickup_phase_cycles: boolean;
