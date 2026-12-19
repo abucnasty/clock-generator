@@ -48,7 +48,16 @@ function checked<Row extends Sample>(row: Row, evidence: RepeatCertificate, befo
 function priceProof(ledger: readonly ProofLedgerRow[], pilot: RecoveryProof): ProofUpdate {
     const rows = new Map<ProofLedgerRow, ProofLedgerRow>();
     const summary: PricedProofSummary = { pilot: "unavailable", rerun_ticks: 0, fork_ticks: 0 };
-    const result = () => ({ proof_ledger: ledger.map(row => rows.get(row) ?? row), priced_proof: summary });
+    const result = () => ({ proof_ledger: ledger.map(row => {
+        const next = rows.get(row);
+        if (!next) return row;
+        if (next !== row && row.part === "recovery" && row.status !== "not_tried"
+            && next.part === "recovery" && next.status !== "not_tried") {
+            const layout = row_layouts.get(row);
+            if (layout) row_layouts.set(next, layout);
+        }
+        return next;
+    }), priced_proof: summary });
     const samples = ledger.filter((row): row is RecoverySample => row.part === "recovery" && row.status === "sampled");
     for (const row of samples) {
         if (loss_proof_recipes.get(row)?.no_stride) rows.set(row, { ...row, reason: "no_stride" });

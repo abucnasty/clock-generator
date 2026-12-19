@@ -1,3 +1,4 @@
+import { verifiedCheck } from "../trial-as-built";
 import { itemLabel } from '../../data/item-ref';
 import type { ItemRef } from '../../data/item-ref';
 import { outputLinesOfRun, withOutputLinesOfRun } from './core-result';
@@ -32,7 +33,7 @@ import { chestDrillClockLine, chestDrillWindows } from '../chest-drill-windows';
 import { withFindProductionTrial, withdrawFindCheck } from '../find-production-preview';
 import type { TurnGroup } from '../turn-groups';
 import { AlwaysOnReason, alwaysOnReasonsOf, classifyEntities } from '../enable-control-router';
-import { AS_BUILT_START_PHASES, AsBuiltRun, FREE_RUNNING_CHECK_TICKS, completedAsBuiltCheck, laneHandRoomTrial, runAsBuiltCheck, trialWithLoopWindows } from '../trial';
+import { AS_BUILT_START_PHASES, AsBuiltRun, FREE_RUNNING_CHECK_TICKS, completedAsBuiltCheck, laneHandRoomTrial, trialWithLoopWindows } from '../trial';
 import { fractionalSwingsOf, serializeInserterClocks } from './unclocked-run-types';
 import type { BlueprintGenerationResult, ClockOnlyRun, FuelConsumptionView, GenerateClockOptions } from './unclocked-run-types';
 import { cargoWindows, clockedByConfig, fuelConsumptionView, maxSwingsPossibleOf, outputsOfBuild, serializeClockWindows, withInserterClocks } from './unclocked-run-helpers';
@@ -621,8 +622,8 @@ export function checkedClock(
         const witness = extras.witness_program !== undefined;
         // the identical check may have run for the room's trial on exactly these windows (see clockOfPlan)
         const as_built_run = clock.as_built_run !== null && windows === clock.windows ? clock.as_built_run
-            : withWitnessDeciderOrder(witness, () => withFindProductionTrial(() => discardAfterLongRun === undefined ? runAsBuiltCheck(...input, extras.through ?? "starts")
-                : runAsBuiltCheck(...input, discardAfterLongRun)));
+            : withWitnessDeciderOrder(witness, () => withFindProductionTrial(() => discardAfterLongRun === undefined ? verifiedCheck("check", ...input, extras.through ?? "starts")
+                : verifiedCheck("check", ...input, discardAfterLongRun)));
         if (as_built_run === null) {
             // A discarded retry can still fail to export. Give the caller that error without publishing a partial check.
             exportClock(plan, clock, windows, options);

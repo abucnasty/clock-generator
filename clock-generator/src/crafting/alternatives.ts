@@ -1,3 +1,4 @@
+import { recordPricing, shortVerification, verificationRequest } from "./search/verification/record";
 import { activeOutputSwingPass, nextOutputSwingPass, qualifiesAtOutputWait, withOutputSwingPass, withOutputWaitEvidence, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, type OutputSwingLimit, type OutputSwingListing, type OutputSwingPass, type OutputSwingReport } from './output-swing-pass';
 import { outputSwingLimitOf } from './plan/output-swing-limit';
 import { outputSwingLimitInsights } from './insights';
@@ -252,7 +253,7 @@ let next_find_log_run = 0;
 function generateAlternativesWithOptions(config: Config, options: GenerateClockOptions, owns_options: boolean): ClockAlternativesResult {
     try {
         const generate = (input: Config, settings: GenerateClockOptions) =>
-            withSmallerTimeStudyAllowance(input, () => generateWithStartPhaseProof(input, settings, owns_options));
+            withSmallerTimeStudyAllowance(input, () => verificationRequest(input, settings, () => generateWithStartPhaseProof(input, settings, owns_options)));
         if (options.search_stage !== undefined || config.overrides?.search_for_fewer_wake_ups !== true || currentRunMemo() !== undefined) {
             return generate(config, options);
         }
@@ -293,7 +294,7 @@ function generateWithStartPhaseProof(config: Config, options: GenerateClockOptio
                 if (attempted === undefined) {
                     attempted = inStagedPass("short_attempt", () => {
                         const short = timedMaker(SHORT_PERIOD_CLOCK_ID, () =>
-                            withOutputSwingPass(build, undefined, () => runShortPeriodClock(build, options)));
+                            withOutputSwingPass(build, undefined, () => shortVerification(() => runShortPeriodClock(build, options))));
                         noteStagedSlot(SHORT_PERIOD_CLOCK_ID, "attempted", null, short !== null);
                         return short;
                     });
@@ -333,6 +334,7 @@ function withSelectedProof(result: ClockAlternativesResult, config: Config, opti
     const ledger = selected?.assessment.proof_ledger;
     if (ledger === undefined || selected.id === SHORT_PERIOD_CLOCK_ID) return result;
     const proof = priceClockLedger(ledger);
+    recordPricing(selected, proof?.proof_ledger);
     // a staged generation's manifest: the selected clock's proof, after the passes; it makes no clock
     noteStagedSlot("priced_proof", "attempted", null, false);
     if (proof === undefined) return result;

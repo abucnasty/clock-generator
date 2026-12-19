@@ -1,3 +1,4 @@
+import { verifiedCheck } from "./trial-as-built";
 import type { Config } from "../config";
 import { EnableControlMode } from "../config/schema";
 import type { Logger } from "../common/logger";
@@ -6,7 +7,7 @@ import type { SerializableClockWindows } from "./clock";
 import { withConfirmationCut } from "./confirmation-cut";
 import { clockOnlyRunOf, fractionalSwingsOf, rebuildWindowBlueprints, type BlueprintGenerationResult } from "./plan/unclocked-run";
 import { verificationPlanningConfigOf } from "./round-robin-polling-primitive-policy";
-import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, LOOP_WINDOW_CHECK_TICKS, deciderBuildOrderOf, runAsBuiltCheck, withExportedWiring } from "./trial";
+import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, LOOP_WINDOW_CHECK_TICKS, deciderBuildOrderOf, withExportedWiring } from "./trial";
 
 type WindowRange = SerializableClockWindows[string][number];
 const MAX_EDGE_GAP = 2;
@@ -83,7 +84,7 @@ function checkedMerge(config: Config, result: BlueprintGenerationResult, clock_w
     const starts = baseline.confirmation_cut === undefined
         ? Math.max(AS_BUILT_START_PHASES, baseline.start_phases_checked) : FULL_CHECK_START_PHASES;
     const long_run_ticks = result.loop_windows === undefined ? FREE_RUNNING_CHECK_TICKS : LOOP_WINDOW_CHECK_TICKS;
-    const trial = withConfirmationCut(undefined, () => runAsBuiltCheck(as_built, windows, exact_ticks ?? ticks, logger, starts, undefined,
+    const trial = withConfirmationCut(undefined, () => verifiedCheck("merge", as_built, windows, exact_ticks ?? ticks, logger, starts, undefined,
         long_run_ticks, undefined, false, "loop-windows", fractionalSwingsOf(result.output_cycle_plan, exact_ticks), wakes => wakes > before));
     const check = trial?.check;
     const after = check?.wake_ups?.wake_ups_per_minute;

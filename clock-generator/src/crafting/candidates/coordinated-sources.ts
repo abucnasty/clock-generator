@@ -1,3 +1,4 @@
+import { compactCapture } from "../search/verification/record";
 import { itemLabel } from '../../data/item-ref';
 import type { Config } from '../../config';
 import { default_logger, Logger } from '../../common/logger';
@@ -57,7 +58,7 @@ export function coordinatedSourcesClock(
         if (known !== undefined) return known;
         const map = new Map(Object.entries(windows).map(([id, ranges]) => [id, ranges.map(range => OpenRange.from(range.start, range.end))] as const));
         let check_to_long_run: Trial["check_to_long_run"];
-        const result = finishedClock(made, map, [], lean, left_open, undefined, { through: "long-run", onAsBuilt: run => { check_to_long_run = { result: run.result, check: run.check }; } });
+        const result = finishedClock(made, map, [], lean, left_open, undefined, { through: "long-run", onAsBuilt: run => { check_to_long_run = compactCapture(run); } });
         const as_built = result.stability_check.as_built;
         const holds_to_long_run = as_built?.holds === true;
         const trial: Trial = { windows, map, result, holds_to_long_run, check_to_long_run: holds_to_long_run ? check_to_long_run : undefined,

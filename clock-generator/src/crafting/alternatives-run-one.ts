@@ -1,3 +1,6 @@
+import { recording, recordListing, recordLosses } from "./search/verification/record";
+import { ordinaryLossGroups } from "./search/verification/ordinary-plan";
+import { excessLossOf } from "./random-margins";
 import { activeOutputSwingPass, maximumOutputWait, NoAllowedOutputSwingCount, readsOutputWait, withInternalTerminalSwingCount } from './output-swing-pass';
 import { outputLinesOfRun } from './plan/core-result';
 import { rateDecimal } from '../config/setpoint-rate';
@@ -86,6 +89,7 @@ function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationRe
             built, result.clock_windows, ticks, expected, quiet, { observe_repeat_proof: true },
             (_loss, i, total) => progress?.(`Trying loss trial ${i + 1}/${total}`), undefined, [],
             fractionalSwingsOf(result.output_cycle_plan, exact_ticks)), { claim: true }));
+        recordLosses([report], false, true);
         const losses = report.losses.map(outcome => exactWitnessRecovery(outcome, ticks)
             ? outcome : { ...outcome, recovers: false, recovered_after_bins: null });
         return assessDisturbanceReport(reportOf(ticks, expected, report.undisturbed, losses, report.loss_limit, report.not_tried), report, true);
@@ -524,6 +528,26 @@ export function runAlternativeOf(
             ...(checked_lanes !== null && { checked_lanes }), ...(return_witnesses !== undefined && { return_witnesses }), ...(loss_note !== "" && { shared_lane_loss_note: loss_note.trimStart() }),
             inserter_window_count, deciders: windowDeciderCount(row.result.blueprint), ranking_window_count, assessment, verdict: clockVerdictOf(assessment), ...(judged_output_wait !== undefined && { judged_output_wait }), deadlock_risks, belt, insights,
             strategy: listed_strategy, ...(definition.beside_sources !== undefined && { beside_sources: definition.beside_sources }) };
+        if (recording()) {
+            const source = tried_as.result;
+            const copies_skipped = !tried_as.held || config.overrides?.disturbance_trials_on_copies === false
+                || !!sharedLaneCheck(tried_as)?.losses.length || tried_as.loss.disturbance_trial?.survives !== true;
+            const early_stop = disturbance_trial?.survives === false || copies_trial?.survives === false;
+            recordListing(clock, judged_listing ? source.stability_check.as_built : undefined, { copies_skipped, early_stop }, function* () {
+                const built = judgedClockOf(tried_as).config;
+                const losses = disturbanceTrialsOf(createEntityRegistryFromConfig(built), built.setpoint.item);
+                const excess = source.output_witness?.feed_gates || !source.random_margins ? null : excessLossOf(source.random_margins.crafting);
+                yield* ordinaryLossGroups(excess ? [...losses, excess] : losses);
+                const model = sharedLaneRunsOf(built, undefined, buildFeeders());
+                if (!model.lanes.some(lane => lane.shared)) return;
+                let copies_run = 0;
+                for (const [reading, entry] of model.readings.entries()) {
+                    for (const layout_index of entry.layouts.keys()) {
+                        yield* ordinaryLossGroups(losses, undefined, { copies_run: ++copies_run, reading, layout_index });
+                    }
+                }
+            });
+        }
         // for the observer of the lane checks only (lane-check-observer.ts): the rows this listing made, or why it made none
         if (laneCheckObserved()) emitLaneCheck(() => lanes_run !== null
             ? { clock_id: id, maker: row.id, ...judgedConfigOf(tried_as), outcome: "rows", rows: lanes_run.rows,

@@ -1,3 +1,4 @@
+import { verifiedCheck } from "../trial-as-built";
 import { windowCycleTicks, type WindowCycle } from "../../common/subtick-window-cycle";
 import { ChestType } from "../../common/entity-types";
 import { Config } from "../../config";
@@ -16,7 +17,7 @@ import { CodedError, reasonOf } from "../maker-log";
 import { withConfirmationCut } from "../confirmation-cut";
 import { withFindProductionTrial, withdrawFindCheck } from "../find-production-preview";
 import { BlueprintGenerationResult, GenerateClockOptions, TrialRun, alwaysEnabledByConfig, clockOfPlan, clockOnlyRunOf, exportClock, unclockedRun, windowsFromHistory } from "../plan/unclocked-run";
-import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runAsBuiltCheck, runClockOnBuild, trialWithLoopWindows } from "../trial";
+import { AS_BUILT_START_PHASES, AsBuiltRun, AsBuiltStabilityCheck, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runClockOnBuild, trialWithLoopWindows } from "../trial";
 import { withTickPurpose } from "../tick-ledger";
 import { pitchPickupsTransferWindows } from "./pitch-pickups";
 import { Confirmed, QuickTrial, SearchReport, confirm, quickTrial, search } from "./search";
@@ -351,7 +352,7 @@ function feedObserved(
     if (options.loop_windows === false || machineLoopsOf(config).length === 0) {
         return null;
     }
-    const run = runAsBuiltCheck(config, windows, window_cycle, logger, start_phases,
+    const run = verifiedCheck("check", config, windows, window_cycle, logger, start_phases,
         (n, total) => options.onProgressDetail?.(`Checking observed windows for the loop's enable windows, clock start ${n}/${total}`),
         FREE_RUNNING_CHECK_TICKS, undefined, true);
     return trialWithLoopWindows(config, windows, window_cycle, run, start_phases, logger, options.onProgressDetail, true,
@@ -386,14 +387,14 @@ export function timeStudyWindowsClock(
     const planned_windows = clock.windows;
     const planned_stable = stability_check.holds;
     const non_deriving_config: Config = { ...plan.config, overrides: { ...config.overrides, derive_clock_windows: false } };
-    const checkPlanned = () => runAsBuiltCheck(non_deriving_config, planned_windows, window_cycle, logger, AS_BUILT_START_PHASES,
+    const checkPlanned = () => verifiedCheck("planned", non_deriving_config, planned_windows, window_cycle, logger, AS_BUILT_START_PHASES,
         (n, total) => options.onProgressDetail?.(`Checking planned windows, clock start ${n}/${total}`), FREE_RUNNING_CHECK_TICKS, undefined, true);
     const planned_run = planned_stable && mode === "prefer_planned" ? withFindProductionTrial(checkPlanned) : checkPlanned();
     let planned_check = planned_run.check;
     let clock_only_run = clockOnlyRunOf(planned_run.result);
     if (planned_stable && planned_check.holds) {
         // the check just made covered the unshifted run, every pickup phase start and the long run on these windows
-        planned_check = runAsBuiltCheck(non_deriving_config, planned_windows, window_cycle, logger, FULL_CHECK_START_PHASES,
+        planned_check = verifiedCheck("confirm", non_deriving_config, planned_windows, window_cycle, logger, FULL_CHECK_START_PHASES,
             (n, total) => options.onProgressDetail?.(`Confirming planned windows, clock start ${n}/${total}`),
             FREE_RUNNING_CHECK_TICKS, { run: planned_run, long_run_ticks: FREE_RUNNING_CHECK_TICKS }, true).check;
     }

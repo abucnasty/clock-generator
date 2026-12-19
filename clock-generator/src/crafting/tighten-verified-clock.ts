@@ -1,3 +1,4 @@
+import { verifiedCheck } from "./trial-as-built";
 import { planningPeriodOf, type PlanningConfig } from '../config/planning-period';
 import type { Config } from '../config/schema';
 import { isFluidSetpoint } from '../config/setpoint-check';
@@ -12,7 +13,7 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { clockWindowsOf, type ClockWindow, type WindowRange } from './timetable';
 import type { TightenSelectedInput } from './tighten-selected-task';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runAsBuiltCheck, runClockOnBuild, withTrialWiring, type AsBuiltRun } from './trial';
+import { AS_BUILT_START_PHASES, FREE_RUNNING_CHECK_TICKS, FULL_CHECK_START_PHASES, runClockOnBuild, withTrialWiring, type AsBuiltRun } from './trial';
 import { EntityRouteError } from './enable-control-router';
 import { MAX_TIGHTEN_CONFIRMS, MAX_TIGHTEN_PASSES, beltInputs, canCloseWindow, closingOccurrences, endsAt, hasLateOpenings, mod, proposeTightenedWindows, rangesOf, toMap, withLateOpenings } from './tighten-verified-clock-proposals';
 import type { TighteningGroupProposal } from './tighten-verified-clock-proposals';
@@ -242,7 +243,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
     const observed = selected.strategy.id === "moved_output_swing" || selected.strategy.id === "time_study_windows";
     const input = (windows: SerializableClockWindows, phases: number) =>
         [build, toMap(windows), period, logger, phases, undefined, FREE_RUNNING_CHECK_TICKS, undefined, observed, "wake-ups", swings] as const;
-    const capture = recorded ?? runAsBuiltCheck(...input(clock_windows, 1), "long-run");
+    const capture = recorded ?? verifiedCheck("capture", ...input(clock_windows, 1), "long-run");
     if (capture.stock === undefined || !capture.check.holds) return null;
     if (recorded === undefined) onCapture?.({ stock: capture.stock, check: capture.check });
     // a narrower clock keeps the deciders of the clock it starts from: two inserters that share one get the same windows
@@ -269,7 +270,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
     };
     const checkpoints = screenTightening(clock_windows, groups, baseline_cost, (candidate, below) => {
         if (!keepsDeciderGroups(deciders, deciderGroupsOf(candidate, selected.wired_inserters, selected.unplanned_inserter_clocks))) return null;
-        const run = runAsBuiltCheck(...input(candidate, screen_phases), {
+        const run = verifiedCheck("screen", ...input(candidate, screen_phases), {
             screen: "tightening",
             discardAfterLongRun: wakeups => costKey({ wake_ups_per_minute: wakeups }) >= below,
         });
@@ -279,7 +280,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
         if (cost === 0) {
             const margin = marginOf(proven, candidate, period);
             if (margin === null) return null;
-            const proof = runAsBuiltCheck(...input(margin, screen_phases));
+            const proof = verifiedCheck("screen", ...input(margin, screen_phases));
             if (!proof.check.holds || proof.check.wake_ups?.wake_ups_per_minute !== 0 || !edgeIsSafe(margin, proof, false)) return null;
         }
         const by_ranges = new Map<string, string[]>();
@@ -295,7 +296,7 @@ export function tightenVerifiedClock({ config, selected, options, logger, record
 
     let plan: ReturnType<typeof unclockedRun> | undefined;
     for (const windows of checkpoints) {
-        const confirmation = runAsBuiltCheck(...input(windows, FULL_CHECK_START_PHASES));
+        const confirmation = verifiedCheck("confirm", ...input(windows, FULL_CHECK_START_PHASES));
         const { check } = confirmation;
         if (!check.holds || check.confirmation_cut !== undefined || check.wake_ups === undefined
             || (capture.check.long_run_proven === true && check.long_run_proven !== true)
