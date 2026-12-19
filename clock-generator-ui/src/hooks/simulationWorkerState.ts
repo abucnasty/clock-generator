@@ -207,11 +207,7 @@ export function generationRequest(generation: Generation, worker: Worker, can_re
 }
 
 
-type Protocol = Pick<OrdinaryBinding, 'engine' | 'model' | 'plan' | 'rows' | 'wait'>;
-type SavedResponse = (PrimaryCompletedResponse | TaskCompletedResponse | ShortPeriodCompletedResponse) & {
-    ticket?: OrdinaryTicket;
-    resumeEvidence?: { saved: Protocol; deeper?: Protocol };
-};
+type SavedResponse = PrimaryCompletedResponse | TaskCompletedResponse | ShortPeriodCompletedResponse;
 
 // A1 resolves the authorized deeper protocol independently for this immutable
 // config and proposal. Reject the entire slot if even one attachment is absent.
@@ -267,15 +263,15 @@ function reusable(g: Generation, response: SavedResponse, task: ClockAlternative
         ...effective, overrides: { ...effective.overrides, search_for_fewer_wake_ups: true },
     } });
     const listing = (value: PlanListing) => value && JSON.stringify([value.swings, value.planned_swings, value.window_cycle_ticks]);
-    const savedWait = pass?.planned.context.output_swing_pass?.wait ?? null;
-    const expectedWait = short ? null : primary
+    const saved_wait = pass?.planned.context.output_swing_pass?.wait ?? null;
+    const expected_wait = short ? null : primary
         ? (g.plan_wait === undefined ? (pass?.planned.context.output_swing_pass ? 0 : null) : g.plan_wait)
         : g.context?.output_swing_pass?.wait ?? null;
-    if (evidence.saved.wait !== (short ? null : savedWait) || evidence.deeper.wait !== expectedWait) return false;
+    if (evidence.saved.wait !== (short ? null : saved_wait) || evidence.deeper.wait !== expected_wait) return false;
     const saved: OrdinaryBinding = {
         ...evidence.saved, run: ticket.run, attempt: ticket.attempt, stage: ticket.stage, slot: ticket.slot, pass: ticket.pass,
         task: original, config: config(source.original, source.effective), data: source.data_revision,
-        wait: short ? null : savedWait, listing: listing(pass?.listing), observed: source.observed,
+        wait: short ? null : saved_wait, listing: listing(pass?.listing), observed: source.observed,
         signatures: previous?.assessedSignatures?.map(value => deeperVerificationSignature(value)) ?? [],
         listed_ids: previous?.listedIds ?? [],
         allowance: previous?.smallerTimeStudyAllowance, cut: !!previous?.confirmationCut,
@@ -283,7 +279,7 @@ function reusable(g: Generation, response: SavedResponse, task: ClockAlternative
     return rebindOrdinary(saved, {
         ...evidence.deeper, run: String(g.run_id), attempt: current.attempt, stage: stageOf(g),
         slot: current.slot, pass: g.find_pass, task, config: config(g.original, g.config), data: g.data_revision,
-        wait: expectedWait,
+        wait: expected_wait,
         listing: listing(g.plan_listing), signatures: assessment?.assessedSignatures ?? [],
         listed_ids: assessment?.listedIds ?? [],
         allowance: assessment?.smallerTimeStudyAllowance, cut: !!assessment?.confirmationCut, observed: fillsAreObserved(),
@@ -514,7 +510,7 @@ export function takeFindConfirmation(generation: Generation, worker: Worker, run
 
 
 /** A reordered slot may list the confirmed clock under its own alternative ID. Match before rebasing the signature. */
-export function restoreFindConfirmation(generation: Generation, run: ClockAlternativeRunView | null, confirmation: string | undefined): void {
+function restoreFindConfirmation(generation: Generation, run: ClockAlternativeRunView | null, confirmation: string | undefined): void {
     if (confirmation !== undefined) generation.find_confirmed.add(confirmation);
     const signatures = generation.reused_pass?.confirmed_signatures;
     if (run === null || signatures === undefined || signatures.size === 0) return;
@@ -603,7 +599,7 @@ export function queueOf(generation: Generation, tasks: ClockAlternativeTask[]): 
 }
 
 
-export function runSlotOf(generation: Generation, task_id: string): number {
+function runSlotOf(generation: Generation, task_id: string): number {
     return generation.search!.names.indexOf(task_id);
 }
 

@@ -74,10 +74,10 @@ it('scopes plan, streams, counts and completion to an unrestricted pass', async 
 it('echoes each request on a fresh worker whose initialization failed', async () => {
     const config = ConfigSchema.parse(JSON.parse(automationSample));
     const request = await startWorker([], '{');
-    for (const runId of [71, 72]) {
-        const ticket = ticketFor(runId);
-        expect(await request({ type: 'plan', config, runId, ticket, streamLogs: false }))
-            .toMatchObject({ type: 'error', runId, ticket });
+    for (const run_id of [71, 72]) {
+        const ticket = ticketFor(run_id);
+        expect(await request({ type: 'plan', config, runId: run_id, ticket, streamLogs: false }))
+            .toMatchObject({ type: 'error', runId: run_id, ticket });
     }
 });
 

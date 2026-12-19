@@ -160,10 +160,10 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     while (generation.idle.length > 0 && generation.queue.length > 0) {
         const task = generation.queue[0]!;
         const input = ordinaryDispatchInput(search, pendingTicket(generation, task.id));
-        const { listed_ids: listedIds, find_context: findContext, confirmation_cut: cut } = input;
+        const { listed_ids, find_context, confirmation_cut: cut } = input;
         const assessment = {
             assessedSignatures: input.assessed_signatures,
-            ...(listedIds && { listedIds }),
+            ...(listed_ids && { listedIds: listed_ids }),
             ...(cut && { confirmationCut: { incumbent: cut.incumbent, stableSignatures: cut.stable_signatures } }),
             ...(input.smaller_time_study_allowance && { smallerTimeStudyAllowance: input.smaller_time_study_allowance }),
         };
@@ -200,7 +200,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
             ...(generation.finding && { finding: true }),
             ...(generation.find_confirmed.size === 0 && { findPreviewPass: generation.find_pass }),
             ...assessment,
-            ...(findContext && { findContext }),
+            ...(find_context && { findContext: find_context }),
             ...(task.coordinated_sources === true && { coordinatedSources: coordinatedSourcesInputOf(generation.runs.map(withStrategies),
                 (({ alternatives, order }) => order.map(index => alternatives[index].id))(rankedGeneration(generation)), generation.composition_parts) }),
             ...(task.region_layer === true && { regionLayer: regionInputOf(generation)! }),

@@ -1,6 +1,6 @@
 import type { PreferenceModel } from "../models/ordinary";
 import type { ClockAlternativeTask, ClockAlternativeRun } from "../../alternatives-types";
-import { derivedQualifies, isListedOrdinaryClock, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel,
+import { openOrdinaryModel, derivedQualifies, isListedOrdinaryClock, stableClockOnOfferWithModel, searchesToRunWithModel, nothingQualifiesWithModel, confirmationIncumbentWithModel,
     type ClockRanking, type FindQualification, type StableClockOnOffer } from "../../rank";
 
 export type Group = "initial" | "lower" | "search" | "fallback" | "uncounted" | "composition" | "region";
@@ -28,6 +28,7 @@ export function gate<T extends { id: string; label: string; qualification?: Find
     if (exhaustive || group === "initial") return { tasks };
     if (group === "search") return { tasks: searchesToRunWithModel(model, runs, ranking, tasks, cycle),
         incumbent: confirmationIncumbentWithModel(model, runs, ranking) };
+    if (group === "uncounted") return { tasks: wakeLessFallbacksToRun(runs, ranking, tasks, model) };
     const run = group === "fallback" ? nothingQualifiesWithModel(model, runs, ranking) : stableClockOnOfferWithModel(model, runs, ranking) === undefined;
     return { tasks: run ? tasks : [] };
 }
@@ -40,4 +41,18 @@ export function smallerAfterParent(is_study: boolean, finding: boolean, model: P
     context: Parameters<typeof derivedQualifies>[0], run: Parameters<typeof derivedQualifies>[1],
     pass: Parameters<typeof derivedQualifies>[2]): boolean {
     return is_study && (!finding || !derivedQualifies(context, run, pass, model));
+}
+
+/**
+ * The swing counts whose wake-ups the long run cannot count (`wake_less_fallback`) to make after every other clock but the
+ * per-branch one: all of them while no stable clock with counted wake-ups is on offer in `runs` (`stableClockOnOffer`, by the
+ * search's own ranking), none once one is, as it ranks above each of them. Node's generation and the site's coordinator alike.
+ */
+export function wakeLessFallbacksToRun<T extends { id: string; label: string }, D>(
+    runs: (ClockAlternativeRun<T> | null)[],
+    rankingOf: (alternative: T) => ClockRanking,
+    waiting: D[],
+    model: PreferenceModel = openOrdinaryModel(),
+): D[] {
+    return stableClockOnOfferWithModel(model, runs, rankingOf) === undefined ? waiting : [];
 }

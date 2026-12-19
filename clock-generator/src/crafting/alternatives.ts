@@ -55,31 +55,16 @@ export { acceptsTightenedClock, runCoordinatedSourcesTask, runShortPeriodClock, 
 
 export { planClockAlternatives, runClockAlternativeTask, runClockAlternativeTaskWithParts } from './alternatives-plan';
 
-
 export { runAlternativeOf } from './alternatives-run-one';
 
+export { isWakeLessSwingsCandidate, predictedSwingCountWindowCycleTicks, splitLowerSwingDefinitions, withFuelHandRoomWhereNeeded } from './alternatives-definitions';
 
-
-export { isWakeLessSwingsCandidate, predictedSwingCountWindowCycleTicks, splitLowerSwingDefinitions, wakeLessFallbacksToRun, withFuelHandRoomWhereNeeded } from './alternatives-definitions';
-
-
-
+export { wakeLessFallbacksToRun } from "./search/ordinary/gates";
 export type { RepeatWindows } from './alternatives-definitions';
-
-
-
 
 export { COORDINATED_SOURCES_MAKER, PRIMARY_PLANNING_MAKER, outputCapacityPerSecond, windowDeciderCount, windowMergeCostOf } from './alternatives-types';
 
-
-
-
 export type { AlternativeDefinition, ClockAlternative, ClockAlternativeContext, ClockAlternativeRun, ClockAlternativeTask, ClockAlternativesPlan, ClockAlternativesResult, SmallerTimeStudyAllowanceState } from './alternatives-types';
-
-
-
-
-
 
 const REGION_LAYER_DESCRIPTION = "The build has repeated groups of machines. This clock was made for one group alone and is used on every group, "
     + "each group's inserters with the enable windows of the matching inserters of that group.";
@@ -94,20 +79,10 @@ function captureForStaged(capture: Omit<StagedCapture, "slot" | "layer" | "pass"
     if (stagedCaptureOn() && currentRegionScope() === undefined) captureStaged(capture);
 }
 
-
-
-
-
-
 /** What the region step reads of the clock the runs before it recommend */
 export function recommendedForRegions(clock: ClockAlternative) {
     return { id: clock.id, wake_ups: clock.assessment.wake_ups_per_minute, window_cycle_ticks: clock.result.simulation_duration.ticks, windows: clock.result.clock_windows };
 }
-
-
-
-
-
 
 /**
  * The region step (region-layer.ts): the first repeated group of machines cut out and generated alone, its stagger step judged on
@@ -136,11 +111,6 @@ export function runRegionLayerTaskWithModel(
         regionLayerRunOf(model, withoutOutsideSupply(given), input, options, assessed_signatures))),
         undefined, undefined, shouldRecordProof(given, options)));
 }
-
-
-
-
-
 
 function regionLayerRunOf(model: PreferenceModel, config: Config, input: RegionLayerInput, options: GenerateClockOptions, assessed_signatures: readonly string[]): ClockAlternativeRun | null {
     if (currentRegionScope() !== undefined) return null;
@@ -178,11 +148,6 @@ function regionLayerRunOf(model: PreferenceModel, config: Config, input: RegionL
     return listed.length === 0 ? null : { ...listed[0], ...(listed.length > 1 && { also: [...(listed[0].also ?? []), ...listed.slice(1)] }) };
 }
 
-
-
-
-
-
 /** A lifted clock listed as every alternative is, under the id of the group's clock with `_region` and the maker `region-layer`; only where it is stable */
 function listedLiftedClock(model: PreferenceModel, config: Config, clock: CutClock, result: BlueprintGenerationResult, besides: ClockStrategy | undefined, logger: Logger,
     assessed: ReadonlySet<string>): ClockAlternativeRun | null {
@@ -214,11 +179,6 @@ function listedLiftedClock(model: PreferenceModel, config: Config, clock: CutClo
     return { signature: run.signature, alternatives, ...(merged !== undefined && { merged_windows: { 0: listAsRegion(merged) } }) };
 }
 
-
-
-
-
-
 /**
  * Generates the same config several ways (batched swings, derived
  * per-craft windows, fractional swings toggled, lower output swing counts, full-hand output) and checks each
@@ -248,11 +208,6 @@ export function generateClockAlternativesWithModel(
     return generateAlternativesWithOptions(model, config, options, false);
 }
 
-
-
-
-
-
 /** The command-line listing owns both its options and its quiet logger. */
 export function generateQuietClockAlternatives(configuration: Config): ClockAlternativesResult {
     const options: GenerateClockOptions = { logger: { log() {}, warn() {}, error() {}, debug() {} } };
@@ -264,11 +219,6 @@ export function generateQuietClockAlternatives(configuration: Config): ClockAlte
         || !isPlainJsonConfiguration(configuration) || !FactorioDataService.hasPlainBundledData()) return generate();
     return withQuietSampledStarts(generate, proofRequested(configuration, options));
 }
-
-
-
-
-
 
 import { ticksSoFar } from "./tick-ledger";
 let next_find_log_run = 0;
@@ -298,11 +248,6 @@ function generateAlternativesWithOptions(model: PreferenceModel, config: Config,
         releaseReturnWitnessInterning();
     }
 }
-
-
-
-
-
 
 function generateWithStartPhaseProof(model: PreferenceModel, config: Config, options: GenerateClockOptions, owns_options: boolean, original: Config): ClockAlternativesResult {
     const log_preview = typeof process === "undefined" ? undefined : process.env.CLOCK_FIND_PREVIEW;
@@ -355,11 +300,6 @@ function generateWithStartPhaseProof(model: PreferenceModel, config: Config, opt
         { repeat_check: options.maker_log_repeat_check === true }, result => result.alternatives)));
 }
 
-
-
-
-
-
 function withSelectedProof(result: ClockAlternativesResult, config: Config, options: GenerateClockOptions): ClockAlternativesResult {
     if (options.search_stage === "find" || (options.search_stage === "improve" && !options.prove_selected_clock) || !proofRequested(config, options)) return result;
     const selected = result.alternatives[result.selected_index];
@@ -379,11 +319,6 @@ function withSelectedProof(result: ClockAlternativesResult, config: Config, opti
     };
     return { ...result, alternatives };
 }
-
-
-
-
-
 
 function generateWithOutputSwingPasses(model: PreferenceModel, config: Config, options: GenerateClockOptions, owns_options: boolean,
     attempt: NodeAttempt, onArrival: ClockArrival): ClockAlternativesResult {
@@ -438,11 +373,6 @@ function withOutputSwingReport(result: ClockAlternativesResult, report: OutputSw
     return { ...result, alternatives: result.alternatives.map((clock, index) => index === result.selected_index
         ? { ...clock, insights: [...clock.insights, ...outputSwingLimitInsights(report)] } : clock) };
 }
-
-
-
-
-
 
 function generateAllAlternatives(model: PreferenceModel, config: Config, options: GenerateClockOptions, owns_options: boolean,
     attempt: NodeAttempt, onArrival?: ClockArrival, freeze?: (context: ClockAlternativeContext) => void,
@@ -774,11 +704,6 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         ...(explored !== undefined && { explored: exploredClocksOf(combined.alternatives[combined.selected_index], explored.runs, explored.same_as_shipped, model) }),
     };
 }
-
-
-
-
-
 
 /**
  * Makes the clocks of the explored strategies (`STRATEGY_STATUS`), each one whether or not a shipped run would have waited for it: an

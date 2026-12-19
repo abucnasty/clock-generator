@@ -2218,19 +2218,19 @@ describe('ordinary worker ownership', () => {
     it('keeps missing work pending across duplicate primary, wrong owner and repeated task replies', async () => {
         await initialize();
         generate();
-        const runId = answerPlan(two_tasks);
+        const run_id = answerPlan(two_tasks);
         const owner = (id: string) => workers.find(w => w.requests('task').some(r => r.taskId === id))!;
         const one = owner('one'), two = owner('two');
         const stale = { signature: 'late', alternatives: [selectionClock('late', 1)] };
-        workers[0].send({ type: 'primary-completed', runId, primary: stale });
-        one.send({ type: 'task-completed', runId, taskId: 'two', run: stale });
-        finishTask(runId, 'two', null);
-        two.send({ type: 'task-completed', runId, taskId: 'two', run: stale });
+        workers[0].send({ type: 'primary-completed', runId: run_id, primary: stale });
+        one.send({ type: 'task-completed', runId: run_id, taskId: 'two', run: stale });
+        finishTask(run_id, 'two', null);
+        two.send({ type: 'task-completed', runId: run_id, taskId: 'two', run: stale });
         expect(latest().alternatives).toEqual([]);
         expect(latest().pending_alternatives).toEqual(['One']);
         expect(latest().is_running).toBe(true);
         call(hook => hook.clearResults());
-        one.send({ type: 'task-completed', runId, taskId: 'one', run: stale });
+        one.send({ type: 'task-completed', runId: run_id, taskId: 'one', run: stale });
         expect(latest().alternatives).toEqual([]);
         expect(latest().is_running).toBe(false);
     });
@@ -2238,14 +2238,14 @@ describe('ordinary worker ownership', () => {
     it('rejects a mismatched pass, attempt, slot or try before accepting work or errors', async () => {
         await initialize();
         generate();
-        const runId = answerPlan([remaining]);
+        const run_id = answerPlan([remaining]);
         const owner = workers.find(w => w.requests('task').length)!;
-        const request = owner.requests('task')[0] as { ticket?: Record<string, unknown> };
-        expect(request.ticket).toMatchObject({ run: String(runId), attempt: 1, pass: 0, slot: 1, try: 1 });
+        const request = owner.requests('task')[0];
+        expect(request.ticket).toMatchObject({ run: String(run_id), attempt: 1, pass: 0, slot: 1, try: 1 });
         for (const field of ['run', 'attempt', 'pass', 'slot', 'try']) {
-            const ticket = { ...request.ticket, [field]: 999 };
-            owner.send(Object.assign({ type: 'error' as const, runId, message: 'retired' }, { ticket }));
-            owner.send(Object.assign({ type: 'task-completed' as const, runId, taskId: remaining.id, run: null }, { ticket }));
+            const ticket = { ...request.ticket!, [field]: 999 };
+            owner.send(Object.assign({ type: 'error' as const, runId: run_id, message: 'retired' }, { ticket }));
+            owner.send(Object.assign({ type: 'task-completed' as const, runId: run_id, taskId: remaining.id, run: null }, { ticket }));
             expect(latest().error).toBeNull();
             expect(latest().pending_alternatives).toEqual(['Remaining']);
         }
@@ -2254,8 +2254,8 @@ describe('ordinary worker ownership', () => {
         expect(latest().error).toBeTruthy();
         generate();
         const retry = workers.flatMap(w => w.requests('plan')).at(-1)!;
-        expect(retry.runId).toBeGreaterThan(runId);
-        owner.send({ type: 'task-completed', runId, taskId: remaining.id, run: null });
+        expect(retry.runId).toBeGreaterThan(run_id);
+        owner.send({ type: 'task-completed', runId: run_id, taskId: remaining.id, run: null });
         expect(latest().is_running).toBe(true);
         call(hook => hook.cancel());
     });
@@ -2263,9 +2263,9 @@ describe('ordinary worker ownership', () => {
     it('keeps the second occurrence selected during a partial update', async () => {
         await initialize();
         generate();
-        const runId = answerPlan(two_tasks, { signature: 'p', alternatives: [selectionClock('same', 1), selectionClock('same', 2)] });
+        const run_id = answerPlan(two_tasks, { signature: 'p', alternatives: [selectionClock('same', 1), selectionClock('same', 2)] });
         call(hook => hook.selectAlternative(1));
-        finishTask(runId, 'two', null);
+        finishTask(run_id, 'two', null);
         expect(latest().selected_alternative_index).toBe(1);
         expect(latest().is_running).toBe(true);
         call(hook => hook.cancel());
@@ -2277,23 +2277,23 @@ describe('ordinary transport boundaries', () => {
         cores(2);
         await initialize();
         generate();
-        const runId = answerPlan(two_tasks);
+        const run_id = answerPlan(two_tasks);
         const worker = workers[0];
-        const first = worker.requests('task')[0] as { ticket?: unknown };
+        const first = worker.requests('task')[0];
         const ticket = first.ticket;
         expect(ticket).toBeDefined();
         const counts: CoreTaskCounts = { session: true, answered: 0, answered_by: {}, panics: 0, core_ms: 0,
             task_ms: 2, open_ms: 0, memory_bytes: 0, ticks: { prepare: 1, warm_up: 2, judged: 3 } };
-        const counted = Object.assign({ type: 'core-counts' as const, runId, counts }, { ticket });
+        const counted = Object.assign({ type: 'core-counts' as const, runId: run_id, counts }, { ticket });
         worker.send(counted);
         worker.send(counted);
-        const reply = Object.assign({ type: 'task-completed' as const, runId, taskId: 'one', run: null }, { ticket });
+        const reply = Object.assign({ type: 'task-completed' as const, runId: run_id, taskId: 'one', run: null }, { ticket });
         worker.send(reply);
         worker.send(reply);
         worker.send(counted);
-        worker.send(Object.assign({ type: 'task-completed' as const, runId, taskId: 'two', run: null }, { ticket: undefined }));
+        worker.send(Object.assign({ type: 'task-completed' as const, runId: run_id, taskId: 'two', run: null }, { ticket: undefined }));
         expect(latest().pending_alternatives).toEqual(['Two']);
-        finishTask(runId, 'two', { signature: 'two', alternatives: [selectionClock('two', 1)] });
+        finishTask(run_id, 'two', { signature: 'two', alternatives: [selectionClock('two', 1)] });
         expect(latest().run_stats).toMatchObject({ requests: 1, ticks: counts.ticks });
     });
 
@@ -2301,9 +2301,9 @@ describe('ordinary transport boundaries', () => {
         await initialize();
         setAutoFinish(false);
         generate();
-        const runId = planSelection([{ ...selectionClock('p', 5), qualification: { qualifies: false, labels: [] } }]);
+        const run_id = planSelection([{ ...selectionClock('p', 5), qualification: { qualifies: false, labels: [] } }]);
         const owner = workers.find(w => w.requests('short-period').length)!;
-        owner.send({ type: 'short-period-completed', runId, run: { signature: 'short',
+        owner.send({ type: 'short-period-completed', runId: run_id, run: { signature: 'short',
             alternatives: [selectionClock('short_period', 1), selectionClock('short_period', 2)] } });
         const rows = latest().alternatives as (ClockAlternativeView & { occurrence: string })[];
         expect(rows).toHaveLength(3);
@@ -2327,11 +2327,11 @@ describe('ordinary transport boundaries', () => {
         cores(2);
         await initialize(true);
         generate();
-        const runId = answerPlan([task('derived', 'Derived'), remaining]);
-        finishTask(runId, 'derived', { signature: 'parent', alternatives: [selectionClock('parent', 1)] });
+        const run_id = answerPlan([task('derived', 'Derived'), remaining]);
+        finishTask(run_id, 'derived', { signature: 'parent', alternatives: [selectionClock('parent', 1)] });
         generate(config, true);
         expect(workers[0].requests('task').at(-1)).toMatchObject({ taskId: 'derived' });
-        expect(workers[0].requests('task').at(-1)?.runId).not.toBe(runId);
+        expect(workers[0].requests('task').at(-1)?.runId).not.toBe(run_id);
         call(hook => hook.cancel());
     });
 
@@ -2340,10 +2340,10 @@ describe('ordinary transport boundaries', () => {
         generate(config, true);
         const identity = { id: 'same', clock_sha256: 'same' };
         const row = { ...selectionClock('same', 1), proofIdentity: identity };
-        const runId = planSelection([row, { ...row }]);
+        const run_id = planSelection([row, { ...row }]);
         call(hook => hook.selectAlternative(1));
         const before = latest().alternatives;
-        workers[0].send({ type: 'priced-proof-completed', runId, identity: { ...identity }, proof: { proof_ledger: [], priced_proof: { pilot: 'proved', rerun_ticks: 1, fork_ticks: 2 } } });
+        workers[0].send({ type: 'priced-proof-completed', runId: run_id, identity: { ...identity }, proof: { proof_ledger: [], priced_proof: { pilot: 'proved', rerun_ticks: 1, fork_ticks: 2 } } });
         expect(latest().alternatives).toBe(before);
         expect(latest().selected_alternative_index).toBe(1);
     });
@@ -2356,13 +2356,13 @@ describe('retirement between output passes', () => {
         const pass = { wait: 0, limit: { wait: 3, swing_ticks: 8, through_count: 1,
             placement: { belt: 1, tiles: 1, sender: 'a', receiver: 'b', copy: 1, upstream_copy: 1 } } };
         const context = { output_swing_pass: pass, swings: 1, window_cycle_ticks: 60 } as ClockAlternativeContext;
-        const runId = answerPlan([], { signature: 'p', alternatives: [
+        const run_id = answerPlan([], { signature: 'p', alternatives: [
             { ...selectionClock('p', 1), judged_output_wait: 3, insights: [] },
         ] }, { context });
         const planner = workers.find(w => w.requests('plan').some(request => request.outputSwingWait === 3))!;
         expect(planner).toBeDefined();
         if (reason === 'cancel') call(hook => hook.cancel());
-        else if (reason === 'error') planner.send({ type: 'error', runId, message: 'failed pass' });
+        else if (reason === 'error') planner.send({ type: 'error', runId: run_id, message: 'failed pass' });
         else workers.find(w => w !== planner)!.crash();
         expect(latest().is_running).toBe(false);
         if (reason !== 'cancel') expect(latest().error).toBeTruthy();
@@ -2371,7 +2371,7 @@ describe('retirement between output passes', () => {
             status: reason === 'cancel' ? 'cancelled' : 'failed',
         }]);
         const before = latest().alternatives;
-        planner.send({ type: 'planned', runId, context, tasks: [], primarySignature: null,
+        planner.send({ type: 'planned', runId: run_id, context, tasks: [], primarySignature: null,
             assumptions: { startDependenceRequested: false } });
         expect(latest().alternatives).toBe(before);
     });

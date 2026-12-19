@@ -64,14 +64,14 @@ export function nodePass(model: PreferenceModel, attempt: NodeAttempt, config: C
         deeper: searchesEverywhere(config, options.search_stage),
     }, model);
     attempt.previous = state;
-    const canTighten = !nested && !exhaustive && state.request.stage !== "find" && state.request.stage !== "improve";
+    const can_tighten = !nested && !exhaustive && state.request.stage !== "find" && state.request.stage !== "improve";
     const project = (run: ClockAlternativeRun | null): Run | null => {
         if (!run) return null;
         const row = (clock: ClockAlternative, merged: boolean): Row => ({
             id: clock.id, label: clock.label, origin: clock.maker, lineage: [clock.maker],
             qualification: clock.qualification, ranking: clock.ranking, verdict: clock.verdict,
             judged_output_wait: clock.judged_output_wait, assessment: { holds: clock.assessment.holds },
-            ...(canTighten && (merged ? { window_merge_cost: windowMergeCostOf(clock) }
+            ...(can_tighten && (merged ? { window_merge_cost: windowMergeCostOf(clock) }
                 : { tightenInput: tightenSelectedInputOf(clock, plan.output?.wait) })),
         });
         return { signature: run.signature, alternatives: run.alternatives.map(clock => row(clock, false)),
