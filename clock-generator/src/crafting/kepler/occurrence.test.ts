@@ -1,3 +1,4 @@
+import { completeProof } from "./verify";
 import { expect, test } from "vitest";
 import { sample } from "../../../tests/configs/kepler-chest";
 import { parseConfigFromObject } from "../../config/config-browser";
@@ -132,4 +133,24 @@ test("a changed recovery duration invalidates even a matching ranking", () => {
     b.clock.assessment.disturbance_trial!.recovered_after_ticks = 1;
     b.clock.ranking.recovery_ticks = 1;
     expect(store.resolve(request, ref, exportKey)).toBeUndefined();
+});
+
+test("a matching ledger does not prove changed role assignments or jointly edited windows", () => {
+    const proposal = proposeChest(config);
+    if (proposal.kind !== "proposal") throw Error(proposal.reason);
+    const { clock } = fixture();
+    const { iron, cable, product } = proposal.arms;
+    expect(completeProof(clock, proposal, config)).toBe(true);
+    expect.soft(completeProof(clock, { ...proposal, arms: { iron, cable: product, product: cable } }, config)).toBe(false);
+    expect.soft(completeProof(clock, { ...proposal, arms: { iron, cable: iron, product } }, config)).toBe(false);
+    expect.soft(completeProof(clock, { ...proposal, arms: { iron: 99, cable, product } }, config)).toBe(false);
+    const rounded = structuredClone(clock);
+    Object.assign(rounded, { rounded: true });
+    expect.soft(completeProof(rounded, proposal, config)).toBe(false);
+    Object.assign(clock.result, { subtick: true });
+    expect.soft(completeProof(clock, proposal, config)).toBe(false);
+    const edited = fixture().clock;
+    proposal.windows["inserter:" + cable][0].end++;
+    Object.assign(edited.result, { clock_windows: proposal.windows });
+    expect(completeProof(edited, proposal, config)).toBe(false);
 });
