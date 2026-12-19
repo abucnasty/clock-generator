@@ -753,9 +753,10 @@ function controlSnapshot(windows: AsBuiltCheckInputs[1], cycle: WindowCycle, swi
 // Compare the actual ordered controls it produces, never the wrapper or resolver identity.
 function confirmedBuildOf(config: Config, windows: AsBuiltCheckInputs[1], cycle: WindowCycle) {
     const ticks = windowCycleTicks(cycle);
-    const built = buildAsBuiltConfig(config, withChestDrillWindows(config, windows, ticks), ticks);
-    const { derive_clock_windows: _derive, ...overrides } = built.overrides ?? {};
-    return canonicalKey({ ...built, overrides });
+    const { overrides: settings, ...built } = buildAsBuiltConfig(config, withChestDrillWindows(config, windows, ticks), ticks);
+    const { derive_clock_windows: _derive, ...overrides } = settings ?? {};
+    // The search may add overrides where none existed. Preserve order within every field.
+    return canonicalKey([built, overrides]);
 }
 
 type Kind = OrdinaryPass["kind"];
