@@ -1,0 +1,530 @@
+import type { PreferenceModel } from "../models/ordinary";
+import type { ClockAlternative, ClockAlternativeRun, ClockAlternativeTask, SmallerTimeStudyAllowanceState } from "../../alternatives-types";
+import { canRecommendClock, combineWithModel, findContextOf, openOrdinaryModel, regionSearchIsNeededWithModel, SHORT_PERIOD_CLOCK_ID,
+    SMALLER_TIME_STUDY_MAKER, type StableClockOnOffer } from "../../rank";
+import { outputSwingRanking, qualifiesAtOutputWait, type OutputSwingPass } from "../../output-swing-pass";
+import { mergedWindowReplacementOf, replaceAlternativeInRuns, tightenSelectedTaskOf, TIGHTEN_SELECTED_MAKER,
+    type TightenSelectedInput, type WindowMergeCost } from "../../tighten-selected-task";
+import { TAKT_WITNESS_MAKER } from "../../takt-witness-task";
+import { gate, groupOf, scheduledTask, startsShort, type Group } from "./gates";
+import { nextPass, type Stage } from "./stages";
+
+export type Task = ClockAlternativeTask;
+export type Row = Pick<ClockAlternative, "id" | "label" | "ranking" | "qualification" | "verdict" | "judged_output_wait"> & NonNullable<Parameters<typeof tightenSelectedTaskOf>[0]> & Partial<Record<"outputSwingQualified", boolean>> & {
+    assessment: { holds: boolean };
+    origin: string;
+    lineage: string[];
+    proof?: string;
+    window_merge_cost?: WindowMergeCost;
+};
+export type Run = ClockAlternativeRun<Row>;
+export interface Scope {
+    run: string;
+    attempt: number;
+    stage: Stage;
+    pass: number;
+}
+export interface Request extends Scope {
+    // Structured-cloneable snapshots only. Callbacks stay in the executor.
+    original: object;
+    effective: object;
+    options: object;
+    data: string;
+    model: string;
+    stop?: "check" | "refusal";
+    tasks: Task[];
+    cycle: number;
+    initial?: string[];
+    primary_signature?: string;
+    deeper: boolean;
+    exhaustive: boolean;
+    host?: "node" | "browser";
+    nested?: boolean;
+    resume?: boolean;
+    reused_plan?: boolean;
+    witness?: Task;
+    output?: OutputSwingPass;
+    seen?: number[];
+    skipped?: number[];
+    allowance?: SmallerTimeStudyAllowanceState;
+    short?: Run | null;
+    short_pass?: number;
+    // Node judges a completed, tightened pass. Worker pools check before tightening.
+    wait_before_tightening?: boolean;
+}
+export interface Ticket extends Scope {
+    slot: number;
+    id: string;
+    try: number;
+    kind: "execute" | "region-input";
+    incumbent?: StableClockOnOffer;
+    input?: TightenSelectedInput;
+}
+export interface Occurrence extends Scope {
+    slot: number;
+    task: string;
+    origin: string;
+    lineage: string[];
+    ordinal: number;
+    offset: number;
+    proof?: string;
+}
+export interface Listing {
+    alternatives: Row[];
+    occurrences: Occurrence[];
+    order: number[];
+    table_order: number[];
+    // Adjacent comparisons. Appended short rows have no engine comparison.
+    reasons: string[];
+    table_reasons: string[];
+    display: number | null;
+    recommendation: number | null;
+    preferred: number | null;
+}
+
+export type Reply = { kind: "reply"; ticket: Ticket; run: Run | null; work: number | null;
+    smaller?: Run | null; allowance?: SmallerTimeStudyAllowanceState };
+/** A host may lose a worker before it has an executable ticket. */
+export interface HostFailure {
+    kind: "failure";
+    scope: Scope;
+    reason: string;
+    work: number | null;
+}
+
+export type Receipt = HostFailure | { kind: "reply" | "retry" | "crash"; ticket: Ticket; work: number | null; reason?: string };
+export type Event = HostFailure | Reply | { kind: "preview"; ticket: Ticket } | { kind: "cancel" }
+    | { kind: "region"; ticket: Ticket; applicable: boolean }
+    | { kind: "retry" | "crash"; ticket: Ticket; reason: string; work: number | null };
+
+const phases = ["initial", "lower", "search", "fallback", "uncounted", "composition", "region",
+    "witness", "tighten", "finish"] as const;
+export type Slot = Task & { slot: number; group: Group };
+export const ORDINARY_MODEL_VERSION = openOrdinaryModel().version;
+
+// Object spread retains this local binding during speculative browser replay.
+// Structured clone and JSON omit symbol keys. Only ordinary can be restored
+// from a version alone. A custom attempt stays with its owning runtime.
+const preference = Symbol("attempt preference");
+export interface State {
+    readonly [preference]?: PreferenceModel;
+    request: Request;
+    status: "running" | "check" | "refusal" | "cancelled" | "failed" | "complete" | "next-pass" | "advanced";
+    slots: Slot[];
+    smaller: number;
+    runs: (Run | null)[];
+    names: string[];
+    short?: Run | null;
+    short_pass?: number;
+    allowance?: SmallerTimeStudyAllowanceState;
+    phase: number;
+    pending: Ticket[];
+    queue: Ticket[];
+    omissions: { id: string; reason: string; status: "inapplicable" | "deferred" | "excluded" | "attempted" }[];
+    receipts: Receipt[];
+    work: number;
+    unknown: boolean;
+    found?: { id: string; slot: number; winner: Occurrence; clock: string; labels: string[] };
+    output?: ReturnType<typeof nextPass>;
+    result?: Listing;
+}
+
+function scope({ run, attempt, stage, pass }: Scope): Scope {
+    return { run, attempt, stage, pass };
+}
+
+function job(s: State, id: string, slot: number): Ticket {
+    return { ...scope(s.request), id, slot, try: 1, kind: "execute" };
+}
+
+function modelOf(s: State): PreferenceModel {
+    const model = s[preference] ?? openOrdinaryModel();
+    if (model.version !== s.request.model) throw Error("Unexpected planner model version");
+    if (!s[preference]) Object.assign(s, { [preference]: model });
+    return model;
+}
+
+/** Open a prepared pass. Planning and primary execution may share one worker. */
+export function open(input: Request, model: PreferenceModel = openOrdinaryModel()): State {
+    if (input.model !== model.version) throw Error("Unexpected planner model version");
+    const request = structuredClone(input);
+    if (request.host === "browser") {
+        if (request.deeper && request.stage === "default") request.stage = "improve";
+        request.wait_before_tightening = true;
+    } else if (request.host === "node") request.wait_before_tightening = false;
+    if (!request.stop && !("witness" in request)) {
+        request.witness = request.tasks.find(t => t.id === TAKT_WITNESS_MAKER && !t.explored);
+    }
+    const planned = (request.stop ? [] : request.tasks).filter(t => !t.explored && t.id !== TAKT_WITNESS_MAKER)
+        .map(t => scheduledTask(t, !!request.reused_plan));
+    const ordinary = planned.filter(t => !t.coordinated_sources && !t.region_layer);
+    const tasks = [...ordinary, ...planned.filter(t => t.coordinated_sources), ...planned.filter(t => t.region_layer)];
+    const smaller = 1 + ordinary.length;
+    const slots = tasks.map((task, i) => ({ ...task, slot: i + 1 < smaller ? i + 1 : i + 2, group: groupOf(task) }));
+    const names = ["primary", ...tasks.map(t => t.id)];
+    names.splice(smaller, 0, SMALLER_TIME_STUDY_MAKER);
+    const s: State = { [preference]: model, request, slots, names, smaller, runs: names.map(() => null), status: request.stop ?? "running",
+        phase: 0, pending: [], queue: [], omissions: [], receipts: [], work: 0, unknown: false,
+        short: request.nested || request.exhaustive ? undefined : request.short, short_pass: request.short_pass ?? request.pass,
+        allowance: request.nested ? undefined : request.allowance };
+    if (!request.stop) {
+        s.pending.push(job(s, "primary", 0));
+        if (!serial(s)) enqueue(s, "initial");
+    }
+    return s;
+}
+
+function findingStage(q: Request) {
+    return !q.nested && q.stage === "find";
+}
+
+function serial(s: State) {
+    return findingStage(s.request) || s.request.resume;
+}
+
+function ranking(s: Pick<State, "request">) {
+    return (row: Row) => outputSwingRanking(row, s.request.output);
+}
+
+function ranked(s: State, merged: boolean, runs = s.runs) {
+    const pass = s.request.output;
+    return combineWithModel(modelOf(s), runs, ranking(s), merged,
+        pass && (row => qualifiesAtOutputWait(row, pass.wait)));
+}
+
+/** Browser pick from the already computed order. No comparison or sorting here. */
+export function preferredIndex(alternatives: readonly Partial<Pick<Row, "id" | "outputSwingQualified" | "judged_output_wait" | "verdict">>[],
+    order: readonly number[], wait?: number | null): number | null {
+    const eligible = order.filter(i => canRecommendClock(alternatives[i].id));
+    return eligible.find(i => typeof wait === "number"
+        ? qualifiesAtOutputWait(alternatives[i], wait) : alternatives[i].outputSwingQualified === true) ?? eligible[0] ?? null;
+}
+
+/** Each input row gets a distinct wrapper, even when two proofs share an object.
+ * Use the combiner's own traversal for aliases, child runs and verified merges. */
+export function listing(s: State, merged = true): Listing {
+    const rows = new Map<Row, Occurrence>();
+    const wrap = (run: Run, slot: number): Run => {
+        let offset = 0;
+        const tag = (row: Row, ordinal: number, path: string[]) => {
+            const copy = { ...row };
+            rows.set(copy, { ...scope(s.request), slot, task: slot === -1 ? SHORT_PERIOD_CLOCK_ID : s.names[slot],
+                pass: slot === -1 ? s.short_pass ?? s.request.pass : s.request.pass,
+                origin: row.origin, lineage: [JSON.stringify(path), ...row.lineage], proof: row.proof, ordinal, offset: offset++ });
+            return copy;
+        };
+        const visit = (node: Run, path: string[]): Run => ({
+            signature: node.signature, alternatives: node.alternatives.map((row, i) => tag(row, i, path)),
+            merged_windows: node.merged_windows && Object.fromEntries(Object.entries(node.merged_windows)
+                .map(([i, row]) => [i, tag(row, Number(i), [...path, "merge"])])),
+            also: node.also?.map((child, i) => visit(child, [...path, String(i)])),
+        });
+        return visit(run, []);
+    };
+    const runs = s.runs.map((r, slot) => r && wrap(r, slot));
+    const combined = ranked(s, merged, runs);
+    const { recommendation, reasons } = combined;
+    const display = combined.alternatives.length ? combined.selected_index : null;
+    const alternatives = [...combined.alternatives];
+    const order = [...combined.order];
+    if (s.short) for (const row of wrap(s.short, -1).alternatives) {
+        order.push(alternatives.length);
+        alternatives.push(row);
+    }
+    const { order: table_order, reasons: table_reasons } = combineWithModel(modelOf(s),
+        [{ signature: "table", alternatives }], row => row.ranking);
+    const wait = s.output?.report?.wait;
+    const preferred = preferredIndex(alternatives, table_order, wait);
+    return { alternatives, order, table_order, reasons, table_reasons, recommendation, display, preferred,
+        occurrences: alternatives.map(row => rows.get(row)!) };
+}
+
+function omit(s: State, id: string, reason: string) {
+    const status = reason === "no-input" || reason === "no-cut" || reason === "nested" || reason === "ineligible"
+        ? "inapplicable" : reason === "stage" ? "excluded"
+        : reason === "lower" && !findingStage(s.request) ? "attempted" : "deferred";
+    s.omissions.push({ id, reason, status });
+}
+
+function enqueue(s: State, group: Exclude<Group, "composition" | "region">) {
+    s.phase++;
+    const tasks = s.slots.filter(t => t.group === group);
+    if (!tasks.length) return;
+    const { initial = [], cycle, exhaustive, stage } = s.request;
+    const decision = gate(modelOf(s), group, tasks, s.runs, ranking(s), cycle, exhaustive);
+    for (const t of tasks) if (!decision.tasks.includes(t)) omit(s, t.id, group);
+    const place = (task: Slot) => initial.includes(task.id) ? initial.indexOf(task.id) : initial.length;
+    if ((stage === "find" && !s.request.nested) || (group === "initial" && !s.request.resume && initial.length)) {
+        decision.tasks.sort((a, b) => place(a) - place(b));
+    }
+    for (const t of decision.tasks) {
+        const ticket = { ...job(s, t.id, t.slot), incumbent: s.request.nested ? undefined : decision.incumbent };
+        (serial(s) ? s.queue : s.pending).push(ticket);
+    }
+}
+
+function startShort(s: State) {
+    if (!s.request.nested && !s.request.exhaustive && s.short === undefined
+        && !s.pending.some(t => t.id === SHORT_PERIOD_CLOCK_ID)) {
+        s.pending.push(job(s, SHORT_PERIOD_CLOCK_ID, -1));
+    }
+}
+
+function judge(s: State, rows: Row[]) {
+    const { output, seen = [], skipped = [] } = s.request;
+    if (output && !s.output) s.output = nextPass(output, rows, seen, skipped);
+    return s.output?.next !== undefined;
+}
+
+function drive(s: State) {
+    const q = s.request;
+    while (s.status === "running") {
+        const stopped = findingStage(q) && !!s.found;
+        if (s.pending.some(t => t.id !== SHORT_PERIOD_CLOCK_ID)) return;
+        if (s.pending.length && (!findingStage(q) || q.resume)) return;
+        if (stopped) {
+            for (const t of s.queue) omit(s, t.id, "found");
+            s.queue = [];
+        }
+        if (s.queue.length) {
+            s.pending.push(s.queue.shift()!);
+            return;
+        }
+        const phase = phases[s.phase];
+        if (phase === "finish") {
+            const result = listing(s, !q.nested);
+            const retry = !q.exhaustive && judge(s, result.alternatives.slice(0, result.alternatives.length - (s.short?.alternatives.length ?? 0)));
+            if (!retry) startShort(s);
+            if (s.pending.length) return;
+            s.status = retry ? "next-pass" : "complete";
+            if (!retry) {
+                result.preferred = preferredIndex(result.alternatives, result.table_order, s.output?.report?.wait);
+                s.result = result;
+            }
+            return;
+        }
+        if (phase === "composition" || phase === "region") {
+            s.phase++;
+            const t = s.slots.find(t => t.group === phase);
+            if (!t) continue;
+            if (phase === "region" && q.nested) omit(s, t.id, "nested");
+            else if (phase === "composition" && stopped) omit(s, t.id, "found");
+            else if (!ranked(s, false).alternatives.length) omit(s, t.id, "no-input");
+            else {
+                const ticket = job(s, t.id, t.slot);
+                if (phase === "region") ticket.kind = "region-input";
+                s.pending.push(ticket);
+            }
+        } else if (phase === "witness") {
+            if (s.pending.length) return;
+            s.phase++;
+            if (q.nested) {
+                omit(s, TAKT_WITNESS_MAKER, "nested");
+                continue;
+            }
+            const holds = !q.exhaustive && ranked(s, false).alternatives.some(row => row.assessment.holds);
+            if (stopped && (q.host === "browser" || (q.witness && !holds))) omit(s, TAKT_WITNESS_MAKER, "found");
+            else if (holds) omit(s, TAKT_WITNESS_MAKER, "holds");
+            else if (!q.witness) omit(s, TAKT_WITNESS_MAKER, "ineligible");
+            else {
+                s.pending.push(job(s, q.witness.id, s.names.length));
+                s.names.push(q.witness.id);
+                s.runs.push(null);
+            }
+        } else if (phase === "tighten") {
+            s.phase++;
+            const shipped = ranked(s, false);
+            if (!q.exhaustive && q.wait_before_tightening && judge(s, shipped.alternatives)) continue;
+            if (q.exhaustive || q.nested || q.stage === "find" || q.stage === "improve") {
+                omit(s, TIGHTEN_SELECTED_MAKER, q.nested ? "nested" : "stage");
+                continue;
+            }
+            const selected = shipped.alternatives[shipped.selected_index];
+            const merged = selected && mergedWindowReplacementOf(s.runs, selected);
+            const task = tightenSelectedTaskOf(selected, merged?.window_merge_cost);
+            if (!task) omit(s, TIGHTEN_SELECTED_MAKER, "no-input");
+            else s.pending.push({ ...job(s, task.id, -2), input: { ...task.input, output_swing_wait: q.output?.wait } });
+        } else if (stopped) {
+            s.phase++;
+            for (const t of s.slots) if (t.group === phase) omit(s, t.id, "found");
+        } else enqueue(s, phase);
+    }
+}
+
+function arrive(s: State, slot: number) {
+    const run = s.runs[slot];
+    if (!run) return;
+    if (startsShort(run)) startShort(s);
+    if (s.found || s.request.nested) return;
+    const result = listing(s);
+    const index = result.recommendation;
+    if (index === null) return;
+    const row = result.alternatives[index];
+    s.found = { winner: result.occurrences[index], slot, id: s.names[slot], clock: row.id, labels: row.qualification!.labels };
+}
+
+function matches(t: Ticket, other: Ticket) {
+    return t.run === other.run && t.attempt === other.attempt && t.stage === other.stage && t.pass === other.pass
+        && t.slot === other.slot && t.id === other.id && t.try === other.try && t.kind === other.kind;
+}
+
+function retire(s: State, status: "cancelled" | "failed", planning_receipt = false) {
+    // The next primary is owned by the host until it supplies the new plan.
+    const missing_plan = s.status === "next-pass" && !planning_receipt;
+    if (missing_plan || s.pending.some(t => t.kind === "execute")) s.unknown = true;
+    s.status = status;
+    s.pending = [];
+    s.queue = [];
+}
+
+function validWork(s: State, work: number | null) {
+    return work === null || (Number.isSafeInteger(work) && work >= 0 && Number.isSafeInteger(s.work + work));
+}
+
+function record(s: State, receipt: Receipt) {
+    if (receipt.work === null) s.unknown = true;
+    else s.work += receipt.work;
+    s.receipts.push(receipt);
+}
+
+/** Consume one message on the owning host. Pending is the complete set of
+ * outstanding tickets, including those already assigned to a worker. */
+export function advance(s: State, event: Event): boolean {
+    modelOf(s);
+    if (s.status !== "running" && s.status !== "next-pass") return false;
+    if (event.kind === "cancel") {
+        retire(s, "cancelled");
+        return true;
+    }
+    if (event.kind !== "preview" && event.kind !== "region" && !validWork(s, event.work)) return false;
+    if (event.kind === "failure") {
+        const q = s.request;
+        const owner = event.scope;
+        if (owner.run !== q.run || owner.attempt !== q.attempt || owner.stage !== q.stage || owner.pass !== q.pass) return false;
+        record(s, { ...event, scope: scope(owner) });
+        retire(s, "failed");
+        return true;
+    }
+    if (s.status === "next-pass") {
+        const primary = { ...job(s, "primary", 0), pass: s.request.pass + 1 };
+        if (event.kind !== "crash" || !matches(primary, event.ticket)) return false;
+        record(s, { ...event, ticket: primary });
+        retire(s, "failed", true);
+        return true;
+    }
+    const at = s.pending.findIndex(t => matches(t, event.ticket));
+    if (at < 0) return false;
+    const t = s.pending[at];
+    if (event.kind === "preview") return t.kind === "execute";
+    if (event.kind === "region") {
+        if (t.kind !== "region-input" || typeof event.applicable !== "boolean") return false;
+        s.pending.splice(at, 1);
+        if (!event.applicable) omit(s, t.id, "no-cut");
+        else if (findingStage(s.request) && s.found) omit(s, t.id, "found");
+        else if (!s.request.exhaustive && !regionSearchIsNeededWithModel(modelOf(s), s.runs, ranking(s), s.request.deeper)) {
+            omit(s, t.id, "counted");
+        } else s.pending.push({ ...t, kind: "execute" });
+        drive(s);
+        return true;
+    }
+    if (t.kind !== "execute" || !["reply", "retry", "crash"].includes(event.kind)) return false;
+    if (event.kind === "retry" && t.try !== 1) return false;
+    if (event.kind === "reply" && event.run === undefined) return false;
+    s.pending.splice(at, 1);
+    record(s, { kind: event.kind, ticket: t, work: event.work, reason: event.kind === "reply" ? undefined : event.reason });
+    if (event.kind === "crash") retire(s, "failed");
+    else if (event.kind === "retry") {
+        // Only on an explicit existing redo decision, never on loss or timeout.
+        const redo = { ...t, try: t.try + 1 };
+        delete redo.incumbent;
+        s.pending.splice(at, 0, redo);
+    } else if (event.kind === "reply") {
+        if (t.id === SHORT_PERIOD_CLOCK_ID) {
+            s.short = event.run;
+            s.short_pass = t.pass;
+        } else if (t.id === TIGHTEN_SELECTED_MAKER) {
+            const result = ranked(s, false);
+            if (event.run) s.runs = replaceAlternativeInRuns(s.runs, event.run, result.alternatives[result.selected_index]);
+        } else {
+            s.runs[t.slot] = event.run;
+            arrive(s, t.slot);
+            if (t.id === "derived" && s.request.nested) omit(s, SMALLER_TIME_STUDY_MAKER, "nested");
+            if (t.id === "derived" && !s.request.nested) {
+                if (event.allowance) s.allowance = event.allowance;
+                if (event.smaller !== undefined && !(findingStage(s.request) && s.found)) {
+                    s.runs[s.smaller] = event.smaller;
+                    arrive(s, s.smaller);
+                }
+            }
+        }
+        drive(s);
+    }
+    return true;
+}
+
+function signatures(run: Run): string[] {
+    return [run.signature, ...(run.also ?? []).flatMap(signatures)];
+}
+
+function listedIds(run: Run): string[] {
+    return [...run.alternatives.map(row => row.id), ...(run.also ?? []).flatMap(listedIds)];
+}
+
+function allStable(run: Run): boolean {
+    return run.alternatives.every(row => row.verdict === "stable") && (run.also ?? []).every(allStable);
+}
+
+/** Resolve dependencies at actual dispatch, after any earlier replies. */
+export function dispatchInput(s: State, ticket: Ticket): {
+    assessed_signatures: string[];
+    confirmation_cut?: { incumbent: StableClockOnOffer; stable_signatures: string[] };
+    listed_ids?: string[];
+    smaller_time_study_allowance?: SmallerTimeStudyAllowanceState;
+    find_context?: ReturnType<typeof findContextOf>;
+} {
+    const t = s.pending.find(item => matches(item, ticket));
+    if (!t || t.kind !== "execute") throw Error("No outstanding executable slot");
+    const finding = findingStage(s.request);
+    const task = s.slots.find(slot => slot.slot === t.slot);
+    const recursive = task?.coordinated_sources || task?.region_layer || t.id === TAKT_WITNESS_MAKER;
+    if (t.slot <= 0) throw Error("Only alternative tasks use assessment inputs");
+    const before = finding ? s.runs : s.runs.slice(0, t.slot);
+    const unique = (values: string[]) => [...new Set(values)];
+    const initial = s.request.primary_signature;
+    const assessed_signatures = unique([...(initial === undefined ? [] : [initial]),
+        ...before.flatMap(run => !run ? [] : recursive ? signatures(run) : run.alternatives.length ? [run.signature] : [])]);
+    const listed_ids_before = !s.request.nested && t.id === "derived" ? unique(before.flatMap(run => run ? listedIds(run) : [])) : [];
+    const stable = () => unique(before.flatMap(run => run && run.alternatives.length && allStable(run) ? [run.signature] : []));
+    return { assessed_signatures,
+        ...(t.incumbent && { confirmation_cut: { incumbent: t.incumbent, stable_signatures: stable() } }),
+        ...(listed_ids_before.length && { listed_ids: listed_ids_before }),
+        ...(t.id === "derived" && s.allowance && { smaller_time_study_allowance: s.allowance }),
+        ...(finding && t.id === "derived" && { find_context: findContextOf(before, t.slot) }) };
+}
+
+/** Resume the loop after the executor prepares the requested wait. A fresh
+ * primary gets a new pass identity. The short attempt belongs to the build. */
+export type PassPlan = Pick<Request, "tasks" | "cycle" | "output" | "initial" |
+    "primary_signature" | "skipped" | "reused_plan" | "witness">;
+
+export function continuePass(s: State, plan: PassPlan): State {
+    const decision = s.output;
+    if (s.status !== "next-pass" || decision?.next === undefined
+        || (decision.next === null ? plan.output !== undefined : decision.next !== plan.output?.wait)) {
+        throw Error("Unexpected output wait");
+    }
+    const q = s.request;
+    // An explicit undefined withdraws eligibility. A partial continuation
+    // inherits the build capability and still checks the new shipped rows.
+    const witness = "witness" in plan ? plan.witness
+        : plan.tasks.find(t => t.id === TAKT_WITNESS_MAKER && !t.explored) ?? q.witness;
+    const next = open({ ...q, pass: q.pass + 1, tasks: plan.tasks, cycle: plan.cycle, output: plan.output,
+        initial: plan.initial, primary_signature: plan.primary_signature, witness, reused_plan: plan.reused_plan,
+        seen: decision.seen, skipped: [...(q.skipped ?? []), ...(plan.skipped ?? [])], short: s.short, short_pass: s.short_pass, allowance: s.allowance }, modelOf(s));
+    if (decision.next === null) next.output = { seen: decision.seen, report: decision.report };
+    next.work = s.work;
+    next.unknown = s.unknown;
+    next.receipts = [...s.receipts];
+    s.status = "advanced";
+    return next;
+}

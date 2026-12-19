@@ -26,7 +26,8 @@ import { withRunMemo } from './plan/run-memo';
 import { CodedError, emitMakerLog, heldMakerLog, reasonOf, timedMaker } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';
 import { notMadeEvent } from './maker-log-events';
-import { derivedQualifies, listedForFind, clockCost, costKey, hasListedIdCollision, type ListedClockRun } from './rank';
+import { smallerAfterParent } from './search/ordinary/gates';
+import { listedForFind, clockCost, costKey, hasListedIdCollision, type ListedClockRun } from './rank';
 import { clockVerificationSignature, fractionalSwingsChangeChecksOf } from './trial';
 import { isExplored } from './explore';
 import type { NotMadeClock } from './why-not-stable';
@@ -632,8 +633,8 @@ function runTask(
     }, new Set(cut?.stable_signatures ?? []));
     let smaller_time_study: { run: ClockAlternativeRun | null; composition_parts?: CheckedGroupedPart[] } | undefined;
     let smaller_time_study_allowance: SmallerTimeStudyAllowanceState | undefined;
-    if (definition.id === TIME_STUDY_WINDOWS_MAKER.id
-        && (options.search_stage !== "find" || !derivedQualifies(study?.find_context, run, context.output_swing_pass, model))) {
+    if (currentRegionScope() === undefined && smallerAfterParent(definition.id === TIME_STUDY_WINDOWS_MAKER.id,
+        options.search_stage === "find", model, study?.find_context, run, context.output_swing_pass)) {
         const listed_ids = study?.listed_ids;
         const smaller_assessed = run === null ? assessed : new Set([...assessed, run.signature]);
         const existing_runs: (ListedClockRun | null)[] = [

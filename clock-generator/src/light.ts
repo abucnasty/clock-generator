@@ -153,3 +153,10 @@ export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementO
 export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "./crafting/output-swing-pass";
 
 export { isBlockingQuestion, OUTPUT_END_ANSWERS, type OutputEndAnswer } from "./import/outcome";
+
+export {
+    open as openOrdinary, advance as advanceOrdinary, dispatchInput as ordinaryDispatchInput,
+    listing as ordinaryListing, continuePass as continueOrdinaryPass, ORDINARY_MODEL_VERSION,
+    type State as OrdinaryState, type Ticket as OrdinaryTicket,
+} from "./crafting/search/ordinary/planner";
+export { rebind as rebindOrdinary, type Binding as OrdinaryBinding } from "./crafting/search/ordinary/resume";
