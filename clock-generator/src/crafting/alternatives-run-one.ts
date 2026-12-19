@@ -4,6 +4,7 @@ import { rateDecimal } from '../config/setpoint-rate';
 import { windowCycleTicks } from '../common/subtick-window-cycle';
 import type { Config } from '../config';
 import { Entity } from '../entities';
+import { withListedCounters } from './search/verification/provenance';
 import { withNetwork } from './inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import type { Logger } from '../common/logger';
@@ -461,7 +462,8 @@ export function runAlternativeOf(
         const settled_check = (settle_unstable ?? !held) ? settledStability(trial) : trial.result.stability_check;
         // the counters of its inserters learn which decider switches each from the blueprint it is listed with
         const settled = settled_check.as_built?.counters === undefined ? settled_check : { ...settled_check,
-            as_built: { ...settled_check.as_built, counters: withNetwork(settled_check.as_built.counters, row.result.blueprint, windowDeciderCount(row.result.blueprint)) } };
+            as_built: withListedCounters(settled_check.as_built,
+                withNetwork(settled_check.as_built.counters, row.result.blueprint, windowDeciderCount(row.result.blueprint))) };
         if (settled_check.as_built !== undefined && settled.as_built !== undefined) carryFindPreview(settled_check.as_built, settled.as_built);
         trial = { ...trial, result: { ...trial.result, stability_check: settled } };
         row = { ...row, result: { ...row.result, stability_check: settled } };

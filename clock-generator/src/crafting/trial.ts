@@ -464,6 +464,24 @@ export function disturbanceTrialVerdictOf(
     report?: (detail: string) => void,
     errors: "report" | "throw" = "report",
 ): DisturbanceTrialAssessment {
+    return assessLosses(planned_on, result, logger, report, errors);
+}
+
+/** Keep the report only for this request. A memo hit supplies a verdict but no new execution. */
+export function observedDisturbanceTrial(...args: Parameters<typeof disturbanceTrialVerdictOf>) {
+    const [config, result, logger, report, errors] = args;
+    const reports: DisturbanceTrialReport[] = [];
+    let reused = true;
+    const assessment = assessLosses(config, result, logger, report, errors, reports, () => { reused = false; });
+    // A failed attempt can have no completed report. Only skipping the callback means reuse.
+    return { assessment, reports, reused };
+}
+
+function assessLosses(
+    planned_on: Config, result: BlueprintGenerationResult, logger: Logger,
+    report?: (detail: string) => void, errors: "report" | "throw" = "report",
+    reports?: DisturbanceTrialReport[], onAttempt?: () => void,
+): DisturbanceTrialAssessment {
     // a clock is tried once in a generation, whichever alternative asks: the trials take seconds, and the one that picks the
     // windows of a clock and the one that assesses it are of the same clock
     const memo = currentRunMemo();
@@ -475,7 +493,11 @@ export function disturbanceTrialVerdictOf(
         // a clock whose key cannot be made is tried as before, and fails in the trial if it cannot be tried
     }
     // A previously unavailable legacy trial is not a completed strict assessment.
-    const assess = () => timedCheck("loss_trials_one_copy", () => withTickPurpose("trial_one_copy", () => triedDisturbanceTrial(planned_on, result, logger, report, errors), { claim: true }));
+    const assess = () => {
+        onAttempt?.();
+        return timedCheck("loss_trials_one_copy", () => withTickPurpose("trial_one_copy",
+            () => triedDisturbanceTrial(planned_on, result, logger, report, errors, reports), { claim: true }));
+    };
     const assessed = memo === undefined || key === undefined ? assess() : memo.disturbanceTrial(key, assess);
     return errors === "throw" && assessed.disturbance_trial === null ? assess() : assessed;
 }
@@ -490,6 +512,7 @@ function triedDisturbanceTrial(
     logger: Logger,
     report?: (detail: string) => void,
     errors: "report" | "throw" = "report",
+    reports?: DisturbanceTrialReport[],
 ): DisturbanceTrialAssessment {
     // the config the clock was planned on has its output swings each output cycle
     const config = withExportedWiring(verificationPlanningConfigOf(planned_on, result), result);
@@ -497,10 +520,12 @@ function triedDisturbanceTrial(
     // a build with results that come by chance is tried with the backlog of them its margins say it takes up, too
     const excess = result.random_margins === undefined ? null : excessLossOf(result.random_margins.crafting);
     try {
-        return assessDisturbanceReport(disturbanceTrialOf(config, result.clock_windows, result.simulation_duration.ticks,
+        const observed = disturbanceTrialOf(config, result.clock_windows, result.simulation_duration.ticks,
             result.stability_check.expected_output_items, quiet, { observe_repeat_proof: true }, (_loss, index, total) => report?.(`Trying loss trial ${index + 1}/${total}`),
             result.exhaust === undefined ? undefined : resultLossOptionsOf(result.exhaust.plans), excess === null ? [] : [excess],
-            fractionalSwingsOf(result.output_cycle_plan, result.simulation_duration.exact_ticks)));
+            fractionalSwingsOf(result.output_cycle_plan, result.simulation_duration.exact_ticks));
+        reports?.push(observed);
+        return assessDisturbanceReport(observed);
     } catch (error) {
         if (errors === "throw") throw error;
         const reason = error instanceof Error ? error.message : String(error);
