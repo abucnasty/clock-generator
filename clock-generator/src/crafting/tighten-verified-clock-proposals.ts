@@ -145,6 +145,23 @@ export interface TighteningGroupProposal {
 }
 
 
+/** Materialize one requested edit against the caller's latest windows. Preserve range identity for confirmation. */
+export function applyTighteningEdit(best: SerializableClockWindows, edits: readonly TighteningGroupProposal[],
+    depth: number): SerializableClockWindows {
+    const candidate = { ...best };
+    for (const { ids, cands, replace } of edits) {
+        if (!ids.length) continue;
+        const ranges = cands[depth];
+        for (const id of ids) {
+            candidate[id] = replace === undefined ? ranges : [
+                ...candidate[id].filter(range => !replace.some(it => range.start === it.start && range.end === it.end)), ...ranges,
+            ].sort((a, b) => a.start - b.start);
+        }
+    }
+    return candidate;
+}
+
+
 /** Whether late openings can change what the groups screen: late openings on two or more groups (the late sweep needs two). */
 export function hasLateOpenings(groups: readonly TighteningGroupProposal[]): boolean {
     return groups.filter(group => (group.late_open_cands?.length ?? 0) > 0).length >= 2;
