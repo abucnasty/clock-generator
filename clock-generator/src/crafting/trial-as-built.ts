@@ -333,7 +333,7 @@ export function completedAsBuiltCheck(
         const prior = source?.observation;
         if (source?.config === config && source.controls === controls && prior && prior.trace.long_run_ticks === long_run_ticks
             && (!run.check.holds || prior.trace.mode === "long_run_only")) {
-            const plan = ordinaryPlan({ ...owner.settings, prove_start_phases: proofEnabled() }, owner.stage,
+            const plan = ordinaryPlan(requestForCheck(owner), owner.stage,
                 { kind: "continue", phases: start_phases, ticks: long_run_ticks, wait: activeOutputSwingPass(config)?.wait },
                 prior.plan.proposal, prior);
             const result = observedCompletedAsBuiltCheck(prior, config, decider_windows, window_cycle_ticks,
@@ -766,7 +766,7 @@ export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, throu
         defer_orders: typeof through === "object" || (typeof through === "string" && through.startsWith("loop-")) };
     const pass: OrdinaryPass = kind === "quick" || kind === "confirm" || kind === "planned" ? { kind, ...flags }
         : { kind: through === "long-run" ? "capture" : kind, phases, ticks, ...flags };
-    const plan = ordinaryPlan({ ...owner.settings, prove_start_phases: proofEnabled() }, owner.stage, pass, proposal, prior);
+    const plan = ordinaryPlan(requestForCheck(owner), owner.stage, pass, proposal, prior);
     const observed = observedAsBuiltCheck(...args);
     recordStarts(plan, observed, config, controls, passed?.run);
     return observed.run;
@@ -774,4 +774,12 @@ export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, throu
 
 function proofEnabled() {
     return startPhaseProofOn() || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1");
+}
+
+function requestForCheck(owner: NonNullable<ReturnType<typeof recording>>) {
+    const prove_start_phases = proofEnabled();
+    if (owner.request?.prove_start_phases !== prove_start_phases) {
+        owner.request = Object.freeze({ ...owner.settings, prove_start_phases });
+    }
+    return owner.request;
 }

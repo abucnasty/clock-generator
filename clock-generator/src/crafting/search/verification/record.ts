@@ -20,7 +20,7 @@ export type VerificationEvent =
     | { kind: "pricing"; comparison?: ReturnType<typeof compareAssessment>; ledger?: readonly ProofLedgerRow[] };
 
 function session(emit: (event: VerificationEvent) => void) {
-    return { emit, bindings: new WeakMap<object, Binding>(), listings: new WeakMap<object, OrdinaryPlan>(),
+    return { emit, request: undefined as OrdinaryPlan["request"] | undefined, bindings: new WeakMap<object, Binding>(), listings: new WeakMap<object, OrdinaryPlan>(),
         stage: "default" as OrdinaryPlan["stage"], short: false,
         settings: { confirmation_cut: false, prove_selected_clock: false } as Omit<OrdinaryPlan["request"], "prove_start_phases"> };
 }
