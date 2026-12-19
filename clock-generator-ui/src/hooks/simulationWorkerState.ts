@@ -39,6 +39,8 @@ export type ValidationState =
 
 
 export interface UseSimulationWorkerResult {
+    kepler: import('./useKepler').KeplerCard | null;
+    invalidateKepler: () => void;
     run_stats: RunStats | undefined;
     generation_assumptions: GenerationAssumptions | null;
     is_initialized: boolean;
@@ -233,6 +235,8 @@ export interface DeeperSearchSource {
  * wait for the other tasks, and are then queued or left out.
  */
 export interface Generation {
+    comparison_config?: Config;
+    onQualifiedCompletion?: (selected: ClockAlternativeView) => void;
     assumptions: GenerationAssumptions | null;
     run_id: number;
     finding?: boolean;
@@ -493,6 +497,7 @@ export function runSlotOf(generation: Generation, task_id: string): number {
 
 export function acceptPlan(generation: Generation, response: PlannedResponse): void {
     generation.assumptions = { ...response.assumptions, complete: false };
+    generation.comparison_config = response.comparisonConfig;
     generation.context = response.context;
     const tasks = response.tasks.filter(task => task.id !== TAKT_WITNESS_MAKER).map(task => {
         if (!generation.reused_pass || !task.only_when_needed || task.fallback) return task;

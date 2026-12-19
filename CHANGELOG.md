@@ -12,6 +12,7 @@ Entries from 0.6.0 on follow Changelogs in [Contributing](CONTRIBUTING.md#change
 ## [Unreleased]
 
 ### Added
+- ui: compare and export a second clock for supported 2/s electronic circuit builds when Kepler is enabled
 - ui: list the lanes each copy feeds itself as not modelled, under the shared lanes
 - ui: mark shared-lane rows checked at a copy spacing the configuration does not give
 - generation: Search deeper checks the selected clock for a repeat when its proof line is sampled

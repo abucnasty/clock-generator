@@ -254,6 +254,7 @@ export interface ProgressResponse {
  * PrimaryCompletedResponse
  */
 export interface PlannedResponse {
+    comparisonConfig?: Config;
     type: 'planned';
     runId: number;
     context: ClockAlternativeContext;
@@ -587,4 +588,41 @@ export const REFUSED_CONFIG_ERRORS: Readonly<Record<ConfigFormatProblem, string>
 export function refusedConfigOf(error: unknown): ConfigFormatProblem | null {
     const message = error instanceof Error ? error.message : null;
     return (Object.keys(REFUSED_CONFIG_ERRORS) as ConfigFormatProblem[]).find(problem => REFUSED_CONFIG_ERRORS[problem] === message) ?? null;
+}
+
+// Separate channel. These messages must never enter the ordinary task queue.
+export type KeplerReason = 'disabled' | 'unsupported' | 'ambiguous' | 'rate' | 'service' | 'arithmetic'
+    | 'period' | 'routing' | 'budget' | 'incomplete' | 'rejected' | 'stale' | 'timeout' | 'engine';
+
+export interface KeplerBinding {
+    runId: number;
+    requestId: string;
+    ordinaryRevision: string;
+    inputKey: string;
+}
+
+export interface KeplerRequest extends KeplerBinding {
+    type: 'kepler-compare';
+    config: Config;
+}
+
+export interface KeplerRef extends KeplerBinding {
+    rule: 'kepler_chest_v1';
+    controlsKey: string;
+    variant: 'plain';
+}
+
+export interface KeplerReply extends KeplerBinding {
+    type: 'kepler-result';
+    outcome: { kind: 'abstain' | 'rejected' | 'error'; reason: KeplerReason }
+        | { kind: 'verified'; ref: KeplerRef; periodTicks: number; delivered: number; recoveryTicks: number;
+            wakesPerMinute: number; signalsPerMinute: number; comparison: 'better' | 'tie' | 'worse'; exportKey: string };
+}
+
+export interface KeplerOrdinary {
+    rate: number;
+    periodTicks?: number;
+    wakesPerMinute: number | null;
+    signalsPerMinute?: number | null;
+    recoveryTicks?: number | null;
 }

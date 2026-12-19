@@ -1,6 +1,9 @@
 /// <reference types="vitest/config" />
-import { readFileSync } from 'node:fs'
-import { defineConfig } from 'vite'
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { gameDataPlugin } from './scripts/game-data-plugin.ts'
 
@@ -10,10 +13,27 @@ const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf
 // gives no bar
 const preview_commit = /^[0-9a-f]{7,40}$/.test(process.env.PREVIEW_COMMIT ?? '') ? process.env.PREVIEW_COMMIT : ''
 
+// Bind comparison workers to the generator and planning code used by this build.
+function revision(path: string, enabled: boolean) {
+  if (!enabled) return 'disabled'
+  const entry = createRequire(import.meta.url).resolve('clock-generator/browser')
+  const root = new URL('./' + path, pathToFileURL(entry))
+  const hash = createHash('sha256')
+  for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).sort()) {
+    if (file.endsWith('.js')) hash.update(JSON.stringify([file, createHash('sha256').update(readFileSync(new URL(file, root))).digest('hex')]))
+  }
+  if (!path) hash.update(readFileSync(new URL('./src/worker/core/engine_wasm_session.wasm', import.meta.url)))
+  return hash.digest('hex')
+}
+
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const enabled = loadEnv(mode, process.cwd()).VITE_KEPLER_COMPARE === '1'
+  return {
   plugins: [react(), gameDataPlugin()],
   define: {
+    KEPLER_ENGINE: JSON.stringify(revision('', enabled)),
+    KEPLER_PLANNING: JSON.stringify(revision('crafting/plan/', enabled)),
     APP_VERSION: JSON.stringify(package_json.version),
     CHANGELOG_TEXT: JSON.stringify(changelog),
     PREVIEW_COMMIT: JSON.stringify(preview_commit),
@@ -43,4 +63,5 @@ export default defineConfig({
       },
     },
   },
+  }
 })

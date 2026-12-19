@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { keplerClient } from '../worker/keplerClient';
+import { useKepler } from './useKepler';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Config, LogMessage } from 'clock-generator/browser';
 import { fillsAreObserved } from 'clock-generator/light';
 import type { ClockAlternativeTask } from 'clock-generator/browser';
@@ -32,6 +34,16 @@ export type { GenerationProgressStore, ValidationState } from './simulationWorke
 
 export type { ClockAlternativeView } from '../worker/types';
 
+
+// A resumed plan may already carry the original parsed input. A fresh one includes the one-run flag.
+function comparisonConfig(parsed: Config, search_deeper: boolean, original: boolean | undefined): Config {
+    if (!search_deeper || original === true || parsed.overrides?.search_for_fewer_wake_ups !== true) return parsed;
+    const { overrides, ...rest } = parsed;
+    const kept = { ...overrides };
+    if (original === undefined) delete kept.search_for_fewer_wake_ups;
+    else kept.search_for_fewer_wake_ups = original;
+    return Object.keys(kept).length ? { ...rest, overrides: kept } : rest;
+}
 
 export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);
@@ -71,6 +83,14 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     // startup failures stay in their slots until an explicit Check only or Generate retries them
     const unusable_workers_ref = useRef(new Set<Worker>());
     const generation_ref = useRef<Generation | null>(null);
+    const enabled = import.meta.env.VITE_KEPLER_COMPARE === '1';
+    const [comparison] = useState(keplerClient);
+    const { kepler, complete, invalidate } = useKepler(enabled, comparison);
+    const invalidateKepler = useCallback(() => {
+        if (generation_ref.current) delete generation_ref.current.onQualifiedCompletion;
+        invalidate();
+    }, [invalidate]);
+    useLayoutEffect(() => { if (!enabled) invalidateKepler(); }, [enabled, invalidateKepler]);
     const deeper_source_ref = useRef<DeeperSearchSource | undefined>(undefined);
     const run_id_ref = useRef(0);
     const proof_owners_ref = useRef(new WeakMap<ProofIdentity, Worker>());
@@ -408,6 +428,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     }, [startWorker]);
 
     const initialize = useCallback(async () => {
+        invalidateKepler();
         // the steps done so far, read when one fails, as the render may not have caught up
         let progress = NOT_STARTED;
         const done = (step: keyof SimulatorStartup) => {
@@ -444,9 +465,10 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             setError(startupFailureText(err instanceof Error ? err.message : 'Failed to initialize', pendingStartupStep(progress)));
             setErrorRecovery(null);
         }
-    }, [startWorker, terminateWorkers]);
+    }, [invalidateKepler, startWorker, terminateWorkers]);
 
     const runSimulation = useCallback((config: Config, stream_logs: boolean, search_deeper = false) => {
+        invalidateKepler();
         prepareWorkers(workers_ref.current);
         const worker = workers_ref.current[0];
         if (!worker) {
@@ -488,6 +510,18 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             core: newCoreTally(performance.now()),
             counted: new Map(),
         };
+        if (enabled) {
+            const original = config.overrides?.search_for_fewer_wake_ups;
+            generation.onQualifiedCompletion = ({ assessment, ranking, id, verdict, qualification }) => {
+                if (!generation.comparison_config) return;
+                const parsed = comparisonConfig(generation.comparison_config, search_deeper, original);
+                complete(run_id, parsed, {
+                    rate: assessment.items_per_second, periodTicks: ranking.window_cycle_ticks,
+                    wakesPerMinute: assessment.wake_ups_per_minute, signalsPerMinute: assessment.signals_per_minute,
+                    recoveryTicks: ranking.recovery_ticks,
+                }, { id, verdict, qualification, ranking });
+            };
+        }
         generation_ref.current = generation;
         if (reusePlan(generation, reportProgress)) {
             generation.idle = [...workers_ref.current];
@@ -497,7 +531,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             generation.planner = worker;
             worker.postMessage({ type: 'plan', ...generationRequest(generation, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
-    }, [find, dispatchTasks, prepareWorkers, progress_store, publishAlternatives, reportProgress, updateResults]);
+    }, [complete, enabled, find, invalidateKepler, dispatchTasks, prepareWorkers, progress_store, publishAlternatives, reportProgress, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);
@@ -529,6 +563,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     }, [pending_checks]);
 
     const cancel = useCallback(() => {
+        invalidateKepler();
         setErrorRecovery(null);
         const generation = generation_ref.current;
         if (generation) {
@@ -543,9 +578,10 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             replace(workers_ref.current.slice(0, 1));
             setLastStop({ id: ++stop_id_ref.current, kept: 'check' });
         }
-    }, [dropCheck, replace, stopGeneration]);
+    }, [invalidateKepler, dropCheck, replace, stopGeneration]);
 
     const clearResults = useCallback((options?: { form_key?: string }) => {
+        invalidateKepler();
         setErrorRecovery(null);
         deeper_source_ref.current = undefined;
         restore_token_ref.current++;
@@ -570,17 +606,18 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
         if (is_initialized) {
             setError(null);
         }
-    }, [dropCheck, progress_store, is_initialized, showNothing, stopGeneration]);
+    }, [invalidateKepler, dropCheck, progress_store, is_initialized, showNothing, stopGeneration]);
 
     /** The pick changed: kept with the results on screen, unless a run is going (it keeps it when it ends) */
     const keepPick = useCallback((pick: KeptPick) => {
+        invalidate();
         user_selection_ref.current = pick;
         const shown = shown_ref.current;
         if (!generation_ref.current && shown) {
             setShown({ ...shown, pick });
             void store_ref.current?.setPick(shown.results.generatedFor.key, pick);
         }
-    }, [setShown]);
+    }, [invalidate, setShown]);
 
     const selectAlternative = useCallback((index: number) => {
         const clock = alternatives[index];
@@ -598,6 +635,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     }, [keepPick, updateResults]);
 
     const restoreResultsFor = useCallback(async (key: string, mode: 'load' | 'replace', options?: { announce?: boolean }): Promise<boolean> => {
+        invalidateKepler();
         const token = ++restore_token_ref.current;
         const store = store_ref.current;
         const entries = store?.entries() ?? [];
@@ -627,7 +665,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
             setRestoredId(id => id + 1);
         }
         return true;
-    }, [showResults]);
+    }, [invalidateKepler, showResults]);
 
     const clearLogs = useCallback(() => {
         setLogs([]);
@@ -639,6 +677,7 @@ export function useSimulationWorker(find = false): UseSimulationWorkerResult {
     const selected: ClockAlternativeView | undefined = alternatives[selected_alternative_index];
 
     return {
+        kepler, invalidateKepler,
         run_stats: current_run_stats,
         generation_assumptions,
         is_initialized,
