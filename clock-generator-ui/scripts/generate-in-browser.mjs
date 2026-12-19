@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { referenceMessage } from '../src/test/ordinaryReference.ts';
 import { withFindExpectations } from '../src/test/findExpectations.ts';
 import { chromium } from 'playwright';
 import { createServer, preview } from 'vite';
@@ -617,12 +618,24 @@ async function onDefaultSimulator(browser, url, sample, example) {
                 this.addEventListener('message', event => {
                     if (['planned', 'primary-completed', 'task-completed'].includes(event.data?.type)) {
                         const result = { ...event.data };
+                        if (!result.ticket || result.ticket.run !== String(result.runId)
+                            || JSON.stringify(result.ticket) !== this.issuedTicket)
+                            console.error('Worker response does not own the dispatched ticket');
+                        delete result.ticket;
                         delete result.runId;
+                        const evidence = result.resumeEvidence;
+                        if (evidence) {
+                            if (!/^[a-f0-9]{64}$/.test(evidence.saved.engine) || evidence.saved.model !== 'ordinary-v1'
+                                || (evidence.deeper && JSON.stringify(evidence.saved) !== JSON.stringify(evidence.deeper)))
+                                console.error('Invalid ordinary worker evidence');
+                            delete result.resumeEvidence;
+                        }
                         window.__generated.push(freeze(result));
                     }
                 });
             }
             postMessage(message, ...args) {
+                if (message.ticket) this.issuedTicket = JSON.stringify(message.ticket);
                 if (message.type === 'core-end') window.__generationFinished = true;
                 return super.postMessage(message, ...args);
             }
@@ -640,7 +653,7 @@ async function onDefaultSimulator(browser, url, sample, example) {
         const expected = withFindExpectations(sample, reference.slice(0, -1));
         if (results.length !== expected.length) errors.push(`expected ${expected.length} worker results, received ${results.length}`);
         for (let i = 0; i < Math.min(expected.length, results.length); i++) {
-            const difference = differingMember(results[i], expected[i]);
+            const difference = differingMember(referenceMessage(results[i]), expected[i]);
             if (difference !== undefined) errors.push(`worker result ${i} (${expected[i].taskId ?? expected[i].type}) differs at ${difference}`);
         }
         if (!requests.some(request => /\.wasm(?:\?|$)/.test(request))) errors.push('the page did not request the simulator module');

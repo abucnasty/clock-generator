@@ -1,3 +1,4 @@
+import { referenceMessage } from '../test/ordinaryReference';
 import { withFindExpectations } from '../test/findExpectations';
 import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
 import chemicalSample from '../../../clock-generator/resources/config-samples/science/chemical/chemical-240-shared-foundry.json?raw';
@@ -114,8 +115,8 @@ describe('generation through the WebAssembly simulator', () => {
     it('utility science 120: the preserved worker results, with runs the core answered, and its job opened again after the generation ends', async () => {
         const expected = versionFree(generationReference('utility'));
         const with_core = await generate(utility, core, 2);
-        expect(versionFree(with_core.results[0])).toEqual(expected);
-        expect(versionFree(with_core.results[1])).toEqual(expected);
+        expect(versionFree(with_core.results[0].map(referenceMessage))).toEqual(expected);
+        expect(versionFree(with_core.results[1].map(referenceMessage))).toEqual(expected);
         for (const counts of with_core.counts) {
             expect(counts.every(it => it.session && it.error === undefined && it.panics === 0)).toBe(true);
             expect(sum(counts, it => it.answered), JSON.stringify(counts.map(it => it.answered_by))).toBeGreaterThan(0);
@@ -134,7 +135,7 @@ describe('generation through the WebAssembly simulator', () => {
         const config = example(sample);
         const requests: string[] = [];
         const with_core = await generate(config, core, 1, request => requests.push(request));
-        expect(versionFree(with_core.results[0])).toEqual(versionFree(withFindExpectations(name, generationReference(name))));
+        expect(versionFree(with_core.results[0].map(referenceMessage))).toEqual(versionFree(withFindExpectations(name, generationReference(name))));
         const counts = with_core.counts[0];
         const answered_by: Record<string, number> = {};
         for (const it of counts) for (const [where, n] of Object.entries(it.answered_by)) answered_by[where] = (answered_by[where] ?? 0) + n;
