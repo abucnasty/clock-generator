@@ -9,9 +9,50 @@ import type {
 } from '../worker/types';
 import { afterCheck, CHECK_TEXT, decideGenerate, PendingChecks } from '../utils/checkThenGenerate';
 import { pendingClockName } from '../utils/strategyNames';
-import { acceptPlan, type Generation } from './simulationWorkerState';
-import type { CoreTaskCounts } from '../worker/coreTally';
+import { acceptPlan, endCore, type Generation } from './simulationWorkerState';
+import { newCoreTally, type CoreTaskCounts } from '../worker/coreTally';
 import { statusOf } from '../utils/clockSummary';
+
+type ObservedEvent = { kind: string; work?: number | null; ticket?: { id: string; pass: number } };
+const probe = vi.hoisted(() => ({
+    reject: undefined as string | undefined,
+    atRejection: undefined as (() => void) | undefined,
+    refused: [] as string[],
+    terminal: [] as { kind: string; status: string }[],
+}));
+vi.mock('clock-generator/light', async importOriginal => {
+    const actual = await importOriginal<typeof import('clock-generator/light')>();
+    const advance = Reflect.get(actual, 'advanceOrdinary') as (s: { status: string }, e: ObservedEvent) => boolean;
+    return { ...actual, advanceOrdinary(state: { status: string }, event: ObservedEvent) {
+        const key = event.ticket && [event.ticket.pass, event.ticket.id].join('/');
+        if (key && probe.reject === key && event.kind === 'reply' && event.work === 0) {
+            probe.atRejection?.();
+            probe.refused.push(key);
+            return false;
+        }
+        const accepted = advance(state, event);
+        if (accepted && ['cancel', 'failure', 'crash'].includes(event.kind)) {
+            probe.terminal.push({ kind: event.kind, status: state.status });
+        }
+        return accepted;
+    } };
+});
+afterEach(() => {
+    probe.reject = undefined;
+    probe.atRejection = undefined;
+    probe.refused.length = 0;
+    probe.terminal.length = 0;
+});
+
+// Compare all fields except the new request id. The rest of occurrence identity must match.
+function comparable(rows: (ClockAlternativeView & { occurrence?: string; ordinary?: { occurrence: string } })[]) {
+    return rows.map(row => {
+        if (!row.ordinary) return row;
+        expect(row.occurrence).toBe(row.ordinary.occurrence);
+        const occurrence = JSON.parse(row.ordinary.occurrence).slice(1);
+        return { ...row, occurrence, ordinary: { ...row.ordinary, occurrence } };
+    });
+}
 
 const validation = {} as ConfigValidation;
 
@@ -163,6 +204,76 @@ describe('priced proof replies', () => {
         expect(statusOf(before[0]).proof?.status).toBe('sampled');
     });
 
+    it.each(['proved', 'not tried', 'no pilot', 'missing replay', 'missing pilot', 'empty owner', 'missing evidence', 'old model'])(
+        'checks ledger and pricing eligibility separately on resume (%s)', async mode => {
+            cores(2);
+            await initialize();
+            generate();
+            const worker = workers[0];
+            const { runId } = worker.requests('plan')[0];
+            const { proofIdentity: identity, ...sample } = target();
+            const ledger = mode === 'proved' ? proof.proof_ledger : mode === 'not tried'
+                ? [sample.assessment.proof_ledger[0], { part: 'recovery', status: 'not_tried' }] as const
+                : sample.assessment.proof_ledger;
+            const clock = { ...sample, assessment: { ...sample.assessment, proof_ledger: ledger } };
+            const region = task('region-layer', 'Repeated groups', { region_layer: true });
+            worker.send({ type: 'planned', runId, context: { regions: {} } as ClockAlternativeContext,
+                primarySignature: 'primary', tasks: [region], assumptions: { startDependenceRequested: false } });
+            const priceable = mode === 'missing replay' || mode === 'missing pilot' || mode === 'empty owner';
+            const absent = mode === 'missing evidence';
+            const row = { controls: '{}', plan: 'full', required: !absent, priceable, proof: absent ? null : JSON.stringify(ledger),
+                origin: clock.id, lineage: [clock.id], ordinal: 0 };
+            const saved = { wait: null, engine: 'fixture', model: mode === 'old model' ? 'ordinary-1' : 'ordinary-v1',
+                plan: 'full', rows: [row] };
+            worker.send(Object.assign({ type: 'primary-completed' as const, runId,
+                primary: { signature: 'primary', alternatives: [clock] },
+                ...(mode === 'missing pilot' && { proofReplays: { 0: { identity, recipes: [null, null] } } }),
+                ...(mode === 'empty owner' && { proofReplays: { 0: { identity: { ...identity, clock_sha256: '' },
+                    recipes: [null, { request: 'recovery', baseline: true, witness: false }] } } }) },
+            { resumeEvidence: { saved, deeper: structuredClone(saved) } }));
+            expect(latest().skipped_searches.length).toBeGreaterThan(0);
+            generate(config, true);
+            const fresh = priceable || absent || mode === 'old model';
+            expect(worker.requests('plan')).toHaveLength(fresh ? 2 : 1);
+            if (fresh) {
+                expect(latest().alternatives).toEqual([]);
+                call(hook => hook.cancel());
+            } else {
+                const request = worker.requests('task').at(-1)!;
+                expect(request.taskId).toBe(region.id);
+                finishTask(request.runId, region.id, null);
+                expect(latest().is_running).toBe(false);
+                expect(latest().alternatives[0].assessment.proof_ledger).toEqual(ledger);
+            }
+            expect(worker.requests('priced-proof')).toHaveLength(0);
+        });
+
+    it('does not publish a refused proof replay or reuse its confirmation', async () => {
+        cores(2);
+        await initialize();
+        const { proofIdentity: identity, ...sample } = target();
+        const worker = workers[0];
+        const context = { regions: {} } as ClockAlternativeContext;
+        const region = task('region-layer', 'Repeated groups', { region_layer: true });
+        generate();
+        const { runId } = worker.requests('plan')[0];
+        worker.send({ type: 'planned', runId, context, tasks: [region], primarySignature: 'p',
+            assumptions: { startDependenceRequested: false } });
+        worker.send({ type: 'find-confirmed', runId, confirmation: { clock: sample.id, windows: 'confirmed', ticks: 500 } });
+        worker.send({ type: 'primary-completed', runId, primary: { signature: 'p', alternatives: [sample] },
+            proofReplays: { 0: { identity, recipes: [null, { request: 'recovery', baseline: true, witness: false }] } } });
+        probe.reject = '0/primary';
+        generate(config, true);
+        expect(probe.refused).toEqual(['0/primary']);
+        expect(worker.requests('plan')).toHaveLength(2);
+        const fresh = answerPlan([region], { signature: 'p', alternatives: [sample] }, { context });
+        expect(worker.requests('task').at(-1)?.findPreviewPass).toBe(0);
+        finishTask(fresh, region.id, null);
+        expect(latest().alternatives[0].proofIdentity).toBeUndefined();
+        expect(worker.requests('priced-proof')).toHaveLength(0);
+        expect(latest().is_running).toBe(false);
+    });
+
     it('prices the same selected clock on Search deeper using the sample saved by default Generate', async () => {
         cores(2);
         await initialize();
@@ -203,7 +314,7 @@ describe('priced proof replies', () => {
         finishTask(fresh_id, region.id, null);
         expect(original.requests('priced-proof').at(-1)).toEqual({ type: 'priced-proof', runId: fresh_id, identity });
         original.send({ type: 'priced-proof-completed', runId: fresh_id, identity, proof });
-        expect(latest().alternatives).toEqual(resumed);
+        expect(comparable(latest().alternatives)).toEqual(comparable(resumed));
     });
 
     it('runs a check on a replacement while the former check worker is pricing a proof', async () => {
@@ -1163,7 +1274,7 @@ describe('tasks alongside the primary alternative', () => {
                 expect(latest().is_running).toBe(false);
                 const { alternatives, blueprint_string, selected_alternative_index, recommended_index,
                     skipped_searches, not_made, generation_assumptions, searched_deeper } = latest();
-                return { alternatives, blueprintString: blueprint_string, selectedAlternativeIndex: selected_alternative_index, recommendedIndex: recommended_index,
+                return { alternatives: comparable(alternatives), blueprintString: blueprint_string, selectedAlternativeIndex: selected_alternative_index, recommendedIndex: recommended_index,
                     skippedSearches: skipped_searches, notMade: not_made, generationAssumptions: generation_assumptions, searchedDeeper: searched_deeper };
             };
 
@@ -1282,7 +1393,7 @@ describe('tasks alongside the primary alternative', () => {
             const view = () => {
                 expect(latest().is_running).toBe(false);
                 const { alternatives, selected_alternative_index, skipped_searches, not_made, searched_deeper } = latest();
-                return { alternatives, selected_alternative_index, skipped_searches, not_made, searched_deeper };
+                return { alternatives: comparable(alternatives), selected_alternative_index, skipped_searches, not_made, searched_deeper };
             };
 
             const fresh = followProgress();
@@ -1332,6 +1443,7 @@ describe('tasks alongside the primary alternative', () => {
 
             // Verify acceptPlan strips deferred_lower_swings on resume so tasks match a fresh deeper plan by value.
             const generation = {
+                original: config, config, run_id: 99, find_pass: 0, data_revision: "data", searched_deeper: true,
                 reused_pass: {},
                 resume: {},
                 assumptions: null,
@@ -1698,7 +1810,7 @@ describe('the selected clock tightening task', () => {
         expect(owner.terminate).toHaveBeenCalled();
         owner.send({ type: 'task-completed', runId: run_id, taskId: 'tighten-selected',
             run: { signature: 'late', alternatives: [selectionClock(winner.id, 1)] } });
-        expect(latest().alternatives).toEqual([winner]);
+        expect(latest().alternatives).toEqual([{ ...winner, ordinary: expect.any(Object), occurrence: expect.any(String) }]);
         expect(latest().is_running).toBe(false);
     });
 });
@@ -1874,7 +1986,12 @@ describe('worker startup failure recovery through the hook', () => {
             generate();
             const settled = vi.spyOn(PendingChecks.prototype, 'settle'), pending = call(hook => hook.validate(config));
             if (action === 'cancel') call(hook => hook.cancel());
-            else if (action === 'engine-error') workers[1].send({ type: 'error', runId: 1, message: 'engine failure' });
+            else if (action === 'engine-error') {
+                // Give this worker an actual outstanding request before it reports the failure.
+                workers[0].send({ type: 'planned', runId: 1, context: {} as ClockAlternativeContext,
+                    tasks: [remaining], primarySignature: null, assumptions: { startDependenceRequested: false } });
+                workers[1].send({ type: 'error', runId: 1, message: 'engine failure' });
+            }
             else workers[1].crash();
             const replacement = workers[2];
             expect(replacement.requests('validate')).toHaveLength(1);
@@ -2056,5 +2173,313 @@ describe('Kepler publication', () => {
         generate();
         planSelection([{ ...selectionClock('miss', 1), qualification: { qualifies: false, labels: [] } }]);
         expect(latest().kepler).toBeNull();
+    });
+});
+
+describe('ordinary worker ownership', () => {
+    it('keeps the specific failure when no worker can take the next task', () => {
+        const generation = {
+            original: config, config, run_id: 99, find_pass: 0, data_revision: 'data', searched_deeper: false,
+            tickets: new Map(), core: newCoreTally(performance.now()),
+        } as unknown as Generation;
+        acceptPlan(generation, {
+            type: 'planned', runId: 99, tasks: [], primarySignature: 'p',
+            context: { window_cycle_ticks: 60 } as ClockAlternativeContext,
+            assumptions: { startDependenceRequested: false },
+        });
+        const message = 'No simulation worker available';
+        endCore(generation, [], 'failed', message);
+        expect(generation.search?.status).toBe('failed');
+        expect(generation.search?.receipts).toMatchObject([{ kind: 'failure', reason: message, work: null }]);
+        expect(generation.search?.unknown).toBe(true);
+    });
+
+    it.each(['plan', 'controls', 'proof', 'model', 'engine', 'wait', 'task plan'])('refuses changed primary %s on deeper resume', async field => {
+        await initialize();
+        generate();
+        const worker = workers[0];
+        const { runId } = worker.requests('plan')[0];
+        const row = { controls: '{}', plan: 'full', proof: '0', origin: 'p', lineage: ['p'], ordinal: 0, required: false, priceable: false };
+        const saved = { wait: null, engine: 'fixture', model: 'ordinary-v1', plan: 'full', rows: [row] };
+        const deeper = field === 'task plan' ? { ...saved, plan: 'changed' } : field in row ? { ...saved, rows: [{ ...row, [field]: 'changed' }] } : { ...saved, [field]: 'changed' };
+        worker.send({ type: 'planned', runId, primarySignature: 'primary', context: { regions: {} } as ClockAlternativeContext,
+            assumptions: { startDependenceRequested: false }, tasks: [task('region', 'Region', { region_layer: true })] });
+        worker.send(Object.assign({ type: 'primary-completed' as const, runId,
+            primary: { signature: 'primary', alternatives: [selectionClock('p', 1)] } },
+            { resumeEvidence: { saved, deeper } }));
+        expect(latest().is_running).toBe(false);
+        expect(latest().skipped_searches.length).toBeGreaterThan(0);
+        generate(config, true);
+        expect(workers.flatMap(w => w.requests('plan'))).toHaveLength(2);
+        expect(latest().alternatives).toEqual([]);
+        call(hook => hook.cancel());
+    });
+
+    it('keeps missing work pending across duplicate primary, wrong owner and repeated task replies', async () => {
+        await initialize();
+        generate();
+        const runId = answerPlan(two_tasks);
+        const owner = (id: string) => workers.find(w => w.requests('task').some(r => r.taskId === id))!;
+        const one = owner('one'), two = owner('two');
+        const stale = { signature: 'late', alternatives: [selectionClock('late', 1)] };
+        workers[0].send({ type: 'primary-completed', runId, primary: stale });
+        one.send({ type: 'task-completed', runId, taskId: 'two', run: stale });
+        finishTask(runId, 'two', null);
+        two.send({ type: 'task-completed', runId, taskId: 'two', run: stale });
+        expect(latest().alternatives).toEqual([]);
+        expect(latest().pending_alternatives).toEqual(['One']);
+        expect(latest().is_running).toBe(true);
+        call(hook => hook.clearResults());
+        one.send({ type: 'task-completed', runId, taskId: 'one', run: stale });
+        expect(latest().alternatives).toEqual([]);
+        expect(latest().is_running).toBe(false);
+    });
+
+    it('rejects a mismatched pass, attempt, slot or try before accepting work or errors', async () => {
+        await initialize();
+        generate();
+        const runId = answerPlan([remaining]);
+        const owner = workers.find(w => w.requests('task').length)!;
+        const request = owner.requests('task')[0] as { ticket?: Record<string, unknown> };
+        expect(request.ticket).toMatchObject({ run: String(runId), attempt: 1, pass: 0, slot: 1, try: 1 });
+        for (const field of ['run', 'attempt', 'pass', 'slot', 'try']) {
+            const ticket = { ...request.ticket, [field]: 999 };
+            owner.send(Object.assign({ type: 'error' as const, runId, message: 'retired' }, { ticket }));
+            owner.send(Object.assign({ type: 'task-completed' as const, runId, taskId: remaining.id, run: null }, { ticket }));
+            expect(latest().error).toBeNull();
+            expect(latest().pending_alternatives).toEqual(['Remaining']);
+        }
+        owner.crash();
+        expect(latest().is_running).toBe(false);
+        expect(latest().error).toBeTruthy();
+        generate();
+        const retry = workers.flatMap(w => w.requests('plan')).at(-1)!;
+        expect(retry.runId).toBeGreaterThan(runId);
+        owner.send({ type: 'task-completed', runId, taskId: remaining.id, run: null });
+        expect(latest().is_running).toBe(true);
+        call(hook => hook.cancel());
+    });
+
+    it('keeps the second occurrence selected during a partial update', async () => {
+        await initialize();
+        generate();
+        const runId = answerPlan(two_tasks, { signature: 'p', alternatives: [selectionClock('same', 1), selectionClock('same', 2)] });
+        call(hook => hook.selectAlternative(1));
+        finishTask(runId, 'two', null);
+        expect(latest().selected_alternative_index).toBe(1);
+        expect(latest().is_running).toBe(true);
+        call(hook => hook.cancel());
+    });
+});
+
+describe('ordinary transport boundaries', () => {
+    it('accepts one counted reply per original ticket even after the worker starts another slot', async () => {
+        cores(2);
+        await initialize();
+        generate();
+        const runId = answerPlan(two_tasks);
+        const worker = workers[0];
+        const first = worker.requests('task')[0] as { ticket?: unknown };
+        const ticket = first.ticket;
+        expect(ticket).toBeDefined();
+        const counts: CoreTaskCounts = { session: true, answered: 0, answered_by: {}, panics: 0, core_ms: 0,
+            task_ms: 2, open_ms: 0, memory_bytes: 0, ticks: { prepare: 1, warm_up: 2, judged: 3 } };
+        const counted = Object.assign({ type: 'core-counts' as const, runId, counts }, { ticket });
+        worker.send(counted);
+        worker.send(counted);
+        const reply = Object.assign({ type: 'task-completed' as const, runId, taskId: 'one', run: null }, { ticket });
+        worker.send(reply);
+        worker.send(reply);
+        worker.send(counted);
+        worker.send(Object.assign({ type: 'task-completed' as const, runId, taskId: 'two', run: null }, { ticket: undefined }));
+        expect(latest().pending_alternatives).toEqual(['Two']);
+        finishTask(runId, 'two', { signature: 'two', alternatives: [selectionClock('two', 1)] });
+        expect(latest().run_stats).toMatchObject({ requests: 1, ticks: counts.ticks });
+    });
+
+    it('keeps every short row separate from the nullable ordinary recommendation', async () => {
+        await initialize();
+        setAutoFinish(false);
+        generate();
+        const runId = planSelection([{ ...selectionClock('p', 5), qualification: { qualifies: false, labels: [] } }]);
+        const owner = workers.find(w => w.requests('short-period').length)!;
+        owner.send({ type: 'short-period-completed', runId, run: { signature: 'short',
+            alternatives: [selectionClock('short_period', 1), selectionClock('short_period', 2)] } });
+        const rows = latest().alternatives as (ClockAlternativeView & { occurrence: string })[];
+        expect(rows).toHaveLength(3);
+        expect(rows.slice(1).map(row => JSON.parse(row.occurrence)[4])).toEqual([-1, -1]);
+        expect(rows[1].occurrence).not.toBe(rows[2].occurrence);
+        expect(latest().recommendation).toBeNull();
+        expect(latest().recommended_index).toBe(0);
+    });
+
+    it('retires a running generation without caching its partial results for cancel', async () => {
+        await initialize();
+        generate();
+        planSelection([selectionClock('partial', 1)], true);
+        generate(config, true);
+        expect(workers.flatMap(w => w.requests('plan'))).toHaveLength(2);
+        call(hook => hook.cancel());
+        expect(latest().alternatives).toEqual([]);
+    });
+
+    it('executes the derived slot again after a Find that stopped on its parent', async () => {
+        cores(2);
+        await initialize(true);
+        generate();
+        const runId = answerPlan([task('derived', 'Derived'), remaining]);
+        finishTask(runId, 'derived', { signature: 'parent', alternatives: [selectionClock('parent', 1)] });
+        generate(config, true);
+        expect(workers[0].requests('task').at(-1)).toMatchObject({ taskId: 'derived' });
+        expect(workers[0].requests('task').at(-1)?.runId).not.toBe(runId);
+        call(hook => hook.cancel());
+    });
+
+    it('does not enrich another occurrence with identical proof identity', async () => {
+        await initialize();
+        generate(config, true);
+        const identity = { id: 'same', clock_sha256: 'same' };
+        const row = { ...selectionClock('same', 1), proofIdentity: identity };
+        const runId = planSelection([row, { ...row }]);
+        call(hook => hook.selectAlternative(1));
+        const before = latest().alternatives;
+        workers[0].send({ type: 'priced-proof-completed', runId, identity: { ...identity }, proof: { proof_ledger: [], priced_proof: { pilot: 'proved', rerun_ticks: 1, fork_ticks: 2 } } });
+        expect(latest().alternatives).toBe(before);
+        expect(latest().selected_alternative_index).toBe(1);
+    });
+});
+
+describe('retirement between output passes', () => {
+    it.each(['cancel', 'error', 'idle-crash'])('retires a requested wait before preparation finishes on %s', async reason => {
+        await initialize();
+        generate();
+        const pass = { wait: 0, limit: { wait: 3, swing_ticks: 8, through_count: 1,
+            placement: { belt: 1, tiles: 1, sender: 'a', receiver: 'b', copy: 1, upstream_copy: 1 } } };
+        const context = { output_swing_pass: pass, swings: 1, window_cycle_ticks: 60 } as ClockAlternativeContext;
+        const runId = answerPlan([], { signature: 'p', alternatives: [
+            { ...selectionClock('p', 1), judged_output_wait: 3, insights: [] },
+        ] }, { context });
+        const planner = workers.find(w => w.requests('plan').some(request => request.outputSwingWait === 3))!;
+        expect(planner).toBeDefined();
+        if (reason === 'cancel') call(hook => hook.cancel());
+        else if (reason === 'error') planner.send({ type: 'error', runId, message: 'failed pass' });
+        else workers.find(w => w !== planner)!.crash();
+        expect(latest().is_running).toBe(false);
+        if (reason !== 'cancel') expect(latest().error).toBeTruthy();
+        expect(probe.terminal).toEqual([{
+            kind: reason === 'cancel' ? 'cancel' : reason === 'error' ? 'crash' : 'failure',
+            status: reason === 'cancel' ? 'cancelled' : 'failed',
+        }]);
+        const before = latest().alternatives;
+        planner.send({ type: 'planned', runId, context, tasks: [], primarySignature: null,
+            assumptions: { startDependenceRequested: false } });
+        expect(latest().alternatives).toBe(before);
+    });
+
+    it.each([null, { signature: 'empty', alternatives: [] }])('checks the plan of an empty primary before reuse (%j)', async primary => {
+        await initialize(true);
+        generate();
+        const worker = workers[0];
+        const { runId } = worker.requests('plan')[0];
+        worker.send({ type: 'planned', runId, context: {} as ClockAlternativeContext, tasks: two_tasks,
+            primarySignature: null, assumptions: { startDependenceRequested: false } });
+        const saved = { wait: null, model: 'ordinary-v1', engine: 'fixture', plan: 'old', rows: [] };
+        worker.send(Object.assign({ type: 'primary-completed' as const, runId, primary },
+            { resumeEvidence: { saved, deeper: { ...saved, plan: 'new' } } }));
+        expect(latest().pending_alternatives).toEqual(['One', 'Two']);
+        finishTask(runId, 'one', { signature: 'first', alternatives: [selectionClock('first', 4)] });
+        expect(latest().is_running).toBe(false);
+        generate(config, true);
+        expect(worker.requests('plan')).toHaveLength(2);
+        call(hook => hook.cancel());
+    });
+});
+
+describe('rejected reuse falls back once', () => {
+    const region = task('region-layer', 'Region', { region_layer: true });
+    const context = { regions: {}, swings: 1, window_cycle_ticks: 60 } as ClockAlternativeContext;
+    const run = (id: string) => ({ signature: id, alternatives: [selectionClock(id, 4)] });
+
+    it.each(['primary', 'one', 'short_period'])('dispatches a fresh %s without publishing its rejected result', async id => {
+        cores(2);
+        await initialize();
+        setAutoFinish(false);
+        generate();
+        const worker = workers[0];
+        const tasks = [two_tasks[0], region];
+        const initial = answerPlan(tasks, run('old'), { context });
+        finishShortPeriod(initial, selectionClock('short_period', 9));
+        finishTask(initial, 'one', run('old-task'));
+        expect(latest().is_running).toBe(false);
+        expect(latest().skipped_searches.length).toBeGreaterThan(0);
+        probe.reject = '0/' + id;
+        probe.atRejection = () => {
+            const progress = latest().progress_store.get();
+            if (id === 'primary') expect(progress).toBeNull();
+            else expect(progress?.step).not.toContain(id === 'one' ? 'One' : 'Short-period clock');
+        };
+        generate(config, true);
+        expect(probe.refused).toEqual([probe.reject]);
+        if (id === 'primary') {
+            expect(latest().alternatives).toEqual([]);
+            expect(worker.requests('plan')).toHaveLength(2);
+            const fresh = answerPlan(tasks, run('new'), { context });
+            finishTask(fresh, 'one', null);
+        } else if (id === 'short_period') {
+            expect(latest().alternatives.map(row => row.id)).toEqual(['old']);
+            expect(worker.requests('short-period')).toHaveLength(2);
+            finishShortPeriod(worker.requests('short-period').at(-1)!.runId, selectionClock('short_period', 8));
+        } else {
+            expect(latest().alternatives.map(row => row.id)).not.toContain('old-task');
+            const fresh = worker.requests('task').filter(r => r.taskId === 'one' && r.runId !== initial);
+            expect(fresh).toHaveLength(1);
+            finishTask(fresh[0].runId, 'one', run('new-task'));
+        }
+        const regions = worker.requests('task').filter(r => r.taskId === region.id);
+        expect(regions).toHaveLength(1);
+        finishTask(regions[0].runId, region.id, null);
+        expect(probe.refused).toEqual([probe.reject]);
+        expect(latest().is_running).toBe(false);
+        expect(latest().error).toBeNull();
+    });
+
+    it('leaves the old wait resumable until the replacement primary is accepted', async () => {
+        cores(2);
+        await initialize();
+        const at = (wait: number) => ({ ...context, output_swing_pass: { wait,
+            limit: { through_count: 4, wait: 900, swing_ticks: 1200,
+                placement: { belt: 1, tiles: 1, sender: 'a', receiver: 'b', copy: 1, upstream_copy: 1 } } } });
+        const primary = { signature: 'p', alternatives: [{ ...selectionClock('p', 10), insights: [], judged_output_wait: 300 }] };
+        generate();
+        const first = answerPlan([region], primary, { context: at(0) });
+        finishTask(first, region.id, null);
+        answerPlan([region], primary, { context: at(300) });
+        expect(latest().is_running).toBe(false);
+        probe.reject = '1/primary';
+        generate(config, true);
+        const worker = workers[0];
+        const fresh = worker.requests('task').at(-1)!.runId;
+        const before = latest().progress_store.get();
+        probe.atRejection = () => expect(latest().progress_store.get()).toBe(before);
+        finishTask(fresh, region.id, null);
+        expect(probe.refused).toEqual(['1/primary']);
+        expect(worker.requests('plan').filter(r => r.runId === fresh)).toMatchObject([{ outputSwingWait: 300 }]);
+        answerPlan([region], primary, { context: at(300) });
+        expect(worker.requests('task').filter(r => r.runId === fresh)).toHaveLength(2);
+        worker.send({ type: 'task-completed', runId: fresh, taskId: region.id, run: null });
+        expect(latest().is_running).toBe(false);
+        expect(latest().error).toBeNull();
+    });
+
+    it('ignores an unscoped error from a retired worker and fails on a live pool error', async () => {
+        await initialize();
+        generate();
+        const old = workers[0];
+        generate();
+        old.send({ type: 'error', message: 'retired' });
+        expect(latest().is_running).toBe(true);
+        workers[1].send({ type: 'error', message: 'live pool failure' });
+        expect(latest().is_running).toBe(false);
+        expect(latest().error).toBeTruthy();
     });
 });

@@ -1,3 +1,4 @@
+import { proofClocksOf } from '../worker/types';
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import type { ClockAlternativeContext, ClockAlternativeTask } from 'clock-generator/browser';
@@ -17,6 +18,7 @@ vi.mock('../utils/resultsStore', () => ({
     readShownMarker: () => null, writeShownMarker: () => {},
 }));
 
+let preparedWait: number | null = null;
 class WorkerTransport {
     messages: WorkerRequest[] = [];
     private short_period_replies = new Set<number>();
@@ -26,6 +28,25 @@ class WorkerTransport {
     postMessage(message: WorkerRequest) { this.messages.push(message); }
     // each message and crash reaches the page as its own event
     send(data: WorkerResponse) {
+        if (data.type === 'planned') preparedWait = data.context.output_swing_pass?.wait ?? null;
+        // Echo the dispatch identity by default. Tests can replay an explicit older ticket.
+        if ('runId' in data && !('ticket' in data)) {
+            const runId = data.runId;
+            const sent = [...this.messages].reverse().find(m => 'runId' in m && m.runId === runId && 'ticket' in m);
+            if (sent && 'ticket' in sent) data = Object.assign({}, data, { ticket: sent.ticket });
+        }
+        if ((data.type === 'primary-completed' || data.type === 'task-completed' || data.type === 'short-period-completed')
+            && !('resumeEvidence' in data)) {
+            const runs = data.type === 'primary-completed' ? [data.primary] :
+                [data.run, data.type === 'task-completed' ? data.smallerTimeStudy?.run ?? null : null];
+            const rows = runs.flatMap(proofClocksOf);
+            const replays = data.proofReplays;
+            const saved = { wait: data.type === 'short-period-completed' ? null : preparedWait, engine: 'fixture', model: 'ordinary-v1', plan: 'full',
+                rows: rows.map((clock, ordinal) => ({ controls: JSON.stringify(clock.clockWindows ?? {}),
+                    plan: 'full', required: !!clock.assessment.proof_ledger, priceable: !!replays?.[ordinal],
+                    proof: String(ordinal), origin: clock.id, lineage: [clock.id], ordinal })) };
+            data = Object.assign({}, data, { resumeEvidence: { saved, deeper: structuredClone(saved) } });
+        }
         if (data.type === 'short-period-completed') this.short_period_replies.add(data.runId);
         act(() => { this.onmessage?.({ data } as MessageEvent<WorkerResponse>); });
         if (auto_finish_short_period) workers.forEach(worker => worker.finishEmptyShortPeriod());
@@ -42,6 +63,7 @@ const workers: WorkerTransport[] = [];
 let auto_finish_short_period: boolean;
 const cores = (count: number) => vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(count);
 beforeEach(() => {
+    preparedWait = null;
     workers.length = 0;
     auto_finish_short_period = true;
     createWorker.mockImplementation(() => {

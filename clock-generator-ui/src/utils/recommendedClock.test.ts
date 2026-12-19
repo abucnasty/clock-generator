@@ -7,6 +7,7 @@ import {
     pickRuleOf,
     rankOrderOf,
     recommendedIndexOf,
+    restoredRecommendation,
     type PickRule,
 } from './recommendedClock';
 import { ELECTROMAGNETIC_330_TWO_SWINGS, viewsOf } from '../test/checkedLanesFixtures';
@@ -259,4 +260,29 @@ describe('a recommended clock with a loss on a shared lane', () => {
         expect(recommendedIndexOf(views)).toBe(index);
         expect(views[index].checkedLanes!.copies_made!.items_per_second).toBeCloseTo(318.79, 2);
     });
+});
+
+it('uses returned ranks and nullable picks even when equal ids and raw metrics suggest another order', () => {
+    const rows = [clock('same', { wake_ups_per_minute: 1 }), clock('same')].map((row, i) => ({
+        ...row, ordinary: { rank: 2 - i, occurrence: 'slot-' + i, recommended: false, recommendation: false },
+    }));
+    expect(rankOrderOf(rows)).toEqual([1, 0]);
+    expect(recommendedIndexOf(rows)).toBeNull();
+    expect(heldOrderOf(['slot-0'], rows)).toEqual(['slot-0', 'slot-1']);
+    const groups = partitionClockRows(rows, { held: ['slot-0'], isStable: () => true });
+    expect(groups.stable.map(row => row.rank)).toEqual([2, 1]);
+    expect(restoredRecommendation(rows)).toBeNull();
+    rows[1].ordinary.recommendation = true;
+    expect(restoredRecommendation(rows)).toBe(1);
+    rows[1].ordinary.recommended = true;
+    expect(recommendedIndexOf(structuredClone(rows))).toBe(1);
+});
+
+it('retains legacy table ranks and output preference without losing top-level occurrences', () => {
+    const legacy = [{ ...clock('first'), outputSwingQualified: true }, clock('best', { wake_ups_per_minute: 1 })];
+    expect(restoredRecommendation(legacy)).toBeUndefined();
+    expect(rankOrderOf(legacy)).toEqual([1, 0]);
+    expect(recommendedIndexOf(legacy)).toBe(0);
+    const twins = legacy.map((row, index) => ({ ...row, id: 'same', occurrence: 'top-' + index }));
+    expect(heldOrderOf([], twins)).toEqual(['top-1', 'top-0']);
 });

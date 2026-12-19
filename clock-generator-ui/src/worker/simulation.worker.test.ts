@@ -51,6 +51,36 @@ let posted: WorkerResponse[];
 let send: (data: WorkerRequest) => Promise<WorkerResponse>;
 const SHARED_PLAN = 'the five-copy military plan';
 
+function ticketFor(run: number, id = 'primary', slot = 0, pass = 0) {
+    return { run: String(run), attempt: 1, pass, stage: 'default', slot, id, try: 1, kind: 'execute' } as const;
+}
+
+it('scopes plan, streams, counts and completion to an unrestricted pass', async () => {
+    const config = ConfigSchema.parse(JSON.parse(automationSample));
+    const ticket = ticketFor(67, 'primary', 0, 2);
+    const offset = posted.length;
+    try {
+        const response = await send({ type: 'plan', config, runId: 67, ticket, streamLogs: true,
+            streamFills: true, keepProofReplay: true, outputSwingWait: null });
+        const messages = posted.slice(offset);
+        expect(messages.map(message => message.type)).toEqual(expect.arrayContaining(['planned', 'core-counts', 'fill-report']));
+        for (const message of messages) expect(message).toMatchObject({ runId: 67, ticket });
+        expect(response).toMatchObject({ type: 'primary-completed', resumeEvidence: { saved: { wait: null } } });
+    } finally {
+        await send({ type: 'core-end' });
+    }
+}, 60_000);
+
+it('echoes each request on a fresh worker whose initialization failed', async () => {
+    const config = ConfigSchema.parse(JSON.parse(automationSample));
+    const request = await startWorker([], '{');
+    for (const runId of [71, 72]) {
+        const ticket = ticketFor(runId);
+        expect(await request({ type: 'plan', config, runId, ticket, streamLogs: false }))
+            .toMatchObject({ type: 'error', runId, ticket });
+    }
+});
+
 it('forwards simulator fill reports only for requests with a subscriber', async () => {
     const config = ConfigSchema.parse(JSON.parse(automationSample));
     try {
@@ -78,10 +108,14 @@ it('assesses the short clock on a separate request after the primary', async () 
     const run_id = 298;
     expect((await send({ type: 'plan', config, runId: run_id, streamLogs: false })).type).toBe('primary-completed');
     expect(posted.some(response => response.type === 'short-period-completed')).toBe(false);
-    await send({ type: 'short-period', config, runId: run_id, streamLogs: false });
+    const ticket = ticketFor(run_id, 'short_period', -1);
+    await send({ type: 'short-period', config, runId: run_id, ticket, keepProofReplay: true, streamLogs: false });
     const arrivals = posted.filter(response => response.type === 'short-period-completed');
     const primary = posted.findIndex(response => response.type === 'primary-completed');
     expect(arrivals).toHaveLength(1);
+    expect(arrivals[0]).toMatchObject({ ticket, resumeEvidence: { saved: { wait: null } } });
+    expect(arrivals[0].resumeEvidence?.saved.rows).toHaveLength(proofClocksOf(arrivals[0].run).length);
+    expect(arrivals[0].run?.alternatives[0].output_binding).toEqual(expect.any(String));
     expect(arrivals[0].run?.alternatives[0]).toMatchObject({
         id: 'short_period', label: expect.stringContaining('(simulator only)'), verdict: 'stable', simulationDurationTicks: 528,
     });
@@ -189,7 +223,7 @@ describe('Check for a blacklisted steel chest feeder', () => {
     });
 });
 
-async function startWorker(responses: WorkerResponse[]) {
+async function startWorker(responses: WorkerResponse[], data = factorioData) {
     vi.resetModules();
     const port = { postMessage: (response: WorkerResponse) => responses.push(response), onmessage: null as ((event: { data: WorkerRequest }) => Promise<void>) | null };
     vi.stubGlobal('self', port);
@@ -200,7 +234,12 @@ async function startWorker(responses: WorkerResponse[]) {
         if (data.type !== 'core-end' && responses.length === previous_count) throw new Error(`No worker response for ${data.type}`);
         return responses.at(-1)!;
     };
-    expect(await request({ type: 'initialize', factorioData, core: core_assets })).toEqual({ type: 'initialized' });
+    const ready = await request({ type: 'initialize', factorioData: data, core: core_assets });
+    if (data === factorioData) expect(ready).toEqual({ type: 'initialized' });
+    else {
+        expect(ready.type).toBe('error');
+        expect(ready).not.toHaveProperty('ticket');
+    }
     return request;
 }
 
@@ -440,11 +479,13 @@ it('keeps unpriced proof recipes from a real default run for Search deeper', asy
         const offset = posted.length;
         const request = { runId: run_id, config, streamLogs: false, ...(keep_proof_replay && { keepProofReplay: keep_proof_replay }) };
         try {
-            const primary = await send({ type: 'plan', ...request });
+            const primary = await send({ type: 'plan', ...request, ticket: ticketFor(run_id) });
             if (primary.type !== 'primary-completed') throw new Error('The primary clock did not complete.');
             const plan = posted.find((response): response is PlannedResponse => response.type === 'planned' && response.runId === run_id);
             expect(plan?.tasks.map(task => task.id)).toContain('derived');
-            const completed = await send({ type: 'task', ...request, taskId: 'derived', context: plan!.context });
+            const completed = await send({ type: 'task', ...request, taskId: 'derived', context: plan!.context,
+                ticket: ticketFor(run_id, 'derived', 1) });
+            expect(completed).toMatchObject({ ticket: ticketFor(run_id, 'derived', 1) });
             if (completed.type !== 'task-completed') throw new Error('The Time Study task did not complete.');
             const ticks = posted.slice(offset).flatMap(response => response.type === 'core-counts' ? [response.counts.ticks] : []);
             expect(ticks).toHaveLength(2);
@@ -462,6 +503,24 @@ it('keeps unpriced proof recipes from a real default run for Search deeper', asy
     expect(captured.primary.primary).toEqual(ordinary.primary.primary);
     expect(captured.completed.run).toEqual(ordinary.completed.run);
     expect(captured.ticks).toEqual(ordinary.ticks);
+    expect(ordinary.primary).not.toHaveProperty('resumeEvidence');
+    const primary = captured.primary.resumeEvidence;
+    expect(primary?.saved.model).toBe('ordinary-v1');
+    expect(primary?.saved.model).toBe((await import('clock-generator/light')).ORDINARY_MODEL_VERSION);
+    expect(primary?.saved.rows[0]).toMatchObject({ required: true, priceable: false, proof: expect.any(String) });
+    expect(primary?.deeper).toStrictEqual(primary?.saved);
+    const evidence = captured.completed.resumeEvidence;
+    const all = [...proofClocksOf(captured.completed.run), ...proofClocksOf(captured.completed.smallerTimeStudy?.run ?? null)];
+    expect(evidence?.saved.rows).toHaveLength(all.length);
+    expect(structuredClone(evidence)?.deeper).toStrictEqual(evidence?.saved);
+    for (const [index, clock] of all.entries()) {
+        const row = evidence!.saved.rows[index];
+        expect(row.required).toBe(clock.assessment.proof_ledger !== undefined);
+        expect(row.priceable).toBe(captured.completed.proofReplays?.[index] !== undefined);
+        expect(row.lineage.length).toBeGreaterThan(0);
+        expect(row.controls.length).toBeGreaterThan(0);
+        expect(row.plan.length).toBeGreaterThan(0);
+    }
     for (const clock of [...proofClocksOf(captured.primary.primary), ...proofClocksOf(captured.completed.run)]) {
         expect(clock.proofIdentity).toBeUndefined();
         expect(clock.assessment.priced_proof).toBeUndefined();
@@ -472,6 +531,7 @@ it('keeps unpriced proof recipes from a real default run for Search deeper', asy
     const slot = clocks.findIndex(clock => clock.id === 'time_study_windows');
     const replay = captured.completed.proofReplays?.[slot];
     const ledger = clocks[slot]?.assessment.proof_ledger;
+    expect(evidence?.saved.rows[slot]).toMatchObject({ priceable: true, required: true, proof: expect.any(String) });
     expect(replay?.recipes.some(recipe => recipe !== null)).toBe(true);
     expect(replay?.recipes).toHaveLength(ledger!.length);
 
@@ -538,6 +598,17 @@ it.each([
         const listed = run!.alternatives[0];
         const merged = run!.merged_windows?.[0];
         expect(merged?.deciders).toBe(2);
+        const bindingOf = (clock: ClockAlternativeView) => {
+            expect(clock.output_binding).toEqual(expect.any(String));
+            const binding = JSON.parse(clock.output_binding!);
+            expect(binding.windows).toEqual(clock.clockWindows);
+            expect(binding.always_on).toEqual(clock.alwaysOnReasons);
+            expect(binding.schedule.inserter_combinators).toBeInstanceOf(Array);
+            expect(binding.routes.length).toBeGreaterThan(0);
+            expect(binding.cycle_ticks).toBe(clock.cycleTicks);
+            return binding;
+        };
+        expect(bindingOf(merged!)).not.toEqual(bindingOf(listed));
         const identity = { id: merged?.id, clock_sha256: expect.stringMatching(/^[0-9a-f]{64}$/) };
         if (searchDeeper) {
             expect(merged?.proofIdentity).toEqual(identity);
@@ -556,7 +627,9 @@ it.each([
             expect(response.type).toBe('task-completed');
             return (response as TaskCompletedResponse).run;
         };
-        expect((await tighten(tightenSelectedTaskOf(listed)!.input))?.alternatives[0].deciders).toBe(3);
+        const tightened_view = (await tighten(tightenSelectedTaskOf(listed)!.input))!.alternatives[0];
+        expect(tightened_view.deciders).toBe(3);
+        expect(bindingOf(tightened_view)).not.toEqual(bindingOf(merged!));
         expect(await tighten(tightenSelectedTaskOf(listed, merged?.windowMergeCost)!.input)).toBeNull();
         expect(merged?.windowMergeCost).toMatchObject({
             deciders: 2, plain_count: expect.any(Number), export_count: expect.any(Number),
@@ -1333,9 +1406,9 @@ describe('inserters that take from a belt into chests (#650)', () => {
 
     it('still sends the refused plan as one run error with its class in the stack', async () => {
         const offset = posted.length;
-        const error = await send({ type: 'plan', runId: 56, config, streamLogs: true });
+        const error = await send({ type: 'plan', runId: 56, config, ticket: ticketFor(56), streamLogs: true });
         expect(posted.slice(offset).map(response => response.type)).toEqual(['core-counts', 'error']);
-        expect(error).toStrictEqual({ type: 'error', runId: 56, message: says, stack: expect.any(String) });
+        expect(error).toStrictEqual({ type: 'error', runId: 56, ticket: ticketFor(56), message: says, stack: expect.any(String) });
         if (error.type !== 'error') throw new Error('Expected the run failure');
         expect(error.stack?.split('\n')[0]).toBe(`BeltPickupSinkError: ${says}`);
     });
@@ -1578,6 +1651,11 @@ describe(SHARED_PLAN, () => {
     }, 30_000);
 
     it('passes on the clock made with shared windows after the clock it shares, with each clock\'s decider count', () => {
+        const direct = primary!.alternatives[0].output_binding;
+        const shared = primary!.also![0].alternatives[0].output_binding;
+        expect(direct).toEqual(expect.any(String));
+        expect(shared).toEqual(expect.any(String));
+        expect(direct).not.toEqual(shared);
         expect(primary?.alternatives.map(it => [it.id, it.deciders])).toEqual([['round_robin_polling', 5]]);
         expect(primary?.also?.flatMap(run => run.alternatives.map(it => [it.id, it.deciders, it.verdict]))).toEqual([['round_robin_polling_shared', 4, 'stable']]);
     });
