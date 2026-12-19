@@ -1,18 +1,13 @@
 import { encodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
-import { CollectingLogger } from "../../common/logger";
 import type { Config } from "../../config";
 import type { ClockAlternative } from "../alternatives-types";
-import { EntityRouteError, entityRoutesOf } from "../enable-control-router";
+import { EntityRouteError } from "../enable-control-router";
 import { currentRunBackend } from "../plan/run-backend";
-import { clockedByConfig } from "../plan/unclocked-run";
 import { byRank, canRecommendClock } from "../rank";
-import { createEntityRegistryFromConfig } from "../sequence/config-registry";
-import { clockFromWindows } from "../trial-long-run";
-import { assessKepler } from "./isolated";
-import { withComparisonLedger, type ComparisonCost } from "./ledger";
-import { comparisonStore, type Binding, type Ref, type Versions } from "./occurrence";
+import { withComparisonLedger, type ComparisonCost, type ComparisonWork } from "./ledger";
+import { comparisonStore, inputKeyOf, type Binding, type Ref, type Versions } from "./occurrence";
 import { proposeChest, type Proposal } from "./propose";
-import { completeProof, replaysPlain } from "./verify";
+import { verifyComparison } from "./verify";
 
 export type OrdinarySelection = Pick<ClockAlternative, "id" | "qualification" | "ranking" | "verdict">;
 export type ComparisonRequest = Binding & { type: "kepler-compare"; config: Config };
@@ -34,7 +29,7 @@ export function compareKepler(request: ComparisonRequest, versions: Versions, or
     const error = { kind: "error", reason: "engine" } as const;
     let stopped = false;
     const isCancelled = () => stopped ||= cancelled();
-    function verify(cost: Readonly<ComparisonCost>): Outcome {
+    function verify(owner: ComparisonWork): Outcome {
         const proposal = proposeChest(config);
         if (proposal.kind === "abstain") return proposal;
         if (!ordinary?.qualification?.qualifies || ordinary.qualification.failed_clause !== undefined ||
@@ -42,46 +37,29 @@ export function compareKepler(request: ComparisonRequest, versions: Versions, or
             !ordinary.ranking.meets_target_rate || ordinary.ranking.recovery_untried || ordinary.ranking.runs_fast !== undefined) {
             return { kind: "abstain", reason: "unsupported" };
         }
-        const logger = new CollectingLogger();
-        let tested: string | undefined;
-        const run = assessKepler(config, logger, () => {
-            if (tested !== undefined) throw Error("Unexpected comparison remake");
-            const made = clockFromWindows(config, proposal.windows, proposal.periodTicks, logger);
-            tested = JSON.stringify([made.blueprint, made.schedule]);
-            return made;
-        });
-        if (isCancelled()) return stale;
-        if (cost.failure || cost.unknown !== 0 || cost.refused !== 0 || !(cost.dispatches > 0)) return error;
-        const incomplete = { kind: "rejected", reason: "incomplete" } as const;
-        if (!run || run.alternatives.length !== 1 || run.also?.length || run.merged_windows) return incomplete;
-        const [clock] = run.alternatives;
-        if (!completeProof(clock, proposal)) return incomplete;
-        const { result, strategy, ranking } = clock;
-        if (tested !== JSON.stringify([result.blueprint, result.schedule])) return incomplete;
-        const routes = entityRoutesOf(createEntityRegistryFromConfig(config), result, clockedByConfig(config), strategy);
-        const { recovery_ticks, wake_ups_per_minute, signals_per_minute } = ranking;
-        if (recovery_ticks == null || wake_ups_per_minute == null || signals_per_minute == null ||
-            ![recovery_ticks, wake_ups_per_minute, signals_per_minute].every(n => Number.isFinite(n) && n >= 0)) return incomplete;
-        const sign = byRank(ranking, ordinary.ranking);
-        const bytes = { blueprint: encode({ blueprint: result.blueprint }), schedule: JSON.stringify(result.schedule) };
-        if (tested !== JSON.stringify([result.blueprint, result.schedule])) return incomplete;
-        if (!replaysPlain(bytes.blueprint, clock, proposal)) return { kind: "rejected", reason: "routing" };
-        if (isCancelled()) return stale;
+        const verified = verifyComparison(config, {
+            stage: "comparison", pass: "ordinary", wait: null, starts: "sampled",
+        }, proposal, owner, isCancelled, encode);
+        if (verified.kind !== "verified") return verified;
+        const { clock, routes, bytes, recoveryTicks, wakesPerMinute, signalsPerMinute } = verified;
+        const { result } = clock;
+        const sign = byRank(clock.ranking, ordinary.ranking);
         const location = { origin: "kepler", stage: "comparison", pass: "ordinary", wait: null,
             task: requestId, lineage: [ordinaryRevision, ordinary.id], ordinal: 0 } as const;
+        if (owner.stopped() || inputKeyOf(config, versions) !== inputKey) return stale;
         const exported = store!.publish({ clock, routes, location }, bytes);
         return { kind: "verified", ...exported, periodTicks: result.schedule.counted_ticks,
-            delivered: result.stability_check.as_built!.actual_output_items, recoveryTicks: recovery_ticks,
-            wakesPerMinute: wake_ups_per_minute, signalsPerMinute: signals_per_minute,
+            delivered: result.stability_check.as_built!.actual_output_items, recoveryTicks,
+            wakesPerMinute, signalsPerMinute,
             comparison: sign < 0 ? "better" : sign > 0 ? "worse" : "tie" };
     }
     const routing = { kind: "rejected", reason: "routing" } as const;
-    function work(cost: Readonly<ComparisonCost>): Outcome {
+    function work(owner: ComparisonWork): Outcome {
         if (isCancelled() || request.type !== "kepler-compare") return stale;
         if (!backend) return error;
         try { store = comparisonStore(binding, config, versions); } catch { return stale; }
-        try { return verify(cost); } catch (cause) {
-            return cause instanceof EntityRouteError && !cost.failure ? routing : error;
+        try { return verify(owner); } catch (cause) {
+            return cause instanceof EntityRouteError && !owner.cost.failure ? routing : error;
         }
     }
     let backend: ReturnType<typeof currentRunBackend>;
