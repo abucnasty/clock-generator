@@ -83,7 +83,6 @@ export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: "long
 
 
 
-export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null;
 export function runAsBuiltCheck(...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     return executeAsBuiltCheck(undefined, ...args);
 }
@@ -753,7 +752,10 @@ export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, throu
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null;
 export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, through?: CheckThrough]): AsBuiltRun | null {
     const owner = recording();
-    if (!owner) return runAsBuiltCheck(...args);
+    if (!owner) {
+        const run: (...input: typeof args) => AsBuiltRun | null = runAsBuiltCheck;
+        return run(...args);
+    }
     const [config, windows, cycle, , phases = AS_BUILT_START_PHASES, , ticks = FREE_RUNNING_CHECK_TICKS,
         passed, pickup = false, , swings, through] = args;
     const controls = controlSnapshot(windows, cycle, swings, pickup);

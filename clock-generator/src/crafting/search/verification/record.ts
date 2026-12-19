@@ -67,7 +67,12 @@ export function sourceOf(run: AsBuiltRun, compact = false): Binding | undefined 
 export function compactCapture(run: AsBuiltRun): AsBuiltRun {
     const compact = { result: run.result, check: run.check };
     const source = sourceOf(run);
-    if (source) current!.bindings.set(compact, { ...source, observation: { ...source.observation, run: compact } });
+    if (source) {
+        const binding = { ...source, observation: { ...source.observation, run: compact } };
+        current!.bindings.set(compact, binding);
+        current!.bindings.set(compact.check, binding);
+        current!.bindings.delete(run);
+    }
     return compact;
 }
 
