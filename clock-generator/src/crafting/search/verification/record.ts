@@ -8,7 +8,7 @@ import { compareAssessment, startDiagnostics, type OrdinaryObservation, type Ord
 import { lossFactsOf, trialFactsOf } from "./facts";
 
 type Bound = OrdinaryObservation & { run: AsBuiltRun };
-type Binding = { observation: Bound; config: Config; controls: string };
+type Binding = { observation: Bound; config: Config; controls: string; confirmedBuild?: string | null };
 type Listing = Parameters<typeof trialFactsOf>[0];
 type Recovery = NonNullable<OrdinaryPlan["proposal"]["recovery"]>;
 type Flags = { early_stop: boolean; copies_skipped: boolean };
@@ -77,11 +77,11 @@ export function compactCapture(run: AsBuiltRun): AsBuiltRun {
 }
 
 export function recordStarts(plan: OrdinaryPlan, result: { run: AsBuiltRun | null; trace: Bound["trace"] },
-    config: Config, controls: string, reused?: AsBuiltRun) {
+    config: Config, controls: string, reused?: AsBuiltRun, confirmedBuild?: string | null) {
     const { run, trace } = result;
     const observation = run ? { plan, run, trace, reused } : { plan, run: null, trace, reused };
     if (observation.run) {
-        const binding = { observation, config, controls };
+        const binding = { observation, config, controls, confirmedBuild };
         current!.bindings.set(observation.run, binding);
         current!.bindings.set(observation.run.check, binding);
     }

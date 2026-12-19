@@ -5,7 +5,7 @@ import type { Logger } from '../common/logger';
 import type { StockDetail, StockRecording } from './machine-stock';
 import { wakeUpsAndCountersOfStock } from './inserter-counters';
 import { carryFindPreview, observeFindProduction, withdrawFindCheck } from './find-production-preview';
-import { currentReusableShortStarts, currentRunMemo } from './plan/run-memo';
+import { canonicalKey, currentReusableShortStarts, currentRunMemo } from './plan/run-memo';
 import { confirmationCutOf } from './confirmation-cut';
 import { beginPrefetchedRuns, orbitJudgingOn, withMembersUnread } from './plan/run-backend';
 import { wholeCounterOf } from './plan/clock-window-cycle-limit';
@@ -18,7 +18,7 @@ import { TakerOrder, takerOrderName } from './taker-order';
 import { makerLogOn } from './maker-log';
 import { runOfOneCopyForLog } from './one-copy-log';
 import { withTickPurpose } from './tick-ledger';
-import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, clockBuildInputs, clockSeamInputs, clock_run_proof, competingTakersOf, firstClockSpan, firstSpanCycles, otherTakerOrdersOf } from './trial-core';
+import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES, buildAsBuiltConfig, clockBuildInputs, clockSeamInputs, clock_run_proof, competingTakersOf, firstClockSpan, firstSpanCycles, otherTakerOrdersOf } from './trial-core';
 import type { AsBuiltStabilityCheck, ClockTrialOptions } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, longRunInputsOf, longRunOfFreeRunningBuild, measuredAmountOf } from './trial-long-run';
 import { exhaustiveStartPhases, overItsCycle, startShiftsOf } from './trial-start-phases';
@@ -743,8 +743,19 @@ import { confirmationCutActive } from "./confirmation-cut";
 import { witnessDeciderOrderOn } from "./decider-order";
 
 function controlSnapshot(windows: AsBuiltCheckInputs[1], cycle: WindowCycle, swings: FractionalSwings = {}, pickup = false) {
-    return JSON.stringify([[...windows], windowCycleTicks(cycle), typeof cycle === "number" ? swings.exact_window_cycle : cycle,
-        swings, pickup, witnessDeciderOrderOn()]);
+    // executeAsBuiltCheck installs the supplied exact cycle over any swing override.
+    const exact = typeof cycle === "number" ? swings.exact_window_cycle : cycle;
+    return JSON.stringify([[...windows], windowCycleTicks(cycle), exact, swings.fractional_swings,
+        swings.equal_output_shares, pickup, witnessDeciderOrderOn()]);
+}
+
+// Search disables window derivation. The plan can also install a wiring resolver.
+// Compare the actual ordered controls it produces, never the wrapper or resolver identity.
+function confirmedBuildOf(config: Config, windows: AsBuiltCheckInputs[1], cycle: WindowCycle) {
+    const ticks = windowCycleTicks(cycle);
+    const built = buildAsBuiltConfig(config, withChestDrillWindows(config, windows, ticks), ticks);
+    const { derive_clock_windows: _derive, ...overrides } = built.overrides ?? {};
+    return canonicalKey({ ...built, overrides });
 }
 
 type Kind = OrdinaryPass["kind"];
@@ -761,7 +772,10 @@ export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, throu
     const controls = controlSnapshot(windows, cycle, swings, pickup);
     const source = passed && sourceOf(passed.run);
     const prior = source && source.observation.trace.long_run_ticks === passed?.long_run_ticks ? source.observation : undefined;
-    const proposal = prior && source?.config === config && source.controls === controls ? prior.plan.proposal
+    const fromConfirmation = kind === "check" && prior?.plan.pass.kind === "confirm";
+    const confirmedBuild = kind === "confirm" || fromConfirmation ? confirmedBuildOf(config, windows, cycle) : undefined;
+    const sameBuild = fromConfirmation ? confirmedBuild != null && source?.confirmedBuild === confirmedBuild : source?.config === config;
+    const proposal = prior && sameBuild && source?.controls === controls ? prior.plan.proposal
         : Object.freeze({ cycle, exact_window_cycle: swings?.exact_window_cycle, pickup_phase_cycles: pickup,
             short_period: owner.short, pickups: () => movingPickupPhaseStarts(config), controls });
     const flags = { wait: activeOutputSwingPass(config)?.wait, suppress_cut: !confirmationCutActive(),
@@ -771,7 +785,7 @@ export function verifiedCheck(kind: Kind, ...args: [...AsBuiltCheckInputs, throu
         : { kind: through === "long-run" ? "capture" : kind, phases, ticks, ...flags };
     const plan = ordinaryPlan(requestForCheck(owner), owner.stage, pass, proposal, prior);
     const observed = observedAsBuiltCheck(...args);
-    recordStarts(plan, observed, config, controls, passed?.run);
+    recordStarts(plan, observed, config, controls, passed?.run, confirmedBuild);
     return observed.run;
 }
 
