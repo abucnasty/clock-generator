@@ -8,9 +8,11 @@ import { installFactsOf } from './installFacts';
 import { proofIdentityKey } from './types';
 import type { CheckedShiftRow, ClockAlternativeRunView, ClockAlternativeView, FactorioLookups, FuelViewData, ProofIdentity, RecipeInfo, ShiftOptionsView, ShiftRangeEdge } from './types';
 
-export type WorkerClockGenerator = typeof import('clock-generator/browser');
+export type WorkerClockGenerator = typeof import('worker-engine');
 
 interface RunViewDeps {
+    sources?: WeakMap<ClockAlternativeView, ClockAlternativeRun['alternatives'][number]>;
+    short?: boolean;
     clock_generator: WorkerClockGenerator;
     screenText: (text: string) => string;
     insightView: (insight: ClockInsight) => ClockInsight;
@@ -98,10 +100,24 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
     const lanes = clock_generator.buildLanesOf(config);
     const local_feeds = localFeedsOf(clock_generator, config);
     const output_inserter_ids = clock_generator.isFluidSetpoint(config) ? [] : [...clock_generator.outputArmsOf(config)];
-    const price_selected = proofRequested(config, {});
-    const viewOf = ({ result, ...alternative }: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
+    const price_selected = !deps.short && proofRequested(config, {});
+    const viewOf = (clock: ClockAlternativeRun['alternatives'][number]): ClockAlternativeView => {
+        const { result, ...alternative } = clock;
+        // Read each actual listing before projecting it to the screen, including replacements.
+        const controls = clock_generator.ordinaryOutputControls(clock, config);
+        const output_binding = clock_generator.canonicalVerificationJson({
+            timed: controls.timed, routes: controls.routes, period: controls.period, counter: controls.counter,
+            windows: result.clock_windows, inserters: result.unplanned_inserter_clocks ?? {},
+            drills: result.chest_drills ?? [], always_on: result.always_on_reasons ?? {},
+            strategy: clock.strategy, beside_sources: clock.beside_sources,
+            cycle_ticks: result.output_cycle_plan.total_duration.ticks,
+            schedule: result.schedule, modulo: result.modulo_schedule,
+            subtick: result.subtick && { clock: result.subtick.clock, schedule: result.subtick.schedule },
+            rounded: clock.rounded?.window_cycle_ticks, fuel_room: result.fuel_hand_room_ticks,
+        });
         const tighten_input = clock_generator.tightenSelectedInputOf({ ...alternative, result });
         const view: ClockAlternativeView = {
+            output_binding,
             id: alternative.id,
             ...(alternative.judged_output_wait !== undefined && { judged_output_wait: alternative.judged_output_wait }),
             ...(tighten_input !== undefined && { tightenInput: tighten_input }),
@@ -170,6 +186,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
             replayReadsConfig: true,
             ...(result.output_witness !== undefined && { outputWitness: result.output_witness }),
         };
+        deps.sources?.set(view, clock);
         const ledger = alternative.assessment.proof_ledger;
         if ((price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
             const input = clock_generator.clockIdentityInput(result.subtick ?? result);

@@ -1,3 +1,4 @@
+import { completeProofs, ticketOf, withEvidence } from './workerEvidence';
 import { verifyComparison, type KeplerOpen } from './keplerSession';
 import type { KeplerRequest } from './types';
 import { canonicalRate, isItemRef, Option, outputLineFallbackFact } from 'clock-generator/light';
@@ -18,7 +19,7 @@ import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';
 import type { CheckedRepeatedUnitConversion, CheckedRepeatedUnitSplit, RepeatedUnitSplitCheck, RepeatedUnitsRecovery, ClockAlternativeRunView, ClockAlternativeView, CoreAssets, EngineAnswers, EngineQuery, FactorioLookups, TaskRequest, WorkerRequest, WorkerResponse } from './types';
 import type { PricedProofRequest, ProofIdentity } from './types';
-import { proofClocksOf, proofIdentityKey, REFUSED_CONFIG_ERRORS } from './types';
+import { proofIdentityKey, REFUSED_CONFIG_ERRORS } from './types';
 import { openCoreJob, preflightOf, type CoreJob } from './coreSession';
 import { stageTicksOf, taskCountsOf, type StageTicks } from './coreTally';
 import { buildLookups, buildRunView, FLUID_MODEL_MESSAGE, reasonOf, validateEntries, type WorkerClockGenerator } from './workerViews';
@@ -73,7 +74,7 @@ const notMadeView = (clock: NotMadeClock): NotMadeClock => ({ ...clock, label: s
 async function handleInitialize(factorio_data: string, assets: CoreAssets | undefined): Promise<void> {
     try {
         // Dynamically import the clock-generator browser module
-        clock_generator = await import('clock-generator/browser');
+        clock_generator = await import('worker-engine');
         dropCoreJob();
         proof_run_id = undefined;
         proof_ledgers.clear();
@@ -102,8 +103,9 @@ async function handleInitialize(factorio_data: string, assets: CoreAssets | unde
     }
 }
 
-function toRunView(run: ClockAlternativeRun | null, config: Config, run_id: number, keep_proof_replay = false): ClockAlternativeRunView | null {
-    return buildRunView({
+function toRunView(run: ClockAlternativeRun | null, config: Config, run_id: number, keep_proof_replay = false,
+    sources?: WeakMap<ClockAlternativeView, ClockAlternativeRun['alternatives'][number]>, short = false): ClockAlternativeRunView | null {
+    return buildRunView({ sources, short,
         clock_generator,
         screenText,
         insightView,
@@ -115,10 +117,11 @@ function toRunView(run: ClockAlternativeRun | null, config: Config, run_id: numb
 
 /** Runs one plan or task with streamed logs and progress; errors are posted instead of thrown */
 async function runStreaming(
-    { runId, streamLogs, streamFills, keepProofReplay }: Pick<TaskRequest, 'runId' | 'streamLogs' | 'streamFills' | 'keepProofReplay'>,
+    request: Pick<TaskRequest, 'config' | 'ticket' | 'runId' | 'streamLogs' | 'streamFills' | 'keepProofReplay'>,
     work: (options: import('clock-generator/browser').GenerateClockOptions) => WorkerResponse,
 ): Promise<void> {
     try {
+        const { runId, streamLogs, streamFills, keepProofReplay } = request;
         if (proof_run_id !== runId) {
             proof_run_id = runId;
             proof_ledgers.clear();
@@ -128,7 +131,7 @@ async function runStreaming(
         let last_flush = 0;
         const flushLogs = () => {
             if (pending_logs.length > 0) {
-                postResponse({ type: 'log', runId, messages: pending_logs });
+                postResponse({ type: 'log', runId, ...ticketOf(request), messages: pending_logs });
                 pending_logs = [];
             }
             last_flush = Date.now();
@@ -141,7 +144,7 @@ async function runStreaming(
                 }
             })
             : { log() { }, warn() { }, debug() { }, error: (message) => console.error(message) };
-        const stopFills = streamFills && clock_generator.observeFills(report => postResponse({ type: 'fill-report', runId, report }));
+        const stopFills = streamFills && clock_generator.observeFills(report => postResponse({ type: 'fill-report', runId, ...ticketOf(request), report }));
         let response: WorkerResponse;
         try {
             response = work({
@@ -149,7 +152,7 @@ async function runStreaming(
                 ...(keepProofReplay && { record_proof_replay: true }),
                 onProgressDetail: (detail) => {
                     flushLogs();
-                    postResponse({ type: 'progress', runId, detail });
+                    postResponse({ type: 'progress', runId, ...ticketOf(request), detail });
                 },
             });
         } finally {
@@ -157,27 +160,14 @@ async function runStreaming(
         }
         flushLogs();
         if (response.type === 'primary-completed' || response.type === 'task-completed' || response.type === 'short-period-completed') {
-            const clocks = response.type === 'primary-completed'
-                ? proofClocksOf(response.primary)
-                : response.type === 'task-completed'
-                    ? [...proofClocksOf(response.run), ...proofClocksOf(response.smallerTimeStudy?.run ?? null)]
-                    : proofClocksOf(response.run);
-            const identities = await Promise.all(clocks.map(clock => proof_identities.get(clock)));
-            if (keepProofReplay) {
-                const replays = clocks.flatMap(({ assessment: { proof_ledger: ledger } }, index) => {
-                    const identity = identities[index];
-                    return identity === undefined || ledger === undefined ? []
-                        : [[index, { identity, recipes: clock_generator.clockProofReplayOf(ledger) }] as const];
-                });
-                if (replays.length > 0) response.proofReplays = Object.fromEntries(replays);
-            }
+            await completeProofs(clock_generator, response, proof_identities, keepProofReplay, request.config);
         }
-        postResponse(response);
+        postResponse(Object.assign(response, ticketOf(request)));
     } catch (error) {
         const failure = failureOf(error, 'Generate failed');
         postResponse({
             type: 'error',
-            runId,
+            runId: request.runId, ...ticketOf(request),
             ...failure,
         });
     }
@@ -550,7 +540,7 @@ function withCoreCheck<T>(work: () => T): T {
     }
 }
 
-function withCore<T>(run_id: number, work: () => T, report = true): T {
+function withCore<T>(run_id: number, work: () => T, report = true, owner?: Pick<TaskRequest, 'ticket'>): T {
     if (!core_assets) throw new clock_generator.SimulatorExecutionError('The simulator module was not supplied to this worker.');
     const started = now();
     let open_ms = 0;
@@ -578,15 +568,16 @@ function withCore<T>(run_id: number, work: () => T, report = true): T {
         } catch {
             // the counts go without it
         }
-        if (report) postResponse({ type: 'core-counts', runId: run_id, counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }, ticks) });
+        if (report) postResponse({ type: 'core-counts', runId: run_id, ...(owner && ticketOf(owner)), counts: taskCountsOf(counts, { task_ms: now() - started, open_ms, memory_bytes }, ticks) });
     }
 }
 
-function withWorkerFind<T>({ runId, findPreviewPass, findConfirmationOnly }: Pick<TaskRequest, 'runId' | 'findPreviewPass' | 'findConfirmationOnly'>, task: string, work: () => T): T {
+function withWorkerFind<T>(request: Pick<TaskRequest, 'ticket' | 'runId' | 'findPreviewPass' | 'findConfirmationOnly'>, task: string, work: () => T): T {
+    const { runId, findPreviewPass, findConfirmationOnly } = request;
     return clock_generator.withFindPreview(findPreviewPass === undefined ? undefined : {
         run: String(runId), pass: findPreviewPass, task,
-        onPreview: findConfirmationOnly ? undefined : preview => postResponse({ type: 'find-preview', runId, preview }),
-        onConfirmed: confirmation => postResponse({ type: 'find-confirmed', runId, confirmation }),
+        onPreview: findConfirmationOnly ? undefined : preview => postResponse({ type: 'find-preview', runId, ...ticketOf(request), preview }),
+        onConfirmed: confirmation => postResponse({ type: 'find-confirmed', runId, ...ticketOf(request), confirmation }),
     }, work);
 }
 
@@ -596,34 +587,40 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clock_generator.withoutOutsideSupply(given);
-        const not_made: NotMadeClock[] = [];
-        const limit = outputSwingWait === null ? undefined : clock_generator.outputSwingLimitOf(config);
-        const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
-        // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
-        // where the build has repeated groups of machines, the region step is the last task
-        const plan = clock_generator.planClockAlternatives(config, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
-            const region = clock_generator.regionLayerTaskOf(context);
-            const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
-            postResponse({ type: 'planned', runId, context,
-                ...(import.meta.env.VITE_KEPLER_COMPARE === '1' && { comparisonConfig: given }), tasks: can_cut ? [...tasks, region] : tasks, primarySignature: primary_signature,
-                assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
-        }, pass);
-        return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId, request.keepProofReplay), notMade: not_made.map(notMadeView),
-            ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
-    })));
+        return withEvidence(clock_generator, request, config, options, capture => {
+            const not_made: NotMadeClock[] = [];
+            const limit = outputSwingWait === null ? undefined : clock_generator.outputSwingLimitOf(config);
+            const pass = limit === undefined ? undefined : { limit, wait: outputSwingWait ?? 0, listing: outputSwingListing };
+            if (capture) capture.pass = pass;
+            // the tasks go out as soon as the primary clock is made: the pool runs them while this worker assesses it
+            // where the build has repeated groups of machines, the region step is the last task
+            const plan = clock_generator.planClockAlternatives(config, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
+                if (capture) capture.context = structuredClone(context);
+                const region = clock_generator.regionLayerTaskOf(context);
+                const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
+                postResponse({ type: 'planned', runId, ...ticketOf(request), context,
+                    ...(import.meta.env.VITE_KEPLER_COMPARE === '1' && { comparisonConfig: given }), tasks: can_cut ? [...tasks, region] : tasks, primarySignature: primary_signature,
+                    assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
+            }, pass);
+            return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView),
+                ...(plan.composition_parts !== undefined && { compositionParts: plan.composition_parts }) };
+        });
+    }), true, request));
 }
 
 function handleShortPeriod(request: Extract<WorkerRequest, { type: 'short-period' }>): Promise<void> {
     const { runId, config: asked } = request;
     return runStreaming(request, options => withCore(runId, () => {
         const config = clock_generator.withoutOutsideSupply(requireValidConfig(engineBuildOf(asked)));
-        let arrival: ClockAlternativeRunView | null = null;
-        clock_generator.runShortPeriodClock(config, {
-            ...options,
-            onClockArrival: run => { arrival = toRunView(run, config, runId, request.keepProofReplay); },
+        return withEvidence(clock_generator, request, config, options, capture => {
+            let arrival: ClockAlternativeRunView | null = null;
+            clock_generator.runShortPeriodClock(config, {
+                ...options,
+                onClockArrival: run => { arrival = toRunView(run, config, runId, request.keepProofReplay, capture?.sources, !!request.ticket); },
+            });
+            return { type: 'short-period-completed', runId, run: arrival };
         });
-        return { type: 'short-period-completed', runId, run: arrival };
-    }));
+    }, true, request));
 }
 
 function handleTask(request: TaskRequest): Promise<void> {
@@ -632,37 +629,39 @@ function handleTask(request: TaskRequest): Promise<void> {
         const given = requireValidConfig(engineBuildOf(asked));
         // the build that is clocked, which the clocks and their views are of: outside supply gets no window
         const config = clock_generator.withoutOutsideSupply(given);
-        const not_made: NotMadeClock[] = [];
-        // the per-branch clock is made from the parts of the runs before it, not from the context
-        const onNotMade = (clock: NotMadeClock) => not_made.push(clock);
-        const cuts: ConfirmationCutEvent[] = [];
-        const smaller_options = smallerTimeStudyAllowance === undefined && listedIds === undefined && find_context === undefined ? undefined : {
-            ...(smallerTimeStudyAllowance !== undefined && { allowance: smallerTimeStudyAllowance }),
-            find_context,
-            ...(listedIds !== undefined && { listed_ids: listedIds }),
-        };
-        const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
-            ? { run: clock_generator.runRegionLayerTask(config, regionLayer, { ...options, onNotMade }, assessedSignatures) }
-            : coordinatedSources !== undefined
-                ? { run: clock_generator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
-                // a search of the stage of searches is cut against the stable clock on offer when the stage started
-                : clock_generator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, onNotMade,
-                    ...(request.finding && { search_stage: 'find' as const }),
-                    ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
-                confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
-                smaller_options);
-        const { run, composition_parts, smaller_time_study, smaller_time_study_allowance } = task_result;
-        clock_generator.publishFindRun(run);
-        if (smaller_time_study !== undefined) clock_generator.publishFindRun(smaller_time_study.run);
-        const smaller_time_study_view = smaller_time_study === undefined ? undefined : {
-            run: toRunView(smaller_time_study.run, config, runId, request.keepProofReplay),
-            ...(smaller_time_study.composition_parts !== undefined && { compositionParts: smaller_time_study.composition_parts }),
-        };
-        return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId, request.keepProofReplay), notMade: not_made.map(notMadeView), ...(reportCuts && { cuts }),
-            ...(composition_parts !== undefined && { compositionParts: composition_parts }),
-            ...(smaller_time_study_view !== undefined && { smallerTimeStudy: smaller_time_study_view }),
-            ...(context.output_swing_pass !== undefined && smaller_time_study_allowance !== undefined && { smallerTimeStudyAllowance: smaller_time_study_allowance }) };
-    })));
+        return withEvidence(clock_generator, request, config, options, capture => {
+            const not_made: NotMadeClock[] = [];
+            // the per-branch clock is made from the parts of the runs before it, not from the context
+            const onNotMade = (clock: NotMadeClock) => not_made.push(clock);
+            const cuts: ConfirmationCutEvent[] = [];
+            const smaller_options = smallerTimeStudyAllowance === undefined && listedIds === undefined && find_context === undefined ? undefined : {
+                ...(smallerTimeStudyAllowance !== undefined && { allowance: smallerTimeStudyAllowance }),
+                find_context,
+                ...(listedIds !== undefined && { listed_ids: listedIds }),
+            };
+            const task_result: ReturnType<typeof clock_generator.runClockAlternativeTaskWithParts> = regionLayer !== undefined
+                ? { run: clock_generator.runRegionLayerTask(config, regionLayer, { ...options, onNotMade }, assessedSignatures) }
+                : coordinatedSources !== undefined
+                    ? { run: clock_generator.runCoordinatedSourcesTask(config, coordinatedSources, { ...options, onNotMade }, assessedSignatures, context.regions) }
+                    // a search of the stage of searches is cut against the stable clock on offer when the stage started
+                    : clock_generator.runClockAlternativeTaskWithParts(config, context, taskId, { ...options, onNotMade,
+                        ...(request.finding && { search_stage: 'find' as const }),
+                        ...(reportCuts && { onConfirmationCut: (cut: ConfirmationCutEvent) => { cuts.push(cut); } }) }, assessedSignatures,
+                    confirmationCut && { incumbent: confirmationCut.incumbent, stable_signatures: confirmationCut.stableSignatures },
+                    smaller_options);
+            const { run, composition_parts, smaller_time_study, smaller_time_study_allowance } = task_result;
+            clock_generator.publishFindRun(run);
+            if (smaller_time_study !== undefined) clock_generator.publishFindRun(smaller_time_study.run);
+            const smaller_time_study_view = smaller_time_study === undefined ? undefined : {
+                run: toRunView(smaller_time_study.run, config, runId, request.keepProofReplay, capture?.sources),
+                ...(smaller_time_study.composition_parts !== undefined && { compositionParts: smaller_time_study.composition_parts }),
+            };
+            return { type: 'task-completed', runId, taskId, run: toRunView(run, config, runId, request.keepProofReplay, capture?.sources), notMade: not_made.map(notMadeView), ...(reportCuts && { cuts }),
+                ...(composition_parts !== undefined && { compositionParts: composition_parts }),
+                ...(smaller_time_study_view !== undefined && { smallerTimeStudy: smaller_time_study_view }),
+                ...(context.output_swing_pass !== undefined && smaller_time_study_allowance !== undefined && { smallerTimeStudyAllowance: smaller_time_study_allowance }) };
+        });
+    }), true, request));
 }
 
 function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness' }>): Promise<void> {
@@ -675,7 +674,7 @@ function handleTaktWitness(request: Extract<WorkerRequest, { type: 'takt-witness
         clock_generator.publishFindRun(run);
         return { type: 'task-completed', runId, taskId: clock_generator.TAKT_WITNESS_MAKER,
             run: toRunView(run, clock_generator.withoutOutsideSupply(config), runId), notMade: not_made.map(notMadeView) };
-    })));
+    }), true, request));
 }
 
 function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-selected' }>): Promise<void> {
@@ -685,7 +684,7 @@ function handleTightenSelected(request: Extract<WorkerRequest, { type: 'tighten-
         const run = clock_generator.runTightenSelectedTask(config, input, options);
         return { type: 'task-completed', runId, taskId: clock_generator.TIGHTEN_SELECTED_MAKER,
             run: toRunView(run, clock_generator.withoutOutsideSupply(config), runId) };
-    }));
+    }, true, request));
 }
 
 function handlePricedProof({ runId, identity, replay }: PricedProofRequest): void {
@@ -718,7 +717,7 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
         case 'task':
         case 'tighten-selected':
         case 'takt-witness':
-            return { type: 'error', runId: request.runId, message };
+            return { type: 'error', runId: request.runId, ...ticketOf(request), message };
     }
 }
 
