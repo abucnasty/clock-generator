@@ -425,5 +425,6 @@ it("binds only effective as-built inputs when a confirmed check supplies the lon
         expect(reuse(config, windows, 216, false, { fractional_swings: true })).toMatchObject(different);
         expect(withWitnessDeciderOrder(true, () => reuse())).toMatchObject(different);
         expect(reuse()).toMatchObject({ cross_proposal: false, coverage: "sampled" });
+        expect(checks.withStartPhaseProof(true, () => reuse()).coverage).toBe("different");
     });
 });
