@@ -1,3 +1,4 @@
+import { bindOutputControls } from "./search/verification/worker-controls";
 import { openOrdinaryModel } from "./rank";
 import type { PreferenceModel } from "./search/models/ordinary";
 import { recording, recordListing, recordLosses } from "./search/verification/record";
@@ -340,7 +341,9 @@ export function runAlternativeOfWithModel(
         ...(definition.settings !== undefined && { definition_settings: definition.settings }) });
     // phase 2 of the router: every inserter and drill has exactly one route, its windowed ones named by the strategy; the routes stay
     // inside the engine (enable-control-router.ts), so nothing listed below reads them
-    entityRoutesOf(entity_registry, result, clockedByConfig(used.planned_on ?? config), strategy, definition.beside_sources);
+    const planned = used.planned_on ?? config;
+    const clocked = clockedByConfig(planned);
+    const routes = entityRoutesOf(entity_registry, result, clocked, strategy, definition.beside_sources);
     const label = definition.tightened_listing?.label ?? withOutputSwings(definition, strategy, result.used_terminal_swing_count, config.setpoint.counts);
     const inserter_window_count = entity_registry.getAll().filter(Entity.isInserter)
         .reduce((sum, inserter) => sum + (result.clock_windows[inserter.entity_id.id]?.length ?? 0), 0);
@@ -582,6 +585,15 @@ export function runAlternativeOfWithModel(
             assessment: { ...assessment, wake_ups_per_minute: from_starts.mean, wake_ups_from_starts: from_starts },
             insights: withWakeUpsFromStarts(clock.insights, from_starts),
         };
+        // A replacement can change the router inputs. Network annotation and schedule-only
+        // substitutions leave the routes alone. Preserve the original validation above.
+        const output = final.result;
+        const same_routes = (output.clock_windows === result.clock_windows || [...routes.keys()].every(key =>
+            (output.clock_windows[key] !== undefined) === (result.clock_windows[key] !== undefined)))
+            && output.unplanned_inserter_clocks === result.unplanned_inserter_clocks
+            && output.chest_drills === result.chest_drills && output.always_on_reasons === result.always_on_reasons;
+        bindOutputControls(final, planned, same_routes ? routes
+            : entityRoutesOf(entity_registry, output, clocked, strategy, definition.beside_sources), clocked);
         if (recording()) {
             const source = tried_as.result;
             const copies_skipped = !tried_as.held || config.overrides?.disturbance_trials_on_copies === false
@@ -600,7 +612,7 @@ export function runAlternativeOfWithModel(
                         yield* ordinaryLossGroups(losses, undefined, { copies_run: ++copies_run, reading, layout_index });
                     }
                 }
-            });
+            }, source.stability_check.as_built);
         }
         const listed = { ...final, ranking: final === clock ? ranking : rankingOf(final, config, no_enable_windows) };
         return { ...listed, qualification: findQualification(listed, topology, activeOutputSwingPass(config)) };

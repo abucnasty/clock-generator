@@ -1,3 +1,6 @@
+import { workerObservation } from "./worker-observation";
+import { canonicalVerificationJson } from "../../verification-signature";
+import { startPhaseProofOn } from "../../trial-as-built";
 import type { Config } from "../../../config";
 import type { AsBuiltRun } from "../../trial";
 import type { GenerateClockOptions } from "../../plan/unclocked-run-types";
@@ -20,7 +23,12 @@ export type VerificationEvent =
     | { kind: "pricing"; flags?: Flags; comparison?: ReturnType<typeof compareAssessment>; ledger?: readonly ProofLedgerRow[] };
 
 function session(emit: (event: VerificationEvent) => void) {
-    return { emit, request: undefined as OrdinaryPlan["request"] | undefined, bindings: new WeakMap<object, Binding>(), listings: new WeakMap<object, { plan: OrdinaryPlan; flags: Flags }>(),
+    return {
+        token: {}, dispatch: undefined as string | undefined,
+        worker: undefined as { config: string; phases: boolean; replay: true } | undefined,
+        outputs: new WeakMap<object, { result: WeakSet<object>; controls: string; ledger: string;
+            saved: ReturnType<typeof workerObservation>; deeper: ReturnType<typeof workerObservation> }>(),
+        emit, request: undefined as OrdinaryPlan["request"] | undefined, bindings: new WeakMap<object, Binding>(), listings: new WeakMap<object, { plan: OrdinaryPlan; flags: Flags }>(),
         stage: "default" as OrdinaryPlan["stage"], short: false,
         settings: { confirmation_cut: false, prove_selected_clock: false } as Omit<OrdinaryPlan["request"], "prove_start_phases"> };
 }
@@ -39,6 +47,11 @@ export function verificationRequest<T>(config: Config, options: GenerateClockOpt
     if (!current) return run();
     const emit = current.emit;
     return observeVerification(emit, () => {
+        if (options.record_proof_replay === true) {
+            current!.worker = { config: canonicalVerificationJson(config), replay: true,
+                phases: options.prove_start_phases === true || startPhaseProofOn()
+                    || (typeof process !== "undefined" && process.env?.CLOCK_PROOF_PHASES === "1") };
+        }
         current!.stage = options.search_stage ?? "default";
         current!.settings = Object.freeze({ confirmation_cut: options.confirmation_cut !== false,
             prove_selected_clock: options.prove_selected_clock === true,
@@ -92,7 +105,7 @@ export function recordLosses(reports: DisturbanceTrialReport[], reused: boolean,
     current?.emit({ kind: "loss", reports: reports.map(lossFactsOf), reused, witness });
 }
 
-export function recordListing(clock: Listing, original: AsBuiltRun["check"] | undefined, flags: Flags, recovery: Recovery) {
+export function recordListing(clock: Listing, original: AsBuiltRun["check"] | undefined, flags: Flags, recovery: Recovery, actual = original) {
     if (!current) return;
     const source = original && current.bindings.get(original)?.observation;
     const facts = trialFactsOf(clock, source);
@@ -101,6 +114,24 @@ export function recordListing(clock: Listing, original: AsBuiltRun["check"] | un
     const comparison = plan && compareAssessment(plan, { plan, ...flags, verdict: clock.verdict,
         judged_output_wait: clock.judged_output_wait, proof_ledger: clock.assessment.proof_ledger });
     current.emit({ kind: "listing", facts, comparison, flags });
+    // A rounded fallback has a source, but no A1 judgment of the listed period.
+    const owner = current;
+    const binding = actual && owner.bindings.get(actual);
+    if (!owner.worker || !binding) return;
+    try {
+        const request = { ...owner.settings, prove_start_phases: owner.worker.phases };
+        const groups = [...recovery()];
+        const capture = (deeper: boolean) => workerObservation(binding.observation, () => groups,
+            original !== undefined, flags, deeper, request);
+        owner.outputs.set(clock.assessment, {
+            result: new WeakSet([clock.result]), controls: binding.controls,
+            ledger: canonicalVerificationJson(clock.assessment.proof_ledger ?? null),
+            saved: capture(false), deeper: capture(true),
+        });
+    } catch {
+        // Optional evidence must not change diagnostics, pricing or trial success.
+        owner.outputs.delete(clock.assessment);
+    }
 }
 
 export function recordPricing(clock: Listing, ledger?: readonly ProofLedgerRow[]) {
