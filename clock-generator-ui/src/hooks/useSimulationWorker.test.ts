@@ -290,15 +290,15 @@ describe('priced proof replies', () => {
         original.send({ type: 'planned', runId: default_id, context, tasks: [region], primarySignature: primary.signature,
             assumptions: { startDependenceRequested: false } });
         original.send({ type: 'find-confirmed', runId: default_id, confirmation: { clock: clock.id, windows: 'confirmed', ticks: 500 } });
-        original.send({ type: 'primary-completed', runId: default_id, primary, proofReplays: { 0: { identity, recipes } } });
-        expect(original.requests('priced-proof')).toHaveLength(0);
-        expect(original.requests('core-end')).toEqual([{ type: 'core-end' }]);
-        expect(latest().alternatives[0].proofIdentity).toBeUndefined();
-
-
+        const saved = { engine: ORDINARY_ENGINE_REVISION, model: 'ordinary-v1', wait: null, plan: 'full',
+            rows: [{ origin: clock.id, ordinal: 0, lineage: [clock.id], controls: '{}', plan: 'full', priceable: true,
+                required: true, proof: canonicalVerificationJson({ identity, recipes, ledger: sampled.assessment.proof_ledger }) }] };
+        // Change the attachment in transit, before the hook clones the response.
         if (field === 'owner') Object.assign(identity, { clock_sha256: 'another-owner' });
         if (field === 'recipe') recipes[1]!.request = 'another-request';
         if (field === 'ledger') Object.assign(sampled.assessment, { proof_ledger: [...sampled.assessment.proof_ledger].reverse() });
+        original.send({ type: 'primary-completed', runId: default_id, primary, proofReplays: { 0: { identity, recipes } },
+            resumeEvidence: { saved, deeper: structuredClone(saved) } });
         generate(config, true);
         expect(original.requests('plan')).toHaveLength(2);
         expect(original.requests('priced-proof')).toHaveLength(0);
