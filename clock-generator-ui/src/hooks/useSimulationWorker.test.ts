@@ -274,6 +274,38 @@ describe('priced proof replies', () => {
         expect(latest().is_running).toBe(false);
     });
 
+    it.each(['owner', 'recipe', 'ledger'])('rejects a changed %s after the worker captured proof evidence', async field => {
+        cores(2);
+        await initialize();
+        const clock = structuredClone(target());
+        const { proofIdentity: identity, ...sampled } = clock;
+        const primary = { signature: 'primary', alternatives: [sampled] };
+        const context = { regions: {} } as ClockAlternativeContext;
+        const region = task('region-layer', 'Repeated groups', { region_layer: true });
+        const recipes = [null, { request: 'recovery', baseline: true, witness: false }];
+        generate();
+        const original = workers[0];
+        const default_id = original.requests('plan').at(-1)!.runId;
+        expect(original.requests('plan').at(-1)?.keepProofReplay).toBe(true);
+        original.send({ type: 'planned', runId: default_id, context, tasks: [region], primarySignature: primary.signature,
+            assumptions: { startDependenceRequested: false } });
+        original.send({ type: 'find-confirmed', runId: default_id, confirmation: { clock: clock.id, windows: 'confirmed', ticks: 500 } });
+        original.send({ type: 'primary-completed', runId: default_id, primary, proofReplays: { 0: { identity, recipes } } });
+        expect(original.requests('priced-proof')).toHaveLength(0);
+        expect(original.requests('core-end')).toEqual([{ type: 'core-end' }]);
+        expect(latest().alternatives[0].proofIdentity).toBeUndefined();
+
+
+        if (field === 'owner') Object.assign(identity, { clock_sha256: 'another-owner' });
+        if (field === 'recipe') recipes[1]!.request = 'another-request';
+        if (field === 'ledger') Object.assign(sampled.assessment, { proof_ledger: [...sampled.assessment.proof_ledger].reverse() });
+        generate(config, true);
+        expect(original.requests('plan')).toHaveLength(2);
+        expect(original.requests('priced-proof')).toHaveLength(0);
+        expect(latest().alternatives).toEqual([]);
+        call(hook => hook.cancel());
+    });
+
     it('prices the same selected clock on Search deeper using the sample saved by default Generate', async () => {
         cores(2);
         await initialize();
