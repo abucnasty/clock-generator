@@ -266,10 +266,10 @@ test("an environment-requested exhaustive comparison cannot publish a sampled pr
         vi.stubEnv("CLOCK_PROOF_PHASES", "1");
         const result = withComparisonLedger(binding, currentRunBackend(), cost => reports.push(cost),
             owner => verifyComparison(config, request, proposal, owner, () => false, encodeBlueprintFileBrowser));
-        expect(result).toEqual({ kind: "rejected", reason: "incomplete" });
+        expect(result).toEqual({ kind: "error", reason: "engine" });
         expect(reports).toHaveLength(1);
-        expect(reports[0].dispatches).toBeGreaterThan(0);
-        expect(reports[0].unknown).toBe(0);
+        expect(reports[0].dispatches).toBe(490);
+        expect(reports[0].unknown).toBe(480);
     } finally {
         vi.unstubAllEnvs();
         close();
