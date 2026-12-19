@@ -431,7 +431,7 @@ it.each(["fork_failed", "proved"])("keeps layout identity only on its own %s rep
     const run = vi.fn((text: string) => JSON.parse(text).i && status === "fork_failed" ? '{"ok":false}' : pricedRecoveryAnswer());
     const installed = vi.spyOn(backend, "currentRunBackend").mockReturnValue({ core: { run } });
     try {
-        const ledger = priceClockLedger([pilot, copies, missing, unchanged])!.proof_ledger;
+        const ledger = priceClockLedger([pilot, copies, missing, unchanged, { part: "long_run", ...proved }])!.proof_ledger;
         expect(ledger[1]).toMatchObject(status === "proved" ? { status } : { reason: status });
         expect(ledger[1]).not.toBe(copies);
         expect(row_layouts.get(ledger[1] as typeof copies)).toBe(layout);
