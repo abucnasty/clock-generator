@@ -8,6 +8,12 @@ a line that names the reason and lists the jobs. A pull request that moves no re
 CI checks this file: the "Record check" fails when a selected clock got worse than in the base and its job key is not in the lines the pull
 request adds to this file.
 
+## fix: run searches and fallbacks when no clock passes the Find checks (#1232)
+
+- `config-UTILITY_SCIENCE_120` gains moved_output_swing, pitch_pickups, time_study_windows and time_study_windows_lcm_2 because the earlier clocks fail the Find checks and the remaining searches run.
+- `variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP` gains moved_output_swing because the holding clocks fail the output lane check. The selected clock stays the same at its new index.
+- `config-ROCKET_FUEL_60` loses the cut notice on phase_shifted_batch because an incumbent with unknown taker spacing cannot end confirmation early.
+
 ## feature: try the shortest lower swing counts first on long lists (#1220)
 
 - config-STONE_BRICK_HALF_DRILL_BELT — Listing-only move (Node generation; the site plans its tasks unchanged): builds with more than 8 eligible lower output swing counts now try the 8 shortest predicted window cycles (plus ties) first and skip the remaining counts once a counted stable clock is on offer. Alternatives drop from 64 to 11; the selected clock (`coordinated_sources`, `4d18b884c3fe…`, 1.154 wake-ups/min) is unchanged.
