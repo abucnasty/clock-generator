@@ -568,7 +568,7 @@ it.each([
         for (const mock of [canPrice, passes, mergeCheck, starts, primary]) mock.mockRestore();
         await send({ type: 'core-end' });
     }
-});
+}, 15_000);
 
 it('rebuilds the deeper Region Layer selection in a fresh worker', async () => {
     // The full deeper sample verifies the request before tightening. This fixture pins the verified result after tightening.

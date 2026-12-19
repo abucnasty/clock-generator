@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
-import { findContextOf, SMALLER_TIME_STUDY_MAKER, recommendationOf, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, mergedWindowReplacementOf, nextOutputSwingPass, outputSwingListingOf, outputSwingRanking, proofRequested, qualifiesAtOutputWait, regionSearchIsNeeded, replaceAlternativeInRuns, reportFill, confirmationIncumbent, nothingQualifies, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf } from 'clock-generator/light';
+import { canRecommendClock, findContextOf, SMALLER_TIME_STUDY_MAKER, recommendationOf, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, mergedWindowReplacementOf, nextOutputSwingPass, outputSwingListingOf, outputSwingRanking, proofRequested, qualifiesAtOutputWait, regionSearchIsNeeded, replaceAlternativeInRuns, reportFill, confirmationIncumbent, nothingQualifies, searchesToRun, SHORT_PERIOD_CLOCK_ID, stableClockOnOffer, TAKT_WITNESS_MAKER, taktWitnessTaskOf, TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf } from 'clock-generator/light';
 import type { ClockAlternativeView, ProofIdentity, RepeatedUnitsRecovery, WorkerRequest, WorkerResponse } from '../worker/types';
 import { addCoreCounts } from '../worker/coreTally';
 import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
@@ -306,6 +306,13 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     if (identity !== undefined && proof_worker !== undefined) {
         finished_proof_ref.current = { worker: proof_worker, run_id: generation.run_id, identity };
         proof_worker.postMessage({ type: 'priced-proof', runId: generation.run_id, identity, ...(replay !== undefined && { replay }) } satisfies WorkerRequest);
+    }
+    // publishAlternatives just recorded recommendationOf the final merged listing, even on resume.
+    if (generation.onQualifiedCompletion && picked === results_view_ref.current.recommendation
+        && selected?.qualification?.qualifies && selected.qualification.failed_clause === undefined
+        && selected.verdict === 'stable' && canRecommendClock(selected.id) && isListedOrdinaryClock(selected)
+        && selected.outputSwingQualified !== false && (pass === undefined || selected.outputSwingQualified === true)) {
+        generation.onQualifiedCompletion(selected);
     }
 }
 

@@ -2,7 +2,7 @@ import * as E from "fp-ts/Either";
 import { absurd, pipe } from "fp-ts/function";
 import { Entity, EntityId, ReadableEntityRegistry } from "../entities";
 import type { ChestDrillClock, ChestDrillWhy } from "./chest-drill-windows";
-import type { ClockStrategy, StrategyId, StrategyRef } from "./clock-strategy";
+import type { ClockStrategy, ListedStrategyId, StrategyRef } from "./clock-strategy";
 import type { BlueprintGenerationResult } from "./plan/unclocked-run";
 import { alwaysEnabledInserters, loopInserters, type InserterClock } from "./sequence/unplanned-inserter-clock";
 import type { TuningMethod } from "./strategy-catalog";
@@ -47,7 +47,7 @@ export type AlwaysOnReason = OverrideReason | LoopReason | FromLoopReason | Full
 export type AlwaysOnReasons = Record<string, AlwaysOnReason>;
 
 /** A strategy of the catalog */
-export interface CatalogStrategy { kind: "catalog"; id: StrategyId; tuning_method: TuningMethod }
+export interface CatalogStrategy { kind: "catalog"; id: ListedStrategyId; tuning_method: TuningMethod }
 /** A fuel inserter on a clock of its own */
 export interface OwnFuelClockStrategy { kind: "own_fuel_clock" }
 /** A by-product inserter on its modulus windows */

@@ -37,7 +37,7 @@ export const STRATEGY_STATUS: Record<PrimaryStrategyId, "shipped"> & Record<Excl
 
 /** Whether the strategy a definition stands for is explored (batched swings is Takt Batches or Round-Robin Polling, which are shipped) */
 export function isExplored(strategy: DefinitionStrategyId): boolean {
-    return strategy !== "batched_swings" && STRATEGY_STATUS[strategy] === "explored";
+    return strategy !== "kepler_chest_v1" && strategy !== "batched_swings" && STRATEGY_STATUS[strategy] === "explored";
 }
 
 /** What an explore generation reports beside the shipped selection: the clocks the explored strategies made and whether the best of them would win */

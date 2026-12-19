@@ -81,9 +81,9 @@ async function initialize(find = false) {
 
 /** The planner answers its last plan as the planning worker does: the tasks first, then the primary alternative once it is assessed. Gives the run's id */
 function answerPlan(tasks: ClockAlternativeTask[], primary: ClockAlternativeRunView | null = null,
-    { planner = workers[0], startDependenceRequested = false, context = {} as ClockAlternativeContext } = {}) {
-    const { runId } = planner.requests('plan').at(-1)!;
-    planner.send({ type: 'planned', runId, primarySignature: primary?.signature ?? 'primary', context,
+    { planner = workers[0], startDependenceRequested = false, context = {} as ClockAlternativeContext, parsed = true } = {}) {
+    const { runId, config } = planner.requests('plan').at(-1)!;
+    planner.send({ type: 'planned', runId, comparisonConfig: parsed ? config : undefined, primarySignature: primary?.signature ?? 'primary', context,
         assumptions: { startDependenceRequested }, tasks });
     planner.send({ type: 'primary-completed', runId, primary });
     return runId;

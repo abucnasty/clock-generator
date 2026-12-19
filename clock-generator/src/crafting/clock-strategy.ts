@@ -19,9 +19,12 @@ export type StrategyId =
     | "pitch_pickups"
     | "exhaust";
 
+export const KEPLER_RULE = "kepler_chest_v1";
+export type ListedStrategyId = StrategyId | typeof KEPLER_RULE;
+
 /** A strategy as the catalog identifies it: its id and its tuning method (the two Takt Batches differ by the tuning method) */
 export interface StrategyRef {
-    id: StrategyId;
+    id: ListedStrategyId;
     tuning_method: TuningMethod;
 }
 
@@ -29,7 +32,7 @@ export interface StrategyRef {
  * The strategy a definition of an alternative stands for. Batched swings is Takt Batches or Round-Robin Polling by what the run made;
  * Coordinated Sources is a router, which gives each source's entities a strategy of its own.
  */
-export type DefinitionStrategyId = StrategyId | "batched_swings" | "coordinated_sources";
+export type DefinitionStrategyId = ListedStrategyId | "batched_swings" | "coordinated_sources";
 
 /** What a definition sets on its clock beyond what the result shows */
 export interface DefinitionSettings {
@@ -50,7 +53,7 @@ export interface ListingSettings {
 
 export interface ClockStrategy {
     /** The strategy; null for a Coordinated Sources clock, whose sources each take a strategy of their own (`routing.sources`) */
-    id: StrategyId | null;
+    id: ListedStrategyId | null;
     /** How the windows are found; null for a Coordinated Sources clock, as for its router */
     tuning_method: TuningMethod | null;
     /** What the makers set on the clock (`ClockSettings`) */
@@ -95,7 +98,7 @@ export function strategyOf(
         return { id: null, tuning_method: null, ...common,
             routing: { router: "coordinated_sources", ...(result.coordinated_sources !== undefined && { sources: result.coordinated_sources.sources }) } };
     }
-    const id: StrategyId = definition !== "batched_swings" ? definition
+    const id: ListedStrategyId = definition !== "batched_swings" ? definition
         : result.round_robin_polling !== undefined || result.primitive_round_robin_polling !== undefined ? "round_robin_polling" : "takt_batches";
     // the windows of Takt Batches are calculated where the arithmetic made them, else read off the unclocked run; every other strategy has one method
     const tuning_method = fixedTuningMethodOf(id) ?? (result.window_maker === "arithmetic" ? "calculated" : "observed");

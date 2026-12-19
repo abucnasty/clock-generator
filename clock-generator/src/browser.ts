@@ -466,3 +466,9 @@ export type {
 } from "./crafting/return-witness";
 export { hasPricedProof, priceClockLedger } from "./crafting/priced-proof";
 export { clockIdentityInput } from "./crafting/clock-identity-input";
+
+export { compareKepler, type OrdinarySelection, type ComparisonRequest } from "./crafting/kepler/compare";
+export { inputKeyOf as keplerInputKey, exportKeyOf as keplerExportKey } from "./crafting/kepler/occurrence";
+export type { Versions as KeplerVersions, PlainExport as KeplerExport } from "./crafting/kepler/occurrence";
+export type { ComparisonCost as KeplerCost } from "./crafting/kepler/ledger";
+export { proposeChest } from "./crafting/kepler/propose";

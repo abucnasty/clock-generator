@@ -68,7 +68,7 @@ vi.mock('./worker/engineClient', () => ({
                     if (planned_short_view) {
                         publishOrdinary = () => {
                             const ordinary = { ...clock(false), id: 'ordinary', blueprintString: 'ordinary-blueprint' };
-                            send({ type: 'planned', runId: message.runId, primarySignature: 'primary',
+                            send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
                                 context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
                                 assumptions: { startDependenceRequested: false },
                                 tasks: [{ id: 'pending', label: 'Pending clock', only_when_needed: false }] });
@@ -76,7 +76,7 @@ vi.mock('./worker/engineClient', () => ({
                         };
                     }
                     if (planned_view) {
-                        send({ type: 'planned', runId: message.runId, primarySignature: 'primary',
+                        send({ type: 'planned', runId: message.runId, comparisonConfig: message.config, primarySignature: 'primary',
                             context: { swings: 2, primary_stable: true, window_cycle_ticks: 60 },
                             assumptions: { startDependenceRequested: false }, tasks: [] });
                         send({ type: 'primary-completed', runId: message.runId, primary: { signature: 'primary', alternatives: [planned_view] } });
@@ -748,4 +748,20 @@ describe('qualified items', { timeout: 20_000 }, () => {
             path: ['setpoint', 'item'], reason: { item: co_product, choice: uncommon },
         });
     });
+});
+
+it('withdraws a comparison when switching to a duplicate of the same build', async () => {
+    vi.stubEnv('VITE_KEPLER_COMPARE', '1');
+    try {
+        await generated({ ...clock(false), qualification: { qualifies: true, labels: [] } });
+        const previous = sessionStorage.getItem(TAB_BUILD_KEY);
+        fireEvent.click(screen.getByText('Compare Kepler'));
+        expect(screen.getByText('Cancel comparison')).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: /^Build: / }));
+        await act(async () => { fireEvent.click(screen.getByText('Duplicate build')); });
+        expect(sessionStorage.getItem(TAB_BUILD_KEY)).not.toBe(previous);
+        expect(screen.queryByLabelText('Kepler comparison')).toBeNull();
+    } finally {
+        vi.unstubAllEnvs();
+    }
 });

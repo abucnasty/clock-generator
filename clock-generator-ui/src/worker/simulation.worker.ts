@@ -1,3 +1,5 @@
+import { verifyComparison, type KeplerOpen } from './keplerSession';
+import type { KeplerRequest } from './types';
 import { canonicalRate, isItemRef, Option, outputLineFallbackFact } from 'clock-generator/light';
 import { FLUIDS } from '../utils/fluids';
 import { missingDataSections, type InternalError } from '../utils/internalError';
@@ -602,7 +604,8 @@ function handlePlan(request: Extract<WorkerRequest, { type: 'plan' }>): Promise<
         const plan = clock_generator.planClockAlternatives(config, { ...options, onNotMade: clock => not_made.push(clock) }, (context, tasks, primary_signature) => {
             const region = clock_generator.regionLayerTaskOf(context);
             const can_cut = region !== null && !clock_generator.isFluidSetpoint(config) && clock_generator.regionCutOf(config, context.regions!) !== null;
-            postResponse({ type: 'planned', runId, context, tasks: can_cut ? [...tasks, region] : tasks, primarySignature: primary_signature,
+            postResponse({ type: 'planned', runId, context,
+                ...(import.meta.env.VITE_KEPLER_COMPARE === '1' && { comparisonConfig: given }), tasks: can_cut ? [...tasks, region] : tasks, primarySignature: primary_signature,
                 assumptions: { startDependenceRequested: config.overrides?.check_start_dependence === true } });
         }, pass);
         return { type: 'primary-completed', runId, primary: toRunView(plan.primary, config, runId, request.keepProofReplay), notMade: not_made.map(notMadeView),
@@ -719,8 +722,32 @@ function failedRequest(request: Exclude<WorkerRequest, { type: 'initialize' } | 
     }
 }
 
-ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
+// A comparison owns a fresh worker from its first message through termination.
+let comparison: KeplerOpen | undefined;
+let started = false;
+ctx.onmessage = async (event: MessageEvent<WorkerRequest | KeplerOpen | KeplerRequest>) => {
     const request = event.data;
+    if (!started && request.type === 'kepler-open') {
+        started = true;
+        comparison = request;
+        await handleInitialize(request.factorio_data, request.core);
+        return;
+    }
+    started = true;
+    if (comparison || request.type === 'kepler-open' || request.type === 'kepler-compare') {
+        if (!comparison || request.type !== 'kepler-compare') return;
+        ctx.onmessage = null;
+        try {
+            await gate.whenOpen();
+            ctx.postMessage(await verifyComparison(clock_generator, comparison, request, withCore));
+        } catch {
+            ctx.postMessage({ type: 'kepler-failed' });
+        } finally {
+            dropCoreJob();
+            comparison = undefined;
+        }
+        return;
+    }
     if (request.type === 'initialize') {
         await handleInitialize(request.factorioData, request.core);
         return;
