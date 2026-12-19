@@ -394,3 +394,36 @@ it("keeps compact continuations stock-free and refuses to transfer a capture acr
     });
     observeVerification(() => {}, () => expect(sourceOf(compact, true)).toBeUndefined());
 });
+
+it("binds only effective as-built inputs when a confirmed check supplies the long run", async () => {
+    const { observeVerification } = await import("./record");
+    const { withTrialWiring } = await import("../../trial-core");
+    const { withWitnessDeciderOrder } = await import("../../decider-order");
+    const inputs = [1, 73, 145].map(n => OpenRange.from(n, n + 23));
+    const outputs = [0, 36, 72, 108, 144, 180].map(n => OpenRange.from(n, n + 3));
+    const windows = new Map(Array.from({ length: 6 }, (_, i) => ["inserter:" + (i + 1), i % 2 ? outputs : inputs] as const));
+    const events: import("./record").VerificationEvent[] = [];
+    observeVerification(event => events.push(event), () => {
+        const search = { ...config, overrides: { ...config.overrides, derive_clock_windows: false } };
+        const run = checks.verifiedCheck("confirm", search, windows, 216, quiet, spans.FULL_CHECK_START_PHASES);
+        expect(run.check.holds).toBe(true);
+        const reuse = (on: typeof base = config, controls = windows, period = 216, pickup = false,
+            swings: import("../../plan/unclocked-run-types").FractionalSwings = {}) => {
+            checks.verifiedCheck("check", on, controls, period, quiet, 4, undefined, undefined,
+                { run, long_run_ticks: losses.FREE_RUNNING_CHECK_TICKS }, pickup, undefined, swings);
+            const last = events.at(-1);
+            if (last?.kind !== "starts") throw Error("missing observation");
+            return last.diagnostics;
+        };
+        const different = { cross_proposal: true, coverage: "different" };
+        expect(reuse({ ...config, inserters: [...config.inserters].reverse() })).toMatchObject(different);
+        expect(reuse(withTrialWiring(config, () => new Set()))).toMatchObject(different);
+        expect(reuse(config, new Map([...windows].reverse()))).toMatchObject(different);
+        expect(reuse(config, new Map(windows).set("inserter:1", outputs))).toMatchObject(different);
+        expect(reuse(config, windows, 217)).toMatchObject(different);
+        expect(reuse(config, windows, 216, true)).toMatchObject(different);
+        expect(reuse(config, windows, 216, false, { fractional_swings: true })).toMatchObject(different);
+        expect(withWitnessDeciderOrder(true, () => reuse())).toMatchObject(different);
+        expect(reuse()).toMatchObject({ cross_proposal: false, coverage: "sampled" });
+    });
+});
