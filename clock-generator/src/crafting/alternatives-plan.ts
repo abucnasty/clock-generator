@@ -333,7 +333,7 @@ function sharedRun(
         ...shared_definition,
         // a clock that is not the grouped hands' with shared windows is not an alternative, and not worth assessing
         run: () => {
-            const made = sharedRun(model, );
+            const made = sharedRun();
             if (made.round_robin_polling?.shared_windows !== true) throw new SkippedWindowVariant("no shared enable windows hold");
             return made;
         },
