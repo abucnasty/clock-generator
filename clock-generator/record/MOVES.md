@@ -12,7 +12,7 @@ request adds to this file.
 
 - `config-UTILITY_SCIENCE_120` gains moved_output_swing, pitch_pickups, time_study_windows and time_study_windows_lcm_2 because the earlier clocks fail the Find checks and the remaining searches run.
 - `variants-PRODUCTION_SCIENCE_120_TWO_BELTS_SHARED_PICKUP` gains moved_output_swing because the holding clocks fail the output lane check. The selected clock stays the same at its new index.
-- `config-ROCKET_FUEL_60` loses the cut notice on phase_shifted_batch because an incumbent with unknown taker spacing cannot end confirmation early.
+- `config-ROCKET_FUEL_60` loses the cut notice on phase_shifted_batch because unknown taker spacing prevents the search from stopping early.
 
 ## feature: try the shortest lower swing counts first on long lists (#1220)
 
