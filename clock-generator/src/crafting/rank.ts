@@ -47,7 +47,7 @@ export function nothingQualifies<T>(runs: (ClockAlternativeRun<T> | null)[], ran
 }
 
 export function nothingQualifiesWithModel<T>(model: PreferenceModel, runs: (ClockAlternativeRun<T> | null)[], rankingOf: (alternative: T) => ClockRanking): boolean {
-    return recommendationOf(listWithModel(model, runs, rankingOf, true)) === null;
+    return combineWithModel(model, runs, rankingOf, true).recommendation === null;
 }
 
 /** Only the counted legacy winner can set the cut, and only if its export qualifies. */
