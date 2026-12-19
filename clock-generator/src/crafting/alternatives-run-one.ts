@@ -18,7 +18,7 @@ import { primitive_recovery_rows, verificationPlanningConfigOf } from './round-r
 import { BlueprintGenerationResult, clockedByConfig, SimulationStabilityCheck, fractionalSwingsOf } from './plan/unclocked-run';
 import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLanes, noteClockRun, noteTaktStep, reasonOf, reasonOfError, taktStepOf, timedCheck } from './maker-log';
 import { notMadeEvent } from './maker-log-events';
-import { rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, SHORT_PERIOD_CLOCK_ID } from './rank';
+import { findQualification, rankingOf, rankingWindowCount, ROUNDED_CLOCK_MAX_FAST, RoundedClock, roundedRateAllowed, SHORT_PERIOD_CLOCK_ID } from './rank';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
 import { assessDisturbanceReport, clockRunProofOf, DisturbanceTrialAssessment, disturbanceTrialOf, disturbanceTrialVerdictOf, ClockAssessment, clockVerdictOf, clockVerificationSignature, FREE_RUNNING_CHECK_TICKS, LOOP_WINDOW_CHECK_TICKS, roundedClockTrial, startDependenceVerdictOf, wakeUpsFromStartsOf, withExportedWiring, withSettledOutput } from './trial';
 import type { ProofLedgerRow, RecoveryProof } from './proof-ledger';
@@ -465,7 +465,7 @@ export function runAlternativeOf(
         if (settled_check.as_built !== undefined && settled.as_built !== undefined) carryFindPreview(settled_check.as_built, settled.as_built);
         trial = { ...trial, result: { ...trial.result, stability_check: settled } };
         row = { ...row, result: { ...row.result, stability_check: settled } };
-        noteFindJudgement(row.result, () => withExportedWiring(withInternalTerminalSwingCount(used.planned_on ?? config,
+        const topology = noteFindJudgement(row.result, () => withExportedWiring(withInternalTerminalSwingCount(used.planned_on ?? config,
             tried_as.result.used_terminal_swing_count), tried_as.result, tried_as === rounded_trial), activeOutputSwingPass(config));
         const { as_built } = trial.result.stability_check;
         const { disturbance_trial_not_tried } = trial.loss;
@@ -549,12 +549,13 @@ export function runAlternativeOf(
         const from_starts = ranking.meets_target_rate && assessment.wake_ups_per_minute !== null && (is_exact || tried_as === rounded_trial)
             ? fromStarts(tried_as, is_exact) : null;
         if (from_starts === null) {
-            return { ...clock, ranking };
+            return { ...clock, ranking, qualification: findQualification({ ...clock, ranking }, topology, activeOutputSwingPass(config)) };
         }
         const with_mean = { ...clock, description: definition.tightened_listing?.description ?? clock.description + wakeUpsFromStartsNote(from_starts, assessment.wake_ups_per_minute),
             assessment: { ...assessment, wake_ups_per_minute: from_starts.mean, wake_ups_from_starts: from_starts },
             insights: withWakeUpsFromStarts(clock.insights, from_starts) };
-        return { ...with_mean, ranking: rankingOf(with_mean, config, no_enable_windows) };
+        const listed = { ...with_mean, ranking: rankingOf(with_mean, config, no_enable_windows) };
+        return { ...listed, qualification: findQualification(listed, topology, activeOutputSwingPass(config)) };
     };
     const exact_trial: Trial = { result, held, loss, start_dependence, clock_window_cycle: window_cycle_ticks, exact_window_cycle: result.simulation_duration.exact_ticks };
     const exact = alternativeOf(exact_trial, { id, label, description_suffix: "", result });

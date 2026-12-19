@@ -22,6 +22,7 @@ import { pendingStartupStep, startupFailureText } from '../utils/startupSteps';
 import { busyWorkersOf, checkToResend, crashOutcome, replaceWorkers } from '../worker/pool';
 import { withOtherClocksOf } from '../utils/checkedLanes';
 import type { RepeatedUnitsRecovery } from '../worker/types';
+import { recommendationOf } from 'clock-generator/light';
 import { NOT_STARTED, PRIMARY_STEP, createProgressStore, emptyResults, endCore, generationRequest, rankedGeneration, resultsStore, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
 import type { DeeperSearchSource, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
 import { dispatchGenerationTasks, handleWorkerResponse } from './simulationWorkerDispatch';
@@ -193,6 +194,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
             generation_assumptions: generation.assumptions,
             // a cause's "what changes it" names another clock of the generation, as the engine's result does
             alternatives: listed,
+            recommendation: recommendationOf(combined),
             selected_alternative_index: selection.index,
             pending_alternatives: generation.tasks.filter(task => !generation.done.has(task.id) && !not_started.includes(task)).map(pendingClockName),
             skipped_searches: skippedSearchesOf(generation),
@@ -637,6 +639,7 @@ export function useSimulationWorker(): UseSimulationWorkerResult {
     const selected: ClockAlternativeView | undefined = alternatives[selected_alternative_index];
 
     return {
+        recommendation: results_view.recommendation,
         run_stats: current_run_stats,
         generation_assumptions,
         is_initialized,

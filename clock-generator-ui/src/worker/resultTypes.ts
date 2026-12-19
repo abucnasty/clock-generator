@@ -130,6 +130,7 @@ export interface ClockAlternativeView {
      * not stable on a shared lane, the parts of its cause; its "what changes it" names another clock of the generation once the
      * page has them all (`withOtherClocks`). Absent for a build of one copy, and from clocks kept before it was carried.
      */
+    qualification?: import("clock-generator/browser").FindQualification;
     checkedLanes?: CheckedLanes;
     /**
      * The sentences of `description` on a loss on the lanes the copies share, word for word (the engine's

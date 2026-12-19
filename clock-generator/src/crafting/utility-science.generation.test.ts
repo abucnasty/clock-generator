@@ -4,10 +4,8 @@ import {config_paths} from "../config/config-paths";
 import type {Config} from "../config/schema";
 import {generateClockAlternatives, planClockAlternatives, type ClockAlternativesResult} from "./generate-blueprint";
 import {quiet, withSearches, SEARCH_MAKERS} from "./generate-blueprint-test-helpers";
-import {readRecordJob} from "../../tests/game/builds/clock-controls";
 
-// The utility science build (UTILITY_SCIENCE_120) as it is, with no search asked for, is a job of the record, with its checks
-// (tests/game/builds/job-checks/samples.ts); here the same build with the searches asked for.
+// Compare the ordinary clocks even when recovery opens the searches on both paths.
 describe("the searches only run when they are needed", () => {
     describe("utility science, where a clock made without a search is stable", () => {
         let config: Config;
@@ -19,8 +17,8 @@ describe("the searches only run when they are needed", () => {
         });
 
         it("lists the clocks made without a search in the same order either way", () => {
-            // the clocks of the build as it is are the record's job
-            const by_default = readRecordJob("config-UTILITY_SCIENCE_120")!.alternatives.map(it => it.id);
+            const ordinary = generateClockAlternatives(config, {logger: quiet});
+            const by_default = ordinary.alternatives.filter(it => !SEARCH_MAKERS.includes(it.maker) && it.maker !== "time_study_smaller").map(it => it.id);
             expect(searched.alternatives.filter(it => !SEARCH_MAKERS.includes(it.maker) && it.maker !== "time_study_smaller").map(it => it.id)).toEqual(by_default);
         });
 

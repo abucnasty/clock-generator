@@ -67,6 +67,7 @@ export interface UseSimulationWorkerResult {
     simulation_duration_ticks: number | null;
     swing_backoff_report: SwingBackoffReport | null;
     alternatives: ClockAlternativeView[];
+    recommendation?: number | null;
     selected_alternative_index: number;
     selectAlternative: (index: number) => void;
     /** Index of the clock the selection rule picks, whichever is selected; null while there are no clocks */
@@ -340,7 +341,7 @@ export function sameProofIdentity(a: ProofIdentity | undefined, b: ProofIdentity
 
 /** The result fields published together, including the clocks of an in-progress run. */
 export type ResultsView = Pick<UseSimulationWorkerResult,
-    'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' |
+    'recommendation' | 'run_stats' | 'generation_assumptions' | 'alternatives' | 'selected_alternative_index' | 'pending_alternatives' |
     'skipped_searches' | 'not_made' | 'searched_deeper' | 'pick_rule' | 'generated_for' | 'stopped_early' | 'pick_gone'>;
 
 
