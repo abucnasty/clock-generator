@@ -621,6 +621,16 @@ async function onDefaultSimulator(browser, url, sample, example) {
                         if (!result.ticket || result.ticket.run !== String(result.runId)
                             || JSON.stringify(result.ticket) !== this.issuedTicket)
                             console.error('Worker response does not own the dispatched ticket');
+                        if (result.type === 'planned') {
+                            const { owner, key, normalized } = result.admission ?? {};
+                            const input = JSON.parse(key);
+                            if (owner?.request !== result.ticket.run || owner.attempt !== result.ticket.attempt
+                                || owner.stage !== result.ticket.stage || owner.planner !== 'ordinary' || owner.model !== 'ordinary-v1'
+                                || !owner.data || !owner.invariant || !normalized || input.pass !== result.ticket.pass
+                                || input.run !== owner.request || !input.available || !input.verification
+                                || !/^[a-f0-9]{64}$/.test(input.engine)) console.error('Invalid ordinary worker admission');
+                            delete result.admission;
+                        }
                         delete result.ticket;
                         delete result.runId;
                         const evidence = result.resumeEvidence;

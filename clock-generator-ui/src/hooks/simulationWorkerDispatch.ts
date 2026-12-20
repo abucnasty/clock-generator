@@ -6,6 +6,7 @@ import { addCoreCounts, totalTicks } from '../worker/coreTally';
 import { withRequestStats, withTriedTightening } from '../utils/nerdStats';
 import type { PendingChecks } from '../utils/checkThenGenerate';
 import { outputIdentity, pickOf, occurrenceOf, recommendedIndexOf } from '../utils/recommendedClock';
+import { ordinaryListing } from '../utils/resultsView';
 import { proofClocksOf } from "../worker/types";
 import { pendingClockName } from '../utils/strategyNames';
 import { selectionAfterRun, type KeptPick, type KeptResults, type ShownResults } from '../utils/resultsCache';
@@ -272,7 +273,7 @@ interface ResponseDeps extends DispatchDeps {
 
 // Even an error or a progress message must belong to the current dispatch.
 // Plan and primary are two ordered replies to the same request.
-function ownsReply(generation: Generation, worker: Worker, response: WorkerResponse & { ticket?: import('../worker/types').DispatchTicket }): boolean {
+function ownsReply(fail: (message: string) => void, generation: Generation, worker: Worker, response: WorkerResponse & { ticket?: import('../worker/types').DispatchTicket }): boolean {
     const active = generation.tickets.get(worker);
     const got = response.ticket;
     if (!active || !got) return false;
@@ -319,6 +320,10 @@ function ownsReply(generation: Generation, worker: Worker, response: WorkerRespo
         const counts = generation.counted.get(worker);
         const run = response.type === 'primary-completed' ? response.primary : response.run;
         const task = response.type === 'task-completed' ? response : undefined;
+        if (run !== undefined && ![run, task?.smallerTimeStudy?.run ?? null].flatMap(proofClocksOf).every(ordinaryListing)) {
+            fail('Unexpected clock in an ordinary search');
+            return false;
+        }
         if (run === undefined || !generation.search || !settleSlot(generation.search, expected.id, run, counts, task?.smallerTimeStudy, false,
             task?.smallerTimeStudyAllowance)) return false;
     }
@@ -376,7 +381,7 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
     }
     const generation = generation_ref.current;
     if (response.type !== 'initialized' && response.runId !== undefined
-        && (!generation || response.runId !== generation.run_id || !ownsReply(generation, worker, response))) return;
+        && (!generation || response.runId !== generation.run_id || !ownsReply(endRunWithError, generation, worker, response))) return;
     // what the core did in a plan or task, posted just before its result; one of a generation that ended counts nowhere
     if (response.type === 'core-counts') {
         if (generation?.core !== undefined && response.runId === generation.run_id) {
