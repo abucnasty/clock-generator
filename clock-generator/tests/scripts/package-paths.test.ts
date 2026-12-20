@@ -10,7 +10,9 @@ it("keeps every module path of a linted package inside the package", () => {
     try {
         for (const folder of ["src/ok", "scripts", "node_modules", "dist"]) mkdirSync(join(dir, folder), { recursive: true });
         symlinkSync(outside, join(dir, "node_modules/linked"));
-        writeFileSync(join(dir, "tsconfig.json"), "{}");
+        writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({
+            compilerOptions: { paths: { "@/*": ["./src/*"], "foreign/*": ["../other/*"], linked: ["./node_modules/linked/file"] } },
+        }));
         writeFileSync(join(dir, "src/a.ts"), [
             'import type { T } from "../../out/types";',
             'export * from "../../out/re";',
@@ -55,6 +57,10 @@ it("keeps every module path of a linted package inside the package", () => {
 
         const run = spawnSync(process.execPath, [resolve("scripts/engine-boundaries.js"), join(dir, "tsconfig.json")], { encoding: "utf8" });
         expect(run.status).toBe(1);
+        expect(run.stderr.split("\n").filter(line => line.includes("Alias leaves"))).toEqual([
+            "tsconfig.json Alias leaves the package: foreign/* → ../other/*",
+            "tsconfig.json Alias leaves the package: linked → ./node_modules/linked/file",
+        ]);
         const found = [...run.stderr.matchAll(/^(\S+:\d+) Module path leaves the package: (\S+)\. Keep/gm)].map(([, at, path]) => at + " " + path);
         expect(found.sort()).toEqual([
             "scripts/tool.cjs:1 ../../out/lib.cjs",

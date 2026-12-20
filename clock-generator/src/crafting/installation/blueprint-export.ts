@@ -1,5 +1,25 @@
-import { FactorioBlueprintFile, BlueprintBookBuilder } from "../../blueprints/blueprint";
+import { BlueprintBookBuilder, type FactorioBlueprint, type FactorioBlueprintFile } from "../../blueprints/blueprint";
+import { decodeBlueprintFileBrowser } from "../../blueprints/serde-browser";
 import type { BlueprintGenerationResult } from "../plan/unclocked-run-types";
+
+/** The blueprint a player uses first from an export: the modulo clock when one exists, else the full-window blueprint. */
+export function primaryExportBlueprint(result: Pick<BlueprintGenerationResult, "blueprint" | "modulo_blueprint">): FactorioBlueprint {
+    return result.modulo_blueprint ?? result.blueprint;
+}
+
+/** The active blueprint inside an encoded clock export string made by `blueprintFileFor`. */
+export function primaryBlueprintInExport(encoded: string): FactorioBlueprint | undefined {
+    const { blueprint, blueprint_book } = decodeBlueprintFileBrowser(encoded);
+    return blueprint_book?.blueprints[0]?.blueprint ?? blueprint;
+}
+
+/** The window-enabling decider combinators of a clock blueprint, with the config ids each switches on. */
+export function windowDecidersOf(blueprint: FactorioBlueprint): { inserters?: number[]; drills?: number[] }[] {
+    return blueprint.entities.flatMap(entity => {
+        const named = entity.name === "decider-combinator" ? entity.tags?.clock_generator : undefined;
+        return named !== undefined && (named.inserters !== undefined || named.drills !== undefined) ? [named] : [];
+    });
+}
 
 /** A book with the modulo-clock and the full-window blueprint when both exist, otherwise the single blueprint */
 export function blueprintFileFor(result: BlueprintGenerationResult): FactorioBlueprintFile {

@@ -136,6 +136,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
         const numbers = new Set(ids.map(id => entityAtPicture(picture, 'machine', id)));
         return pasted.units.filter(unit => unit.machines.some(number => numbers.has(number))).map(unit => unit.key).sort((a, b) => a - b);
     };
+    const selectUnits = (keys: readonly number[]) => { if (!(section_units.length === keys.length && keys.every(key => section_units.includes(key)))) onSelectUnits?.(keys); };
     const box = picking ? {
         onPreview: (ids: readonly number[] | null) => setPreview(ids === null ? null : unitsOfMachines(ids).length > 0 ? unitsOfMachines(ids) : null),
         onCommit: (ids: readonly number[]) => {
@@ -143,7 +144,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
             // a box that holds no machine keeps the selection
             if (keys.length === 0) return;
             setBoxed(keys.join(','));
-            if (!(section_units.length === keys.length && keys.every(key => section_units.includes(key)))) onSelectUnits?.(keys);
+            selectUnits(keys);
         },
     } : undefined;
     const counted_units = preview ?? (boxed !== null && boxed === scope_key ? section_units : null);
@@ -156,7 +157,7 @@ export function BlueprintImportPanel({ settings, footer, narrow = false, short =
     const pickSection = (section: number) => {
         if (picking) {
             const part = pasted.parts[section - 1];
-            if (part !== undefined && !(section_units.length === part.units.length && part.units.every(key => section_units.includes(key)))) onSelectUnits?.(part.units);
+            if (part !== undefined) selectUnits(part.units);
         } else if (choosing_product) {
             const choice = pasted.products?.[section - 1];
             if (choice !== undefined && choice.unavailable === undefined && !sameItem(choice.item, requested_product)) onSelectProduct(choice.item);

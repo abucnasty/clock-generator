@@ -13,7 +13,7 @@ import { figure } from './other-clocks';
 import { modelLanesOf, takerSpacingUnknown } from './shared-lane-lanes';
 import type { CopiesTrialVerdict } from './shared-lane-trial';
 import { assumedCopySpacings, droppedOntoSharedLanes, type MissedSwingStops, type SharedLaneJudgement, type SharedLaneLoss, type SharedLaneLossFacts, type TakerSwings } from './shared-lane-verdict-types';
-import { isNotChecked, sharedLanesNotChecked } from './assessment';
+import { copiesRecoveryCoverage, isNotChecked, sharedLanesNotChecked } from './assessment';
 import { buildLanesOf, copiesAtFullJoin, copiesNamed, copiesShortOn, lanesNamed, missedSentence, onLane, outputEndsOf, outputInserterOf, ratio, rounded, rowStatusOf, sharedLanesOf, togetherOf } from './checked-lanes-types';
 import type { BuildLane, CheckedLaneProvenance, CheckedLaneRow, CheckedLaneState, CheckedLanes, CheckedLanesInput, CheckedLine, LaneNotCheckedReason, LaneTogether, MissedSwings, SharedLaneCause } from './checked-lanes-types';
 
@@ -166,7 +166,7 @@ export function checkedLanesOf(input: CheckedLanesInput): CheckedLanes | null {
     const lane_losses = losses.filter(loss => loss.join_full === undefined);
     const join_losses = losses.filter(loss => loss.join_full !== undefined);
     const unstable_on_lanes = losses.length > 0;
-    const trial_failed = copies_trial !== null && !copies_trial.survives && copies_trial.not_tried === undefined;
+    const trial_failed = copiesRecoveryCoverage(copies_trial) === "failed";
 
     // the rows whose lane the check ran with the copies: only these can carry the copy spacing label
     const ran_rows = new Set<string>();

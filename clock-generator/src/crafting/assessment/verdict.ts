@@ -1,6 +1,7 @@
 import type { LoopStockBound } from "../candidates/loop-stock-bound";
 import type { ConfirmationCut } from "../confirmation-cut";
 import type { CopyAfterLoss, DisturbanceTrialVerdict, LossOutcome, LossTrial } from "../disturbance-trial";
+import type { CopiesTrialVerdict } from "../shared-lane-trial";
 import type { ExportShortfall } from "../export-delivery";
 import type { FullOutputChest } from "../full-output-chests";
 import type { InserterCounters } from "../inserter-counters";
@@ -266,6 +267,40 @@ export function exactWitnessTrial(trial: TrialCountAtRate & { proven: boolean },
         const target = ("part" in copy ? copy.part?.expected_per_bin : undefined) ?? expected;
         return copy.recovers && bins.length >= (trial.proven ? 1 : 8) && bins.every(items => items === target);
     });
+}
+
+/**
+ * Coverage of a recovery verdict: complete, incomplete ("partial"), not run ("not_tried"), or failed.
+ * Untried and incomplete evidence stay distinct from a failed recovery.
+ */
+export type RecoveryCoverage = "complete" | "partial" | "failed" | "not_tried";
+
+export function oneCopyRecoveryCoverage(
+    assessment: Pick<ClockAssessment, "disturbance_trial" | "disturbance_trial_not_tried">,
+): RecoveryCoverage {
+    const verdict = assessment.disturbance_trial;
+    if (verdict === null) return "not_tried";
+    if (!verdict.survives) return "failed";
+    if (assessment.disturbance_trial_not_tried !== undefined || verdict.not_tried !== undefined) return "partial";
+    return "complete";
+}
+
+export function copiesRecoveryCoverage(copies: CopiesTrialVerdict | null | undefined): RecoveryCoverage {
+    if (copies == null || copies.not_tried !== undefined) return "not_tried";
+    if (!copies.survives) return "failed";
+    if ((copies.copies_not_judged?.length ?? 0) > 0) return "partial";
+    return "complete";
+}
+
+/** A recovery trial passes only when it recovers, every copy is judged, and any exact-witness requirement holds. */
+export function recoveryTrialPasses(
+    trial: TrialCountAtRate & { proven: boolean },
+    copies: readonly (TrialCountAtRate & Pick<CopyAfterLoss, "part">)[] | undefined,
+    copies_not_judged: readonly number[] | undefined,
+    expected: number,
+    witness: boolean,
+): boolean {
+    return trial.recovers && !copies_not_judged?.length && (!witness || exactWitnessTrial(trial, copies, expected));
 }
 
 /**

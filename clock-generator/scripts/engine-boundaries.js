@@ -116,6 +116,15 @@ if (base !== root) {
         const rel = path.relative(realBase, real(target));
         return path.isAbsolute(rel) || rel.split(path.sep)[0] === "..";
     }
+    // Check the mapping itself, including aliases used only by globs or tests.
+    const pathsBase = options.baseUrl ?? options.pathsBasePath ?? base;
+    for (const [alias, targets] of Object.entries(options.paths ?? {})) {
+        for (const target of targets) {
+            if (!leaves(path.resolve(pathsBase, target))) continue;
+            console.error(path.basename(project) + " Alias leaves the package: " + alias + " → " + target);
+            process.exitCode = 1;
+        }
+    }
     const wildcard = segment => ["*", "?", "[", "{"].some(mark => segment.includes(mark));
     // `absolute` is where "/x" points: the package root for Vite, the file system for Node and URLs.
     function escapes(file, specifier, pattern, absolute) {
@@ -128,7 +137,7 @@ if (base !== root) {
         if (text === "." || text === ".." || text.startsWith("./") || text.startsWith("../")) return leaves(path.resolve(path.dirname(file), text));
         if (text.startsWith("/")) return leaves(absolute ? text : path.join(base, text));
         if (text === "" && pattern) return leaves(path.dirname(file));
-        // Aliases and packages stay inside unless they climb out with "..".
+        // Reject traversal supplied by the caller even when the alias root is local.
         return segments.includes("..");
     }
     function literal(node) {
@@ -226,6 +235,8 @@ if (base !== root) {
 function checkExports(file) {
     const source = parse(file);
     const imports = new Set();
+    // Default bindings from .json modules; only a genuine typed view may export them.
+    const jsonImports = new Set();
     // Members of these names are another module's definitions.
     const namespaces = new Set();
     const lines = new Set();
@@ -237,9 +248,13 @@ function checkExports(file) {
             namespaces.add(node.name.text);
         }
         if (!ts.isImportDeclaration(node) || !node.importClause) continue;
-        const { name, namedBindings } = node.importClause;
-        // A typed view of an imported JSON fixture owns its schema. It forwards no code.
-        if (name && !node.moduleSpecifier.text.endsWith(".json")) imports.add(name.text);
+        const { name, namedBindings, isTypeOnly } = node.importClause;
+        if (name) {
+            imports.add(name.text);
+            if (!isTypeOnly && ts.isStringLiteralLike(node.moduleSpecifier) && node.moduleSpecifier.text.endsWith(".json")) {
+                jsonImports.add(name.text);
+            }
+        }
         if (namedBindings && ts.isNamespaceImport(namedBindings)) {
             imports.add(namedBindings.name.text);
             namespaces.add(namedBindings.name.text);
@@ -251,11 +266,36 @@ function checkExports(file) {
         if (ts.isIdentifier(expression)) return (member ? namespaces : imports).has(expression.text);
         return ts.isPropertyAccessExpression(expression) && forwards(expression.expression, true);
     }
+    function isViewType(type) {
+        while (type && ts.isParenthesizedTypeNode(type)) type = type.type;
+        if (!type) return false;
+        if (type.kind === ts.SyntaxKind.AnyKeyword || type.kind === ts.SyntaxKind.UnknownKeyword
+            || type.kind === ts.SyntaxKind.ObjectKeyword || ts.isTypeQueryNode(type)) return false;
+        if (ts.isTypeLiteralNode(type) && type.members.length === 0) return false;
+        return !(ts.isTypeReferenceNode(type) && ts.isIdentifier(type.typeName) && type.typeName.text === "const");
+    }
+    // A typed view of an imported JSON fixture owns its schema. It forwards no code.
+    function isTypedJsonView(declaration) {
+        const { name, type, initializer } = declaration;
+        if (!ts.isIdentifier(name) || !initializer) return false;
+        const target = ts.skipOuterExpressions(initializer);
+        if (!ts.isIdentifier(target) || !jsonImports.has(target.text)) return false;
+        if (type) return isViewType(type);
+        let expression = initializer;
+        while (expression && (ts.isParenthesizedExpression(expression) || ts.isNonNullExpression(expression))) {
+            expression = expression.expression;
+        }
+        return Boolean(expression
+            && (ts.isAsExpression(expression) || ts.isTypeAssertionExpression(expression))
+            && isViewType(expression.type));
+    }
     // A const that only renames an import forwards it, exported directly or later.
     for (const node of source.statements) {
         if (!ts.isVariableStatement(node) || !(node.declarationList.flags & ts.NodeFlags.Const)) continue;
-        for (const { name, initializer } of node.declarationList.declarations) {
+        for (const declaration of node.declarationList.declarations) {
+            const { name, initializer } = declaration;
             if (!initializer || !forwards(initializer, !ts.isIdentifier(name))) continue;
+            if (isTypedJsonView(declaration)) continue;
             if (exported(node)) report(node);
             else if (ts.isIdentifier(name)) {
                 imports.add(name.text);

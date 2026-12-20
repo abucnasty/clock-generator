@@ -10,6 +10,7 @@ import { canonicalKey } from './plan/canonical-key';
 import { currentRunMemo } from './plan/run-backend';
 import { type TrialRun } from './plan/unclocked-run-build';
 import { positionStep, rotateRanges, withWindowsLengthened } from './clock';
+import { windowRecords } from './installation';
 import { inLoopInserterWindows, loopInserterWindows, type OutOfLoopWindows } from './candidates/loop-windows';
 import { loopStockShortOf } from './candidates/loop-stock-bound';
 import { AS_BUILT_START_PHASES, FULL_CHECK_START_PHASES } from './trial-core';
@@ -154,8 +155,7 @@ export function trialWithLoopWindows(
             }
             const own_run = checkOf(with_own, "of the loop");
             const why = !passesAsBefore(own_run.check) ? "the as-built check with them does not pass as without"
-                : loopStockShortOf(config, Object.fromEntries(Array.from(with_own, ([id, ranges]) =>
-                    [id, ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))])), window_cycle_ticks)
+                : loopStockShortOf(config, windowRecords(with_own), window_cycle_ticks)
                     ?? loopWindowsMargin(config, with_own, [...own.keys(), ...(kept?.item_names.keys() ?? [])], window_cycle_ticks, logger, pickup_phase_cycles, swings, report);
             logger.log(`Loop enable windows of the loop's own inserters: ${why === null ? "kept" : `dropped, ${why}`}`);
             if (why === null) {

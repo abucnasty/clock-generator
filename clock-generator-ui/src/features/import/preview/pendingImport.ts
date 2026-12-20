@@ -1,5 +1,5 @@
 import type { MachineFormData } from '@/utils/configForm/formData';
-import { type ImportSelections, canonicalRate, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
+import { Option, type ImportSelections, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import type { Config, RepeatedUnitConversionPlan, SuggestedTarget, ImportInputs, LayoutRoutePiece } from 'clock-generator/browser';
 import type { TargetValues } from '@/utils/pasteTarget';
 import type { PasteReferenceWarning } from '@/utils/pastePreview';
@@ -26,8 +26,7 @@ export const IMPORT_PROGRESS_ID = 'paste-import-progress';
 
 export const freshImportSelections = (): ImportSelections => ({ target: false, machines: true, drills: true, inserters: true, belts: true, chests: true });
 
-/** The key a repeated-unit plan is checked for: the same configuration always gives the same key */
-export const planSourceKey = (config: Config): string => JSON.stringify(canonicalRate(config));
+export const sameUnits = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every(unit => b.includes(unit));
 
 
 /**
@@ -68,7 +67,7 @@ export function hasCurrentProduct(session: BlueprintSession): boolean {
     const selected = session.pasted.selection;
     const choice = session.pasted.products?.find(product => sameItem(product.item, session.product));
     return choice !== undefined && choice.unavailable === undefined && selected != null && sameItem(selected.product, choice.item)
-        && selected.units.length === choice.units.length && selected.units.every(unit => choice.units.includes(unit))
+        && sameUnits(selected.units, choice.units)
         && sameItem(session.setpoint.item, choice.item);
 }
 
@@ -78,14 +77,41 @@ export const machineNumbersOf = (pasted: PastedBlueprint): Map<number, number> =
     new Map(pasted.entities.flatMap(entity => entity.row?.list === 'machines' ? [[entity.row.id, entity.entity_number] as const] : []));
 
 
-/** A unit plan's candidate with the values typed over its machines; the plan's own candidate where none was typed */
-export function withUnitOverrides(candidate: Config, kept_of: ReadonlyMap<number, number>, number_of: ReadonlyMap<number, number>, overrides: MachineOverrides): Config {
-    if (Object.keys(overrides).length === 0) return candidate;
-    return { ...candidate, machines: candidate.machines.map(machine => {
-        const source = kept_of.get(machine.id);
+function applyMachineOverrides(machines: Config['machines'], overrides: MachineOverrides, number_of: ReadonlyMap<number, number>,
+    sourceId: (id: number) => number | undefined = id => id): Config['machines'] {
+    if (Object.keys(overrides).length === 0) return machines;
+    return machines.map(machine => {
+        const source = sourceId(machine.id);
         const typed = source === undefined ? undefined : overrides[number_of.get(source) ?? -1];
         return typed ? { ...machine, ...typed } : machine;
-    }) };
+    });
+}
+
+/** What the confirm dialog shows of a pasted blueprint: its lists, with the values the user typed over */
+export function pendingBlueprintImport(session: BlueprintSession): PendingImport {
+    const { pasted } = session;
+    const machines = applyMachineOverrides(pasted.machines, session.overrides, machineNumbersOf(pasted));
+    const suggestion = Option.toNullable(pasted.suggested_target);
+    const values = { ...session.setpoint, ...(pasted.copy_offset !== null && { copy_offset: { ...pasted.copy_offset } }) };
+    return {
+        ...pasted, machines, blueprint: session,
+        fill: values.item === null ? null : { values: { ...values, item: values.item }, source: suggestion?.source ?? 'inferred',
+            ...(suggestion?.belt_limit !== undefined && { belt_limit: suggestion.belt_limit }),
+            ...(suggestion?.build_limit !== undefined && { build_limit: suggestion.build_limit }) },
+    };
+}
+
+/** A pending paste with a repeated-unit candidate's entities, fluid topology and setpoint. */
+export const withCandidateBuild = (pending: PendingImport, candidate: Config): PendingImport => ({
+    ...pending, machines: candidate.machines, inserters: candidate.inserters, belts: candidate.belts,
+    chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
+    fluid_topology: candidate.fluid_topology, fill: { ...pending.fill!, values: candidate.setpoint },
+});
+
+/** A unit plan's candidate with the values typed over its machines; the plan's own candidate where none was typed */
+export function withUnitOverrides(candidate: Config, kept_of: ReadonlyMap<number, number>, number_of: ReadonlyMap<number, number>, overrides: MachineOverrides): Config {
+    const machines = applyMachineOverrides(candidate.machines, overrides, number_of, id => kept_of.get(id));
+    return machines === candidate.machines ? candidate : { ...candidate, machines };
 }
 
 

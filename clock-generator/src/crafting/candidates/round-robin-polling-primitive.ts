@@ -17,6 +17,7 @@ import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { alwaysEnabledInserters, unplannedInserterClocks } from "../sequence/unplanned-inserter-clock";
 import { canonicalVerificationJson } from "../verification-signature";
 import { ClockWindowCycleLimitError, periodOverBudget, SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
+import { windowRecords } from "../installation";
 import { roundRobinPollingCycles, roundRobinPollingPlan, RoundRobinPollingHandLimitError, RoundRobinPollingNotApplicable, type RoundRobinPollingComposition, type RoundRobinPollingHandLimit, type RoundRobinPollingOptions } from "./round-robin-polling-plan";
 
 type Windows = Record<string, { start: number; end: number }[]>;
@@ -156,8 +157,7 @@ export function constructPrimitiveRoundRobinPolling(config: Config): PrimitiveRo
                     throw new RoundRobinPollingNotApplicable(`${id} has a grouped window outside the ${window_cycle_ticks}-tick period`);
                 }
             }
-            const planned_windows = Object.fromEntries([...plan.windows].map(([id, ranges]) => [id,
-                ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))]));
+            const planned_windows = windowRecords(plan.windows);
             const control_windows = { ...planned_windows };
             for (const [id, clock] of clocks) {
                 control_windows[id] = [];

@@ -1,11 +1,9 @@
 import { sameItem } from "../data/item-ref";
 import { subtickClockForWindowCycle, windowCycleTicks, type WindowCycle } from "../common/subtick-window-cycle";
-import { EnableControlRange } from "../config";
 import { OpenRange } from "../data-types";
 import { Entity, handSizeFor, ReadableEntityRegistry } from "../entities";
 import { configuredPickupLaneLength } from "../common/belt-pickup-layout";
 import { backpressureHandGrabTicks } from "./backpressure-hand";
-import { CIRCUIT_LATENCY_TICKS } from "../common/rule-constants";
 import { stacksOf } from "../entities/traits/timing";
 import { isDeadEnd } from "../entities/traits/lane-facts";
 
@@ -365,26 +363,6 @@ export function withWindowsLengthened(
     window_cycle: WindowCycle,
 ): Map<string, OpenRange[]> {
     return withWindowLengths(windows, ticks_by_key, window_cycle, (length, ticks) => length + ticks, () => false);
-}
-
-
-export function shiftRangesForCircuitLatency(ranges: OpenRange[], window_cycle_ticks: number): EnableControlRange[] {
-    const shifted: EnableControlRange[] = [];
-    for (const range of ranges) {
-        let start = range.start_inclusive + CIRCUIT_LATENCY_TICKS;
-        let end = range.end_inclusive + CIRCUIT_LATENCY_TICKS;
-        if (start >= window_cycle_ticks) {
-            start -= window_cycle_ticks;
-            end -= window_cycle_ticks;
-        }
-        if (end >= window_cycle_ticks) {
-            shifted.push({ start, end: Number.isInteger(window_cycle_ticks) ? window_cycle_ticks - 1 : window_cycle_ticks });
-            shifted.push({ start: 0, end: end - window_cycle_ticks });
-        } else {
-            shifted.push({ start, end });
-        }
-    }
-    return shifted;
 }
 
 /**

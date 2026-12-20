@@ -30,8 +30,8 @@ import { CodedError, emitMakerLog, makerLogOn, noteClockCompletion, noteClockLan
 import { notMadeEvent } from './maker-log-events';
 import { loopStockBoundOf } from './candidates/loop-stock-bound';
 import {
-    clockRunProofOf, clockVerdictOf, exactWitnessTrial, isNotChecked, materializeReturnWitnesses,
-    recoveredOnSampledCounter, sharedLaneCheckRead, withSampledCounterRecovery,
+    clockRunProofOf, clockVerdictOf, isNotChecked, materializeReturnWitnesses,
+    recoveredOnSampledCounter, recoveryTrialPasses, sharedLaneCheckRead, withSampledCounterRecovery,
     type ClockAssessment, type ClockSharedLaneLoss, type ProofLedgerRow, type RecoveryProof, type SharedLaneCheck,
 } from './assessment';
 import { assessDisturbanceReport, DisturbanceTrialAssessment, disturbanceTrialVerdictOf, clockVerificationSignature, roundedClockTrial, startDependenceVerdictOf, withSettledOutput } from './trial';
@@ -79,8 +79,8 @@ function exactWitnessRecovery(outcome: LossOutcome, period: number): boolean {
     if (!outcome.recovers || outcome.bin_ticks !== period || outcome.window_cycles_per_bin !== 1
         || outcome.trials.length !== outcome.planned_trials) return false;
     const indexes = new Set(outcome.trials.map(trial => trial.plan_index));
-    return outcome.trials.every((trial, i) => indexes.has(i) && !trial.copies_not_judged?.length
-        && exactWitnessTrial(trial, trial.copies, outcome.expected_per_bin));
+    return outcome.trials.every((trial, i) => indexes.has(i)
+        && recoveryTrialPasses(trial, trial.copies, trial.copies_not_judged, outcome.expected_per_bin, true));
 }
 
 function witnessDisturbanceVerdict(config: Config, result: BlueprintGenerationResult, logger: Logger,

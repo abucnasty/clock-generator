@@ -15,6 +15,7 @@ import { MARGIN_SHIFT_TICKS } from "./round-robin-polling-plan";
 import { withSecondaryPlanningProvenance } from "../round-robin-polling-primitive-policy";
 import { targetItemOf, targetMachinesOf } from "../sequence/cycle/target-ends";
 import { CodedError, reasonOf } from "../maker-log";
+import { windowRecords } from "../installation";
 import type { Logger } from "../../common/logger";
 
 /**
@@ -180,7 +181,7 @@ export function meteredTakersClock(configuration: Config, logger: Logger): Bluep
             refused.push(`${swings} output swings (${window_cycle_ticks} ticks): ${enable_windows.message}`);
             continue;
         }
-        const serial = Object.fromEntries([...enable_windows].map(([id, ranges]) => [id, ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))]));
+        const serial = windowRecords(enable_windows);
         const result = clockFromWindows(planned_on, serial, window_cycle_ticks, logger);
         const count = `${swings} output swing${swings === 1 ? "" : "s"} (${window_cycle_ticks} ticks)`;
         if (!(result.stability_check.as_built?.holds ?? false)) {

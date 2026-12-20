@@ -16,10 +16,10 @@ import type { CheckedGroupedPart, CoordinatedSourcesPart, WiderCompositionRun } 
 import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run-types';
 import { CodedError, reasonOf } from './maker-log';
 import type { TightenSelectedInput, WindowMergeCost } from './tighten-selected-task';
-import { deciderGroupsOf, keepsDeciderGroups } from './installation';
+import { deciderGroupsOf, keepsDeciderGroups, primaryExportBlueprint, windowDecidersOf } from './installation';
 import { inserterSignalsOf } from './tighten-verified-clock';
 import { TargetProductionRate } from './target-production-rate';
-import { isNotChecked, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type ReturnWitness } from './assessment';
+import { isNotChecked, oneCopyRecoveryCoverage, proofRequested, type ClockAssessment, type ClockSharedLaneLoss, type ClockVerdict, type ReturnWitness } from './assessment';
 import type { ClockStrategy, DefinitionSettings, DefinitionStrategyId, ListedStrategyId, StrategyRef } from './clock-strategy';
 import { catalogRowOf, fixedTuningMethodOf, routerRowOf, settingChipsOf, strategyRowOf } from './strategy-catalog';
 import { type ExploredClocks, isExplored } from './explore';
@@ -403,9 +403,7 @@ export function holds(result: BlueprintGenerationResult): boolean {
 
 /** The decider combinators of a clock's blueprint that switch inserters and drills on and off */
 export function windowDeciderCount(blueprint: FactorioBlueprint): number {
-    return blueprint.entities.filter(entity => entity.name === "decider-combinator"
-        && ((entity.tags as { clock_generator?: { inserters?: unknown; drills?: unknown } } | undefined)?.clock_generator?.inserters !== undefined
-            || (entity.tags as { clock_generator?: { drills?: unknown } } | undefined)?.clock_generator?.drills !== undefined)).length;
+    return windowDecidersOf(blueprint).length;
 }
 
 
@@ -588,7 +586,7 @@ export function acceptsWindowMerge(before: ClockAlternative, after: ClockAlterna
     const prior_wait = before.judged_output_wait;
     const prior_wakes = before.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
     const wakes = after.result.stability_check.as_built?.wake_ups?.wake_ups_per_minute;
-    return after.verdict === "stable" && next.disturbance_trial?.survives === true && !next.disturbance_trial.not_tried?.length
+    return after.verdict === "stable" && oneCopyRecoveryCoverage(next) === "complete"
         && next.items_per_second === previous.items_per_second
         && next.wake_ups_per_minute !== null && Number.isFinite(next.wake_ups_per_minute)
         && previous.wake_ups_per_minute !== null && next.wake_ups_per_minute <= previous.wake_ups_per_minute
@@ -668,8 +666,8 @@ export const COORDINATED_SOURCES_DESCRIPTION = "The inserters of each source use
     + "upstream. It keeps the setting with the smallest number of wakeups for the full clock, until no source changes.";
 
 
-export function keepsExportCount({ blueprint, modulo_blueprint }: BlueprintGenerationResult, limit: number | undefined): boolean {
-    return limit === undefined ? modulo_blueprint === undefined : (modulo_blueprint ?? blueprint).entities.length <= limit;
+export function keepsExportCount(result: Pick<BlueprintGenerationResult, "blueprint" | "modulo_blueprint">, limit: number | undefined): boolean {
+    return limit === undefined ? result.modulo_blueprint === undefined : primaryExportBlueprint(result).entities.length <= limit;
 }
 
 
@@ -681,7 +679,7 @@ export function windowMergeCostOf({ result, ranking, assessment, deciders }: Clo
     const counters = result.stability_check.as_built?.counters;
     return {
         deciders, groups, plain_count: result.blueprint.entities.length,
-        export_count: (result.modulo_blueprint ?? result.blueprint).entities.length,
+        export_count: primaryExportBlueprint(result).entities.length,
         wake_ups_per_minute: ranking.wake_ups_per_minute,
         signals_per_minute: assessment.signals_per_minute ?? null,
         inserter_signals_per_minute: counters === undefined ? null : inserterSignalsOf(planned, counters),

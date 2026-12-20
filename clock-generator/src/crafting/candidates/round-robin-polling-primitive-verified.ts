@@ -3,9 +3,10 @@ import { sameItem } from "../../data/item-ref";
 import assert from "../../common/assert";
 import { default_logger } from "../../common/logger";
 import type { Config } from "../../config";
-import { OpenRange } from "../../data-types";
 import { Entity } from "../../entities";
 import type { AlwaysOnReason } from "../enable-control-router";
+import { windowRecords } from "../installation";
+import { oneCopyRecoveryCoverage } from "../assessment";
 import { reasonOfError } from "../maker-log";
 import { ClockWindowCycleLimitError } from "../plan/clock-window-cycle-limit";
 import { withRoomForRandomAmounts } from "../plan/unclocked-run";
@@ -113,13 +114,11 @@ export function verifiedPrimitiveRoundRobinPollingClock(
         const built = attempt.result;
         const grouped = roundRobinPollingPlan(registry, run.swing_counts, run.recipe_lcm, run.duration.ticks,
             attempt.options, null, { output_paths, direct_sources, retained_clocks: clocks });
-        const serialize = (windows: Map<string, OpenRange[]>) => Object.fromEntries([...windows].map(([id, ranges]) =>
-            [id, ranges.map(range => ({ start: range.start_inclusive, end: range.end_inclusive }))]));
-        assert(canonicalVerificationJson(serialize(grouped.windows)) === canonicalVerificationJson(built.planned_windows), "primitive reconstructed enable windows changed");
+        assert(canonicalVerificationJson(windowRecords(grouped.windows)) === canonicalVerificationJson(built.planned_windows), "primitive reconstructed enable windows changed");
         assert(canonicalVerificationJson(grouped.busy) === canonicalVerificationJson(built.busy), "primitive busy dispositions changed");
         const room = withRoomForRandomAmounts(made, grouped.windows);
         const windows = room.windows;
-        const key = canonicalVerificationJson({ windows: serialize(windows), retained, busy: built.busy });
+        const key = canonicalVerificationJson({ windows: windowRecords(windows), retained, busy: built.busy });
         if (seen.has(key)) continue;
         seen.add(key);
         const event: PrimitiveRoundRobinPollingAttemptReport["attempts"][number] = { construction_key: key, stage: "margin" };
@@ -135,7 +134,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
             requested_terminal_swing_count, terminal_swing_count: construction.terminal_swing_count, grouped_cycles: construction.grouped_cycles,
             construction_key: key, options: { ...attempt.options, share_windows: false }, loop_refinement: false };
         result = { ...result, round_robin_polling: { shared_windows: false }, primitive_round_robin_polling: policy };
-        assert(canonicalVerificationJson(result.clock_windows) === canonicalVerificationJson(serialize(withInserterClocks(windows, clocks, construction.window_cycle_ticks))), "primitive blueprint controls changed");
+        assert(canonicalVerificationJson(result.clock_windows) === canonicalVerificationJson(windowRecords(withInserterClocks(windows, clocks, construction.window_cycle_ticks))), "primitive blueprint controls changed");
         assert(canonicalVerificationJson(result.unplanned_inserter_clocks ?? {}) === canonicalVerificationJson(construction.retained_clocks), "primitive blueprint by-product controls changed");
         for (const inserter of construction.inserters) assert(result.clock_windows[inserter.id]?.length
             || result.unplanned_inserter_clocks?.[inserter.id] !== undefined
@@ -147,7 +146,7 @@ export function verifiedPrimitiveRoundRobinPollingClock(
         event.stage = "recovery";
         detail?.(`Checking primitive grouped recovery ${report.attempts.length}`);
         const loss = disturbanceTrialVerdictOf(derived, result, logger, detail, "throw");
-        if (loss.disturbance_trial?.survives !== true || (loss.disturbance_trial.not_tried?.length ?? 0) !== 0) {
+        if (loss.disturbance_trial === null || oneCopyRecoveryCoverage(loss) !== "complete") {
             event.reason = loss.disturbance_trial_not_tried ?? "recovery was unsuccessful or incomplete"; continue;
         }
         event.stage = "starts";

@@ -5,8 +5,8 @@ import { wire_priced_span } from "./plan/core-run-wire";
 import { currentRunBackend } from "./plan/run-backend";
 import type { RepeatCertificate } from "./plan/unclocked-run-build";
 import {
-    attachRecoveryWitness, clockProofOf, exactWitnessTrial, proofRecipeOf, recoveryLayoutOf, releaseReturnWitnessInterning,
-    rememberWireWitness, replaceLedgerRows,
+    attachRecoveryWitness, clockProofOf, proofRecipeOf, recoveryLayoutOf, recoveryTrialPasses,
+    releaseReturnWitnessInterning, rememberWireWitness, replaceLedgerRows,
     type PricedProofSummary, type ProofLedgerRow, type RecoveryProof,
 } from "./assessment";
 import type { LossTrial } from "./disturbance-trial";
@@ -38,8 +38,8 @@ export function hasPricedProof(ledger: readonly ProofLedgerRow[] | undefined): b
 
 function recoveryPasses(trial: LossTrial, expected: number, witness: boolean): boolean {
     const proof = trial.priced_repeat;
-    return proof?.status === "proved" && proof.judgment.recovers && !trial.copies_not_judged?.length
-        && (!witness || exactWitnessTrial(proof.judgment, proof.copies ?? undefined, expected));
+    return proof?.status === "proved"
+        && recoveryTrialPasses(proof.judgment, proof.copies ?? undefined, trial.copies_not_judged, expected, witness);
 }
 
 function checked<Row extends Sample>(row: Row, evidence: RepeatCertificate, before: boolean, after: boolean): ProofLedgerRow {

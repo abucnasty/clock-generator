@@ -7,6 +7,7 @@ import { isDeadEnd } from "../entities/traits/lane-facts";
 import { FactorioInserterState } from "../state/factorio-state-names";
 import { StockRecording } from "./machine-stock";
 import { beltLinesOf } from "./belt-lines";
+import { windowDecidersOf } from "./installation";
 import { createEntityRegistryFromConfig } from "./sequence/config-registry";
 import { InserterEnds, wakeUpsOfStock } from "./wake-ups";
 import { armAwayOf, returnTicksOf, WakeUps, WATCHED_END } from "./wake-ups-types";
@@ -325,12 +326,7 @@ export function countersOfStock(stock: StockRecording, counted: readonly Counted
  */
 export function withNetwork(counters: InserterCounters, blueprint: FactorioBlueprint, deciders: number): InserterCounters {
     const widest = new Map<string, number>();
-    for (const entity of blueprint.entities) {
-        const named = entity.name === "decider-combinator"
-            ? (entity.tags as { clock_generator?: { inserters?: number[]; drills?: unknown } } | undefined)?.clock_generator : undefined;
-        if (named === undefined || (named.inserters === undefined && named.drills === undefined)) {
-            continue;
-        }
+    for (const named of windowDecidersOf(blueprint)) {
         for (const number of named.inserters ?? []) {
             const id = EntityId.forInserter(number).id;
             widest.set(id, Math.max(widest.get(id) ?? 0, named.inserters!.length));

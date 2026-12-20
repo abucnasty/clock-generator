@@ -8,13 +8,13 @@ import type { UnitOutline } from '@/utils/layoutRegions';
 type PlanQuery = Extract<EngineQuery, { kind: 'repeated-unit-conversion' | 'repeated-unit-structure' }>;
 
 /** Source of truth for preview freshness. The query and opening revision must both match before showing a proof or Check. */
-function usePlanAnswer<Q extends PlanQuery>(query: Q | null, revision?: object) {
+function usePlanAnswer<Q extends PlanQuery>(query: Q | null, revision?: object, retain = false) {
     const key = query ? JSON.stringify(query) : null;
     const [result, setResult] = useState<{ key: string; revision?: object; answer: EngineAnswers[Q['kind']] | null } | null>(null);
     const matches = result !== null && result.key === key && result.revision === revision;
-    if (result !== null && !matches) setResult(null);
+    if (result !== null && !matches && !(retain && key === null)) setResult(null);
     useEffect(() => {
-        if (!key) return;
+        if (!key || matches) return;
         let current = true;
         const timer = setTimeout(() => {
             askEngine(JSON.parse(key) as Q).then(
@@ -23,12 +23,12 @@ function usePlanAnswer<Q extends PlanQuery>(query: Q | null, revision?: object) 
             );
         }, 200);
         return () => { current = false; clearTimeout(timer); };
-    }, [key, revision]);
+    }, [key, revision, matches]);
     return { answer: matches ? result.answer : null, pending: key !== null && !matches };
 }
 
-export function usePlanAs(config: Config | null, revision?: object) {
-    return usePlanAnswer(config ? { kind: 'repeated-unit-conversion', config: canonicalRate(config) } : null, revision);
+export function usePlanAs(config: Config | null, revision?: object, retain = false) {
+    return usePlanAnswer(config ? { kind: 'repeated-unit-conversion', config: canonicalRate(config) } : null, revision, retain);
 }
 
 export function usePlanStructure(source: RepeatedUnitSource | null): RepeatedUnitStructure | null {

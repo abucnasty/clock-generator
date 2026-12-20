@@ -21,7 +21,7 @@ import { copiesProblem } from '@/utils/copiesProblem';
 import { toWholeRow } from '@/utils/selectionIds';
 import { PLEASE_CHECK, productivityText, speedText } from '@/utils/blueprintPaste';
 import type { PastedBlueprint } from '@/worker/types';
-import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText, type BlueprintChange } from './pendingImport';
+import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText, machineNumbersOf, type BlueprintChange } from './pendingImport';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 interface ImportChoicesProps {
@@ -254,7 +254,7 @@ interface BlueprintMachineValuesProps {
 /** Under the Machines row: each machine's speed and productivity with what they are made of, and the fields to type over them */
 export function BlueprintMachineValues({ pasted, machines, kept, onOverride }: BlueprintMachineValuesProps) {
     // what each row reads of the paste, worked out once per paste
-    const number_of = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row ? [[`${entity.row.list}:${entity.row.id}`, entity.entity_number] as const] : [])), [pasted]);
+    const number_of = useMemo(() => machineNumbersOf(pasted), [pasted]);
     const speed_of = useMemo(() => new Map(pasted.speeds.map(row => [`${row.list}:${row.id}`, row])), [pasted]);
     // a machine is labelled by its whole paste's id, the number the picture and the unit boxes use; a selection renumbers the cut's rows
     const whole_id_of = useMemo(() => new Map(pasted.entities.flatMap(entity => entity.row?.list === 'machines' ? [[entity.row.id, toWholeRow(pasted, entity.row)?.id ?? entity.row.id] as const] : [])), [pasted]);
@@ -268,7 +268,7 @@ export function BlueprintMachineValues({ pasted, machines, kept, onOverride }: B
         {machines.map(machine => {
             // the row of the paste the machine comes from: its own, or the one the unit plan keeps
             const source = kept ? kept.get(machine.id) : machine.id;
-            const number = source === undefined ? undefined : number_of.get(`machines:${source}`);
+            const number = source === undefined ? undefined : number_of.get(source);
             return <MachineValuesRow key={machine.id} id={machine.id} prototype={machine.prototype} quality={machine.quality}
                 speed={machine.crafting_speed} productivity={machine.productivity}
                 row={source === undefined ? undefined : speed_of.get(`machines:${source}`)} check={number !== undefined && checked.has(number)}

@@ -40,6 +40,21 @@ it("keeps re-exports at feature entries, including aliases and type-only imports
             'let state = x; export { state };',
             'const local = 1; export { local };',
         ].join("\n"));
+        writeFileSync(join(dir, "src/json.ts"), [
+            'import raw from "./fixture.json";',
+            'import text from "./fixture.json?raw";',
+            "interface View { ok: boolean }",
+            "export const annotated: View = raw;",
+            "const typed = raw as unknown as View; export { typed };",
+            "export const direct = raw;",
+            "export { raw };",
+            "export default raw;",
+            "export const loose = raw as unknown;",
+            "export const satisfied = raw satisfies View;",
+            "const first = raw; const second = first; export const alias = second as View;",
+            "export const rawText = text as string;",
+            "export const inferred = raw as typeof raw;",
+        ].join("\n"));
         const run = spawnSync(process.execPath, [resolve("scripts/engine-boundaries.js"), join(dir, "tsconfig.json")], { encoding: "utf8" });
         expect(run.status).toBe(1);
         expect(run.stderr.match(/src\/[\w/]+\.tsx?:\d+ Re-export/g)?.sort()).toEqual([
@@ -51,6 +66,7 @@ it("keeps re-exports at feature entries, including aliases and type-only imports
             "src/alias.ts:9 Re-export",
             "src/features/search/deep/index.ts:1 Re-export",
             "src/index.ts:1 Re-export",
+            ...[6, 7, 8, 9, 10, 11, 12, 13].map(line => `src/json.ts:${line} Re-export`).sort(),
             "src/view.tsx:1 Re-export",
             "src/view.tsx:2 Re-export",
             "src/view.tsx:4 Re-export",

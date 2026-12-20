@@ -1,4 +1,5 @@
 import { openOrdinaryModel, clockCost, listWithModel, costKey, SHORT_PERIOD_CLOCK_ID, type PreferenceModel } from './search';
+import { copiesRecoveryCoverage, oneCopyRecoveryCoverage } from './assessment';
 import { NoAllowedOutputSwingCount, qualifiesAtOutputWait, withOutputWaitEvidence } from './output-swing-pass';
 import { rateDecimal, rateText } from '../config/setpoint-rate';
 import { judgedStartOf } from '../config/schema';
@@ -6,7 +7,7 @@ import { planningPeriodOf, type PlanningConfig } from '../config/planning-period
 import { InserterCoverageError, LaneCapacityError } from '../config/errors';
 import { FeasibilityError, type Config } from '../config';
 import { withoutOutsideSupply } from '../config/outside-supply';
-import { decodeBlueprintFileBrowser } from '../blueprints/serde-browser';
+import { primaryBlueprintInExport } from './installation';
 import type { InserterCounters } from './inserter-counters';
 import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { default_logger } from '../common/logger';
@@ -286,14 +287,10 @@ export function runTaktWitnessOnBuild(config: Config, options: GenerateClockOpti
                 if (result !== witness.compiled) return null;
                 continue;
             }
-            const alternatives = run.alternatives.filter(clock => {
-                const recovery = clock.assessment.disturbance_trial;
-                const copies = recovery?.on_copies;
-                return clock.assessment.holds && clock.verdict === "stable" && recovery?.survives === true
-                    && (recovery.not_tried?.length ?? 0) === 0
-                    && (!shared_recovery_needed || (copies?.survives === true && copies.not_tried === undefined
-                        && (copies.copies_not_judged?.length ?? 0) === 0));
-            });
+            const alternatives = run.alternatives.filter(clock =>
+                clock.assessment.holds && clock.verdict === "stable"
+                && oneCopyRecoveryCoverage(clock.assessment) === "complete"
+                && (!shared_recovery_needed || copiesRecoveryCoverage(clock.assessment.disturbance_trial?.on_copies) === "complete"));
             if (alternatives.length > 0) {
                 return { ...run, alternatives: alternatives.map(clock => ({ ...clock, id: `${clock.id}_witness`, maker: TAKT_WITNESS_MAKER })) };
             }
@@ -405,8 +402,7 @@ function tightenSelectedOn(model: PreferenceModel, config: Config, selected: Tig
                 }, config, logger, options.onProgressDetail, undefined, undefined, undefined, false);
                 const clock = run?.alternatives[0];
                 if (uses_slice_three && baseline_blueprint !== undefined) {
-                    const { blueprint, blueprint_book } = decodeBlueprintFileBrowser(baseline_blueprint);
-                    export_baseline.combinators = (blueprint_book?.blueprints[0]?.blueprint ?? blueprint)?.entities.length;
+                    export_baseline.combinators = primaryBlueprintInExport(baseline_blueprint)?.entities.length;
                     baseline_blueprint = undefined;
                 }
                 if (clock === undefined || !acceptsTightenedClock(from, clock, needs_sampled_starts, counted_before,
@@ -546,7 +542,7 @@ function shortPeriodClockOf(model: PreferenceModel, given: Config, options: Gene
             return runAlternativeOfWithModel(model, definition, candidate, logger);
         }));
         const clock = short?.alternatives[0];
-        if (clock?.assessment.holds && clock.verdict === "stable" && clock.assessment.disturbance_trial?.survives === true
+        if (clock?.assessment.holds && clock.verdict === "stable" && oneCopyRecoveryCoverage(clock.assessment) === "complete"
             && clock.result.stability_check.as_built?.repeat_certification !== undefined) return short;
     }
     return null;

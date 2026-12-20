@@ -178,7 +178,7 @@ export function useCheckAndRun({
         ...issue,
         text: nameIdsInText(game_names, issue.text),
         lead: issue.lead === undefined ? undefined : nameIdsInText(game_names, issue.lead),
-    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, fluid_setpoint, game_names, validation, check_refused, error, error_recovery, config_key, output_generation_issues, repeated_copies_text]);
+    })), [config.setpoint, config.machines, config.chests, config.inserters, config.belts, config._ground_inserters, checked_coverage, checked_plan, chest_issues, machines_max, fluid_setpoint, game_names, validation, check_refused, error, error_recovery, config_key, output_generation_issues, repeated_copies_text]);
     const problems = useMemo(() => validation_issues.filter(issue => issue.blocks_generation), [validation_issues]);
     const invalid_rate = problems.some(problem => problem.field_target?.kind === 'target-rate');
     // the inserters the engine's refusal names, live or from the last check: their rows are outlined while it stands

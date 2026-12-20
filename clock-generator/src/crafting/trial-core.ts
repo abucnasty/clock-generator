@@ -10,7 +10,7 @@ import { Entity, EntityId, Inserter, Machine } from '../entities';
 import type { Logger } from '../common/logger';
 import type { StockRecording } from './machine-stock';
 import { judgeCounterSpan } from './assessment';
-import { rotateRanges, shiftRangesForCircuitLatency } from './clock';
+import { rotateRanges } from './clock';
 import { withoutInternalTerminalSwingCount } from './output-swing-pass';
 import { withOwnStabilityCheck } from './plan/run-memo';
 import { historiesAskedAtOnce } from './plan/run-backend';
@@ -19,7 +19,7 @@ import { LCM_STABILITY_TOLERANCE, trial_wiring, withTrialWiring } from './plan/u
 import type { BlueprintGenerationResult, BuildRun, RunOptions, TrialConfig } from './plan/unclocked-run-types';
 import { alwaysEnabledByConfig, withInserterClocks } from './plan/unclocked-run-helpers';
 import { runBuild, seamOptionsOf, trialRunOf, type TrialRun } from './plan/unclocked-run-build';
-import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, witnessDeciderBuildOrder, witnessDeciderOrderOn } from './installation';
+import { DeciderOrder, deciderBuildOrder, reversedDeciderOrder, shiftRangesForCircuitLatency, witnessDeciderBuildOrder, witnessDeciderOrderOn } from './installation';
 import { ExportedItem, exportShortfallsOfRun, exportedItemsOf } from './export-delivery';
 import { TakerOrder, independentTakerOrdersToCheck } from './taker-order';
 import { CIRCUIT_LATENCY_TICKS } from '../common/rule-constants';

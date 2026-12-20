@@ -1,14 +1,13 @@
 import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
 import { copiesText, formatRateText } from '@/utils/numberText';
 import { productKindOf } from '@/utils/fluids';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Config, RepeatedUnitConversionPlan } from 'clock-generator/browser';
-import type { CheckedRepeatedUnitConversion } from '@/worker/types';
-import { askEngine } from '@/worker/engineClient';
-import { useConfigSnapshot } from "@/hooks/useConfigSnapshot";
 import { GameName } from '@/controls/GameName';
 import { importReduction, type ImportReduction } from '@/utils/importReduction';
 import { IMPORTED_AS_ONE_BUILD, importedAsOneUnitText } from '@/utils/pasteText';
+import { configKeyOf } from '@/utils/resultsStaleness';
+import { usePlanAs } from './planAsState';
 
 function Changes({ reduction }: { reduction: ImportReduction }) {
     return <Box component="ul" sx={{ my: 1, pl: 2 }}>
@@ -26,9 +25,8 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
     onRestore: () => void;
     onRepeated: (sourceKey: string) => void;
 }) {
-    const snapshot = useConfigSnapshot(config);
-    const key = snapshot?.key ?? null;
-    const [result, setResult] = useState<{ key: string; checked: CheckedRepeatedUnitConversion | null } | null>(null);
+    const key = config ? configKeyOf(config) : null;
+    const { answer: checked, pending } = usePlanAs(applied ? null : config, undefined, Boolean(applied));
     const reported_key = useRef<string | null>(null);
     const simplify_button = useRef<HTMLButtonElement>(null);
     const was_applied = useRef(false);
@@ -38,32 +36,19 @@ export function ImportSimplification({ config, applied, onSimplify, onRestore, o
         was_applied.current = Boolean(applied);
     }, [applied]);
     useEffect(() => {
-        if (snapshot === null || applied || result?.key === snapshot.key) return;
-        const { key, config } = snapshot;
-        let current = true;
-        const timer = setTimeout(() => {
-            askEngine({ kind: 'repeated-unit-conversion', config }).then(
-                checked => { if (current) setResult({ key, checked }); },
-                () => { if (current) setResult({ key, checked: null }); },
-            );
-        }, 200);
-        return () => { current = false; clearTimeout(timer); };
-    }, [snapshot, applied, result]);
-    useEffect(() => {
-        if (key && !applied && result?.key === key && result.checked?.kind === 'available' && reported_key.current !== key) {
+        if (key && !applied && !pending && checked?.kind === 'available' && reported_key.current !== key) {
             reported_key.current = key;
             onRepeated(key);
         }
-    }, [key, applied, result, onRepeated]);
+    }, [key, applied, pending, checked, onRepeated]);
     if (applied) return <Alert severity="success" sx={{ mb: 2 }}>
         <AlertTitle>Simpler build ready to import</AlertTitle>
         <Changes reduction={applied} />
         <Typography variant="body2">Total output: {formatRateText(applied.target.items_per_second, { product_kind: productKindOf(applied.target.item) })} <GameName id={applied.target.item} icon_size={16} in_sentence /> across {copiesText(applied.copies)}.</Typography>
         <Button size="small" color="inherit" onClick={onRestore} sx={{ mt: 0.5 }}>Review full pasted build</Button>
     </Alert>;
-    const checked = result?.key === key ? result.checked : null;
     if (!config) return null;
-    if (result?.key !== key) return <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Checking for a simpler version…</Typography>;
+    if (pending) return <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>Checking for a simpler version…</Typography>;
     // a refusal matters to an export of several copies, which Check will not take as it is; one copy needs no box
     if (checked?.kind === 'unavailable' && checked.repeatedGroups > 1) {
         const text = importedAsOneUnitText(checked, config);

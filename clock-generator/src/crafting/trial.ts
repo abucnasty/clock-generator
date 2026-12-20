@@ -8,7 +8,6 @@ import { createEntityRegistryFromConfig } from './sequence/config-registry';
 import { Duration } from '../data-types';
 import type { Logger } from '../common/logger';
 import { DisturbanceTrial, DisturbanceTrialOptions, DisturbanceTrialReport, LATE_AFTER_WINDOW_CYCLES, MAX_RECOVERY_WINDOW_CYCLES, verdictOf, recoveryProofRows } from './disturbance-trial';
-import type { SerializableClockWindows } from './clock';
 import { currentRunMemo } from './plan/run-backend';
 import { fractionalSwingsOf, type BlueprintGenerationResult } from './plan/unclocked-run-types';
 import { alwaysEnabledByConfig } from './plan/unclocked-run-helpers';
@@ -25,7 +24,7 @@ import { timedCheck } from './maker-log';
 import { withTickPurpose } from './tick-ledger';
 import { AS_BUILT_START_PHASES, buildAsBuiltConfig, quietLogger, withExportedWiring } from './trial-core';
 import { FREE_RUNNING_CHECK_TICKS, disturbanceTrialOf, longRunOfFreeRunningBuild, startDependenceOf } from './trial-long-run';
-import { windowMap } from "./installation";
+import { windowMap, windowsRoundedTo } from "./installation";
 
 
 /**
@@ -170,18 +169,6 @@ function resultLossOptionsOf(plans: readonly ExhaustPlan[]): (loss: DisturbanceT
             watched_backlog: { container_id: trial.container_id, items: trial.items, limit: trial.backlog_limit },
         };
     };
-}
-
-/**
- * The windows of a clock whose window cycle is not a whole number of ticks, as its blueprint runs them when it counts the
- * window cycle rounded down to `window_cycle_ticks`: a window that opens after the last tick is gone, one that ends after it ends
- * there.
- */
-export function windowsRoundedTo(clock_windows: SerializableClockWindows, window_cycle_ticks: number): SerializableClockWindows {
-    const last = window_cycle_ticks - 1;
-    return Object.fromEntries(Object.entries(clock_windows).map(([entity_id, ranges]) => [entity_id, ranges
-        .filter(range => range.start <= last)
-        .map(range => ({ start: Math.floor(range.start), end: Math.min(Math.floor(range.end), last) }))]));
 }
 
 /** What a clock rounded down to whole ticks was found to do on its own window cycle (see `roundedClockTrial`) */

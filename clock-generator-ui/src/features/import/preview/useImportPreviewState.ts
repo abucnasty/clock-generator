@@ -15,7 +15,8 @@ import { formDataToConfig } from '@/utils/configForm/configMapping';
 import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion';
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses, type PasteState } from '@/utils/pasteBlockers';
-import { freshImportSelections, hasCurrentProduct, machineNumbersOf, planSourceKey, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
+import { configKeyOf } from '@/utils/resultsStaleness';
+import { freshImportSelections, hasCurrentProduct, machineNumbersOf, sameUnits, withCandidateBuild, withUnitOverrides, type BlueprintSession, type MachineOverrides, type PendingImport } from './pendingImport';
 
 interface UseImportPreviewStateArgs {
     current_form: ConfigFormData;
@@ -90,7 +91,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         && preview?.counts.every(row => (row.incoming === 0 || row.replacing) && (row.current === 0 || row.replacing));
     const picked_units = pasted?.selection?.units;
     const section_copies = picked_units?.length ? pasted?.parts.find(part => part.copies !== undefined
-        && part.units.length === picked_units.length && part.units.every(key => picked_units.includes(key)))?.copies : undefined;
+        && sameUnits(part.units, picked_units))?.copies : undefined;
     const no_suggestion = pasted !== undefined && Option.isNone(pasted.suggested_target);
     let structure_source: RepeatedUnitSource | null = null;
     let simplification_config: Config | null = null;
@@ -134,7 +135,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         : !writes_target ? 'Select the Setpoint box to check these splits.' : undefined;
     const manual_plan = planned?.source === pending_import ? planned : null;
     const default_copy_plan = section_copies !== undefined && !blueprint?.prefer_whole_section;
-    const simplification_key = simplification_config ? planSourceKey(simplification_config) : null;
+    const simplification_key = simplification_config ? configKeyOf(simplification_config) : null;
     const chosen_split = plan_as?.kind === 'available' ? plan_as.splits.find(choice => choice.kind === 'available'
         && choice.plan.sourceConfigKey === simplification_key && (manual_plan ? choice.plan === manual_plan.plan
             : default_copy_plan && choice.split === section_copies)) : undefined;
@@ -149,13 +150,10 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const candidate = selected_plan && pasted && manual_plan ? withUnitOverrides(selected_plan.candidate, kept_of!, machineNumbersOf(pasted), manual_plan.overrides)
         : selected_plan?.candidate;
     // what Import applies: a repeated-unit candidate replaces the original rows, with its own output lines, never the original paste's
-    const selected_incoming = selected_plan && candidate && pending_import ? { ...pending_import, machines: candidate.machines, inserters: candidate.inserters,
-        belts: candidate.belts, chests: candidate.chests ?? [], drills: candidate.drills?.configs ?? [],
-        fluid_topology: candidate.fluid_topology,
+    const selected_incoming = selected_plan && candidate && pending_import ? { ...withCandidateBuild(pending_import, candidate),
         ground_inserters: remapGroundInserters(pending_import.ground_inserters, (list, id) =>
             selected_plan.retained[list].find(row => (row.sourceId ?? row.sourceIndex + 1) === id)?.resultId),
-        output_lines: candidate.output_lines ?? null, output_lines_item: candidate.output_lines === undefined ? null : candidate.setpoint.item,
-        fill: { ...pending_import.fill!, values: candidate.setpoint } } : pending_import;
+        output_lines: candidate.output_lines ?? null, output_lines_item: candidate.output_lines === undefined ? null : candidate.setpoint.item } : pending_import;
     const selected_selections = candidate || current_product ? { ...import_selections, target: true } : import_selections;
     const selected_policy = candidate ? 'complete-candidate' : 'selected-parts';
     const selected_preview = selected_incoming ? pastePreview(current_form, selected_incoming, selected_selections, selected_policy) : null;

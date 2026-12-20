@@ -4,6 +4,7 @@ import { BlueprintConfirmDialog } from './BlueprintConfirmDialog';
 import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from './preview/ImportDialogParts';
 import { ImportChoices } from './preview/ImportChoices';
 import { ImportSimplification } from './preview/ImportSimplification';
+import { withCandidateBuild } from './preview/pendingImport';
 import { importReduction } from '@/utils/importReduction';
 
 /**
@@ -44,19 +45,11 @@ function PlainConfirmDialog({
                 }}
                 onSimplify={plan => {
                     if (!simplification_config || plan.sourceConfigKey !== simplification_key) return;
-                    const candidate = plan.candidate;
                     setPendingImport({
-                        ...pending_import,
+                        ...withCandidateBuild(pending_import, plan.candidate),
                         original: pending_import,
                         original_selections: import_selections,
-                        reduction: importReduction(simplification_config, candidate),
-                        machines: candidate.machines,
-                        inserters: candidate.inserters,
-                        belts: candidate.belts,
-                        chests: candidate.chests ?? [],
-                        drills: candidate.drills?.configs ?? [],
-                        fluid_topology: candidate.fluid_topology,
-                        fill: { ...pending_import.fill!, values: candidate.setpoint },
+                        reduction: importReduction(simplification_config, plan.candidate),
                     });
                     // The explicit simplify action also accepts its displayed Copies change.
                     setImportSelections(current => ({ ...current, target: true }));

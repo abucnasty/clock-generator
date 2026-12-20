@@ -33,6 +33,7 @@ import { clocksToLift, liftedClockOf, regionCutOf, regionStaggerEvents, type Cut
 import { confirmationCutApplies, madeUnderConfirmationCut } from './confirmation-cut';
 import { REGION_LAYER_LABEL, REGION_LAYER_MAKER, regionLayerInputOfWithModel, type RegionLayerInput } from './region-layer-task';
 import { EntityRouteError } from './enable-control-router';
+import { primaryExportBlueprint } from './installation';
 import { buildLanesOf } from './checked-lanes-types';
 import { withOtherClocks } from './other-clocks';
 import { inFindMaker, nextFindPreviewPass, withFindPreview, withoutFindPreview, type FindPreviewObserver } from './find-production-preview';
@@ -570,7 +571,7 @@ function generateAllAlternatives(model: PreferenceModel, config: Config, options
         if (task?.input !== undefined) {
             const input = task.input;
             const original = selected.result;
-            const count = (original.modulo_blueprint ?? original.blueprint).entities.length;
+            const count = primaryExportBlueprint(original).entities.length;
             const tightened = withoutFindPreview(() => tightenSelectedOnBuild(config, input, { ...options, onProgressDetail: undefined }, count, model));
             noteSlot(TIGHTEN_SELECTED_MAKER, "attempted", null, tightened !== null);
             if (tightened !== null && stagedCaptureOn()) {

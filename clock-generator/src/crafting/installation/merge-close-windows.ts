@@ -5,7 +5,7 @@ import type { OpenRange } from "../../data-types";
 import type { SerializableClockWindows } from "../clock";
 import type { BlueprintGenerationResult, ClockOnlyRun } from "../plan/unclocked-run-types";
 import type { AsBuiltRun } from "../trial-as-built";
-import { windowMap } from "./window-key";
+import { windowMap } from "./windows";
 
 type WindowRange = SerializableClockWindows[string][number];
 const MAX_EDGE_GAP = 2;

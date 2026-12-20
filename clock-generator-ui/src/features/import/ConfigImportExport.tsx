@@ -29,7 +29,7 @@ import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles
 import { researchChoiceOf } from '@/utils/researchLine';
 import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry,
     type ConfigImportExportProps, type PreparedLink } from './configImportExportHelpers';
-import { freshImportSelections, hasCurrentProduct, machineNumbersOf, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
+import { freshImportSelections, hasCurrentProduct, pendingBlueprintImport, type BlueprintChange, type BlueprintSession, type PendingImport } from './preview/pendingImport';
 import { withoutBoundaryAnswers } from './questions/answers';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
 
@@ -232,24 +232,6 @@ export function ConfigImportExport({
         } });
     }, [profile_store]);
 
-    /** What the confirm dialog shows of a pasted blueprint: its lists, with the values the user typed over */
-    const pendingOf = useCallback((session: BlueprintSession): PendingImport => {
-        const { pasted } = session;
-        const number_of = machineNumbersOf(pasted);
-        const machines = pasted.machines.map(machine => {
-            const typed = session.overrides[number_of.get(machine.id) ?? -1];
-            return typed ? { ...machine, ...typed } : machine;
-        });
-        const suggestion = Option.toNullable(pasted.suggested_target);
-        const values = { ...session.setpoint, ...(pasted.copy_offset !== null && { copy_offset: { ...pasted.copy_offset } }) };
-        return {
-            ...pasted, machines, blueprint: session,
-            fill: values.item === null ? null : { values: { ...values, item: values.item }, source: suggestion?.source ?? 'inferred',
-                ...(suggestion?.belt_limit !== undefined && { belt_limit: suggestion.belt_limit }),
-                ...(suggestion?.build_limit !== undefined && { build_limit: suggestion.build_limit }) },
-        };
-    }, []);
-
     /**
      * The item of the setpoint that holds after import: the row's where it is ticked and has an item (Apply writes a row
      * with no item nowhere), or where the user's build has none; else the user's build's, which the import keeps
@@ -342,11 +324,11 @@ export function ConfigImportExport({
         confirm_opener_ref.current = document.activeElement;
         setBlueprintAskOut(false);
         const routed = withRouteGeometry(answer, undefined);
-        setPendingImport(pendingOf({ ...settled.session, pasted: routed.pasted, route_pieces: routed.route_pieces, failed: false }));
+        setPendingImport(pendingBlueprintImport({ ...settled.session, pasted: routed.pasted, route_pieces: routed.route_pieces, failed: false }));
         // everything there is; the setpoint only where the user's build has none
         setImportSelections({ ...freshImportSelections(), target: ticked });
         return null;
-    }, [settle, current_target, emptyRow, pendingOf, profile_store, setBlueprintAskOut, setImportSelections, setPendingImport]);
+    }, [settle, current_target, emptyRow, profile_store, setBlueprintAskOut, setImportSelections, setPendingImport]);
 
     /** Asks the import again for a changed session (`ticked`: the setpoint row is ticked), and shows its answer once it is in */
     const askAgain = useCallback((first: BlueprintSession, first_ticked: boolean) => {
@@ -375,12 +357,12 @@ export function ConfigImportExport({
             return { ...answered, overrides: live.overrides, suggested: live.suggested, item_edited: live.item_edited,
                 setpoint: { ...answered.setpoint, item, items_per_second: rate } };
         };
-        const keepTyped = (answered: BlueprintSession) => (previous: PendingImport | null): PendingImport => pendingOf(withTyped(answered, previous?.blueprint));
+        const keepTyped = (answered: BlueprintSession) => (previous: PendingImport | null): PendingImport => pendingBlueprintImport(withTyped(answered, previous?.blueprint));
         const run = (next: BlueprintSession, ticked: boolean) => {
             // the dialog keeps the values this ask tried, and says it failed
             const fail = () => {
                 setBlueprintAskOut(false);
-                setPendingImport(previous => pendingOf({ ...(previous?.blueprint ?? next), failed: true }));
+                setPendingImport(previous => pendingBlueprintImport({ ...(previous?.blueprint ?? next), failed: true }));
             };
             settle(next, ticked, followSuggestion).then(({ session, answer, item }) => {
                 if (!isCurrent()) return;
@@ -408,7 +390,7 @@ export function ConfigImportExport({
             });
         };
         run(first, first_ticked);
-    }, [pendingOf, settle, heldItem, live_blueprint_ref, setBlueprintAskOut, setPendingImport]);
+    }, [settle, heldItem, live_blueprint_ref, setBlueprintAskOut, setPendingImport]);
 
     /** A change in the dialog of a pasted blueprint; the import is asked again where the change can move what it gives */
     const changeBlueprint = useCallback((change: BlueprintChange) => {
@@ -433,9 +415,9 @@ export function ConfigImportExport({
             || change.product !== undefined
             || (change.setpoint !== undefined && change.setpoint.copies !== current.setpoint.copies)
             || !sameItem(heldItem(next, ticked), heldItem(current, import_selections.target));
-        setPendingImport(pendingOf(next));
+        setPendingImport(pendingBlueprintImport(next));
         if (asks) askAgain(next, ticked);
-    }, [pending_import, pendingOf, askAgain, heldItem, emptyRow, import_selections.target, setImportSelections, setPendingImport]);
+    }, [pending_import, askAgain, heldItem, emptyRow, import_selections.target, setImportSelections, setPendingImport]);
 
     /** Retry after a failed ask: the import is asked again with the values that ask tried */
     const retryBlueprint = useCallback(() => {

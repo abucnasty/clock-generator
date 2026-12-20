@@ -32,8 +32,8 @@ import { SPOIL_LIMIT_SHARE } from "../common/rule-constants";
 import type { CopiesTrialVerdict } from "./shared-lane-trial";
 import { textWords } from "./entity-name";
 import {
-    attachRecoveryWitness, exactWitnessTrial, recordRecoveryProof,
-    recoveredOnSampledCounter, withSampledCounterRecovery,
+    attachRecoveryWitness, recordRecoveryProof,
+    recoveredOnSampledCounter, recoveryTrialPasses, withSampledCounterRecovery,
     type RecoveryProof, type RepeatProof,
 } from "./assessment";
 import type { RepeatCertificate } from "./plan/unclocked-run-build";
@@ -572,8 +572,7 @@ export function recoveryProofRows(
         attachRecoveryWitness(row, trial, copies_run, at, trial.copies, trial.copies_not_judged);
         recordRecoveryProof(row, at, { trial, recipe: () => {
             const exact = witness && outcome.loss.kind !== "none";
-            const baseline = (!exact || exactWitnessTrial(trial, trial.copies, outcome.expected_per_bin))
-                && trial.recovers && !trial.copies_not_judged?.length;
+            const baseline = recoveryTrialPasses(trial, trial.copies, trial.copies_not_judged, outcome.expected_per_bin, exact);
             return { witness: exact, baseline, no_stride: outcome.no_proof_stride };
         } });
         return row;
