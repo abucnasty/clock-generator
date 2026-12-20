@@ -222,7 +222,7 @@ describe("Inserter type and quality", () => {
     });
 
     describe('the List row', () => {
-        const list = (rows: InserterFormData[], update: ReturnType<typeof vi.fn>) => <InsertersForm inserters={rows} machines={[machine()]}
+        const list = (rows: InserterFormData[], update: Parameters<typeof InsertersForm>[0]['onUpdate']) => <InsertersForm inserters={rows} machines={[machine()]}
             belts={[]} chests={[infinityChest()]} item_names={['iron-plate']} getRecipeInfo={() => null}
             onAdd={vi.fn()} onUpdate={update} onRemove={vi.fn()} onReorder={vi.fn()} onDuplicate={vi.fn()} onBulkUpdate={vi.fn()} />;
         const showRows = (rows: InserterFormData[], onUpdate = vi.fn()) => ({ onUpdate, ...show(list(rows, onUpdate), { names: GAME_NAMES }) });
