@@ -20,9 +20,11 @@ export async function runPlannedTasks(config: Config, plan: PlannedResponse, pla
         deeper, exhaustive: false,
         witness: taktWitnessTaskOf(config, []) ?? undefined, short: null,
     });
-    const primary = planning.find(it => it.type === 'primary-completed');
-    if (!primary || primary.runId !== plan.runId || !settleSlot(search, 'primary', primary.primary, planning.find(it => it.type === 'core-counts')?.counts))
-        throw new Error('Missing or unexpected primary response');
+    const arrivals = planning.filter(it => it.type === 'planned' || it.type === 'primary-completed');
+    const [planned, primary] = arrivals;
+    if (arrivals.length !== 2 || planned.type !== 'planned' || primary.type !== 'primary-completed' || primary.runId !== plan.runId
+        || !settleSlot(search, 'primary', primary.primary, planning.find(it => it.type === 'core-counts')?.counts))
+        throw new Error('Unexpected primary response');
     const runs: (ClockAlternativeRunView | null)[] = [primary.primary, ...search.slots.map(() => null), null];
     const pass = plan.context.output_swing_pass;
     const rank = (merged = false) => combineClockAlternativeRuns(runs, clock => outputSwingRanking(clock, pass), merged,
@@ -167,7 +169,8 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         };
         const planning = await send({ type: 'plan', runId: run_id, config, streamLogs: false });
         take(planning);
-        const planned = planning.find(it => it.type === 'planned') as PlannedResponse;
+        const planned = planning.find(it => it.type === 'planned');
+        if (!planned || planned.runId !== run_id) throw new Error('Missing or unexpected plan');
         const { search } = await runPlannedTasks(config, planned, planning, async request => {
             onTask?.(request);
             const responses = await send(request);
