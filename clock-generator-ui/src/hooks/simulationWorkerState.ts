@@ -241,6 +241,7 @@ function reusable(g: Generation, response: SavedResponse, task: ClockAlternative
     if (Object.keys(response.proofReplays ?? {}).some(key => String(Number(key)) !== key || !clocks[Number(key)])) return false;
     for (const [index, clock] of clocks.entries()) {
         const replay = response.proofReplays?.[index];
+        if (short && (replay || clock.proofIdentity)) return false;
         const row = evidence.saved.rows[index];
         if (!row || !row.origin || !Array.isArray(row.lineage) || !Number.isSafeInteger(row.ordinal) || row.ordinal < 0) return false;
         const ledger = clock.assessment.proof_ledger;

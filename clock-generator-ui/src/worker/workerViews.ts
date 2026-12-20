@@ -188,7 +188,7 @@ export function buildRunView(deps: RunViewDeps, run: ClockAlternativeRun | null,
         };
         deps.sources?.set(view, clock);
         const ledger = alternative.assessment.proof_ledger;
-        if ((price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
+        if (!deps.short && (price_selected || keep_proof_replay) && ledger !== undefined && clock_generator.hasPricedProof(ledger) && globalThis.crypto?.subtle !== undefined) {
             const input = clock_generator.clockIdentityInput(result.subtick ?? result);
             const identity = JSON.stringify({ blueprint: clock_generator.encodeBlueprintFileBrowser(input.blueprint), schedule: input.schedule });
             proof_identities.set(view, crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)).then(digest => {

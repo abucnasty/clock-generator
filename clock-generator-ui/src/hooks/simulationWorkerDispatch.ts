@@ -1,3 +1,4 @@
+import { proofClocksOf } from "../worker/types";
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ClockAlternativeTask, Config, FindPreviewEntry, LogMessage } from 'clock-generator/browser';
 import { ordinaryDispatchInput, advanceOrdinary, type OrdinaryTicket, canRecommendClock, coordinatedSourcesInputOf, fillsAreObserved, isListedOrdinaryClock, outputSwingListingOf, proofRequested, replaceAlternativeInRuns, reportFill, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER, TIGHTEN_SELECTED_MAKER } from 'clock-generator/light';
@@ -232,7 +233,7 @@ export function dispatchGenerationTasks(deps: DispatchDeps, generation: Generati
     updateResults({ pick_gone: null, selected_alternative_index: picked });
     keepShown({ results: keptResultsOf(generation, false), pick: null });
     const selected = made[picked];
-    const identity = proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
+    const identity = selected?.id !== SHORT_PERIOD_CLOCK_ID && proofRequested(generation.config, {}) ? selected?.proofIdentity : undefined;
     const owner = identity === undefined ? undefined : proof_owners_ref.current.get(identity);
     const recipes = identity === undefined ? undefined : generation.reused_proofs.get(identity);
     const ledger = selected?.assessment.proof_ledger;
@@ -425,6 +426,10 @@ export function handleWorkerResponse(deps: ResponseDeps, worker: Worker, respons
         case 'short-period-completed': {
             const counts = takeCounts(generation, worker);
             withRequestStats(response.run, counts);
+            if (response.ticket) {
+                delete response.proofReplays;
+                for (const clock of proofClocksOf(response.run)) delete clock.proofIdentity;
+            }
             if (generation.capture !== undefined) generation.capture.short_period = structuredClone(response);
             generation.short_run = response.run;
             generation.running.delete(worker);
