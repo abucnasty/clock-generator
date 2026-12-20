@@ -15,7 +15,7 @@ import { buildOutputInsertersOf, destroyedTargetCrafts, type EntityTransferCount
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
 import { Balance, balanceBuildOf, DRILL_ITEMS_PER_SWING, windowCycleCyclesOf } from "../plan/balance";
-import { destroyedTargetBasisOf } from "./exhaust";
+import { destroyedTargetBasisOf } from "../plan/allocation/exhaust";
 
 /**
  * The oracle of the balance equations: every sample's transfers at several counts, recorded from the demand walk they

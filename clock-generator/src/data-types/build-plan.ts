@@ -1,6 +1,6 @@
 import { type ItemRef } from "../data/item-ref";
 /**
- * The plan of a build (planBuild, crafting/planner/plan-build.ts): what the planner decides by arithmetic before any
+ * The plan of a build (planBuild, crafting/plan/allocation/plan-build.ts): what the planner decides by arithmetic before any
  * simulation, from the planner facts, the planner graph and the feasibility pass, each decision with the terms it was
  * made from. Plain, JSON-safe data; this module imports only types, so a page can take them from the light entry.
  *
@@ -151,7 +151,7 @@ export interface PlanComposition {
     readonly over_limit_action: OverLimitAction;
 }
 
-/** The arithmetic of a destroyed target's decision (planner/exhaust.ts) */
+/** The arithmetic of a destroyed target's decision (plan/allocation/exhaust.ts) */
 export interface ExhaustTerms {
     readonly item: ItemRef;
     /** The machines that destroy it, by number */

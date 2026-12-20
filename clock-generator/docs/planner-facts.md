@@ -68,7 +68,7 @@ the crafts a second the group must make (the pass's own demand figure) over the 
 crafting speed, as an exact fraction, for each group that must craft. It is recorded only: it skips no check, refuses nothing and
 changes no clock, and a utilization of 1 can still clock (the biochamber fuel test config's one machine, `tests/configs/`, is asked exactly what it makes).
 
-**The build plan** (`planBuild`, `src/crafting/planner/plan-build.ts`; types in `src/data-types/build-plan.ts`) is one arithmetic
+**The build plan** (`planBuild`, `src/crafting/plan/allocation/plan-build.ts`; types in `src/data-types/build-plan.ts`) is one arithmetic
 pass after the feasibility pass and before any simulation, over the facts, the graph and today's cycle plan
 (`CraftingCyclePlan`). It holds, each decision with the terms it was made from:
 
@@ -85,7 +85,7 @@ pass after the feasibility pass and before any simulation, over the facts, the g
 - **Composition**: the main window cycle time, the cycle's ticks times the lcm of every hand's denominator or the config's own lcm,
   with each group's cycles, and what is done over the limit (today's swing backoff, or refused).
 - **Result windows** of a target that counts an item destroyed: whole hands, or windows of their own for results that
-  come by small chances (`src/crafting/planner/exhaust.ts`).
+  come by small chances (`src/crafting/plan/allocation/exhaust.ts`).
 
 Nothing reads the plan yet but the result windows' decision: a planning run of a destroyed target makes its cycle plan
 with the decision of the config's plan (`buildPlanOfConfig`, once per config object), the same decision it made itself

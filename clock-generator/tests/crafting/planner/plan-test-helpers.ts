@@ -13,7 +13,7 @@ import { plannerGraphOf } from "../../../src/crafting/graph/build-graph";
 import { maxSwingsOfPreparedBuild } from "../../../src/crafting/plan/unclocked-run";
 import { ConfigValidation, validateConfig } from "../../../src/crafting/plan/validate-config";
 import { createEntityRegistryFromConfig } from "../../../src/crafting/sequence/config-registry";
-import { planBuild } from "../../../src/crafting/planner/plan-build";
+import { planBuild } from "../../../src/crafting/plan/allocation";
 
 const quiet = { log() { }, info() { }, warn() { }, error() { }, debug() { } };
 

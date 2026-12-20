@@ -14,7 +14,7 @@ import * as generation from "./generate-clock";
 import * as phaseShiftedBatch from "./candidates/phase-shifted-batch";
 import { quiet } from "./generate-blueprint-test-helpers";
 import { userForcedTerminalSwingCount, type OutputSwingPass } from "./output-swing-pass";
-import { swingCountsListed } from "./planner/window-cycles";
+import { swingCountsListed } from "./plan/allocation";
 import { CodedError, reasonOf } from "./maker-log";
 
 const options = { logger: quiet, factorio_states: false, fuel_consumption_view: false };

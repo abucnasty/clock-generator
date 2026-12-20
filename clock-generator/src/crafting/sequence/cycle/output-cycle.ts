@@ -16,7 +16,7 @@ import { FractionalSwingsRefusedError, SwingDistribution, SwingDistributionMap }
 import { returnedTargetRefusal } from "./target-ends";
 import type { ExhaustPlan } from "../../exhaust";
 import type { ExhaustDecision } from "../../../data-types/build-plan";
-import { destroyedTargetBasisOf, exhaustDecisionOf } from "../../planner/exhaust";
+import { destroyedTargetBasisOf, exhaustDecisionOf } from "../../plan/allocation/exhaust";
 import { activeOutputSwingPass, internalTerminalSwingCount, NoAllowedOutputSwingCount, swingCountAllowed } from "../../output-swing-pass";
 import { allocateOutputTransfers, checkEqualOutputTransfers, rateSharesOf, recipeSharesOf } from "./output-shares";
 
@@ -143,7 +143,7 @@ function ticksOfCycles(plan: Pick<OutputCyclePlan, "total_duration_ticks"> & Par
  * The plan of a target that counts an item destroyed, by plain arithmetic (destroyedTargetBalance): a cycle is
  * the fewest hands of the item brought into each machine that last a whole number of ticks at the target rate (an
  * overridden output swing count sets them instead), and the transfers of every inserter follow from them. Whether the
- * results get windows of their own is the decision `exhaustDecisionOf` makes (planner/exhaust.ts): the one
+ * results get windows of their own is the decision `exhaustDecisionOf` makes (plan/allocation/exhaust.ts): the one
  * given, as the build plan records it, or made here.
  */
 function createDestroyedPlan(

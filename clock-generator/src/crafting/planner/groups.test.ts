@@ -5,7 +5,7 @@ import { Config } from "../../config/schema";
 import { toPlannerFacts } from "../facts/to-planner-facts";
 import { belt, infinityChest, inserter, lane } from "../../../tests/crafting/feasibility/feasibility-test-helpers";
 import { plannerGraphOf } from "../graph/build-graph";
-import { groupsOf } from "./groups";
+import { groupsOf } from "../plan/allocation";
 
 const groupsOfConfig = (config: Config) => {
     const facts = toPlannerFacts(config);

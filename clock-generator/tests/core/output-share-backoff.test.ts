@@ -6,7 +6,7 @@ import { ClockWindowCycleLimitError } from "../../src/crafting/plan/clock-window
 import { corePrepare } from "../../src/crafting/plan/core-check";
 import { plannedOutputCycleOf, runBuild, transferPlanOf } from "../../src/crafting/plan/unclocked-run";
 import { validateConfig } from "../../src/crafting/plan/validate-config";
-import { planBuild } from "../../src/crafting/planner/plan-build";
+import { planBuild } from "../../src/crafting/plan/allocation";
 import { createEntityRegistryFromConfig } from "../../src/crafting/sequence/config-registry";
 import { OutputCyclePlan } from "../../src/crafting/sequence/cycle/output-cycle";
 import { wholeSwingWindowCyclesBelow } from "../../src/crafting/whole-swing-window-cycles";

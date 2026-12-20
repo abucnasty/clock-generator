@@ -1,19 +1,19 @@
-import { planningPeriodOf } from "../../config/planning-period";
-import { ItemMap, sameItem, type ItemRef } from "../../data/item-ref";
-import { composedPeriod, exactCycleLcm, periodAtLimit } from "../../config/setpoint-rate";
+import { planningPeriodOf } from "../../../config/planning-period";
+import { ItemMap, sameItem, type ItemRef } from "../../../data/item-ref";
+import { composedPeriod, exactCycleLcm, periodAtLimit } from "../../../config/setpoint-rate";
 /**
  * The composition of a build's group window cycles into its one main window cycle, as today makes it: the cycle's ticks times the
  * lcm of the denominators of every hand a cycle (`EntityTransferCountMap.lcm`), or the config's own lcm. A group's
  * window cycle is the cycle's ticks times the lcm of its own edges' denominators, so the main window cycle is the lcm of the group
  * window cycles. Over SIMULATION_BUDGET_TICKS today's swing backoff picks a lower count where it may.
  */
-import type { Config } from "../../config";
-import type { OverLimitAction, PlanComposition } from "../../data-types/build-plan";
-import Fraction, { gcdNumberSigned } from "../../data-types/fraction";
-import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS } from "../plan/clock-window-cycle-limit";
-import { carriedItemsOf } from "../exhaust";
-import type { OutputCyclePlan } from "../sequence/cycle/output-cycle";
-import { EntityTransferCountMap } from "../sequence/cycle/swing-counts";
+import type { Config } from "../../../config";
+import type { OverLimitAction, PlanComposition } from "../../../data-types/build-plan";
+import Fraction, { gcdNumberSigned } from "../../../data-types/fraction";
+import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS } from "../clock-window-cycle-limit";
+import { carriedItemsOf } from "../../exhaust";
+import type { OutputCyclePlan } from "../../sequence/cycle/output-cycle";
+import { EntityTransferCountMap } from "../../sequence/cycle/swing-counts";
 import type { GroupShape } from "./groups";
 import type { PlannedWindowCycles } from "./window-cycles";
 
@@ -74,7 +74,7 @@ export function cycleMeasureOf(config: Config, cycle: OutputCyclePlan, groups: r
     };
 }
 
-const ratioOf = (value: Fraction) => ({ numerator: value.get_numerator, denominator: value.get_denominator });
+export const ratioOf = (value: Fraction) => ({ numerator: value.get_numerator, denominator: value.get_denominator });
 
 /** The composition at the main clock's count, and what is done where the planned window cycle is over the limit */
 export function compositionOf(window_cycles: PlannedWindowCycles, groups: readonly GroupShape[]): PlanComposition {

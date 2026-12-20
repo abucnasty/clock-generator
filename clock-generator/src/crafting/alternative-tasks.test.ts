@@ -23,7 +23,7 @@ import {createEntityRegistryFromConfig} from "./sequence/config-registry";
 import {OutputCyclePlan, usesMachineOutputShares} from "./sequence/cycle/output-cycle";
 import {EntityTransferCountMap} from "./sequence/cycle/swing-counts";
 import {TargetProductionRate} from "./target-production-rate";
-import {ignoredLcmItemsOf} from "./planner/composition";
+import {ignoredLcmItemsOf} from "./plan/allocation";
 import {fraction} from "../data-types/fraction";
 import * as setpointRate from "../config/setpoint-rate";
 import {AssertionError} from "../common/assert";

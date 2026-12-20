@@ -19,7 +19,7 @@ import { tileSizeOf } from '../utils/layoutSizes';
 import { LayoutView } from './LayoutView';
 import { fraction } from 'clock-generator/light';
 import { EntityId, type ReadableEntityRegistry } from '../../../clock-generator/dist/entities/index.js';
-import { plannedDescriptionLines } from '../../../clock-generator/dist/crafting/descriptions.js';
+import { plannedDescriptionLines } from '../../../clock-generator/dist/crafting/installation/descriptions.js';
 
 const noMoves = () => ({ items: [], route: '' });
 const game_names = names({ car: 'Car', 'iron-ore': 'Iron ore', 'big-mining-drill': 'Big mining drill', 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' }, { 'iron-plate': 'Iron plate', 'iron-gear-wheel': 'Iron gear wheel' });

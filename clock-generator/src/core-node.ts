@@ -35,6 +35,7 @@ export function loadCore(file: string): CoreBinding {
 export const DATA_FILE = path.resolve(__dirname, '../resources/data-filtered.json');
 const CORE_WORKSPACE = path.resolve(__dirname, '../../clock-generator-core');
 export const ADDON_FILE = path.join(CORE_WORKSPACE, 'target/engine-node.node');
+const loadAddon = () => loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE);
 
 /** A job of the core: its handle, bound as the backend calls it */
 export function openCoreJob(binding: CoreBinding, radius?: string, data: string = DATA_FILE, batch = false, data_json?: string): { handle: number; call: CoreCall; close(): void } {
@@ -141,7 +142,7 @@ function nativeJob(options: NativeSessionOptions, detached: boolean) {
     if (!Number.isInteger(budget) || budget < 0 || budget > 0xffffffff) {
         throw new RangeError("The proof cache budget must be an unsigned 32-bit byte count.");
     }
-    const binding = loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE);
+    const binding = loadAddon();
     const open = () => openCoreJob(binding, undefined, DATA_FILE, true, JSON.stringify(supplied_data));
     let job: ReturnType<typeof open> | undefined = open();
     let closed = false;
@@ -158,10 +159,7 @@ function nativeJob(options: NativeSessionOptions, detached: boolean) {
         batch: requests => current().call.batch!(requests),
     }, ...(proof_cache !== undefined && { proof_cache }),
     // a new job at the next request: nothing the old one kept (prepared builds, kept answers) is read again
-    fresh() {
-        if (closed) throw new Error("The native simulator session is closed.");
-        releaseJob();
-    } };
+    fresh() { assertOpen(); releaseJob(); } };
     function releaseJob(): void {
         const previous = job;
         job = undefined;
@@ -197,7 +195,7 @@ export function useNativeSimulator(options?: NativeSessionOptions): (data: Facto
     installNodeHost(nativeRoute);
     // planning reads the output lines by the core's preflight, from the config alone: the add-on is loaded at the first ask
     let binding: CoreBinding | undefined;
-    registerOutputLinesPreflight(config => (binding ??= loadCore(process.env.CLOCK_CORE_ADDON ?? ADDON_FILE)).outputLinesPreflight(config));
+    registerOutputLinesPreflight(config => (binding ??= loadAddon()).outputLinesPreflight(config));
     registerRunBackend(() => {
         const close = openNativeSession(options);
         process.once('exit', close);

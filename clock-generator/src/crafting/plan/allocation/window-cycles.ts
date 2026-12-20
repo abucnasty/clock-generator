@@ -1,6 +1,6 @@
-import { planningPeriodOf } from "../../config/planning-period";
-import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, withOutputSwingPass, type OutputSwingPass } from "../output-swing-pass";
-import { composedPeriod, periodAtLimit } from "../../config/setpoint-rate";
+import { planningPeriodOf } from "../../../config/planning-period";
+import { activeOutputSwingPass, NoAllowedOutputSwingCount, swingCountAllowed, withOutputSwingPass, type OutputSwingPass } from "../../output-swing-pass";
+import { composedPeriod, periodAtLimit } from "../../../config/setpoint-rate";
 /**
  * The main-period choices of a build: the output swing counts today's alternatives are listed for (the planned count,
  * the counts above and below the main one, and fractional swings), each with its window cycle, kept or
@@ -12,18 +12,18 @@ import { composedPeriod, periodAtLimit } from "../../config/setpoint-rate";
  * them, at the first whole count below that the cycle plan accepts, unless the config forces a count; refused where none is,
  * or where every inserter's swings are whole at it.
  */
-import assert from "../../common/assert";
-import type { Config } from "../../config";
-import type { WindowCycleChoice, WindowCycleListing, ExhaustDecision } from "../../data-types/build-plan";
-import Fraction, { fraction } from "../../data-types/fraction";
-import { Entity, type ReadableEntityRegistry } from "../../entities";
-import { targetInsertersOf, targetMachinesOf, type TargetItem } from "../sequence/cycle/target-ends";
-import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS, counterOverLimitOf } from "../plan/clock-window-cycle-limit";
-import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../sequence/cycle/output-cycle";
-import { OutputShareAllocationError } from "../sequence/cycle/output-shares";
-import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "../sequence/cycle/swing-distribution";
-import { TargetProductionRate } from "../target-production-rate";
-import { CycleMeasure, cycleMeasureOf, type TransferGroups } from "./composition";
+import assert from "../../../common/assert";
+import type { Config } from "../../../config";
+import type { WindowCycleChoice, WindowCycleListing, ExhaustDecision } from "../../../data-types/build-plan";
+import Fraction, { fraction } from "../../../data-types/fraction";
+import { Entity, type ReadableEntityRegistry } from "../../../entities";
+import { targetInsertersOf, targetMachinesOf, type TargetItem } from "../../sequence/cycle/target-ends";
+import { MAX_OBSERVED_WINDOWS_WINDOW_CYCLE_TICKS, SIMULATION_BUDGET_TICKS, counterOverLimitOf } from "../clock-window-cycle-limit";
+import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from "../../sequence/cycle/output-cycle";
+import { OutputShareAllocationError } from "../../sequence/cycle/output-shares";
+import { FractionalSwingsRefusedError, fractionalSwingsWholeAt } from "../../sequence/cycle/swing-distribution";
+import { TargetProductionRate } from "../../target-production-rate";
+import { CycleMeasure, cycleMeasureOf, ratioOf, type TransferGroups } from "./composition";
 import type { GroupShape } from "./groups";
 
 /**
@@ -97,8 +97,6 @@ export interface PlannedWindowCycles {
     readonly listed_from: { readonly swings: number; readonly planned: number } | null;
 }
 
-const ratioOf = (value: Fraction) => ({ numerator: value.get_numerator, denominator: value.get_denominator });
-
 /** An alternative's count whose cycle the cycle plan refuses */
 interface RefusedCount {
     /** The count asked for; null where the plan refused it before it had one (fractional swings) */
@@ -161,7 +159,7 @@ function outputSwingsOf(cycle: OutputCyclePlan, registry: ReadableEntityRegistry
 
 /**
  * The window cycles of a build's groups at every count today's alternatives are listed for. `exhaust` is the decision of
- * a destroyed target's results (planner/exhaust.ts), which its cycle is made with.
+ * a destroyed target's results (plan/allocation/exhaust.ts), which its cycle is made with.
  */
 export function plannedWindowCyclesOf(
     input: CycleArithmetic,

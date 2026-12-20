@@ -6,9 +6,9 @@ import { fraction } from "../../data-types/fraction";
 import { OutputCyclePlan } from "../sequence/cycle/output-cycle";
 import { createEntityRegistryFromConfig } from "../sequence/config-registry";
 import { TargetProductionRate } from "../target-production-rate";
-import { buildPlanOfConfig } from "./plan-build";
+import { buildPlanOfConfig } from "../plan/allocation";
 import { planOfSample } from "../../../tests/crafting/planner/plan-test-helpers";
-import { exhaustDecisionOf } from "./exhaust";
+import { exhaustDecisionOf } from "../plan/allocation/exhaust";
 
 const sampleOf = async (key: keyof typeof config_paths) => await loadConfigFromFile(config_paths[key]) as Config;
 

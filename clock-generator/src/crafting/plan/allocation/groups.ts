@@ -1,15 +1,15 @@
-import { sameItem } from "../../data/item-ref";
+import { sameItem } from "../../../data/item-ref";
 /**
  * The groups of a build: the connected parts of its condensed planner graph once the SINK and the sources of no known
  * bound are taken out. Such a source brings what the build takes from outside: a container or a lane port nothing drops
  * on, and a port of a container of constant supply (an infinity chest that gives the item). Two groups share no node,
  * so each can be planned alone; a loop is one composite node and lies in one group whole.
  */
-import type { PlannerFacts } from "../../data-types/planner-facts";
-import type { PlannerGraph } from "../../data-types/planner-graph";
-import type { UnboundedSource } from "../../data-types/build-plan";
-import { arcsOf, SINK } from "../graph/build-graph";
-import type { Arc } from "../graph/components";
+import type { PlannerFacts } from "../../../data-types/planner-facts";
+import type { PlannerGraph } from "../../../data-types/planner-graph";
+import type { UnboundedSource } from "../../../data-types/build-plan";
+import { arcsOf, SINK } from "../../graph/build-graph";
+import type { Arc } from "../../graph/components";
 
 /** A group before its window cycles and utilization are planned */
 export interface GroupShape {

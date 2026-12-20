@@ -7,21 +7,19 @@
  * Only that last decision is read by a generation (`buildPlanOfConfig`, made once per config object); the rest is
  * recorded for the tests and for the planner steps to come.
  */
-import type { Config } from "../../config";
-import type { BuildPlan, PlanUtilization, PlanGroup, ExhaustDecision } from "../../data-types/build-plan";
-import type Fraction from "../../data-types/fraction";
-import type { PlannerFacts } from "../../data-types/planner-facts";
-import type { PlannerGraph } from "../../data-types/planner-graph";
-import type { ReadableEntityRegistry } from "../../entities";
-import { feasibilityOf, graphOf, type Feasibility } from "../plan";
-import { TargetProductionRate } from "../target-production-rate";
-import { compositionOf } from "./composition";
-import { ItemMap } from "../../data/item-ref";
+import type { Config } from "../../../config";
+import type { BuildPlan, PlanUtilization, PlanGroup, ExhaustDecision } from "../../../data-types/build-plan";
+import type { PlannerFacts } from "../../../data-types/planner-facts";
+import type { PlannerGraph } from "../../../data-types/planner-graph";
+import type { ReadableEntityRegistry } from "../../../entities";
+import { feasibilityOf, graphOf, type Feasibility } from "../feasibility/assert-feasible";
+import { TargetProductionRate } from "../../target-production-rate";
+import { compositionOf, ratioOf } from "./composition";
+import { ItemMap } from "../../../data/item-ref";
 import { GroupShape, groupsOf } from "./groups";
 import { CycleArithmetic, plannedWindowCyclesOf } from "./window-cycles";
 import { exhaustDecisionOf } from "./exhaust";
 
-const ratioOf = (value: Fraction) => ({ numerator: value.get_numerator, denominator: value.get_denominator });
 
 /**
  * The utilizations of the machine groups (feasibility/utilization.ts) whose machines are in a group: a machine group of one recipe
@@ -44,7 +42,7 @@ function dutiesIn(group: GroupShape, feasibility: Feasibility): PlanUtilization[
 }
 
 /**
- * The plan of a build. `cycle` is today's cycle arithmetic of the build (planner/periods.ts); without it (a build
+ * The plan of a build. `cycle` is today's cycle arithmetic of the build (window-cycles.ts); without it (a build
  * refused before any cycle is planned) the plan holds the groups and their utilization only.
  */
 export function planBuild(facts: PlannerFacts, graph: PlannerGraph, feasibility: Feasibility, cycle: CycleArithmetic | null): BuildPlan {

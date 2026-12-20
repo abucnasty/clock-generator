@@ -9,11 +9,9 @@ import assert from '../../common/assert';
 import { corePrepare } from './core-check';
 import type { Config } from '../../config';
 import type { EnableControlOverrideConfig } from '../../config/schema';
-import { ignoredLcmItemsOf } from '../planner/composition';
-import { buildPlanOfConfig } from '../planner/plan-build';
+import { buildPlanOfConfig, ignoredLcmItemsOf } from './allocation';
 import { assertLaneCapacity } from '../../config/lane-capacity-validator';
 import { InserterClock, clockWindowsOverWindowCycle, fuelOnlyInserters, isByProductOnlyInserter, alwaysEnabledInserters } from '../sequence/unplanned-inserter-clock';
-import { createEntityRegistryFromConfig } from '../sequence/config-registry';
 import { OpenRange } from '../../data-types';
 import { Entity, EntityId, handSizeFor, Inserter, Machine, ReadableEntityRegistry } from '../../entities';
 import { Chest } from '../../entities/chest/chest';
@@ -31,7 +29,7 @@ import { everyInputLaneIsDeadEnd, withEveryLaneEnd } from '../../entities/traits
 import { beltPickupCalibrationOf } from '../../entities/inserter/metadata/inserter-spec';
 import { SerializableClockWindows, fuelHandRoomTicks, subtickClockForWindowCycle } from '../clock';
 import { fractional_starts } from './unclocked-run-types';
-import type { EntityEnableControlOverrideMap, FractionalSwings } from './unclocked-run-types';
+import type { EntityEnableControlOverrideMap } from './unclocked-run-types';
 
 /**
  * The crafting cycle as a run hands it out (`BuildRun`): the output machines and inserters as the config's entities, which

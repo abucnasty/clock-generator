@@ -21,12 +21,12 @@ import { generateClockForConfig, generateClockWithSwingBackoff } from './generat
 import { primitiveRoundRobinPollingOptionsSupported, verifiedPrimitiveRoundRobinPollingClock } from './candidates/round-robin-polling-primitive-verified';
 import { meteredTakersClock } from './candidates/metered-takers';
 import { primitiveRoundRobinPollingConfigSupported } from './candidates/round-robin-polling-primitive';
-import { swingCountsListed } from './planner/window-cycles';
+import { swingCountsListed } from './plan/allocation';
 import { secondaryPlanningCountOf, withSecondaryPlanningProvenance } from './round-robin-polling-primitive-policy';
 import { isFluidSetpoint } from '../config/setpoint-check';
 import type { BlueprintGenerationResult, GenerateClockOptions } from './plan/unclocked-run';
 import { OutputCyclePlan, plannedTerminalSwingCount, usesMachineOutputShares } from './sequence/cycle/output-cycle';
-import { ignoredLcmItemsOf } from './planner/composition';
+import { ignoredLcmItemsOf } from './plan/allocation';
 import { EntityTransferCountMap } from './sequence/cycle/swing-counts';
 import { CodedError, reasonOf } from './maker-log';
 import { TaktOutputHandsError } from './plan/takt-output-hands';

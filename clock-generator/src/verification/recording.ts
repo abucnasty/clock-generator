@@ -117,7 +117,7 @@ const RecordedConfigSchema = z.object({
 export const CLOCK_TO_WINDOW_TICKS = 1;
 
 /**
- * The clock counts 1 to its window cycle, never 0 (see the clock in crafting/blueprint.ts), and the recorder samples it as
+ * The clock counts 1 to its window cycle, never 0 (see the clock in crafting/installation/blueprint.ts), and the recorder samples it as
  * it is, where it counts. A clock the build came with may count from 0, which the harness says in the recording
  * (first_value, window cycle). Here the values become 0-based positions in the window cycle, as the windows of the generator are: the window cycle
  * starts where the clock is 1, and the window cycle is the largest position plus one. A recorded 0 is not a position: the

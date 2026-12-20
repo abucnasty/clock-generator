@@ -19,7 +19,7 @@ import type { Duration, OpenRange } from '../../data-types';
 import { Entity, EntityRegistry, EntityId } from '../../entities';
 import Fraction from '../../data-types/fraction';
 import { namesWindowInserters } from '../installation';
-import { assertSeparateResultHands } from '../planner/exhaust';
+import { assertSeparateResultHands } from './allocation/exhaust';
 import { InventoryTransferHistory, windowHistoryOf, type WindowTransferHistory } from '../sequence/inventory-transfer-history';
 import { OutputCyclePlan, usesEqualOutputShares } from '../sequence/cycle/output-cycle';
 import { Logger, default_logger } from '../../common/logger';
