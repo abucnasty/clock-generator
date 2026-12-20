@@ -1,11 +1,11 @@
 import type { SxProps, Theme } from '@mui/material';
 import { useMemo } from 'react';
-import { useGameNames } from '../hooks/useGameNames';
-import type { RecipeLookup } from '../worker/types';
-import type { DrillFormData } from '../utils/configForm/formData';
-import { drillTargetOptions, type DrillTargetBuild } from '../utils/drillTarget';
-import { entityLabel } from '../utils/entityLabel';
-import { EntitySelector } from './EntitySelector';
+import { useGameNames } from '@/hooks/useGameNames';
+import type { RecipeLookup } from '@/worker/types';
+import type { DrillFormData } from '@/utils/configForm/formData';
+import { drillTargetOptions, type DrillTargetBuild } from '@/utils/drillTarget';
+import { entityLabel } from '@/utils/entityLabel';
+import { EntitySelector } from '@/components/EntitySelector';
 
 /**
  * What a drill drops into: a picker over the build's machines and containers, and the current belt if the build states one.

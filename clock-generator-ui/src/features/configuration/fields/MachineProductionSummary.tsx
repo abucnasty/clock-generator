@@ -2,11 +2,11 @@ import { sameItem, type ItemRef } from "clock-generator/light";
 import { ArrowForward, LocalFireDepartmentOutlined } from '@mui/icons-material';
 import { Box, Tooltip, Typography } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
-import { useGameNames } from '../hooks/useGameNames';
-import { formatNumberText, formatRateText } from '../utils/numberText';
-import { ItemIcon } from './ItemIcon';
-import { productKindOf } from '../utils/fluids';
-import { nameInSentence } from '../utils/entityLabel';
+import { useGameNames } from '@/hooks/useGameNames';
+import { formatNumberText, formatRateText } from '@/utils/numberText';
+import { ItemIcon } from '@/components/ItemIcon';
+import { productKindOf } from '@/utils/fluids';
+import { nameInSentence } from '@/utils/entityLabel';
 
 /** Capacity or steady-state demand, always per machine in one copy of the build. */
 export function MachineProductionSummary({ facts, target_rate, at_target = false }: { facts: SerializableMachineFacts; target_rate?: MachineTargetRate; at_target?: boolean }) {

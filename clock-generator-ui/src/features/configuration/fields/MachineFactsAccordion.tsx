@@ -12,11 +12,11 @@ import {
 } from '@mui/material';
 import type { MachineTargetRate, SerializableMachineFacts } from 'clock-generator/browser';
 import type { ReactNode } from 'react';
-import { ItemIcon } from './ItemIcon';
-import { GameName } from './GameName';
+import { ItemIcon } from '@/components/ItemIcon';
+import { GameName } from '@/components/GameName';
 import { useBuildSection } from '@/hooks/useBuildSection';
-import { productKindOf } from '../utils/fluids';
-import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateLabel } from '../utils/numberText';
+import { productKindOf } from '@/utils/fluids';
+import { TICK_DECIMALS, formatNumberText, formatRateText, maxRateLabel } from '@/utils/numberText';
 
 interface MachineFactsAccordionProps {
     machine_id: number;

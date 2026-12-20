@@ -1,6 +1,6 @@
 import { Box, Checkbox, FormControlLabel } from '@mui/material';
 import type { ReactNode } from 'react';
-import type { InfinityChestFormData } from '../utils/configForm/formData';
+import type { InfinityChestFormData } from '@/utils/configForm/formData';
 
 /** Filters maintain stock; this independent switch disposes of everything else. */
 export function InfinityChestSettings({ chest, onChange, children }: { chest: InfinityChestFormData; onChange: (enabled: boolean) => void; children?: ReactNode }) {

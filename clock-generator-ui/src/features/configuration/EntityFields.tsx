@@ -25,10 +25,10 @@ import {
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { entityLabel } from '@/utils/entityLabel';
 import { FactorioIcon } from '@/components/FactorioIcon';
-import { ChestFilterSlotSelector } from '@/components/ChestFilterSlotSelector';
-import { ContainerChestFields } from '@/components/ContainerChestFields';
+import { ChestFilterSlotSelector } from './fields/ChestFilterSlotSelector';
+import { ContainerChestFields } from './fields/ContainerChestFields';
 import { HelpButton } from '@/components/HelpButton';
-import { InfinityChestSettings } from '@/components/InfinityChestSettings';
+import { InfinityChestSettings } from './fields/InfinityChestSettings';
 import { ItemPickerField } from '@/components/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { OptionWithNote, SelectField } from '@/controls/SelectField';

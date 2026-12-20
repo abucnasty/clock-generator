@@ -1,7 +1,7 @@
 import { MoreVert } from '@mui/icons-material';
 import { IconButton, Menu, MenuItem } from '@mui/material';
-import { useMenuAnchor } from '../hooks/useMenuAnchor';
-import { rowActionsName } from '../utils/a11yLabels';
+import { useMenuAnchor } from '@/hooks/useMenuAnchor';
+import { rowActionsName } from '@/utils/a11yLabels';
 
 interface RowActionsMenuProps {
     label: string;

@@ -2,13 +2,13 @@
 import { screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it } from 'vitest';
-import { useEntityRows } from '../hooks/useEntityRows';
-import { show } from '../test/fixtures';
-import { rowActionsName } from '../utils/a11yLabels';
-import { entityLabel } from '../utils/entityLabel';
+import { useEntityRows } from '@/hooks/useEntityRows';
+import { show } from '@/test/fixtures';
+import { rowActionsName } from '@/utils/a11yLabels';
+import { entityLabel } from '@/utils/entityLabel';
 import { AddButton } from './AddRow';
 import { EntityRow, EntityRowActions, EntityRowTop } from './EntityRow';
-import { SortableList } from './SortableList';
+import { SortableList } from '@/components/SortableList';
 
 type Row = { id: number; _uuid: string; drop?: boolean };
 

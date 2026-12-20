@@ -1,10 +1,10 @@
 import { Box, Typography } from '@mui/material';
 import type { ItemRef } from 'clock-generator/light';
-import { useGameNames } from '../hooks/useGameNames';
-import { FilterItemPicker } from './FilterItemPicker';
-import { FilterSlotTrigger } from './FilterSlotTrigger';
-import { useFilterSlotPicker } from '../hooks/useFilterSlotPicker';
-import { ItemIcon } from './ItemIcon';
+import { useGameNames } from '@/hooks/useGameNames';
+import { FilterItemPicker } from '@/components/FilterItemPicker';
+import { FilterSlotTrigger } from '@/components/FilterSlotTrigger';
+import { useFilterSlotPicker } from '@/hooks/useFilterSlotPicker';
+import { ItemIcon } from '@/components/ItemIcon';
 
 interface ChestFilterSlot {
     item_name: ItemRef | null;

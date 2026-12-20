@@ -1,5 +1,5 @@
 import type { SxProps, Theme } from '@mui/material/styles';
-import { speedBonusOfPercent, speedBonusPercent } from '../utils/drillsSection';
+import { speedBonusOfPercent, speedBonusPercent } from '@/utils/drillsSection';
 import { NumberField } from '@/controls/NumberField';
 
 export function DrillSpeedField({ value, onChange, sx }: {

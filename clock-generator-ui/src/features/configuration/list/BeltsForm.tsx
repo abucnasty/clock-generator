@@ -1,5 +1,5 @@
 import { BeltLanePreview } from '@/components/BeltLanePreview';
-import { EntitySettings } from '@/components/EntitySettings';
+import { EntitySettings } from './EntitySettings';
 import { memo, useContext } from 'react';
 import { ConfigurationFocusContext } from '../useConfigurationFocus';
 import { InfoOutlined } from '@mui/icons-material';
@@ -10,8 +10,8 @@ import { PanelSection } from '@/components/Panel';
 import { ItemPickerField } from '@/components/ItemPickerField';
 import { BeltLaneFields, BeltStrategyField, EntityTypeField } from '../EntityFields';
 import { SortableList } from '@/components/SortableList';
-import { AddButton } from '@/components/AddRow';
-import { EntityRow, EntityRowActions, EntityRowTop } from '@/components/EntityRow';
+import { AddButton } from './AddRow';
+import { EntityRow, EntityRowActions, EntityRowTop } from './EntityRow';
 import { entityLabel, settingsSlotId } from '@/utils/entityLabel';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { useGameNames } from '@/hooks/useGameNames';

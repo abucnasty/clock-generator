@@ -1,11 +1,11 @@
 import { Delete } from '@mui/icons-material';
 import { Box, IconButton, type SxProps, type Theme } from '@mui/material';
 import type { ReactNode } from 'react';
-import { themeTokens } from '../theme/runtimeTokens';
-import { settingsSlotId, type LabelKind } from '../utils/entityLabel';
-import { EntityBadge } from './EntityBadge';
+import { themeTokens } from '@/theme/runtimeTokens';
+import { settingsSlotId, type LabelKind } from '@/utils/entityLabel';
+import { EntityBadge } from '@/components/EntityBadge';
 import { RowActionsMenu } from './RowActionsMenu';
-import { SortableItem } from './SortableList';
+import { SortableItem } from '@/components/SortableList';
 
 interface EntityRowProps {
     kind: LabelKind;

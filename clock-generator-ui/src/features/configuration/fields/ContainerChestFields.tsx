@@ -1,21 +1,21 @@
-import { CraftingSpeedField, ProductivityField } from './MachineFields';
+import { CraftingSpeedField, ProductivityField } from '@/components/MachineFields';
 import { Add, Delete } from '@mui/icons-material';
 import { Box, Button, IconButton, Typography } from '@mui/material';
-import { formatNumberText } from '../utils/numberText';
+import { formatNumberText } from '@/utils/numberText';
 import { ChestType } from 'clock-generator/light';
 import type { ReactNode } from 'react';
 import {
     isRocketSilo,
     type ChestFormData, type ContainerChestFormData, type ItemCountFormData, type RocketSiloFormData,
     type SlotContainerFormData, type SlotContentFormData,
-} from '../utils/configForm/formData';
-import { containerSlotCount, slotCounts, slotCountsText } from '../utils/containerSlotFilters';
-import { chestLabel } from '../utils/entityLabel';
-import { ItemPickerField } from './ItemPickerField';
+} from '@/utils/configForm/formData';
+import { containerSlotCount, slotCounts, slotCountsText } from '@/utils/containerSlotFilters';
+import { chestLabel } from '@/utils/entityLabel';
+import { ItemPickerField } from '@/components/ItemPickerField';
 import { NumberField } from '@/controls/NumberField';
 import { ContainerFilterGrid } from './ContainerFilterGrid';
-import { QualityField } from './QualityBadge';
-import { qualityLabel } from '../utils/machinePrototype';
+import { QualityField } from '@/components/QualityBadge';
+import { qualityLabel } from '@/utils/machinePrototype';
 
 interface Props {
     chest: ContainerChestFormData;

@@ -289,7 +289,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/components/EntityRow.tsx', 'src/components/EntityRow.test.tsx'],
+    files: ['src/features/configuration/list/EntityRow.tsx', 'src/features/configuration/list/EntityRow.test.tsx'],
     rules: {
       '@typescript-eslint/naming-convention': [
         'error',

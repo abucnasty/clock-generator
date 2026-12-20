@@ -6,11 +6,11 @@ import { CHEST_TYPE_LABELS, CONTAINER_CHEST_TYPES, chestTypeIcon, isContainerChe
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { themeTokens } from '@/theme/runtimeTokens';
 import type { Theme } from '@mui/material/styles';
-import { AddButton, AddMenuButton, AddRow } from '@/components/AddRow';
-import { EntityRow, EntityRowActions, EntityRowTop } from '@/components/EntityRow';
+import { AddButton, AddMenuButton, AddRow } from './AddRow';
+import { EntityRow, EntityRowActions, EntityRowTop } from './EntityRow';
 import { ChestFields } from '../EntityFields';
-import { ContainerChestFields, ContainerChestSummary } from '@/components/ContainerChestFields';
-import { EntitySettings } from '@/components/EntitySettings';
+import { ContainerChestFields, ContainerChestSummary } from '../fields/ContainerChestFields';
+import { EntitySettings } from './EntitySettings';
 import { PanelSection } from '@/components/Panel';
 import { SortableList } from '@/components/SortableList';
 import { chestLabel, settingsSlotId } from '@/utils/entityLabel';

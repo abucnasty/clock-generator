@@ -1,7 +1,7 @@
 import { Add } from '@mui/icons-material';
 import { Box, Button, Menu, MenuItem, type ButtonProps } from '@mui/material';
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
-import { useMenuAnchor } from '../hooks/useMenuAnchor';
+import { useMenuAnchor } from '@/hooks/useMenuAnchor';
 
 /** The kinds a section can add, when it has more than one */
 type AddMenuItems = { label: string; icon?: ReactNode; onSelect: () => void }[];
