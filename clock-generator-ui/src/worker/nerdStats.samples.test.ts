@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Config, TickLedgerRow } from 'clock-generator/browser';
 import { generate } from '../test/coreGeneration';
 import { core_assets } from '../test/coreWasm';
@@ -40,6 +40,8 @@ function byStage(rows: readonly TickLedgerRow[]) {
     for (const row of rows) stages[row.stage] += row.ticks;
     return stages;
 }
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Stats for nerds through the worker', () => {
     it('shows each request\'s ledger rows on its clocks, and every request once in the run total', async () => {

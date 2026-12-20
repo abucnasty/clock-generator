@@ -154,7 +154,7 @@ export async function generate(config: Config, given?: CoreAssets, generations =
     const results: unknown[][] = [];
     const counts: CoreTaskCounts[][] = [];
     const listed: string[][] = [];
-    for (let run_id = 1; run_id <= generations; run_id++) {
+    const runGeneration = async (run_id: number) => {
         // the results without their generation's number, so that two generations can be compared
         const made: unknown[] = [];
         const counted: CoreTaskCounts[] = [];
@@ -202,8 +202,14 @@ export async function generate(config: Config, given?: CoreAssets, generations =
         results.push(made);
         counts.push(counted);
         listed.push(alternatives.map(it => it.id));
-        // the generation ends: the page tells each worker, which drops its core session
-        expect(await send({ type: 'core-end' })).toEqual([]);
+    };
+    for (let run_id = 1; run_id <= generations; run_id++) {
+        try {
+            await runGeneration(run_id);
+        } finally {
+            // The same worker can run another plan. Release this attempt even if an assertion failed.
+            expect(await send({ type: 'core-end' })).toEqual([]);
+        }
     }
     return { results, counts, listed };
 }
