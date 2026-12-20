@@ -1,17 +1,17 @@
 import { Check, ContentCopy, Warning } from '@mui/icons-material';
 import { Box, Button, ButtonBase, Chip, CircularProgress, LinearProgress, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useAnnounce } from '../hooks/useMessages';
-import type { GenerationProgressStore } from '@/features/generation';
-import { CHECK_TEXT, type CheckStatus } from '../utils/checkThenGenerate';
-import { ELEMENT_IDS, type Problem } from '../utils/firstProblem';
-import { validationCountLabel } from '../utils/buildValidation';
-import { STALE_COPY_TOOLTIP, type GeneratedFor } from '../utils/resultsStaleness';
-import { COPY_CURRENT_BEST_TOOLTIP } from '../utils/rateWarning';
-import type { RunStop } from '../utils/resultsCache';
-import { workflowAnnouncement, type WorkflowSnapshot } from '../utils/workflowAnnouncement';
-import type { NextStep } from '../utils/nextStep';
-import { GenerationProgressStatus } from './BlueprintOutput';
+import { useAnnounce } from '@/hooks/useMessages';
+import { useGenerationProgress, type GenerationProgressStore } from '@/features/generation';
+import { CHECK_TEXT, type CheckStatus } from '@/utils/checkThenGenerate';
+import { ELEMENT_IDS, type Problem } from '@/utils/firstProblem';
+import { validationCountLabel } from '@/utils/buildValidation';
+import { STALE_COPY_TOOLTIP, type GeneratedFor } from '@/utils/resultsStaleness';
+import { COPY_CURRENT_BEST_TOOLTIP } from '@/utils/rateWarning';
+import type { RunStop } from '@/utils/resultsCache';
+import { workflowAnnouncement, type WorkflowSnapshot } from '@/utils/workflowAnnouncement';
+import type { NextStep } from '@/utils/nextStep';
+import { PROGRESS_NAMES } from '@/utils/a11yLabels';
 
 export type WorkflowView = 'configure' | 'results';
 
@@ -495,6 +495,29 @@ export function WorkflowBar({
                 <Box sx={{ px: { xs: 2, sm: 3 }, pb: 1 }}>
                     {progress_node}
                 </Box>
+            )}
+        </Box>
+    );
+}
+
+function GenerationProgressStatus({ store }: { store: GenerationProgressStore }) {
+    const progress = useGenerationProgress(store);
+    return (
+        <Box>
+            <LinearProgress
+                aria-label={PROGRESS_NAMES.generating}
+                variant={progress?.total ? 'determinate' : 'indeterminate'}
+                value={progress?.total ? (progress.completed / progress.total) * 100 : undefined}
+            />
+            <Typography variant="body2" sx={{ mt: 1 }}>
+                {progress
+                    ? `${progress.total ? `${progress.completed} of ${progress.total} clocks done, running: ` : ''}${progress.step}`
+                    : 'Starting the simulator...'}
+            </Typography>
+            {progress?.detail && (
+                <Typography variant="caption" color="text.secondary">
+                    {progress.detail}
+                </Typography>
             )}
         </Box>
     );

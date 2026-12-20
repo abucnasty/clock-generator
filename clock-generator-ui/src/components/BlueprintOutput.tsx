@@ -4,16 +4,14 @@ import {
     Box,
     Button,
     IconButton,
-    LinearProgress,
     TextField,
     Typography,
 } from '@mui/material';
-import { useGenerationProgress, type GenerationProgressStore } from '@/features/generation';
-import { BUTTON_NAMES, FIELD_NAMES, PROGRESS_NAMES } from '../utils/a11yLabels';
-import { themeTokens } from '../theme/runtimeTokens';
+import { BUTTON_NAMES, FIELD_NAMES } from '@/utils/a11yLabels';
+import { themeTokens } from '@/theme/runtimeTokens';
 import type { Theme } from '@mui/material/styles';
-import { durationText } from '../utils/numberText';
-import { STALE_BLUEPRINT_NOTE, STALE_COPY_LABEL, type GeneratedFor } from '../utils/resultsStaleness';
+import { durationText } from '@/utils/numberText';
+import { STALE_BLUEPRINT_NOTE, STALE_COPY_LABEL, type GeneratedFor } from '@/utils/resultsStaleness';
 
 interface BlueprintOutputProps {
     blueprint_string: string | null;
@@ -97,29 +95,6 @@ export function BlueprintOutput({ blueprint_string, simulation_duration_ticks, r
             {!stale_for && (
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
                     {STRING_CAPTION}
-                </Typography>
-            )}
-        </Box>
-    );
-}
-
-export function GenerationProgressStatus({ store }: { store: GenerationProgressStore }) {
-    const progress = useGenerationProgress(store);
-    return (
-        <Box>
-            <LinearProgress
-                aria-label={PROGRESS_NAMES.generating}
-                variant={progress?.total ? 'determinate' : 'indeterminate'}
-                value={progress?.total ? (progress.completed / progress.total) * 100 : undefined}
-            />
-            <Typography variant="body2" sx={{ mt: 1 }}>
-                {progress
-                    ? `${progress.total ? `${progress.completed} of ${progress.total} clocks done, running: ` : ''}${progress.step}`
-                    : 'Starting the simulator...'}
-            </Typography>
-            {progress?.detail && (
-                <Typography variant="caption" color="text.secondary">
-                    {progress.detail}
                 </Typography>
             )}
         </Box>
