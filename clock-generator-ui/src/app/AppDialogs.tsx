@@ -113,8 +113,8 @@ export function AppDialogs({ builds, clock_copy, stale_changes, onDiagramEnter, 
     research: [research_profiles_open, setResearchProfilesOpen], diagram: [diagram_fullscreen, setDiagramFullscreen] }: AppDialogsProps) {
     const { manual_copy, setManualCopy } = clock_copy;
     const { build_entry_ref, fixUnavailable, validation_issues, config, output_transfers, conversion_recovery,
-        conversion_pending, target_counts, flow_diagram_props, recipe_names } = useConfigurationState();
-    const { handleInserterFix, undoable, goToTarget, editOutputInserter, handleConvertRepeatedUnit } = useConfigurationActions();
+        conversion_pending, target_counts, entity_selection, recipe_names } = useConfigurationState();
+    const { handleInserterFix, undoable, goToTarget, editOutputInserter, handleConvertRepeatedUnit, selectEntity } = useConfigurationActions();
     return (
         <>
     <ChangelogDialog open={changelog_open} onClose={() => setChangelogOpen(false)} />
@@ -164,7 +164,8 @@ export function AppDialogs({ builds, clock_copy, stale_changes, onDiagramEnter, 
             </Box>
             <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <ConfigFlowDiagram
-                    {...flow_diagram_props}
+                    selection={entity_selection}
+                    onSelectionChange={selectEntity}
                     height="100%"
                 />
             </Box>

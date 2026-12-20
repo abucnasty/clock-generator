@@ -3,7 +3,7 @@ import type { ChestType } from 'clock-generator/browser';
 import type { EntityKind, InserterFormData } from '@/utils/configForm/formData';
 import { chestLabel } from '@/utils/entityLabel';
 import { describeChestSwitch, removalMessage, removedDeleteLabel, reorderMessage } from '@/utils/undoSnapshot';
-import type { useConfigForm } from '@/hooks/useConfigForm';
+import type { useConfigForm } from './build/useConfigForm';
 import type { useUndo } from '@/hooks/useUndo';
 
 type FormHook = ReturnType<typeof useConfigForm>;

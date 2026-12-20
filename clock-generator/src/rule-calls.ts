@@ -1,6 +1,6 @@
 import { execFileSync } from "child_process";
 import { argValue } from "./cli-arguments";
-import { dataVersionText } from "./data/data-version";
+import { dataVersionText } from "./node";
 import fs from "fs";
 import path from "path";
 import { loadConfigFromFile } from "./config/loader";

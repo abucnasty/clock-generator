@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { build, infinityChest, machine, pageWidth } from '@/test/fixtures';
 import { LEGACY_BUILD_KEY } from '@/utils/buildLibrary';
-import { serializeConfig } from '@/hooks/persistedConfigStorage';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { MessageProvider } from '@/components/Messages';
 import App from './App';
 
@@ -15,7 +15,7 @@ vi.mock('@/components/OverridesForm', () => ({
 }));
 vi.mock('@/components/BuildResearchLine', () => ({ BuildResearchLine: () => null }));
 vi.mock('@/features/configuration/library/BuildSwitcher', () => ({ BuildSwitcher: () => null }));
-vi.mock('@/features/imports', () => ({ ConfigImportExport: () => null }));
+vi.mock('@/features/import', () => ({ ConfigImportExport: () => null }));
 
 // The page with no engine: a saved build is read as it is, the lookups know one recipe, the workers start at once, and
 // every other question is never answered
@@ -48,12 +48,21 @@ vi.mock('./pageResults', () => ({ page_results: {
     readShownMarker: () => null, writeShownMarker: () => {},
 } }));
 
+/** Saves the least build the Layout view draws: one machine with a position */
+const saveLayoutBuild = () => localStorage.setItem(LEGACY_BUILD_KEY,
+    serializeConfig(build({ machines: [machine(1, { prototype: 'assembling-machine-3', position: { x: 3.5, y: 0.5 } })] })));
+
+async function mountApp() {
+    const page = render(<MessageProvider><App /></MessageProvider>);
+    await act(async () => {});
+    return page;
+}
+
 beforeEach(() => {
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     localStorage.clear();
     sessionStorage.clear();
-    // the least build the Layout view draws: one machine with a position
-    localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({ machines: [machine(1, { prototype: 'assembling-machine-3', position: { x: 3.5, y: 0.5 } })] })));
+    saveLayoutBuild();
 });
 
 /** Machine 1 of every build the page has saved */
@@ -66,8 +75,7 @@ const editDialog = () => screen.queryByRole('dialog', { name: 'Machine 1' });
 
 /** Opens the page on its saved build, shows the view, and sets machine 1's crafting speed to 2 in the dialog that choosing it opens */
 async function editSpeedFrom(view: 'Layout view' | 'Diagram view', choose: (panel: HTMLElement) => void) {
-    const page = render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
+    const page = await mountApp();
     const panel = page.container.querySelector<HTMLElement>('[data-build-anchor="build"]')!;
     const toggle = within(panel).getByLabelText(view);
     if (view === 'Diagram view') expect(toggle.textContent).toBe('Diagram');
@@ -115,7 +123,7 @@ describe('the page\'s Layout view opens the edit dialog with the page\'s changes
 
         localStorage.clear();
         sessionStorage.clear();
-        localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({ machines: [machine(1, { prototype: 'assembling-machine-3', position: { x: 3.5, y: 0.5 } })] })));
+        saveLayoutBuild();
         await editSpeedFrom('Diagram view', panel => {
             const node = panel.querySelector<HTMLElement>('.react-flow__node[data-id]');
             expect(node).not.toBeNull();
@@ -130,8 +138,7 @@ describe('the page\'s Layout view opens the edit dialog with the page\'s changes
 it('filters the list beside the layout dock and offers Layout view at a narrower width', async () => {
     pageWidth(1366);
     onTestFinished(() => pageWidth(1024));
-    const page = render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
+    const page = await mountApp();
     const sections = within(screen.getByRole('navigation', { name: 'Build sections' }));
     expect(screen.getByRole('complementary', { name: 'Build layout preview' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Layout view' })).toBeNull();
@@ -142,16 +149,14 @@ it('filters the list beside the layout dock and offers Layout view at a narrower
     expect(screen.getByRole('group', { name: 'Machine 1' })).toBeDefined();
     page.unmount();
     pageWidth(1180);
-    render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
+    await mountApp();
     expect(screen.queryByRole('complementary', { name: 'Build layout preview' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Layout view' })).toBeDefined();
 });
 
 it('keeps the first belt visible when starting a build by hand', async () => {
     localStorage.clear();
-    render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
+    await mountApp();
     fireEvent.click(screen.getByRole('button', { name: 'Build by hand' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add Belt' }));
     expect(screen.getByRole('group', { name: 'Belt 1' })).toBeDefined();
@@ -160,8 +165,7 @@ it('keeps the first belt visible when starting a build by hand', async () => {
 
 it('nests the entity section headings directly under Build', async () => {
     localStorage.setItem(LEGACY_BUILD_KEY, serializeConfig(build({ chests: [infinityChest(1)] })));
-    render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
+    await mountApp();
     const heading = screen.getByRole('heading', { name: 'Build', level: 2 });
     const panel = heading.closest('[data-build-anchor="build"]')!;
     const all = within(panel as HTMLElement).queryByRole('button', { name: 'All' });
@@ -176,8 +180,7 @@ it('nests the entity section headings directly under Build', async () => {
 it('keeps Machines selected when expanding Advanced from the default section', async () => {
     pageWidth(1366);
     onTestFinished(() => pageWidth(1024));
-    render(<MessageProvider><App /></MessageProvider>);
-    await act(async () => {});
+    await mountApp();
     const sections = within(screen.getByRole('navigation', { name: 'Build sections' }));
     expect(sections.getByRole('button', { name: /^Machines/, pressed: true })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Add chest' })).toBeNull();

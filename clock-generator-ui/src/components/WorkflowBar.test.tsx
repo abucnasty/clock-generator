@@ -4,7 +4,7 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import { pageWidth, show } from '../test/fixtures';
 import { buildValidationIssues, isRefused } from '../utils/buildValidation';
 import { CHECK_TEXT } from '../utils/checkThenGenerate';
-import { GenerationProvider, type GenerationState } from '../features/generation';
+import { GenerationProvider, type GenerationState } from '@/features/generation';
 import { WorkflowBar } from './WorkflowBar';
 
 const opening = "No clock can hold this build's target:";

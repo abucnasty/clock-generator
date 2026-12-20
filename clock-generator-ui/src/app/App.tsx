@@ -8,7 +8,7 @@ import { type ItemRef, rateText, entityLabel } from 'clock-generator/light';
 import { page_results } from './pageResults';
 import { GenerationProvider, useCheckAndRun, useSimulationWorker } from '@/features/generation';
 import { useStartupTimeout } from '@/hooks/useStartupTimeout';
-import { useConfigForm } from '@/hooks/useConfigForm';
+import { usePersistedConfigForm } from '@/hooks/usePersistedConfigForm';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
 import { useOutputTransfers } from '@/hooks/useOutputTransfers';
 import { useRegionOrbits } from '@/hooks/useRegionOrbits';
@@ -19,10 +19,10 @@ import { useUndo } from '@/hooks/useUndo';
 import { useIntroCard } from '@/hooks/useIntroCard';
 import { BuildSectionsContext } from '@/hooks/useBuildSection';
 import { useBuildViewContext, type BuildContextReady } from './useBuildViewContext';
-import { serializeConfig } from '@/hooks/persistedConfigStorage';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { selectBuildEntity } from '@/utils/buildViewContext';
 import { page_local } from '@/hooks/browserStorage';
-import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/features/imports';
+import { ConfigImportExport, type BuildEntryHandle, type ToolsMenuItem } from '@/features/import';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import { importedAsOneUnitText } from '@/utils/pasteText';
 import type { BuildSection, BuildView } from '@/components/BuildPanel';
@@ -48,7 +48,7 @@ import type { LiveCoverage } from '@/worker/types';
 import { isBlankBuild } from '@/utils/introCard';
 import { applyInserterFix, inserterFixProblem } from '@/utils/configForm/inserterFix';
 
-import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
+import { BuildSwitcher, ConfigurationFocusContext, ConfigurationProvider, useBuildLibrary, useConfigForm, useUndoableActions, useConfigurationFocus, type ConfigurationActions, type ConfigurationState } from '@/features/configuration';
 import { AppConfigureView } from './AppConfigureView';
 import { AppDialogs, AppFooter, LiveBuildCoverage, PageProviders } from './AppDialogs';
 
@@ -128,7 +128,7 @@ function App() {
         engine_config,
         exportable_config,
         resetConfig,
-    } = useConfigForm();
+    } = useConfigForm(usePersistedConfigForm());
 
     const { offerUndo, withdrawUndo, registerEditor, isEditing } = useUndo(config, setConfig, is_config_loaded, library.current_id);
     const fixUnavailable = useCallback((fix: InserterFixOption, issue?: InserterCoverageIssue) => inserterFixProblem({ belts: config.belts, inserters: config.inserters }, fix, issue), [config.belts, config.inserters]);
@@ -422,26 +422,9 @@ function App() {
         [config.machines, drill_configs, config.inserters, config.belts, config.chests]);
     const openDiagramFullscreen = useCallback(() => setDiagramFullscreen(true), [setDiagramFullscreen]);
 
-    // Shared by the inline and fullscreen diagrams
-    const flow_diagram_props = {
-        selection: build_context.entity,
-        onSelectionChange: (selection: Parameters<typeof selectBuildEntity>[1]) => patchContext({ entity: selectBuildEntity(config, selection), entityConfigKey: context_form_key }),
-        detailed_mode: build_context.diagramDetailed,
-        onDetailedModeChange: (diagram_detailed: boolean) => patchContext({ diagramDetailed: diagram_detailed }),
-        machines: config.machines,
-        inserters: config.inserters,
-        belts: config.belts,
-        chests: config.chests,
-        drills: drill_configs,
-        output_transfers,
-        getRecipeInfo,
-        onUpdateInserter: updateInserter,
-        onAddMachine: addMachine,
-        onAddInserter: addInserter,
-        onAddBelt: addBelt,
-        onAddChest: addChest,
-        onAddDrill: addDrill,
-    };
+    // The diagram and the layout share the selection and the diagram's detail, which the build's view keeps
+    const selectEntity = (selection: Parameters<typeof selectBuildEntity>[1]) => patchContext({ entity: selectBuildEntity(config, selection), entityConfigKey: context_form_key });
+    const setDiagramDetailed = (diagram_detailed: boolean) => patchContext({ diagramDetailed: diagram_detailed });
     const handleImportConfig = useCallback((imported: Config, prototype_source?: 'sample') => {
         importConfig(imported, prototype_source);
     }, [importConfig]);
@@ -496,7 +479,7 @@ function App() {
         destroyed_item_names: destroyedItemNames, mined_item_names, recipe_names, fluid_setpoint, setpoint_reason,
         checked_coverage, busy, note, input_ends, lane_facts, drill_configs, validation_issues, output_transfers,
         output_generation_issues, output_transfers_loading, conversion_recovery, conversion_pending, refused_inserter_ids,
-        region_orbits, flow_diagram_props, stale_for, selected_clock, replaced_count, getRecipeInfo, fixUnavailable,
+        region_orbits, entity_selection: build_context.entity, diagram_detailed: build_context.diagramDetailed, stale_for, selected_clock, replaced_count, getRecipeInfo, fixUnavailable,
         // the edit dialog's belt shows the Lanes fields of the Belts section, with the engine's facts of the belt it edits
         laneFactsOf: (draft: BeltFormData) => draftLaneFactsOf(draft, config.belts, lane_roles, config.overrides),
     };
@@ -505,7 +488,7 @@ function App() {
         updateBelt, addChest, updateChest, addDrill, updateDrill, undoable, duplicate, updateInsertersUndoable,
         dismissLoadNotice, handleBuildByHand, dismissIntro, reviewPickup, editOutputInserter, applyResearchProfile,
         setConfigView, chooseSection, setAdvancedOpen, handleInserterFix, goToTarget, handleConvertRepeatedUnit,
-        fixOutputRoute, openDiagramFullscreen, handleCheckOnly,
+        fixOutputRoute, openDiagramFullscreen, handleCheckOnly, selectEntity, setDiagramDetailed,
     };
 
     return (

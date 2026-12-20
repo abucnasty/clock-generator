@@ -2,11 +2,11 @@ import { itemRef as fixtureItem, ChestType, Option } from "clock-generator/light
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, planRepeatedUnitConversion, type Config, BeltConfigSchema, InserterConfigSchema, FactorioDataService } from 'clock-generator/browser';
 import { build, inserter } from '@/test/fixtures';
-import { parseFormConfig, readConfigFile } from '@/worker/formConfig';
+import { parseFormConfig, readConfigFile } from '@/utils/configForm/formConfig';
 import { configToFormData, formDataToConfig } from './configMapping';
 import { createDefaultConfig, laneFieldUpdate, machineIconName, type ConfigFormData } from './formData';
 import { applyRepeatedUnitConversion } from './repeatedUnitConversion';
-import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
 import frontEndSample from '../../../../clock-generator/resources/config-samples/intermediates/electronic-circuit/electronic-circuit-2-front-straight-end.json';
 import type { PastedEntities } from '@/worker/types';

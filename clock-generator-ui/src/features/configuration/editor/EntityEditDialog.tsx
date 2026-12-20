@@ -17,6 +17,8 @@ import { useConfigurationActions, useConfigurationState } from '../useConfigurat
 import { flushSync } from 'react-dom';
 import { useGameNames } from '@/hooks/useGameNames';
 import { useMachineFacts } from '@/hooks/useMachineFacts';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
+import { placesResults } from '@/utils/machinePrototype';
 import type { ChestType } from 'clock-generator/light';
 import {
     isContainerChest,
@@ -30,10 +32,12 @@ import {
 } from '@/utils/configForm/formData';
 import { chestLabel } from '@/utils/entityLabel';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
-import { RecipeNotMadeNote } from '@/components/MachineFields';
 import { ChestFields, EntityTypeField } from '../EntityFields';
 import { BeltEditSection } from './belts/BeltsForm';
-import { MachineSettingsFields } from './machines/MachinesForm';
+import { MachineRecipeField, MachineSettingsFields, RecipeNotMadeNote } from './machines/MachineFields';
+import { MachineFactsAccordion } from './machines/MachineFactsAccordion';
+import { machineOutputRoutes } from './machines/machineDetails';
+import { ResultTargetField } from '@/components/ResultTargetField';
 import { DiscardChangesDialog } from '@/components/DiscardChangesDialog';
 import { DraftFooter } from './DraftFooter';
 import { switchedChest } from '@/utils/configForm/edits';
@@ -43,16 +47,11 @@ import type { DrillTargetBuild } from '@/utils/drillTarget';
 import { OutputChestAlert } from '@/components/OutputChestAlert';
 import { ItemPickerField } from '@/components/ItemPickerField';
 import { MINED_NO_QUALITY } from '@/utils/minedItems';
-import { useCraftingMachines, useMachineRecipeOptions } from '@/hooks/useCraftingMachines';
-import { placesResults, recipePatch } from '@/utils/machinePrototype';
-import { ResultTargetField } from '@/components/ResultTargetField';
 import { DrillSpeedField } from '../fields/DrillSpeedField';
 import { InserterConfigPanel } from './inserters/InserterConfigPanel';
 import { InserterIcon } from '@/components/InserterIcon';
 import { DRILL_TYPES, entityTypeLabel } from '@/components/entityTypes';
 import { beltGeometryEditProblem } from '@/utils/inserterMetadata';
-import { MachineFactsAccordion } from './machines/MachineFactsAccordion';
-import { machineOutputRoutes } from './machines/machineDetails';
 import type { OutputTransferSummary } from 'clock-generator/browser';
 import type { RecipeLookup } from '@/worker/types';
 import { OutputTransferPanel } from '@/components/OutputTransferPanel';
@@ -121,6 +120,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
         output_transfers, output_generation_issues, output_transfers_loading,
     } = useConfigurationState();
     const { patchMachine, updateInserter, updateBelt, updateChest, updateDrill, undoable, fixOutputRoute, editOutputInserter } = useConfigurationActions();
+    const crafting_machines = useCraftingMachines();
     const { entity, entityIndex, title, iconName } = useMemo(() => {
         const missing = { entity: null, entityIndex: -1, title: '', iconName: '' };
         if (!entity_type || entity_id === null) return missing;
@@ -183,8 +183,6 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
         memory.replace(next._chest_settings ?? {});
         replace(changedFields(next, converted, keys));
     };
-    const crafting_machines = useCraftingMachines();
-    const machine_recipes = useMachineRecipeOptions(entity_type === 'machine' ? (draft as MachineFormData | null)?.prototype : undefined, recipe_names);
     const [confirm_open, setConfirmOpen] = useState(false);
     const [save_problem, setSaveProblem] = useState<string | null>(null);
     const [route, setRoute] = useState<(() => void) | null>(null);
@@ -268,6 +266,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
     const { facts: machine_facts, error: machine_facts_error, updating: machine_facts_updating } = useMachineFacts(
         machine_entity ?? { recipe: null, productivity: 0, crafting_speed: 1 }, open);
     const saved_machine = entity_type === 'machine' ? entity as MachineFormData | null : null;
+    // The saved routes describe this draft only while it keeps the recipe, machine and result target.
     const routes_match_draft = machine_entity && saved_machine && sameRecipe(machine_entity.recipe, saved_machine.recipe)
         && Object.keys(changedFields(machine_entity, saved_machine, ['prototype', 'result_target'])).length === 0;
     const machine_routes = routes_match_draft ? machineOutputRoutes(output_transfers, output_generation_issues, entity_id) : { transfer: null, issues: [] };
@@ -312,16 +311,15 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                     {machine_entity && (
                         <Box sx={{ p: 2 }}>
                             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                                <ItemPickerField kind="recipe" options={machine_recipes.options} search_only_ids={machine_recipes.search_only} value={machine_entity.recipe}
-                                    onChange={value => updateDraft(entityIndex, recipePatch(machine_entity, value, crafting_machines))}
-                                    label="Recipe" input_aria_label="Recipe" allow_custom />
+                                <MachineRecipeField machine={machine_entity} recipe_names={recipe_names} input_aria_label="Recipe"
+                                    onPatch={patch => updateDraft(entityIndex, patch)} />
                                 <RecipeNotMadeNote machine={machine_entity} sx={{ mt: -1 }} />
                                 <OutputTransferPanel
                                     summary={machine_routes.transfer}
                                     chests={chests} inserters={inserters} belts={belts} facts={machine_facts_updating ? null : machine_facts}
                                     fallback_items={machine_entity.recipe ? getRecipeInfo(machine_entity.recipe)?.results ?? [] : []} loading={Boolean(routes_match_draft && output_transfers_loading)}
                                     generation_issues={machine_routes.issues}
-                                    onFix={item => requestRouteAction(() => fixOutputRoute(entity_id ?? 0, item))}
+                                    onFix={item => requestRouteAction(() => fixOutputRoute(machine_entity.id, item))}
                                     onEditInserter={id => requestRouteAction(() => editOutputInserter(id))}
                                     control={placesResults(machine_entity, crafting_machines) ? <ResultTargetField machine={machine_entity} machine_label={title}
                                         build={drill_target_build} getRecipeInfo={getRecipeInfo} sx={{ width: '100%', mb: 1 }}
@@ -331,7 +329,7 @@ export function EntityEditDialog({ open, onClose, entity_type, entity_id, onDele
                                     onPatch={patch => updateDraft(entityIndex, patch)} />
                             </Box>
                             {machine_entity.recipe && (
-                                <MachineFactsAccordion machine_id={entity_id ?? 0} facts={machine_facts_updating ? null : machine_facts} error={machine_facts_error} heading_level={3} />
+                                <MachineFactsAccordion machine_id={machine_entity.id} facts={machine_facts_updating ? null : machine_facts} error={machine_facts_error} heading_level={3} />
                             )}
                         </Box>
                     )}

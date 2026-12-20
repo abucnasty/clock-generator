@@ -5,19 +5,19 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { encodeBlueprintFileBrowser, importBlueprint, installRunBackend, validateConfig, FactorioDataService, ConfigSchema, type Config, type FactorioData, type ImportQuestion } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { updateBelt } from '@/features/configuration/editor';
-import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
-import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
-import researchJson from '../../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
+import factorioData from '../../../../../clock-generator/resources/data-filtered.json?raw';
+import researchJson from '../../../../../clock-generator/src/import/fixtures/parts/all-research.json?raw';
 import { show } from '@/test/fixtures';
 import { installBrowserSimulatorForTests } from '@/test/browserSimulator';
 import type { PastedBlueprint } from '@/worker/types';
 import type { ComponentProps } from 'react';
 import { BlueprintImportPanel as Panel, BlueprintNotes } from './BlueprintImportPanel';
-import { ImportProvider, useImportActions, useImportState, type ImportPanelActions, type ImportPanelState } from '@/features/imports';
-import { BlueprintMachineValues } from './ImportSettingsPanel';
+import { ImportProvider, useImportActions, useImportState, type ImportPanelActions, type ImportPanelState } from '@/features/import';
+import { BlueprintMachineValues } from '@/features/import/preview/ImportChoices';
 import { settledMadeBuild, workerAnswerOfEntities } from '@/test/madeBuild';
 import { BLUEPRINT_COPY_STEPS } from '@/utils/blueprintPaste';
-import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
+import { PasteFromFactorioDialog } from '@/features/import/PasteFromFactorioDialog';
 import type { RouteCamera } from '@/utils/layoutRouteCamera';
 
 /** A camera a test can pin: the view then frames a belt at the origin, one tile to 24 pixels, so a click lands on a known tile */

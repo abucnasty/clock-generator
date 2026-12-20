@@ -2219,14 +2219,17 @@ describe('ordinary worker ownership', () => {
         expect(latest().is_running).toBe(false);
     });
 
-    it('rejects a mismatched pass, attempt, slot or try before accepting work or errors', async () => {
+    it('rejects a mismatched pass, attempt, slot, try or older dispatch before accepting work or errors', async () => {
         await startGeneration();
         const run_id = answerPlan([remaining]);
         const owner = workers.find(w => w.requests('task').length)!;
         const request = owner.requests('task')[0];
         expect(request.ticket).toMatchObject({ run: String(run_id), attempt: 1, pass: 0, slot: 1, try: 1 });
-        for (const field of ['run', 'attempt', 'pass', 'slot', 'try']) {
-            const ticket = { ...request.ticket!, [field]: 999 };
+        const dispatch = request.ticket!.dispatch!;
+        expect(dispatch).toBeGreaterThan(1);
+        for (const field of ['run', 'attempt', 'pass', 'slot', 'try', 'dispatch']) {
+            // An older dispatch matches every ordinary slot field.
+            const ticket = { ...request.ticket!, [field]: field === 'dispatch' ? dispatch - 1 : 999 };
             owner.send(Object.assign({ type: 'error' as const, runId: run_id, message: 'retired' }, { ticket }));
             owner.send(Object.assign({ type: 'task-completed' as const, runId: run_id, taskId: remaining.id, run: null }, { ticket }));
             expect(latest().error).toBeNull();

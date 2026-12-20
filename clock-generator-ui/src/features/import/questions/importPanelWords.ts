@@ -19,6 +19,9 @@ export const STATE_TEXT: Record<LaneState, { mark: string; text: string }> = {
     conflict: { mark: '!', text: 'Conflict' },
 };
 
+/** The arrow of a belt's heading, beside its name */
+export const HEADING_ARROW: Record<string, string> = { north: '↑', east: '→', south: '↓', west: '←' };
+
 /** The parts of one belt the editor shows one at a time, in the words of their links */
 export const PART_WORDS: Record<Extract<Stop, { kind: 'belt' }>['part'], string> = {
     items: 'Items', rates: 'Export rates', sharing: 'Sharing', end: 'Output end', supply: 'Supply',

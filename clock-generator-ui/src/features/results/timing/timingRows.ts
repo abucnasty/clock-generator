@@ -1,3 +1,4 @@
+import type { EntitySelection } from '@/utils/entitySelector';
 import { compareItems, isItemRef, ItemMap, ItemSet, sameItem, recipeRef, type ItemRef, type RecipeRef, entityLabel } from 'clock-generator/light';
 /** Timing rows from programmed enable windows and the selected simulation recording. */
 import type { Config, TimelineRecording } from 'clock-generator/browser';
@@ -6,6 +7,13 @@ import { normalizeWindows } from '@/utils/wakeWindows';
 import { chestConfigItems } from '@/utils/configForm/formData';
 import { itemChartStyles, type ItemChartStyle } from '@/theme/beltCharts';
 import { timelineStateLabel, timelineStateStyle } from './timelinePresentation';
+
+/** The timing rows of an entity on the build: the inserter itself, or every inserter that takes from or drops into it */
+export function inserterRowsOf(inserters: Config['inserters'] | undefined, entity: EntitySelection): string[] {
+    if (entity.kind === 'inserter') return [`inserter:${entity.id}`];
+    return (inserters ?? []).flatMap((inserter, index) => [inserter.source, inserter.sink].some(end => end.type === entity.kind && end.id === entity.id)
+        ? [`inserter:${inserter.id ?? index + 1}`] : []);
+}
 
 export type TimingView = 'windows' | 'activity' | 'cycles' | 'transfers' | 'flow';
 export type GroupBy = 'route' | 'item' | 'none';

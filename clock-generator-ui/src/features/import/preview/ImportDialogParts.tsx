@@ -1,14 +1,13 @@
-import { Alert, Box, Button, Link, Typography } from '@mui/material';
-import type { ItemRef } from 'clock-generator/light';
+import { Alert, Box, Button, Link, Typography, type SxProps, type Theme } from '@mui/material';
+import { Option, type ItemRef } from 'clock-generator/light';
 import type { ReactNode } from 'react';
 import type { GameNames } from '@/utils/gameNames';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import type { ImportSelections } from '@/utils/pastePreview';
+import type { ImportSelections } from 'clock-generator/light';
 import type { openProfileStore } from '@/utils/researchProfiles';
 import { GroundInserterList } from '@/components/AdvisoryLine';
 import { CLOCK_CAUSES_HEADING, groundInsertersGuidance, groundInsertersHeading, IMPORT_CAUSES_HEADING } from '@/utils/blueprintPaste';
-import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID } from './configImportExportHelpers';
-import type { BlueprintSession } from './configImportExportHelpers';
+import { CLOCK_CAUSES_ID, GROUND_INSERTERS_ID, IMPORT_CAUSES_ID, IMPORT_LINE_ID, IMPORT_PROGRESS_ID, type BlueprintChange } from './pendingImport';
 import type { ImportPreviewState } from './useImportPreviewState';
 
 export interface ConfigImportConfirmDialogProps {
@@ -19,7 +18,7 @@ export interface ConfigImportConfirmDialogProps {
     mined_item_names?: readonly string[];
     names: GameNames;
     itemLabel: (item: string | ItemRef) => string;
-    changeBlueprint: (change: Partial<Pick<BlueprintSession, 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>) => void;
+    changeBlueprint: (change: BlueprintChange) => void;
     handleConfirmImport: () => void;
     handleCancelImport: () => void;
     handleConfirmExited: () => void;
@@ -100,4 +99,28 @@ export function ImportActions({ state, handleConfirmImport, slot, first_blocker 
             {pending_import?.reduction ? 'Import simpler build' : force_full_import ? 'Force import full pasted build' : 'Import Selected'}
         </Button>
     </>;
+}
+
+/** What both confirm dialogs say above their choices */
+export function ChooseWhatToImport({ sx }: { sx?: SxProps<Theme> }) {
+    return <Typography variant="body2" sx={sx}>
+        Choose what to import. Selected parts replace those in your current build; unselected parts stay as they are.
+    </Typography>;
+}
+
+/** The paste's own guidance, where it gives one */
+export function PasteGuidance({ state, sx }: { state: ImportPreviewState; sx?: SxProps<Theme> }) {
+    const guidance = state.pending_import?.guidance;
+    return guidance && Option.match(
+        () => null,
+        (message: string) => <Alert severity="warning" sx={sx}>{message}</Alert>,
+    )(guidance);
+}
+
+/** Why a copy section imports with all its machines: its copies split was not chosen and none is being checked */
+export function CopyFallbackLine({ state, sx }: { state: ImportPreviewState; sx?: SxProps<Theme> }) {
+    const { default_copy_plan, complete_preview, checking_plan, selected_plan, copy_fallback_reason } = state;
+    return default_copy_plan && complete_preview && !checking_plan && !selected_plan && <Typography variant="body2" color="text.secondary" sx={sx}>
+        {copy_fallback_reason} This section will import with all its machines.
+    </Typography>;
 }

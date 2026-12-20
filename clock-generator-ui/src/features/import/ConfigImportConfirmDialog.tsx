@@ -1,11 +1,9 @@
-import { Alert, Typography } from '@mui/material';
 import { useState } from 'react';
-import { canonicalRate, Option } from 'clock-generator/light';
 import { AppDialog } from '@/controls/AppDialog';
 import { BlueprintConfirmDialog } from './BlueprintConfirmDialog';
-import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from './ImportDialogParts';
-import { ImportChoices } from './ImportSettingsPanel';
-import { ImportSimplification } from './ImportSimplification';
+import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from '@/features/import/preview/ImportDialogParts';
+import { ImportChoices } from '@/features/import/preview/ImportChoices';
+import { ImportSimplification } from '@/features/import/preview/ImportSimplification';
 import { importReduction } from '@/utils/importReduction';
 
 /**
@@ -26,28 +24,18 @@ function PlainConfirmDialog({
     handleSelectionChange, toggleBlueprintTarget,
 }: ConfigImportConfirmDialogProps) {
     const {
-        pending_import, setPendingImport, import_selections, setImportSelections, blueprint_asked, complete_preview, simplification_config,
-        checking_plan, default_copy_plan, selected_plan, copy_fallback_reason,
+        pending_import, setPendingImport, import_selections, setImportSelections, blueprint_asked, simplification_config, simplification_key,
     } = state;
     return (
         <AppDialog open={pending_import !== null} max_width={blueprint_asked ? 'md' : undefined} onClose={handleCancelImport} title="Confirm Import from Factorio" disable_restore_focus onExited={handleConfirmExited}
             cancel="Cancel" actions={<ImportActions state={state} handleConfirmImport={handleConfirmImport} />}>
             <PasteAlerts state={state} />
-            <Typography variant="body2" sx={{ mb: 2 }}>
-                Choose what to import. Selected parts replace those in your current build; unselected parts stay as they are.
-            </Typography>
-            
-            {pending_import?.guidance && Option.match(
-                () => null,
-                (message: string) => <Alert severity="warning" sx={{ mb: 2 }}>{message}</Alert>,
-            )(pending_import.guidance)}
-
-            {default_copy_plan && complete_preview && !checking_plan && !selected_plan && <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                {copy_fallback_reason} This section will import with all its machines.
-            </Typography>}
+            <ChooseWhatToImport sx={{ mb: 2 }} />
+            <PasteGuidance state={state} sx={{ mb: 2 }} />
+            <CopyFallbackLine state={state} sx={{ mb: 1 }} />
             {pending_import && !pending_import.blueprint && <ImportSimplification config={simplification_config} applied={pending_import.reduction}
                 onRepeated={source_key => {
-                    if (simplification_config && source_key === JSON.stringify(canonicalRate(simplification_config)) && pending_import.repeated_source_key !== source_key)
+                    if (simplification_key !== null && source_key === simplification_key && pending_import.repeated_source_key !== source_key)
                         setPendingImport(current => current === pending_import ? { ...current, repeated_source_key: source_key } : current);
                 }}
                 onRestore={() => {
@@ -55,7 +43,7 @@ function PlainConfirmDialog({
                     if (pending_import.original_selections) setImportSelections(pending_import.original_selections);
                 }}
                 onSimplify={plan => {
-                    if (!simplification_config || plan.sourceConfigKey !== JSON.stringify(canonicalRate(simplification_config))) return;
+                    if (!simplification_config || plan.sourceConfigKey !== simplification_key) return;
                     const candidate = plan.candidate;
                     setPendingImport({
                         ...pending_import,

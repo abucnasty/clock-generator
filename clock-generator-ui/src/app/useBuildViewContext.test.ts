@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultConfig } from '@/utils/configForm/formData';
 import { contextKeyOf, defaultBuildViewContext, readBuildViewContext, writeBuildViewContext } from '@/utils/buildViewContext';
-import { serializeConfig } from '@/hooks/persistedConfigStorage';
+import { serializeConfig } from '@/features/configuration/build/savedBuild';
 import { useBuildViewContext } from './useBuildViewContext';
 
 let options: Omit<Parameters<typeof useBuildViewContext>[0], 'form_key'>;

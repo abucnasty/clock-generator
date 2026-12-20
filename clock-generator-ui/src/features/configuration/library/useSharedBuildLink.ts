@@ -4,7 +4,7 @@ import { askEngine } from '@/worker/engineClient';
 import { refusedConfigOf } from '@/worker/types';
 import { retiredPeriodSettingsOf, retiredPeriodSettingsSentence, type ConfigFormatProblem } from 'clock-generator/light';
 import { decodeShareLink, readShareHash, shareInvalidMessage, shareRetiredMessage, SHARE_PROBLEM_MESSAGES, type SharedBuild } from '@/utils/shareLink';
-import { readConfigFile } from '@/worker/formConfig';
+import { readConfigFile } from '@/utils/configForm/formConfig';
 import { useNotify } from '@/hooks/useMessages';
 
 interface QueuedLink {

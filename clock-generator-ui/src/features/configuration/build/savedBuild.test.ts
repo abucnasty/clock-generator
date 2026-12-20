@@ -5,8 +5,8 @@ import { configToFormData, formDataToConfig } from '@/utils/configForm/configMap
 import * as edits from '@/utils/configForm/edits';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
 import { backupKey } from '@/utils/buildLibrary';
-import { readConfigFile } from '@/worker/formConfig';
-import { backUpSavedConfig, readSavedConfig, savedFormatProblem, serializeConfig } from './persistedConfigStorage';
+import { readConfigFile } from '@/utils/configForm/formConfig';
+import { backUpSavedConfig, readSavedConfig, savedFormatProblem, serializeConfig } from './savedBuild';
 import { outputChestIssues } from '@/utils/outputChestIssues';
 import { beltPickupSinkRefusal, BufferChestConfigSchema } from 'clock-generator/browser';
 

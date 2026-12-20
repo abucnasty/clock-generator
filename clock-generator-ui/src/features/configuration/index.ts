@@ -13,3 +13,7 @@ export { useUndoableActions } from './useUndoableActions';
 export { useBuildLibrary, type BuildLibraryControls } from './library/useBuildLibrary';
 export { BuildSwitcher } from './library/BuildSwitcher';
 export { BuildLibraryDialogs } from './library/BuildLibraryDialogs';
+// The open build's edits; the shell passes in the saved form it keeps in browser storage. The saved-build text format
+// is the pure ./build/savedBuild module, which hosts and tests import directly.
+export { useConfigForm } from './build/useConfigForm';
+export type { BuildMutationSnapshot } from './build/savedBuild';

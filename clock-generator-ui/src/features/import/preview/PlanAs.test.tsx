@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installRunBackend, applyResearch, FactorioDataService, planRepeatedUnitConversion, validateConfig, type Config, type RepeatedUnitConversionPlan, type ResearchBlock } from 'clock-generator/browser';
 import { useState } from 'react';
-import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from '../../../../../clock-generator/resources/data-filtered.json?raw';
 import type { CheckedRepeatedUnitConversion } from '@/worker/types';
 import { PlanAs } from './PlanAs';
 import { planUnitOutline, usePlanAs } from './planAsState';

@@ -4,11 +4,10 @@ import { admitBrowser, validateAdmission, type Admission, type BrowserInput } fr
 import { BrowserAttempt } from './browserAttempt';
 import type { InternalError } from '@/utils/internalError';
 import type { ValidationDiagnostic } from '@/utils/buildValidation';
-import { useSyncExternalStore } from 'react';
-import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, GenerationProgress, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
+import type { Config, ConfigValidation, LogMessage, SerializableClockWindows, SerializableTransferHistory, PortableStateTransitionHistory, SwingBackoffReport, ClockAlternativeContext, ClockAlternativeTask, NotMadeClock, OutputSwingReport, RegionLayerInput, SmallerTimeStudyAllowanceState, FindPreviewEntry, FindPreviewEvent, FindWithdrawal } from 'clock-generator/browser';
 import { canonicalVerificationJson, ORDINARY_MODEL_VERSION, openOrdinary, advanceOrdinary, taktWitnessTaskOf, ordinaryListing, continueOrdinaryPass, type OrdinaryState, type OrdinaryTicket, deeperVerificationSignature, fillsAreObserved, proofRequested, REGION_LAYER_LABEL, SHORT_PERIOD_CLOCK_ID, TAKT_WITNESS_MAKER } from 'clock-generator/light';
 import type { FindPreviewTracker } from 'clock-generator/light';
-import type { CraftingMachineData, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '@/worker/types';
+import type { CraftingMachineData, DispatchTicket, PricedProofRequest, ProofIdentity, ProofReplays, RecipeLookup, WorkerRequest, PlannedResponse, PrimaryCompletedResponse, RepeatedUnitsRecovery, ShortPeriodCompletedResponse, TaskCompletedResponse } from '@/worker/types';
 import type { ClockAlternativeRunView, ClockAlternativeView, FuelViewData, ShiftOptionsView, GenerationAssumptions } from '@/worker/resultTypes';
 import { proofClocksOf } from '@/worker/types';
 import { totalTicks, CORE_LOG_PREFIX, coreSummaryOf, type CoreTally, type CoreTaskCounts } from '@/worker/coreTally';
@@ -20,6 +19,7 @@ import type { GameNames } from '@/utils/gameNames';
 import { pendingClockName } from '@/utils/strategyNames';
 import type { RunStop, ShownResults } from '@/features/results/storage/keptResults';
 import type { StartupProgress } from '@/utils/startupSteps';
+import { reportProgress, type GenerationProgressStore } from './progress/generationProgress';
 
 /**
  * Where the check stands. `config` is the config the result or error is for, so the page can tell when
@@ -139,42 +139,10 @@ export interface UseSimulationWorkerResult {
 }
 
 
-export const PRIMARY_STEP = 'First clock';
-
-
 /** The startup steps this hook takes (see StartupProgress) */
 export type SimulatorStartup = Pick<StartupProgress, 'data_loaded' | 'engine_ready' | 'workers_ready'>;
 
 export const NOT_STARTED: SimulatorStartup = { data_loaded: false, engine_ready: false, workers_ready: false };
-
-
-export interface GenerationProgressStore {
-    get: () => GenerationProgress | null;
-    set: (progress: GenerationProgress | null) => void;
-    subscribe: (listener: () => void) => () => void;
-}
-
-
-export function createProgressStore(): GenerationProgressStore {
-    let value: GenerationProgress | null = null;
-    const listeners = new Set<() => void>();
-    return {
-        get: () => value,
-        set: (progress) => {
-            value = progress;
-            listeners.forEach(listener => listener());
-        },
-        subscribe: (listener) => {
-            listeners.add(listener);
-            return () => listeners.delete(listener);
-        },
-    };
-}
-
-
-export function useGenerationProgress(store: GenerationProgressStore): GenerationProgress | null {
-    return useSyncExternalStore(store.subscribe, store.get);
-}
 
 
 export function workerPoolSize(): number {
@@ -235,6 +203,15 @@ export interface DeeperSearchSource {
     short_period?: ShortPeriodCompletedResponse;
 }
 
+/** The priced proof a finished generation asked for, with the selected clock it belongs to */
+export interface FinishedProof {
+    worker: Worker;
+    run_id: number;
+    identity: ProofIdentity;
+    occurrence: string;
+    output: string;
+}
+
 
 /**
  * One generation: a plan on one worker, then its tasks spread over the pool. The searches that only run when needed
@@ -244,7 +221,7 @@ export interface Generation {
     attempt?: BrowserAttempt;
     original: Config;
     data_revision: string;
-    tickets: Map<Worker, { ticket: import('@/worker/types').DispatchTicket; planned: boolean }>;
+    tickets: Map<Worker, { ticket: DispatchTicket; planned: boolean }>;
     search?: OrdinaryState;
     comparison_config?: Config;
     onQualifiedCompletion?: (selected: ClockAlternativeView) => void;
@@ -622,7 +599,7 @@ export function reuseTask(g: Generation, task: ClockAlternativeTask,
     return true;
 }
 
-export function reusePlan(generation: Generation, reportProgress: (generation: Generation) => void): boolean {
+export function reusePlan(generation: Generation, progress: GenerationProgressStore): boolean {
     if (fillsAreObserved()) return false;
     const kept = generation.resume?.passes.get(generation.plan_wait);
     if (!kept?.primary) return false;
@@ -672,7 +649,7 @@ export function reusePlan(generation: Generation, reportProgress: (generation: G
     acceptPlan(generation, plan, candidate);
     restoreFindConfirmation(generation, primary.primary, kept.primary.find_confirmation);
     rememberReusedProofs(generation, primary.proofReplays);
-    reportProgress(generation);
+    reportProgress(progress, generation);
     acceptPrimary(generation, { ...primary, primary: prepared.run });
     return true;
 }

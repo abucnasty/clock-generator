@@ -1,4 +1,4 @@
-import { isPositiveRate, exactRateUnits, RATE_PRECISION_ERROR, itemLabel as defaultItemLabel, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
+import { isPositiveRate, exceedsRatePrecision, RATE_PRECISION_ERROR, itemLabel as defaultItemLabel, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import { COPIES_POSITIVE_PROBLEM, copiesProblem } from './copiesProblem';
 import type { InserterCoverageIssue } from 'clock-generator/browser';
 import type { CheckStatus } from './checkThenGenerate';
@@ -112,9 +112,8 @@ export function problemsOf({ setpoint, machines, machines_max = null, fluid = fa
     if (copies_issue) {
         problems.push({ text: copies_issue, target: { kind: 'target-copies' } });
     }
-    if (!copies_issue && typeof setpoint.items_per_second === 'object') {
-        try { exactRateUnits(setpoint.items_per_second, setpoint.copies); }
-        catch { problems.push({ text: RATE_PRECISION_ERROR, target: { kind: 'target-rate' } }); }
+    if (exceedsRatePrecision(setpoint.items_per_second, setpoint.copies)) {
+        problems.push({ text: RATE_PRECISION_ERROR, target: { kind: 'target-rate' } });
     }
     if (machines.length === 0) {
         problems.push({ text: PROBLEM_TEXT.noMachines, target: { kind: 'add-machine' } });

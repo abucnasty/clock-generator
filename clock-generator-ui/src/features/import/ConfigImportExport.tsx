@@ -4,7 +4,7 @@ import { configFormatProblem, isItemRef, retiredPeriodSettingsProblem, sameItem,
 import { useRef, useState, useCallback, useImperativeHandle, useLayoutEffect } from 'react';
 import type { Config } from 'clock-generator/browser';
 import { Option } from 'clock-generator/light';
-import { readConfigFile } from '@/worker/formConfig';
+import { readConfigFile } from '@/utils/configForm/formConfig';
 import { useDismissMessage, useNotify } from '@/hooks/useMessages';
 import { useGameNames } from '@/hooks/useGameNames';
 import { countOf, describePaste, exampleUndoMessage, UNDO_IMPORT_MESSAGE, UNDO_RESET_MESSAGE } from '@/utils/undoSnapshot';
@@ -14,7 +14,7 @@ import { targetToFill } from '@/utils/pasteTarget';
 import type { ExampleBuild } from '@/utils/exampleBuilds';
 import { focusSetpointHeading } from '@/utils/introCard';
 import { createDefaultConfig } from '@/utils/configForm/formData';
-import type { ImportSelections } from '@/utils/pastePreview';
+import type { ImportSelections } from 'clock-generator/light';
 import { buildFileName } from '@/utils/buildLibrary';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { canShare, encodeShareLink, SHARE_COPIED_MESSAGE, SHARE_FALLBACK_TEXT, SHARE_TOO_BIG_MESSAGE, SHARE_UNSUPPORTED_MESSAGE, shareLinkNotice, shareLongMessage } from '@/utils/shareLink';
@@ -24,14 +24,16 @@ import { AppDialog } from '@/controls/AppDialog';
 import { RefusedConfigDialog, type RefusedKind } from '@/components/RefusedConfigDialog';
 import { ConfigImportConfirmDialog } from './ConfigImportConfirmDialog';
 import { PasteFromFactorioDialog } from './PasteFromFactorioDialog';
-import { useImportPreviewState } from './useImportPreviewState';
+import { useImportPreviewState } from '@/features/import/preview/useImportPreviewState';
 import { ExamplesDialog } from './ExamplesDialog';
 import { BLUEPRINT_FAILED_PROMPT, BLUEPRINT_PROMPTS, isJsonText } from '@/utils/blueprintPaste';
 import { openProfileStore, STARTING_TEMPLATE_ID } from '@/utils/researchProfiles';
 import { researchChoiceOf } from '@/utils/researchLine';
 import type { ImportInputs } from 'clock-generator/browser';
-import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, freshImportSelections, hasCurrentProduct, isSidecarExportText, machineNumbersOf, withRouteGeometry } from './configImportExportHelpers';
-import type { BlueprintSession, ConfigImportExportProps, PendingImport, PreparedLink } from './configImportExportHelpers';
+import { CONFIG_COPIED_MESSAGE, CONFIG_COPY_FAILED_MESSAGE, EXAMPLE_FAILED_MESSAGE, SAVED_MESSAGE, configurationFileText, isSidecarExportText, withRouteGeometry } from './configImportExportHelpers';
+import type { ConfigImportExportProps, PreparedLink } from './configImportExportHelpers';
+import { freshImportSelections, hasCurrentProduct, machineNumbersOf, type BlueprintChange, type BlueprintSession, type PendingImport } from '@/features/import/preview/pendingImport';
+import { withoutBoundaryAnswers } from '@/features/import/questions/answers';
 import { ConfigImportExportMenu } from './ConfigImportExportMenu';
 
 export function ConfigImportExport({
@@ -414,7 +416,7 @@ export function ConfigImportExport({
     }, [pendingOf, settle, heldItem, live_blueprint_ref, setBlueprintAskOut, setPendingImport]);
 
     /** A change in the dialog of a pasted blueprint; the import is asked again where the change can move what it gives */
-    const changeBlueprint = useCallback((change: Partial<Pick<BlueprintSession, 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>) => {
+    const changeBlueprint = useCallback((change: BlueprintChange) => {
         const current = pending_import?.blueprint;
         if (!current) return;
         const fluids = current.pasted.fluid_products ?? [];
@@ -427,7 +429,7 @@ export function ConfigImportExport({
             ...(change.selection !== undefined && { prefer_whole_section: false }),
             ...((change.product !== undefined || (change.selection !== undefined && current.product !== undefined)) && {
                 // A shared boundary can carry a different item in the next selection.
-                answers: Object.fromEntries(Object.entries(current.answers).filter(([key]) => !/^lane-(export|supply):/.test(key))),
+                answers: withoutBoundaryAnswers(current.answers),
                 product: change.product, setpoint: emptyRow(current.setpoint.copies), suggested: true, item_edited: false,
             }) };
         if (change.setpoint) setImportSelections(selections => selections.target ? selections : { ...selections, target: true });

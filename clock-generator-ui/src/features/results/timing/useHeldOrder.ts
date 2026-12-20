@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
-import { heldOrderOf } from '../recommendedClock';
+import { heldOrderOf } from '../clockTable';
 
 /**
  * The order the rows of a list of clocks hold while a run adds clocks (heldOrderOf), kept from the render before; none

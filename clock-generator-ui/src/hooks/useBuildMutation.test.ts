@@ -3,7 +3,7 @@ import { itemRef as fixtureItem } from "clock-generator/light";
 import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePersistedConfigForm } from './usePersistedConfigForm';
-import type { BuildMutationSnapshot } from './persistedConfigStorage';
+import type { BuildMutationSnapshot } from '@/features/configuration/build/savedBuild';
 import { useUndo } from './useUndo';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { formDataToConfig } from '../utils/configForm/configMapping';
@@ -19,7 +19,7 @@ vi.mock('./useMessages', () => ({ useNotify: () => notify, useDismissMessage: ()
 
 function useBuild() {
     const owner = usePersistedConfigForm();
-    return { ...owner, ...useUndo(owner.config, owner.setConfig, owner.isLoaded, owner.library.current_id) };
+    return { ...owner, ...useUndo(owner.config, owner.setConfig, owner.is_loaded, owner.library.current_id) };
 }
 type Build = ReturnType<typeof useBuild>;
 let rendered: RenderHookResult<Build, unknown>;
@@ -82,14 +82,14 @@ describe('async build loading ownership', () => {
         if (outcome === 'valid') initial.resolve(null);
         if (outcome === 'failed') initial.reject(new Error('Old worker failure'));
         await tick();
-        expect(latest().isLoaded).toBe(false);
+        expect(latest().is_loaded).toBe(false);
         expect(localStorage.getItem(buildKey('default'))).toBe(JSON.stringify({ format: 2, ...saved }));
-        expect(latest().loadError).toBeNull();
-        expect(latest().loadNotice).toBeNull();
+        expect(latest().load_error).toBeNull();
+        expect(latest().load_notice).toBeNull();
         newer.resolve(null);
         expect(await settle(loading)).toBe(true);
         expect(before).toHaveBeenCalledOnce();
-        expect(latest().isLoaded).toBe(true);
+        expect(latest().is_loaded).toBe(true);
         expect(latest().config.setpoint.copies).toBe(4);
     });
 
@@ -99,7 +99,7 @@ describe('async build loading ownership', () => {
         newer.resolve('Invalid newer config');
         expect(await settle(loading)).toBe(false);
         if (!initial_first) { initial.resolve(null); await tick(); }
-        expect(latest().isLoaded).toBe(true);
+        expect(latest().is_loaded).toBe(true);
         expect(latest().config.setpoint).toEqual(saved.setpoint);
     });
 
@@ -109,9 +109,9 @@ describe('async build loading ownership', () => {
         const older = pendingCheck(), newer = pendingCheck();
         mount({ reactStrictMode: true });
         older.resolve(null); await tick();
-        expect(latest().isLoaded).toBe(false);
+        expect(latest().is_loaded).toBe(false);
         newer.resolve(null); await tick();
-        expect(latest().isLoaded).toBe(true);
+        expect(latest().is_loaded).toBe(true);
         expect(latest().config.setpoint).toEqual(saved.setpoint);
     });
 
@@ -125,7 +125,7 @@ describe('async build loading ownership', () => {
         expect(await settle(open_first)).toBe(false);
         expect(latest().library.current_id).toBe(second);
         expect(latest().config.setpoint.item).toEqual(fixtureItem("copper-cable"));
-        expect(latest().loadNotice).toBeNull();
+        expect(latest().load_notice).toBeNull();
         expect(localStorage.getItem(backupKey(first))).toBeNull();
     });
 
@@ -276,7 +276,7 @@ describe('authoritative build mutation with whole-build Undo', () => {
         expect(returned.revision).toBeGreaterThan(initial.revision);
         check.resolve(null); await tick();
         expect(hook.captureBuildMutation().form).toBe(initial.form);
-        expect(latest().isLoaded).toBe(true);
+        expect(latest().is_loaded).toBe(true);
         expect(hook.commitBuildReplacement(initial, saved, vi.fn())).toBe(false);
     });
 });

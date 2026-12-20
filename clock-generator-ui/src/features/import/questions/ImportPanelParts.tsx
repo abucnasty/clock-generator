@@ -11,7 +11,7 @@ import type { PastedBlueprint } from '@/worker/types';
 import { EntitySelector } from '@/components/EntitySelector';
 import { ImportPairedEditor, type PairLayout } from './ImportPairedEditor';
 import { useGameNames } from '@/hooks/useGameNames';
-import { PART_WORDS, sessionValueText, STATE_TEXT } from './importPanelWords';
+import { HEADING_ARROW, PART_WORDS, sessionValueText, STATE_TEXT } from './importPanelWords';
 import { SUBJECT_HEADING } from './importPicture';
 
 /** The subject's heading: the one the dialog focuses, and the place Back sits on a return visit */
@@ -22,8 +22,6 @@ export function SubjectHeading({ text, back, active = true, extra }: { text: str
         {extra}
     </Box>;
 }
-
-const ARROWS: Record<string, string> = { north: '↑', east: '→', south: '↓', west: '←' };
 
 type Session = ReturnType<typeof useImportSession>;
 
@@ -61,7 +59,7 @@ export function Editor({ stop, rows, pasted, pair, nameOf, answers, onAnswer, on
     const gone = own.length === 0 && (stop.kind !== 'belt' || stop.part !== 'items' || lineAtPlace({ layout: pasted.layout }, stop.place) === null);
     const lost = useLostFields(stop, own, row => row.lane !== undefined && row.kind !== 'output-end' ? `${nameOf(stop, row)}, lane ${row.lane}` : nameOf(stop, row));
     const scope = pasted.selection ? ` (${pasted.selection.units.length} ${pasted.selection.units.length === 1 ? 'unit' : 'units'} selected)` : '';
-    const heading = stop.kind === 'belt' && pair?.heading ? <><span aria-hidden="true">{ARROWS[pair.heading]} </span>{pair.heading[0].toUpperCase() + pair.heading.slice(1)}</> : null;
+    const heading = stop.kind === 'belt' && pair?.heading ? <><span aria-hidden="true">{HEADING_ARROW[pair.heading]} </span>{pair.heading[0].toUpperCase() + pair.heading.slice(1)}</> : null;
     const first_open = session.first_open;
     return <Box role="region" aria-label="Question" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <SubjectHeading text={nameOf(stop, own[0])} back={back} extra={<>

@@ -1,4 +1,4 @@
-import { CraftingSpeedField, ProductivityField } from '@/components/MachineFields';
+import { CraftingSpeedField, ProductivityField } from '@/controls/CraftingNumberFields';
 import { Add, Delete } from '@mui/icons-material';
 import { Box, Button, IconButton, Typography } from '@mui/material';
 import { formatNumberText } from '@/utils/numberText';

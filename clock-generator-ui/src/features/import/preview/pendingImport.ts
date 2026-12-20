@@ -1,24 +1,13 @@
-import type { StorageLike } from '@/utils/buildLibrary';
-import type { MachineFormData, ConfigFormData } from '@/utils/configForm/formData';
-import { DarkModeOutlined, LightModeOutlined, BrightnessAutoOutlined } from '@mui/icons-material';
-import { canonicalRate, sameItem, withConfigFormat, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
-import type { ReactNode, Ref } from 'react';
+import type { MachineFormData } from '@/utils/configForm/formData';
+import { type ImportSelections, canonicalRate, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
 import type { Config, RepeatedUnitConversionPlan, SuggestedTarget, ImportInputs, LayoutRoutePiece } from 'clock-generator/browser';
-import type { DisplayScheme } from '@/utils/displayPreferences';
-import { isBuildFile } from '@/utils/sidecarExport';
 import type { TargetValues } from '@/utils/pasteTarget';
-import type { ImportSelections, PasteCategory, PasteReferenceWarning } from '@/utils/pastePreview';
+import type { PasteReferenceWarning } from '@/utils/pastePreview';
 import type { PastedEntities, PastedBlueprint } from '@/worker/types';
 import type { ImportReduction } from '@/utils/importReduction';
 
 /** A value of a machine the user typed over in the dialog, by the machine's entity number in the blueprint */
 export type MachineOverrides = Readonly<Record<number, { crafting_speed?: number; productivity?: number }>>;
-
-export const SAVED_MESSAGE = 'Build saved to a file.';
-
-export const CONFIG_COPIED_MESSAGE = 'Configuration copied.';
-
-export const CONFIG_COPY_FAILED_MESSAGE = 'Could not copy the configuration. Check your clipboard permissions and try again.';
 
 export const TARGET_CAPTION_ID = 'paste-target-caption';
 
@@ -34,17 +23,11 @@ export const IMPORT_LINE_ID = 'paste-import-line';
 
 export const IMPORT_PROGRESS_ID = 'paste-import-progress';
 
-export const PASTE_CATEGORIES: readonly PasteCategory[] = ['machines', 'drills', 'inserters', 'belts', 'chests'];
-
-export const EXAMPLE_FAILED_MESSAGE = 'Could not load the example. Check your connection and try again.';
 
 export const freshImportSelections = (): ImportSelections => ({ target: false, machines: true, drills: true, inserters: true, belts: true, chests: true });
 
-
-/** The configuration text shared by Save configuration file and Copy configuration. */
-export function configurationFileText(config: Config): string {
-    return JSON.stringify(withConfigFormat(canonicalRate(config)), null, 2);
-}
+/** The key a repeated-unit plan is checked for: the same configuration always gives the same key */
+export const planSourceKey = (config: Config): string => JSON.stringify(canonicalRate(config));
 
 
 /**
@@ -78,22 +61,8 @@ export interface BlueprintSession {
     route_pieces?: readonly LayoutRoutePiece[];
 }
 
-/** The answers without `key`: the import's own default or assumption applies again */
-export function withoutAnswer(answers: ImportInputs['answers'], key: string): ImportInputs['answers'] {
-    return Object.fromEntries(Object.entries(answers).filter(([name]) => name !== key));
-}
-
-/**
- * A reply with the route pieces the session keeps: the reply's own where it gives them (the first reply for a text), else
- * the kept ones put back on the whole paste's layout (the cut's whole, or the reply itself where it is not cut)
- */
-export function withRouteGeometry(pasted: PastedBlueprint, kept: readonly LayoutRoutePiece[] | undefined): { pasted: PastedBlueprint; route_pieces: readonly LayoutRoutePiece[] | undefined } {
-    const whole = pasted.whole ?? pasted;
-    const given = whole.layout.route_pieces;
-    if (given !== undefined || kept === undefined) return { pasted, route_pieces: given ?? kept };
-    const layout = { ...whole.layout, route_pieces: kept as LayoutRoutePiece[] };
-    return { pasted: pasted.whole ? { ...pasted, whole: { ...pasted.whole, layout } } : { ...pasted, layout }, route_pieces: kept };
-}
+/** What the dialog of a pasted blueprint can change in its session; the import is asked again where it can move the answer */
+export type BlueprintChange = Partial<Pick<BlueprintSession, 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>;
 
 export function hasCurrentProduct(session: BlueprintSession): boolean {
     const selected = session.pasted.selection;
@@ -101,23 +70,6 @@ export function hasCurrentProduct(session: BlueprintSession): boolean {
     return choice !== undefined && choice.unavailable === undefined && selected != null && sameItem(selected.product, choice.item)
         && selected.units.length === choice.units.length && selected.units.every(unit => choice.units.includes(unit))
         && sameItem(session.setpoint.item, choice.item);
-}
-
-
-export const THEME_CHOICES = [
-    { scheme: 'dark', label: 'Theme: Dark', icon: DarkModeOutlined },
-    { scheme: 'light', label: 'Theme: Light', icon: LightModeOutlined },
-    { scheme: 'system', label: 'Theme: Auto (device)', icon: BrightnessAutoOutlined },
-] satisfies { scheme: DisplayScheme; label: string; icon: typeof DarkModeOutlined }[];
-
-
-/** JSON that parses and is not a build file: an export of the Sidecar mod, which the site no longer reads */
-export function isSidecarExportText(text: string): boolean {
-    try {
-        return !isBuildFile(JSON.parse(text));
-    } catch {
-        return false;
-    }
 }
 
 
@@ -180,79 +132,4 @@ export interface PendingImport extends PastedEntities {
     /** The Target Output the paste can fill in, and where it came from; null when it could not tell */
     fill: { values: TargetValues<SetpointRate, ItemRef>; source: SuggestedTarget['source']; belt_limit?: SuggestedTarget['belt_limit'];
         build_limit?: SuggestedTarget['build_limit'] } | null;
-}
-
-
-/** The shell starts an import from the intro card and retires it when the build changes. */
-export interface BuildEntryHandle {
-    /** Reads the clipboard, so it must be called from the click itself */
-    pasteFromFactorio: () => void;
-    openExamples: () => void;
-    retireEntry: () => void;
-}
-
-
-export interface ConfigImportExportProps {
-    profile_storage: StorageLike;
-    onEntryStart?: () => void;
-    ref?: Ref<BuildEntryHandle>;
-    /** Null disables Save build file */
-    config: Config | null;
-    /** Raw destination counts/references remain available even while the build cannot be exported. */
-    current_form: ConfigFormData;
-    /** The form's Target Output, which a paste fills in only when its recipe is empty */
-    target: TargetValues;
-    onImport: (config: Config, prototypeSource?: 'sample') => void;
-    /** Commits a selected paste as one form edit, preserving retained raw fields and row identity. */
-    onApplyPaste: (form: ConfigFormData) => void;
-    onReset: () => void;
-    /** Called after Open, Paste, an example or Reset replaced the build, so the clocks and the check of the old one go */
-    onBuildReplaced: () => void;
-    /** Call just before the build is replaced, so the app can snapshot it for Undo; the message says what happened */
-    onUndoable: (message: string) => void;
-    /** "Getting started": shows the intro card again */
-    onShowIntro: () => void;
-    /**
-     * The header's Paste is the next step, and so the filled button: a blank build with the intro card closed. With the card
-     * shown its own Paste is the filled one; with a build, Generate or Copy is (one filled next step per state)
-     */
-    paste_is_next_step: boolean;
-    /** The open build's own name, which a share link carries; null when it is named after its target recipe */
-    build_name: string | null;
-    /** The open build's title, which Save build file names the file after */
-    build_title: string;
-    /**
-     * Items of the page's own put in ⋮ after Getting started (Terms, Developer tools): this menu shows them and calls
-     * them with the ⋮ button, which a popover they open can hang from. One with `checked` is a check item.
-     */
-    tools_menu_items?: ToolsMenuItem[];
-    /** Place the entry action and global menu in separate toolbar groups. */
-    renderControls?: (paste: ReactNode, menu: ReactNode) => ReactNode;
-    onInstall?: () => void;
-    onCheckOnly?: () => void;
-    check_disabled?: boolean;
-    /** Opens the research profiles; the menu shows its item only when this is given */
-    onOpenResearchProfiles?: () => void;
-    /** The items a question of a pasted blueprint and its setpoint can name */
-    item_names?: string[];
-    /** What a drill can mine, for the question of what a pasted drill mines */
-    mined_item_names?: readonly string[];
-}
-
-
-/** A share link made when the ⋮ menu opens, so a click can copy it at once; tagged with the build it was made for */
-export interface PreparedLink {
-    tag: string;
-    promise: Promise<string>;
-    link: string | null;
-}
-
-
-export interface ToolsMenuItem {
-    key: string;
-    label: string;
-    icon: ReactNode;
-    /** A setting that is on or off: the item is a menuitemcheckbox, ticked while on */
-    checked?: boolean;
-    onClick: (menuButton: HTMLElement | null) => void;
 }

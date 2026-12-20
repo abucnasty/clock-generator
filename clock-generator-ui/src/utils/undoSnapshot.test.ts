@@ -1,7 +1,7 @@
 import { itemRef as fixtureItem, ChestType, Option } from 'clock-generator/light';
 import { describe, expect, it } from 'vitest';
 import type { Config, InserterCoverageIssue } from 'clock-generator/browser';
-import { readSavedConfig, serializeConfig } from '../hooks/persistedConfigStorage';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { build, inserter } from '../test/fixtures';
 import { selectionLabel } from './bulkEdit';
 import { configToFormData, formDataToConfig } from './configForm/configMapping';

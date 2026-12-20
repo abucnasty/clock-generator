@@ -3,16 +3,18 @@ import type { Config } from 'clock-generator/browser';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { removeEntity, reorderEntity } from '@/utils/configForm/rowEdits';
 import * as formEdits from '@/utils/configForm/edits';
-import { patchMachine, updateBelt, updateInserter, updateInserters, updateMachine } from '@/features/configuration/editor';
 import type { ConfigFormData, MachineFormData } from '@/utils/configForm/formData';
 import { applyInserterFix } from '@/utils/configForm/inserterFix';
-import { usePersistedConfigForm } from './usePersistedConfigForm';
+import type { usePersistedConfigForm } from '@/hooks/usePersistedConfigForm';
+import { patchMachine, updateBelt, updateInserter, updateInserters, updateMachine } from '../editor';
 
-export function useConfigForm() {
-    const { config, setConfig, resetConfig, captureBuildMutation, commitBuildReplacement,
-        isLoaded, loadError, unchecked, loadNotice, dismissLoadNotice, library } = usePersistedConfigForm();
+/**
+ * The open build as the page edits it. The shell passes in the saved form it holds in browser storage; this adds the
+ * edits, each a plain function of the form state, and the engine config read from it.
+ */
+export function useConfigForm(saved: ReturnType<typeof usePersistedConfigForm>) {
+    const { config, setConfig, unchecked } = saved;
 
-    // Each edit applies its plain function of the form state
     const edits = useMemo(() => {
         const edit = <A extends unknown[]>(fn: (prev: ConfigFormData, ...args: A) => ConfigFormData) =>
             (...args: A) => setConfig((prev) => fn(prev, ...args));
@@ -39,7 +41,6 @@ export function useConfigForm() {
         };
     }, [setConfig]);
 
-    // Import/Export
     const importConfig = useCallback((imported: Config, prototype_source?: MachineFormData['_prototype_source']) => {
         setConfig(configToFormData(imported, prototype_source));
     }, [setConfig]);
@@ -58,20 +59,5 @@ export function useConfigForm() {
         }
     }, [unchecked, engine_config]);
 
-    return {
-        config,
-        is_loaded: isLoaded,
-        load_error: loadError,
-        load_notice: loadNotice,
-        dismissLoadNotice,
-        library,
-        setConfig,
-        captureBuildMutation,
-        commitBuildReplacement,
-        ...edits,
-        importConfig,
-        engine_config,
-        exportable_config,
-        resetConfig,
-    };
+    return { ...saved, ...edits, importConfig, engine_config, exportable_config };
 }

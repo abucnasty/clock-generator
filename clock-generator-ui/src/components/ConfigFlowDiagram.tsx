@@ -29,7 +29,7 @@ import { EntityFlowNode } from './EntityFlowNode';
 import { InserterFlowNode } from './InserterFlowNode';
 import { DrillFlowNode } from './DrillFlowNode';
 import type { FlowNodeEntity } from '../utils/buildFlowGraph';
-import { ENTER_TO_EDIT, OPEN_TO_EDIT, useEntityEditDialog } from '@/features/configuration';
+import { ENTER_TO_EDIT, OPEN_TO_EDIT, useConfigurationActions, useConfigurationState, useEntityEditDialog } from '@/features/configuration';
 import { FLOW_NODE_BOX_CLASS } from './flowNodeStyle';
 import { endpointEditProblem, endpointUpdate } from '../utils/inserterMetadata';
 import { entityLabelIn } from '../utils/entityLabel';
@@ -102,21 +102,16 @@ function isValidFlowConnection(src: FlowNodeEntity | null, tgt: FlowNodeEntity |
     return ENTITY_TYPES.has(src.type) && ENTITY_TYPES.has(tgt.type) && !(src.type === tgt.type && src.id === tgt.id);
 }
 
-// The build it draws; its edit dialog reads the page's build and changes itself, and the diagram says which entity
-type ConfigFlowDiagramProps = Pick<FlowContentProps,
-    'machines' | 'inserters' | 'belts' | 'chests' | 'drills' | 'output_transfers' | 'getRecipeInfo' | 'onUpdateInserter'> & {
-    onAddMachine?: () => void;
-    onAddInserter?: () => void;
-    onAddBelt?: () => void;
-    onAddChest?: () => void;
-    onAddDrill?: () => void;
+/**
+ * The build it draws and the edits it makes are the Configuration provider's, as for the editable layout; the caller gives
+ * the entity selected, which the layout shares, and where the diagram sits
+ */
+interface ConfigFlowDiagramProps {
     selection: EntitySelection | null;
     onSelectionChange(selection: EntitySelection | null): void;
-    detailed_mode: boolean;
-    onDetailedModeChange(detailed: boolean): void;
     onRequestFullscreen?: () => void;
     height?: number | string;
-};
+}
 
 interface FlowContentProps {
     selection: EntitySelection | null;
@@ -468,26 +463,15 @@ function FlowContent({
     );
 }
 
-function ConfigFlowDiagramComponent({
-    selection,
-    onSelectionChange,
-    detailed_mode,
-    onDetailedModeChange,
-    onAddMachine,
-    onAddInserter,
-    onAddBelt,
-    onAddChest,
-    onAddDrill,
-    onRequestFullscreen,
-    height = 520,
-    ...build
-}: ConfigFlowDiagramProps) {
+function ConfigFlowDiagramComponent({ selection, onSelectionChange, onRequestFullscreen, height = 520 }: ConfigFlowDiagramProps) {
     const tokens = themeTokens(useTheme());
     const editing = useEntityEditDialog(onSelectionChange);
+    const { config, drill_configs, output_transfers, getRecipeInfo, diagram_detailed } = useConfigurationState();
+    const { setDiagramDetailed, updateInserter, addMachine, addInserter, addBelt, addChest, addDrill } = useConfigurationActions();
 
     return (
         <>
-            {selection && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(build.chests, selection.kind, selection.id)}. {OPEN_TO_EDIT}</Typography>}
+            {selection && <Typography variant="body2" sx={{ mb: 0.5 }}>Selected: {entityLabelIn(config.chests, selection.kind, selection.id)}. {OPEN_TO_EDIT}</Typography>}
             <Box
                 sx={{
                     height,
@@ -538,15 +522,22 @@ function ConfigFlowDiagramComponent({
                 <ReactFlowProvider>
                     <FlowContent
                         selection={selection}
-                        detailed_mode={detailed_mode}
-                        onDetailedModeChange={onDetailedModeChange}
-                        {...build}
+                        detailed_mode={diagram_detailed}
+                        onDetailedModeChange={setDiagramDetailed}
+                        machines={config.machines}
+                        inserters={config.inserters}
+                        belts={config.belts}
+                        chests={config.chests}
+                        drills={drill_configs}
+                        output_transfers={output_transfers}
+                        getRecipeInfo={getRecipeInfo}
                         onNodeSelect={editing.open}
-                        onAddMachine={onAddMachine}
-                        onAddInserter={onAddInserter}
-                        onAddBelt={onAddBelt}
-                        onAddChest={onAddChest}
-                        onAddDrill={onAddDrill}
+                        onUpdateInserter={updateInserter}
+                        onAddMachine={addMachine}
+                        onAddInserter={addInserter}
+                        onAddBelt={addBelt}
+                        onAddChest={addChest}
+                        onAddDrill={addDrill}
                         onRequestFullscreen={onRequestFullscreen}
                     />
                 </ReactFlowProvider>

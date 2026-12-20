@@ -1,7 +1,7 @@
 import { BELT_PICKUP_LAYOUTS } from '../common/belt-pickup-layout';
 import { BeltPickupCaptureSchema, FrontEndSupplySchema } from './pickup-capture';
 import { sideLoadedPickupRefusal } from './errors';
-import { exactRateUnits, isRatePair, RATE_PRECISION_ERROR } from './setpoint-rate';
+import { exceedsRatePrecision, isRatePair, RATE_PRECISION_ERROR } from './setpoint-rate';
 import { z } from 'zod';
 import { MiningDrillType } from '../common/entity-types';
 import { EnableControlMode, EntityReference, ComparisonOperator, ValueReferenceType, RuleOperator, TargetType } from '../common/enable-control-types';
@@ -175,9 +175,9 @@ export const TargetProductionRateConfigSchema = z.object({
  */
     counts: z.enum(TARGET_COUNTS).optional().describe("What the rate counts: \"made\" (default) for items that the build makes, or \"destroyed\" for items that it destroys."),
 }).superRefine(({ items_per_second, copies }, ctx) => {
-    if (!isRatePair(items_per_second) || copies <= 0 || !isShortDecimalCopies(copies)) return;
-    try { exactRateUnits(items_per_second, copies); }
-    catch { ctx.addIssue({ code: "custom", path: ["items_per_second"], message: RATE_PRECISION_ERROR, params: { rate_precision: true } }); }
+    if (isRatePair(items_per_second) && exceedsRatePrecision(items_per_second, copies)) {
+        ctx.addIssue({ code: "custom", path: ["items_per_second"], message: RATE_PRECISION_ERROR, params: { rate_precision: true } });
+    }
 });
 
 

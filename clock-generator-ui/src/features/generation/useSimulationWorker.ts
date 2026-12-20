@@ -2,7 +2,7 @@ import { comparisonConfig } from './generationConfig';
 import { keplerClient } from '@/worker/keplerClient';
 import { useKepler } from '@/hooks/useKepler';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Config, LogMessage, ClockAlternativeTask, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
+import type { Config, LogMessage, FindPreviewEntry, FindWithdrawal } from 'clock-generator/browser';
 import { fillsAreObserved, TIGHTEN_SELECTED_MAKER, FindPreviewTracker, outputSwingLimitInsights, qualifiesAtOutputWait } from 'clock-generator/light';
 import type { CraftingMachineData, FactorioLookups, ProofIdentity, RecipeLookup, WorkerRequest, WorkerResponse, RepeatedUnitsRecovery } from '@/worker/types';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -21,11 +21,11 @@ import { afterCancel, keyToShow, ordinaryResults, type ResultsStorage, type Resu
 import { pendingStartupStep, startupFailureText } from '@/utils/startupSteps';
 import { busyWorkersOf, crashOutcome, replaceWorkers } from '@/worker/pool';
 import { withOtherClocksOf } from '@/utils/checkedLanes';
-import { recordCrash, NOT_STARTED, PRIMARY_STEP, createProgressStore, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
-import type { DeeperSearchSource, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
-import { dispatchGenerationTasks, handleWorkerResponse } from './simulationWorkerDispatch';
-
-
+import { recordCrash, NOT_STARTED, emptyResults, endCore, generationRequest, rankedGeneration, reusePlan, skippedSearchesOf, visibleFindPreviews, withdrawFindPreviews, workerPoolSize } from './simulationWorkerState';
+import type { DeeperSearchSource, FinishedProof, Generation, ResultsView, SimulatorStartup, UseSimulationWorkerResult, ValidationState } from './simulationWorkerState';
+import { dispatchGenerationTasks } from './simulationWorkerDispatch';
+import { handleWorkerResponse, type ResponseDeps } from './replies/workerReplies';
+import { createProgressStore } from './progress/generationProgress';
 
 export function useSimulationWorker(storage: ResultsStorage, find = false): UseSimulationWorkerResult {
     const [is_initialized, setIsInitialized] = useState(false);
@@ -77,7 +77,7 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
     const deeper_source_ref = useRef<DeeperSearchSource | undefined>(undefined);
     const run_id_ref = useRef(0);
     const proof_owners_ref = useRef(new WeakMap<ProofIdentity, Worker>());
-    const finished_proof_ref = useRef<{ worker: Worker; run_id: number; identity: ProofIdentity; occurrence: string; output: string } | null>(null);
+    const finished_proof_ref = useRef<FinishedProof | null>(null);
     const [validation, setValidation] = useState<ValidationState>({ status: 'none' });
     // the check state as rendered, and as it was before the running check, which a Cancel puts back
     const validation_state_ref = useRef(validation);
@@ -153,21 +153,6 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         shown_ref.current = shown;
         storage.writeShownMarker(shown?.results.generatedFor.key ?? null);
     }, [storage]);
-
-    const reportProgress = useCallback((generation: Generation, reused?: ClockAlternativeTask) => {
-        const running = Array.from(generation.running.values(), pendingClockName);
-        if (reused !== undefined) running.push(pendingClockName(reused));
-        if (generation.primary_pending) {
-            running.unshift(PRIMARY_STEP);
-        }
-        progress_store.set({
-            step: generation.context ? running.join(', ') : PRIMARY_STEP,
-            detail: generation.detail,
-            completed: generation.completed,
-            // the searches are counted once it is known that they run
-            total: generation.context ? 1 + generation.tasks.length - generation.waiting.length - generation.skipped.length : null,
-        });
-    }, [progress_store]);
 
     const publishAlternatives = useCallback((generation: Generation, use_merged_windows = false) => {
         const combined = rankedGeneration(generation, use_merged_windows);
@@ -321,24 +306,18 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
         setIsRunning(false);
     }, [progress_store, replace, setShown, updateResults]);
 
-    const dispatchTasks = useCallback((generation: Generation) => {
-        dispatchGenerationTasks({
-            endRunWithError,
-            results_view_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
-            workers_ref, finished_proof_ref, progress_store, reportProgress, publishAlternatives,
-            setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
-        }, generation);
-    }, [endRunWithError, keepShown, keptResultsOf, progress_store, publishAlternatives, reportProgress, updateResults]);
+    // Dispatch and replies share one set of run refs and publishers; replies also read the check and log setters.
+    const generation_deps = useMemo<ResponseDeps>(() => ({
+        endRunWithError,
+        results_view_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
+        workers_ref, finished_proof_ref, progress_store, publishAlternatives,
+        setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
+        run_id_ref, shown_ref, pending_checks, setValidation, setError, setErrorRecovery, setLogs,
+    }), [endRunWithError, keepShown, keptResultsOf, pending_checks, progress_store, publishAlternatives, updateResults]);
 
     const handleResponse = useCallback((worker: Worker, response: WorkerResponse) => {
-        handleWorkerResponse({
-            results_view_ref, generation_ref, deeper_source_ref, user_selection_ref, proof_owners_ref,
-            workers_ref, finished_proof_ref, progress_store, reportProgress, publishAlternatives,
-            setFindPreviews, setIsRunning, updateResults, keepShown, keptResultsOf,
-            run_id_ref, shown_ref, pending_checks,
-            setValidation, setError, setErrorRecovery, setLogs, dispatchTasks, endRunWithError,
-        }, worker, response);
-    }, [dispatchTasks, endRunWithError, keepShown, keptResultsOf, pending_checks, progress_store, publishAlternatives, reportProgress, updateResults]);
+        handleWorkerResponse(generation_deps, worker, response);
+    }, [generation_deps]);
 
     /**
      * A worker that stopped unexpectedly: a check it was running ends as failed (and Generate checks again), a
@@ -550,15 +529,15 @@ export function useSimulationWorker(storage: ResultsStorage, find = false): UseS
             };
         }
         generation_ref.current = generation;
-        if (reusePlan(generation, reportProgress)) {
+        if (reusePlan(generation, progress_store)) {
             generation.idle = [...workers_ref.current];
             publishAlternatives(generation);
-            dispatchTasks(generation);
+            dispatchGenerationTasks(generation_deps, generation);
         } else {
             generation.planner = worker;
             worker.postMessage({ type: 'plan', ...generationRequest(generation, worker, true), findPreviewPass: generation.find_pass } satisfies WorkerRequest);
         }
-    }, [complete, enabled, find, replace, invalidateKepler, dispatchTasks, prepareWorkers, progress_store, publishAlternatives, reportProgress, updateResults]);
+    }, [complete, enabled, find, replace, invalidateKepler, generation_deps, prepareWorkers, progress_store, publishAlternatives, updateResults]);
 
     const validate = useCallback((config: Config): Promise<CheckOutcome> => {
         setErrorRecovery(null);

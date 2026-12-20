@@ -5,6 +5,7 @@ import { Cancel, CheckCircle, Close, ExpandLess, ExpandMore, Pause, PlayArrow, R
 import { HANDS_TEXT } from '@/utils/targetCounts';
 import { useHeldOrder } from './useHeldOrder';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEventCallback } from '@mui/material/utils';
 import { isItemRef, type ItemRef } from 'clock-generator/light';
 import type { Config, SharedLaneCause } from 'clock-generator/browser';
 import type { ClockAlternativeView } from '@/worker/resultTypes';
@@ -15,7 +16,7 @@ import { makesText, recoversOf, showsWakeUps, signalsText, statusOf, SUMMARY_COP
 import { UNCLOCKED_RECOVERY_UNAVAILABLE } from '@/utils/rateWarning';
 import { nameIdsInText } from '@/utils/gameNames';
 import { strategyNameOf } from '@/utils/strategyNames';
-import { clockRowKey, partitionClockRows } from '../recommendedClock';
+import { clockRowKey, partitionClockRows } from '../clockTable';
 import { testPipelineOf } from '@/utils/testPipeline';
 import { MISSED_SWINGS_COPY, textPartsOf } from '@/utils/missedSwings';
 import { formatNumberText, secondsText } from '@/utils/numberText';
@@ -39,10 +40,12 @@ import { HOVER, MISS, OTHER, TimingChart, type Hover, type LaneChip } from './Ti
 import { tiled, type CompareTags, type Missed } from './chartLogic';
 import { stateLabelOf, stateTone } from '@/utils/checkedLanes';
 import { outputSwingDetail, outputSwingText, shortSwingCount, windowCycleTicksOf } from '@/utils/swingCounts';
-import { groupRows, itemStylesOf, knownItemsOf, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
+import { groupRows, inserterRowsOf, itemStylesOf, knownItemsOf, rangesText, rowsOf, spansText, VIEW_NAMES, type GroupBy, type TimingRow, type TimingView } from './timingRows';
 
 const n = (value: number) => formatNumberText(value, { max_decimals: 2 });
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+/** One empty list, so memoized views see no change between ticks with nothing on */
+const NONE_ON: number[] = [];
 const GROUP_LABELS: Record<GroupBy, string> = { route: 'Source → sink', item: 'Item', none: 'None' };
 
 /** The missed swings the engine names, by inserter number, each copy kept, with its own sentences */
@@ -336,10 +339,11 @@ export function TimingResults(props: TimingResultsProps) {
     const changes = useMemo(() => A ? changesFor(rows_a, A, domain) : [], [A, domain, rows_a]);
     const changes_b = useMemo(() => B && rows_b ? changesFor([...rows_b.values()], B, { start: 0, end: WB }) : [], [B, WB, rows_b]);
     const pin = useCallback((entity: typeof pinned) => { setPinned(entity); setHover(null); }, [setPinned, setHover]);
-    const selectClock = useCallback((index: number) => {
+    // stable across renders, so the memoized rail keeps its cards while the playhead moves
+    const selectClock = useEventCallback((index: number) => {
         props.onSelect(index);
         if (alternatives[index] && clockRowKey(alternatives[index], index) === compare_id) setCompareId(null);
-    }, [props, alternatives, compare_id]);
+    });
     const compareClock = useCallback((index: number | null) => setCompareId(index === null || !alternatives[index] ? null : clockRowKey(alternatives[index], index)), [alternatives]);
     const toggle = useCallback((key: string) => setOpen(previous => {
         const next = new Set(previous);
@@ -354,6 +358,9 @@ export function TimingResults(props: TimingResultsProps) {
         belt: row.belt_id, lane: row.lane, label: stateLabelOf(row, A.copies === 1), tone: stateTone(row.state),
     })), [A]);
     const tests = useMemo(() => A ? testPipelineOf(A, itemLabel) : [], [A, itemLabel]);
+    // the pinned entity keeps its rows marked; one object per pin, so the chart rows stay memoized during playback
+    const pinned_hover = useMemo<Hover | null>(() => pinned
+        ? { rows: inserterRowsOf(config?.inserters, pinned), ends: [`${pinned.kind}:${pinned.id}`], from: 'build' } : null, [pinned, config]);
     const header = useMemo(() => A && <ClockHeader a={{ clock: A, tag: tags?.a, color: HOVER, recommended: selected_index === props.recommended_index }}
                 b={B ? { clock: B, tag: tags?.b, color: OTHER, recommended: compare_index === props.recommended_index } : undefined}
                 onDiagnostics={() => { setPlaying(false); setDiagnostics(true); }}
@@ -363,10 +370,9 @@ export function TimingResults(props: TimingResultsProps) {
     if (!A) return null;
     const current = currentAt(changes, tick);
     const overview = { changes, current, tag: tags?.a };
-    const on_now = current?.on ?? [];
-    const pinned_hover: Hover | null = pinned ? { rows: pinned.kind === 'inserter' ? [`inserter:${pinned.id}`] : (config?.inserters ?? []).flatMap((inserter, index) => [inserter.source, inserter.sink].some(end => end.type === pinned.kind && end.id === pinned.id) ? [`inserter:${inserter.id ?? index + 1}`] : []), ends: [`${pinned.kind}:${pinned.id}`], from: 'build' } : null;
+    const on_now = current?.on ?? NONE_ON;
     const always_on = on_now.filter(number => A.clockWindows[`inserter:${number}`] === undefined);
-    const on_now_b = currentAt(changes_b, tick % WB)?.on ?? [];
+    const on_now_b = currentAt(changes_b, tick % WB)?.on ?? NONE_ON;
     const failing = tests.filter(box => box.state === 'failed' || box.state === 'error');
     const failing_b = B ? testPipelineOf(B, itemLabel).filter(box => box.state === 'failed' || box.state === 'error') : [];
     const unstableNote = (clock: ClockAlternativeView) => clock.insights.find(insight => insight.id === 'unstable')?.what;
@@ -531,7 +537,7 @@ export function TimingResults(props: TimingResultsProps) {
     </Typography>;
 
     const chart = <TimingChart overview={overview} inserters={config?.inserters} view={view} groups={groups} other={view === 'flow' ? null : rows_b} other_mode={ghost ? 'ghost' : 'outline'} tags={tags}
-        domain={domain} tick={tick} missed={missed} missed_b={missed_b} hover={hover ?? (pinned ? pinned_hover : null)} onHover={setHover} open={open}
+        domain={domain} tick={tick} missed={missed} missed_b={missed_b} hover={hover ?? pinned_hover} onHover={setHover} open={open}
         onToggle={toggle}
         onSeek={seek}
         lanes={lanes} row_height={short ? 20 : tall ? 36 : 26} stacked={narrow} label_width={wide ? 238 : 220}

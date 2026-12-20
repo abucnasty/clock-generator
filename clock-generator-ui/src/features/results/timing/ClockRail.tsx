@@ -1,6 +1,6 @@
 import { Box, IconButton, Popper, Tooltip, Typography, useTheme } from '@mui/material';
 import { CompareArrows } from '@mui/icons-material';
-import { clockRowKey } from '../recommendedClock';
+import { clockRowKey } from '../clockTable';
 import { formatNumberText } from '@/utils/numberText';
 import { timingColor } from '@/theme/timingPaint';
 import { memo, useId, useMemo, useRef, useState, type ReactNode, type KeyboardEvent } from 'react';

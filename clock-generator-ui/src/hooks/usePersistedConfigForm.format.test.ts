@@ -3,7 +3,7 @@ import { itemRef as fixtureItem } from 'clock-generator/light';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePersistedConfigForm } from './usePersistedConfigForm';
-import { savedFormatProblem, serializeConfig } from './persistedConfigStorage';
+import { savedFormatProblem, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { createDefaultConfig } from '../utils/configForm/formData';
 import { backupKey, buildKey, LIBRARY_KEY, REFUSED_BUILD_LABELS, refusedOpenNotice, refusedStartNotice } from '../utils/buildLibrary';
 
@@ -48,7 +48,7 @@ describe('a saved build made before this format', () => {
             const hook = result.current;
             expect(hook.library.current_id).not.toBe('old');
             expect(hook.config.setpoint.item).toBe(null);
-            expect(hook.loadNotice).toBe(refusedStartNotice('old'));
+            expect(hook.load_notice).toBe(refusedStartNotice('old'));
             expect(hook.library.builds.map(build => build.id)).toEqual(['old', hook.library.current_id]);
             expect(hook.library.refused.get('old')).toEqual({ problem: 'old', text });
             // not loaded, not overwritten, not backed up
@@ -69,7 +69,7 @@ describe('a saved build made before this format', () => {
         await act(async () => { opened = await result.current.library.openBuild('old'); });
         expect(opened).toBe(false);
         expect(result.current.library.current_id).toBe('new');
-        expect(result.current.loadNotice).toBe(refusedOpenNotice('old'));
+        expect(result.current.load_notice).toBe(refusedOpenNotice('old'));
         expect(localStorage.getItem(buildKey('old'))).toBe(old_text);
         expect(localStorage.getItem(backupKey('old'))).toBeNull();
 
@@ -85,7 +85,7 @@ describe('a saved build made before this format', () => {
         localStorage.setItem(buildKey('later'), newer);
         const { result } = renderHook(usePersistedConfigForm);
         await tick();
-        expect(result.current.loadNotice).toBe(refusedStartNotice('newer'));
+        expect(result.current.load_notice).toBe(refusedStartNotice('newer'));
         expect(result.current.library.refused.get('later')?.problem).toBe('newer');
         expect(REFUSED_BUILD_LABELS[result.current.library.refused.get('later')!.problem]).toBe(REFUSED_BUILD_LABELS.newer);
         expect(localStorage.getItem(buildKey('later'))).toBe(newer);
@@ -100,7 +100,7 @@ describe('a saved build of this format', () => {
         await tick();
         expect(result.current.library.current_id).toBe('one');
         expect(result.current.config.setpoint.item).toEqual({ name: "iron-gear-wheel", quality: "normal" });
-        expect(result.current.loadNotice).toBeNull();
+        expect(result.current.load_notice).toBeNull();
         expect(result.current.library.refused.size).toBe(0);
     });
 });
@@ -122,7 +122,7 @@ describe('a saved build of this format that states a retired period setting', ()
         await tick();
         const hook = result.current;
         expect(hook.library.current_id).not.toBe('pinned');
-        expect(hook.loadNotice).toBe('A new build is open. Your last build uses the LCM Override setting, which this version removed. '
+        expect(hook.load_notice).toBe('A new build is open. Your last build uses the LCM Override setting, which this version removed. '
             + 'Your configurations lets you download it to edit its file, or remove it.');
         expect(hook.library.refused.get('pinned')).toEqual({ problem: 'retired', text });
         expect(REFUSED_BUILD_LABELS.retired).toBe('uses a setting this version removed');
@@ -144,8 +144,8 @@ describe('a saved build of this format that states a retired period setting', ()
         await act(async () => { opened = await result.current.library.openBuild('excluded'); });
         expect(opened).toBe(false);
         expect(result.current.library.current_id).toBe('new');
-        expect(result.current.loadNotice).toBe(refusedOpenNotice('retired', text));
-        expect(result.current.loadNotice).toBe('This build uses the Exclude from LCM setting, which this version removed. '
+        expect(result.current.load_notice).toBe(refusedOpenNotice('retired', text));
+        expect(result.current.load_notice).toBe('This build uses the Exclude from LCM setting, which this version removed. '
             + 'Your configurations lets you download it to edit its file, or remove it.');
         expect(localStorage.getItem(buildKey('excluded'))).toBe(text);
         expect(localStorage.getItem(backupKey('excluded'))).toBeNull();

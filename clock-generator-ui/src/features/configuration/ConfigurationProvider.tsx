@@ -26,6 +26,8 @@ export function ConfigurationProvider({ state, actions, children }: { state: Con
         handleConvertRepeatedUnit: () => current().handleConvertRepeatedUnit(),
         fixOutputRoute: (machine_id, item) => current().fixOutputRoute(machine_id, item),
         openDiagramFullscreen: () => current().openDiagramFullscreen(), handleCheckOnly: () => current().handleCheckOnly(),
+        selectEntity: selection => current().selectEntity(selection),
+        setDiagramDetailed: detailed => current().setDiagramDetailed(detailed),
     }), [current, undoable, duplicate, updateInsertersUndoable]);
     return (
         <ConfigurationActionsContext value={commands}>

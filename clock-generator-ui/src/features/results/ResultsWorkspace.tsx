@@ -16,7 +16,7 @@ import { notesOf, DIAGNOSTICS_COPY } from '@/utils/diagnostics';
 import { TimingResults } from './timing/TimingResults';
 import { ClockRail } from './timing/ClockRail';
 import { statusOf } from '@/utils/clockSummary';
-import { partitionClockRows } from './recommendedClock';
+import { partitionClockRows } from './clockTable';
 import { useGameNames } from '@/hooks/useGameNames';
 import { deeperSearchNoticeOf } from '@/utils/deeperSearch';
 import { generationStatsLine } from '@/utils/nerdStats';

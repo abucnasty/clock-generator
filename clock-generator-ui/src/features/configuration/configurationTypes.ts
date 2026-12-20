@@ -1,13 +1,13 @@
 import type { useUndoableActions } from './useUndoableActions';
-import type { ComponentProps, RefObject } from 'react';
+import type { RefObject } from 'react';
 import type { Config, InserterCoverageIssue, InserterFixOption } from 'clock-generator/browser';
 import type { ItemRef, SetpointReason } from 'clock-generator/light';
 import type { BeltFormData, ConfigFormData } from '@/utils/configForm/formData';
-import type { useConfigForm } from '@/hooks/useConfigForm';
+import type { useConfigForm } from './build/useConfigForm';
 import type { ValidationState } from '@/features/generation';
-import type { BuildEntryHandle } from '@/features/imports';
+import type { BuildEntryHandle } from '@/features/import';
 import type { buildValidationIssues } from '@/utils/buildValidation';
-import type { ConfigFlowDiagram } from '@/components/ConfigFlowDiagram';
+import type { EntitySelection } from '@/utils/entitySelector';
 import type { BuildSection, BuildView } from '@/components/BuildPanel';
 import type { WorkflowView } from '@/components/WorkflowBar';
 import type { FocusTarget, Problem } from '@/utils/firstProblem';
@@ -25,7 +25,7 @@ import type { rateMaxOf } from '@/utils/targetRateLimit';
 type OutputTransfers = ReturnType<typeof useOutputTransfers>;
 /**
  * What the Configure view and the page's dialogs read. Functions called while rendering (getRecipeInfo,
- * fixUnavailable, the diagram's props) are here, not in the actions: they must change with the build they read.
+ * fixUnavailable, laneFactsOf) are here, not in the actions: they must change with the build they read.
  */
 export interface ConfigurationState {
     view: WorkflowView;
@@ -68,7 +68,10 @@ export interface ConfigurationState {
     conversion_pending: boolean;
     refused_inserter_ids: ReadonlySet<number>;
     region_orbits: ReturnType<typeof useRegionOrbits>;
-    flow_diagram_props: Omit<ComponentProps<typeof ConfigFlowDiagram>, 'height' | 'onRequestFullscreen'>;
+    /** The entity selected in the diagram and the layout, kept with the build's view */
+    entity_selection: EntitySelection | null;
+    /** Whether the diagram shows each machine's facts */
+    diagram_detailed: boolean;
     stale_for: { config?: Config } | null;
     selected_clock: ClockAlternativeView | undefined;
     replaced_count: number;
@@ -98,5 +101,7 @@ export interface ConfigurationActions extends FormActions, ReturnType<typeof use
     handleConvertRepeatedUnit: () => void;
     fixOutputRoute: (machine_id: number, item: ItemRef) => void;
     openDiagramFullscreen: () => void;
+    selectEntity: (selection: EntitySelection | null) => void;
+    setDiagramDetailed: (detailed: boolean) => void;
     handleCheckOnly: () => void;
 }

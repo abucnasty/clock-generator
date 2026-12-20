@@ -4,41 +4,12 @@ import { screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { ChestType } from 'clock-generator/light';
-import { belt as beltRow, bufferChest, infinityChest, machine as machineRow, names, show } from '@/test/fixtures';
+import { belt as beltRow, bufferChest, infinityChest, names, show } from '@/test/fixtures';
 import { SELECT_NAMES } from '@/utils/a11yLabels';
 import { ChestFields } from './EntityFields';
 import { BeltLaneFields, BeltStrategyField } from './editor/belts/BeltsForm';
-import { MachineSettingsFields } from './editor/machines/MachinesForm';
 
 const belt = beltRow(3, { strategy: 'export', lanes: [{ ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8, consumption_per_second: 2 }, { ingredient: { name: "iron-plate", quality: "normal" }, stack_size: 8 }] });
-const field = (name: string) => screen.getByRole('spinbutton', { name });
-
-it('keeps dialog machine edits within the draft whitelist and preserves numeric clear defaults', async () => {
-    const machine = machineRow(1, { recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 25, crafting_speed: 3, prototype: 'biochamber' });
-    const onChange = vi.fn();
-    const { user, unmount } = show(<MachineSettingsFields machine={machine} dialog onChange={onChange} onPatch={vi.fn()} />);
-    expect(screen.queryByRole('spinbutton', { name: 'Energy Consumption (%)' })).toBeNull();
-    for (const name of ['Productivity (%)', 'Crafting Speed']) {
-        await user.clear(field(name));
-        await user.tab();
-    }
-    // a cleared field commits its default, and the dialog edits nothing else
-    expect(new Set(onChange.mock.calls.map(call => call.join(' ')))).toEqual(new Set(['productivity 0', 'crafting_speed 1']));
-    unmount();
-
-    show(<MachineSettingsFields machine={machine} onChange={onChange} onPatch={vi.fn()} nutrients />);
-    await user.clear(field('Energy Consumption (%)'));
-    await user.click(field('Energy Consumption (%)'));
-    await user.paste('-40');
-    await user.tab();
-    expect(onChange).toHaveBeenLastCalledWith('energy_consumption_bonus', -40);
-    // no lower than the game allows
-    await user.clear(field('Energy Consumption (%)'));
-    await user.paste('-95');
-    await user.tab();
-    expect(onChange).toHaveBeenLastCalledWith('energy_consumption_bonus', -80);
-    expect(machine.energy_consumption_bonus).toBeUndefined();
-});
 
 it('switches normal belts by removing external consumption without mutating the original lanes', async () => {
     const onChange = vi.fn();

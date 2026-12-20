@@ -1,5 +1,5 @@
 import { planningPeriodOf } from "../config/planning-period";
-import {describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {ChestType} from "../common/entity-types";
 import {config_paths} from "../config/config-paths";
 import { test_config_paths } from "../../tests/configs/paths";
@@ -34,6 +34,18 @@ import {gearSetpoint} from "../../tests/configs/fractional-setpoint";
 
 const options = {logger: quiet, factorio_states: false, fuel_consumption_view: false};
 
+/** The config with the search for fewer wake-ups forced on or off */
+const withSearch = (config: Config, search_for_fewer_wake_ups: boolean): Config =>
+    ({...config, overrides: {...config.overrides, search_for_fewer_wake_ups}});
+/** The plan's tasks for one output swing count each */
+const swingTasks = (plan: ReturnType<typeof planClockAlternatives>) => plan.tasks.filter(task => /^swings-\d+$/.test(task.id));
+
+// every spy and environment stub is put back after its test, also where the test fails
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+});
+
 describe("belt supply alternative tasks", () => {
     // clocks are made for the supply the config names: no task is the same build with the other supply
     const otherSupply = (plan: ReturnType<typeof planClockAlternatives>) =>
@@ -67,8 +79,7 @@ describe("belt supply alternative tasks", () => {
 
     it("offers no clock for another supply to a config whose belts are backed up, not even as a fallback", async () => {
         const config = await automation();
-        const plan = planClockAlternatives({...withUnstatedLaneEnds(config, "dead_end"),
-            overrides: {...config.overrides, search_for_fewer_wake_ups: true}}, options);
+        const plan = planClockAlternatives(withSearch(withUnstatedLaneEnds(config, "dead_end"), true), options);
         expect(otherSupply(plan)).toEqual([]);
         expect(plan.tasks.filter(task => task.only_when_needed && task.fallback === true).map(task => task.id)).not.toContain("planned-moving-belt");
     });
@@ -90,7 +101,7 @@ describe("Round-Robin Polling with metered takers", () => {
 });
 
 describe("output swing counts above the planned one", () => {
-    const swingTasks = (plan: ReturnType<typeof planClockAlternatives>) => plan.tasks.map(task => task.id).filter(id => /^swings-\d+$/.test(id));
+    const swingIds = (plan: ReturnType<typeof planClockAlternatives>) => swingTasks(plan).map(task => task.id);
 
     // a cycle takes its output swings from a machine that holds the planned count when they start: the count three
     // above it held on no sample or fixture but as a multiple of the planned count (6 at 3)
@@ -98,14 +109,14 @@ describe("output swing counts above the planned one", () => {
         // PROCESSING_UNIT_15_CHEST_FED was the case of a planned 2 until its infinity chest gave the game's item first: 1
         const units = planClockAlternatives(await loadConfigFromFile(config_paths.CHEMICAL_SCIENCE_240_SHARED_FOUNDRY), options);
         expect(units.context.planned_swings).toBe(2);
-        expect(swingTasks(units)).toEqual(["swings-3", "swings-4", "swings-1"]);
+        expect(swingIds(units)).toEqual(["swings-3", "swings-4", "swings-1"]);
         const utility = planClockAlternatives(await loadConfigFromFile(config_paths.UTILITY_SCIENCE_120_PROCESSING_UNIT_AND_LDS_ON_ONE_BELT), options);
         expect(utility.context.planned_swings).toBe(3);
-        expect(swingTasks(utility)).toEqual(["swings-4", "swings-5", "swings-6", "swings-2", "swings-1"]);
+        expect(swingIds(utility)).toEqual(["swings-4", "swings-5", "swings-6", "swings-2", "swings-1"]);
         // a planned count of 1 is not counted as having multiples: 4 at 1 held nowhere
         const grenade = planClockAlternatives(await loadConfigFromFile(config_paths.GRENADE_240_FILLS_BELT_EXACTLY), options);
         expect(grenade.context.planned_swings).toBe(1);
-        expect(swingTasks(grenade)).toEqual(["swings-2", "swings-3"]);
+        expect(swingIds(grenade)).toEqual(["swings-2", "swings-3"]);
         // planning the three builds generates their clocks, which the shaping of the enable windows against ghost wakeups slowed
     }, 120_000);
 });
@@ -150,19 +161,15 @@ describe("the primary window cycle limit for observed windows", () => {
         const duration = Duration.ofTicks(ticks);
         let planning = true;
         // Give the task planner the exact boundary period. Assess the clock on the repeat it was built for.
-        const generate = vi.spyOn(generation, "generateClockWithSwingBackoff").mockImplementationOnce((...args) => {
+        vi.spyOn(generation, "generateClockWithSwingBackoff").mockImplementationOnce((...args) => {
             const clock = original(...args);
             return { ...clock, get simulation_duration() { return planning ? duration : clock.simulation_duration; } };
         });
         const not_made: NotMadeClock[] = [];
-        try {
-            const plan = planClockAlternatives(config, { ...options, onNotMade: entry => not_made.push(entry) },
-                () => { planning = false; });
-            expect(plan.context.window_cycle_ticks).toBe(ticks);
-            return { tasks: plan.tasks, notMade: not_made.filter(observed) };
-        } finally {
-            generate.mockRestore();
-        }
+        const plan = planClockAlternatives(config, { ...options, onNotMade: entry => not_made.push(entry) },
+            () => { planning = false; });
+        expect(plan.context.window_cycle_ticks).toBe(ticks);
+        return { tasks: plan.tasks, notMade: not_made.filter(observed) };
     }
 
     it.each([
@@ -170,16 +177,14 @@ describe("the primary window cycle limit for observed windows", () => {
         [2_400, false],
         [2_400, true],
     ])("offers both searches at %i ticks with forced search %s", async (ticks, force_search) => {
-        const sample = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
-        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: force_search } };
+        const config = withSearch(await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20), force_search);
         const { tasks, notMade } = planAtPeriod(config, ticks);
         expect(tasks.filter(observed)).toEqual(makers.map(maker => ({ ...maker, only_when_needed: !force_search })));
         expect(notMade).toEqual([]);
     });
 
     it.each([false, true])("reports both absent tasks over the limit with forced search %s", async force_search => {
-        const sample = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
-        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: force_search } };
+        const config = withSearch(await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20), force_search);
         const { tasks, notMade } = planAtPeriod(config, 2_401);
         expect(tasks.filter(observed)).toEqual([]);
         expect(notMade).toEqual(makers.map(maker => ({
@@ -210,14 +215,12 @@ describe("the primary window cycle limit for observed windows", () => {
     });
 });
 
-
 describe("merging observed clocks after the hand room comparison", () => {
     const task = "derived";
     const search_options = { ...options, confirmation_cut: false as const };
 
     async function observedPair(cost_change: number) {
-        const sample = await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20);
-        const config = { ...sample, overrides: { ...sample.overrides, search_for_fewer_wake_ups: true } };
+        const config = withSearch(await loadConfigFromFile(config_paths.ELECTRIC_FURNACE_20), true);
         const { context } = planClockAlternatives(config, search_options);
         const wide_result = runClockAlternativeTask(config, context, task,
             { ...search_options, time_study_hand_room_outside: true })!.alternatives[0].result;
@@ -241,60 +244,48 @@ describe("merging observed clocks after the hand room comparison", () => {
     }
 
     it("merges the wider clock it keeps when it costs fewer wake-ups and was assessed already", async () => {
-        const { run, wide, spy } = await observedPair(1);
-        try {
-            const baseline = wide();
-            expect(run().signature).toBe(baseline.signature);
-            expect(run([baseline.signature])).toEqual({
-                signature: baseline.signature, alternatives: [], merged_away: { holds: baseline.alternatives[0].assessment.holds },
-            });
-        } finally {
-            spy.mockRestore();
-        }
+        const { run, wide } = await observedPair(1);
+        const baseline = wide();
+        expect(run().signature).toBe(baseline.signature);
+        expect(run([baseline.signature])).toEqual({
+            signature: baseline.signature, alternatives: [], merged_away: { holds: baseline.alternatives[0].assessment.holds },
+        });
     });
 
     it("uses the wider clock's parts when it was assessed already and the tighter clock improves on it", async () => {
-        const { run, wide, spy } = await observedPair(-1);
-        try {
-            const baseline = wide();
-            const unmerged = run();
-            expect(unmerged.signature).not.toBe(baseline.signature);
-            const worker = run([baseline.signature]);
-            expect(worker.signature).toBe(unmerged.signature);
-            expect(worker.wider_composition).toEqual({
-                signature: baseline.signature, parts: baseline.parts,
-                alternatives: baseline.alternatives.map(({ id, strategy, ranking }) => ({ id, strategy, ranking })),
-            });
-        } finally {
-            spy.mockRestore();
-        }
+        const { run, wide } = await observedPair(-1);
+        const baseline = wide();
+        const unmerged = run();
+        expect(unmerged.signature).not.toBe(baseline.signature);
+        const worker = run([baseline.signature]);
+        expect(worker.signature).toBe(unmerged.signature);
+        expect(worker.wider_composition).toEqual({
+            signature: baseline.signature, parts: baseline.parts,
+            alternatives: baseline.alternatives.map(({ id, strategy, ranking }) => ({ id, strategy, ranking })),
+        });
     });
 
     it("lists a better wider clock even when the tighter clock was assessed already", async () => {
         const { config, run, wide, spy } = await observedPair(1);
-        try {
-            const baseline = wide();
-            const make = spy.getMockImplementation()!;
-            // Read the tighter signature before enabling the comparison against the wider clock.
-            spy.mockImplementation((given, opts, mode) => {
-                if (mode === "always" && opts?.time_study_hand_room_outside) throw new Error("no wider clock");
-                return make(given, opts, mode);
-            });
-            const tight = run();
-            spy.mockImplementation(make);
-            expect(tight.signature).not.toBe(baseline.signature);
-            const worker = run([tight.signature]);
-            expect(worker.signature).toBe(baseline.signature);
-            expect(worker.merged_away).toBeUndefined();
-            const node = generateClockAlternatives(config, search_options).alternatives.find(clock => clock.maker === task);
-            expect(node).toBeDefined();
-            expect(worker.alternatives[0]).toMatchObject({
-                id: node!.id, verdict: node!.verdict, ranking: node!.ranking,
-                result: { clock_windows: node!.result.clock_windows, derived_clock_windows: node!.result.derived_clock_windows },
-            });
-        } finally {
-            spy.mockRestore();
-        }
+        const baseline = wide();
+        const make = spy.getMockImplementation()!;
+        // Read the tighter signature before enabling the comparison against the wider clock.
+        spy.mockImplementation((given, opts, mode) => {
+            if (mode === "always" && opts?.time_study_hand_room_outside) throw new Error("no wider clock");
+            return make(given, opts, mode);
+        });
+        const tight = run();
+        spy.mockImplementation(make);
+        expect(tight.signature).not.toBe(baseline.signature);
+        const worker = run([tight.signature]);
+        expect(worker.signature).toBe(baseline.signature);
+        expect(worker.merged_away).toBeUndefined();
+        const node = generateClockAlternatives(config, search_options).alternatives.find(clock => clock.maker === task);
+        expect(node).toBeDefined();
+        expect(worker.alternatives[0]).toMatchObject({
+            id: node!.id, verdict: node!.verdict, ranking: node!.ranking,
+            result: { clock_windows: node!.result.clock_windows, derived_clock_windows: node!.result.derived_clock_windows },
+        });
     });
 });
 
@@ -321,6 +312,7 @@ describe("swing counts whose counter is too long for the long run to count wake-
     // 960 ticks a swing, and 2 mod 4 from 78 to 98 at 480): the long run of one window cycle counts no wake-ups for them
     const stone_wake_less = [...Array.from({length: 31}, (_, at) => 39 + 2 * at), 78, 82, 86, 90, 94, 98];
     const stone = async () => withoutOutsideSupply(await loadConfigFromFile(config_paths.STONE_BRICK_HALF_DRILL_BELT));
+    const recycler = async () => withoutOutsideSupply(await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
 
     describe("the long run of a window cycle", () => {
         it("counts no wake-ups from a window cycle of the standard check or longer, without orbit judging", () => {
@@ -333,22 +325,18 @@ describe("swing counts whose counter is too long for the long run to count wake-
 
         it("counts no wake-ups only past the longest long run, with orbit judging", () => {
             vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
-            try {
-                expect(isWakeLessLongRunPeriod(36_000)).toBe(false);
-                expect(isWakeLessLongRunPeriod(95_040)).toBe(false);
-                expect(isWakeLessLongRunPeriod(108_000)).toBe(false);
-                // not a subtick window cycle (no p/q with q up to 1000): its whole ticks, 108,000, are within the longest long run
-                expect(isWakeLessLongRunPeriod(108_000 + 1 / 1009)).toBe(false);
-                // a subtick window cycle of 216,001 / 2 ticks: its counter repeats on 216,001 ticks, past the longest long run
-                expect(isWakeLessLongRunPeriod(108_000.5)).toBe(true);
-                expect(isWakeLessLongRunPeriod(108_001)).toBe(true);
-                expect(isWakeLessLongRunPeriod(120_000)).toBe(true);
-                expect(isWakeLessLongRunPeriod(72_001 / 2, {numerator: 72_001, denominator: 2})).toBe(false);
-                expect(isWakeLessLongRunPeriod(107_999 / 3, {numerator: 107_999, denominator: 3})).toBe(false);
-                expect(isWakeLessLongRunPeriod(108_001 / 3, {numerator: 108_001, denominator: 3})).toBe(true);
-            } finally {
-                vi.unstubAllEnvs();
-            }
+            expect(isWakeLessLongRunPeriod(36_000)).toBe(false);
+            expect(isWakeLessLongRunPeriod(95_040)).toBe(false);
+            expect(isWakeLessLongRunPeriod(108_000)).toBe(false);
+            // not a subtick window cycle (no p/q with q up to 1000): its whole ticks, 108,000, are within the longest long run
+            expect(isWakeLessLongRunPeriod(108_000 + 1 / 1009)).toBe(false);
+            // a subtick window cycle of 216,001 / 2 ticks: its counter repeats on 216,001 ticks, past the longest long run
+            expect(isWakeLessLongRunPeriod(108_000.5)).toBe(true);
+            expect(isWakeLessLongRunPeriod(108_001)).toBe(true);
+            expect(isWakeLessLongRunPeriod(120_000)).toBe(true);
+            expect(isWakeLessLongRunPeriod(72_001 / 2, {numerator: 72_001, denominator: 2})).toBe(false);
+            expect(isWakeLessLongRunPeriod(107_999 / 3, {numerator: 107_999, denominator: 3})).toBe(false);
+            expect(isWakeLessLongRunPeriod(108_001 / 3, {numerator: 108_001, denominator: 3})).toBe(true);
         });
     });
 
@@ -369,17 +357,13 @@ describe("swing counts whose counter is too long for the long run to count wake-
         it("counts only past the longest long run with orbit judging", async () => {
             const config = await stone();
             vi.stubEnv("CLOCK_ORBIT_JUDGING", "1");
-            try {
-                // 95,040 ticks: within the longest long run; 113 swings, 108,480 ticks: past it
-                expect(isWakeLessSwingsCandidate(config, 99)).toBe(false);
-                expect(isWakeLessSwingsCandidate(config, 113)).toBe(true);
-            } finally {
-                vi.unstubAllEnvs();
-            }
+            // 95,040 ticks: within the longest long run; 113 swings, 108,480 ticks: past it
+            expect(isWakeLessSwingsCandidate(config, 99)).toBe(false);
+            expect(isWakeLessSwingsCandidate(config, 113)).toBe(true);
         });
 
         it("is decided on the config's own count, where a primitive primary plans the others on an internal count", async () => {
-            const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
+            const config = await recycler();
             expect(config.output_lines).toBeUndefined();
             // 48,400 and 72,600 ticks; the by-product inserter keeps Round-Robin Polling from shortening them
             expect(isWakeLessSwingsCandidate(config, 2)).toBe(true);
@@ -419,19 +403,15 @@ describe("swing counts whose counter is too long for the long run to count wake-
         it("is not a count whose arithmetic fails: the alternative is made and refused as before", async () => {
             const config = await stone();
             expect(isWakeLessSwingsCandidate(config, 99)).toBe(true);
-            const spy = vi.spyOn(setpointRate, "composedPeriod").mockImplementation(() => {
+            vi.spyOn(setpointRate, "composedPeriod").mockImplementation(() => {
                 throw new AssertionError("The window cycle period at 1 items/s exceeds exact precision.");
             });
-            try {
-                expect(isWakeLessSwingsCandidate(config, 99)).toBe(false);
-            } finally {
-                spy.mockRestore();
-            }
+            expect(isWakeLessSwingsCandidate(config, 99)).toBe(false);
         });
 
         it("waits as a fallback of its own in the tasks", async () => {
             const plan = planClockAlternatives(await stone(), options);
-            const swings = plan.tasks.filter(task => /^swings-\d+$/.test(task.id));
+            const swings = swingTasks(plan);
             expect(swings.filter(task => task.wake_less_fallback === true).map(task => Number(task.id.slice(7))).sort((a, b) => a - b))
                 .toEqual([...stone_wake_less].sort((a, b) => a - b));
             expect(swings.find(task => task.id === "swings-99")).toMatchObject({only_when_needed: true, fallback: true, wake_less_fallback: true});
@@ -445,8 +425,8 @@ describe("swing counts whose counter is too long for the long run to count wake-
         });
 
         it("waits as a fallback of its own on a build whose primary plans the other counts on an internal count", async () => {
-            const config = withoutOutsideSupply(await loadConfigFromFile(config_paths.ELECTROMAGNETIC_SCIENCE_240_RECYCLER_BELT_FED));
-            const swings = planClockAlternatives(config, options).tasks.filter(task => /^swings-\d+$/.test(task.id));
+            const config = await recycler();
+            const swings = swingTasks(planClockAlternatives(config, options));
             // 48,400 and 72,600 ticks
             expect(swings.filter(task => task.wake_less_fallback === true).map(task => task.id).sort()).toEqual(["swings-2", "swings-3"]);
             for (const id of ["swings-2", "swings-3"]) {
@@ -491,27 +471,23 @@ describe("swing counts whose counter is too long for the long run to count wake-
         const config = await stone();
         const made: number[] = [];
         const generate = generation.generateClockForConfig;
-        const spy = vi.spyOn(generation, "generateClockForConfig").mockImplementation((given, opts) => {
+        vi.spyOn(generation, "generateClockForConfig").mockImplementation((given, opts) => {
             if (opts?.takt_window_room !== undefined && given.overrides?.terminal_swing_count !== undefined) made.push(given.overrides.terminal_swing_count);
             return generate(given, opts);
         });
-        try {
-            const not_made: NotMadeClock[] = [];
-            const generated = generateClockAlternatives(config, {...options, onNotMade: clock => not_made.push(clock)});
-            const ids = generated.alternatives.map(it => it.id);
-            const pruned = stone_wake_less.map(count => `takt_batches_observed_swings_${count}`);
-            expect(made.filter(count => stone_wake_less.includes(count))).toEqual([]);
-            expect(made).toContain(24);
-            expect(ids.filter(id => pruned.includes(id))).toEqual([]);
-            expect(ids).toEqual(expect.arrayContaining(["takt_batches_observed", "takt_batches_observed_swings_24"]));
-            expect([...generated.not_made, ...not_made].filter(it => pruned.includes(it.id) || stone_wake_less.some(count => it.id === `swings-${count}`)))
-                .toEqual([]);
-            expect(generated.skipped_searches.filter(label => / \d+ output swings? each output cycle$/.test(label))).toEqual([]);
-            const selected = generated.alternatives[generated.selected_index];
-            expect({id: selected.id, verdict: selected.verdict}).toEqual({id: "coordinated_sources", verdict: "stable"});
-        } finally {
-            spy.mockRestore();
-        }
+        const not_made: NotMadeClock[] = [];
+        const generated = generateClockAlternatives(config, {...options, onNotMade: clock => not_made.push(clock)});
+        const ids = generated.alternatives.map(it => it.id);
+        const pruned = stone_wake_less.map(count => `takt_batches_observed_swings_${count}`);
+        expect(made.filter(count => stone_wake_less.includes(count))).toEqual([]);
+        expect(made).toContain(24);
+        expect(ids.filter(id => pruned.includes(id))).toEqual([]);
+        expect(ids).toEqual(expect.arrayContaining(["takt_batches_observed", "takt_batches_observed_swings_24"]));
+        expect([...generated.not_made, ...not_made].filter(it => pruned.includes(it.id) || stone_wake_less.some(count => it.id === `swings-${count}`)))
+            .toEqual([]);
+        expect(generated.skipped_searches.filter(label => / \d+ output swings? each output cycle$/.test(label))).toEqual([]);
+        const selected = generated.alternatives[generated.selected_index];
+        expect({id: selected.id, verdict: selected.verdict}).toEqual({id: "coordinated_sources", verdict: "stable"});
     }, 600_000);
 });
 

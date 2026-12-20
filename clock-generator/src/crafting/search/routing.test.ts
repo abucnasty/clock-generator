@@ -19,6 +19,9 @@ const exhausted = { kind: "exhausted" as const, diagnostics: ["unstable", "missi
 const failed = { kind: "failed" as const, reason: "unstable" };
 const verified = { kind: "verified" as const, evidence: result };
 
+/** Routes the ready input with routes given in full, where a test needs its own ordinary planner or retirement */
+const route = (routes: Parameters<typeof routeSearch<Input, string, Result>>[1]) => routeSearch<Input, string, Result>(ready, routes);
+
 function fixture(budget = 2) {
     const events: string[] = [];
     const planner = (name: string): Adapter => ({
@@ -79,10 +82,8 @@ test.each([
 
 test("no supported route preserves both reasons", () => {
     const { synthetic, events } = fixture();
-    const run = routeSearch<Input, string, Result>(ready, {
-        preferred: { ...synthetic, unsupported: () => "offline" }, ordinary: { ...synthetic, id: "ordinary", unsupported: () => "offline" },
-        retire() {},
-    });
+    const offline = { ...synthetic, unsupported: () => "offline" };
+    const run = route({ preferred: offline, ordinary: { ...offline, id: "ordinary" }, retire() {} });
     expect(run.result).toEqual({ kind: "unsupported", reasons: run.unsupported });
     expect(run.unsupported.map(x => x.reason)).toEqual(["offline", "offline"]);
     expect(events).toEqual([]);
@@ -240,7 +241,7 @@ test("accept out-of-order slots once and keep partial work for a lost sibling", 
 
 test("no ordinary support after exhaustion preserves the attempted diagnostics", () => {
     const { synthetic } = fixture(1);
-    const run = routeSearch<Input, string, Result>(ready, {
+    const run = route({
         preferred: synthetic, ordinary: { ...synthetic, id: "ordinary", unsupported: () => "offline" },
         retire() {},
     });
@@ -260,7 +261,7 @@ test("do not turn a missing trial into success", () => {
 test("retirement charges unused members once and releases the previous owner before fallback", () => {
     const { synthetic } = fixture(1);
     const closed: number[] = [];
-    const run = routeSearch<Input, string, Result>(ready, {
+    const run = route({
         preferred: synthetic, ordinary: { ...synthetic, id: "ordinary" },
         retire(owner) { closed.push(owner.attempt); return work(owner.attempt); },
     });
@@ -276,7 +277,7 @@ test("retirement charges unused members once and releases the previous owner bef
 test("failure to release an exhausted attempt blocks fallback", () => {
     const { synthetic } = fixture(1);
     const error = Error("release");
-    const run = routeSearch<Input, string, Result>(ready, {
+    const run = route({
         preferred: synthetic, ordinary: { ...synthetic, id: "ordinary" },
         retire() { throw error; },
     });
@@ -288,7 +289,7 @@ test("failure to release an exhausted attempt blocks fallback", () => {
 
 test.each([true, false])("ordinary support is mandatory even with bypass=%s", bypass => {
     const { synthetic, events } = fixture();
-    const run = routeSearch<Input, string, Result>(ready, {
+    const run = route({
         bypass, preferred: bypass ? synthetic : undefined,
         ordinary: { ...synthetic, id: "ordinary", unsupported: () => "binding" },
         retire() { events.push("retired"); },
@@ -312,7 +313,7 @@ test.each<[boolean, boolean]>([
             },
         };
     }
-    const run = routeSearch<Input, string, Result>(ready, {
+    const run = route({
         preferred: reject("synthetic", first), ordinary: reject("ordinary", second),
         retire(owner) { events.push("close " + owner.planner); },
     });
@@ -353,7 +354,7 @@ test.each(invalid_decisions)("invalid decision %j retires once", decision => {
 test.each(["success", "cancel"])("running sibling on %s has unknown cost and cannot publish", kind => {
     const { synthetic } = fixture();
     const abandoned: string[] = [];
-    const run = routeSearch<Input, string, Result>(ready, {
+    const run = route({
         ordinary: { ...synthetic, open: () => reply => reply
             ? { kind: "success", source: reply.task, result }
             : { kind: "dispatch", tasks: [task, { ...task, slot: "other" }] } },
@@ -383,9 +384,7 @@ test("invalid preparation and settlement retain known counters", () => {
     expect(bad.result?.kind).toBe("inconsistent");
     expect(bad.work).toMatchObject({ steps: 0, unknown: true, calls: 1 });
     expect(events).toEqual([]);
-    const run = routeSearch<Input, string, Result>(ready, {
-        ordinary: synthetic, retire: () => work(Infinity),
-    });
+    const run = route({ ordinary: synthetic, retire: () => work(Infinity) });
     run.complete(run.pending[0], verified, work(5));
     expect(run.result?.kind).toBe("inconsistent");
     expect(run.work).toMatchObject({ steps: 7, unknown: true, calls: 3 });
@@ -395,9 +394,7 @@ test("retain primary error separately from cleanup failure", () => {
     const { synthetic } = fixture();
     const error = Error("execution");
     const cleanup_error = Error("release");
-    const run = routeSearch<Input, string, Result>(ready, {
-        ordinary: synthetic, retire() { throw cleanup_error; },
-    });
+    const run = route({ ordinary: synthetic, retire() { throw cleanup_error; } });
     run.complete(run.pending[0], { kind: "crash", error }, work(5));
     expect(run.result).toEqual({ kind: "crash", error });
     expect(run.attempts[0].cleanup_error).toBe(cleanup_error);
@@ -444,7 +441,7 @@ test("a non-boolean unknown field invalidates only the certainty of the counts",
 
 test("invalid settlement after exhaustion blocks fallback and records the cleanup fault", () => {
     const { synthetic, events } = fixture(1);
-    const run = routeSearch<Input, string, Result>(ready, {
+    const run = route({
         preferred: synthetic, ordinary: { ...synthetic, id: "ordinary" },
         retire: () => ({ ...work(4), credits: -1 }),
     });

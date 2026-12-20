@@ -87,7 +87,7 @@ export type { Ratio } from "../entities/traits/ratio";
 
 export * as Option from "fp-ts/Option";
 
-export { COPIES_DECIMAL_ERROR, isShortDecimalCopies, multipliedCopies } from "../config/copies-value";
+export { COPIES_DECIMAL_ERROR, copiesValueIssue, isShortDecimalCopies, multipliedCopies } from "../config/copies-value";
 export { CONFIG_FORMAT, configFormatMessage, configFormatProblem, RETIRED_PERIOD_SETTINGS, retiredPeriodSettingMessage, retiredPeriodSettingsOf, retiredPeriodSettingsProblem, retiredPeriodSettingsSentence, withConfigFormat } from "../config/format";
 export type { ConfigFormatProblem, RetiredPeriodSetting } from "../config/format";
 export { fraction } from "../data-types/fraction";
@@ -148,7 +148,7 @@ export type {
 export { catalogRowOf, routerRowOf, settingChipsOf, strategyRowOf } from "../crafting/strategy-catalog";
 
 export type { SetpointRate } from "../config/setpoint-rate";
-export { canonicalRate, compareRateToCapacity, exactRateUnits, isPositiveRate, isRatePair, rateDecimal, rateText, RATE_PRECISION_ERROR } from "../config/setpoint-rate";
+export { canonicalRate, compareRateToCapacity, exactRateUnits, exceedsRatePrecision, isPositiveRate, isRatePair, rateDecimal, rateText, RATE_PRECISION_ERROR } from "../config/setpoint-rate";
 
 export type { SideLoadedDrop } from "../config/side-loaded-drop";
 export { OUTPUT_BELT_MISS_COPY, OUTPUT_LINE_ADVISORY_COPY, UNMAPPED_SIDE_LOAD_ADVICE, UNMAPPED_SIDE_LOAD_TITLE, UNMAPPED_SIDE_LOAD_WHY, unmappedSideLoadCopies, outputDropName, outputLineAdvisoryGroups, outputLineFallbackFact } from "../config/output-line-advisories";
@@ -161,4 +161,6 @@ export { TIGHTEN_SELECTED_MAKER, tightenSelectedTaskOf, mergedWindowReplacementO
 
 export { nextOutputSwingPass, outputSwingLimitInsights, outputSwingListingOf, outputSwingRanking, preferOutputSwingClock, qualifiesAtOutputWait } from "../crafting/output-swing-pass";
 
-export { isBlockingQuestion, OUTPUT_END_ANSWERS, type OutputEndAnswer } from "../import/outcome";
+export { isBlockingQuestion, OUTPUT_END_ANSWERS, type ImportList, type OutputEndAnswer } from "../import/outcome";
+export { configurationFromImport, importReplaces, IMPORT_LISTS } from "../import/configuration-from-import";
+export type { ImportPolicy, ImportSelections } from "../import/configuration-from-import";

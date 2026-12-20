@@ -2,6 +2,7 @@ import { AssertionError } from "../common/assert";
 import { TICKS_PER_SECOND } from "../data-types/constants";
 import Fraction, { fraction, gcdBigSigned } from "../data-types/fraction";
 import { decimalOf, fractionOf, ratioOf, type Ratio } from "../entities/traits/ratio";
+import { copiesValueIssue } from "./copies-value";
 
 export type SetpointRate = number | Ratio;
 
@@ -62,6 +63,20 @@ export function exactRateUnits(rate: Ratio, copies: number) {
         copy_second: checked(n * cd, d * cn, RATE_PRECISION_ERROR),
         copy_tick: checked(n * cd, d * cn * ticks, RATE_PRECISION_ERROR),
     };
+}
+
+/**
+ * Whether an exact rate at this Copies value leaves the exact range (`RATE_PRECISION_ERROR`). A decimal rate has no exact
+ * limit, and a Copies value that is not accepted is a problem of Copies, not of the rate: both are false.
+ */
+export function exceedsRatePrecision(rate: SetpointRate, copies: number): boolean {
+    if (typeof rate === "number" || copiesValueIssue(copies) !== null) return false;
+    try {
+        exactRateUnits(rate, copies);
+        return false;
+    } catch {
+        return true;
+    }
 }
 
 /** Narrow only the complete product needed by the caller. */

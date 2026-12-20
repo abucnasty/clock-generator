@@ -13,7 +13,7 @@ import { missingDataSections, type InternalError } from '../utils/internalError'
  */
 
 import type { ClockAlternativeRun, ClockInsight, Config, ConfirmationCutEvent, FactorioData, LogMessage, Logger, NotMadeClock } from 'clock-generator/browser';
-import { parseFormConfig, withFormItemQualities } from './formConfig';
+import { parseFormConfig, withFormItemQualities } from '@/utils/configForm/formConfig';
 import { laneRolesAnswer } from './laneRoles';
 import { createReadyGate } from './requestGate';
 import { NO_NAMES, hiddenRecipeIds, nameIdsInText, type GameNames } from '../utils/gameNames';

@@ -5,17 +5,18 @@ import { askEngine } from '@/worker/engineClient';
 import { backupKey, buildKey, copyName, DELETED_ELSEWHERE_MESSAGE, LIBRARY_KEY, mostRecent, nextConflict, NO_CONFLICT, openLibrary, refusedOpenNotice, refusedStartNotice, otherTabProblemMessage, removeBuild, renameBuild as renameIndexBuild, setBuildItem, STORAGE_FULL_MESSAGE, TAB_BUILD_KEY, touchBuild, upsertBuild, classifyStorageEvent, type BuildMeta, type ConflictState, type LibraryIndex } from '@/utils/buildLibrary';
 import { useNotify } from './useMessages';
 import { createDefaultConfig, type ConfigFormData } from '@/utils/configForm/formData';
-import { backUpSavedConfig, indexNow, isPreparedForm, newBuildMeta, prepareSavedConfig, readConfigFromStorage, readItem, readSavedConfig, savedFormatProblem, serializeConfig, storedIndex, withSavedFormat } from './persistedConfigStorage';
-import type { BuildLibrary, BuildMutationSnapshot, OpenBuild, RefusedBuild } from './persistedConfigStorage';
+import { backUpSavedConfig, isPreparedForm, newBuildMeta, prepareSavedConfig, readSavedConfig, savedFormatProblem, serializeConfig, withSavedFormat, type BuildMutationSnapshot } from '@/features/configuration/build/savedBuild';
+import { indexNow, readConfigFromStorage, readItem, storedIndex } from './persistedConfigStorage';
+import type { BuildLibrary, OpenBuild, RefusedBuild } from './persistedConfigStorage';
 
 /**
  * The form of the build open in this tab, one of Your builds, loaded from localStorage and saved back to its own key on
  * every change (one key per build, so editing one never touches another).
  *
- * The engine's worker checks the saved build against the config schema first, so it is loaded (`isLoaded`) once that
+ * The engine's worker checks the saved build against the config schema first, so it is loaded (`is_loaded`) once that
  * worker is up. Until then the state is the default config, nothing is saved, and `unchecked` holds the saved build,
- * which Save build file offers; if the check fails, `loadError` says why. A saved build that cannot be loaded is backed
- * up before the defaults are saved over it, and `loadNotice` tells the user so.
+ * which Save build file offers; if the check fails, `load_error` says why. A saved build that cannot be loaded is backed
+ * up before the defaults are saved over it, and `load_notice` tells the user so.
  *
  * A `storage` listener hears the other tabs: another tab saving this build raises `library.conflict` (once per
  * episode), another deleting it warns, and a change to the list of builds shows in the menu without a reload.
@@ -494,5 +495,5 @@ export function usePersistedConfigForm() {
     }), [index.builds, writable, current.id, current_meta, openBuild, newBuild, duplicateBuild, renameBuild, deleteBuild, addBuild, restore, refused, removeRefused, conflict, loadOtherTabVersion, closeConflict]);
 
     return { config: current.form, setConfig, resetConfig, captureBuildMutation, commitBuildReplacement,
-        isLoaded: is_loaded, loadError: load_error, unchecked, loadNotice: load_notice, dismissLoadNotice, library };
+        is_loaded, load_error, unchecked, load_notice, dismissLoadNotice, library };
 }

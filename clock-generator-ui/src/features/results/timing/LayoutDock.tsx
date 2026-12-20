@@ -1,3 +1,4 @@
+import { inserterRowsOf } from './timingRows';
 import type { EntitySelection } from '@/utils/entitySelector';
 import { Box, Button, Typography } from '@mui/material';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
@@ -36,18 +37,14 @@ export const LayoutDock = memo(function LayoutDock({ config, install, on, hover,
         observer.observe(element);
         return () => observer.disconnect();
     }, []);
-    const rowsOfEntity = (entity: EntitySelection): Hover => entity.kind === 'inserter'
-        ? { rows: [`inserter:${entity.id}`], ends: [], from: 'build' }
-        : {
-            rows: (config.inserters ?? []).flatMap((inserter, index) => [inserter.source, inserter.sink].some(end => end.type === entity.kind && end.id === entity.id) ? [`inserter:${inserter.id ?? index + 1}`] : []),
-            ends: [`${entity.kind}:${entity.id}`], from: 'build',
-        };
     const playback = useMemo(() => ({
         on: new Set(on),
         outlined: new Set(hover && hover.from === 'chart' ? [...hover.rows, ...hover.ends] : []),
-        onPoint: (entity: EntitySelection | null) => onHover(entity ? rowsOfEntity(entity) : null),
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }), [on, hover, onHover, config]);
+        // a hovered inserter names only its own row; the chart treats ends as a pointed route
+        onPoint: (entity: EntitySelection | null) => onHover(entity
+            ? { rows: inserterRowsOf(config.inserters, entity), ends: entity.kind === 'inserter' ? [] : [`${entity.kind}:${entity.id}`], from: 'build' }
+            : null),
+    }), [on, hover, onHover, config.inserters]);
 
     const content = useRef<HTMLDivElement>(null);
     const measured = height > 0;

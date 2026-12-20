@@ -1,5 +1,5 @@
 import { DrillSpeedField } from '../fields/DrillSpeedField';
-import { ProductivityField } from '@/components/MachineFields';
+import { ProductivityField } from '@/controls/CraftingNumberFields';
 import { Box, Button, Typography } from '@mui/material';
 import { formatNumberText } from '@/utils/numberText';
 import { TargetType, entityLabel } from 'clock-generator/light';

@@ -4,29 +4,31 @@ import data from '../../../../../../clock-generator/resources/data-filtered.json
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { computeMachineFacts, ConfigSchema, FactorioDataService, type Config } from 'clock-generator/browser';
 import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { serializeConfig } from '@/hooks/persistedConfigStorage';
-import { names, show, machine as machineRow } from '@/test/fixtures';
+import { expect, it, vi } from 'vitest';
+import { serializeConfig } from '../../build/savedBuild';
+import { names, show } from '@/test/fixtures';
 import { furnaceBuild } from '@/test/furnaceBuild';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
-import type { ConfigFormData, MachineFormData } from '@/utils/configForm/formData';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 import { askEngine } from '@/worker/engineClient';
-import type { EngineAnswers, CraftingMachineData, RecipeLookup } from '@/worker/types';
-import { MachineSettingsFields, MachinesForm } from './MachinesForm';
+import type { EngineAnswers, RecipeLookup } from '@/worker/types';
+import { MachinesForm } from '@/features/configuration/editor/machines/MachinesForm';
 import { SearchOnlyRecipesContext } from '@/hooks/useGameNames';
-import factorioData from '../../../../../../clock-generator/resources/data-filtered.json';
-import { MachineIconPicker, MachinePrototypeField, RecipeNotMadeNote } from '@/components/MachineFields';
 
 vi.mock('@/worker/engineClient', () => ({ askEngine: vi.fn() }));
 FactorioDataService.initialize(JSON.parse(data));
 
 type PatchMachine = ComponentProps<typeof MachinesForm>['onPatch'];
 
-function rowsOf(form: ConfigFormData, onPatch: PatchMachine) {
+function rowsOf(form: ConfigFormData, onPatch: PatchMachine = vi.fn(), getRecipeInfo?: RecipeLookup) {
     return <MachinesForm engine_config={formDataToConfig(form)} machines={form.machines} belts={form.belts}
-        chests={form.chests} inserters={form.inserters} drills={[]} recipe_names={['iron-plate']}
+        chests={form.chests} inserters={form.inserters} drills={[]} recipe_names={['iron-plate']} getRecipeInfo={getRecipeInfo}
         onAdd={vi.fn()} onUpdate={vi.fn()} onPatch={onPatch} onRemove={vi.fn()} onDuplicate={vi.fn()} onReorder={vi.fn()} />;
 }
+
+/** One normal iron plate machine, and nothing else */
+const ironPlateForm = () => configToFormData(ConfigSchema.parse({ setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 1 },
+    machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
 
 function amountPerCraft(row: HTMLElement) {
     const panel = within(row).getByRole('tabpanel', { name: 'Machine Facts' });
@@ -125,10 +127,7 @@ it('lists the configured quality variant as a pending row\'s inputs and outputs'
     const getRecipeInfo = vi.fn<RecipeLookup>(({ name, quality }) => ({
         ingredients: [fixtureItem('iron-ore', quality)], results: [fixtureItem(name, quality)],
     }));
-    show(<MachinesForm engine_config={formDataToConfig(uncommon)} machines={uncommon.machines} belts={uncommon.belts}
-        chests={uncommon.chests} inserters={uncommon.inserters} drills={[]} recipe_names={['iron-plate']} getRecipeInfo={getRecipeInfo}
-        onAdd={vi.fn()} onUpdate={vi.fn()} onPatch={vi.fn()} onRemove={vi.fn()} onDuplicate={vi.fn()} onReorder={vi.fn()} />,
-        { names: names({ 'iron-plate': 'Iron plate', 'iron-ore': 'Iron ore' }) });
+    show(rowsOf(uncommon, vi.fn(), getRecipeInfo), { names: names({ 'iron-plate': 'Iron plate', 'iron-ore': 'Iron ore' }) });
     await act(async () => {});
 
     const row = screen.getByRole('group', { name: 'Machine 1' });
@@ -138,49 +137,10 @@ it('lists the configured quality variant as a pending row\'s inputs and outputs'
     expect(within(within(row).getByRole('tabpanel', { name: 'Output Routes' })).getAllByText(/Uncommon iron plate/).length).toBeGreaterThan(0);
 });
 
-describe("Machine fields", () => {
-    const crafting_machines: CraftingMachineData = {
-        machines: Object.values(factorioData.crafting_machine),
-        recipeCategories: Object.fromEntries(Object.values(factorioData.recipe).map(recipe => [recipe.name, recipe.categories])),
-    };
-    const machine = (fields: Partial<MachineFormData>) => machineRow(2, { recipe: { name: 'lithium', quality: 'normal' as const }, crafting_speed: 40, ...fields });
-    const cryogenic = machine({ prototype: 'cryogenic-plant', quality: 'legendary' });
-
-    it.each([
-        { where: 'row', speed: '40', ui: <MachineSettingsFields machine={cryogenic} onChange={vi.fn()} onPatch={vi.fn()} /> },
-    ])('hints the Crafting Speed field with the machine at its quality ($where)', ({ speed, ui }) => {
-        show(ui, { crafting_machines });
-        expect(screen.getByText('cryogenic-plant (Legendary): 5× before modules and beacons, which change it. The clock uses the speed in this field.')).toBeDefined();
-        expect(screen.queryByRole<HTMLInputElement>('spinbutton', { name: 'Crafting Speed' })?.value).toBe(speed);
-    });
-
-    it.each([
-        { what: 'the Machine field', button: 'Machine, Machine 2', picker: 'Choose a machine for Machine, Machine 2',
-            ui: <MachinePrototypeField machine={machine({ prototype: 'electric-furnace', quality: 'rare' })} onPatch={vi.fn()} input_aria_label="Machine, Machine 2" /> },
-        { what: "a row's machine icon", button: 'Change machine, Machine 2', picker: 'Choose a machine for Machine 2',
-            ui: <MachineIconPicker machine={machine({ prototype: 'electric-furnace' })} onPatch={vi.fn()} button_name="Change machine, Machine 2" row_name="Machine 2"><span>icon</span></MachineIconPicker> },
-    ])('shows $what as a button that opens the Machine picker, closed until pressed', async ({ button, picker, ui }) => {
-        const { user } = show(ui, { crafting_machines });
-        const opener = screen.getByRole('button', { name: button });
-        expect([opener.getAttribute('aria-haspopup'), opener.getAttribute('aria-expanded')]).toEqual(['dialog', 'false']);
-        expect(screen.queryByRole('combobox')).toBeNull();
-        expect(screen.queryByRole('dialog')).toBeNull();
-        await user.click(opener);
-        expect(screen.getByRole('dialog', { name: picker })).toBeDefined();
-        expect(opener.getAttribute('aria-expanded')).toBe('true');
-    });
-
-    it("says on the row that a machine cannot make the row's recipe", () => {
-        show(<RecipeNotMadeNote machine={machine({ prototype: 'assembling-machine-1' })} />, { crafting_machines });
-        expect(screen.getByText("assembling-machine-1 can't craft lithium. Machines that can: chemical-plant, cryogenic-plant.")).toBeDefined();
-    });
-});
-
 it('applies a search-only recipe, such as a recycling recipe, picked from its tile in a row with no machine', async () => {
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
     const onPatch = vi.fn();
-    const form = configToFormData(ConfigSchema.parse({ setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
+    const form = ironPlateForm();
     const game = JSON.parse(data) as { names: Parameters<typeof show>[1] extends infer O ? O extends { names?: infer N } ? N : never : never };
     const { user } = show(<SearchOnlyRecipesContext.Provider value={['processing-unit-recycling']}>{rowsOf(form, onPatch)}</SearchOnlyRecipesContext.Provider>,
         { names: game.names });
@@ -196,8 +156,7 @@ it('applies a search-only recipe, such as a recycling recipe, picked from its ti
 
 it('selects and previews an uncommon machine recipe', async () => {
     vi.mocked(askEngine).mockImplementation(() => new Promise(() => {}));
-    const form = configToFormData(ConfigSchema.parse({ setpoint: { item: { name: 'iron-plate', quality: 'normal' }, items_per_second: 1, copies: 1 },
-        machines: [{ id: 1, recipe: { name: 'iron-plate', quality: 'normal' as const }, productivity: 0, crafting_speed: 1 }], inserters: [], belts: [], chests: [] }));
+    const form = ironPlateForm();
     const patch = vi.fn();
     const { user } = show(rowsOf(form, patch), { names: { item: {}, recipe: { 'iron-plate': 'Iron plate' } } });
     await user.click(screen.getByRole('button', { name: 'Recipe, Machine 1' }));

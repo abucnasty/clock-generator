@@ -1,18 +1,25 @@
-import { NumberField } from '@/controls/NumberField';
+import { entityLabel } from 'clock-generator/light';
 import { WarningAmber } from '@mui/icons-material';
 import { Box, ButtonBase, Tooltip, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { useCraftingMachines } from '../hooks/useCraftingMachines';
-import { useGameNames } from '../hooks/useGameNames';
-import type { MachineFormData } from '../utils/configForm/formData';
-import { craftingMachineOf, craftingSpeedHint, MACHINE_QUALITY_HELP, machineChoicePatch, machineSpeedText, prototypeSourceText, recipeNotMadeText } from '../utils/machinePrototype';
-import { FilterItemPicker } from './FilterItemPicker';
-import { HelpButton } from './HelpButton';
-import { ItemPickerField } from './ItemPickerField';
-import { MachineIcon } from './MachineIcon';
+import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { CraftingSpeedField, ProductivityField } from '@/controls/CraftingNumberFields';
+import { NumberField } from '@/controls/NumberField';
 import { QualityField } from '@/controls/QualityBadge';
+import { FilterItemPicker } from '@/components/FilterItemPicker';
+import { HelpButton } from '@/components/HelpButton';
+import { ItemPickerField } from '@/components/ItemPickerField';
+import { MachineIcon } from '@/components/MachineIcon';
+import { useCraftingMachines, useMachineRecipeOptions } from '@/hooks/useCraftingMachines';
+import { useGameNames } from '@/hooks/useGameNames';
+import { SELECT_NAMES } from '@/utils/a11yLabels';
+import type { MachineFormData } from '@/utils/configForm/formData';
+import {
+    craftingMachineOf, craftingSpeedHint, MACHINE_QUALITY_HELP, machineChoicePatch, machineSpeedText, prototypeSourceText,
+    recipeNotMadeText, recipePatch,
+} from '@/utils/machinePrototype';
 
+/** Sets several fields at once (the machine and its source); undefined removes a field */
 type Patch = (patch: Partial<MachineFormData>) => void;
 
 /**
@@ -36,7 +43,7 @@ function useMachineChoices(machine: Pick<MachineFormData, 'prototype' | 'quality
  * in the picker the recipe has (groups, search, an icon grid); the engine works out how it is simulated from it. A row
  * without one (an older build's) shows no machine until one is chosen.
  */
-export function MachinePrototypeField({ machine, onPatch, input_aria_label, sx }: {
+function MachinePrototypeField({ machine, onPatch, input_aria_label, sx }: {
     machine: MachineFormData; onPatch: Patch; input_aria_label: string; sx?: SxProps<Theme>;
 }) {
     const { itemLabel } = useGameNames();
@@ -70,8 +77,21 @@ export function MachineIconPicker({ machine, onPatch, button_name, row_name, chi
     </>;
 }
 
+/**
+ * The row's recipe among those its machine makes. The List row and the dialog pick it alike: a new recipe may also
+ * choose the machine for it.
+ */
+export function MachineRecipeField({ machine, recipe_names, onPatch, input_aria_label, input_id, sx }: {
+    machine: MachineFormData; recipe_names: string[]; onPatch: Patch; input_aria_label: string; input_id?: string; sx?: ComponentProps<typeof ItemPickerField>['sx'];
+}) {
+    const crafting_machines = useCraftingMachines();
+    const recipes = useMachineRecipeOptions(machine.prototype, recipe_names);
+    return <ItemPickerField kind="recipe" input_id={input_id} sx={sx} options={recipes.options} search_only_ids={recipes.search_only} value={machine.recipe}
+        onChange={value => onPatch(recipePatch(machine, value, crafting_machines))} label="Recipe" input_aria_label={input_aria_label} allow_custom />;
+}
+
 /** The hint under the Crafting Speed field: the machine's speed at its quality, and that modules and beacons change it */
-export function CraftingSpeedHint({ machine, sx }: { machine: Pick<MachineFormData, 'prototype' | 'quality'>; sx?: SxProps<Theme> }) {
+function CraftingSpeedHint({ machine, sx }: { machine: Pick<MachineFormData, 'prototype' | 'quality'>; sx?: SxProps<Theme> }) {
     const data = useCraftingMachines();
     const { itemLabel } = useGameNames();
     return <Typography variant="caption" color="text.secondary" sx={sx}>{craftingSpeedHint(machine, data, itemLabel)}</Typography>;
@@ -93,7 +113,7 @@ export function RecipeNotMadeNote({ machine, sx }: { machine: Pick<MachineFormDa
  * The machine's quality, a label only: the game's pip on its icon. Its help says it changes neither speed nor clock. A
  * machine without one (an older build's) is Normal, as every entity in the game is unless built otherwise.
  */
-export function MachineQualityField({ machine, onPatch, input_aria_label, sx }: {
+function MachineQualityField({ machine, onPatch, input_aria_label, sx }: {
     machine: MachineFormData; onPatch: Patch; input_aria_label: string; sx?: SxProps<Theme>;
 }) {
     return <Box sx={[{ display: 'flex', alignItems: 'center', gap: 0.5 }, ...(Array.isArray(sx) ? sx : [sx])]}>
@@ -102,14 +122,32 @@ export function MachineQualityField({ machine, onPatch, input_aria_label, sx }: 
     </Box>;
 }
 
-type MachineNumberProps = Pick<React.ComponentProps<typeof NumberField>,
-    'label' | 'value' | 'defaultValue' | 'placeholder' | 'input_aria_label' | 'sx' | 'onValueChange' | 'onValueCommitted'>;
-
-/** Speed inputs share a tenth-step. Values read from blueprints may be smaller than the editor minimum. */
-export function CraftingSpeedField({ label = 'Crafting Speed', imported = false, ...props }: MachineNumberProps & { imported?: boolean }) {
-    return <NumberField label={label} min={imported ? 0 : 0.01} step={0.1} size="small" {...props} />;
-}
-
-export function ProductivityField({ label = 'Productivity (%)', step = 1, ...props }: MachineNumberProps & { step?: number }) {
-    return <NumberField label={label} min={0} step={step} size="small" {...props} />;
+/** A machine's settings: in a List row (names that say whose) and in the dialog (one wrapping line) */
+export function MachineSettingsFields({ machine, onChange, onPatch, dialog = false, nutrients = false }: {
+    machine: MachineFormData; onChange: (field: 'crafting_speed' | 'productivity' | 'energy_consumption_bonus', value: number) => void;
+    onPatch: Patch; dialog?: boolean;
+    /** The machine burns nutrients (a biochamber), so its energy consumption counts */
+    nutrients?: boolean;
+}) {
+    const field_sx = dialog ? { flex: 1 } : { minWidth: 0, width: '100%' };
+    const ownerName = (name: string) => dialog ? name : `${name}, ${entityLabel('machine', machine.id)}`;
+    return <Box sx={dialog ? { display: 'flex', flexWrap: 'wrap', gap: 2 } : {
+        display: 'grid', gap: 1, gridTemplateColumns: `repeat(${nutrients ? 3 : 2}, minmax(0, 1fr))`,
+        '@container machine-row (max-width: 520px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+        '@container machine-row (max-width: 360px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+    }}>
+        <Box sx={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: dialog ? 2 : 1, minWidth: 0, width: dialog ? '100%' : undefined }}>
+            <MachinePrototypeField machine={machine} onPatch={onPatch} input_aria_label={ownerName(SELECT_NAMES.machinePrototype)}
+                sx={{ flex: '2 1 220px', minWidth: 0 }} />
+            <MachineQualityField machine={machine} onPatch={onPatch} input_aria_label={ownerName(SELECT_NAMES.machineQuality)}
+                sx={{ flex: '1 1 150px', minWidth: 0 }} />
+        </Box>
+        <ProductivityField value={machine.productivity} onValueChange={value => onChange('productivity', value ?? 0)}
+            defaultValue={0} sx={field_sx} />
+        <CraftingSpeedField value={machine.crafting_speed} onValueChange={value => onChange('crafting_speed', value ?? 1)}
+            defaultValue={1} sx={field_sx} />
+        {!dialog && nutrients && <NumberField label="Energy Consumption (%)" value={machine.energy_consumption_bonus ?? 0}
+            onValueChange={value => onChange('energy_consumption_bonus', value ?? 0)} min={-80} step={1} defaultValue={0} sx={field_sx} size="small" />}
+        <CraftingSpeedHint machine={machine} sx={{ gridColumn: '1 / -1', width: dialog ? '100%' : undefined, minWidth: 0 }} />
+    </Box>;
 }

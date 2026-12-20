@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { TargetProductionRateConfigSchema } from "./schema-entities";
 import { AssertionError } from "../common/assert";
-import { exactCycleLcm } from "./setpoint-rate";
+import { exactCycleLcm, exceedsRatePrecision } from "./setpoint-rate";
+import { copiesValueIssue } from "./copies-value";
 
 describe("exact cycle multipliers", () => {
     const rate = { numerator: 1, denominator: 1 };
@@ -47,5 +48,25 @@ describe("the total rate on the wire", () => {
         for (const result of [parse(pair, 2), parse({ numerator: 1, denominator: Number.MAX_SAFE_INTEGER })]) {
             expect(result.error?.issues).toContainEqual(expect.objectContaining({ code: "custom", path: ["items_per_second"] }));
         }
+    });
+});
+
+describe("the shared Copies and rate precision rules", () => {
+    it("reads Copies as the schema does", () => {
+        for (const accepted of [1, 0.5, 2.25, 5.5, 1 / 512]) expect(copiesValueIssue(accepted)).toBeNull();
+        for (const below of [0, -1, -2.5, NaN, Infinity, -Infinity]) expect(copiesValueIssue(below)).toBe("not-positive");
+        expect(copiesValueIssue(1 / 3)).toBe("not-short-decimal");
+    });
+
+    it("judges precision only for an exact rate at accepted Copies", () => {
+        // a tick's share of 1/(2^53 - 1) items/s needs a denominator past the safe range
+        const huge = { numerator: 1, denominator: Number.MAX_SAFE_INTEGER };
+        expect(exceedsRatePrecision(huge, 1)).toBe(true);
+        expect(exceedsRatePrecision({ numerator: 1, denominator: 1 }, 1)).toBe(false);
+        expect(exceedsRatePrecision(Number.MAX_SAFE_INTEGER, 1)).toBe(false);
+        expect(exceedsRatePrecision(huge, 0)).toBe(false);
+        expect(exceedsRatePrecision(huge, 1 / 3)).toBe(false);
+        // not a reduced pair: exactRateUnits refuses it, as the browser read it before
+        expect(exceedsRatePrecision({ numerator: 2, denominator: 2 }, 1)).toBe(true);
     });
 });

@@ -24,7 +24,7 @@ import type { LayoutRouteMode } from '@/components/LayoutRouteView';
 import { ResearchProfileSelect } from '@/components/ResearchProfileSelect';
 import { ImportReviewPanel } from './ImportReviewPanel';
 import { ImportSettingsButton, ImportSettingsPanel } from './ImportSettingsPanel';
-import { circuitFilterRows, PART_WORDS } from './importPanelWords';
+import { circuitFilterRows, HEADING_ARROW, PART_WORDS } from './importPanelWords';
 import { fixedBeltsOf, reviewSummariesOf, routeAnswersOf, SUBJECT_HEADING, useImportPicture } from './importPicture';
 import { DefaultsList, Editor, FindBelt, ImportPictureArea, SubjectHeading } from './ImportPanelParts';
 import { VISUALLY_HIDDEN } from '@/utils/visuallyHidden';
@@ -44,8 +44,6 @@ interface BlueprintImportPanelProps {
     /** A short window (a phone held sideways, a big zoom, a keyboard): the picture folds to a strip */
     short?: boolean;
 }
-
-const HEADING_ARROW: Record<string, string> = { north: '↑', east: '→', south: '↓', west: '←' };
 
 
 /**

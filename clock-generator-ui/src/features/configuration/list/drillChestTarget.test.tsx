@@ -9,7 +9,7 @@ import { show } from '@/test/fixtures';
 import { openCoreJob } from '@/worker/coreSession';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
+import { readSavedConfig, serializeConfig } from '../build/savedBuild';
 import { removeChest, removeInserter, removeMachine, updateDrill } from '@/utils/configForm/edits';
 import { RESEARCH_TEMPLATES as TEMPLATES } from 'clock-generator/light';
 import { removalMessage } from '@/utils/undoSnapshot';

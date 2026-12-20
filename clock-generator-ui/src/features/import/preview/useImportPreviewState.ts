@@ -1,5 +1,6 @@
+import { IMPORT_LISTS } from 'clock-generator/light';
 import { useEffect, useRef, useState } from 'react';
-import { canonicalRate, isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, Option, entityLabel } from 'clock-generator/light';
+import { isItemRef, modeledFluidProducts, outputLinesAtSetpoint, sameItem, Option, entityLabel } from 'clock-generator/light';
 import type { ItemRef } from 'clock-generator/light';
 import type { Config, ImportNote, PasteRefusal, RepeatedUnitConversionPlan, RepeatedUnitSource } from 'clock-generator/browser';
 import { FLUIDS } from '@/utils/fluids';
@@ -7,7 +8,7 @@ import { ratePrecisionProblem } from '@/utils/ratePrecision';
 import { useConfigSnapshot } from '@/hooks/useConfigSnapshot';
 import type { ConfigFormData } from '@/utils/configForm/formData';
 import { applyPaste, pastePreview } from '@/utils/pastePreview';
-import type { ImportSelections, PasteCategory } from '@/utils/pastePreview';
+import type { ImportSelections, ImportList } from 'clock-generator/light';
 import { askEngine } from '@/worker/engineClient';
 import { planUnitOutline, usePlanAs, usePlanStructure } from './planAsState';
 import { unresolvedCount } from '@/utils/importSessionModel';
@@ -17,8 +18,8 @@ import { remapGroundInserters } from '@/utils/configForm/repeatedUnitConversion'
 import { leftOutLine, noteText } from '@/utils/blueprintPaste';
 import { pasteBlockers, selectedPasteCauses } from '@/utils/pasteBlockers';
 import type { PasteState } from '@/utils/pasteBlockers';
-import { PASTE_CATEGORIES, freshImportSelections, hasCurrentProduct, machineNumbersOf, withUnitOverrides } from './configImportExportHelpers';
-import type { BlueprintSession, MachineOverrides, PendingImport } from './configImportExportHelpers';
+import { freshImportSelections, hasCurrentProduct, machineNumbersOf, planSourceKey, withUnitOverrides } from './pendingImport';
+import type { BlueprintSession, MachineOverrides, PendingImport } from './pendingImport';
 
 interface UseImportPreviewStateArgs {
     current_form: ConfigFormData;
@@ -124,9 +125,9 @@ export function useImportPreviewState({ current_form, current_target, item_names
         : !writes_target ? 'Select the Setpoint box to check these splits.' : undefined;
     const manual_plan = planned?.source === pending_import ? planned : null;
     const default_copy_plan = section_copies !== undefined && !pasted_blueprint?.prefer_whole_section;
-    const source_key = simplification_config ? JSON.stringify(canonicalRate(simplification_config)) : null;
+    const simplification_key = simplification_config ? planSourceKey(simplification_config) : null;
     const chosen_split = plan_as?.kind === 'available' ? plan_as.splits.find(choice => choice.kind === 'available'
-        && choice.plan.sourceConfigKey === source_key && (manual_plan ? choice.plan === manual_plan.plan
+        && choice.plan.sourceConfigKey === simplification_key && (manual_plan ? choice.plan === manual_plan.plan
             : default_copy_plan && choice.split === section_copies)) : undefined;
     const selected_plan = chosen_split?.kind === 'available' ? chosen_split.plan : null;
     const copy_fallback_reason = simplification_config ? 'The copies split did not pass Check.'
@@ -218,8 +219,8 @@ export function useImportPreviewState({ current_form, current_target, item_names
     // a wait that is not the first cause stands in a line of its own, so the line of the first cause does not hide it
     const later_progress = import_causes.slice(1).find(cause => cause.progress);
     // what each category row does not import of what the paste read, by reason: of the import's own answer, never of a split or a selection
-    const left_out: Partial<Record<PasteCategory, string | null>> = pending_import?.blueprint && !pending_import.reduction
-        ? Object.fromEntries(PASTE_CATEGORIES.map(category => [category, leftOutLine(category, pending_import.blueprint!.pasted)])) : {};
+    const left_out: Partial<Record<ImportList, string | null>> = pending_import?.blueprint && !pending_import.reduction
+        ? Object.fromEntries(IMPORT_LISTS.map(category => [category, leftOutLine(category, pending_import.blueprint!.pasted)])) : {};
     const displayed_setpoint = candidate?.setpoint ?? pending_import?.blueprint?.setpoint;
     const imported_copies = (selected_selections.target ? selected_incoming?.fill?.values.copies : undefined) ?? current_target.copies;
     const fluid_products = pending_import?.blueprint?.pasted.fluid_products ?? [];
@@ -246,7 +247,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
     const selected_inserters = candidate?.inserters ?? prospective_inserters;
     const selected_machines = candidate?.machines ?? prospective_machines;
     const unit_outline = planUnitOutline(plan_as, selected_plan, structure);
-    const force_full_import = !pending_import?.blueprint && simplification_config !== null && pending_import?.repeated_source_key === JSON.stringify(canonicalRate(simplification_config));
+    const force_full_import = !pending_import?.blueprint && simplification_key !== null && pending_import?.repeated_source_key === simplification_key;
     return {
         pending_import, setPendingImport,
         import_selections, setImportSelections,
@@ -259,7 +260,7 @@ export function useImportPreviewState({ current_form, current_target, item_names
         live_blueprint_ref,
         blueprint_asked,
         complete_preview, section_copies,
-        simplification_config, structure, plan_as, checking_plan, plan_preview, setpoint_prompt,
+        simplification_config, simplification_key, structure, plan_as, checking_plan, plan_preview, setpoint_prompt,
         manual_plan, default_copy_plan, selected_plan, copy_fallback_reason, kept_of, candidate,
         selected_incoming, selected_selections, selected_preview,
         import_causes, can_import, importedForm,

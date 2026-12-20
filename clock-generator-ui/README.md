@@ -33,7 +33,7 @@ One word per idea in every string a user reads. The terms, what they mean and th
 
 ## Pasting a blueprint
 
-[ConfigImportExport](src/features/imports/ConfigImportExport.tsx) handles files, examples and clipboard input.
+[ConfigImportExport](src/features/import/ConfigImportExport.tsx) handles files, examples and clipboard input.
 It sends pasted text that is not JSON to the simulation worker as the
 query `pasted-blueprint`, which runs the engine's `importBlueprint` (`clock-generator/src/import/`). The answer is a
 problem, or the build with its questions. The dialog asks again after each answer, each change of the setpoint's item or

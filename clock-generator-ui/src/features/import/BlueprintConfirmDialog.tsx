@@ -1,15 +1,15 @@
-import { Alert, Box, Typography, useMediaQuery } from '@mui/material';
-import { Option } from 'clock-generator/light';
+import { Box, useMediaQuery } from '@mui/material';
 import { useEffect, useRef, useState } from 'react';
 import { focusSubject } from '@/utils/subjectFocus';
 import { AppDialog } from '@/controls/AppDialog';
-import { BlueprintImportPanel, BlueprintNotes } from './BlueprintImportPanel';
-import { ImportProvider } from './ImportProvider';
-import { ImportActions, PasteAlerts, type ConfigImportConfirmDialogProps } from './ImportDialogParts';
-import { ImportChoices } from './ImportSettingsPanel';
-import { SUBJECT_HEADING } from './importPicture';
-import { PlanAs } from './PlanAs';
-import { machineNumbersOf, overridesInEveryCopy, withoutAnswer } from './configImportExportHelpers';
+import { BlueprintImportPanel, BlueprintNotes } from '@/features/import/questions/BlueprintImportPanel';
+import { ImportProvider } from '@/features/import/questions/ImportProvider';
+import { withoutAnswer, withoutAnswers } from '@/features/import/questions/answers';
+import { SUBJECT_HEADING } from '@/features/import/questions/importPicture';
+import { ChooseWhatToImport, CopyFallbackLine, ImportActions, PasteAlerts, PasteGuidance, type ConfigImportConfirmDialogProps } from '@/features/import/preview/ImportDialogParts';
+import { ImportChoices } from '@/features/import/preview/ImportChoices';
+import { PlanAs } from '@/features/import/preview/PlanAs';
+import { machineNumbersOf, overridesInEveryCopy } from '@/features/import/preview/pendingImport';
 
 /** A window this narrow takes the whole screen for the dialog */
 const NARROW = '(max-width: 699.95px)';
@@ -47,8 +47,8 @@ export function BlueprintConfirmDialog({
     changeBlueprint, handleConfirmImport, handleCancelImport, handleConfirmExited, handleSelectionChange, toggleBlueprintTarget, retryBlueprint,
 }: ConfigImportConfirmDialogProps) {
     const {
-        pending_import, setPlanned, blueprint, product_mode, section_product_mode, blueprint_ask_out, complete_preview, section_copies,
-        structure, plan_as, checking_plan, plan_preview, setpoint_prompt, manual_plan, default_copy_plan, selected_plan, copy_fallback_reason,
+        pending_import, setPlanned, blueprint, product_mode, section_product_mode, blueprint_ask_out, section_copies,
+        structure, plan_as, plan_preview, setpoint_prompt, manual_plan, selected_plan,
         notes_shown_as_causes, ground_inserters, imported_copies, paste_item_names, unit_outline, setLaneRateDrafts,
     } = state;
     const narrow = useMediaQuery(NARROW);
@@ -63,10 +63,7 @@ export function BlueprintConfirmDialog({
                 slot={<Box component="span" ref={setFooter} data-import-moves="" sx={{ display: 'contents' }} />} />}>
             <Box sx={{ flex: '0 0 auto', maxHeight: '30%', overflowY: 'auto', '& > .MuiAlert-root:last-of-type': { mb: 1 } }}>
                 <PasteAlerts state={state} onRetry={retryBlueprint} dense={short} />
-                {pending_import?.guidance && Option.match(
-                    () => null,
-                    (message: string) => <Alert severity="warning" sx={{ mb: 1 }}>{message}</Alert>,
-                )(pending_import.guidance)}
+                <PasteGuidance state={state} sx={{ mb: 1 }} />
             </Box>
             {session && pending_import && !pending_import.reduction && (
                 <ImportProvider key={session.text} state={{ pasted: session.pasted, paste_key: session.text, ground_inserters, profiles: profile_store.entries(),
@@ -77,7 +74,7 @@ export function BlueprintConfirmDialog({
                     onProfileChange: id => { profile_store.select(id); changeBlueprint({ profile_id: id }); },
                     onAnswer: (key, value) => changeBlueprint({ answers: { ...session.answers, [key]: value } }),
                     onClearAnswer: key => changeBlueprint({ answers: withoutAnswer(session.answers, key) }),
-                    onStaleAnswers: keys => changeBlueprint({ answers: keys.reduce(withoutAnswer, session.answers) }),
+                    onStaleAnswers: keys => changeBlueprint({ answers: withoutAnswers(session.answers, keys) }),
                     onFilterEdit: (entity, items) => changeBlueprint({ inserter_filters: { ...session.inserter_filters, [entity]: items } }),
                     onSelectUnits: product_mode && !section_product_mode ? undefined : units => changeBlueprint({ selection: units }),
                     onSelectProduct: product_mode ? product => changeBlueprint({ product }) : undefined,
@@ -85,9 +82,7 @@ export function BlueprintConfirmDialog({
                 }}>
                 <BlueprintImportPanel footer={footer} narrow={narrow} short={short}
                     settings={<>
-                        <Typography variant="body2">
-                            Choose what to import. Selected parts replace those in your current build; unselected parts stay as they are.
-                        </Typography>
+                        <ChooseWhatToImport />
                     {pending_import?.blueprint && plan_preview && (plan_as || structure) && <PlanAs config={plan_preview} checked={plan_as}
                         structure={structure} setpoint_prompt={setpoint_prompt} selected={selected_plan}
                         onSelect={plan => {
@@ -104,9 +99,7 @@ export function BlueprintConfirmDialog({
                             }
                             setPlanned(plan ? { source: pending_import, plan, overrides: {} } : null);
                         }} />}
-                        {default_copy_plan && complete_preview && !checking_plan && !selected_plan && <Typography variant="body2" color="text.secondary">
-                            {copy_fallback_reason} This section will import with all its machines.
-                        </Typography>}
+                        <CopyFallbackLine state={state} />
                         <ImportChoices state={state} current_form={current_form} current_target={current_target} names={names} itemLabel={itemLabel}
                             changeBlueprint={changeBlueprint} handleSelectionChange={handleSelectionChange} toggleBlueprintTarget={toggleBlueprintTarget} />
                         <BlueprintNotes pasted={session.pasted} copies={imported_copies} shown_as_causes={notes_shown_as_causes} collapsed />

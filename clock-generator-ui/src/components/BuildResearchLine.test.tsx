@@ -7,7 +7,7 @@ import ironScaffold from '../../../clock-generator/resources/config-samples/smel
 import stoneScaffold from '../../../clock-generator/resources/config-samples/smelting/stone-brick/stone-brick-120-drill-direct-insert.scaffold?raw';
 import { applyResearch, BeltConfigSchema, ChestConfigSchema, importBlueprint, InserterConfigSchema, MachineConfigurationSchema, MiningDrillConfigSchema, researchDifferences, type Config, type FactorioData } from 'clock-generator/browser';
 import { show } from '../test/fixtures';
-import { readSavedConfig, serializeConfig } from '../hooks/persistedConfigStorage';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { configToFormData, formDataToConfig } from '../utils/configForm/configMapping';
 import { createDefaultConfig, type ConfigFormData } from '../utils/configForm/formData';
 import { applyPaste } from '../utils/pastePreview';

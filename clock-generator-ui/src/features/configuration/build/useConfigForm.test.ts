@@ -1,13 +1,12 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultConfig } from '../utils/configForm/formData';
-import { useUndoableActions } from '@/features/configuration';
+import { describe, expect, it, vi } from 'vitest';
+import { createDefaultConfig } from '@/utils/configForm/formData';
+import { useUndoableActions } from '../useUndoableActions';
 import { useConfigForm } from './useConfigForm';
 
-const persistence = vi.hoisted(() => vi.fn());
-vi.mock('./usePersistedConfigForm', () => ({ usePersistedConfigForm: persistence }));
-beforeEach(() => { vi.clearAllMocks(); });
+/** The saved form this test reads: the rest of what browser storage gives is not used */
+const saved = (value: object) => value as Parameters<typeof useConfigForm>[0];
 
 it('moves and deletes the machine named in Undo, even after renumbering', () => {
     let form = createDefaultConfig();
@@ -15,9 +14,9 @@ it('moves and deletes the machine named in Undo, even after renumbering', () => 
     const second = { ...first, id: 2, _uuid: 'second' };
     form.machines.push(second);
     const notices: string[] = [];
-    persistence.mockReturnValue({ config: form, unchecked: null, setConfig: (edit: (prev: typeof form) => typeof form) => { form = edit(form); } });
+    const persisted = saved({ config: form, unchecked: null, setConfig: (edit: (prev: typeof form) => typeof form) => { form = edit(form); } });
     const { undoable } = renderHook(() => useUndoableActions({
-        ...useConfigForm(),
+        ...useConfigForm(persisted),
         offerUndo: (message, options) => {
             notices.push(String(typeof message === 'function' ? message(form) : message));
             if (options?.restoredLabel) notices.push(String(options.restoredLabel(form)));
@@ -34,8 +33,8 @@ it('moves and deletes the machine named in Undo, even after renumbering', () => 
 describe('shared engine config', () => {
     it('keeps an unchecked saved build exportable without using it as the active engine config', () => {
         const form = createDefaultConfig(), unchecked = { ...form, setpoint: { ...form.setpoint, copies: 7 } };
-        persistence.mockReturnValue({ config: form, unchecked, setConfig: vi.fn() });
-        const value = renderHook(() => useConfigForm()).result.current;
+        const persisted = saved({ config: form, unchecked, setConfig: vi.fn() });
+        const value = renderHook(() => useConfigForm(persisted)).result.current;
         expect(value.engine_config.setpoint.copies).toBe(form.setpoint.copies);
         expect(value.exportable_config?.setpoint.copies).toBe(7);
         expect(value.exportable_config).not.toBe(value.engine_config);

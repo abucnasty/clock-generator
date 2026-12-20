@@ -23,7 +23,7 @@ export function AppConfigureView() {
         eligible_outputs, destroyed_item_names, fluid_setpoint, setpoint_reason, checked_coverage, busy, input_ends,
         config_view, section, drill_configs, blank_build, validation_issues, output_transfers, fixUnavailable,
         conversion_recovery, conversion_pending, getRecipeInfo, output_generation_issues, output_transfers_loading,
-        recipe_names, lane_facts, refused_inserter_ids, region_orbits, flow_diagram_props, stale_for, selected_clock,
+        recipe_names, lane_facts, refused_inserter_ids, region_orbits, entity_selection, stale_for, selected_clock,
         replaced_count, mined_item_names, show_advanced, advanced_open, note,
     } = useConfigurationState();
     const {
@@ -31,7 +31,7 @@ export function AppConfigureView() {
         setConfigView, chooseSection, handleInserterFix, undoable, goToTarget, editOutputInserter,
         handleConvertRepeatedUnit, fixOutputRoute, addMachine, updateMachine, patchMachine, duplicate, addBelt,
         updateBelt, addChest, updateChest, addInserter, updateInserter, updateInsertersUndoable, openDiagramFullscreen,
-        addDrill, updateDrill, updateOverrides, setAdvancedOpen, handleCheckOnly,
+        addDrill, updateDrill, updateOverrides, setAdvancedOpen, handleCheckOnly, selectEntity,
     } = useConfigurationActions();
     // the docked layout's zoom buttons sit in its header
     const [layout_zoom_slot, setLayoutZoomSlot] = useState<HTMLDivElement | null>(null);
@@ -184,15 +184,16 @@ export function AppConfigureView() {
             ) : config_view === 'layout' ? (
                 <EditableLayout
                     orbits={region_orbits}
-                    selection={flow_diagram_props.selection}
-                    onSelectionChange={flow_diagram_props.onSelectionChange}
+                    selection={entity_selection}
+                    onSelectionChange={selectEntity}
                     install={stale_for === null ? selected_clock?.install ?? null : null}
                 />
             ) : (
                 <Box sx={{ mb: 3 }}>
                     <ConfigFlowDiagram
                         key={`${library.current_id}:${replaced_count}`}
-                        {...flow_diagram_props}
+                        selection={entity_selection}
+                        onSelectionChange={selectEntity}
                         onRequestFullscreen={openDiagramFullscreen}
                     />
                 </Box>
@@ -271,8 +272,8 @@ export function AppConfigureView() {
                 </Box>
                 <EditableLayout
                     orbits={region_orbits}
-                    selection={flow_diagram_props.selection}
-                    onSelectionChange={flow_diagram_props.onSelectionChange}
+                    selection={entity_selection}
+                    onSelectionChange={selectEntity}
                     install={stale_for === null ? selected_clock?.install ?? null : null}
                     zoom_slot={layout_zoom_slot}
                     height={500}

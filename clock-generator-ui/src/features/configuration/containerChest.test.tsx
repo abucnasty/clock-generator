@@ -18,7 +18,7 @@ import {
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';
 import { addChest, switchedChest, updateChest } from '@/utils/configForm/edits';
 import { type ChestFormData, type ConfigFormData, type SlotFilterFormData, chestConfigItems } from '@/utils/configForm/formData';
-import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
+import { readSavedConfig, serializeConfig } from './build/savedBuild';
 import { decodeShareLink, encodeShareLink, readShareHash } from '@/utils/shareLink';
 import { containerChest, show, infinityChest, inserter, machine, bufferChest } from '@/test/fixtures';
 import { ContainerChestSummary } from './fields/ContainerChestFields';
@@ -33,7 +33,7 @@ import { applyInserterFix } from '@/utils/configForm/inserterFix';
 import { directReceiverRemovalOptions } from '@/utils/directReceiverRemoval';
 import { inferInserterItems } from '@/utils/inferInserterItems';
 import { entityOptionsOf } from '@/utils/inserterOptions';
-import { parseFormConfig, readConfigFile } from '@/worker/formConfig';
+import { parseFormConfig, readConfigFile } from '@/utils/configForm/formConfig';
 import { configKeyOf } from '@/utils/resultsStaleness';
 import { InfinityChestSettings } from './fields/InfinityChestSettings';
 

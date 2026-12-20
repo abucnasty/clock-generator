@@ -141,6 +141,9 @@ function unitsOf(group: RowGroup, other: Map<string, TimingRow> | null, missed: 
     return units;
 }
 
+/** One empty list, so the memoized rows see no change between ticks with nothing on */
+const NONE_ON: number[] = [];
+
 const KIND_NAME: Record<string, [string, string]> = { inserter: ['Inserter', 'Inserters'], drill: ['Drill', 'Drills'], machine: ['Machine', 'Machines'] };
 
 export function TimingChart({ tick, legend, overview, ...rows }: ChartProps) {
@@ -153,7 +156,7 @@ export function TimingChart({ tick, legend, overview, ...rows }: ChartProps) {
         <TickScrubberRuler columns={columns} domain={domain} tick={tick} onSeek={rows.onSeek}
             left_controls={<ChangeButtons overview={overview} tick={tick} onSeek={rows.onSeek} />}
             profile={(overview.changes.length > 0 && <EnableProfile changes={overview.changes} start={domain.start} end={domain.end} />) || undefined} />
-        <ChartRows {...rows} enabled={overview.current?.on ?? []} />
+        <ChartRows {...rows} enabled={overview.current?.on ?? NONE_ON} />
     </Box>;
 }
 

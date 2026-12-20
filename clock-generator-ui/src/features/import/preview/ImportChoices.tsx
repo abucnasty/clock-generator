@@ -1,36 +1,29 @@
-import { Alert, Badge, Box, Button, Checkbox, Chip, FormControlLabel, Typography } from '@mui/material';
+import { Alert, Box, Checkbox, Chip, FormControlLabel, Typography } from '@mui/material';
 import { rateText, sameItem, type ItemRef, type SetpointRate, entityLabel } from 'clock-generator/light';
-import type { ImportInputs, ImportSpeed } from 'clock-generator/browser';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useGameNames } from '@/hooks/useGameNames';
+import type { ImportSpeed } from 'clock-generator/browser';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { copiesText, formatRateText } from '@/utils/numberText';
 import type { GameNames } from '@/utils/gameNames';
 import { setpointRefusalWords } from '@/utils/setpointRefusalText';
 import { FLUID_SETPOINT_CAPTION, MODELED_FLUID_SETPOINT_CAPTION, maximumTargetNote, NO_TARGET_NOTE, replacesTargetNote, targetRowCaption, targetRowLabel, type TargetValues } from '@/utils/pasteTarget';
 import type { ConfigFormData } from '@/utils/configForm/formData';
-import type { ImportSelections } from '@/utils/pastePreview';
+import type { ImportSelections } from 'clock-generator/light';
 import { InserterDetails } from '@/components/InserterDetails';
 import { Disclosure } from '@/components/Disclosure';
 import { chestTypesText } from '@/utils/pasteText';
 import { GameName } from '@/components/GameName';
 import { PickupGeometrySummary } from '@/components/PickupGeometrySummary';
-import { FilterSlotSelector } from '@/components/FilterSlotSelector';
-import { CraftingSpeedField, ProductivityField } from '@/components/MachineFields';
+import { CraftingSpeedField, ProductivityField } from '@/controls/CraftingNumberFields';
 import { ItemPickerField } from '@/components/ItemPickerField';
 import { MachineIcon } from '@/components/MachineIcon';
 import { SetpointRateField } from '@/components/SetpointRateField';
 import { CopiesField } from '@/components/CopiesField';
 import { copiesProblem } from '@/utils/copiesProblem';
 import { toWholeRow } from '@/utils/selectionIds';
-import {
-    circuitFilterCheck, circuitFilterLabel, entitiesByNumber, GROUPED_NOTE, leftOutRows, notReadText, numbersUsedText, PLEASE_CHECK, productivityText, readText, speedText,
-} from '@/utils/blueprintPaste';
-import { removeFilterSlot, setFilterSlot } from '@/utils/inserterFilters';
-import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText } from './configImportExportHelpers';
-import type { BlueprintSession } from './configImportExportHelpers';
-import type { ImportPreviewState } from './useImportPreviewState';
+import { PLEASE_CHECK, productivityText, speedText } from '@/utils/blueprintPaste';
 import type { PastedBlueprint } from '@/worker/types';
-import { circuitFilterRows } from './importPanelWords';
+import { TARGET_CAPTION_ID, TARGET_MAXIMUM_ID, crossingText, type BlueprintChange } from './pendingImport';
+import type { ImportPreviewState } from './useImportPreviewState';
 
 interface ImportChoicesProps {
     state: ImportPreviewState;
@@ -38,7 +31,7 @@ interface ImportChoicesProps {
     current_target: ConfigFormData['setpoint'];
     names: GameNames;
     itemLabel: (item: string | ItemRef) => string;
-    changeBlueprint: (change: Partial<Pick<BlueprintSession, 'answers' | 'inserter_filters' | 'profile_id' | 'setpoint' | 'item_edited' | 'overrides' | 'selection' | 'product' | 'prefer_whole_section'>>) => void;
+    changeBlueprint: (change: BlueprintChange) => void;
     handleSelectionChange: (key: keyof ImportSelections) => void;
     toggleBlueprintTarget: () => void;
 }
@@ -319,63 +312,3 @@ const MachineValuesRow = memo(function MachineValuesRow({ id, prototype, quality
         </>}
     </Box>;
 });
-
-/** The Import settings button: a warning count where circuit filters wait to be checked, so they are never hidden */
-export function ImportSettingsButton({ checks, open, onClick }: { checks: number; open: boolean; onClick: () => void }) {
-    return <Badge color="warning" badgeContent={checks} invisible={checks === 0}>
-        <Button size="small" variant={open ? 'contained' : 'outlined'} color="inherit" aria-pressed={open} onClick={onClick}
-            aria-label={checks === 0 ? 'Import settings' : `Import settings, ${checks} to check`}>Import settings</Button>
-    </Badge>;
-}
-
-interface ImportSettingsPanelProps {
-    pasted: PastedBlueprint;
-    filter_edits?: ImportInputs['inserterFilters'];
-    onFilterEdit?: (entity: number, items: ItemRef[]) => void;
-    item_names: readonly string[];
-    /** The heading: Import settings, or Ready to import where nothing is left to answer */
-    heading: ReactNode;
-    /** The machines of the paste that are not clocked, each with its reason, as the drawing marks them */
-    not_clocked?: readonly { entity_number: number; words: string }[];
-    /** The dialog's own rows: Plan as, the setpoint, the lists and the notes */
-    children?: ReactNode;
-}
-
-/**
- * Import settings, below the drawing: the research profile's details, the circuit filters to check, then the dialog's rows
- * (Plan as, the setpoint, each list with its counts, machine values, crossings, details and notes). The controls are the
- * dialog's own, moved here, not copies.
- */
-export function ImportSettingsPanel({ pasted, filter_edits, onFilterEdit, item_names, heading, not_clocked = [], children }: ImportSettingsPanelProps) {
-    const { itemLabel } = useGameNames();
-    const entity_of = entitiesByNumber(pasted.entities);
-    const not_read_names = new Set(pasted.notes.filter(note => note.code === GROUPED_NOTE).map(note => entity_of.get(note.entity_number)?.name).filter(name => name !== undefined));
-    const not_read = notReadText(pasted.ignored, itemLabel, leftOutRows(pasted.notes, pasted.entities));
-    const filter_rows = circuitFilterRows(pasted, filter_edits);
-    const filter_items = filter_rows.length > 0 ? [...item_names] : [];
-    return <Box role="region" aria-label="Import settings" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-        {heading}
-        <Box data-research-details="">
-            <Typography variant="body2" color="text.secondary">Numbers used: {numbersUsedText(pasted.research.bonuses)}</Typography>
-            <Typography variant="body2">
-                {readText(pasted.read)}{not_read && ` ${not_read}`}
-                {not_read_names.size > 0 && ` The site has no data for ${[...not_read_names].map(name => itemLabel(name)).join(', ')}.`}
-            </Typography>
-        </Box>
-        {not_clocked.length > 0 && <Box component="ul" aria-label="Not clocked" sx={{ m: 0, pl: 2.5 }}>
-            {not_clocked.map(row => <Typography key={row.entity_number} component="li" variant="body2" data-not-clocked={row.entity_number}>
-                {entityLabel('machine', row.entity_number)}, {row.words}
-            </Typography>)}
-        </Box>}
-        {onFilterEdit && filter_rows.map(({ entity, row, items }) => <Box key={entity} role="group" aria-label={circuitFilterLabel(row)}>
-            <Typography variant="subtitle2">{circuitFilterLabel(row)}</Typography>
-            <Typography variant="body2">
-                {circuitFilterCheck(row)} <Chip component="span" size="small" label={PLEASE_CHECK} color="warning" variant="outlined" />
-            </Typography>
-            <FilterSlotSelector filters={items} item_names={filter_items}
-                onFilterChange={(slot, item) => onFilterEdit(entity, setFilterSlot(items, [], slot, item).filters ?? [])}
-                onRemoveFilter={slot => onFilterEdit(entity, removeFilterSlot(items, [], slot).filters ?? [])} />
-        </Box>)}
-        {children}
-    </Box>;
-}

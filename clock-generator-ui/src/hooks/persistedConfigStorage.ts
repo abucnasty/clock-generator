@@ -1,128 +1,7 @@
 import { page_local } from './browserStorage';
-import { isItemRef } from 'clock-generator/light';
-import { canonicalRate, configFormatProblem, isRatePair, retiredPeriodSettingsOf, withConfigFormat } from 'clock-generator/light';
-import { ChestType } from 'clock-generator/light';
-import { hasFormItemRefs, withFormItemQualities } from '@/worker/formConfig';
 import { buildKey, LIBRARY_KEY, type SavedBuildProblem, readIndex, type BuildMeta, type ConflictState, type LibraryIndex } from '@/utils/buildLibrary';
-import { sanitizePickupPathPositions, type ConfigFormData, type GroundInserterNote } from '@/utils/configForm/formData';
-
-function recordOf(value: unknown): Record<string, unknown> | null {
-    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
-}
-
-
-function withUuid(value: unknown): unknown {
-    const row = recordOf(value);
-    return row && (typeof row._uuid !== 'string' || row._uuid === '') ? { ...row, _uuid: crypto.randomUUID() } : value;
-}
-
-
-function chestRow(value: unknown): unknown {
-    const row = recordOf(withUuid(value));
-    if (!row) return value;
-    if (row.type === ChestType.INFINITY_CHEST && row.item_filter === undefined) return { ...row, item_filter: [] };
-    if (row.type !== ChestType.BUFFER_CHEST) return row;
-    const { id, _uuid, prototype, position } = row;
-    return {
-        type: ChestType.BUFFER_CHEST, id, _uuid,
-        storage_size: row.storage_size ?? 1,
-        item_filter: row.item_filter ?? null,
-        ...(prototype !== undefined && { prototype }),
-        ...(position !== undefined && { position }),
-    };
-}
-
-
-/**
- * Why a saved build is not read (made before this format, or by a newer version of the site, or stating a setting this
- * version removed), before any other test of it; null when it can be read, or is not a JSON object at all (then it is
- * not a build). A build that is not read stays listed as it is, to download or remove.
- */
-export function savedFormatProblem(stored: string): SavedBuildProblem | null {
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(stored);
-    } catch {
-        return null;
-    }
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-    return configFormatProblem(parsed) ?? (retiredPeriodSettingsOf(parsed).length > 0 ? 'retired' : null);
-}
-
-
-function isSavedGroundInserter(value: unknown): value is GroundInserterNote {
-    if (value === null || typeof value !== 'object') return false;
-    const { entity_number, name, quality, end, chained, connected } = value as Partial<GroundInserterNote>;
-    if (!Number.isInteger(entity_number) || typeof name !== 'string' || name.length === 0
-        || (quality !== undefined && typeof quality !== 'string')
-        || (end !== 'drop' && end !== 'pickup' && end !== 'both') || typeof chained !== 'boolean') return false;
-    return connected === undefined || (connected !== null && typeof connected === 'object'
-        && ['machines', 'drills', 'inserters', 'belts', 'chests'].includes(connected.list) && Number.isInteger(connected.id));
-}
-
-
-function isSavedPoint(value: unknown): boolean {
-    return value !== null && typeof value === 'object' && 'x' in value && 'y' in value
-        && Number.isFinite(value.x) && Number.isFinite(value.y);
-}
-
-
-/** Supplies UI row identities before the worker checks a saved build against the config schema. */
-export function prepareSavedConfig(stored: string): Record<string, unknown> | null {
-    try {
-        const parsed = recordOf(JSON.parse(stored));
-        const target = recordOf(parsed?.setpoint);
-        if (!parsed || !target || !Array.isArray(parsed.machines) || !Array.isArray(parsed.chests)
-            || (typeof target.items_per_second !== 'number' && !isRatePair(target.items_per_second))) return null;
-        parsed.chests = parsed.chests.map(chestRow);
-        parsed.machines = parsed.machines.map(withUuid);
-        // `_forced_always` marked an Always rule that the retired "Exclude from LCM" wrote: the rule stays, the mark goes
-        if (Array.isArray(parsed.inserters)) parsed.inserters = parsed.inserters.map(row => {
-            const inserter = withUuid(row);
-            const fields = recordOf(inserter);
-            if (fields) delete fields._forced_always;
-            return inserter;
-        });
-        if (Array.isArray(parsed.belts)) parsed.belts = parsed.belts.map(withUuid);
-        const drills = recordOf(parsed.drills);
-        if (drills && Array.isArray(drills.configs)) drills.configs = drills.configs.map(withUuid);
-        const notes = parsed._ground_inserters;
-        if (Array.isArray(notes) && notes.every(isSavedGroundInserter)) {
-            parsed._ground_inserters = notes.map(({ position, pickup, drop, ...note }) =>
-                isSavedPoint(position) && isSavedPoint(pickup) && isSavedPoint(drop) ? { ...note, position, pickup, drop } : note);
-        } else {
-            delete parsed._ground_inserters;
-        }
-        delete parsed.next_ids;
-        delete parsed.format;
-        return recordOf(canonicalRate(withFormItemQualities(parsed)));
-    } catch (error) {
-        console.warn('Failed to load config from localStorage:', error);
-        return null;
-    }
-}
-
-
-/** The structure needed to display or download an editable saved form. The worker checks the config itself. */
-export function isPreparedForm(value: unknown): value is ConfigFormData {
-    const form = recordOf(value);
-    if (!form) return false;
-    const target = recordOf(form.setpoint);
-    if (!target || (target.item !== null && !isItemRef(target.item))
-        || (typeof target.items_per_second !== 'number' && !isRatePair(target.items_per_second))
-        || typeof target.copies !== 'number') return false;
-    return Array.isArray(form.machines) && Array.isArray(form.inserters) && Array.isArray(form.belts)
-        && Array.isArray(form.chests) && hasFormItemRefs(form);
-}
-
-
-/** A saved form can be exported while the worker validates it. */
-export function readSavedConfig(stored: string): ConfigFormData | null {
-    const prepared = prepareSavedConfig(stored);
-    if (prepared && prepared.belts === undefined) prepared.belts = [];
-    if (prepared && prepared.inserters === undefined) prepared.inserters = [];
-    return isPreparedForm(prepared) ? prepared : null;
-}
+import { prepareSavedConfig, savedFormatProblem } from '@/features/configuration/build/savedBuild';
+import type { ConfigFormData } from '@/utils/configForm/formData';
 
 
 interface StoredConfig {
@@ -132,18 +11,6 @@ interface StoredConfig {
     config: Record<string, unknown> | null;
     /** Not read for its format: kept as it is, listed, and never loaded or saved over */
     refused: SavedBuildProblem | null;
-}
-
-
-/** `form`, read from the saved `text`, as the worker's 'saved-config' check takes it: with the `format` the text holds */
-export function withSavedFormat(text: string, form: object): unknown {
-    let format: unknown;
-    try {
-        format = (JSON.parse(text) as { format?: unknown }).format;
-    } catch {
-        format = undefined;
-    }
-    return format === undefined ? form : { format, ...form };
 }
 
 
@@ -175,33 +42,6 @@ export function readConfigFromStorage(key: string): StoredConfig | null {
 }
 
 
-/**
- * Copies a saved build that cannot be loaded to `key` (its backup key), as the defaults are saved over it next; gives
- * the message that tells the user so
- */
-export function backUpSavedConfig(storage: Pick<Storage, 'setItem'>, text: string, key: string): string {
-    const failed = 'Your saved build could not be loaded.';
-    try {
-        storage.setItem(key, text);
-    } catch (e) {
-        // the console is then the only place it is kept
-        console.warn('Failed to back up the saved config, which was:', text, e);
-        return `${failed} A copy of it could not be kept, so the browser console shows it.`;
-    }
-    return `${failed} A copy of it is kept in this browser's localStorage under the key "${key}"; `
-        + 'the browser console says what is wrong with it.';
-}
-
-
-/** The form state as saved in localStorage, its `format` first */
-export function serializeConfig(config: ConfigFormData): string {
-    // Strip internal _uuid fields — they are UI-only and shouldn't be in the exported config.
-    return JSON.stringify(withConfigFormat(canonicalRate(sanitizePickupPathPositions(config))), (key, value) =>
-        key === '_uuid' ? undefined : value
-    );
-}
-
-
 /** The index as saved now; null when it cannot be read, so the one in memory stands */
 export function storedIndex(): LibraryIndex | null {
     let text: string | null;
@@ -229,22 +69,6 @@ export interface OpenBuild {
     id: string;
     form: ConfigFormData;
 }
-
-
-export interface BuildMutationSnapshot {
-    build_id: string;
-    revision: number;
-    form: ConfigFormData;
-}
-
-
-export const newBuildMeta = (id: string, form: ConfigFormData, name: string | null, now: number): BuildMeta => ({
-    id,
-    name,
-    item: form.setpoint.item,
-    createdAt: now,
-    openedAt: now,
-});
 
 
 /** Your builds, as the page uses them */

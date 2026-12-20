@@ -1,9 +1,9 @@
-import factorioData from '../../../clock-generator/resources/data-filtered.json?raw';
+import factorioData from '../../../../clock-generator/resources/data-filtered.json?raw';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { COPIES_DECIMAL_ERROR, itemRef as fixtureItem } from 'clock-generator/light';
 import { copiesProblem } from '@/utils/copiesProblem';
-import { readSavedConfig, serializeConfig } from '@/hooks/persistedConfigStorage';
+import { readSavedConfig, serializeConfig } from '@/features/configuration/build/savedBuild';
 import { ConfigSchema, FactorioDataService } from 'clock-generator/browser';
 import { inserter } from '@/test/fixtures';
 import { configToFormData, formDataToConfig } from '@/utils/configForm/configMapping';

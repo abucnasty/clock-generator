@@ -9,37 +9,35 @@ import {
 } from '@mui/material';
 import { formatNumberText } from '@/utils/numberText';
 import { EntityBadge } from '@/components/EntityBadge';
-import { EntitySettings } from '../../list/EntitySettings';
+import { EntitySettings } from '@/features/configuration/list/EntitySettings';
 import { memo, useMemo, useState } from 'react';
 import type { Config, MachineTargetRate, OutputTransferGenerationIssue, OutputTransferSummary } from 'clock-generator/browser';
 import type { BeltFormData, ChestFormData, DrillFormData, InserterFormData, MachineFormData } from '@/utils/configForm/formData';
 import type { RecipeLookup } from '@/worker/types';
 import { useMachineFacts } from '@/hooks/useMachineFacts';
-import { machineOutputRoutes, useMachineRowFuels, useMachineTargetRates } from './machineDetails';
+import { machineOutputRoutes, useMachineRowFuels, useMachineTargetRates } from '@/features/configuration/editor/machines/machineDetails';
 import { useEntityRows } from '@/hooks/useEntityRows';
 import { MachineIcon } from '@/components/MachineIcon';
-import { CraftingSpeedField, CraftingSpeedHint, MachineIconPicker, MachinePrototypeField, MachineQualityField, ProductivityField, RecipeNotMadeNote } from '@/components/MachineFields';
-import { NumberField } from '@/controls/NumberField';
-import { useCraftingMachines, useMachineRecipeOptions } from '@/hooks/useCraftingMachines';
-import { burnsNutrients, craftingMachineOf, machineIconText, placesResults, recipePatch } from '@/utils/machinePrototype';
-import type { ResultTargetBuild } from '@/utils/resultTarget';
+import { MachineIconPicker, MachineRecipeField, MachineSettingsFields, RecipeNotMadeNote } from '@/features/configuration/editor/machines/MachineFields';
+import { useCraftingMachines } from '@/hooks/useCraftingMachines';
+import { burnsNutrients, craftingMachineOf, machineIconText, placesResults } from '@/utils/machinePrototype';
 import { ResultTargetField } from '@/components/ResultTargetField';
+import type { ResultTargetBuild } from '@/utils/resultTarget';
 import { HelpCommand } from '@/components/HelpButton';
 import { PanelSection } from '@/components/Panel';
-import { ItemPickerField } from '@/components/ItemPickerField';
-import { MachineFactsAccordion } from './MachineFactsAccordion';
-import { MachineProductionSummary } from './MachineProductionSummary';
+import { MachineFactsAccordion } from '@/features/configuration/editor/machines/MachineFactsAccordion';
+import { MachineProductionSummary } from '@/features/configuration/editor/machines/MachineProductionSummary';
 import { OutputTransferPanel } from '@/components/OutputTransferPanel';
 import { InputRoutesPanel } from '@/components/InputRoutesPanel';
 import { SortableList } from '@/components/SortableList';
-import { AddButton } from '../../list/AddRow';
-import { EntityRow, EntityRowActions, EntityRowTop } from '../../list/EntityRow';
+import { AddButton } from '@/features/configuration/list/AddRow';
+import { EntityRow, EntityRowActions, EntityRowTop } from '@/features/configuration/list/EntityRow';
 import { GameName } from '@/components/GameName';
 import { useGameNames } from '@/hooks/useGameNames';
 import { nameWithId } from '@/utils/gameNames';
 import { settingsSlotId } from '@/utils/entityLabel';
 import { ELEMENT_IDS, machineRecipeElementId } from '@/utils/firstProblem';
-import { BUTTON_NAMES, SELECT_NAMES, changeMachineName, recipeName } from '@/utils/a11yLabels';
+import { BUTTON_NAMES, changeMachineName, recipeName } from '@/utils/a11yLabels';
 
 interface MachinesFormProps {
     engine_config: Config;
@@ -199,7 +197,6 @@ interface MachineRowProps {
 function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeInfo, at_target, target_rate, target_updating, all_generation_issues, output_transfers_loading, all_output_transfers, onFixOutput, onEditInserter, count, onUpdate, onPatch, onRemove, onDuplicate, onReorder }: MachineRowProps) {
     const { itemLabel, recipeLabel } = useGameNames();
     const crafting_machines = useCraftingMachines();
-    const recipes = useMachineRecipeOptions(machine.prototype, recipe_names);
     const fuel = machine.fuel ?? row_fuels?.fuels[machine.id];
     const { facts, error: facts_error, updating: facts_updating } = useMachineFacts({ ...machine, fuel },
         row_fuels !== null && !row_fuels?.error);
@@ -223,8 +220,10 @@ function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeI
                 index={index} count={count} onReorder={onReorder} onDuplicate={onDuplicate} onDelete={onRemove} can_delete={count > 1} />}>
                 <Tooltip title={machine.recipe ? nameWithId(recipeLabel(machine.recipe), machine.recipe.name) : ''} describeChild>
                     <Box data-row-first="" sx={{ minWidth: 0, containerType: 'inline-size', containerName: 'machine-recipe' }}>
-                        <ItemPickerField
-                            kind="recipe"
+                        <MachineRecipeField
+                            machine={machine}
+                            recipe_names={recipe_names}
+                            onPatch={patch => onPatch(index, patch)}
                             input_id={machineRecipeElementId(machine.id)}
                             sx={{
                                 width: '100%',
@@ -237,14 +236,8 @@ function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeI
                                     '& .MuiInputBase-input': { minWidth: '0 !important' },
                                 },
                             }}
-                            options={recipes.options}
-                            search_only_ids={recipes.search_only}
-                            value={machine.recipe}
-                            onChange={(new_value) => onPatch(index, recipePatch(machine, new_value, crafting_machines))}
-                            label="Recipe"
                             // the label says "Recipe" in every row: say whose it is
                             input_aria_label={recipeName(label)}
-                            allow_custom
                         />
                     </Box>
                 </Tooltip>
@@ -291,33 +284,3 @@ function MachineRow({ machine, index, recipe_names, build, row_fuels, getRecipeI
 }
 
 export const MachinesForm = memo(MachinesFormComponent);
-
-export function MachineSettingsFields({ machine, onChange, onPatch, dialog = false, nutrients = false }: {
-    machine: MachineFormData; onChange: (field: 'crafting_speed' | 'productivity' | 'energy_consumption_bonus', value: number) => void;
-    /** Sets several fields at once (the machine and its source); undefined removes a field */
-    onPatch: (patch: Partial<MachineFormData>) => void; dialog?: boolean;
-    /** The machine burns nutrients (a biochamber), so its energy consumption counts */
-    nutrients?: boolean;
-}) {
-    const field_sx = dialog ? { flex: 1 } : { minWidth: 0, width: '100%' };
-    const ownerName = (name: string) => dialog ? name : `${name}, ${entityLabel('machine', machine.id)}`;
-    return <Box sx={dialog ? { display: 'flex', flexWrap: 'wrap', gap: 2 } : {
-        display: 'grid', gap: 1, gridTemplateColumns: `repeat(${nutrients ? 3 : 2}, minmax(0, 1fr))`,
-        '@container machine-row (max-width: 520px)': { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
-        '@container machine-row (max-width: 360px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
-    }}>
-        <Box sx={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: dialog ? 2 : 1, minWidth: 0, width: dialog ? '100%' : undefined }}>
-            <MachinePrototypeField machine={machine} onPatch={onPatch} input_aria_label={ownerName(SELECT_NAMES.machinePrototype)}
-                sx={{ flex: '2 1 220px', minWidth: 0 }} />
-            <MachineQualityField machine={machine} onPatch={onPatch} input_aria_label={ownerName(SELECT_NAMES.machineQuality)}
-                sx={{ flex: '1 1 150px', minWidth: 0 }} />
-        </Box>
-        <ProductivityField value={machine.productivity} onValueChange={value => onChange('productivity', value ?? 0)}
-            defaultValue={0} sx={field_sx} />
-        <CraftingSpeedField value={machine.crafting_speed} onValueChange={value => onChange('crafting_speed', value ?? 1)}
-            defaultValue={1} sx={field_sx} />
-        {!dialog && nutrients && <NumberField label="Energy Consumption (%)" value={machine.energy_consumption_bonus ?? 0}
-            onValueChange={value => onChange('energy_consumption_bonus', value ?? 0)} min={-80} step={1} defaultValue={0} sx={field_sx} size="small" />}
-        <CraftingSpeedHint machine={machine} sx={{ gridColumn: '1 / -1', width: dialog ? '100%' : undefined, minWidth: 0 }} />
-    </Box>;
-}
