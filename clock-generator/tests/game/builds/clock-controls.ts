@@ -243,9 +243,9 @@ export function clockHash(clock: Parameters<typeof clockIdentity>[0]): string {
 /**
  * The entries of a family's controls whose recording and pin name different clocks, as lines to read: an entry with a
  * `native` summary has the hash of the clock it was recorded on, and it is the hash of its pin: a pin that moved is
- * recorded again in the game. `untied` names the entries still without a hash (they may only be removed from the list).
+ * recorded again in the game.
  */
-export function pinMismatches(cases: Record<string, ClockControl>, untied: readonly string[] = [], built: Record<string, string> = {}): string[] {
+export function pinMismatches(cases: Record<string, ClockControl>, built: Record<string, string> = {}): string[] {
     const found: string[] = [];
     const hash = /^[0-9a-f]{64}$/;
     for (const [name, control] of Object.entries(cases)) {
@@ -271,10 +271,6 @@ export function pinMismatches(cases: Record<string, ClockControl>, untied: reado
         }
         if (recorded.clock_basis === "built") {
             found.push(`${name}: recorded.clock_basis is "built" and the entry is not named as a hand-made clock`);
-            continue;
-        }
-        if (untied.includes(name)) {
-            if (recorded.clock_sha256 !== undefined) found.push(`${name}: has a recorded clock and is still listed as not tied`);
             continue;
         }
         if (!recorded.clock_sha256 || !hash.test(recorded.clock_sha256)) {

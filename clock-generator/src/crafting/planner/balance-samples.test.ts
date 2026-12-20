@@ -100,21 +100,19 @@ describe("the balance equations of a cycle", () => {
             const config = await loadConfigFromFile(file) as Config;
             const registry = createEntityRegistryFromConfig(config);
             const recorded: Record<string, string[]> = {};
-            for (const run of casesOf(config)) {
-                recorded[run.label] = outcomeOf(() => transfersOfBalance(run.balance(), registry));
-                const transfers = run.balance().transfers;
+            const cases = casesOf(config).map(({ label, ticks, balance }) => ({ label, ticks, balance: balance() }));
+            for (const run of cases) {
+                recorded[run.label] = outcomeOf(() => transfersOfBalance(run.balance, registry));
+                const { transfers } = run.balance;
                 const cycles = windowCycleCyclesOf(transfers);
                 expect(transfers.flatMap(it => it.items).every(it => it.hands.multiply(cycles).get_denominator === 1), run.label).toBe(true);
             }
             await expect(`${JSON.stringify({ sample: key, ...recorded }, null, 2)}\n`)
                 .toMatchFileSnapshot(path.join(SNAPSHOTS, `${key}.balance.json`));
-        });
 
-        it("carry at least what the feasibility demand needs on the edges of every demand", async () => {
-            const config = await loadConfigFromFile(file) as Config;
+            // Check the first balance independently against the feasibility demand on each edge.
             const { facts, graph } = balanceBuildOf(config);
-            const run = casesOf(config)[0];
-            const balance = run.balance();
+            const { ticks, balance } = cases[0];
             const machine = new Map(facts.nodes.flatMap(node => node.kind === "machine" ? [[node.key, node] as const] : []));
             const perCraft = (node: MachineNode, item: ItemRef) => {
                 const result = node.yield.results.find(it => sameItem(it.item, item))!;
@@ -142,7 +140,7 @@ describe("the balance equations of a cycle", () => {
             const short: string[] = [];
             for (const demand of demandOf(facts, graph).demands) {
                 if (ownFuel(demand)) continue;
-                const per_second = demand.edges.reduce((sum, edge) => sum.add(carriedOn(edge)), fraction(0)).multiply(60).divide(run.ticks);
+                const per_second = demand.edges.reduce((sum, edge) => sum.add(carriedOn(edge)), fraction(0)).multiply(60).divide(ticks);
                 if (per_second.subtract(demand.amount).get_numerator < 0) short.push(`${demand.key}: ${per_second} < ${demand.amount}`);
             }
             expect(short).toEqual(KNOWN_SHORT[key] ?? []);
