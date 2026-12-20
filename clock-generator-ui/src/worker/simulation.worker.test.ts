@@ -100,6 +100,13 @@ it.each([true, false])('admits the prepared plan before construction (supported 
             expect(choose.mock.invocationCallOrder[0]).toBeLessThan(construct.mock.invocationCallOrder[0]);
             expect(posted.find(row => row.type === 'planned')?.admission).toEqual(choose.mock.results[0].value);
             expect(result.type).toBe('primary-completed');
+            const continuing = choose.mock.results[0].value.owner;
+            const changed = await send({ type: 'plan', config, runId: 71, streamLogs: false,
+                ticket: { ...ticket, pass: 1, dispatch: 2 }, outputSwingWait: null,
+                binding: { original: { ...config, overrides: { terminal_swing_count: 9 } }, model: ORDINARY_MODEL_VERSION, continuing } });
+            expect(changed.type).toBe('error');
+            expect(choose).toHaveBeenCalledOnce();
+            expect(construct).toHaveBeenCalledOnce();
         } else {
             expect(construct).not.toHaveBeenCalled();
             expect(posted.some(row => row.type === 'planned')).toBe(false);

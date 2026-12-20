@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { ORDINARY_MODEL_VERSION, type OrdinaryState } from 'clock-generator/light';
-import { admitBrowser } from 'search-route';
+import { admitBrowser, continueBrowser, validateAdmission } from 'search-route';
 import { BrowserAttempt } from './browserAttempt';
 
 const request = { run: '7', attempt: 1, stage: 'default', model: ORDINARY_MODEL_VERSION,
@@ -79,4 +79,19 @@ it('rejects a substituted owner or changed controls before opening', () => {
     expect(() => attempt.start({ ...input, effective: { changed: true } }, decision, open)).toThrow();
     expect(open).not.toHaveBeenCalled();
     expect(attempt.route).toBeUndefined();
+});
+
+it.each([{ available: false }, { verification: false }, { engine: 'stale' }, { data: 'other' },
+    { normalized: { different: true } }, { effective: { different: true } }, { original: { different: true } },
+    { options: { streamLogs: true } }])('rejects changed continuation binding %j', change => {
+    const next = { ...input, ...change, pass: 1, wait: 300 };
+    expect(() => continueBrowser(next, structuredClone(decision.owner))).toThrow();
+    expect(() => validateAdmission(next, decision)).toThrow();
+});
+
+it('allows a new pass, wait and listing on the retained owner', () => {
+    const next = { ...input, pass: 1, wait: 300, listing: { swings: 2 } };
+    const resumed = continueBrowser(next, structuredClone(decision.owner));
+    expect(validateAdmission(next, resumed)).toEqual(decision.owner);
+    expect(() => validateAdmission(next, decision)).toThrow();
 });
